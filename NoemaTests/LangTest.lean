@@ -385,8 +385,281 @@ def emptyType (log : Log) : IO Unit := do
   | .ok _ => log.modify (·.push "FAIL empty type: `def f :: .` was accepted")
   | .error e => check log "empty type: `def f :: .` is refused" (e.render.startsWith "2:") e.render
 
+
+/-! ## Entity queries (WG-6797) -/
+
+def tI : Ty := .int
+def tS : Ty := .str
+def adtT (n : String) : Ty := .adt n []
+def eInt (n : Int) : Expr := .lit (.int n)
+def eStr (x : String) : Expr := .lit (.str x)
+def eArr (t : Ty) (xs : List Expr) : Expr := xs.foldl (fun a x => .prim (.arrPush t) [a, x]) (.prim (.arrEmpty t) [])
+def eMap (k v : Ty) (es : List (Expr × Expr)) : Expr :=
+  .con "std.Map" [k, v] 0 [eArr (.adt "std.Tuple2" [k, v]) (es.map fun (a, b) => .con "std.Tuple2" [k, v] 0 [a, b])]
+def eSet (k : Ty) (xs : List Expr) : Expr := .con "std.Set" [k] 0 [eArr k xs]
+def eSome (t : Ty) (x : Expr) : Expr := .con "std.Option" [t] 1 [x]
+def eNone (t : Ty) : Expr := .con "std.Option" [t] 0 []
+
+def ePart (w : Bool) (n : Int) : Expr := .con "t.part" [] (if w then 0 else 1) [eInt n]
+def eDoc (title : String) (parts : List (String × Expr)) : Expr :=
+  .con "t.doc" [] 0 [eStr title, eMap tS (adtT "t.part") (parts.map fun (k, v) => (eStr k, v))]
+def eProject (name : String) (docs : List (Int × Expr)) (order : List Int) : Expr :=
+  .con "t.project" [] 0 [eStr name, eMap tI (adtT "t.doc") (docs.map fun (k, v) => (eInt k, v)), eArr tI (order.map eInt)]
+def eEntry (i : Int) (m : String) : Expr := .con "t.entry" [] 0 [eInt i, eStr m]
+def eApp (cart : Option Int) : Expr :=
+  .con "t.app" [] 0
+    [eMap tI (adtT "t.project") [(eInt 1, eProject "p" [(10, eDoc "d1" [("back", ePart false 3), ("front", ePart true 5)]), (11, eDoc "d2" [])] [11, 10]),
+                                  (eInt 2, eProject "q" [(10, eDoc "dup" [("front", ePart false 9)])] [10])],
+     eSet tI [eInt 1],
+     match cart with | some n => eSome (adtT "t.cart") (.con "t.cart" [] 0 [eInt n]) | none => eNone (adtT "t.cart"),
+     eArr (adtT "t.entry") [eEntry 3 "a", eEntry 3 "b", eEntry 4 "c"]]
+
+def entitySrc : String := src ("type $app :: App(projects: map(int, adt($project, [])), open: set(int), cart: option(adt($cart, [])), log: array(adt($entry, []))).
+" ++
+  "type $project :: Project(name: str, docs: map(int, adt($doc, [])), order: array(int)).
+" ++
+  "type $doc :: Doc(title: str, parts: map(str, adt($part, []))).
+" ++
+  "type $part :: Wheel(r: int) | Frame(w: int).
+" ++
+  "type $cart :: Cart(n: int).
+" ++
+  "type $entry :: Entry(id: int, msg: str).
+" ++
+  "entity $project :: [of(adt($project, [])), in(adt($app, []), [projects]), home(open, in(adt($app, []), [open]), code(\"project.not_open\")), code(\"project.not_found\")].
+" ++
+  "entity $doc :: [of(adt($doc, [])), in($project, [docs]), order([order]), unique(root)].
+" ++
+  "entity $wheel :: [of(int), in($doc, [parts, at(lit(str(\"front\"))), as('Wheel')]), code(\"part.not_found\")].
+" ++
+  "entity $cart :: [of(adt($cart, [])), in(adt($app, []), [cart])].
+" ++
+  "entity $entry :: [of(adt($entry, [])), in(adt($app, []), [log]), key(field(id)), distinct].
+" ++
+  "def $docview :: arrow(adt($app, []), [], arrow(int, [], option(adt($doc, [])))).
+" ++
+  "$docview(A, D) := app(ref($doc.lookup), A, lit(int(1)), D).
+" ++
+  "entity $vdoc :: [of(adt($doc, [])), via($docview, key(int)), home(stored, in($project, [docs]))].
+" ++
+  "entity $vpart :: [of(adt($part, [])), in($vdoc, [parts]), unique(root)].
+")
+
+def entitySnap (objs : List (ObjId × SemObject)) : Snapshot := Snapshot.ofList (Noema.Stdlib.objects ++ objs)
+
+def entities (log : Log) : IO Unit := do
+  match fileOf entitySrc with
+  | .error e => log.modify (·.push s!"FAIL entity: the file is refused at {e.render}")
+  | .ok p =>
+    let objs := p.objs.toList
+    let has (i : String) : Bool := objs.any (·.1 == i)
+    check log "entity: the members of every home kind exist"
+      (["t.project#entity", "t.project.lookup", "t.project.exists", "t.project.get", "t.project.check", "t.project.ids",
+        "t.project.all", "t.project.count", "t.project.has", "t.project.lookup_in", "t.project.get_in", "t.project.ids_in",
+        "t.project.all_in", "t.project.count_in", "t.project.open.exists", "t.project.open.check", "t.project.open.ids",
+        "t.project.open.count", "t.doc.ordered", "t.doc.index", "t.doc.find", "t.doc.known", "t.doc.owner", "t.doc.path",
+        "t.doc#unique", "t.wheel.lookup", "t.cart.lookup", "t.cart.get", "t.entry.lookup", "t.entry#distinct",
+        "t.vdoc.lookup", "t.vdoc.stored.exists", "t.vpart.find", "t.vpart.path"].all has)
+    check log "entity: a singleton and a set have no ids or all; a set home has no lookup"
+      (!has "t.cart.ids" && !has "t.wheel.count" && !has "t.project.open.lookup" && !has "t.project.open.get")
+    let snap := entitySnap objs
+    check log "entity: the families type check against the library" (match Check.checkSnapshot snap with | .ok _ => true | .error _ => false)
+      (match Check.checkSnapshot snap with | .ok _ => "" | .error es => toString (es.take 3).length ++ " problems: " ++ reprStr (es.take 2))
+    -- signatures
+    let sig (i : String) : Option Ty := match objs.find? (·.1 == i) with | some (_, .defn d) => some d.ty | _ => none
+    let R := adtT "t.app"
+    check log "entity: signatures (doc.lookup, doc.ids, doc.find, doc.index, project.open.check)"
+      (sig "t.doc.lookup" == some (Noema.Stdlib.arrowN [R, tI, tI] (Noema.Stdlib.optT (adtT "t.doc")))
+       && sig "t.doc.ids" == some (Noema.Stdlib.arrowN [R, tI] (.array tI))
+       && sig "t.doc.find" == some (Noema.Stdlib.arrowN [R, tI] (Noema.Stdlib.optT (adtT "t.doc")))
+       && sig "t.doc.index" == some (Noema.Stdlib.arrowN [R, tI, tI] (Noema.Stdlib.optT tI))
+       && sig "t.project.open.check" == some (Noema.Stdlib.arrowN [R, tI] (Noema.Stdlib.optT tS))
+       && sig "t.wheel.lookup" == some (Noema.Stdlib.arrowN [R, tI, tI] (Noema.Stdlib.optT tI))
+       && sig "t.cart.get" == some (Noema.Stdlib.arrowN [R] (adtT "t.cart"))
+       && sig "t.project.has" == some (Noema.Stdlib.arrowN [R, tI] .bool))
+    -- evaluation
+    let prog := snap.toProgram
+    let app (f : String) (st : Expr) (args : List Expr) : Expr := args.foldl Expr.app (.app (.ref f []) st)
+    let ev (e : Expr) : Option String := runBool prog e
+    let S := eApp (some 7)
+    let S0 := eApp none
+    let boolE (b : Bool) : Expr := .lit (.bool b)
+    let evEq (name : String) (e expect : Expr) : IO Unit :=
+      check log s!"entity: {name}" (ev e == ev expect && (ev expect).isSome) s!"{ev e} vs {ev expect}"
+    let failsWith (name : String) (e : Expr) (msg : String) : IO Unit :=
+      check log s!"entity: {name}" (ev e == some s!"failed {msg}") s!"{ev e}"
+    let strOpt (c : Option String) : Expr := match c with | some m => eSome tS (eStr m) | none => eNone tS
+    evEq "project.exists present" (app "t.project.exists" S [eInt 1]) (boolE true)
+    evEq "project.exists absent" (app "t.project.exists" S [eInt 3]) (boolE false)
+    failsWith "project.get of an absent key fails with the code" (app "t.project.get" S [eInt 3]) "project.not_found"
+    evEq "project.open.exists" (app "t.project.open.exists" S [eInt 1]) (boolE true)
+    evEq "project.open.check names the membership code" (app "t.project.open.check" S [eInt 2]) (strOpt (some "project.not_open"))
+    evEq "project.ids in key order" (app "t.project.ids" S []) (eArr tI [eInt 1, eInt 2])
+    evEq "project.count" (app "t.project.count" S []) (eInt 2)
+    evEq "doc.lookup absent project" (app "t.doc.lookup" S [eInt 3, eInt 10]) (eNone (adtT "t.doc"))
+    evEq "doc.check names the first absent step (project)" (app "t.doc.check" S [eInt 3, eInt 10]) (strOpt (some "project.not_found"))
+    evEq "doc.check names the first absent step (doc)" (app "t.doc.check" S [eInt 1, eInt 99]) (strOpt (some "doc.not_found"))
+    evEq "doc.check of a present path is None" (app "t.doc.check" S [eInt 1, eInt 10]) (eNone tS)
+    failsWith "doc.get fails with the project's code when the project is absent" (app "t.doc.get" S [eInt 3, eInt 10]) "project.not_found"
+    failsWith "doc.get fails with the doc's code when the doc is absent" (app "t.doc.get" S [eInt 1, eInt 99]) "doc.not_found"
+    evEq "doc.ids" (app "t.doc.ids" S [eInt 1]) (eArr tI [eInt 10, eInt 11])
+    failsWith "doc.ids of an absent parent fails like the parent's get" (app "t.doc.ids" S [eInt 3]) "project.not_found"
+    evEq "doc.count" (app "t.doc.count" S [eInt 1]) (eInt 2)
+    evEq "doc.ordered is the order array as stored" (app "t.doc.ordered" S [eInt 1]) (eArr tI [eInt 11, eInt 10])
+    evEq "doc.index of a key" (app "t.doc.index" S [eInt 1, eInt 10]) (eSome tI (eInt 1))
+    evEq "doc.index of an absent key" (app "t.doc.index" S [eInt 1, eInt 99]) (eNone tI)
+    evEq "doc.find is the first in enumeration order" (app "t.doc.find" S [eInt 10]) (eSome (adtT "t.doc") (eDoc "d1" [("back", ePart false 3), ("front", ePart true 5)]))
+    evEq "doc.known" (app "t.doc.known" S [eInt 12]) (boolE false)
+    evEq "doc.owner" (app "t.doc.owner" S [eInt 10]) (eSome tI (eInt 1))
+    evEq "doc.path (one level, one key)" (app "t.doc.path" S [eInt 10]) (eSome tI (eInt 1))
+    evEq "wheel.lookup reads through at and as" (app "t.wheel.lookup" S [eInt 1, eInt 10]) (eSome tI (eInt 5))
+    evEq "wheel.lookup of a document without the key is absent" (app "t.wheel.lookup" S [eInt 1, eInt 11]) (eNone tI)
+    evEq "wheel.lookup of another constructor reads as absent" (app "t.wheel.exists" S [eInt 2, eInt 10]) (boolE false)
+    evEq "wheel.check, innermost code" (app "t.wheel.check" S [eInt 1, eInt 11]) (strOpt (some "part.not_found"))
+    evEq "wheel.check, middle code" (app "t.wheel.check" S [eInt 1, eInt 99]) (strOpt (some "doc.not_found"))
+    evEq "wheel.check, outermost code" (app "t.wheel.check" S [eInt 9, eInt 1]) (strOpt (some "project.not_found"))
+    evEq "cart.exists (an option home)" (app "t.cart.exists" S []) (boolE true)
+    evEq "cart.exists when absent" (app "t.cart.exists" S0 []) (boolE false)
+    failsWith "cart.get when absent" (app "t.cart.get" S0 []) "cart.not_found"
+    evEq "entry.lookup is the first of equal keys" (app "t.entry.lookup" S [eInt 3]) (eSome (adtT "t.entry") (eEntry 3 "a"))
+    evEq "entry.ids lists every element's key" (app "t.entry.ids" S []) (eArr tI [eInt 3, eInt 3, eInt 4])
+    evEq "entry.count" (app "t.entry.count" S []) (eInt 3)
+    evEq "vdoc.exists through the resolver" (app "t.vdoc.exists" S [eInt 10]) (boolE true)
+    evEq "vdoc.exists of a document the resolver does not open" (app "t.vdoc.exists" S [eInt 12]) (boolE false)
+    evEq "vdoc.check" (app "t.vdoc.check" S [eInt 12]) (strOpt (some "vdoc.not_found"))
+    evEq "vdoc.stored.exists reads the stored home" (app "t.vdoc.stored.exists" S [eInt 2, eInt 10]) (boolE true)
+    evEq "vpart.lookup under a resolver parent" (app "t.vpart.lookup" S [eInt 10, eStr "front"]) (eSome (adtT "t.part") (ePart true 5))
+    evEq "vpart.find searches the stored documents of every project" (app "t.vpart.known" S [eStr "front"]) (boolE true)
+    evEq "vpart.path is the pair of keys between the root and the entity" (app "t.vpart.path" S [eStr "back"])
+      (eSome (.adt "std.Tuple2" [tI, tI]) (.con "std.Tuple2" [tI, tI] 0 [eInt 1, eInt 10]))
+    evEq "vpart.owner is the key of the holder" (app "t.vpart.owner" S [eStr "back"]) (eSome tI (eInt 10))
+    -- the note, printing, reading back
+    let ctx : Ctx := { home := p.home, snap := Snapshot.ofList objs }
+    let (txt, _, fb) := printFile ctx objs
+    check log "entity: printed as `entity` clauses with nothing in Tier 0" (fb == 0 && (txt.splitOn "entity $project").length > 1 && (txt.splitOn "def $project.lookup").length == 1) txt
+    match fileOf txt with
+    | .error e => log.modify (·.push s!"FAIL entity: the printed text is refused at {e.render}: {txt}")
+    | .ok p2 =>
+      check log "entity: parse(print) gives the same objects" (sorted p2.objs.toList == sorted objs)
+      check log "entity: print is a fixed point" ((printFile { home := p2.home, snap := Snapshot.ofList p2.objs.toList } p2.objs.toList).1 == txt)
+    -- no stale member, and the claims are stated holes
+    check log "entity: a fresh store has no stale member" (staleEntities (Snapshot.ofList objs)).isEmpty
+    check log "entity: unique and distinct are stated claims, not proofs"
+      (objs.any (fun (i, o) => i == "t.doc#unique" && match o with | .prop _ => true | _ => false) && has "t.doc#unique#holes")
+    -- the checks of the clause: one refusal each
+    let refuse (name code body : String) : IO Unit :=
+      match fileOf (src (body)) with
+      | .ok _ => log.modify (·.push s!"FAIL entity: {name} was accepted")
+      | .error e => check log s!"entity: {name} is refused with {code}" ((e.render.splitOn code).length > 1) e.render
+    let types := "type $A :: A(xs: map(int, adt($B, [])), ys: array(adt($B, [])), z: int, u: adt($U, [])).
+type $B :: B(n: int).
+type $U :: U1(a: int) | U2(b: int).
+"
+    refuse "a field the record lacks" "lang.entity_home" (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [nosuch])].\n")
+    refuse "a sum type crossed without as" "lang.entity_home" (types ++ "entity $b :: [of(int), in(adt($A, []), [u, a])].\n")
+    refuse "a path that ends on another type" "lang.entity_home" (types ++ "entity $b :: [of(str), in(adt($A, []), [z])].\n")
+    refuse "a dotted word" "lang.entity_home" (types ++ "entity $b.c :: [of(adt($B, [])), in(adt($A, []), [xs])].\n")
+    refuse "a home name that is a member name" "lang.entity_home"
+      (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [xs]), home(lookup, in(adt($A, []), [xs]))].\n")
+    refuse "an array home without a key" "lang.entity_key" (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [ys])].\n")
+    refuse "a key that disagrees with the container" "lang.entity_key" (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [xs]), key(str)].\n")
+    refuse "distinct on a map home" "lang.entity_key" (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [xs]), distinct].\n")
+    refuse "a code with err:" "lang.entity_code" (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [xs]), code(\"err:b.not_found\")].\n")
+    refuse "a code that is a hole" "lang.entity_code" (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [xs]), code(\"hole:b\")].\n")
+    refuse "a parent chain that reaches itself" "lang.entity_cycle"
+      (types ++ "entity $c :: [of(adt($B, [])), in($d, [xs])].\nentity $d :: [of(adt($B, [])), in($c, [xs])].\n")
+    refuse "unique under something that is not an ancestor" "lang.entity_unique"
+      (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [xs]), unique($b2)].\nentity $b2 :: [of(int), in(adt($A, []), [z])].\n")
+    refuse "unique on an entity under a resolver, with nothing to enumerate" "lang.entity_unique"
+      (types ++ "def $ra :: arrow(adt($A, []), [], arrow(int, [], option(adt($B, [])))).\n$ra(S, K) := con(std.Option, [adt($B, [])], 'None', []).\n" ++
+        "entity $rb :: [of(adt($B, [])), via($ra, key(int))].\nentity $rc :: [of(int), in($rb, [n]), unique(root)].\n")
+    refuse "an order path that is not an array of the key" "lang.entity_unique"
+      (types ++ "entity $b :: [of(adt($B, [])), in(adt($A, []), [xs]), order([z])].\n")
+    refuse "a type that is not declared" "lang.unknown_type" (types ++ "entity $b :: [of(adt($Nope, [])), in(adt($Nope, []), [xs])].\n")
+    -- a hand-written definition with a derived id is refused unless the declaration excepts it (C6)
+    let hand := "def $project.lookup :: arrow(adt($app, []), [], arrow(int, [], option(adt($project, [])))).\n$project.lookup(A, K) := con(std.Option, [adt($project, [])], 'None', []).\n"
+    let base := (entitySrc.splitOn "entity $project").headD ""
+    let lineProject (opts : String) : String :=
+      "entity $project :: [of(adt($project, [])), in(adt($app, []), [projects])" ++ opts ++ "].\n"
+    match fileOf (base ++ hand ++ lineProject "") with
+    | .ok _ => log.modify (·.push "FAIL entity: a hand-written definition with a derived id was accepted")
+    | .error e => check log "entity: a hand-written definition with a derived id is refused" ((e.render.splitOn "except").length > 1) e.render
+    match fileOf (base ++ hand ++ lineProject ", except([lookup])") with
+    | .error e => log.modify (·.push s!"FAIL entity: an excepted member was refused: {e.render}")
+    | .ok p3 =>
+      check log "entity: an excepted member is the hand-written one, the rest derived"
+        (match p3.objs.toList.find? (·.1 == "t.project.lookup") with
+          | some (_, .defn d) => (match d.body with | .fn .. => true | _ => false)
+          | _ => false)
+      check log "entity: the other members are still derived" (p3.objs.toList.any (·.1 == "t.project.exists"))
+      let ctx3 : Ctx := { home := p3.home, snap := Snapshot.ofList p3.objs.toList }
+      let (txt3, _, fb3) := printFile ctx3 p3.objs.toList
+      check log "entity: an excepted member prints as its own definition and the clause keeps the except"
+        (fb3 == 0 && (txt3.splitOn "except([lookup])").length > 1 && (txt3.splitOn "def $project.lookup").length > 1) txt3
+    -- a type change that keeps every member well typed (two same-typed fields swap names) is seen by the checks
+    let pairSrc (names : String) : String := src ("type $pair :: " ++ names ++ ".\ntype $dd :: D(n: int).\n" ++
+      "entity $left :: [of(adt($dd, [])), in(adt($pair, []), [a]), key(field(n))].\n")
+    let pairOk := "Pair(a: array(adt($dd, [])), b: array(adt($dd, [])))"
+    let pairSwapped := "Pair(b: array(adt($dd, [])), a: array(adt($dd, [])))"
+    match fileOf (pairSrc pairOk), fileOf (pairSrc pairSwapped) with
+    | .ok good, .ok swapped =>
+      let goodObjs := good.objs.toList
+      let swapObjs := swapped.objs.toList
+      let stale := Snapshot.ofList (goodObjs.filter (fun (i, _) => !(i.startsWith "t.pair")) ++ swapObjs.filter (fun (i, _) => i.startsWith "t.pair"))
+      check log "entity: the swap alone type checks" (match Check.checkSnapshot (Snapshot.ofList (Noema.Stdlib.objects ++ stale.entries)) with | .ok _ => true | .error _ => false)
+      let st := staleEntities stale
+      check log "entity: the swap makes the members stale" (!st.isEmpty && st.any (·.1 == "t.left.lookup_in") && st.all fun (_, w) => (w.splitOn "lang.entity_stale").length > 1) (toString st)
+      check log "entity: emission refuses a root that reaches a stale member"
+        ((reachableHoles stale ["t.left.exists"]).any fun (_, ms) => ms.any fun m => (m.splitOn "lang.entity_stale").length > 1)
+      check log "entity: the audit lists the stale members" (match auditStore stale with | .ok a => !a.stale.isEmpty | .error _ => false)
+      let (txtS, _, fbS) := printFile { home := "t", snap := stale } stale.entries
+      check log "entity: a stale declaration prints as Tier 0, not as the clause" (fbS > 0 && (txtS.splitOn "entity $left").length == 1) txtS
+      -- the writer re-derives when a type in the fingerprint changes
+      let (reObjs, reIds, causes) := rederiveAffected stale []
+      check log "entity: the writer re-derives the family (the swap changes the names, not the type: nothing to re-derive by fingerprint)" (reObjs.isEmpty && reIds.isEmpty && causes.isEmpty)
+    | _, _ => log.modify (·.push "FAIL entity: the swap fixture is refused")
+    -- a real type change: a field is added after the containers (the stored bodies still type check, and read the wrong field); the writer re-derives and authorizes with the type
+    let wideSrc := src ("type $pair :: Pair(a: array(adt($dd, [])), b: array(adt($dd, [])), extra: int).\ntype $dd :: D(n: int).\n")
+    match fileOf (pairSrc pairOk), fileOf wideSrc with
+    | .ok good, .ok wide =>
+      let merged := Snapshot.ofList (good.objs.toList.filter (fun (i, _) => !(i.startsWith "t.pair")) ++ wide.objs.toList.filter (fun (i, _) => i.startsWith "t.pair"))
+      let (reObjs, reIds, causes) := rederiveAffected merged ["t.pair", "t.pair#names"]
+      check log "entity: the writer re-derives after a type change and names the type" (!reObjs.isEmpty && causes == ["t.pair"] && reIds.contains "t.left.lookup_in") (toString causes)
+      let fixed := Snapshot.ofList (merged.entries ++ reObjs)
+      check log "entity: after the re-derivation nothing is stale" (staleEntities fixed).isEmpty (toString (staleEntities fixed))
+      check log "entity: the re-derived store type checks" (match Check.checkSnapshot (Snapshot.ofList (Noema.Stdlib.objects ++ fixed.entries)) with | .ok _ => true | .error _ => false)
+    | _, _ => log.modify (·.push "FAIL entity: the type change fixture is refused")
+    -- a generic entity, an index-keyed array, a set and an array under at
+    let more := src ("type $stack(C) :: Stack(layers: map(int, adt($layer, [C]))).\ntype $layer(C) :: Layer(v: C).\n" ++
+      "type $row :: Row(cells: array(int), tags: set(str), grid: array(array(int))).\n" ++
+      "entity $layer(C) :: [of(adt($layer, [C])), in(adt($stack, [C]), [layers])].\n" ++
+      "entity $cell :: [of(int), in(adt($row, []), [cells]), key(index)].\n" ++
+      "entity $tag :: [of(str), in(adt($row, []), [tags])].\n" ++
+      "entity $first :: [of(int), in(adt($row, []), [grid, at(lit(int(0)))]), key(index)].\n" ++
+      "def $rview :: arrow(adt($row, []), [], arrow(int, [], option(int))).\n$rview(R, K) := app(ref($cell.lookup), R, K).\n" ++
+      "def $rkeys :: arrow(adt($row, []), [], array(int)).\n$rkeys(R) := app(ref($cell.ids), R).\n" ++
+      "entity $rv :: [of(int), via($rview, key(int), keys($rkeys))].\n")
+    match fileOf more with
+    | .error e => log.modify (·.push s!"FAIL entity: the generic/array/set fixture is refused at {e.render}")
+    | .ok pm =>
+      let sm := entitySnap pm.objs.toList
+      check log "entity: a generic entity, an index array, a set and an array under at type check" (match Check.checkSnapshot sm with | .ok _ => true | .error _ => false)
+        (match Check.checkSnapshot sm with | .ok _ => "" | .error es => reprStr (es.take 2))
+      let pm' := sm.toProgram
+      let row := Expr.con "t.row" [] 0 [eArr tI [eInt 7, eInt 8], eSet tS [eStr "x"], eArr (.array tI) [eArr tI [eInt 4, eInt 5]]]
+      let r (f : String) (args : List Expr) : Option String := runBool pm' (args.foldl Expr.app (.ref f []))
+      check log "entity: an index-keyed array looks up by position" (r "t.cell.lookup" [row, eInt 1] == runBool pm' (eSome tI (eInt 8)))
+      check log "entity: an index out of range is absent" (r "t.cell.exists" [row, eInt 2] == runBool pm' (.lit (.bool false)))
+      check log "entity: the set home has exists and ids" (r "t.tag.exists" [row, eStr "x"] == runBool pm' (.lit (.bool true)) && r "t.tag.count" [row] == runBool pm' (eInt 1))
+      check log "entity: an array crossed by at(0)" (r "t.first.lookup" [row, eInt 1] == runBool pm' (eSome tI (eInt 5)))
+      check log "entity: a via home with keys(..) has ids and count" (r "t.rv.count" [row] == runBool pm' (eInt 2) && r "t.rv.ids" [row] == runBool pm' (eArr tI [eInt 0, eInt 1]))
+      check log "entity: a via home wraps the resolver" (r "t.rv.check" [row, eInt 5] == runBool pm' (eSome tS (eStr "rv.not_found")))
+      let stk := Expr.con "t.stack" [tI] 0 [eMap tI (.adt "t.layer" [tI]) [(eInt 1, .con "t.layer" [tI] 0 [eInt 9])]]
+      check log "entity: a generic entity takes the type argument" (runBool pm' (.app (.app (.ref "t.layer.exists" [tI]) stk) (eInt 1)) == runBool pm' (.lit (.bool true)))
+
 def main : IO UInt32 := do
   let log ← IO.mkRef #[]
+  entities log
   stdlib log
   roundTrip log
   negatives log
