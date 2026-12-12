@@ -1,20 +1,17 @@
-//! Any application as a program of the host.  `emitted` is the Rust the Noema Rust target prints for an
-//! application's exports `init`, `step` and `view` (`noema-emit-app`); this bridge is written once against the
-//! names the emitter derives from the standard library's types (`Tstd_ui_Node`, `Tstd_app_Event`, ...: a type is
-//! `T` and its identifier with dots as underscores, a field is `f<index>`, a constructor `C<index>`) and knows no
-//! application.  The only application-specific input is the emitted module file and the state type below.
+//! Any application as a program of the host.  `em` is the root crate of the crate graph the Noema Rust target prints
+//! for an application's exports `init`, `step` and `view` (`noema-emit-app`, WG-6776: `app/nm_app`, which re-exports
+//! every crate of the program); this bridge is written once against the names the emitter derives from the standard
+//! library's types (`Tstd_ui_Node`, `Tstd_app_Event`, ...: a type is `T` and its identifier with dots as underscores, a
+//! field is `f<index>`, a constructor `C<index>`) and knows no application.  The only application-specific input is the
+//! emitted crate graph and the state type below.
 //!
-//! With the feature `view-only` the emitted module has only `init` and `view` (`emitted_view.rs`): the host
+//! With the feature `view-only` the application is `app-view/nmv_app`, which has only `init` and `view`: the host
 //! draws `view(init)` every frame and delivers no event.
 
 #[cfg(not(feature = "view-only"))]
-#[forbid(unsafe_code)]
-#[path = "emitted.rs"]
-pub mod emitted;
+use nm_app as em;
 #[cfg(feature = "view-only")]
-#[forbid(unsafe_code)]
-#[path = "emitted_view.rs"]
-pub mod emitted;
+use nmv_app as em;
 
 #[allow(unused_imports)]
 use crate::command::{Authority, Command};
@@ -22,7 +19,6 @@ use crate::host::Program;
 #[allow(unused_imports)]
 use crate::model::Event;
 use crate::model::{self as m, Frame, Label, ModelError};
-use emitted as em;
 #[allow(unused_imports)]
 use std::sync::Arc;
 

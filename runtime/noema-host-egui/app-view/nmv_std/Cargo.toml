@@ -1,0 +1,12 @@
+# emitted by noema-emit-app (WG-6776); rewritten by every emission
+[package]
+name = "nmv_std"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+nmv_rt = { path = "../nmv_rt" }
