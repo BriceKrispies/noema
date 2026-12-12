@@ -613,6 +613,39 @@ def missingDefsOf (P : Program) (d : DefDecl) : List DefId :=
         | some dd => go fuel (refDefsOf 100000000 dd.body ++ rest) (x :: seen) miss
   go 1000000 (refDefsOf 100000000 d.body) [] []
 
+/-- The definitions that are missing from `P` or need, transitively, one that is (WG-6740): every definition reachable
+from the bodies `ds` is visited once, and the missing ones are propagated back along the reversed references. A body
+whose references meet this set needs a definition the program lacks, as `missingDefsOf` finds row by row; this answers
+for every row of a pass in one walk, where `missingDefsOf` walks the shared closure again for each row. -/
+def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId := Id.run do
+  let mut seen : Std.HashSet DefId := {}
+  let mut rev : Std.HashMap DefId (Array DefId) := {}
+  let mut bad : Array DefId := #[]
+  let mut todo : Array DefId := #[]
+  for d in ds do
+    for r in refDefsOf 100000000 d.body do
+      todo := todo.push r
+  while true do
+    let some x := todo.back? | break
+    todo := todo.pop
+    if !seen.contains x then
+      seen := seen.insert x
+      match P.def? x with
+      | none => bad := bad.push x
+      | some dd =>
+        for r in refDefsOf 100000000 dd.body do
+          rev := rev.insert r ((rev.getD r #[]).push x)
+          todo := todo.push r
+  let mut out : Std.HashSet DefId := {}
+  while true do
+    let some x := bad.back? | break
+    bad := bad.pop
+    if !out.contains x then
+      out := out.insert x
+      for u in rev.getD x #[] do
+        bad := bad.push u
+  return out
+
 /-- The rows settled against the program they make: a translated row that needs a definition the program lacks is
 refused by name (`js.refused.dangling-definition`), one that does not have its declared type is refused as ill typed.
 A dropped row can take a definition away from the rows that call it, so the check repeats until no row changes. -/
@@ -621,10 +654,12 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m) (progOf : List (Cons
   | _, 0, rs => pure rs
   | k, fuel + 1, rs => do
     let P' ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
+    let dangling ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
+      danglingDefs P' (rs.filterMap fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok d => some d | .error _ => none)
     let check (p : Construct × Except Refusal DefDecl) : Construct × Except Refusal DefDecl :=
       match p.2 with
       | .ok d =>
-        if !(missingDefsOf P' d).isEmpty then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
+        if (refDefsOf 100000000 d.body).any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
         else if typeChecks P' d then p
         else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id⟩)
       | .error _ => p
