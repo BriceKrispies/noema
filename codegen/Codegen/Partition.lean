@@ -408,12 +408,12 @@ def partition (items : Array Item) (bound : Nat) (reserved : List String := []) 
       if compRoot.getD d false then continue
       let v := unitOf.getD d ""
       if v != u then direct := direct.insert u (v :: direct.getD u [])
-  let direct := direct.fold (fun (h : Std.HashMap String (List String)) k vs => h.insert k (uniq vs)) {}
-  let fuel := 2 * direct.fold (fun a _ vs => a + vs.length) 0 + unitNames.length + 1
+  let direct1 := direct.fold (fun (h : Std.HashMap String (List String)) k vs => h.insert k (uniq vs)) {}
+  let fuel := 2 * direct1.fold (fun a _ vs => a + vs.length) 0 + unitNames.length + 1
   let mut closure : Std.HashMap String (List String) := {}
   for u in unitNames do
     let mut seen : Std.HashMap String Unit := {}
-    let mut todo := direct.getD u []
+    let mut todo := direct1.getD u []
     for _ in List.range fuel do
       match todo with
       | [] => break
@@ -421,7 +421,7 @@ def partition (items : Array Item) (bound : Nat) (reserved : List String := []) 
         todo := rest
         if !seen.contains v then
           seen := seen.insert v ()
-          todo := direct.getD v [] ++ todo
+          todo := direct1.getD v [] ++ todo
     closure := closure.insert u (sortStrs (seen.toList.map (·.1)))
   let membersOf (pred : Nat → Bool) : List String :=
     sortStrs ((List.range nc).filter pred |>.flatMap fun c => (comps.getD c #[]).toList.map fun v => (itemAt v).name)
