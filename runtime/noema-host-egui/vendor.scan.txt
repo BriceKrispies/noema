@@ -1,0 +1,4 @@
+Defender scan of the vendored tree after adding rfd 0.18.0 and objc2-uniform-type-identifiers 0.3.2 (WG-6757)
+date: 2026-12-12
+command: "C:/Program Files/Windows Defender/MpCmdRun.exe" -Scan -ScanType 3 -File <abs path>\runtime\noema-host-egui\vendor -DisableRemediation
+result: "Scanning ...\vendor found no threats." (exit code 0); the whole vendored tree (358 crates) was scanned
