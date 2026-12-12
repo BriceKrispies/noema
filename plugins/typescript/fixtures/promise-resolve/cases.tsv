@@ -1,0 +1,5 @@
+t01	src/resolve.ts:fieldValue
+t02	src/resolve.ts:primitive	num:4010000000000000
+t03	src/resolve.ts:same
+t04	src/resolve.ts:nothing
+t05	src/resolve.ts:thenable
