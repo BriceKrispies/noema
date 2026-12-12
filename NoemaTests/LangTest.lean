@@ -327,6 +327,15 @@ $bad(X) := app(eq(arrow(int, [], int)), X, X).
 ") with
   | .ok _ => log.modify (·.push "FAIL std: equality on a function type was accepted")
   | .error e => check log "std: no structural equality on a function type" ((e.render.splitOn "lang.no_structural_order").length > 1) e.render
+  -- clause order does not matter for `derive` (WG-6722): the derive comes before both types it needs
+  match fileOf (src "derive $outer :: [eq, cmp].\ntype $outer :: o(v: adt($inner, [])).\ntype $inner :: i(int).\nderive $inner :: [eq, cmp].\n") with
+  | .error e => log.modify (·.push s!"FAIL std: a derive before its types is refused at {e.render}")
+  | .ok p => check log "std: a derive before its types reads" (["t.outer#eq", "t.outer#cmp", "t.inner#cmp"].all fun i => p.objs.toList.any (·.1 == i))
+  -- a field type without a derived dictionary is refused by name when the file is read, not at commit
+  match elabFile { store := some (Snapshot.ofList []), checkSpec := false }
+      (src "type $inner :: i(int).\ntype $outer :: o(v: adt($inner, [])).\nderive $outer :: [eq].\n") with
+  | .ok _ => log.modify (·.push "FAIL std: a derive over a field type with no equality was accepted")
+  | .error e => check log "std: a missing field dictionary is refused by name" ((e.render.splitOn "needs t.inner#eq").length > 1) e.render
   -- the whole library as text
   let lib := sorted Noema.Stdlib.objects
   let (ltxt, _, _) := printFile { snap := Noema.Stdlib.snapshot } lib

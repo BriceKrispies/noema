@@ -11,7 +11,8 @@ and the runtime's bridge reads them; nothing here names egui.
 * `Widget`: `Text`, `Button`, `Number` (numeric field), `Field` (text field), `Canvas` (a pixel buffer of packed
   `0xAABBGGRR` words), `Row`, `Column`.  Every interactive widget carries an id and a `Label`.
 * `Menu`/`MenuItem`, `Dock` (the docking tree: `Leaf` panel, `Split`, `Tabs`), `View` (menus, dock, status bar).
-* `Event`: what the runtime reports (`Click`, `NumberChanged`, `TextChanged`, `MenuPick`, `CanvasPointer`).
+* `Event`: what the runtime reports (`Click`, `NumberChanged`, `TextChanged`, `MenuPick`, `CanvasPointer`, and the
+  two the host raises itself: `Tick`, a timer wake that came due, and `StoreDone`, a `store.append` that completed).
 
 **Static check** (`checkLabels`): every construction of an interactive widget, menu item, menu or panel in a
 module must have the schema's arity and a label argument that is a `Label` value (a `mkAgg "Label"` whose first
@@ -51,7 +52,9 @@ def decls : List Decl :=
         ("NumberChanged", [u32, i64]),
         ("TextChanged", [u32, text]),
         ("MenuPick", [u32]),
-        ("CanvasPointer", [u32, u32, u32, u8]) ] ]
+        ("CanvasPointer", [u32, u32, u32, u8]),
+        ("Tick", []),
+        ("StoreDone", [.uint 64]) ] ]
 
 /-- Where a label must be: the type, the constructor (`""` for a record), the label's field index and the
 constructor's arity. -/

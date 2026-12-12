@@ -1,0 +1,36 @@
+E @50 pointer 4 3 0 1
+E @116 pointer 4 5 1 1
+E @200 click 5
+E @266 click 5
+E @366 text 3 untitled v2
+E @516 menu 10
+C store.append 1 history_append sprite.create 0
+O ok store.append
+C log.write Created sprite untitled v2: 64 x 64
+O ok log.write
+C window.set_title untitled v2 - Eidovra
+O ok window.set_title
+C timer.wake_at 5516
+O ok timer.wake_at
+E @916 store_done 1
+E @1200 number 2 14
+E @1216 number 2 0
+E @1383 menu 10
+C log.write Refused: sprite.invalid_size
+O ok log.write
+E @1466 number 2 32
+E @1483 number 2 65
+E @1566 number 1 37564
+E @1583 number 1 70000
+E @1750 menu 10
+C log.write Refused: sprite.invalid_size
+O ok log.write
+E @5516 tick
+C store.append 2 autosave
+O ok store.append
+C timer.cancel
+O ok timer.cancel
+E @5916 store_done 2
+E @7916 menu 11
+C window.close
+O ok window.close

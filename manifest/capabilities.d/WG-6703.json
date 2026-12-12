@@ -1,0 +1,19 @@
+[
+ {
+  "capability": "The first Eidovra slice (palette model, cmd:sprite.create size rules, ui:statusbar.app text table, timer wake) written as init/step/view in the Noema language, lowered from store definitions to Rust by the Rust target (exported entry points, host-operation check against the runtime declaration) and run in the trusted egui host with an explicit clock input to step; recorded input trace replays to an identical transcript",
+  "status": "partial",
+  "modules": [
+   "Codegen.Kernel",
+   "Codegen.App",
+   "Codegen.HostEgui",
+   "Codegen.UiModel",
+   "NoemaTests.StoreAgree",
+   "NoemaTests.EmitApp"
+  ],
+  "limitations": [
+   "id_counters, timers and effects_in_flight are arrays of pairs standing in for maps (WG-6706)",
+   "The host simulates the completion of store.append after a fixed latency; no real store is attached",
+   "Only the slice's acceptance cases agree between the reference machine and the emitted Rust (6 cases)"
+  ]
+ }
+]
