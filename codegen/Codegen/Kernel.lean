@@ -25,6 +25,8 @@ reference machine evaluates) to `Codegen.Module`, for every target whose table l
   `ite` and `case` are statements assigning a result local, a failure ends the run at the point it is reached;
 * a `case` on a one-constructor type that rebuilds that constructor with some fields unchanged is a record
   update (`recUpd`);
+* a `case` on a one-constructor type reads a field where its arm uses it (`Slot.fld`), so an arm that uses one field
+  of a wide record reads one field, not all of them (WG-6774);
 * failures: the machine's structured failures (`fail`, division by zero, checked overflow, out-of-range access,
   ...) are `st.fail` with the machine's message; a result that does not fit the code model's integers is a trap.
 
@@ -273,6 +275,8 @@ def scan (spec : Target.TargetSpec) (P : Noema.Program) (roots : List DefId) (ex
 inductive Slot where
   | loc : String → Slot
   | cap : Nat → Slot
+  /-- field `f` of the record held by the atom `e`, read where it is used (WG-6774) -/
+  | fld : Ex → String → Slot
 
 abbrev Env := List (KTy × Slot)
 
@@ -492,6 +496,7 @@ def lookupVar (Γ : Env) (i : Nat) : M (Ex × KTy) :=
     if n == "slf" then modify fun s => { s with fn := { s.fn with selfUsed := true } }
     if n == "inl_slf" then modify fun s => { s with fn := { s.fn with inlSelf := true } }
     pure (.var n, t)
+  | some (t, .fld e fl) => pure (.field e fl, t)
   | some (t, .cap j) => do
     match (← get).fn.caps.find? (fun c => c.1 == j) with
     | some (_, n, _) => pure (.var n, t)
@@ -963,16 +968,11 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex
     let cT ← ctyM (.adt n targs)
     match cT, alts with
     | .agg nm, [alt] => do
-      -- a record: the fields are read once into locals
+      -- a record: a field is read where the arm uses it, not all of them up front (WG-6774).  `se` is an atom that
+      -- nothing assigns while the arm is lowered, and a read cannot fail, so the arm sees the same values; a field the
+      -- arm does not use is never read
       let fs ← ctorFields n targs 0
-      let mut names : List String := []
-      let mut i := 0
-      for ft in fs do
-        let x ← newLocal "v" (← ctyM ft)
-        emit (.set x (.field se (fieldName i)))
-        names := names ++ [x]
-        i := i + 1
-      let Γ' : Env := ((fs.zip names).map fun (ft, x) => (ft, Slot.loc x)).reverse ++ Γ
+      let Γ' : Env := ((fs.zip (List.range fs.length)).map fun (ft, i) => (ft, Slot.fld se (fieldName i))).reverse ++ Γ
       -- a one-constructor type rebuilt with some fields unchanged is a record update
       match alt with
       | .con t _ 0 args =>
