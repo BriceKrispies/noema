@@ -89,6 +89,7 @@ static CRITICAL_SECTION g_lock;
 static LARGE_INTEGER g_q0, g_freq;
 static FILE *g_file = NULL;
 static HANDLE g_thread = NULL;
+static HANDLE g_wake = NULL;       /* manual-reset event: set at stop so the drain thread wakes at once (WG-6760) */
 
 static uint64_t now_ns(void) {
   LARGE_INTEGER q;
@@ -321,7 +322,9 @@ static DWORD WINAPI drain_main(LPVOID arg) {
       fflush(g_file);
       last = now;
     }
-    Sleep(n ? 1 : 5);
+    /* WG-6760: wait on the wake event, not Sleep: Sleep rounds to the timer tick (about 15.6 ms), which made every stop
+       wait a tick or more; the event is set at stop, so the thread drains and exits at once */
+    WaitForSingleObject(g_wake, n ? 1 : 5);
   }
   write_gauges(1);
   write_drops();
@@ -333,9 +336,12 @@ static void stop_impl(void) {
   if (g_state != 1) return;
   __atomic_store_n(&g_on, 0, __ATOMIC_RELEASE);
   __atomic_store_n(&g_stop, 1, __ATOMIC_RELEASE);
+  SetEvent(g_wake);
   WaitForSingleObject(g_thread, INFINITE);
   CloseHandle(g_thread);
   g_thread = NULL;
+  CloseHandle(g_wake);
+  g_wake = NULL;
   fclose(g_file);
   g_file = NULL;
   g_state = 2;
@@ -386,8 +392,9 @@ LEAN_EXPORT lean_obj_res noema_tel_start(b_lean_obj_arg path) {
   fputs("}\n", f);
   fflush(f);
   g_stop = 0;
-  g_thread = CreateThread(NULL, 0, drain_main, NULL, 0, NULL);
-  if (!g_thread) { fclose(f); g_file = NULL; return lean_io_result_mk_ok(lean_box(0)); }
+  g_wake = CreateEventW(NULL, TRUE, FALSE, NULL);
+  g_thread = g_wake ? CreateThread(NULL, 0, drain_main, NULL, 0, NULL) : NULL;
+  if (!g_thread) { if (g_wake) CloseHandle(g_wake); g_wake = NULL; fclose(f); g_file = NULL; return lean_io_result_mk_ok(lean_box(0)); }
   g_state = 1;
   __atomic_store_n(&g_on, 1, __ATOMIC_RELEASE);
   atexit(stop_at_exit);

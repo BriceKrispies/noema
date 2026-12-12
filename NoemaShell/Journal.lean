@@ -142,13 +142,17 @@ def withJournalLock {α : Type} (root : FilePath) (act : IO α) : IO (Option α)
     try IO.FS.removeFile f catch _ => pure ()
     throw e
 
-/-- The run folders of the journal (names of the form of `isRunName`), each with whether it is live. -/
-def listRuns (root : FilePath) : IO (Array (FilePath × Bool)) := do
-  unless ← root.isDir do return #[]
+/-- The run folders of the journal (names of the form of `isRunName`), each with whether it is live and whether its lock
+file is still there (a run that is not live with a lock file was killed: finishRun removes the lock). -/
+def listRuns (root : FilePath) : IO (Array (FilePath × Bool × Bool)) := do
+  let entries ← try root.readDir catch _ => pure #[]
   let mut out := #[]
-  for e in ← root.readDir do
-    if isRunName e.fileName && (← e.path.isDir) then
-      out := out.push (e.path, ← lockLive (e.path / "lock"))
+  for e in entries do
+    if isRunName e.fileName then
+      let lock := e.path / "lock"
+      let hasLock ← lock.pathExists
+      let live ← if hasLock then lockLive lock else pure false
+      out := out.push (e.path, live, hasLock)
   pure out
 
 /-- Summary of one process trace: its peak working set and private bytes, its CPU time, and whether it ended
@@ -160,23 +164,30 @@ structure ProcSummary where
   cpuNs : Nat := 0
   clean : Bool := false
 
+/-- The name and value of a gauge line `{"k":"g","n":"NAME","v":N,"t":T}` (WG-6760: read as text; the writers emit this
+fixed form, and parsing every line with the JSON parser cost more than the rest of the summary). -/
+def gaugeOf (line : String) : Option (String × Nat) := do
+  let afterN ← (line.splitOn "\"n\":\"")[1]?
+  let name := (afterN.splitOn "\"").head!
+  let afterV ← (line.splitOn "\"v\":")[1]?
+  let digits := (afterV.takeWhile Char.isDigit).toString
+  let v ← digits.toNat?
+  pure (name, v)
+
 def summariseTrace (f : FilePath) : IO ProcSummary := do
   let fname := f.fileName.getD ""
   let name := (fname.take (fname.length - 6)).toString
   let mut s : ProcSummary := { file := name }
   for line in ← IO.FS.lines f do
     if line.startsWith "{\"k\":\"g\"" then
-      match parse line with
-      | .ok j =>
-        let v := (jNat j "v").getD 0
-        match jStr j "n" with
-        | some "proc.ws_bytes" => s := { s with peakWs := max s.peakWs v }
-        | some "proc.private_bytes" => s := { s with peakPrivate := max s.peakPrivate v }
-        | some "proc.peak_ws_bytes" => s := { s with peakWs := max s.peakWs v, clean := true }
-        | some "proc.peak_private_bytes" => s := { s with peakPrivate := max s.peakPrivate v }
-        | some "proc.cpu_ns" => s := { s with cpuNs := max s.cpuNs v }
+      if let some (n, v) := gaugeOf line then
+        match n with
+        | "proc.ws_bytes" => s := { s with peakWs := max s.peakWs v }
+        | "proc.private_bytes" => s := { s with peakPrivate := max s.peakPrivate v }
+        | "proc.peak_ws_bytes" => s := { s with peakWs := max s.peakWs v, clean := true }
+        | "proc.peak_private_bytes" => s := { s with peakPrivate := max s.peakPrivate v }
+        | "proc.cpu_ns" => s := { s with cpuNs := max s.cpuNs v }
         | _ => pure ()
-      | .error _ => pure ()
   pure s
 
 def traceFiles (folder : FilePath) : IO (Array FilePath) := do
@@ -222,15 +233,18 @@ def prune (root : FilePath) (keep : Nat) : IO (Array String) := do
   let rootReal ← IO.FS.realPath root
   let mut deleted : Array String := #[]
   for i in [0:runs.size] do
-    let (folder, live) := runs[i]!
+    let (folder, live, hasLock) := runs[i]!
     if live then continue
     if i < keep then
-      if let some j := ← readRunJson folder then
-        if jStr j "status" == some "running" then
-          let procs ← summariesJ folder
-          writeRunJson folder (J.obj (startFields j ++ [("status", J.str "killed"), ("killed", J.bool true),
-            ("processes", J.arr procs.toList)]))
+      if hasLock then
+        -- killed: record it once, then drop the stale lock
+        let base := (← readRunJson folder).getD (J.obj [])
+        let procs ← summariesJ folder
+        writeRunJson folder (J.obj (startFields base ++ [("status", J.str "killed"), ("killed", J.bool true),
+          ("processes", J.arr procs.toList)]))
+        try IO.FS.removeFile (folder / "lock") catch _ => pure ()
       continue
+    unless ← folder.isDir do continue
     -- refuse anything that is not a direct child of the journal folder
     let real ← IO.FS.realPath folder
     unless real.parent == some rootReal do
@@ -258,11 +272,9 @@ def beginRun (root : FilePath) (command : List String) (owner : UInt32) : IO (Fi
 
 /-- The trace file a process of a run writes: the first free `NN-PROCESS.jsonl` of the folder (NN counts from 01). -/
 def joinFile (folder : FilePath) (proc : String) : IO (Option FilePath) := do
-  let mut top := 0
-  for f in ← traceFiles folder do
-    if let some n := ((f.fileName.getD "").takeWhile Char.isDigit).toNat? then top := max top n
-  for i in [0:64] do
-    let p := folder / s!"{pad (top + 1 + i) 2}-{proc}.jsonl"
+  -- the first free number: a probe with an exclusive create (no listing of the folder, which costs more than a probe)
+  for i in [1:65] do
+    let p := folder / s!"{pad i 2}-{proc}.jsonl"
     if ← createExclusive p "" then return some p
   pure none
 
