@@ -10,8 +10,8 @@
 //   --toolchain: the file `toolchain.cjs resolve` wrote; a declared compiler is then recorded as a TOOLCHAIN line
 //   --plan-out: the programs of the project (WG-6725, WG-6733), as its build finds them: every tsconfig*.json of the
 //     project's directory and of each workspace package's directory inside it (pnpm-workspace.yaml, package.json
-//     `workspaces`), and every project reference. Each file goes to its most specific configurations (the deepest
-//     directory, then the fewest files); configurations that tie form a group, tried in name order.
+//     `workspaces`), and every project reference. Each file is tried with the configurations that include it, the most
+//     specific first (the deepest directory, then the fewest files, then name order), each passing on what it rejects.
 //   --plan/--program [--prior RETRY.tsv]: export program N of a plan: its own files, with every path relative to the
 //     project's directory; a later configuration of a tie group checks only the files in the previous one's retry list.
 //
@@ -125,22 +125,19 @@ function plan(repo, outFile) {
     const files = ((pc && pc.fileNames) || []).map((x) => path.resolve(x)).filter(inBase);
     return { f, name: rel(f), depth: path.dirname(f).split(path.sep).length, count: files.length, files };
   });
-  // each file goes to its most specific configurations: the deepest directory, then the fewest files. Those that tie
-  // form a group, tried in name order: a file is checked with the first and passed to the next when it rejects it
+  // each file is tried with the configurations that include it, the most specific first: the deepest directory, then
+  // the fewest files, then (a tie) name order. A file a configuration rejects is passed to the next one, through the less
+  // specific levels up to the project's directory; the files with the same chain form a group
+  const specific = (x, y) => y.depth - x.depth || x.count - y.count || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
   const byFile = new Map();
   for (const c of info) for (const abs of c.files) {
     const k = key(abs);
-    const e = byFile.get(k);
-    if (!e) byFile.set(k, { rel: rel(abs), best: [c] });
-    else {
-      const b = e.best[0];
-      if (c.depth > b.depth || (c.depth === b.depth && c.count < b.count)) e.best = [c];
-      else if (c.depth === b.depth && c.count === b.count) e.best.push(c);
-    }
+    if (!byFile.has(k)) byFile.set(k, { rel: rel(abs), best: [] });
+    byFile.get(k).best.push(c);
   }
   const groups = new Map();
   for (const e of byFile.values()) {
-    const tie = e.best.slice().sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+    const tie = e.best.slice().sort(specific);
     const g = tie.map((c) => c.name).join("\n");
     if (!groups.has(g)) groups.set(g, { tie, files: [] });
     groups.get(g).files.push(e.rel);
