@@ -48,11 +48,14 @@ pub struct App<P: Program> {
     driven: usize,
     /// frames run with the window at its size, before driving starts
     settled: u64,
+    /// per-frame times and sizes, when `NOEMA_TELEMETRY` names a file (`telemetry`)
+    telemetry: Option<crate::telemetry::Telemetry>,
 }
 
 impl<P: Program> App<P> {
     pub fn new(host: Host<P>, opts: WindowOpts) -> Self {
-        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0 }
+        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,
+            telemetry: crate::telemetry::Telemetry::from_env() }
     }
 }
 
@@ -96,12 +99,21 @@ impl<P: Program> eframe::App for App<P> {
         } else {
             self.opts.clock_base_ms + (ui.input(|i| i.time) * 1000.0) as u64
         };
+        let t0 = self.telemetry.as_mut().map(|t| t.begin_frame());
+        let mut times = crate::telemetry::FrameTimes::default();
+        let ta = crate::telemetry::Stopwatch::start();
         self.host.advance(now);
+        times.advance_ns = ta.ns();
         let area = ui.max_rect().size();
-        match self.host.view(area.x, area.y) {
+        let viewed = self.host.view_timed(area.x, area.y);
+        match &viewed {
             Ok(view) => {
-                let events = draw(ui, &view, &mut self.layout);
+                let td = crate::telemetry::Stopwatch::start();
+                let events = draw(ui, view, &mut self.layout);
+                times.draw_ns = td.ns();
+                let tx = crate::telemetry::Stopwatch::start();
                 for e in events { self.host.dispatch(now, e); }
+                times.dispatch_ns = tx.ns();
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
                     self.layout.title = Some(view.title.clone());
@@ -110,6 +122,17 @@ impl<P: Program> eframe::App for App<P> {
             Err(e) => { ui.colored_label(egui::Color32::RED, e.to_string()); }
         }
         let ctx = ui.ctx().clone();
+        if let (Some(t), Some(t0)) = (self.telemetry.as_mut(), t0) {
+            times.total_ns = t0.elapsed().as_nanos() as u64;
+            let (host, layout) = (&self.host, &self.layout);
+            t.end_frame(times, host.prof, viewed.as_ref().ok(), || {
+                let mut s = host.sizes();
+                s.extend(layout.sizes());
+                s.extend(crate::telemetry::egui_sizes(&ctx));
+                s
+            });
+        }
+        self.host.prof = Default::default();
         // a window records no trace: drop the platform results of this frame
         let _ = self.host.take_log();
         let fx = &mut self.host.effects;

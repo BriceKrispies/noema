@@ -21,6 +21,7 @@ pub mod ui;
 pub mod window;
 pub mod headless;
 pub mod script;
+pub mod telemetry;
 #[cfg(all(target_arch = "wasm32", feature = "window"))]
 #[allow(unsafe_code)]
 pub mod web;

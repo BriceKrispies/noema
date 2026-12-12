@@ -26,6 +26,21 @@ pub struct Layout {
 
 pub const MENU_TITLE_BASE: u32 = 1_000_000;
 
+impl Layout {
+    /// The size of what the layout keeps between frames (`telemetry`): widget rectangles, canvas textures by id and
+    /// mask and glyph textures by content, with their texels.
+    pub fn sizes(&self) -> crate::telemetry::Sizes {
+        let texels = |t: &egui::TextureHandle| { let s = t.resolution(); (s[0] * s[1]) as u64 };
+        vec![
+            ("layout_rects", self.rects.len() as u64),
+            ("layout_canvas_textures", self.canvases.len() as u64),
+            ("layout_canvas_texels", self.canvases.values().map(|(_, t)| texels(t)).sum()),
+            ("layout_icon_textures", self.masks.len() as u64),
+            ("layout_icon_texels", self.masks.values().map(texels).sum()),
+        ]
+    }
+}
+
 fn color(c: m::Color) -> Color32 { Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a) }
 
 fn rect(r: m::Rect) -> egui::Rect {

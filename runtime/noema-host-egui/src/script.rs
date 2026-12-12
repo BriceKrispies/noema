@@ -64,12 +64,15 @@ fn click<P: Program>(s: &mut Session<P>, id: u32) -> Result<(), String> {
     if s.click(id).map_err(|e| e.to_string())? { Ok(()) } else { Err(format!("widget {id} is not on screen")) }
 }
 
-/// The centre of pixel `(x, y)` of canvas `id` in points.
-fn canvas_point<P: Program>(s: &Session<P>, id: u32, x: u32, y: u32) -> Result<(f32, f32), String> {
+/// The centres of pixels `pts` of canvas `id` in points, all from the frame the program shows now (one view for the
+/// whole action: a stroke's points are aimed before its first frame, as a person aims at what is on screen).
+fn canvas_points<P: Program>(s: &Session<P>, id: u32, pts: &[(u32, u32)]) -> Result<Vec<(f32, f32)>, String> {
     let view = s.current_view().map_err(|e| e.to_string())?;
     let (r, w, h) = find_canvas(&view.nodes, id).ok_or(format!("canvas {id} is not on screen"))?;
-    if x >= w || y >= h { return Err(format!("pixel ({x}, {y}) is outside canvas {id} of {w} x {h}")); }
-    Ok((r.x as f32 + (x as f32 + 0.5) * r.w as f32 / w as f32, r.y as f32 + (y as f32 + 0.5) * r.h as f32 / h as f32))
+    pts.iter().map(|&(x, y)| {
+        if x >= w || y >= h { return Err(format!("pixel ({x}, {y}) is outside canvas {id} of {w} x {h}")); }
+        Ok((r.x as f32 + (x as f32 + 0.5) * r.w as f32 / w as f32, r.y as f32 + (y as f32 + 0.5) * r.h as f32 / h as f32))
+    }).collect()
 }
 
 fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
@@ -112,7 +115,7 @@ fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
         }
         "canvas" => {
             let id: u32 = num(it.next(), "id")?;
-            let (x, y) = canvas_point(s, id, num(it.next(), "x")?, num(it.next(), "y")?)?;
+            let (x, y) = canvas_points(s, id, &[(num(it.next(), "x")?, num(it.next(), "y")?)])?[0];
             frame(s, vec![Input::Move(x, y)])?;
             frame(s, vec![Input::Down(x, y)])?;
             frame(s, vec![Input::Up(x, y)])?;
@@ -122,8 +125,8 @@ fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
             let id: u32 = num(it.next(), "id")?;
             let coords: Vec<u32> = it.map(|v| v.parse().map_err(|_| format!("bad pixel {v}"))).collect::<Result<_, _>>()?;
             if coords.len() < 2 || coords.len() % 2 != 0 { return Err("stroke needs pixel pairs".into()); }
-            let mut pts = Vec::new();
-            for p in coords.chunks(2) { pts.push(canvas_point(s, id, p[0], p[1])?); }
+            let pixels: Vec<(u32, u32)> = coords.chunks(2).map(|p| (p[0], p[1])).collect();
+            let pts = canvas_points(s, id, &pixels)?;
             let (x0, y0) = pts[0];
             frame(s, vec![Input::Move(x0, y0)])?;
             frame(s, vec![Input::Down(x0, y0)])?;
