@@ -18,9 +18,10 @@ Checks (milliseconds, no sandbox, no cargo):
 * **application types**: the host draws `std.ui.Frame` and reports `std.app.Event`; the library's `std.app.Command`
   is the declared operations and a type that is not is refused by name;
 * **demo application**: the sources `examples/noema-lang/ui-demo/ui-demo.nl` emit through the Rust target (the
-  same function `noema-emit-app` runs) to exactly the committed `src/app/emitted.rs`, and its view-only emission
-  (`init` and `view`) to exactly the committed `src/app/emitted_view.rs`; both name the std types the bridge reads, and
-  the full one has the declared operations as its commands (`--write` rewrites the committed files);
+  same function `noema-emit-app` runs) to exactly the committed crate graph `app/` (crates `nm_*`), and its view-only
+  emission (`init` and `view`) to exactly the committed `app-view/` (crates `nmv_*`), file for file with no other
+  crate; every crate forbids unsafe code, both name the std types the bridge reads, and the full one has the declared
+  operations as its commands (`--write` rewrites the committed trees);
 * **no application in the host**: no source of the crate but the emitted files names an application;
 * **pins**: the declared source and lock hashes equal the hashes of the crate's files (`--hashes` prints them).
 -/
@@ -29,8 +30,9 @@ open Noema Codegen Codegen.Target
 namespace NoemaTests.HostTest
 
 def root : System.FilePath := "runtime/noema-host-egui"
-def appEmittedPath : System.FilePath := root / "src/app/emitted.rs"
-def viewEmittedPath : System.FilePath := root / "src/app/emitted_view.rs"
+/-- The committed emitted crate graphs (WG-6776): the demo (crates `nm_*`) and its view-only form (`nmv_*`). -/
+def appEmittedDir : System.FilePath := root / "app"
+def viewEmittedDir : System.FilePath := root / "app-view"
 def demoPath : System.FilePath := "examples/noema-lang/ui-demo/ui-demo.nl"
 def demoExports : List (String × String) :=
   [("ui.demo.init", "init"), ("ui.demo.step", "step"), ("ui.demo.view", "view")]
@@ -150,18 +152,32 @@ def checks (write : Bool) : IO Nat := do
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
     "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align",
     "Tstd_ui_Mask", "Tstd_ui_Pressed"]
-  for (path, exports, cmdTy, what) in
-      [(appEmittedPath, demoExports, "std.app.Command", "demo"), (viewEmittedPath, demoViewExports, "", "view-only demo")] do
-    match NoemaTests.AppEmit.emit snap exports cmdTy with
+  for (dir, exports, cmdTy, pfx, what) in
+      [(appEmittedDir, demoExports, "std.app.Command", "nm", "demo"), (viewEmittedDir, demoViewExports, "", "nmv", "view-only demo")] do
+    match NoemaTests.AppEmit.emit snap exports cmdTy pfx with
     | .error rs => bad := bad + (← report false s!"{what} emits" (toString rs))
-    | .ok (src, _, _) =>
-      if write then IO.FS.writeFile path src
-      let disk ← try IO.FS.readFile path catch _ => pure ""
-      bad := bad + (← report (disk == src) s!"committed {what} emitted source equals a fresh emission" s!"{disk.length} vs {src.length} bytes")
-      bad := bad + (← report (src.startsWith "#![forbid(unsafe_code)]" && (src.splitOn "pub fn nm_export_init").length == 2
-          && (src.splitOn "pub fn nm_export_view").length == 2
-          && (src.splitOn "pub fn nm_export_step").length == (if cmdTy.isEmpty then 1 else 2))
-        s!"{what} forbids unsafe and exports exactly its functions")
+    | .ok e =>
+      let files := e.files ++ [("crates.txt", e.report), ("interface.txt", e.iface)]
+      if write then
+        let _ ← NoemaTests.AppEmit.writeTree dir files
+      let mut diff : List String := []
+      for (rel, text) in files do
+        let disk ← try IO.FS.readFile (dir / rel) catch _ => pure ""
+        if disk != text then diff := diff ++ [rel]
+      let onDisk ← try (← dir.readDir).toList.filterMapM (fun d => do pure (if (← d.path.isDir) then some d.fileName else none))
+        catch _ => pure []
+      let crates := (files.map fun (rel, _) => (rel.splitOn "/").headD "").eraseDups
+      let extra := onDisk.filter fun d => !crates.contains d
+      bad := bad + (← report (diff.isEmpty && extra.isEmpty) s!"committed {what} crate graph equals a fresh emission"
+        s!"differ {diff}, extra {extra}")
+      let libs := files.filter (·.1.endsWith "/src/lib.rs")
+      let rootSrc := (libs.find? (·.1 == s!"{pfx}_app/src/lib.rs")).map (·.2) |>.getD ""
+      let src := String.join (libs.map (·.2))
+      bad := bad + (← report (libs.all (·.2.startsWith "#![forbid(unsafe_code)]") && (rootSrc.splitOn "pub fn nm_export_init").length == 2
+          && (src.splitOn "pub fn nm_export_init").length == 2
+          && (rootSrc.splitOn "pub fn nm_export_view").length == 2
+          && (rootSrc.splitOn "pub fn nm_export_step").length == (if cmdTy.isEmpty then 1 else 2))
+        s!"{what} forbids unsafe in every crate and its root exports exactly its functions")
       bad := bad + (← report (names.all fun n => (src.splitOn s!"pub struct {n} ").length == 2 || (src.splitOn s!"pub struct {n}\n").length == 2)
         s!"{what} declares the std.ui types the bridge reads")
       if !cmdTy.isEmpty then
@@ -172,7 +188,7 @@ def checks (write : Bool) : IO Nat := do
         bad := bad + (← report ((src.splitOn "pub enum __nm_Tstd_app_Event {").length == 2) "demo declares std.app.Event")
   -- no application in the host
   let hostFiles := (← listFiles root "").filter fun f =>
-    f.endsWith ".rs" && !f.endsWith "emitted.rs" && !f.endsWith "emitted_view.rs"
+    f.endsWith ".rs" && !f.startsWith "app/" && !f.startsWith "app-view/"
   let mut named := []
   for f in hostFiles do
     let t := (← IO.FS.readFile (root / f)).toLower
