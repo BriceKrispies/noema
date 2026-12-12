@@ -1787,6 +1787,32 @@ threads the heap, the value model's read otherwise. -/
 def propGet (c : Ctx) (env : Env) (v key : Expr) : TM Expr :=
   if c.heap || c.readHeap then do pure (libApp3 "js.heap.getV" v key (← heapVar env)) else pure (libApp2 "js.lib.getProp" v key)
 
+/-- Whether a name (or the leftmost name of `ns.X`) is imported from a source file of another program of the ingest
+(`Tree.otherProgOf`, WG-6752), or carries the symbol of a declaration in such a file (its `ORIGIN`): what it names is translated in that program, which this one does not link to yet. -/
+def fromOtherProgram (c : Ctx) (n : NodeRec) : Bool := Id.run do
+  let mut x := n
+  for _ in [0:16] do
+    if x.kind == "PropertyAccessExpression" then
+      match c.t.children x.id with
+      | o :: _ => x := o
+      | [] => return false
+    else break
+  if x.kind != "Identifier" || x.sym == 0 then return false
+  let some s := c.t.syms[x.sym - 1]? | return false
+  -- a symbol declared outside the exported files: another program's when its origin is a source file of the project
+  -- (`file/<name>`, not a declaration file; a package is `pkg/`, the default library `lib/`)
+  if s.declFile == 0 then
+    return (c.t.origins.get? x.sym).any fun o => o.startsWith "file/" && !o.endsWith ".d.ts"
+  let some d := (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? | return false
+  -- the alias (an import specifier, clause or namespace import) up to its import declaration
+  let mut cur := d
+  for _ in [0:6] do
+    if c.t.otherProgOf.contains cur.id then return true
+    match c.t.node? cur.parent with
+    | some p => cur := p
+    | none => return false
+  return false
+
 /-- `x instanceof C` for a class of the program: `OrdinaryHasInstance`, the prototype of `C` on the chain of `x`; for a
 built-in error constructor, an error value of that name (or, for `Error`, an object whose chain holds `Error.prototype`). -/
 def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh) :=
@@ -1795,6 +1821,7 @@ def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh
     if c.heap then
       return (libAppN "js.heap.instanceOfErr" [le, nm, intLit (c.cls.errProto : Int), (← heapVar env)], .bool)
     else return (libApp2 "js.lib.errIs" le nm, .bool)
+  else if fromOtherProgram c r then refuse "js.refused.class-in-other-program" r.id
   else if !c.heap then refuse "js.refused.instance-of" r.id
   else if ambientNamed c.t r ["ArrayBuffer"] then do
     return (libApp2 "js.typed.isBuffer" le (← heapVar env), .bool)
@@ -2888,6 +2915,7 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
               ((declOf c callee).any (·.kind == "FunctionDeclaration")) then
             -- an ordinary function used as a constructor: its prototype object and its `this` are not modelled
             refuse "js.refused.new-constructor-function" n.id
+          else if fromOtherProgram c callee then refuse "js.refused.class-in-other-program" n.id
           else refuse "js.refused.new-expression" n.id
         | [] => refuse "js.refused.new-expression" n.id
   termination_by structural fuel
@@ -5875,6 +5903,7 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
                 let (e, sh) ← newExpr fuel c envA n
                 let body ← k ((dest, Sh.val) :: envA)
                 return .letE (toVal e sh) body
+            else if fromOtherProgram c callee then refuse "js.refused.class-in-other-program" n.id
             else refuse "js.refused.new-expression" n.id
           | some cls =>
             let arity := JsClasses.ctorArity t c.cls 64 cls

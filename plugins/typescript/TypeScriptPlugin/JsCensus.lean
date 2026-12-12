@@ -184,6 +184,33 @@ def closureConstructs (t : Tree) : List Construct :=
 def pieceKeyOf (t : Tree) (n : NodeRec) : Option (Nat × Nat) :=
   some ((JsModules.evalOrder t).findIdx (· == n.file), n.start)
 
+/-- The expression of a class's `extends` clause. -/
+def extendsExpr? (t : Tree) (cls : NodeRec) : Option NodeRec :=
+  match (t.children cls.id).find? fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) with
+  | some h =>
+    match t.children h.id with
+    | [e] => (t.children e.id).head?
+    | _ => none
+  | none => none
+
+/-- Whether the class, or an ancestor in the table, extends a class imported from another program of the ingest
+(`fromOtherProgram`, WG-6752). -/
+def otherBaseDeep (c : Ctx) : Nat → JsClasses.ClassInfo → Bool
+  | 0, _ => false
+  | fuel + 1, k =>
+    if k.extendsOther then (extendsExpr? c.t k.node).any (fromOtherProgram c)
+    else match k.super?.bind c.cls.get? with
+      | some s => otherBaseDeep c fuel s
+      | none => false
+
+/-- The name a class that is not carried is refused under: its base (or an ancestor's) is a class of another program
+of the ingest (`js.refused.base-in-other-program`, which linking the programs would translate), something else outside
+the table (`js.refused.class-extends`), or the class itself is not carried (`js.refused.class-declaration`). -/
+def unusableClassName (c : Ctx) (cls : JsClasses.ClassInfo) : String :=
+  if JsClasses.extendsOtherDeep c.cls 64 cls then
+    if otherBaseDeep c 64 cls then "js.refused.base-in-other-program" else "js.refused.class-extends"
+  else "js.refused.class-declaration"
+
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
 def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) × Reads :=
   let t := c.t
@@ -206,7 +233,7 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
         | some (nm, node) => (.error ⟨nm, node⟩, #[])
         | none =>
           if cls.usable then (translateClassCtor c cls).runR
-          else (.error ⟨(if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩, #[])
+          else (.error ⟨(unusableClassName c cls), cn.node.id⟩, #[])
       | none => (.error ⟨"js.refused.class-declaration", cn.node.id⟩, #[])
   | "VariableDeclaration" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
@@ -220,7 +247,7 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
     -- a member of a class of the table
     match JsClasses.enclosing t c.cls cn.node.id with
     | some cls =>
-      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩, #[])
+      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (unusableClassName c cls), cn.node.id⟩, #[])
       else
         let isCtor := cls.ctor.any (·.id == cn.node.id)
         let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
