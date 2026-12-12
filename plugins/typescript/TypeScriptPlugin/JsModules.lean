@@ -26,17 +26,6 @@ namespace TypeScriptPlugin.JsModules
 
 open TypeScriptPlugin.Export TypeScriptPlugin.JsTree
 
-/-- What a module-scope name denotes once the import and export tables are followed. -/
-inductive Res where
-  /-- a declaration node: a function, a variable, a class, an enum or a namespace -/
-  | decl (node : Nat)
-  /-- a module namespace object: the root node of the module -/
-  | ns (sf : Nat)
-  /-- a binding of a module outside the project (a package, a library file) -/
-  | external
-  /-- no such export, an ambiguous star export, or a cycle of re-exports -/
-  | missing
-  deriving BEq, Repr, Inhabited
 
 /-- The kinds of node an identifier's symbol can declare when the symbol is an alias of another module's binding. -/
 def aliasKinds : List String := ["ImportSpecifier", "ImportClause", "NamespaceImport", "NamespaceExport", "ExportSpecifier"]
@@ -233,6 +222,21 @@ def resolveAlias (t : Tree) (fuel : Nat) (a : NodeRec) : Res :=
           | none => .missing
       | _, _ => .missing
     | _ => .missing
+
+/-- `resolveAlias t 256 a`, read from the tree's memo when it has one (`withAliasMemo`): every use of an imported name
+resolved its alias again, walking the modules the name is re-exported through (a barrel of thousands of statements, once
+per identifier), which made a program's translation grow with uses times barrel size (WG-6762). -/
+def resolveAlias256 (t : Tree) (a : NodeRec) : Res :=
+  match t.aliasMemo.get? a.id with
+  | some th => th.get
+  | none => resolveAlias t 256 a
+
+/-- The tree with a lazily computed `resolveAlias t 256` for each alias node (an import or export specifier, a clause, a
+namespace import or export): each is resolved at most once, on first use. -/
+def withAliasMemo (t : Tree) : Tree :=
+  let memo := t.nodes.foldl (fun (m : Std.HashMap Nat (Thunk Res)) n =>
+    if isAlias n.kind then m.insert n.id (Thunk.mk fun _ => resolveAlias t 256 n) else m) {}
+  { t with aliasMemo := memo }
 
 /-- The project modules a module requests, in source order. -/
 def requested (t : Tree) (sf : Nat) : List Nat :=
