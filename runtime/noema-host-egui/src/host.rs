@@ -50,6 +50,8 @@ pub struct Host<P: Program> {
     replay_entropy: Option<u64>,
     /// where a live run's entropy comes from (the operating system; a test may fix it)
     pub entropy: fn() -> u64,
+    /// time spent in the program this frame (`telemetry`; taken by the loop at the end of each frame)
+    pub prof: crate::telemetry::Prof,
 }
 
 /// 64 bits from the operating system: the keys of a fresh `RandomState`, which std seeds from the system's random
@@ -64,7 +66,7 @@ impl<P: Program> Host<P> {
         Host {
             state: P::init(), authority, effects: Effects::default(), transcript: Vec::new(), io: Box::new(HeadlessIo::default()),
             inbox: VecDeque::new(), log: Vec::new(), replaying: false, recorded: VecDeque::new(),
-            started: false, replay_entropy: None, entropy: os_entropy,
+            started: false, replay_entropy: None, entropy: os_entropy, prof: Default::default(),
         }
     }
 
@@ -151,8 +153,11 @@ impl<P: Program> Host<P> {
         if !P::INPUT { return; }
         if !self.started { self.ensure_started(now); }
         self.transcript.push(format!("E @{now} {ev}"));
+        let t = crate::telemetry::Stopwatch::start();
         let (next, cmds) = P::step(self.state.clone(), now, ev);
         self.state = next;
+        self.prof.step_ns += t.ns();
+        self.prof.steps += 1;
         for c in cmds {
             self.transcript.push(format!("C {c}"));
             let out = execute(&c, &self.authority, &mut self.effects, now);
@@ -192,6 +197,38 @@ impl<P: Program> Host<P> {
         let v = P::view(&self.state, w.round() as i32, h.round() as i32)?;
         v.validate()?;
         Ok(v)
+    }
+
+    /// `view`, with its time added to `prof` (the program's view and conversion, then the check).
+    pub fn view_timed(&mut self, w: f32, h: f32) -> Result<Frame, ModelError> {
+        let t = crate::telemetry::Stopwatch::start();
+        let v = P::view(&self.state, w.round() as i32, h.round() as i32)?;
+        self.prof.view_ns += t.ns();
+        let t1 = crate::telemetry::Stopwatch::start();
+        v.validate()?;
+        self.prof.validate_ns += t1.ns();
+        Ok(v)
+    }
+
+    /// The size of every structure the host keeps that grows with use (`telemetry`): the transcript, the effects'
+    /// log, storage, store journal and pending completions, and the platform queues.
+    pub fn sizes(&self) -> crate::telemetry::Sizes {
+        let fx = &self.effects;
+        vec![
+            ("host_transcript_lines", self.transcript.len() as u64),
+            ("host_transcript_bytes", self.transcript.iter().map(|l| l.len() as u64).sum()),
+            ("fx_log_entries", fx.log.len() as u64),
+            ("fx_log_bytes", fx.log.iter().map(|l| l.len() as u64).sum()),
+            ("fx_storage_keys", fx.storage.len() as u64),
+            ("fx_storage_bytes", fx.storage.iter().map(|(k, v)| (k.len() + v.len()) as u64).sum()),
+            ("fx_journal_entries", fx.journal.len() as u64),
+            ("fx_journal_bytes", fx.journal.iter().map(|(_, e)| e.len() as u64).sum()),
+            ("fx_pending", fx.pending.len() as u64),
+            ("fx_requests", fx.requests.len() as u64),
+            ("host_inbox", self.inbox.len() as u64),
+            ("host_platform_log", self.log.len() as u64),
+            ("host_recorded", self.recorded.len() as u64),
+        ]
     }
 }
 
