@@ -1,4 +1,5 @@
 import GhidraPlugin.TranslateBase
+import GhidraPlugin.TranslateSimd
 import Noema.Core.Machine
 /-!
 # Control-flow operations of the P-code translation (WG-6658)
@@ -17,7 +18,13 @@ pointer, a loaded table entry, an extended entry and a switch target), and `tran
 it enumerates from the carried `GPX2` section bytes into `Ctx.switchTargets`. The scan is over the
 function's instruction list, not its control-flow graph, so it is the pattern in that list that counts;
 the dispatch itself compares the runtime target value, so it lands exactly on an enumerated target or
-fails with `dynamic-branch-target` and never on a guessed one.
+fails with `dynamic-branch-target` and never on a guessed one. A `BRANCHIND` with no switch dispatch and a
+non-constant target dispatches over this function's own instruction addresses (`ownDispatch`); a value outside
+them fails with `indirect jump outside function`.
+
+A backward branch inside one instruction (a `REP` prefix, for example) is a loop (WG-6587): each loop header
+gets its own definition (`loopId`) that re-enters the instruction's operations there, taking the temporaries
+live at the header (`liveUnique`) as arguments, and the backward branch applies it.
 -/
 namespace GhidraPlugin.Translate.Flow
 
@@ -26,6 +33,84 @@ open Noema GhidraPlugin.Export
 /-- The target of a p-code relative branch inside the instruction: the signed operation offset. -/
 def relTarget (i : Nat) (t : Vn) : Int :=
   (i : Int) + (if t.off ≥ 2 ^ (8 * t.size - 1) then (t.off : Int) - 2 ^ (8 * t.size) else t.off)
+
+/-- The op indices some intra-instruction branch of this instruction jumps back to (loop headers). -/
+def loopHeaders (ops : Array Op) : List Nat := Id.run do
+  let hs := (List.range ops.size).filterMap fun idx =>
+    match ops[idx]? with
+    | some op =>
+      if op.name == "BRANCH" || op.name == "CBRANCH" then
+        match op.ins[0]? with
+        | some t =>
+          if t.space == .const then
+            let tg := relTarget idx t
+            if 0 ≤ tg && tg ≤ (idx : Int) then some tg.toNat else none
+          else none
+        | none => none
+      else none
+    | none => none
+  pure hs.eraseDups
+
+/-- The definition holding the translation from a loop header: the instruction's own ops from there,
+rebound to the initial environment (temporaries are redefined by the body each iteration). -/
+def loopId (a h : Nat) : DefId := insnId a ++ ".loop" ++ toString h
+
+/-- The temporary varnodes written before op `h` that the ops from `h` on read before rewriting: the
+values a loop definition must take as parameters (a backward branch passes their current bindings). -/
+def liveUnique (ops : Array Op) (h : Nat) : List Vn := Id.run do
+  let mut pre : List Vn := []
+  for idx in (List.range h).reverse do
+    match ops[idx]? with
+    | some op =>
+      match op.out with
+      | some v =>
+        if v.space == .uniq && !(pre.any (fun p => uname p == uname v)) then pre := v :: pre
+        else pure ()
+      | none => pure ()
+    | none => pure ()
+  let overlap (a b : Vn) : Bool := a.off < b.off + b.size && b.off < a.off + a.size
+  let mut killed : List Vn := []
+  let mut live : List Vn := []
+  for idx in [h:ops.size] do
+    match ops[idx]? with
+    | some op =>
+      for v in op.ins.toList do
+        if v.space == .uniq then
+          match pre.find? (overlap · v) with
+          | some p =>
+            if !(killed.any (overlap · v)) && !(live.any (fun u => uname u == uname p)) then
+              live := live ++ [p]
+            else pure ()
+          | none => pure ()
+        else pure ()
+      match op.out with
+      | some v => if v.space == .uniq then killed := v :: killed else pure ()
+      | none => pure ()
+    | none => pure ()
+  pure live
+
+/-- The result type of a loop definition after its state argument: one arrow per captured temporary,
+each carrying the translation's effects (the body may perform `ghidra.call`). -/
+def loopTy : List Ty → Ty
+  | [] => .bytes
+  | t :: rest => .arrow t fx (loopTy rest)
+
+/-- Wrap a loop body in the function layers binding the captured temporaries (innermost last). -/
+def fnWrap : List Ty → Expr → Expr
+  | [], inner => inner
+  | t :: rest, inner => .fn t fx (loopTy rest) (fnWrap rest inner)
+
+/-- A backward branch to op index `h`: the loop definition applied to the state and the current bindings of
+its captured temporaries, or the refusal when `h` is not a loop header of this instruction. -/
+def loopBack (ctx : Ctx) (env : Env) (h : Nat) : R Expr := do
+  match ctx.loops[h]? with
+  | some (d, live) =>
+    let s ← stateVar env
+    let args ← live.mapM fun v => do
+      let ix ← lookup env (uname v)
+      pure (Expr.var ix)
+    .ok (args.foldl (fun acc a => .app acc a) (.app (.ref d []) s))
+  | none => .error "intra-instruction-backward-branch"
 
 /-- A `RETURN`: the result is the state. -/
 def returnOp (env : Env) : R Tr := do
@@ -38,7 +123,7 @@ def branchOp (ctx : Ctx) (env : Env) (i : Nat) (t : Vn) (lower : Nat → Env →
     .ok (e, cs, "flow" :: rs)
   else if t.space == .const then do
     let target := relTarget i t
-    if target ≤ (i : Int) then .error "intra-instruction-backward-branch"
+    if target ≤ (i : Int) then .ok (← loopBack ctx env target.toNat, [], ["flow"])
     else lower target.toNat env
   else .error "branch-target-space"
 
@@ -49,9 +134,10 @@ def cbranchOp (ctx : Ctx) (env : Env) (i : Nat) (t c : Vn) (lower : Nat → Env 
     if t.space == .ram then jumpTo ctx env t.off
     else if t.space == .const then do
       let target := relTarget i t
-      if target ≤ (i : Int) then throw "intra-instruction-backward-branch"
-      let (e, cs, _) ← lower target.toNat env
-      pure (e, cs, [])
+      if target ≤ (i : Int) then pure (← loopBack ctx env target.toNat, [], [])
+      else do
+        let (e, cs, _) ← lower target.toNat env
+        pure (e, cs, [])
     else throw "branch-target-space"
   let (elseE, c2, r2) ← lower (i + 1) env
   let w ← wOf c.size
@@ -254,14 +340,36 @@ def dispatchExpr (s tv : Expr) : List Nat → Expr
   | a :: rest =>
     .ite (cmp .ne .u64 tv (lit .u64 a)) (dispatchExpr s tv rest) (.app (.ref (insnId a) []) s)
 
+/-- Dispatch on a computed jump target: a balanced comparison tree over sorted instruction addresses, each
+leaf continuing at that instruction's definition; any other value is the structured failure. -/
+def dispatchGo (s tv : Expr) : Nat → List Nat → Expr
+  | 0, _ => .fail .bytes "indirect jump outside function"
+  | _ + 1, [] => .fail .bytes "indirect jump outside function"
+  | _ + 1, [a] =>
+    .ite (cmp .eq .u64 tv (lit .u64 a)) (.app (.ref (insnId a) []) s)
+      (.fail .bytes "indirect jump outside function")
+  | fuel + 1, l =>
+    let (lo, hi) := l.splitAt (l.length / 2)
+    match hi with
+    | a :: _ => .ite (cmp .lt .u64 tv (lit .u64 a))
+        (dispatchGo s tv fuel lo) (dispatchGo s tv fuel hi)
+    | [] => dispatchGo s tv fuel lo
+
+/-- The fallback dispatch of a `BRANCHIND`: over this function's own instruction addresses only (not
+`Ctx.orphans`), so it adds no dependency on another unit's translation. -/
+def ownDispatch (ctx : Ctx) (env : Env) (t : Vn) : R Tr := do
+  let s ← stateVar env
+  let w ← wOf t.size
+  let tv := resize w .u64 (← readVn env t)
+  let addrs := (ctx.insns.toArray.qsort (· < ·)).toList
+  .ok (dispatchGo s tv (addrs.length + 1) addrs, [], ["flow"])
+
 /-- A `BRANCHIND` (WG-6587, WG-6660): a constant target varnode is a direct branch to that address, translated
 exactly as a ram `BRANCH` to it (`jumpTo`: an instruction of this function, a callable entry, an effect for an
 untranslated entry, else the refusal `branch-out-of-function:<target>`). A size-8 register target carrying an
 enumerated switch dispatch (`Ctx.switchTargets`, from `switchDispatch`) is the finite dispatch
-`dispatchExpr` over those targets, under the `flow` rule. Every other target shape (a register, a temporary, a
-ram slot whose contents are the target, a directly loaded absolute entry with no extension and addend, and any
-switch whose enumerated prefix is empty) is refused as `indirect-jump`, as before. On `GPX1` input the dispatch list is
-always empty, so the refusal is exactly as before. -/
+`dispatchExpr` over those targets, under the `flow` rule. Every other target shape is the fallback
+`ownDispatch` over this function's own instructions. -/
 def branchIndOp (ctx : Ctx) (env : Env) (t : Vn) : R Tr :=
   if t.space == .const then do
     let (e, cs, rs) ← jumpTo ctx env t.off
@@ -270,7 +378,7 @@ def branchIndOp (ctx : Ctx) (env : Env) (t : Vn) : R Tr :=
     let tv ← readVn env t
     let s ← stateVar env
     .ok (dispatchExpr s tv ctx.switchTargets, [], ["flow"])
-  else .error "indirect-jump"
+  else ownDispatch ctx env t
 
 /-- A `CALLIND` through varnode `t` at operation index `i`. -/
 def callIndOp (env : Env) (i : Nat) (t : Vn) (lower : Nat → Env → R Tr) : R Tr := do
@@ -281,18 +389,34 @@ def callIndOp (env : Env) (i : Nat) (t : Vn) (lower : Nat → Env → R Tr) : R 
     let (rest, cs, rs) ← lower (i + 1) ("S" :: env)
     .ok (.letE (effectCall s tv) rest, cs, "flow" :: "effect:indirect" :: rs)
 
-/-- A `CALLOTHER`, named through the first input varnode. The user-operation names `LOCK` and `UNLOCK` (WG-6662)
-continue with the environment and state unchanged and name the `lock` rule: they are sequential no-ops, the
-atomicity deviation recorded in `GhidraPlugin.Translate`'s memory-model paragraph. Every other user-operation is
-refused with its user-operation name, as before. -/
-def callOtherOp (ctx : Ctx) (env : Env) (i : Nat) (first : Option Vn) (lower : Nat → Env → R Tr) : R Tr := do
-  let nm := match first with
+/-- The user operations that are sequential no-ops under the `lock` rule: the `LOCK`/`UNLOCK` bookends (WG-6662)
+and the `XACQUIRE`/`XRELEASE` lock-elision hints. -/
+def lockUserops : List String := ["LOCK", "UNLOCK", "XACQUIRE", "XRELEASE"]
+
+/-- A `CALLOTHER`, named through the first input varnode. The `lockUserops` continue with the environment and
+state unchanged and name the `lock` rule: they are sequential no-ops, the atomicity deviation recorded in
+`GhidraPlugin.Translate`'s memory-model paragraph. `invalidInstructionException` and `swi` with a constant
+number are traps, the structured failures `invalid instruction` and `software interrupt <n>`. The packed SSE
+operations are `GhidraPlugin.Translate.Simd`. Every other user-operation is refused with its name. -/
+def callOtherOp (ctx : Ctx) (env : Env) (i : Nat) (ins : Array Vn) (out : Option Vn)
+    (lower : Nat → Env → R Tr) : R Tr := do
+  let nm := match ins[0]? with
     | some v => (ctx.userops.find? (fun (p : Nat × String) => p.1 == v.off)).map (fun (p : Nat × String) => p.2) |>.getD ("#" ++ hex v.off)
     | none => "?"
-  if nm == "LOCK" || nm == "UNLOCK" then do
+  if lockUserops.contains nm then do
     let (e, cs, rs) ← lower (i + 1) env
     .ok (e, cs, "lock" :: rs)
-  else .error s!"callother:{nm}"
+  else if nm == "invalidInstructionException" then .ok (.fail .bytes "invalid instruction", [], ["flow"])
+  else if nm == "swi" then
+    match ins[1]? with
+    | some c =>
+      if c.space == .const then .ok (.fail .bytes s!"software interrupt {c.off}", [], ["flow"])
+      else .error s!"callother:{nm}"
+    | none => .error s!"callother:{nm}"
+  else
+    match Simd.simdOp env nm ins out (fun env' => lower (i + 1) env') with
+    | some r => r
+    | none => .error s!"callother:{nm}"
 
 /-! ## Refusal explanations (WG-6665)
 
@@ -371,7 +495,7 @@ other `BRANCHIND` gives `dynamic-branch-target`. With no refusing record the evi
 first `userops` entry whose index equals the first input varnode's offset, else `#` plus that
 offset in hex; with no first input the name is `?` and `userop-index` is `-`. The site is the
 first `CALLOTHER` operation whose derived name equals the detail suffix after `callother:` and
-is neither `LOCK` nor `UNLOCK` (falling back to the first non-`LOCK`/`UNLOCK` `CALLOTHER`, then
+is not in `lockUserops` (falling back to the first such `CALLOTHER` outside `lockUserops`, then
 to no site with the suffix itself as `userop`, `userop-index=-` and missing `unknown-refusal`).
 Evidence is `userop=<name>;userop-index=<decimal
 offset or ->`. The missing capability compares the ASCII-lowercased name (`String.toLower`):
@@ -666,9 +790,8 @@ def explainRefusal (entries allInsns : Std.HashSet Nat) (userops : Array (Nat ×
   else if head == "callother" then
     let suf := explSuffix detail "callother:"
     let named := fun op => op.name == "CALLOTHER" && (explUserop userops op).1 == suf &&
-      (explUserop userops op).1 != "LOCK" && (explUserop userops op).1 != "UNLOCK"
-    let anyRefusing := fun op => op.name == "CALLOTHER" && (explUserop userops op).1 != "LOCK" &&
-      (explUserop userops op).1 != "UNLOCK"
+      !lockUserops.contains (explUserop userops op).1
+    let anyRefusing := fun op => op.name == "CALLOTHER" && !lockUserops.contains (explUserop userops op).1
     match explFirstOp f named with
     | some (addr, _, op) =>
       let (nm, ix) := explUserop userops op
