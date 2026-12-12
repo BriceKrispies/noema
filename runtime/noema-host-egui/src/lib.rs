@@ -1,20 +1,19 @@
 //! The trusted host runtime of Noema-emitted programs (WG-6581, WG-6583).
 //!
 //! A program is three emitted pure functions: `init`, `step(state, event) -> (state, commands)` and
-//! `view(state) -> view model`.  This crate owns everything effectful around them: it draws the view model
+//! `view(state, w, h) -> frame`.  This crate owns everything effectful around them: it draws the view model
 //! with egui, turns input into typed events, and executes commands only when their authority is granted
-//! (default deny).  Nothing in it knows an application; the sample in `sample` is one program.
+//! (default deny).  Nothing in it knows an application: `app` is the generic bridge to any application emitted from a store.
 //!
 //! The same declaration is in `codegen/Codegen/HostEgui.lean`; `command::OPS` and `host::Authority` mirror it and
 //! `NoemaTests.HostTest` checks the pins.
 #![deny(unsafe_code)]
 
+pub mod app;
 pub mod command;
-pub mod eidovra;
 pub mod host;
 pub mod model;
 pub mod png;
-pub mod sample;
 pub mod trace;
 pub mod ui;
 #[cfg(feature = "window")]
@@ -31,11 +30,11 @@ pub mod web;
 pub mod wasm_replay {
     use std::sync::OnceLock;
     static OUT: OnceLock<String> = OnceLock::new();
-    const TRACE: &str = include_str!("../trace/sample.trace");
+    const TRACE: &str = include_str!("../trace/app.trace");
     fn out() -> &'static str {
         OUT.get_or_init(|| {
             let frames = crate::trace::decode(TRACE).expect("trace");
-            let mut s = crate::headless::Session::<crate::sample::SampleProgram>::new(crate::sample::default_authority());
+            let mut s = crate::headless::Session::<crate::app::AppProgram>::new(crate::app::default_authority());
             s.replay(&frames).expect("view");
             s.host.transcript.join("\n") + "\n"
         })
