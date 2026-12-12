@@ -36,9 +36,14 @@ fn find_entry(items: &[MenuItem], id: u32) -> bool {
 
 /// The canvas node `id` of a frame, searched through clips: its rectangle and pixel size.
 fn find_canvas(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32)> {
+    canvas_node(ns, id).map(|(r, w, h, _)| (r, w, h))
+}
+
+/// The canvas node `id` of a frame, searched through clips: its rectangle, pixel size and pixels.
+pub fn canvas_node(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32, &[u32])> {
     ns.iter().find_map(|n| match n {
-        Node::Canvas { id: c, rect, w, h, .. } if *c == id => Some((*rect, *w, *h)),
-        Node::Clip(_, children) => find_canvas(children, id),
+        Node::Canvas { id: c, rect, w, h, pixels, .. } if *c == id => Some((*rect, *w, *h, pixels.as_slice())),
+        Node::Clip(_, children) => canvas_node(children, id),
         _ => None,
     })
 }
