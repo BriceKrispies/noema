@@ -548,6 +548,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
            name := ((t.nameSym? p.1.id).map (t.symName ·)).getD "", tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
       inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id } : JsClasses.InitInfo)).toArray,
       reach := reachMap }
+  -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
+  let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => tb.withIndex t
   let all ← P.span "js.run.constructs" (fun _ => []) fun _ => constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits
   let boxed ← P.span "js.run.boxedSyms" (fun _ => []) fun _ => boxedSyms t
   let rows0 ← fixpointM P t all infos tb boxed

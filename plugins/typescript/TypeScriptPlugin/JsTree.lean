@@ -29,6 +29,10 @@ structure Tree where
   targetOf : Std.HashMap Nat Nat := {}
   /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
   origins : Std.HashMap Nat String := {}
+  /-- The texts of the checker's object or primitive types (an object, an enum or a non-primitive flag, not a type
+  parameter), once (WG-6734): `memberNonNullish` looked each union member up by a scan of every type of the program.
+  `none` for a tree not made by `ofDoc`, whose lookups scan. -/
+  nonNullTexts : Option (Std.HashSet String) := none
 
 /-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
 def unitsStr (u : JsStr) : String :=
@@ -57,8 +61,18 @@ def Tree.ofDoc (d : Doc) : Tree :=
       | none => m
     else m) {}
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
+  let nonNull := d.types.foldl (fun (s : Std.HashSet String) (ty : TypeRec) =>
+    if ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 && ty.flags &&& 262144 == 0 then s.insert (unitsStr ty.text) else s) {}
   { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
-    targetOf := targetOf, origins := origins }
+    targetOf := targetOf, origins := origins, nonNullTexts := some nonNull }
+
+/-- Whether `m` is the text of a type of the program that the checker gives an object or primitive kind (and that is not a
+type parameter). -/
+def Tree.nonNullishTypeText (t : Tree) (m : String) : Bool :=
+  match t.nonNullTexts with
+  | some s => s.contains m
+  | none => t.types.any fun ty => unitsStr ty.text == m && ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 &&
+      ty.flags &&& 262144 == 0
 
 def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
 
