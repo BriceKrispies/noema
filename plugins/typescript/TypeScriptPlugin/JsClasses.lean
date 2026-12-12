@@ -208,7 +208,7 @@ def declNode (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (n : NodeRec) : O
       match (decls.get? (s.declFile, s.declPos)).bind t.node? with
       | some d =>
         if JsModules.isAlias d.kind then
-          match JsModules.resolveAlias t 256 d with
+          match JsModules.resolveAlias256 t d with
           | .decl x => t.node? x
           | _ => none
         else some d
