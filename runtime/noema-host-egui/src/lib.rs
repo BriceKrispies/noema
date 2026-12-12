@@ -35,7 +35,10 @@ pub mod wasm_replay {
     fn out() -> &'static str {
         OUT.get_or_init(|| {
             let frames = crate::trace::decode(TRACE).expect("trace");
-            let mut s = crate::headless::Session::<crate::app::AppProgram>::new(crate::app::default_authority());
+            // the trace runs under the grants it recorded
+            let auth = crate::command::replay_authority(crate::trace::grants_of(TRACE).as_deref(), None, &crate::app::default_authority())
+                .expect("grants");
+            let mut s = crate::headless::Session::<crate::app::AppProgram>::new(auth);
             s.replay(&frames).expect("view");
             s.host.transcript.join("\n") + "\n"
         })

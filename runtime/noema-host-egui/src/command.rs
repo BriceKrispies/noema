@@ -118,6 +118,20 @@ impl Authority {
         self
     }
     pub fn allows(&self, a: &str) -> bool { self.granted.contains(a) }
+    /// The grants as sorted text tokens: `authority` or `authority=scope` (one per scope).  A trace records them.
+    pub fn tokens(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for a in &self.granted {
+            let sc = self.scopes(a);
+            if sc.is_empty() { out.push(a.clone()); } else { for d in sc { out.push(format!("{a}={d}")); } }
+        }
+        out.sort();
+        out
+    }
+    /// The authority a token list (`tokens`) names; nothing else is granted.
+    pub fn from_tokens(tokens: &[String]) -> Authority {
+        tokens.iter().fold(Authority::none(), |a, t| match t.split_once('=') { Some((n, d)) => a.grant_in(n, d), None => a.grant(t) })
+    }
     pub fn scopes(&self, a: &str) -> &[String] { self.scopes.get(a).map(Vec::as_slice).unwrap_or(&[]) }
     /// Is `url` allowed by `app.open_url`?  Its scheme must be `https` or one the grant names, and it holds no
     /// whitespace or control character.
@@ -143,6 +157,25 @@ impl Authority {
         })
     }
     pub fn granted(&self) -> impl Iterator<Item = &String> { self.granted.iter() }
+}
+
+/// The authority a replay runs under.  A trace records the grants it ran under (`recorded`).  With none named on the
+/// command line (`cli` is `None`) the recorded grants are used; if the command line names grants they must be the
+/// recorded ones, and any difference is refused by name, never replayed under other authority.  A trace with no
+/// record of its grants is replayed under `cli` (or `default`).
+pub fn replay_authority(recorded: Option<&[String]>, cli: Option<&Authority>, default: &Authority) -> Result<Authority, String> {
+    match (recorded, cli) {
+        (Some(r), None) => Ok(Authority::from_tokens(r)),
+        (Some(r), Some(c)) => {
+            let mut want = r.to_vec();
+            want.sort();
+            if c.tokens() == want { Ok(c.clone()) } else {
+                Err(format!("refused:grants-differ: the trace ran under [{}], the command line grants [{}]", want.join(" "), c.tokens().join(" ")))
+            }
+        }
+        (None, Some(c)) => Ok(c.clone()),
+        (None, None) => Ok(default.clone()),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -306,5 +339,25 @@ mod tests {
         assert!(fx.requests.is_empty());
         // granted without a directory: nothing is writable
         assert!(!Authority::none().grant("app.write_file").path_allowed("files/a.txt"));
+    }
+
+    #[test]
+    fn tokens_round_trip_and_replay_refuses_other_grants() {
+        let a = Authority::none().grant("timer").grant("app.open_url").grant_in("app.write_file", "d").grant_in("app.write_file", "e");
+        assert_eq!(a.tokens(), vec!["app.open_url", "app.write_file=d", "app.write_file=e", "timer"]);
+        assert_eq!(Authority::from_tokens(&a.tokens()).tokens(), a.tokens());
+        let rec = a.tokens();
+        let default = Authority::none().grant("timer");
+        // no grants named: the recorded ones
+        assert_eq!(replay_authority(Some(&rec), None, &default).unwrap().tokens(), rec);
+        // the same grants named: accepted
+        assert!(replay_authority(Some(&rec), Some(&a), &default).is_ok());
+        // different grants named (fewer, more, another scope): refused by name
+        for other in [Authority::none().grant("timer"), a.clone().grant("app.pick_file"), Authority::none().grant("timer").grant("app.open_url").grant_in("app.write_file", "x")] {
+            let e = replay_authority(Some(&rec), Some(&other), &default).unwrap_err();
+            assert!(e.starts_with("refused:grants-differ:"), "{e}");
+        }
+        // no record: the command line's, else the default
+        assert_eq!(replay_authority(None, None, &default).unwrap().tokens(), default.tokens());
     }
 }
