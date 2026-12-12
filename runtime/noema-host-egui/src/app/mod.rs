@@ -89,8 +89,8 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C5(id, r, l, v) => m::Node::Field { id: *id, rect: rect(r), label: label(l, "text field")?, value: v.to_string() },
         N::C6(id, r, l, v, min, max) => m::Node::Number {
             id: *id, rect: rect(r), label: label(l, "number field")?, value: *v, min: *min, max: *max },
-        N::C7(id, r, l, w, h, px) => m::Node::Canvas {
-            id: *id, rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec() },
+        N::C7(id, r, l, w, h, px, rev, d) => m::Node::Canvas {
+            id: *id, rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec(), revision: *rev, damage: rect(d) },
         N::C8(r, c) => m::Node::Clip(rect(r), c.iter().map(node).collect::<Result<_, _>>()?),
         N::C9(r, ms) => m::Node::MenuBar(rect(r), ms.iter().map(menu).collect::<Result<_, _>>()?),
         N::C10(r, mk, c) => m::Node::Icon(rect(r), mask(mk), color(c)),

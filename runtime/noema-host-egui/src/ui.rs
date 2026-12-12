@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub struct Layout {
     pub rects: BTreeMap<u32, egui::Rect>,
-    canvases: BTreeMap<u32, (u64, egui::TextureHandle)>,
+    /// canvas textures by id, with what they hold: a revision, or the pixel hash of an unversioned canvas
+    canvases: BTreeMap<u32, (CanvasKey, egui::TextureHandle)>,
     /// mask textures (white where set, clear elsewhere; tinted when drawn), by the hash of the mask
     masks: BTreeMap<u64, egui::TextureHandle>,
     /// the pressed look of the frame being drawn
@@ -25,6 +26,11 @@ pub struct Layout {
 }
 
 pub const MENU_TITLE_BASE: u32 = 1_000_000;
+
+/// What a canvas texture holds (`std.ui.Canvas`, WG-6837): the revision the program gave it, or for an unversioned
+/// canvas (revision 0) the hash of its pixels and its size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CanvasKey { Revision(u64), Hash(u64) }
 
 fn color(c: m::Color) -> Color32 { Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a) }
 
@@ -136,6 +142,37 @@ fn items(ui: &mut egui::Ui, is: &[MenuItem], events: &mut Vec<Event>, layout: &m
 
 fn hash(px: &[u32]) -> u64 {
     px.iter().fold(0xcbf29ce484222325u64, |h, p| (h ^ *p as u64).wrapping_mul(0x100000001b3))
+}
+
+fn texel(p: u32) -> Color32 { Color32::from_rgba_unmultiplied(p as u8, (p >> 8) as u8, (p >> 16) as u8, (p >> 24) as u8) }
+
+/// The texture of canvas `id` for this frame.  An unversioned canvas (revision 0) is uploaded whole when its pixels or
+/// size differ from what the texture holds.  A versioned canvas uploads nothing while its revision is the one held; when
+/// the texture holds revision `revision - 1` at the same size, only the damaged rectangle is uploaded; otherwise the
+/// whole canvas (`std.ui.Canvas`, WG-6837).  The rectangle was checked against the size by `Frame::validate`.
+fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, pixels: &[u32], revision: u64, d: m::Rect) -> egui::TextureId {
+    let size = [w as usize, h as usize];
+    let held = layout.canvases.get(&id).map(|(k, t)| (*k, t.resolution() == size));
+    let key = if revision == 0 { CanvasKey::Hash(hash(pixels) ^ ((w as u64) << 32) ^ h as u64) } else { CanvasKey::Revision(revision) };
+    match held {
+        Some((k, true)) if k == key => {}
+        Some((CanvasKey::Revision(r), true)) if revision >= 2 && r == revision - 1 => {
+            let (x, y, dw, dh) = (d.x as usize, d.y as usize, d.w as usize, d.h as usize);
+            let tex = &mut layout.canvases.get_mut(&id).expect("held").1;
+            if dw > 0 && dh > 0 {
+                let mut part = Vec::with_capacity(dw * dh);
+                for row in y..y + dh { part.extend(pixels[row * size[0] + x..row * size[0] + x + dw].iter().map(|p| texel(*p))); }
+                tex.set_partial([x, y], egui::ColorImage::new([dw, dh], part), egui::TextureOptions::NEAREST);
+            }
+            layout.canvases.get_mut(&id).expect("held").0 = key;
+        }
+        _ => {
+            let rgba: Vec<Color32> = pixels.iter().map(|p| texel(*p)).collect();
+            let tex = ui.ctx().load_texture(format!("noema-canvas-{id}"), egui::ColorImage::new(size, rgba), egui::TextureOptions::NEAREST);
+            layout.canvases.insert(id, (key, tex));
+        }
+    }
+    layout.canvases[&id].1.id()
 }
 
 fn mask_texture(ui: &egui::Ui, layout: &mut Layout, k: &m::Mask) -> egui::TextureId {
@@ -336,22 +373,8 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 if resp.changed() && s != *value { events.push(Event::TextChanged(*id, s.clone())); }
                 if committed(ui, &resp) { events.push(Event::FieldCommitted(*id, s)); }
             }
-            Node::Canvas { id, rect: r, label, w, h, pixels } => {
-                let key = hash(pixels) ^ ((*w as u64) << 32) ^ *h as u64;
-                let stale = layout.canvases.get(id).map(|(k, _)| *k != key).unwrap_or(true);
-                if stale {
-                    let rgba: Vec<Color32> = pixels
-                        .iter()
-                        .map(|p| Color32::from_rgba_unmultiplied(*p as u8, (*p >> 8) as u8, (*p >> 16) as u8, (*p >> 24) as u8))
-                        .collect();
-                    let tex = ui.ctx().load_texture(
-                        format!("noema-canvas-{id}"),
-                        egui::ColorImage::new([*w as usize, *h as usize], rgba),
-                        egui::TextureOptions::NEAREST,
-                    );
-                    layout.canvases.insert(*id, (key, tex));
-                }
-                let tex_id = layout.canvases[id].1.id();
+            Node::Canvas { id, rect: r, label, w, h, pixels, revision, damage } => {
+                let tex_id = canvas_texture(ui, layout, *id, *w, *h, pixels, *revision, *damage);
                 let rr = rect(*r);
                 let resp = ui.put(rr, egui::Image::new((tex_id, rr.size())).sense(Sense::click_and_drag()));
                 info(&resp, Role::Image, label);

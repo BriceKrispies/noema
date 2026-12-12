@@ -10,6 +10,8 @@ pub enum ModelError {
     EmptyLabel(&'static str),
     DuplicateId(u32),
     CanvasSize { id: u32 },
+    /// a canvas whose damaged rectangle does not lie inside its `w` x `h` pixels
+    CanvasDamage { id: u32 },
     WidgetStates(usize),
     BadNumber(&'static str),
     EmptyTextStyleName,
@@ -25,6 +27,7 @@ impl fmt::Display for ModelError {
             ModelError::EmptyLabel(w) => write!(f, "refused:ui.label: {w} has no accessibility label"),
             ModelError::DuplicateId(id) => write!(f, "refused:ui.id: id {id} is used twice"),
             ModelError::CanvasSize { id } => write!(f, "refused:ui.canvas: canvas {id} pixel count is not width x height"),
+            ModelError::CanvasDamage { id } => write!(f, "refused:ui.canvas: canvas {id} damage rectangle is not inside the canvas"),
             ModelError::WidgetStates(n) => write!(f, "refused:ui.style.widgets: {n} widget states, expected 5"),
             ModelError::BadNumber(w) => write!(f, "refused:ui.number: {w} is not a finite non-negative number"),
             ModelError::EmptyTextStyleName => write!(f, "refused:ui.style.text_styles: a text style has no name"),
@@ -150,8 +153,10 @@ pub enum Node {
     Button { id: u32, rect: Rect, label: Label, text: Text, enabled: bool, selected: bool },
     Field { id: u32, rect: Rect, label: Label, value: String },
     Number { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64 },
-    /// `pixels` are packed `0xAABBGGRR` words, row-major, `w * h` of them
-    Canvas { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32> },
+    /// `pixels` are packed `0xAABBGGRR` words, row-major, `w * h` of them.  `revision` 0 is unversioned (the host
+    /// compares the pixels); another revision promises the same pixels for the same `id` and revision, and `damage`
+    /// (canvas pixels) is the only part that differs from revision `revision - 1` of the same `id`.
+    Canvas { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32>, revision: u64, damage: Rect },
     Clip(Rect, Vec<Node>),
     MenuBar(Rect, Vec<Menu>),
     /// the set pixels of the mask in the colour, scaled to the rectangle with no smoothing
@@ -254,8 +259,10 @@ impl Frame {
                         if min > max { return Err(ModelError::NumberRange { id: *id }); }
                         ids.push(*id)
                     }
-                    Node::Canvas { id, w, h, pixels, .. } => {
+                    Node::Canvas { id, w, h, pixels, damage: d, .. } => {
                         if pixels.len() as u64 != (*w as u64) * (*h as u64) { return Err(ModelError::CanvasSize { id: *id }); }
+                        let inside = |o: i32, n: i32, size: u32| o >= 0 && n >= 0 && (o as i64) + (n as i64) <= size as i64;
+                        if !(inside(d.x, d.w, *w) && inside(d.y, d.h, *h)) { return Err(ModelError::CanvasDamage { id: *id }); }
                         ids.push(*id)
                     }
                     Node::Clip(_, c) => walk(c, ids, slots)?,
