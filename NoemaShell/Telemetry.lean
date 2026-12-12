@@ -1,5 +1,6 @@
 import Std.Data.HashMap
 import Noema.Api.Json
+import NoemaShell.Journal
 /-!
 # Telemetry (imperative shell, WG-6265)
 
@@ -19,6 +20,7 @@ Every extern is `never_extract`: its calls must run at the place they are writte
 module initialisation (a closed term would otherwise be evaluated before `--telemetry` is read).
 -/
 namespace NoemaShell.Telemetry
+open System (FilePath)
 open Noema Noema.Json
 
 @[extern "noema_tel_enabled", never_extract] opaque enabledRaw : Unit → Bool
@@ -32,6 +34,11 @@ open Noema Noema.Json
 @[extern "noema_tel_attr_num", never_extract] opaque attrNumRaw : @& String → UInt64 → IO Unit
 /-- The process memory now (WG-6711): 0 working set, 1 private bytes, 2 peak working set, 3 peak private bytes. -/
 @[extern "noema_tel_mem", never_extract] opaque memRaw : UInt8 → UInt64
+/-- Arms the recorder: records are kept in memory until `openRaw` gives them a file (WG-6760). -/
+@[extern "noema_tel_arm", never_extract] opaque armRaw : IO Bool
+@[extern "noema_tel_open", never_extract] opaque openRaw : @& String → IO Bool
+/-- The peaks (0 working set, 1 private bytes) and CPU time (2, ns) written at stop. -/
+@[extern "noema_tel_final", never_extract] opaque finalRaw : UInt8 → IO UInt64
 
 /-- Where `--telemetry` without a path writes. -/
 def defaultPath : String := "noema-telemetry.jsonl"
@@ -136,18 +143,90 @@ where
         let v := (a.drop 12).toString
         if v.isEmpty then .error "--telemetry=: empty path" else go rest (some v) acc
       else go rest p (a :: acc)
+/-- The arguments name the run journal's own commands (`noema runs ...`), which are not recorded. -/
+def isRunsCommand (args : List String) : Bool :=
+  let rec skip : List String → List String
+    | "--db" :: _ :: rest => skip rest
+    | "--permit" :: _ :: rest => skip rest
+    | "--prim-accept" :: _ :: rest => skip rest
+    | l => l
+  match skip args with
+  | "runs" :: _ => true
+  | _ => false
+
+/-- Records a process into the run journal (WG-6760).  A process with `NOEMA_RUN_DIR` (or with `--telemetry-run=ID` naming
+an existing run folder) joins that run; any other is a top-level process: it starts a run folder, prunes the journal, and
+exports `NOEMA_RUN_DIR` so its children join.  Best effort: a journal that cannot be written runs the program unrecorded. -/
+def recordJournal (run : Option String) (rest : List String) (k : List String → IO UInt32) : IO UInt32 := do
+  let some root ← Journal.runsDir | k rest
+  let proc ← Journal.processName
+  -- the run folder: a process with NOEMA_RUN_DIR (or --telemetry-run=ID naming an existing folder) joins it; any other
+  -- process is top level and starts one.  Only the reservation (folder and lock) is on this thread.
+  let envDir := ((← IO.getEnv "NOEMA_RUN_DIR").filter (!·.isEmpty)).map FilePath.mk
+  let mut folder : Option FilePath := none
+  let mut top := false
+  let mut start : J := J.obj []
+  match envDir with
+  | some d => folder := some d
+  | none =>
+    match run with
+    | some id =>
+      let f := root / id
+      if ← f.isDir then folder := some f
+    | none =>
+      try
+        let (f, _, st) ← Journal.reserveRun root ((← IO.appPath).toString :: rest) (Journal.pidRaw ())
+        folder := some f
+        top := true
+        start := st
+      catch _ => pure ()
+  let some f := folder | k rest
+  if top then
+    try Journal.setEnvRaw "NOEMA_RUN_DIR" f.toString catch _ => pure ()
+  -- the recorder is armed here, so records from now on are kept in memory; the trace file and (top level) retention
+  -- run on a background task, which the exit waits for
+  setRunRaw (f.fileName.getD "")
+  let armed ← try armRaw catch _ => pure false
+  let keep ← if top then some <$> Journal.keepCount else pure none
+  let task ← IO.asTask (Journal.startBackground root keep f proc (fun file => openRaw file.toString))
+  let finish (code : UInt32) : IO Unit := do
+    -- the exit waits for the background start (worst case: the process ends before the trace is open)
+    let opened : Option String ← match ← IO.wait task with
+      | .ok r => pure r
+      | .error _ => pure none
+    if armed then stopRaw
+    let ws ← finalRaw 0
+    let priv ← finalRaw 1
+    let cpu ← finalRaw 2
+    match opened with
+    | none => pure ()
+    | some name =>
+      if top then
+        let own : Journal.ProcSummary := { file := name, peakWs := ws.toNat, peakPrivate := priv.toNat, cpuNs := cpu.toNat, clean := true }
+        try Journal.finishRun f start code (some own) catch _ => pure ()
+      else
+        try Journal.recordStop f name ws.toNat priv.toNat cpu.toNat catch _ => pure ()
+    if top && opened.isNone then
+      try Journal.finishRun f start code none catch _ => pure ()
+  let code ← try k rest catch e => do finish 1; throw e
+  finish code
+  pure code
 
 /-- Runs `k` on the arguments without the switch.  With the switch, recording runs from before `k`
-until after it returns or throws; the file is complete when this returns. -/
+until after it returns or throws; the file is complete when this returns.  Without the switch, the run is
+recorded in the journal (WG-6760) unless `NOEMA_JOURNAL=off`. -/
 def withSwitch (args : List String) (k : List String → IO UInt32) : IO UInt32 := do
   let (run, args) := splitRun args
-  if let some r := run then setRunRaw r
   match splitSwitch args with
   | .error e =>
     IO.eprintln s!"noema: {e}"
     pure 2
-  | .ok (none, rest) => k rest
+  | .ok (none, rest) =>
+    if let some r := run then setRunRaw r
+    if (← Journal.enabled) && !isRunsCommand rest then recordJournal run rest k
+    else k rest
   | .ok (some path, rest) =>
+    if let some r := run then setRunRaw r
     unless ← startRaw path do
       IO.eprintln s!"noema: --telemetry: cannot write {path}"
       return 2

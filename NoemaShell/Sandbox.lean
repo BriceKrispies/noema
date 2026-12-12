@@ -110,7 +110,7 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   let modes := cfg.grants.toArray.map (fun g => if g.tree then (if g.data then "D" else "R") else if g.write then (if g.data then (if g.traverse then "u" else "v") else "w") else if g.data then "d" else "r")
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
-    (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
+    ((if cfg.env.any (·.1 == "NOEMA_JOURNAL") then cfg.env else ("NOEMA_JOURNAL", "off") :: cfg.env).toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
     (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot)
   if h : r.size = 11 then
     let problem := r[10]'(by omega)
