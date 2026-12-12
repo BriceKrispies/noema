@@ -42,7 +42,10 @@ def cmdList : IO UInt32 := do
   let runs := (← listRuns root).qsort (fun a b => a.1.fileName.getD "" > b.1.fileName.getD "")
   IO.println s!"{padR "run" 26}{padR "status" 9}{padR "exit" 6}{padR "started" 25}{padR "wall s" 9}{padR "peak MB" 9}command"
   for (folder, live, _) in runs do
-    let j ← readRunJson folder
+    -- a live run has no run.json until it ends: its start record is in its lock
+    let j ← match ← readRunJson folder with
+      | some j => pure (some j)
+      | none => lockStart folder
     let status :=
       if live then "running"
       else match j.bind (jStr · "status") with
@@ -86,7 +89,7 @@ def cmdEnd (folderArg exitArg : String) : IO UInt32 := do
   unless ← folder.isDir do
     IO.eprintln s!"noema runs end: no run folder {folderArg}"
     return 1
-  finishRun folder ex.toUInt32
+  finishRun folder ((← lockStart folder).getD (J.obj [])) ex.toUInt32 none
   pure 0
 
 def cli : List String → IO UInt32
