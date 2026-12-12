@@ -41,7 +41,7 @@ def cmdList : IO UInt32 := do
   let root ← journalRoot
   let runs := (← listRuns root).qsort (fun a b => a.1.fileName.getD "" > b.1.fileName.getD "")
   IO.println s!"{padR "run" 26}{padR "status" 9}{padR "exit" 6}{padR "started" 25}{padR "wall s" 9}{padR "peak MB" 9}command"
-  for (folder, live) in runs do
+  for (folder, live, _) in runs do
     let j ← readRunJson folder
     let status :=
       if live then "running"
