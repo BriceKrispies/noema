@@ -11,6 +11,9 @@ pub const SCREEN: (f32, f32) = (640.0, 400.0);
 /// seconds per frame: the clock is a function of the frame number, never the wall clock
 pub const FRAME_DT: f64 = 1.0 / 60.0;
 
+/// The program clock (ms) of a frame: 60 frames a second, in integers.
+pub fn clock_ms(frame: u64) -> u64 { frame * 50 / 3 }
+
 pub struct Session<P: Program> {
     pub host: Host<P>,
     pub layout: Layout,
@@ -29,6 +32,8 @@ impl<P: Program> Session<P> {
 
     /// One frame: feed `inputs`, draw the current view, dispatch the typed events it produced.
     pub fn frame(&mut self, inputs: Vec<Input>) -> Result<usize, ModelError> {
+        let now = clock_ms(self.frame);
+        self.host.advance(now);
         let view = self.host.view()?;
         let mut raw = egui::RawInput::default();
         raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(SCREEN.0, SCREEN.1)));
@@ -41,8 +46,23 @@ impl<P: Program> Session<P> {
         self.frame += 1;
         self.trace.push(inputs);
         let n = events.len();
-        for e in events { self.host.dispatch(e); }
+        for e in events { self.host.dispatch(now, e); }
         Ok(n)
+    }
+
+    /// The host with everything it did, and the program clock of the next frame: a window resumes from here.
+    pub fn into_host(self) -> (Host<P>, u64) {
+        let now = clock_ms(self.frame);
+        (self.host, now)
+    }
+
+    /// The program clock of the next frame (ms).
+    pub fn now(&self) -> u64 { clock_ms(self.frame) }
+
+    /// Run empty frames until the program clock has reached `ms` (a user who waits).
+    pub fn wait_until(&mut self, ms: u64) -> Result<(), ModelError> {
+        while self.now() < ms { self.frame(vec![])?; }
+        Ok(())
     }
 
     pub fn replay(&mut self, frames: &Frames) -> Result<(), ModelError> {
