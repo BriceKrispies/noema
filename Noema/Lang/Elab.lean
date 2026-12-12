@@ -75,7 +75,7 @@ def Env.typeDecl? (e : Env) (n : String) : Option TypeDecl :=
   | some d => some d
   | none => match e.store.bind (·.get? n) with
     | some (.type d) => some d
-    | _ => Noema.Stdlib.stdLook n
+    | _ => (Noema.Stdlib.stdLook n).orElse fun _ => Noema.Stdlib.uiTypes.lookup n
 
 def Env.specExists (e : Env) (id : String) : Bool :=
   !e.checkSpec || (match e.store with | none => true | some s => (s.get? id).isSome)
