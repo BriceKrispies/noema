@@ -285,15 +285,19 @@ before it, so a reference to a constant that is not yet evaluated (a later one, 
 evaluated) is not in scope and is refused. -/
 def constsOf (t : Tree) (excl : List Nat := []) : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) :=
   let decls := declIndex t
-  let ordered := (JsModules.evalOrder t).flatMap fun f => (moduleConsts t).filter fun p => p.1.file == f && !excl.contains p.1.id
-  (ordered.foldl (fun (acc : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) × Std.HashMap Nat ConstInfo)
+  -- the constants grouped by file once, in source order (WG-6731: scanning every node once per file was quadratic)
+  let exclS : Std.HashSet Nat := excl.foldl (fun s i => s.insert i) {}
+  let byFile : Std.HashMap Nat (Array (NodeRec × String)) := (moduleConsts t).foldl (fun m p =>
+    if exclS.contains p.1.id then m else m.insert p.1.file ((m.getD p.1.file #[]).push p)) {}
+  let ordered := (JsModules.evalOrder t).flatMap fun f => (byFile.getD f #[]).toList
+  (ordered.foldl (fun (acc : Array (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) × Std.HashMap Nat ConstInfo)
       (p : NodeRec × String) =>
     let c : Ctx := { t := t, decls := decls, consts := acc.2 }
     let r := translateConst c p.1
     let m' := match r with
       | .ok (_, sh, _) => acc.2.insert p.1.id { defId := defId p.2, sh := sh }
       | .error _ => acc.2
-    (acc.1 ++ [(p.1, p.2, r)], m')) ([], {})).1
+    (acc.1.push (p.1, p.2, r), m')) (#[], {})).1.toList
 
 /-! ### Mutable module bindings (WG-6636) -/
 
@@ -312,6 +316,13 @@ read from its literal still translates. A binding of a pattern, an ambient decla
 declaration of a namespace are not. -/
 def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags))) :
     List (NodeRec × String) :=
+  -- sets and a per-file grouping, built once (WG-6731): list lookups and a scan of every node per file were quadratic
+  let exclS : Std.HashSet Nat := excl.foldl (fun s i => s.insert i) {}
+  -- the first row of each constant, as `cr.find?` would find it: is it refused?
+  let crRefused : Std.HashMap Nat Bool := cr.foldl (fun m p =>
+    if m.contains p.1.id then m else m.insert p.1.id (match p.2.2 with | .error _ => true | .ok _ => false)) {}
+  let varsByFile : Std.HashMap Nat (Array NodeRec) := t.nodes.foldl (fun m n =>
+    if n.kind == "VariableDeclaration" then m.insert n.file ((m.getD n.file #[]).push n) else m) {}
   let isCell (n : NodeRec) : Bool :=
     match t.node? n.parent with
     | some dl =>
@@ -321,27 +332,28 @@ def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String �
           (t.node? st.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n &&
           (t.children n.id).any (·.kind == "Identifier") && (t.nameSym? n.id).isSome &&
           (if dl.flags % 4 == 2 then
-            excl.contains n.id || (cr.find? (·.1.id == n.id)).any fun p => match p.2.2 with | .error _ => true | .ok _ => false
+            exclS.contains n.id || (crRefused.getD n.id false)
            else true)
       | none => false
     | none => false
   (JsModules.evalOrder t).flatMap fun f =>
-    (t.nodes.toList.filter fun n => n.kind == "VariableDeclaration" && n.file == f && isCell n).filterMap fun n =>
+    ((varsByFile.getD f #[]).toList.filter isCell).filterMap fun n =>
       (t.nameSym? n.id).map fun sym => (n, t.fileName n.file ++ ":" ++ t.symName sym ++ "#cell")
 
 /-- The files reachable from a file through imports and re-exports, the file included. -/
 def reachFiles (t : Tree) (f : Nat) : List Nat :=
-  let rec go : Nat → List Nat → List Nat → List Nat
-    | 0, _, seen => seen
-    | _, [], seen => seen
-    | fuel + 1, g :: rest, seen =>
-      if seen.contains g then go fuel rest seen
+  -- `seen` as a set beside the list (WG-6731): a list lookup per step was quadratic in the closure
+  let rec go : Nat → List Nat → List Nat × Std.HashSet Nat → List Nat
+    | 0, _, (seen, _) => seen
+    | _, [], (seen, _) => seen
+    | fuel + 1, g :: rest, (seen, set) =>
+      if set.contains g then go fuel rest (seen, set)
       else
         let deps := match t.sfOf.get? g with
           | some sf => JsModules.requested t sf
           | none => []
-        go fuel (deps ++ rest) (g :: seen)
-  go (t.nodes.size + t.files.size + 10) [f] []
+        go fuel (deps ++ rest) (g :: seen, set.insert g)
+  go (t.nodes.size + t.files.size + 10) [f] ([], {})
 
 /-- Top-level statements that run when a module is evaluated, in files that are not declaration files. -/
 def moduleStmts (t : Tree) : List NodeRec :=
