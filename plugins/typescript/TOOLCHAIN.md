@@ -112,16 +112,18 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
   A package often checks its sources and its tests with different configurations (`tsconfig-build.json`,
   `tsconfig-test.json`). A project may also keep the test configuration of all its packages beside its own (Angular's
   `packages/tsconfig-test.json`).
-* **Most specific:** each source file goes to the most specific configurations that include it. The deepest directory
-  wins first; among configurations in one directory, the one that includes the fewest files wins.
-* **Ties:** configurations equal on both counts form a tie group, tried in name order. A file is checked with the
-  first one. A file it rejects is passed to the next (`<export>.retry.tsv`), which checks only those files, and so on.
-  Each configuration of a group is its own export (`--program N --prior <previous retry list>`), and the driver skips a
-  later one when the earlier ones accepted every file.
+* **Order:** each source file is tried with the configurations that include it, the most specific first. The deepest
+  directory comes first; among configurations in one directory, the one that includes the fewest files comes first.
+* **Ties:** configurations equal on both counts are tried in name order.
+* **Fall-back:** a file a configuration rejects is passed to the next one (`<export>.retry.tsv`), which checks only
+  those files. When every configuration of the most specific level rejects it, the next less specific level is tried,
+  and so on up to the project's directory (the owner's choice, WG-6733; reversible). Files with the same chain of
+  configurations form a group. Each configuration of a group is its own export (`--program N --prior <previous retry
+  list>`), and the driver skips a later one when the earlier ones accepted every file.
 * **Provenance:** an export of a plan records the configuration that checked and accepted all its files, and that
   configuration's place in its group: `PROGRAM <u16 tsconfig> <rank> <ranks>` (`FORMAT` table in
   `TypeScriptPlugin/Export.lean`).
-* **Refusals:** a file every configuration of its group rejects is refused by name. It is left out of the export, and
+* **Refusals:** a file every configuration of its chain rejects, at every level, is refused by name. It is left out of the export, and
   its errors from every configuration it was checked with go to `<export>.refused.tsv`. The columns are path, line,
   column, code, message and configuration. Errors of the program itself are listed under path `-`. Every other file
   is exported and goes on to census, translation and l2.

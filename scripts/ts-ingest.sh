@@ -8,7 +8,7 @@
 #   bundle   layer 1: every tracked file parsed by its grammar (nsyn-export bundle)
 #   plan     the programs of the project, as its build finds them (tsexport.cjs --plan-out, WG-6725, WG-6733): every
 #            tsconfig*.json of PROJECT and of each workspace package inside it, and every project reference; each file
-#            goes to its most specific configurations, a tie group tried in name order
+#            is tried with the configurations that include it, the most specific first, falling back level by level
 #   then, for each program N (the smallest, most specific first):
 #   export   the checker export of program N with the compiler it declares (Node, tsexport.cjs); a file its checker
 #            rejects is refused by name, its errors in OUT/export-N.tsx1.refused.tsv
