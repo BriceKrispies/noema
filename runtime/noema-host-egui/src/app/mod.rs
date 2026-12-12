@@ -148,6 +148,8 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::FileWritten(id) => E::C9(id),
         Event::HostRefused(id, r) => E::C10(id, Arc::from(r)),
         Event::Started(e) => E::C11(e),
+        Event::FieldCommitted(id, t) => E::C12(id, Arc::from(t)),
+        Event::NumberCommitted(id, v) => E::C13(id, v),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }

@@ -218,7 +218,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.Tuple7(A, B, C, D, E, F, G)` | `Mk(A, B, C, D, E, F, G)` |
 | `std.Tuple8(A, B, C, D, E, F, G, H)` | `Mk(A, B, C, D, E, F, G, H)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel() \| WindowClose() \| OpenUrl(str) \| PickFile(u64, str) \| WriteFile(u64, str, str)` |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64) \| FieldCommitted(u32, str) \| NumberCommitted(u32, i64)` |
 | `std.ui.Align` | `Start() \| Center() \| End()` |
 | `std.ui.Color` | `Mk(u8, u8, u8, u8)` |
 | `std.ui.Font` | `Proportional() \| Monospace()` |
