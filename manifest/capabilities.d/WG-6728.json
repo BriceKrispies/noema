@@ -1,0 +1,8 @@
+[
+  { "capability": "The egui host (egui/eframe 0.38.0) draws any application's std.ui.Frame: it maps std.ui.Style onto egui's Style field by field, draws every std.ui.Node at its rectangle, reports std.app.Event values including Resize, and runs std.app.Command values under default-deny authority, through a bridge written once against the emitted std.ui/std.app types; a view-only mode draws an application that exports only init and view; a general demo program in the Noema language exercises every node kind; noema-emit-app and noema-host-test share NoemaTests.AppEmit",
+    "status": "implemented",
+    "modules": ["NoemaTests.AppEmit", "NoemaTests.EmitApp", "Codegen.HostEgui", "Noema.Lang.Elab"],
+    "limitations": [
+      "A canvas pointer release is reported with the pixel under the pointer when the button is released, not a pixel the pointer left",
+      "The host's WebGPU entry (wasm32) replays the committed demo trace headless; the browser window was not run" ] }
+]
