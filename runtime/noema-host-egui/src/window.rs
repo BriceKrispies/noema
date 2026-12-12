@@ -40,24 +40,28 @@ pub struct App<P: Program> {
     frames: u64,
     shot_requested: bool,
     shot_done: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    scale_set: bool,
+    scale_stage: u8,
 }
 
 impl<P: Program> App<P> {
     pub fn new(host: Host<P>, opts: WindowOpts) -> Self {
-        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_set: false }
+        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0 }
     }
 }
 
 impl<P: Program> eframe::App for App<P> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if self.opts.one_pixel_per_point && !self.scale_set {
-            // points are pixels from here on; the window is then asked for `size` of them (the command is
-            // converted with the new scale, so the window is `size` pixels)
-            self.scale_set = true;
+        if self.opts.one_pixel_per_point && self.scale_stage < 2 {
+            // points are pixels from here on.  The window is asked for `size` of them one frame later: a size
+            // command is converted with the scale in force when it is handled, so the first frame sets the scale
+            // and the second asks for the size.
             let ctx = ui.ctx();
-            ctx.set_pixels_per_point(1.0);
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(self.opts.size.0, self.opts.size.1)));
+            if self.scale_stage == 0 {
+                ctx.set_pixels_per_point(1.0);
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(self.opts.size.0, self.opts.size.1)));
+            }
+            self.scale_stage += 1;
         }
         let now = self.opts.clock_base_ms + (ui.input(|i| i.time) * 1000.0) as u64;
         self.host.advance(now);
