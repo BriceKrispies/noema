@@ -117,13 +117,10 @@ def blakeBody : B :=
     word (callT "std.hash.blake3_derive_key" [] [strB "ctx", callT "std.str.bytes" [] [strB "material"]])]
 
 /-- The three modes (hash, keyed hash, derive key) with 131 bytes of extendable output over the input lengths of the
-official BLAKE3 test vectors (inputs `i mod 251`, the vector key and context), all outputs concatenated (WG-6753).
-The 102400-byte vector is not in this list: a Rust run of a tree hash grows much faster than linearly with the input
-length (measured: nine tree hashes of 31744 bytes took 35 s, while three of 102400 bytes passed the 240 s limit of a
-Rust run), so that length is checked against the evaluator only (`NoemaTests.Blake3Vectors`). -/
+official BLAKE3 test vectors (inputs `i mod 251`, the vector key and context), all outputs concatenated (WG-6753). -/
 def blakeVectorGroups : List (List Nat) :=
   [[0, 1, 2, 3, 4, 5, 6, 7, 8, 63, 64, 65, 127, 128, 129], [1023, 1024, 1025, 2048, 2049, 3072, 3073, 4096, 4097],
-   [5120, 5121, 6144, 6145, 7168, 7169, 8192, 8193], [16384], [31744]]
+   [5120, 5121, 6144, 6145, 7168, 7169, 8192, 8193], [16384], [31744], [102400]]
 def blakeVectorsBody (lens : List Nat) : B :=
   let key := callT "std.str.bytes" [] [strB "whats the Elvish word for friend"]
   let ctx := strB "BLAKE3 2019-12-27 16:29:52 test vectors context"

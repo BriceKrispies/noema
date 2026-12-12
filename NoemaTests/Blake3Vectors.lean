@@ -25,7 +25,7 @@ def hexOf (b : B) : Option String :=
 def inputB (n : Nat) : B :=
   callT "std.array.tabulate" [.u8] [intB n, fnB .int .u8 fun j => ofIntB .u8 (modB j (intB 251))]
 
-def run (log : IO.Ref (Array String)) (path : System.FilePath) : IO Nat := do
+def run (log : IO.Ref (Array String)) (path : System.FilePath) (only : List Nat := []) (timed : Bool := false) : IO Nat := do
   let txt ← IO.FS.readFile path
   match Json.parse txt with
   | .error e => log.modify (·.push s!"FAIL blake3 vectors: {e}"); return 0
@@ -37,6 +37,8 @@ def run (log : IO.Ref (Array String)) (path : System.FilePath) : IO Nat := do
     let mut n := 0
     for c in cases do
       let len := (c.getObjValAs? Nat "input_len").toOption.getD 0
+      if !only.isEmpty && !only.contains len then continue
+      let t0 ← IO.monoMsNow
       for (mode, xofB, defB) in [
           ("hash", callT "std.hash.blake3_xof" [] [inputB len, intB 131], callT "std.hash.blake3" [] [inputB len]),
           ("keyed_hash", callT "std.hash.blake3_keyed_xof" [] [keyB, inputB len, intB 131],
@@ -49,6 +51,7 @@ def run (log : IO.Ref (Array String)) (path : System.FilePath) : IO Nat := do
           log.modify (·.push s!"FAIL blake3 {mode} length {len}: extended output differs")
         if hexOf defB != some (want.take 64).toString then
           log.modify (·.push s!"FAIL blake3 {mode} length {len}: default output differs")
+      if timed then IO.println s!"length {len}: {(← IO.monoMsNow) - t0} ms"
     return n
 
 end NoemaTests.Blake3Vectors
