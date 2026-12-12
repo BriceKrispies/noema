@@ -39,8 +39,13 @@ def commitObjects (h : Rpc.Hooks) (sv : Server) (objs : List (ObjId × SemObject
   let mut st := sv
   let mut n := 1
   for grp in chunks batch objs do
-    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
-    let (st', resp) ← Rpc.step h st (req n "txn.commit" (J.obj [("message", .str message), ("ops", .arr ops)]))
+    -- one stage per batch (WG-6711): the encoding and rendering of the request, then the RPC step's own spans
+    let (st', resp) ← Telemetry.stage "facts.batch" do
+      Telemetry.attrNat "objects" (fun _ => grp.length)
+      let line ← Telemetry.spanPure (fun _ => "facts.batch.encode") fun _ =>
+        req n "txn.commit" (J.obj [("message", .str message), ("ops", .arr (grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]))])
+      Telemetry.attrNat "request_bytes" (fun _ => line.utf8ByteSize)
+      Rpc.step h st line
     n := n + 1
     match errorOf resp with
     | some e => return .error s!"txn.commit: {String.ofList (e.toList.take 600)}"
