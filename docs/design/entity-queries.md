@@ -1,7 +1,7 @@
 # Entity queries: declare where an entity lives once, derive how to reach it (WG-6797)
 
-Status: design, adversarially reviewed (section 16 lists the review's changes); owner review of section 13 next, then
-implementation. No code exists yet.
+Status: design, adversarially reviewed (section 16 lists the review's changes); the owner approved C1 to C10 as
+recommended on 2026-12-12 (section 13). Implemented in `Noema/Lang/Entity.lean` (WG-6797); the Eidovra adoption is separate.
 
 ## 1. The problem, measured
 
@@ -149,7 +149,7 @@ dictionary is found by `dictOf`. Call sites pass type arguments (`ref(Id, [Ty])`
 In Eidovra's spec the clause is written in a ```` ```noema <area>.entities ```` block in the spec dialect (snake type names,
 unprefixed ids), placed in the section of the type that owns the container field:
 
-```noema sprite.entities
+```text sprite.entities
 entity frame :: [of(frame), in(sprite, [frames]), order([frame_order]), unique(root)].
 entity layer :: [of(layer), in(sprite, [layers]), unique(root)].
 entity cel   :: [of(cel), in(sprite, [cels]), unique(root)].
@@ -557,12 +557,16 @@ every caller.
 | C9 | what the unique-key search enumerates when an ancestor is reached through a resolver | (a) its first named `in(..)` home, else the `via`'s `keys(..)`, else refused; (b) refuse `unique` under any `via` ancestor; (c) enumerate through the `via`'s keys only | (a), added by review: Eidovra's `sprite.find` searches stored documents of every project while commands reach documents through the branch view; (b) would forbid the one case that needs it and (c) would search open documents only, changing `sprite.find`'s answer for a sprite of a document that is not open |
 | C10 | what the bare members of an entity with several homes read | (a) the primary home only; a "found anywhere" query is hand-written; (b) bare members search every home in declaration order | (a), added by review: (b) makes `get`'s key path and code depend on which home matched, and two homes can have different key paths (`export_profile` in a project or in a document), so (b) has no single signature |
 
+**Decided (owner, 2026-12-12):** C1 to C10 are approved as recommended in the table above (the option marked as the
+recommendation in each row).
+
 Reversible, not listed above: the translator's Python copy of the signature tables (section 10), the order of adoption,
 and which secondary homes Eidovra declares.
 
-Escalated to the Eidovra owner, not decided here: whether an open document is always stored in its branch's project (an
-invariant the spec does not state), which decides whether guard row 1 becomes `\+ document.exists` or
-`\+ open_document.exists` (section 9). The document's primary home itself is decided by the spec text (section 9).
+**Decided (owner, 2026-12-12):** in Eidovra an open document is always stored in its branch's project. That is an
+invariant to state in the spec (`architecture/state-model.md`), and with it guard row 1 of every document command becomes
+`\+ document.exists(State, D)`, with the invariant as the evidence of the agreement claim (section 9). The document's
+primary home itself is decided by the spec text (section 9).
 
 ## 14. Implementation steps, in dependency order
 
