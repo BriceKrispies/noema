@@ -1,0 +1,188 @@
+//! Any application as a program of the host.  `emitted` is the Rust the Noema Rust target prints for an
+//! application's exports `init`, `step` and `view` (`noema-emit-app`); this bridge is written once against the
+//! names the emitter derives from the standard library's types (`Tstd_ui_Node`, `Tstd_app_Event`, ...: a type is
+//! `T` and its identifier with dots as underscores, a field is `f<index>`, a constructor `C<index>`) and knows no
+//! application.  The only application-specific input is the emitted module file and the state type below.
+//!
+//! With the feature `view-only` the emitted module has only `init` and `view` (`emitted_view.rs`): the host
+//! draws `view(init)` every frame and delivers no event.
+
+#[cfg(not(feature = "view-only"))]
+#[forbid(unsafe_code)]
+#[path = "emitted.rs"]
+pub mod emitted;
+#[cfg(feature = "view-only")]
+#[forbid(unsafe_code)]
+#[path = "emitted_view.rs"]
+pub mod emitted;
+
+#[allow(unused_imports)]
+use crate::command::{Authority, Command};
+use crate::host::Program;
+#[allow(unused_imports)]
+use crate::model::Event;
+use crate::model::{self as m, Frame, Label, ModelError};
+use emitted as em;
+#[allow(unused_imports)]
+use std::sync::Arc;
+
+/// The application's state type: the result of its `init` export.
+pub type State = em::NmState;
+
+fn label(l: &em::Tstd_ui_Label, what: &'static str) -> Result<Label, ModelError> {
+    // the first byte and the rest: a label cannot be empty by construction
+    let mut b = vec![l.f0];
+    b.extend_from_slice(l.f1.as_bytes());
+    Label::new(&String::from_utf8_lossy(&b), what)
+}
+
+fn color(c: &em::Tstd_ui_Color) -> m::Color { m::Color { r: c.f0, g: c.f1, b: c.f2, a: c.f3 } }
+
+fn rect(r: &em::Tstd_ui_Rect) -> m::Rect { m::Rect { x: r.f0, y: r.f1, w: r.f2, h: r.f3 } }
+
+fn font(f: &em::Tstd_ui_Font) -> m::Font {
+    use em::__nm_Tstd_ui_Font as F;
+    match &*f.v { F::C0 => m::Font::Proportional, F::C1 => m::Font::Monospace }
+}
+
+fn align(a: &em::Tstd_ui_Align) -> m::Align {
+    use em::__nm_Tstd_ui_Align as A;
+    match &*a.v { A::C0 => m::Align::Start, A::C1 => m::Align::Center, A::C2 => m::Align::End }
+}
+
+fn text(t: &em::Tstd_ui_Text) -> m::Text { m::Text { text: t.f0.to_string(), size: t.f1, font: font(&t.f2), color: color(&t.f3) } }
+
+fn item(i: &em::Tstd_ui_MenuItem) -> Result<m::MenuItem, ModelError> {
+    use em::__nm_Tstd_ui_MenuItem as I;
+    Ok(match &*i.v {
+        I::C0(id, l, sc, enabled, checked) => m::MenuItem::Entry {
+            id: *id, label: label(l, "menu item")?, shortcut: sc.to_string(), enabled: *enabled != 0, checked: *checked != 0 },
+        I::C1 => m::MenuItem::Separator,
+        I::C2(l, items) => m::MenuItem::Sub { label: label(l, "submenu")?, items: items.iter().map(item).collect::<Result<_, _>>()? },
+    })
+}
+
+fn menu(mn: &em::Tstd_ui_Menu) -> Result<m::Menu, ModelError> {
+    Ok(m::Menu { title: label(&mn.f0, "menu")?, items: mn.f1.iter().map(item).collect::<Result<_, _>>()? })
+}
+
+fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
+    use em::__nm_Tstd_ui_Node as N;
+    Ok(match &*n.v {
+        N::C0(r, c) => m::Node::Fill(rect(r), color(c)),
+        N::C1(r, w, c) => m::Node::Border(rect(r), *w, color(c)),
+        N::C2(x0, y0, x1, y1, w, c) => m::Node::Line { x0: *x0, y0: *y0, x1: *x1, y1: *y1, width: *w, color: color(c) },
+        N::C3(r, t, h, v) => m::Node::Text { rect: rect(r), text: text(t), h: align(h), v: align(v) },
+        N::C4(id, r, l, t, enabled, selected) => m::Node::Button {
+            id: *id, rect: rect(r), label: label(l, "button")?, text: text(t), enabled: *enabled != 0, selected: *selected != 0 },
+        N::C5(id, r, l, v) => m::Node::Field { id: *id, rect: rect(r), label: label(l, "text field")?, value: v.to_string() },
+        N::C6(id, r, l, v, min, max) => m::Node::Number {
+            id: *id, rect: rect(r), label: label(l, "number field")?, value: *v, min: *min, max: *max },
+        N::C7(id, r, l, w, h, px) => m::Node::Canvas {
+            id: *id, rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec() },
+        N::C8(r, c) => m::Node::Clip(rect(r), c.iter().map(node).collect::<Result<_, _>>()?),
+        N::C9(r, ms) => m::Node::MenuBar(rect(r), ms.iter().map(menu).collect::<Result<_, _>>()?),
+    })
+}
+
+fn widget_visuals(v: &em::Tstd_ui_WidgetVisuals) -> m::WidgetVisuals {
+    m::WidgetVisuals {
+        bg_fill: color(&v.f0), weak_bg_fill: color(&v.f1), bg_stroke_width: v.f2, bg_stroke: color(&v.f3),
+        corner_radius: v.f4, fg_stroke_width: v.f5, fg_stroke: color(&v.f6), expansion: v.f7,
+    }
+}
+
+fn style(s: &em::Tstd_ui_Style) -> m::Style {
+    m::Style {
+        dark_mode: s.f0 != 0,
+        panel_fill: color(&s.f1), window_fill: color(&s.f2), window_stroke_width: s.f3, window_stroke: color(&s.f4),
+        faint_bg: color(&s.f5), extreme_bg: color(&s.f6), text_edit_bg: color(&s.f7), warn_fg: color(&s.f8),
+        error_fg: color(&s.f9), hyperlink: color(&s.f10), weak_text: color(&s.f11), selection_bg: color(&s.f12),
+        selection_stroke_width: s.f13, selection_stroke: color(&s.f14),
+        widgets: s.f15.iter().map(widget_visuals).collect(),
+        item_spacing_x: s.f16, item_spacing_y: s.f17, button_padding_x: s.f18, button_padding_y: s.f19,
+        menu_margin: s.f20, window_margin: s.f21, interact_size_x: s.f22, interact_size_y: s.f23,
+        icon_width: s.f24, icon_spacing: s.f25, scroll_bar_width: s.f26,
+        text_styles: s.f27.iter().map(|t| m::TextStyle { name: t.f0.to_string(), size: t.f1, font: font(&t.f2) }).collect(),
+        animation_time: s.f28,
+    }
+}
+
+fn frame(f: &em::Tstd_ui_Frame) -> Result<Frame, ModelError> {
+    Ok(Frame { style: style(&f.f0), background: color(&f.f1), nodes: f.f2.iter().map(node).collect::<Result<_, _>>()?, title: f.f3.to_string() })
+}
+
+#[cfg(not(feature = "view-only"))]
+fn event(e: Event) -> em::Tstd_app_Event {
+    use em::__nm_Tstd_app_Event as E;
+    let v = match e {
+        Event::Click(id) => E::C0(id),
+        Event::NumberChanged(id, v) => E::C1(id, v),
+        Event::TextChanged(id, t) => E::C2(id, Arc::from(t)),
+        Event::MenuPick(id) => E::C3(id),
+        Event::CanvasPointer { id, x, y, down } => E::C4(id, x, y, down as u8),
+        Event::Tick => E::C5,
+        Event::StoreDone(id) => E::C6(id),
+    };
+    em::Tstd_app_Event { v: Arc::new(v) }
+}
+
+/// The constructors of `std.app.Command` are the declared host operations in declaration order.
+#[cfg(not(feature = "view-only"))]
+fn command(c: &em::Tstd_app_Command) -> Command {
+    use em::__nm_Tstd_app_Command as C;
+    match &*c.v {
+        C::C0(t) => Command::WindowSetTitle(t.to_string()),
+        C::C1(t) => Command::ClipboardWrite(t.to_string()),
+        C::C2(t) => Command::LogWrite(t.to_string()),
+        C::C3(k, t) => Command::StorageWrite { key: k.to_string(), contents: t.to_string() },
+        C::C4(id, e) => Command::StoreAppend { id: *id, entry: e.to_string() },
+        C::C5(at) => Command::TimerWakeAt(*at),
+        C::C6 => Command::TimerCancel,
+        C::C7 => Command::WindowClose,
+    }
+}
+
+pub struct AppProgram;
+
+impl Program for AppProgram {
+    type State = State;
+    #[cfg(feature = "view-only")]
+    const INPUT: bool = false;
+    fn init() -> State { em::nm_export_init() }
+    fn view(s: &State, w: i32, h: i32) -> Result<Frame, ModelError> { frame(&em::nm_export_view(s.clone(), w, h)) }
+    #[cfg(not(feature = "view-only"))]
+    fn step(s: State, now: u64, e: Event) -> (State, Vec<Command>) {
+        let out = em::nm_export_step(s, now, event(e));
+        let cmds = out.f1.iter().map(command).collect();
+        (out.f0, cmds)
+    }
+    #[cfg(feature = "view-only")]
+    fn step(s: State, _now: u64, _e: Event) -> (State, Vec<Command>) { (s, Vec::new()) }
+}
+
+/// The authorities the host grants: the window title and close, the log, storage and the timer.  The clipboard is
+/// not granted.
+pub fn default_authority() -> Authority {
+    Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer")
+}
+
+#[cfg(all(test, not(feature = "view-only")))]
+mod tests {
+    use super::*;
+    use crate::command::OPS;
+    use em::__nm_Tstd_app_Command as C;
+
+    fn mk(c: C) -> em::Tstd_app_Command { em::Tstd_app_Command { v: Arc::new(c) } }
+
+    #[test]
+    fn commands_follow_the_declared_operations() {
+        let t: Arc<str> = "x".into();
+        let all = [
+            mk(C::C0(t.clone())), mk(C::C1(t.clone())), mk(C::C2(t.clone())), mk(C::C3(t.clone(), t.clone())),
+            mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7),
+        ];
+        assert_eq!(all.len(), OPS.len());
+        for (i, c) in all.iter().enumerate() { assert_eq!(command(c).op(), OPS[i].0, "constructor C{i}"); }
+    }
+}
