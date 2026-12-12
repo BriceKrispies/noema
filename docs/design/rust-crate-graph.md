@@ -54,14 +54,14 @@ now; the C target can use it unchanged (section 8).
   instance is owned by its definition id; a lifted lambda by the instance that lifted it; a type (record or sum,
   and the zero function of WG-6774, which is printed with its type) by its type id; a `show` function by the type
   it shows. An export is owned by the root (`P_app`).
-* **Placement of an instance at type arguments.** A generic definition or type instantiated at type arguments is
-  placed with its outermost type argument that is a store type, not with the generic definition: `std.list.map`
-  at `eid.doc.Item` goes with `eid.doc`, and `std.list.map` at `int` stays with `std.list`. This is where Rust
-  itself puts monomorphic copies (in the crate that uses them), and it keeps the library's crates below the
-  application's: otherwise every generic library function used at an application type would tie the library's
-  crate into a cycle with the application's.
-* **Module key.** The namespace of the placement id: the id without its last segment (`eid.impl.sol.solve` is in
-  `eid.impl.sol`).
+* **Free declarations.** A generic definition or type instantiated at type arguments, and a `show` function, has no
+  namespace of its own: `std.list.map` at `eid.doc.Item` is application code as much as library code. Such a
+  declaration is *free*: the partition places it with what it depends on (step 4 below), as Rust itself puts a
+  monomorphic copy in the crate that uses it. Placing it with its generic definition instead would tie the library's
+  crate into a cycle with the application's for every library function used at an application type.
+* **Module key.** The namespace of a fixed declaration's id: the id without its last segment (`eid.impl.sol.solve`
+  is in `eid.impl.sol`). A free declaration keeps the namespace of the definition or type it instantiates as its
+  *home*, used only when it depends on nothing placed.
 * **Edges.** A declaration depends on every name it mentions: a call, a function reference, a closure's function,
   and a record or sum type in any type it prints. They are read from the code model (`Codegen.Code`), so the
   partition needs nothing from the kernel or the target.
@@ -78,14 +78,14 @@ now; the C target can use it unchanged (section 8).
    measured scale is 14.8 MB of text to more than 4.8 GB in one rustc at opt-level 2, so a 1 MB crate is expected
    well under 1 GB, and two parallel jobs (`CARGO_BUILD_JOBS=2`) well under the 4.5 GB cap. The value is checked
    by measurement in section 9 and set from it; the cap is not touched.
-3. **Small groups join their parent.** A group below `N/16` merges into its parent namespace's group when that keeps
-   the parent under `N`, so a program is not cut into hundreds of tiny crates (each crate costs a rustc start and a
-   metadata file).
-4. **Group SCCs.** Groups can still depend on each other in a cycle (namespace `a` calls into `b` and `b` into `a`
-   through different definitions). Condense the group graph's SCCs and merge each cycle into one group.
-5. **Oversized merged groups.** A merged group over `N` is split along the definition components it holds, in
-   topological order (callees first), into chunks of at most `N`, starting a new chunk at a namespace boundary when
-   the current chunk is at least half full. A chunk depends only on earlier chunks, so the result has no cycle. A
+3. **Group SCCs.** Groups can still depend on each other in a cycle (namespace `a` calls into `b` and `b` into `a`
+   through different definitions). Condense the group graph's SCCs, merge each cycle into one group, and rank the
+   groups callees first.
+4. **Free components.** Callees first, each free component goes into the highest-ranked group it depends on, or, when
+   it depends on no group, into its home namespace's group (a new one when there is none). Then condense group cycles
+   once more: a placement can close one.
+5. **Oversized groups.** A group over `N` is split along the definition components it holds, in topological order
+   (callees first), into chunks of at most `N`. A chunk depends only on earlier chunks, so the result has no cycle. A
    single definition component larger than `N` is one crate on its own and is reported in `crates.txt`: it is a
    cycle in the program, and the program, not the emitter, is where it can be cut.
 6. **The root.** `P_app` holds the exports and depends on every group; `P_rt` holds the prelude and every group
@@ -106,7 +106,8 @@ removed (the emitter owns `DIR`; it removes only directories named `P_*` that ca
 ## 4. Crate naming and visibility
 
 * **Names.** `P_<namespace with "." as "_">` (`nm_eid_impl_sol`). A merged cycle is named after its least namespace
-  with `_cyc`; a chunk of step 5 adds `_<k>`. A name longer than 48 characters is cut to 39 and given `_` and 8 hex
+  with `_cyc`; a chunk of step 5 adds `_<k>`; `rt` and `app` are the emitter's own, so a namespace of that name is
+  given `_ns`; two groups whose names sanitise alike are told apart by 8 hex digits of their names' hash. A name longer than 48 characters is cut to 39 and given `_` and 8 hex
   digits of the SHA-256 of the full name (Windows path length, under the target directory). The names depend only on
   namespaces, not on the order of discovery, so a crate keeps its name when its contents change.
 * **Visibility.** Every function, record, sum, field and the zero functions are already `pub` in the printed text.
@@ -114,12 +115,14 @@ removed (the emitter owns `DIR`; it removes only directories named `P_*` that ca
   and `Big` becomes `pub struct Big` with private fields (only the prelude builds one; this also removes the 1,637
   `private type in public interface` warnings of the monolith build).
 * **Imports.** Each group's `lib.rs` starts with the same two crate attributes as today's file
-  (`#![forbid(unsafe_code)]` and the `allow` list), then `use P_rt::*;` and `use P_<dep>::*;` for each direct
-  dependency. Glob imports are unambiguous because every emitted name is unique in the program (section 6). The root
+  (`#![forbid(unsafe_code)]` and the `allow` list, plus `unused_imports`), then `use P_rt::*;` and `use P_<dep>::*;`
+  for every crate it depends on, directly or not: a declaration's text can name a type of a crate below the crates it
+  calls (a zero value spells out nested records), and Cargo lets a crate name only its declared dependencies. The
+  closure adds no rebuilds: Cargo rebuilds every crate above a changed one anyway. Glob imports are unambiguous because every emitted name is unique in the program (section 6). The root
   re-exports every group (`pub use P_<group>::*;`) so the host's bridge keeps naming `em::Tstd_ui_Node` and
   `em::__nm_Tstd_ui_Node` as it does now; private `use` lines of the groups are not re-exported.
 * **Each crate's `Cargo.toml`** has the package name, `edition = "2021"`, `publish = false`, `[lib]` only, and path
-  dependencies on `P_rt` and its direct dependencies. No external dependency; no build script.
+  dependencies on `P_rt` and the crates it depends on. No external dependency; no build script.
 
 ## 5. How the host depends on the app crates
 
