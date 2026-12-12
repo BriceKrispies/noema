@@ -1,5 +1,5 @@
-//! Drive a program through real egui frames with no window: an explicit clock, a fixed screen, scripted input.
-//! This is the loop the window runs, minus the GPU; it is how input traces are recorded and replayed.
+//! Drive a program through real egui frames with no window: an explicit clock, a settable screen size, scripted
+//! input.  This is the loop the window runs, minus the GPU; it is how input traces are recorded and replayed.
 
 use crate::command::Authority;
 use crate::host::{Host, Program};
@@ -7,7 +7,8 @@ use crate::model::ModelError;
 use crate::trace::{Frames, Input};
 use crate::ui::{draw, Layout};
 
-pub const SCREEN: (f32, f32) = (640.0, 400.0);
+/// the drawing area of a session until a trace says otherwise
+pub const SCREEN: (f32, f32) = (1280.0, 720.0);
 /// seconds per frame: the clock is a function of the frame number, never the wall clock
 pub const FRAME_DT: f64 = 1.0 / 60.0;
 
@@ -19,6 +20,7 @@ pub struct Session<P: Program> {
     pub layout: Layout,
     ctx: egui::Context,
     frame: u64,
+    screen: (f32, f32),
     /// the inputs fed so far, per frame: the trace being recorded
     pub trace: Frames,
 }
@@ -27,18 +29,19 @@ impl<P: Program> Session<P> {
     pub fn new(authority: Authority) -> Self {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.0);
-        Session { host: Host::new(authority), layout: Layout::default(), ctx, frame: 0, trace: Vec::new() }
+        Session { host: Host::new(authority), layout: Layout::default(), ctx, frame: 0, screen: SCREEN, trace: Vec::new() }
     }
 
-    /// One frame: feed `inputs`, draw the current view, dispatch the typed events it produced.
+    /// One frame: feed `inputs`, report the size, draw the current frame, dispatch the typed events it produced.
     pub fn frame(&mut self, inputs: Vec<Input>) -> Result<usize, ModelError> {
         let now = clock_ms(self.frame);
+        for i in &inputs { if let Input::Screen(w, h) = i { self.screen = (*w, *h); } }
         self.host.advance(now);
-        let view = self.host.view()?;
+        let view = self.host.view(self.screen.0, self.screen.1)?;
         let mut raw = egui::RawInput::default();
-        raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(SCREEN.0, SCREEN.1)));
+        raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.screen.0, self.screen.1)));
         raw.time = Some(self.frame as f64 * FRAME_DT);
-        raw.events = inputs.iter().map(Input::to_egui).collect();
+        raw.events = inputs.iter().filter_map(Input::to_egui).collect();
         let mut events = Vec::new();
         let layout = &mut self.layout;
         let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &view, layout); });
@@ -70,57 +73,57 @@ impl<P: Program> Session<P> {
         Ok(())
     }
 
-    fn center(&self, id: u32) -> (f32, f32) {
-        let r = self.layout.rects.get(&id).unwrap_or_else(|| panic!("widget {id} is not on screen"));
-        let c = r.center();
-        (c.x, c.y)
+    pub fn center(&self, id: u32) -> Option<(f32, f32)> {
+        self.layout.rects.get(&id).map(|r| { let c = r.center(); (c.x, c.y) })
     }
 
-    /// Click a widget by id: move, press, release, each in its own frame.
-    pub fn click(&mut self, id: u32) -> Result<(), ModelError> {
-        let (x, y) = self.center(id);
+    /// Click a widget by id: move, press, release, each in its own frame.  False when it is not on screen.
+    pub fn click(&mut self, id: u32) -> Result<bool, ModelError> {
+        let Some((x, y)) = self.center(id) else { return Ok(false) };
         self.frame(vec![Input::Move(x, y)])?;
         self.frame(vec![Input::Down(x, y)])?;
         self.frame(vec![Input::Up(x, y)])?;
         self.frame(vec![])?;
-        Ok(())
+        Ok(true)
+    }
+
+    /// Drag a widget by id sideways by `dx` points.
+    pub fn drag(&mut self, id: u32, dx: f32) -> Result<bool, ModelError> {
+        let Some((x, y)) = self.center(id) else { return Ok(false) };
+        self.frame(vec![Input::Move(x, y)])?;
+        self.frame(vec![Input::Down(x, y)])?;
+        self.frame(vec![Input::Move(x + dx / 2.0, y)])?;
+        self.frame(vec![Input::Move(x + dx, y)])?;
+        self.frame(vec![Input::Up(x + dx, y)])?;
+        self.frame(vec![])?;
+        Ok(true)
     }
 }
 
-/// The scripted user of the sample: counts three times, edits the name, drags the number, draws, and tries the
-/// File menu (reset is allowed by the default grants, copy and save are not).
+/// A scripted user that needs to know nothing of the application: it clicks every interactive widget on screen
+/// in id order (a field gets text, a number a drag), opens each menu in turn and picks the first entry that
+/// appears, and resizes the window once (the program sees it as the size its view is asked for).  Entries a program shows in a submenu are not reached.
 pub fn script<P: Program>(s: &mut Session<P>) -> Result<(), ModelError> {
+    s.frame(vec![Input::Screen(SCREEN.0, SCREEN.1)])?;
     s.frame(vec![])?;
-    s.frame(vec![])?;
-    for _ in 0..3 { s.click(1)?; }
-    // the name field: focus it, select nothing, type
-    s.click(3)?;
-    s.frame(vec![Input::Text("hello".into())])?;
-    s.frame(vec![])?;
-    // drag the number field to the right
-    let (x, y) = s.center(2);
-    s.frame(vec![Input::Move(x, y)])?;
-    s.frame(vec![Input::Down(x, y)])?;
-    s.frame(vec![Input::Move(x + 14.0, y)])?;
-    s.frame(vec![Input::Move(x + 28.0, y)])?;
-    s.frame(vec![Input::Up(x + 28.0, y)])?;
-    s.frame(vec![])?;
-    // draw on the canvas: press at pixel (2,3) and drag to (4,3)
-    let r = *s.layout.rects.get(&4).expect("canvas");
-    let at = |px: f32, py: f32| (r.min.x + (px + 0.5) * crate::ui::CANVAS_SCALE, r.min.y + (py + 0.5) * crate::ui::CANVAS_SCALE);
-    let (x0, y0) = at(2.0, 3.0);
-    let (x1, y1) = at(4.0, 3.0);
-    s.frame(vec![Input::Move(x0, y0)])?;
-    s.frame(vec![Input::Down(x0, y0)])?;
-    s.frame(vec![Input::Move(x1, y1)])?;
-    s.frame(vec![Input::Up(x1, y1)])?;
-    s.frame(vec![])?;
-    // File menu: open, copy name (refused: ui.clipboard is not granted), open, save name (refused), open, reset
-    for item in [11u32, 12, 10] {
-        s.click(crate::ui::MENU_TITLE_BASE)?;
-        s.frame(vec![])?;
-        s.click(item)?;
+    let ids: Vec<u32> = s.layout.rects.keys().copied().filter(|i| *i < crate::ui::MENU_TITLE_BASE).collect();
+    for id in ids {
+        if s.click(id)? {
+            s.frame(vec![Input::Text("hello".into())])?;
+            s.frame(vec![])?;
+        }
+        s.drag(id, 28.0)?;
     }
+    s.frame(vec![Input::Screen(SCREEN.0 - 160.0, SCREEN.1 - 90.0)])?;
     s.frame(vec![])?;
+    let titles: Vec<u32> = s.layout.rects.keys().copied().filter(|i| *i >= crate::ui::MENU_TITLE_BASE).collect();
+    for t in titles {
+        let before: std::collections::BTreeSet<u32> = s.layout.rects.keys().copied().collect();
+        if !s.click(t)? { continue; }
+        s.frame(vec![])?;
+        let entry = s.layout.rects.keys().copied().find(|k| !before.contains(k));
+        if let Some(e) = entry { s.click(e)?; }
+        s.frame(vec![])?;
+    }
     Ok(())
 }

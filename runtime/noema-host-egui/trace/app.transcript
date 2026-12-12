@@ -1,0 +1,12 @@
+E @66 click 1
+E @500 text 3 Noemahello
+E @850 pointer 5 2 2 1
+E @866 pointer 5 2 2 0
+E @950 pointer 5 2 2 1
+E @966 pointer 5 2 2 1
+E @983 pointer 5 2 2 1
+E @1000 pointer 5 2 2 0
+E @1183 menu 10
+C log.write menu: count
+O ok log.write
+E @1350 menu 20

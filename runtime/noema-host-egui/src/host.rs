@@ -7,13 +7,17 @@
 //! (`Event::StoreDone` `STORE_LATENCY_MS` later).
 
 use crate::command::{execute, Authority, Command, Effects};
-use crate::model::{Event, ModelError, View};
+use crate::model::{Event, Frame, ModelError};
 
 /// An application as three pure functions (emitted by Noema).
 pub trait Program {
     type State: Clone;
+    /// whether the program takes input: `false` for a view-only application (`init` and `view` only), which the
+    /// host draws every frame and delivers no event to
+    const INPUT: bool = true;
     fn init() -> Self::State;
-    fn view(state: &Self::State) -> Result<View, ModelError>;
+    /// `w` and `h` are the logical size in points of the area the frame is drawn in
+    fn view(state: &Self::State, w: i32, h: i32) -> Result<Frame, ModelError>;
     fn step(state: Self::State, now: u64, event: Event) -> (Self::State, Vec<Command>);
 }
 
@@ -31,6 +35,7 @@ impl<P: Program> Host<P> {
     }
 
     pub fn dispatch(&mut self, now: u64, ev: Event) {
+        if !P::INPUT { return; }
         self.transcript.push(format!("E @{now} {ev}"));
         let (next, cmds) = P::step(self.state.clone(), now, ev);
         self.state = next;
@@ -61,9 +66,9 @@ impl<P: Program> Host<P> {
         }
     }
 
-    /// The view of the current state, checked: a view the runtime cannot draw faithfully is refused.
-    pub fn view(&self) -> Result<View, ModelError> {
-        let v = P::view(&self.state)?;
+    /// The frame of the current state, checked: a frame the runtime cannot draw faithfully is refused.
+    pub fn view(&self, w: f32, h: f32) -> Result<Frame, ModelError> {
+        let v = P::view(&self.state, w.round() as i32, h.round() as i32)?;
         v.validate()?;
         Ok(v)
     }
