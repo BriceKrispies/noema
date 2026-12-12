@@ -195,8 +195,9 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
     let kids := t.children cn.node.id
     if kids.any (fun k => k.kind == "Decorator") then (.error ⟨"js.refused.decorator", cn.node.id⟩, #[])
     else if !((c.cls.byNode? cn.node.id).any (·.hostBase.isSome)) &&
-        (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
-      -- a class that extends a host class (WG-6643): its instances are made by the host's constructor
+        (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
+      -- a class that extends a host class (WG-6643): its instances are made by the host's constructor. Only the `extends`
+      -- clause makes a base class: an `implements` clause names a type only and is erased (WG-6752)
       (.error ⟨"js.refused.host-subclass", cn.node.id⟩, #[])
     else
       match c.cls.byNode? cn.node.id with
