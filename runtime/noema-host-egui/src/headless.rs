@@ -21,6 +21,8 @@ pub struct Session<P: Program> {
     ctx: egui::Context,
     frame: u64,
     screen: (f32, f32),
+    /// where the pointer was last moved, pressed or released
+    pointer: Option<(f32, f32)>,
     /// the inputs fed so far, per frame: the trace being recorded
     pub trace: Frames,
 }
@@ -32,7 +34,7 @@ impl<P: Program> Session<P> {
     pub fn with_host(host: Host<P>) -> Self {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.0);
-        Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, trace: Vec::new() }
+        Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new() }
     }
 
     /// One frame: feed `inputs`, report the size, draw the current frame, dispatch the typed events it produced.
@@ -42,6 +44,7 @@ impl<P: Program> Session<P> {
             match i {
                 Input::Screen(w, h) => self.screen = (*w, *h),
                 Input::Host(r) => self.host.feed_recorded(r.clone()),
+                Input::Move(x, y) | Input::Down(x, y) | Input::Up(x, y) => self.pointer = Some((*x, *y)),
                 _ => {}
             }
         }
@@ -73,6 +76,15 @@ impl<P: Program> Session<P> {
 
     /// The program clock of the next frame (ms).
     pub fn now(&self) -> u64 { clock_ms(self.frame) }
+
+    /// Where the pointer was last moved, pressed or released.
+    pub fn pointer(&self) -> Option<(f32, f32)> { self.pointer }
+
+    /// The drawing area of the session (logical points).
+    pub fn screen(&self) -> (f32, f32) { self.screen }
+
+    /// The frame the program shows now, at the session's size (what the next frame will draw before its input).
+    pub fn current_view(&self) -> Result<crate::model::Frame, ModelError> { self.host.view(self.screen.0, self.screen.1) }
 
     /// Run empty frames until the program clock has reached `ms` (a user who waits).
     pub fn wait_until(&mut self, ms: u64) -> Result<(), ModelError> {
