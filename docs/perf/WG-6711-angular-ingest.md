@@ -90,6 +90,97 @@ whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
 
+## Seventh sample: fall-back across configurations (WG-6733), incremental fixpoint (WG-6735), the slow first read
+
+Run of `out/wg6711-angular-9`, same limits (one job, 120 s, 4.5 GB). **A heavy build was running when it started**: a
+`cargo` and a `rustc` process belonging to other work, with CPU load at 30%.
+
+**Programs (WG-6733, fall-back).** Each file is tried against every configuration that includes it, from the most
+specific level outwards. A file is refused only when every level rejects it, with each configuration's errors. The
+plan has 59 programs: 22 chains of up to 7 ranks.
+
+| program | configuration | files | result |
+|---|---|---|---|
+| 0 | zone.js/test/typings | 1 | exported; ranks 1 to 6 skipped (nothing passed on) |
+| 7 | benchpress/tsconfig.json | 43 | 29 exported, 14 passed on (TS2593, the specs) |
+| 8 | tsconfig-legacy-saucelabs.json | 14 | **the 14 specs exported**; 1 program-level error (TS5101) |
+| 9 | tsconfig.json | | cut at the outer limit (23 s) |
+
+Program 9 had no file to check: legacy-saucelabs's own deprecated-option error (TS5101, no file) had been passed on
+as if it were a file. Fixed in `e7ed9a7`: such errors stay in that configuration's refusals, and a later
+configuration runs only when a file was passed on.
+
+Totals: **44 files exported, none refused**. The benchpress specs, refused in every earlier sample, are now exported.
+
+**Translation coverage by construct (js-census):**
+
+| construct | zone.js/test/typings | benchpress (29) | benchpress specs (14) |
+|---|---|---|---|
+| functions | 0 of 0 | 8 of 13 | 9 of 26 |
+| classes | 0 of 0 | 18 of 28 | 0 of 15 |
+| members | 0 of 0 | 69 of 162 | 0 of 40 |
+| closures | 2 of 2 | 58 of 82 | 186 of 317 |
+| module initialisers | 2 of 9 | 5 of 7 | 9 of 14 |
+| nodes translated / refused | 15 / 39 | 1,152 / 3,386 | 2,650 / 3,291 |
+
+The specs' largest refusals are `call-expression` (1,975 nodes), `class-extends` (489) and `module-mutation` (463).
+
+**Time and memory.**
+- Bundle: 14.5 s wall, 13.2 s CPU, 205 MB.
+- Exports: 3.0 s, 8.3 s and 41.9 s. The last is the specs' program: 2.6 GB peak, with 43.6 s in `ts.check.file` over
+  the whole run.
+- Each census and js-census took under 3 s.
+- The profile is in `out/wg6711-angular-9/profile.txt`.
+
+**WG-6735, the translation fixpoint, compiler-cli export (12,221 constructs), before and after:**
+
+| | before | after |
+|---|---|---|
+| host boundary | 2.9 s every round | 3.1 s once |
+| rounds | 7 full rounds of about 19.5 s | 1 full; partial 7,615 / 4,622 / 1,532 / 304 / 231; 1 full check |
+| fixpoint total | about 137 s | about 95 s |
+
+A partial round re-translates only the constructs that can look up something that changed. The dependency index
+(`js.fixpoint.deps`, 1.2 s) maps a construct to:
+- its own nodes;
+- the declarations its identifiers name;
+- the constructors and members of those classes, of its enclosing class and of their ancestors;
+- class members under a name it uses.
+
+Readers of module cells are redone when a piece of module evaluation changes. Everything is redone when a function
+escapes to unknown callers.
+
+A final full round must reproduce the fixpoint, and its result is the one used. If it does not reproduce it, the
+rounds rerun in full as before. That has not happened on any input measured.
+
+On language-service, the census took 82 s of CPU instead of 139 s. Census, js-census and `up.tsv` are byte-identical
+before and after on corpus/web, the host-boundary fixture, and Angular's benchpress, service-worker and
+language-service exports.
+
+compiler-cli still does not finish in the limit, now because of `js.settle.row`: about 1.6 s a row. This is WG-6740.
+
+**The slow first read is Defender's on-access scan, not ours.** The bundle reads with a plain `fs::read`. Measured on
+the same 6,733 files (`out/wg6736-read/`):
+
+| run | where | `nsyn.read` median | total read | Defender (MsMpEng) CPU during the run |
+|---|---|---|---|---|
+| fresh copy, 1st read | no sandbox | 9.6 ms | 72.3 s | +170 s |
+| same copy, 2nd read | no sandbox | 0.13 ms | 1.0 s | +13 s |
+| same copy | sandbox | 0.15 ms | 1.6 s | +37 s |
+| same copy, again | sandbox | 0.17 ms | 1.5 s | +35 s |
+| ext/angular, 1st read today | sandbox | 9.3 ms | 61.3 s | (not captured) |
+| ext/angular, then | direct / sandbox / direct | 0.11 / 0.08 / 0.14 ms | 0.6 to 1.0 s | |
+
+- A file's first read after it is written, or after Defender's cache is invalidated, costs about 9 ms. The cost is
+  the same with and without the sandbox, and Defender burns the CPU while it happens.
+- Later reads cost about 0.1 ms in both modes.
+- The sandbox adds about 0.03 ms a read.
+- Defender's log shows signature and configuration updates through the day (events 2000 and 5007, the last at
+  18:35), which invalidate its cache. That is why the samples' bundle times wander: 12 s, 66 s, 31.6 s, 14.5 s.
+- The tree-grant oddity seen earlier (about 10 ms a file once, after an ACL change) is the same effect, since a
+  changed file is rescanned.
+- Defender's settings were not changed. There is nothing in the reading code to fix.
+
 ## Sixth sample: tie groups (WG-6733) and indexed translation lookups (WG-6734)
 
 Run of `out/wg6711-angular-8`, same limits (one job, 120 s, 4.5 GB). **No heavy build was running when it started**:
@@ -545,8 +636,8 @@ second sample: WG-6723 SQLite transaction time in the store commit, WG-6724 kind
 WG-6725 the export's whole-program refusal (decided and implemented on this branch). From the fourth sample: WG-6731
 module-constant translation time, WG-6732 benchpress translation untyped, WG-6733 which tsconfig checks a package's
 tests (decided: option b), WG-6734 per-construct translation cost on large programs, WG-6735 the translation fixpoint re-translating every
-construct per round. WG-6712, WG-6713, WG-6731,
-WG-6732 and WG-6733 are done on this branch.
+construct per round, WG-6740 the per-row settle check. WG-6712, WG-6713, WG-6731,
+WG-6732, WG-6733 and WG-6735 are done on this branch.
 
 ## Refusals
 
