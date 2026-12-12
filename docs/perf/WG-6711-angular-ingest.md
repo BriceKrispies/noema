@@ -8,6 +8,83 @@ launcher with an 8 GB memory cap. The raw traces are in `out/wg6711-angular/tele
 
 Machine: Intel i7-8700K (6 cores, 12 threads), 16 GB, Windows 10; one heavy process at a time.
 
+There are two samples. The first (below, from "Input" on) ran without Angular's dependencies and stopped at the export
+and at a store-commit rejection. The second, in the next section, ran after the dependencies were installed and after
+WG-6712 (region objects) and WG-6713 (tree grants) were fixed, with a 2-minute limit.
+
+## Second sample: dependencies installed, WG-6712 and WG-6713 fixed, 2 minutes
+
+Run `ts-ingest-20261211T185406-375`; traces `out/wg6711-angular-4/telemetry/`, profile `out/wg6711-angular-4/profile.txt`.
+The driver and every process it started ran in one job object (`scripts/capped.ps1`) with a 120 s wall limit and a
+4.5 GB memory cap for the whole tree (the owner's limits; another heavy job could run beside it); the stages had a
+115 s budget. The job was stopped at 120 s, inside the store commit; every trace survived the stop (the profile marks
+the three processes that were stopped as truncated).
+
+**Dependencies.** Installed from Angular's own lockfile with the package manager it pins (pnpm 12.21.0,
+`--frozen-lockfile --ignore-scripts`, public registry, store inside `ext/angular`): 2,092 packages, no integrity
+failure, 1.8 GB in `node_modules`. Windows Defender scan of `node_modules` and of the pnpm binary: no threats
+(`out/wg6711-install/`). Nothing from `node_modules` is executed: the export still runs Noema's pinned TypeScript
+5.0.2, which only reads the dependencies' declaration files.
+
+| stage | result | wall (job) | CPU | job peak memory | reached |
+|---|---|---|---|---|---|
+| files, kinds | ok | 12.4 s (15 kind-table launches: WG-6724) | | | |
+| bundle | ok | 11.9 s | 10.0 s | 197 MiB | 6,733 of 6,733 claimed files |
+| export | **refused**: `checker reports 1286 error(s)` (WG-6725, needs a decision) | 32.0 s | 43.4 s | 1.9 GiB | 3,761 files checked (the program grew with the dependencies' declarations); no export |
+| commit | stopped at the 120 s limit, no rejection | 58.5 s (stopped) | 50.0 s | 2.1 GiB private at the stop | 4,870 of 7,127 files (68%), 28.0 of 46.4 MB (60%) |
+| census, js-census, l2 | not reached (and no export to read) | | | | |
+
+**WG-6713, measured.** The bundle's launcher spent 4 ms granting and 22 ms cleaning up (about 1.2 s each per launch in the
+first sample; once `node_modules` existed, a bundle launch with per-launch grants took 102.7 s of wall for 12.2 s of
+CPU, grant, revoke and the slow first reads below together); `sandbox.grant.tree` records `tree_reused`. The
+one-time tree grant of `ext/angular` took 42.9 s (`out/wg6711-treegrant/`), done before the sample. The first launch
+that read the tree after that grant read every file at about 10 ms (`nsyn.read` 69 s over 6,733 files, run
+`out/wg6711-angular-3`); the next launch read them at 0.07 ms (11.6 s for the whole bundle). The slow first read
+follows the ACL change of every file; its cause (most likely the virus scanner re-scanning files whose security
+descriptor changed) is not proven by these traces.
+
+**WG-6712, measured.** The commit went past file 640, where the first sample was rejected, to 4,870 files with no
+rejection.
+
+**Why the export still refuses.** With the dependencies the checker reports 1,286 errors instead of 70,764. The
+largest groups: TS2339 186, TS2349 127, TS7031 112, TS2345 105, TS7006 102, TS2769 100, TS2304 84, TS2322 81, TS7018
+73, TS2307 56 (modules not found: `vscode-languageserver` 14 and `vscode-jsonrpc/node` 9, which the workspace installs
+only for its language-service packages since hoisting is off, and Bazel-generated `../../locales/*` files). Angular
+builds with TypeScript 6.0.3 per package through Bazel; Noema checks the whole of `packages/` as one program with its
+pinned 5.0.2. Options, for the owner (WG-6725): (a) pin and drive the project's own TypeScript version; (b) export a
+program with errors, refusing by name each file the checker rejects (the export already carries diagnostics);
+(c) ingest per package with Angular's per-package tsconfig files. Recommendation: (b), since it keeps every refusal
+named and lets the translation, census and l2 stages run on everything that checks.
+
+**Where the time went (2-minute sample).**
+
+| span | calls | self | notes |
+|---|---|---|---|
+| `ts.check.file` | 3,761 | 21.4 s | p50 1.3 ms, p90 13.5 ms, max 380 ms per file |
+| `syntax.classify` | 4,870 | 14.7 s | 29% of the commit's 50 s CPU; max 766 ms (WG-6714) |
+| `rpc.pure txn.commit` | 216 | 12.5 s | p50 42 ms, max 398 ms per batch (WG-6714, WG-6717) |
+| `nsyn.parse` | 6,733 | 9.4 s | one thread (WG-6716) |
+| `store.persist.tx` (own) | 217 | 6.6 s | SQLite work outside the object and edit rows, up to 449 ms per batch (WG-6723) |
+| `syntax.regions` | 4,032 | 5.9 s | the third decode of each tree (WG-6714) |
+| `ts.program` | 1 | 5.5 s | |
+| `store.persist.delta` | 217 | 4.2 s | rows and hashes again (WG-6714) |
+| `syntax.batch.reused`, `.encode` | 216 | 3.8 s, 3.2 s | (WG-6714) |
+| `store.persist.objects` | 217 | 1.9 s | |
+
+Commit throughput: 83 files/s, 0.48 MB/s of source. Per batch of 50 objects: p50 94 ms, p90 332 ms, max 1,168 ms.
+
+**Memory (2-minute sample).** Node reached 1.8 GiB working set (job peak 1.9 GiB) by the end of the check, rising
+steadily from 924 MiB after `createProgram`. The commit's private bytes grew from 134 MiB after its first batch to
+2.1 GiB at the stop, +9.5 MiB per batch of 50 objects, never freed (the whole store is held, WG-6715).
+
+**Estimates for all of `packages/`** (labelled estimates, linear in source bytes from the 60% the commit reached):
+the layer-1 commit would take about 95 s and end near 3.5 GiB private; any later reader of the store would load it
+whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one job would come close to the 4.5 GB
+limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
+WG-6725 is decided.
+
+## First sample (without dependencies, 5 minutes)
+
 ## Input
 
 - Angular `v22.3.3` (latest stable tag on 2026-12-11), commit `82eacbd7a99dd4e93d9716ed21fceb4278b9eadd`, cloned
@@ -212,8 +289,9 @@ list; `extraOf` searches rows with `rs.find?` per class member). The probe recor
 
 WG-6712 region ids (blocks the commit), WG-6713 sandbox ACL propagation, WG-6714 repeated decode/encode/hash in the
 layer-1 commit, WG-6715 whole store loaded and retained, WG-6716 sequential exporter and bundle copy, WG-6717 batches
-by count not bytes, WG-6718 quadratic file list in query-l2, WG-6719 export memory and checker scope. The missing
-Angular dependencies are an owner decision (no install was run).
+by count not bytes, WG-6718 quadratic file list in query-l2, WG-6719 export memory and checker scope. From the
+second sample: WG-6723 SQLite transaction time in the store commit, WG-6724 kind tables launched per grammar,
+WG-6725 the export's whole-program refusal (needs a decision). WG-6712 and WG-6713 are fixed on this branch.
 
 ## Refusals
 

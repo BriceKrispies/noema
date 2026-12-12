@@ -2,16 +2,19 @@ import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 open NoemaShell.Sandbox
 
-/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --grant-v DIR (read/write, no execute) | --grant-u DIR (as -v, plus traverse on directories) | --mem B | --cpu MS | --wall MS | --procs N | --stage-cap CAP | --tree-root DIR | --temp | --tree REL=SRC | --profile NAME]... -- ARGS`
+/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --grant-v DIR (read/write, no execute) | --grant-u DIR (as -v, plus traverse on directories) | --grant-tree-r DIR | --grant-tree-d DIR (a tree grant, kept and reused, WG-6713) | --mem B | --cpu MS | --wall MS | --procs N | --stage-cap CAP | --tree-root DIR | --temp | --tree REL=SRC | --profile NAME]... -- ARGS`
 Runs `EXE` through the sandbox, prints its stdout/stderr, then
 `EXIT <code> timedOut=.. mem=.. cpu=.. userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`: the job object's total user and
 kernel CPU time (ms), its peak memory (bytes) and the wall time (ms); `?` for any figure the job could not report.
 `noema-sandbox-demo --profile-sid NAME` prints `SID <sid>`, the AppContainer SID a launch with `--profile NAME`
-runs under (no profile is created). -/
+runs under (no profile is created).  `--tree-list` prints the recorded tree grants; `--tree-revoke DIR` removes the
+tree grants of DIR. -/
 def parse (cfg : SandboxConfig) : List String → Except String (SandboxConfig × List String)
   | "--grant-r" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d }] } rest
   | "--grant-w" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true }] } rest
   | "--grant-v" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true, data := true }] } rest
+  | "--grant-tree-r" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, tree := true }] } rest
+  | "--grant-tree-d" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, tree := true, data := true }] } rest
   | "--grant-u" :: d :: rest => parse { cfg with grants := cfg.grants ++ [{ path := d, write := true, data := true, traverse := true }] } rest
   | "--stage-cap" :: n :: rest => parse { cfg with stageCap := n } rest
   | "--tree-root" :: d :: rest => parse { cfg with treeRoot := d } rest
@@ -46,6 +49,13 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     -- give the capability CAP a permanent read+execute ACE on DIR (a persistent staged tree), as `Sandbox.prepareStage`
     try prepareStage dir cap; IO.println "PREPARED"; return 0
     catch e => IO.eprintln s!"PREPARE-ERROR {e}"; return 3
+  | ["--tree-revoke", dir] =>
+    -- remove the tree grants of DIR (WG-6713)
+    try IO.println s!"REVOKED {← treeRevoke dir}"; return 0
+    catch e => IO.eprintln s!"REVOKE-ERROR {e}"; return 3
+  | ["--tree-list"] =>
+    try (← treeList).forM (IO.println ·); return 0
+    catch e => IO.eprintln s!"LIST-ERROR {e}"; return 3
   | ["--profile-sid", name] =>
     -- the SID a launch with `--profile name` will run under; creates nothing (a supervisor grants its pipe to it)
     try IO.println s!"SID {← profileSid name}"; return 0
