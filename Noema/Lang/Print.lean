@@ -141,7 +141,16 @@ def rend : Nat → Term → Nat → Nat → Nat → String
       | .app _ "$call" (h :: xs) =>
         flat (sz + 1) h 0 ++ "(\n" ++ spaces (ind + 4) ++ (",\n" ++ spaces (ind + 4)).intercalate (xs.map fun x => rend f x 999 (ind + 4) (ind + 4)) ++ ")"
       | .app _ g xs =>
-        functorInto g "" ++ "(\n" ++ spaces (ind + 4) ++ (",\n" ++ spaces (ind + 4)).intercalate (xs.map fun x => rend f x 999 (ind + 4) (ind + 4)) ++ ")"
+        match xs with
+        | [x] =>
+          -- a declarator clause that does not fit: `entity $w ::` then the long operand (WG-6797)
+          if Term.reserved g && declarators.contains (dropS 1 g) then
+            let s := dropS 1 g ++ " " ++ rend f x 1149 ind (col + (dropS 1 g).length + 1)
+            if maxP < 1150 then "(" ++ s ++ ")" else s
+          else
+            functorInto g "" ++ "(\n" ++ spaces (ind + 4) ++ rend f x 999 (ind + 4) (ind + 4) ++ ")"
+        | _ =>
+          functorInto g "" ++ "(\n" ++ spaces (ind + 4) ++ (",\n" ++ spaces (ind + 4)).intercalate (xs.map fun x => rend f x 999 (ind + 4) (ind + 4)) ++ ")"
       | .list _ xs =>
         "[\n" ++ spaces (ind + 4) ++ (",\n" ++ spaces (ind + 4)).intercalate (xs.map fun x => rend f x 999 (ind + 4) (ind + 4)) ++ "]"
       | _ => flat (sz + 1) t maxP
