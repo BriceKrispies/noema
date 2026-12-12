@@ -125,6 +125,7 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
 * **Provenance:** an export of a plan records the configuration that checked and accepted all its files, and that
   configuration's place in its group: `PROGRAM <u16 tsconfig> <rank> <ranks>` (`FORMAT` table in
   `TypeScriptPlugin/Export.lean`).
+* **Paths:** `scripts/ts-ingest.sh` takes the project from git (`rev-parse --show-toplevel` plus `--show-prefix`), so a junction or symlink on the way to the project is resolved the same way for the checkout root and the project; the workspace packages are found under the root and must lie inside the project (WG-6782).
 * **Refusals:** a file every configuration of its chain rejects, at every level, is refused by name. It is left out of the export, and
   its errors from every configuration it was checked with go to `<export>.refused.tsv`. The columns are path, line,
   column, code, message and configuration. Errors of a configuration's program itself (an option, a type library: no

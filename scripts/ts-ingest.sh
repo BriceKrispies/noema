@@ -35,11 +35,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ $# -ge 2 ] && [ ! -e "$2" ] || { echo "usage: $0 PROJECT OUT (not existing) [BUDGET_MS]" >&2; exit 2; }
 : "${TSLIB:?set TSLIB to the directory holding the pinned typescript.js (plugins/typescript/pins.json), the fallback}"
-PROJECT="$(cd "$1" && pwd)"; OUT="$2"; BUDGET="${3:-0}"
+# the project and the checkout root are both taken from git, so a junction or symlink on the way to PROJECT is resolved the
+# same way for both (WG-6782): the workspace packages of the plan are found under ROOT and compared with PROJECT
+ROOT="$(git -C "$1" rev-parse --show-toplevel)"; PFX="$(git -C "$1" rev-parse --show-prefix)"; PFX="${PFX%/}"
+PROJECT="$ROOT${PFX:+/$PFX}"; OUT="$2"; BUDGET="${3:-0}"
 mkdir -p "$OUT/kinds"
 OUT="$(cd "$OUT" && pwd)"
-ROOT="$(git -C "$PROJECT" rev-parse --show-toplevel)"
-REL="$(realpath --relative-to="$ROOT" "$PROJECT")"; [ "$REL" = . ] && REL=""
+REL="$PFX"
 REPO="$(basename "$ROOT")"; REV="$(git -C "$ROOT" rev-parse HEAD)"
 # WG-6760: the run is a run of the run journal (%LOCALAPPDATA%\Noema\runs, or NOEMA_RUNS_DIR): its folder holds every
 # stage's trace, and run.json records the command, exit code and peaks. The owner is this script (its Windows pid, from
