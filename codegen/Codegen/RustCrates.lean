@@ -61,7 +61,7 @@ def report (pfx : String) (bound : Nat) (r : Result) : String :=
   let line (u : Part) (nm : String) : String :=
     nm ++ " decls=" ++ toString u.members.length ++ " bytes=" ++ toString u.weight ++
     (if u.weight > bound then " OVER-BOUND" else "") ++
-    " deps=" ++ ",".intercalate u.deps ++ " namespaces=" ++ ",".intercalate u.namespaces ++ "\n"
+    " deps=" ++ ",".intercalate (u.deps.map fun d => pfx ++ "_" ++ d) ++ " namespaces=" ++ ",".intercalate u.namespaces ++ "\n"
   "# crate graph (WG-6776): bound " ++ toString bound ++ " bytes, " ++ toString (r.units.length + 2) ++ " crates\n" ++
   pfx ++ "_rt (prelude)\n" ++
   String.join (r.units.map fun u => line u (pfx ++ "_" ++ u.name)) ++
