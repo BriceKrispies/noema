@@ -6719,6 +6719,11 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
     | none => bodyK envP
   let scanId := match pre with | some cls => cls.node.id | none => f.id
   let body ← bindCells c' env scanId fun envB => prologue (fuelOf c.t) c' envB params withFields
+  -- a generator that makes host requests is refused by what its translation does, not only by the effect its previous
+  -- translation declared (WG-6745): refused only under a declared host effect, a generator translated without one came
+  -- out making host requests, was refused under the effect that implies, and was translated again without it, every
+  -- round of the fixpoint
+  if isGen && (← get).host then refuse "js.refused.generator-host" f.id
   let body :=
     if !isAsync then body
     else if c.heap then .case body [.con JsHeap.resId [] 0 [libApp1 "js.lib.finishAsync" (.var 1), .var 0]]
