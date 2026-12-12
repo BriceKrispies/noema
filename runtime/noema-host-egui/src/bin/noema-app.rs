@@ -69,7 +69,9 @@ fn note_view_only() {
 
 #[cfg(feature = "window")]
 fn window(args: &[String]) -> ExitCode {
-    use noema_host_egui::window::{run_host, WindowOpts};
+    use noema_host_egui::window::{run_host_with, WindowOpts};
+    // the graphics device is created on its own thread while the arguments are read and the host is built
+    let gpu = noema_host_egui::gpu::prepare();
     let (cli, args) = match grants(args) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
     let args = &args[..];
     let mut opts = WindowOpts::default();
@@ -92,6 +94,7 @@ fn window(args: &[String]) -> ExitCode {
             }
             "--one-pixel-per-point" => opts.one_pixel_per_point = true,
             "--no-dither" => opts.dithering = false,
+            "--close-after-input" => opts.close_after_input = true,
             "--frames" => opts.max_frames = it.next().and_then(|v| v.parse().ok()),
             "--size" => {
                 let v = it.next().map(String::as_str).unwrap_or("");
@@ -118,23 +121,23 @@ fn window(args: &[String]) -> ExitCode {
             host
         }
         None => {
-            noema_host_egui::startup::mark("init_start");
+            noema_host_egui::telemetry::mark("init_start");
             let h = Host::new(cli.unwrap_or_else(default_authority));
-            noema_host_egui::startup::mark("init_done");
+            noema_host_egui::telemetry::mark("init_done");
             h
         }
     };
     // the window is the desktop: URLs go to the system's opener, and a pick opens the system's file dialog where a backend is compiled in (`NativeIo`)
     let host = host.with_io(Box::new(NativeIo));
-    match run_host("Noema", host, opts) {
+    match run_host_with("Noema", host, opts, gpu) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => { eprintln!("window: {e}"); ExitCode::FAILURE }
     }
 }
 
 fn main() -> ExitCode {
-    noema_host_egui::startup::mark("main");
-    let args: Vec<String> = std::env::args().collect();
+    let args = noema_host_egui::telemetry::init(std::env::args().collect());
+    noema_host_egui::telemetry::mark("main");
     match args.get(1).map(String::as_str) {
         Some("record") if args.len() >= 4 => {
             note_view_only();
