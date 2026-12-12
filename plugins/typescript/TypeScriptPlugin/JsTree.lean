@@ -47,6 +47,64 @@ def utf16Units (s : String) : Array UInt16 :=
       let w := v - 65536
       (acc.push (UInt16.ofNat (55296 + w / 1024))).push (UInt16.ofNat (56320 + w % 1024))) #[]
 
+/-- The kinds that declare a member of an object, a class or a type, not a binding of a scope: a declaring identifier under
+one of them names a property. -/
+def memberDeclKinds : List String :=
+  ["PropertyAssignment", "ShorthandPropertyAssignment", "PropertyDeclaration", "MethodDeclaration", "PropertySignature",
+   "MethodSignature", "GetAccessor", "SetAccessor", "EnumMember"]
+
+/-- The kinds between a module-level binding's declaration and its source file. -/
+def moduleDeclPathKinds : List String :=
+  ["VariableDeclaration", "VariableDeclarationList", "VariableStatement", "ImportSpecifier", "NamedImports", "ImportClause",
+   "NamespaceImport", "ImportDeclaration", "ImportEqualsDeclaration", "FunctionDeclaration", "ClassDeclaration",
+   "EnumDeclaration"]
+
+/-- The identifier of a shorthand property `{ x }` given the symbol of the binding it reads (WG-6752). The checker's
+symbol of that identifier is the property's own; the value is the binding named `x` in scope (ECMA-262 13.2.5.4: the
+value of `IdentifierReference`). Without the checker's value symbol in the export, it is resolved by lexical scope where
+that is certain: when the file declares the name exactly once (a property or member name does not count) and that
+declaration is at module level (a variable, an import, a function, a class or an enum of the module), every reference to
+the name in the file is that binding. Otherwise the identifier keeps the property's symbol and the translation finds the
+value among the locals by name, as before. -/
+def resolveShorthands (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array SymRec) : Array NodeRec := Id.run do
+  let node? (id : Nat) : Option NodeRec := ns[id - 1]?
+  let nameOf (sym : Nat) : String := match syms[sym - 1]? with | some r => unitsStr r.name | none => ""
+  -- the declaring identifiers of each (file, name): an identifier whose symbol is declared at its parent
+  let mut decl : Std.HashMap (Nat × String) (Array (Nat × Nat)) := {}
+  let mut shorts : Array (Nat × Nat) := #[]
+  for n in ns do
+    if n.kind == "ShorthandPropertyAssignment" then
+      match (kids[n.id - 1]?.getD #[]).toList.filterMap node? with
+      | [nm] => if nm.kind == "Identifier" && nm.sym != 0 then shorts := shorts.push (n.id, nm.id)
+      | _ => pure ()
+    if n.kind == "Identifier" && n.sym != 0 then
+      match syms[n.sym - 1]?, node? n.parent with
+      | some r, some p =>
+        if r.declFile == n.file && p.file == n.file && r.declPos == p.start && !memberDeclKinds.contains p.kind then
+          let key := (n.file, nameOf n.sym)
+          let xs := decl.getD key #[]
+          if !xs.any (·.1 == n.sym) then decl := decl.insert key (xs.push (n.sym, p.id))
+      | _, _ => pure ()
+  let atModule (d : Nat) : Bool := Id.run do
+    let mut cur := d
+    for _ in [0:16] do
+      match node? cur with
+      | none => return false
+      | some x =>
+        if x.kind == "SourceFile" then return true
+        if !moduleDeclPathKinds.contains x.kind then return false
+        cur := x.parent
+    return false
+  let mut out := ns
+  for (_, nmId) in shorts do
+    match node? nmId with
+    | some nm =>
+      match (decl.getD (nm.file, nameOf nm.sym) #[]).toList with
+      | [(s, d)] => if atModule d then out := out.modify (nmId - 1) fun r => { r with sym := s }
+      | _ => pure ()
+    | none => pure ()
+  return out
+
 def Tree.ofDoc (d : Doc) : Tree :=
   let ns := d.nodes.toArray
   let kids := ns.foldl (fun (acc : Array (Array Nat)) n =>
@@ -63,6 +121,7 @@ def Tree.ofDoc (d : Doc) : Tree :=
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
   let nonNull := d.types.foldl (fun (s : Std.HashSet String) (ty : TypeRec) =>
     if ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 && ty.flags &&& 262144 == 0 then s.insert (unitsStr ty.text) else s) {}
+  let ns := resolveShorthands ns kids d.syms.toArray
   { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
     targetOf := targetOf, origins := origins, nonNullTexts := some nonNull }
 

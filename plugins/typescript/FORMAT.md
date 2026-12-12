@@ -727,10 +727,16 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   that is not callable is refused at run time (`js.refused.not-callable`), and a callee that is a member under parentheses,
   `(o.f)()`, or an element access, `o[k]()`, is still refused (`js.refused.call-expression`). A function expression that
   reads `this` is a closure the translation refuses (`js.refused.closure-this`). Fixture `value-call`.
+* **A class that implements a host interface** (`class R extends Body implements Response`): only the `extends` clause
+  makes a base class, so an `implements` clause, which names a type and is erased, no longer makes the class a host
+  subclass (`js.refused.host-subclass` stays for an `extends` of a host class). Fixture `implements-host`.
+* **A shorthand property of a module binding** (`{ logger }` where `logger` is an import or a module constant,
+  `JsTree.resolveShorthands`): the checker's symbol of the identifier is the property's own, so the value is resolved by
+  lexical scope where that is certain: the file declares the name exactly once (property and member names do not count)
+  and at module level, so every reference to the name in the file is that binding. A name the file declares more than
+  once, or only in a nested scope, is found among the locals by name as before, or refused
+  (`js.refused.shorthand-property-assignment`). Fixture `shorthand-module`.
 * **Dangling definitions, by root** (telemetry): the span `js.settle.dangling-roots` of a `js-census --telemetry` run names
   the definitions missing from the program that take rows down, with the number of rows each takes down
   (`danglingRoots`). `js.refused.dangling-definition` is never a cause of its own: it propagates the refusal of the
   missing definition, which the census names on that construct's own row.
-* **A class that implements a host interface** (`class R extends Body implements Response`): only the `extends` clause
-  makes a base class, so an `implements` clause, which names a type and is erased, no longer makes the class a host
-  subclass (`js.refused.host-subclass` stays for an `extends` of a host class). Fixture `implements-host`.
