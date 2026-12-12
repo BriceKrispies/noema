@@ -1,4 +1,5 @@
 import Noema
+import Std.Data.HashMap
 /-!
 # Build units: who owns each source file (WG-6772, `docs/design/build-units.md`)
 
@@ -21,8 +22,9 @@ Manifest (text, written by the plugin), one record per line, tab separated:
   there), so it is planned as an alias of it (`aliasOf`, a program index) and is not processed again.  An empty
   fingerprint is never an alias.
 
-The plan is JSON: `{"base":".","programs":[{"unit","group","rank","ranks","aliasOf","files"}]}`, programs in processing
-order.
+The plan is JSON: `{"base":".","units":[{"name","programs"}],"programs":[{"unit","unitIndex","group","rank","ranks","aliasOf","files"}]}`:
+the units in processing order (the most specific first, so every file's earlier chain members run before its unit) and the
+programs, one per unit of each group's chain.
 -/
 namespace NoemaShell.BuildUnits
 open Noema.Json
@@ -32,6 +34,7 @@ structure BUnit where
   root : String
   fp : String
   files : Array String
+  deriving Inhabited
 
 structure Program where
   unit : Nat
@@ -40,12 +43,13 @@ structure Program where
   ranks : Nat
   aliasOf : Option Nat
   files : Array String
+  deriving Inhabited
 
 /-- Parse a manifest: the units in file order. -/
 def parseManifest (text : String) : Except String (Array BUnit) := do
   let mut out : Array BUnit := #[]
   for line in text.splitOn "\n" do
-    let l := line.trimAsciiEnd.toString
+    let l := line.replace "\r" ""
     if l.isEmpty then continue
     match l.splitOn "\t" with
     | ["unit", name, root, fp] => out := out.push { name, root, fp, files := #[] }
