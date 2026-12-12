@@ -2282,7 +2282,7 @@
    "modules":
    ["Noema.Lib.Stdlib.Ui", "Codegen.HostEgui", "NoemaTests.HostTest"],
    "limitations":
-   ["The native window has no file dialog backend (none is vendored): a pick there is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
+   ["On a target with no file dialog backend compiled in (Linux) a native pick is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
     "A failure of the platform's URL opener is not reported to the application"],
    "capability":
    "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation"},
@@ -2299,7 +2299,14 @@
    "limitations":
    ["A root output block recomputes the whole tree: the extendable output of n bytes costs ceil(n/64) tree hashes"],
    "capability":
-   "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-blake3-vectors (seven of the lengths, 0, 1, 64, 1024, 1025, 2049 and 8193, also by noema-lang-test), and all 35 lengths in the same modes are agreement cases against the Rust lowering; a fold whose function is a literal two-argument function is lowered as a loop with the body inline (the accumulator updated in place, so an array accumulator is no longer copied at every step), and std.array.range uses an array accumulator, so std.array.range, tabulate and concat are linear on the Rust target"}],
+   "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-blake3-vectors (seven of the lengths, 0, 1, 64, 1024, 1025, 2049 and 8193, also by noema-lang-test), and all 35 lengths in the same modes are agreement cases against the Rust lowering; a fold whose function is a literal two-argument function is lowered as a loop with the body inline (the accumulator updated in place, so an array accumulator is no longer copied at every step), and std.array.range uses an array accumulator, so std.array.range, tabulate and concat are linear on the Rust target"},
+  {"status": "implemented",
+   "source": "WG-6757.json",
+   "modules": ["Codegen.HostEgui"],
+   "limitations":
+   ["No dialog backend is compiled in on Linux: a native pick there is HostRefused(id, \"pick_file.no-dialog-backend\")"],
+   "capability":
+   "The egui host's native pick_file opens the operating system's file dialog through the vendored rfd crate (0.18.0, Win32 common dialogs on Windows, the open panel on macOS; no Linux backend), modal on the UI thread, and answers FilePicked(id, path) or FilePickCancelled(id) on the next step under the app.pick_file grant; without the grant it is HostRefused; a replay of a recorded pick feeds the recorded result and never opens a dialog"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 396,
