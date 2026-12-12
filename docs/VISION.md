@@ -14,9 +14,11 @@ This file says what that means and what follows from it. `docs/SPEC.md` fixes th
    codebase in as Noema objects. Agents create the ingestors, as mechanically as possible, using the
    language's own toolchain as the reference.
 2. **Produce the same codebase.** From the ingested objects, Noema reproduces the codebase:
-   - the source files, byte for byte;
+   - the source files, byte for byte, printed by each language's writer from the stored meaning and the
+     source facts attached to it, never copied from stored bytes;
    - the build outputs, identical to what the language's own toolchain makes from those files.
-   Ingesting loses nothing.
+   Ingesting loses nothing, or refuses by name: a file the writer cannot reproduce exactly is refused with
+   its file, span, node, rule and the missing fact, and nothing is written for it.
 3. **Query and change the code.** Once ingested, the code is typed, resolved, content-addressed data:
    - agents query it (callers, types, effects, authority, where a value flows);
    - they refactor it through checked transactions;
@@ -31,11 +33,16 @@ This file says what that means and what follows from it. `docs/SPEC.md` fixes th
 
 | Level | What is held | What proves it |
 |---|---|---|
-| Text | A lossless syntax tree of every file, comments and layout included | Printing the tree gives the original bytes |
+| Text | Every non-semantic source fact of every file (layout, comments, directives, literal spellings, order, file layout, line endings, BOM) as typed data anchored to the meaning node it belongs to | The writer, printing from meaning and facts, gives the original bytes; re-ingesting its output gives the same store |
 | Meaning | The program as typed Noema definitions, taken from the language's own compiler after expansion and checking (for Rust, its borrow-checked MIR) | The Noema-built program produces the same outputs as the original build: byte-identical where the original is deterministic, and agreement with the reference machine for each function |
 
-Each text node is linked to the meaning it produces, so a change made at either level can be shown at
-the other. A change to the meaning is printed back into source text in the language's own style.
+Each source fact is anchored to the meaning node it belongs to. **There is one way from the store to source
+text: the writer** (owner decision, 2026-12-12, WG-6796; design `docs/design/writers-exact.md`). It prints from
+the language's own meaning (layer 2) and the typed facts, with layer 3 where the code is translated and for
+edits. An unchanged file and an edited file go through the same writer: an edit is printed in the language's own
+style, untouched regions reproduce exactly from the same data, and re-ingesting the written code must reproduce
+the edited store. No code path reproduces source by copying stored bytes, the store holds no source bytes, and
+the audit refuses any path that would.
 
 ## Three layers of representation (owner decision, 2026-12-07)
 
@@ -45,7 +52,7 @@ Every ingested or authored program is held in three layers, each linked to the n
 |---|---|---|
 | 3. Shared computational semantics | Functions, types, state transitions, effects and authority, constraints and contracts, control flow: the Noema kernel and its semantics | One, shared by every language |
 | 2. Language-specific semantics | Each language's own meaning after its front end: Rust (borrow-checked MIR), nyn (NMIR), and dialects to come (C#, C++, JavaScript, Lean, WGSL) | One dialect per language, as plugins |
-| 1. Lossless source representation | Syntax trees with comments, formatting and directives; project configuration (build files, manifests); source provenance (repository, commit, path, hashes) | One shared object model; node kinds per language |
+| 1. Source facts | The non-semantic facts of every file (formatting, comments, directives, spellings), typed and anchored to layer-2 nodes; file records; project configuration as data; source provenance (repository, commit, path, mode, hashes; not the bytes) | One shared object model; fact kinds per language |
 
 Rules:
 - Every unit is held at all three layers; a layer that cannot be produced is a named refusal, never
@@ -54,7 +61,10 @@ Rules:
   layer-2 construct to the layer-3 definitions it is translated into, with the translation rule named.
 - Layer 2 to layer 3 is a stated translation per dialect (mechanical rules, proved or tested once, as for
   Rust's MIR, WG-6441). Queries and changes that cross languages happen at layer 3; a change made at layer 3
-  is carried back down through layer 2 and printed into layer 1 in the language's own style.
+  is carried back down through layer 2 by the dialect's inverse rules and printed by the language's writer
+  with the facts of layer 1, new code taking the project's derived style.
+- A source file is written only by its language's writer. Exactness is per file: the written bytes equal the
+  original, or the file is refused by name; no partial or approximate file is ever written.
 - Layer 3 is the core and stays general; layers 1 and 2 are plugin territory, built on shared layer-1 and
   layer-2 object models so every language looks the same to tools.
 - Builds are produced from layer 3. A program built straight from its layer-2 form (as nyn's renderer is
@@ -64,7 +74,8 @@ Rules:
 
 A store can be regenerated from a **seed**: the smallest description from which Noema rebuilds it, with
 everything derivable (layers 2 and 3, build outputs, baked data) regenerated rather than stored. **By default a
-seed is lossless**: expanding it gives back every file at its original path with its original bytes, comments
+seed is lossless**: it holds the writers' input (meaning, facts, file records), and expanding it runs the
+writers, giving back every file at its original path with its original bytes, comments
 and formatting included, and the store built from it has the same snapshot id as the original. A
 **canonical** seed is an opt-in flag (`--canonical`): it leaves out comments and formatting and expands to the
 code printed by Noema in one canonical style per language, subject to the rule below (canonical only where
@@ -73,13 +84,14 @@ version fixed before compression); anything added to the decoder afterwards is c
 
 ### Canonical form only where proven; positions are behaviour (owner decision, 2026-12-07)
 
-Noema can ingest any codebase, in any mix of languages: every file is stored losslessly and prints back to its
-original bytes. A file in a language no plugin understands is stored as exact bytes, marked not understood;
-nested languages (scripts in HTML, SQL in strings, code blocks in Markdown) are regions handled by their own
-plugin or kept as bytes. A canonical form must **behave identically** to the original, so Noema emits it for a
+Noema can ingest any codebase, in any mix of languages: every file its plugins model is written back to its
+original bytes by its writer. A file in a format no plugin models (a binary, an unknown format) is refused by
+name, with its path, mode and hash recorded (owner decision, 2026-12-12); a plain-text file is modelled as its
+decoded text. Nested languages (scripts in HTML, SQL in strings, code blocks in Markdown) are regions handled by
+their own plugin, or the host file is refused. A canonical form must **behave identically** to the original, so Noema emits it for a
 file only when that language's plugin has a proven equivalence check for it (the language's own compiler or
 runtime as oracle: identical build output including debug information, or agreement of the project's own
-tests where builds are not deterministic). Otherwise the file is kept as its exact bytes, never "close
+tests where builds are not deterministic). Otherwise the file is written with its own facts, never "close
 enough". Each plugin lists its language's layout- and comment-sensitive rules (indentation, directives and
 pragmas in comments, compiled documentation, programs reading their own source) with a fixture for each.
 **Source positions count as behaviour:** where a program can observe line or column numbers (panic and
@@ -95,7 +107,8 @@ shape:
    third-party packages, `unsafe` and foreign code, build-time code generation, shared mutable state,
    unordered iteration. Translation of a unit starts only when its census is complete. Nothing is
    skipped silently.
-2. **Lossless syntax.** A parser that keeps every byte, stored as syntax objects.
+2. **Source facts.** The language's own scanner and parser explain every byte of a file as a node of its
+   meaning or a typed fact anchored to one; a byte nothing explains is a named refusal.
 3. **Semantic export.** The language's own compiler exports its checked intermediate form. Noema decodes
    it and checks the decoding by re-encoding it to identical bytes.
 4. **Translation** into Noema definitions. Mechanical rules, each stated once and proved or tested once,
@@ -103,7 +116,8 @@ shape:
 5. **Library models.** The language's standard library and runtime, as Noema definitions with agreement
    evidence, written once per language and shared by every codebase in it.
 6. **Gates.**
-   - Text round trip.
+   - Exact write: the writer reproduces every file, or refuses it by name; re-ingesting the output gives the
+     same store.
    - Exporting twice gives identical bytes.
    - Per-function agreement.
    - The rebuilt codebase's outputs match the original build.
