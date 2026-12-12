@@ -3,7 +3,7 @@ import Noema.Lib.Stdlib.Build
 # The application and frame types of the standard library (WG-6710)
 
 An application is three definitions: `init` (its first state), `step` (state, time and a `std.app.Event` to the next
-state and the `std.app.Command`s for the host) and `view` (state to a `std.ui.Frame`).  A host draws the frame and
+state and the `std.app.Command`s for the host) and `view` (state, width `i32` and height `i32` of the drawing area in logical points, to a `std.ui.Frame`).  A host draws the frame and
 reports input as events; it knows these types and nothing about the application.  The frame is retained and fully
 positioned: the program computes every rectangle, colour and text, so two hosts draw the same picture and a host
 holds no layout or colour of its own.
@@ -26,12 +26,11 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.TextStyle` | `Mk(name: str, size: f64, font: Font)`; the names `Small`, `Body`, `Monospace`, `Button` and `Heading` are the host's built-in styles, any other name is a named style |
 | `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
 | `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64) \| Resize(w: i32, h: i32)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
 
 A `Button`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
-`Entry` picked.  `Resize` is the size of the drawing area in logical points, raised before the first view and on
-every change.
+`Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
 -/
 namespace Noema.Stdlib
 
@@ -73,7 +72,7 @@ def uiTypes : List (TypeId × TypeDecl) :=
     ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
     ("std.app.Event", sum
       [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
-        c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64], c "Resize" [.i32, .i32] ]),
+        c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64] ]),
     ("std.app.Command", sum
       [ c "WindowSetTitle" [.str], c "ClipboardWrite" [.str], c "LogWrite" [.str], c "StorageWrite" [.str, .str],
         c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [] ]) ]
