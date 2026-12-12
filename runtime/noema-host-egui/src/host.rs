@@ -44,6 +44,19 @@ pub struct Host<P: Program> {
     /// replaying: use `recorded`, never `io`
     pub replaying: bool,
     recorded: VecDeque<Recorded>,
+    /// whether `Started` has been delivered (once per run, before anything else)
+    started: bool,
+    /// the recorded entropy a replay delivers as `Started` (`feed_started`)
+    replay_entropy: Option<u64>,
+    /// where a live run's entropy comes from (the operating system; a test may fix it)
+    pub entropy: fn() -> u64,
+}
+
+/// 64 bits from the operating system: the keys of a fresh `RandomState`, which std seeds from the system's random
+/// source.  The one place the host reads randomness.
+pub fn os_entropy() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new().build_hasher().finish()
 }
 
 impl<P: Program> Host<P> {
@@ -51,7 +64,29 @@ impl<P: Program> Host<P> {
         Host {
             state: P::init(), authority, effects: Effects::default(), transcript: Vec::new(), io: Box::new(HeadlessIo::default()),
             inbox: VecDeque::new(), log: Vec::new(), replaying: false, recorded: VecDeque::new(),
+            started: false, replay_entropy: None, entropy: os_entropy,
         }
+    }
+
+    /// The entropy a replay delivers as `Started` (the trace's first input).
+    pub fn feed_started(&mut self, entropy: u64) { self.replay_entropy = Some(entropy); }
+
+    /// Whether `Started` has been delivered.
+    pub fn started(&self) -> bool { self.started }
+
+    /// Deliver `Started` if it has not been: the first event of every run, exactly once.  A live run draws the
+    /// entropy (`entropy`) and logs it as the trace's input; a replay delivers the recorded value and never draws.
+    pub fn ensure_started(&mut self, now: u64) {
+        if self.started || !P::INPUT { return; }
+        let e = if self.replaying {
+            self.replay_entropy.take().expect("refused:replay.no-started: a replay starts from the trace's `started` input")
+        } else {
+            let e = (self.entropy)();
+            self.log.push(Input::Started(e));
+            e
+        };
+        self.started = true;
+        self.dispatch(now, Event::Started(e));
     }
 
     /// Replace the platform (a window's, or a test double).
@@ -114,6 +149,7 @@ impl<P: Program> Host<P> {
 
     pub fn dispatch(&mut self, now: u64, ev: Event) {
         if !P::INPUT { return; }
+        if !self.started { self.ensure_started(now); }
         self.transcript.push(format!("E @{now} {ev}"));
         let (next, cmds) = P::step(self.state.clone(), now, ev);
         self.state = next;
@@ -130,6 +166,7 @@ impl<P: Program> Host<P> {
 
     /// Report what has come due at `now`: the armed wake first, then answers to platform operations, then completed store appends in (due, id) order.
     pub fn advance(&mut self, now: u64) {
+        self.ensure_started(now);
         if let Some(at) = self.effects.wake {
             if at <= now {
                 self.effects.wake = None;
@@ -191,7 +228,16 @@ mod tests {
     }
 
     fn say(h: &mut Host<Echo>, now: u64, t: &str) { h.dispatch(now, Event::TextChanged(0, t.into())); }
-    fn answers(h: &Host<Echo>) -> Vec<String> { h.state.iter().filter(|e| !e.starts_with("text ")).cloned().collect() }
+    fn answers(h: &Host<Echo>) -> Vec<String> {
+        h.state.iter().filter(|e| !e.starts_with("text ") && !e.starts_with("started ")).cloned().collect()
+    }
+    /// the platform results of the log, without the run's entropy
+    fn platform(log: Vec<Input>) -> Vec<Input> { log.into_iter().filter(|i| !matches!(i, Input::Started(_))).collect() }
+    fn feed(h: &mut Host<Echo>, log: &[Input]) {
+        for i in log {
+            match i { Input::Host(r) => h.feed_recorded(r.clone()), Input::Started(e) => h.feed_started(*e), _ => {} }
+        }
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("noema-host-{}-{name}", std::process::id()));
@@ -216,7 +262,7 @@ mod tests {
         assert!(h.transcript.iter().any(|l| l == "O refused:runtime.host-egui:write_file authority app.write_file not granted"));
         assert!(!dir.join("a.txt").exists());
         assert_eq!(h.unused_recorded(), 0);
-        assert!(h.take_log().is_empty(), "a refused operation asks the platform nothing");
+        assert!(platform(h.take_log()).is_empty(), "a refused operation asks the platform nothing");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -249,7 +295,7 @@ mod tests {
         assert_eq!(answers(&h), Vec::<String>::new());
         h.advance(2);
         assert_eq!(answers(&h), vec!["file_picked 1 dir/f.txt", "file_pick_cancelled 2", "host_refused 3 pick_file.no-dialog-backend"]);
-        assert_eq!(h.take_log().len(), 3, "each pick's result is recorded");
+        assert_eq!(platform(h.take_log()).len(), 3, "each pick's result is recorded");
     }
 
     #[test]
@@ -291,13 +337,14 @@ mod tests {
         let mut live = Host::<Echo>::new(auth()).with_io(Box::new(ScriptedIo::new([PickResult::Picked("picked.txt".into())])));
         run(&mut live, &script);
         let log = live.take_log();
-        assert_eq!(log.len(), 2, "the pick and the one write that reached the platform; the write outside the grant never did");
+        assert_eq!(platform(log.clone()).len(), 2, "the pick and the one write that reached the platform; the write outside the grant never did");
+        assert!(matches!(log.first(), Some(Input::Started(_))), "the run's entropy is its first input");
         assert!(granted.join("a.txt").exists());
         std::fs::remove_file(granted.join("a.txt")).unwrap();
 
         let mut replay = Host::<Echo>::new(auth()).with_io(Box::new(Forbidden));
         replay.replaying = true;
-        for i in &log { if let Input::Host(r) = i { replay.feed_recorded(r.clone()); } }
+        feed(&mut replay, &log);
         run(&mut replay, &script);
         assert_eq!(replay.transcript, live.transcript);
         assert_eq!(replay.state, live.state);
@@ -307,9 +354,39 @@ mod tests {
         // a write that differs from the recording is refused as a mismatch
         let mut bad = Host::<Echo>::new(auth()).with_io(Box::new(Forbidden));
         bad.replaying = true;
-        for i in &log { if let Input::Host(r) = i { bad.feed_recorded(r.clone()); } }
+        feed(&mut bad, &log);
         run(&mut bad, &script.replace("#data", "#different"));
         assert!(answers(&bad).iter().any(|a| a == "host_refused 2 write_file.replay-mismatch"), "{:?}", answers(&bad));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn started_is_delivered_exactly_once_before_any_other_event_and_the_first_frame() {
+        let mut h = Host::<Echo>::new(Authority::none());
+        h.entropy = || 0xDEAD_BEEF_0123_4567;
+        // the first frame: `advance` runs before the frame is drawn, and starts the run
+        h.advance(0);
+        assert_eq!(h.state, vec!["started 16045690981116495207".to_string()]);
+        say(&mut h, 5, "x");
+        h.advance(10);
+        say(&mut h, 20, "y");
+        assert_eq!(h.state.iter().filter(|e| e.starts_with("started ")).count(), 1);
+        assert_eq!(h.transcript.first().map(String::as_str), Some("E @0 started 16045690981116495207"));
+        assert_eq!(h.take_log(), vec![Input::Started(0xDEAD_BEEF_0123_4567)]);
+        // an event reported before any frame still comes after `Started`
+        let mut h = Host::<Echo>::new(Authority::none());
+        h.entropy = || 7;
+        say(&mut h, 1, "z");
+        assert_eq!(h.state, vec!["started 7".to_string(), "text 0 z".to_string()]);
+    }
+
+    #[test]
+    fn replay_refuses_a_trace_whose_first_input_is_not_started() {
+        use crate::headless::Session;
+        let mut s = Session::<Echo>::new(Authority::none());
+        let e = s.replay(&vec![vec![Input::Move(1.0, 1.0)], vec![Input::Started(3)]]).unwrap_err();
+        assert!(e.starts_with("refused:replay.no-started"), "{e}");
+        assert!(s.host.transcript.is_empty(), "no event was delivered");
+        assert!(Session::<Echo>::new(Authority::none()).replay(&vec![]).is_err(), "an empty trace has no `started` either");
     }
 }
