@@ -66,8 +66,12 @@ impl HostIo for ScriptedIo {
     }
 }
 
-/// The desktop: URLs go to the system's opener.  No file dialog backend is vendored, so a pick is the named refusal
-/// `pick_file.no-dialog-backend`.
+/// The desktop: URLs go to the system's opener and a pick opens the operating system's file dialog (`rfd`: the Win32
+/// common dialogs, the macOS open panel).  The dialog is modal and runs on the calling thread, the UI thread of the
+/// window: the host's time is an input (`step` takes `now`), so a frame loop that waits inside the dialog loses no
+/// timing; the answer is delivered as an event on the next step like every other platform result.  On a target with
+/// no dialog backend compiled in (Linux; wasm) a pick is the named refusal `pick_file.no-dialog-backend`.  Replay
+/// never reaches this type: `Host` feeds the recorded result and does not call the `HostIo`.
 #[derive(Debug, Default)]
 pub struct NativeIo;
 
@@ -90,8 +94,21 @@ impl HostIo for NativeIo {
         };
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
-    fn pick_file(&mut self, _title: &str) -> PickResult { PickResult::NoBackend }
+    fn pick_file(&mut self, title: &str) -> PickResult { native_pick(title) }
 }
+
+#[cfg(any(windows, target_os = "macos"))]
+fn native_pick(title: &str) -> PickResult {
+    let mut dialog = rfd::FileDialog::new();
+    if !title.is_empty() { dialog = dialog.set_title(title); }
+    match dialog.pick_file() {
+        Some(p) => PickResult::Picked(p.to_string_lossy().into_owned()),
+        None => PickResult::Cancelled,
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn native_pick(_title: &str) -> PickResult { PickResult::NoBackend }
 
 /// `path` as the filesystem sees it: absolute, with every symbolic link on the way followed.  The nearest existing
 /// ancestor is resolved and the rest (which holds no `..`) appended, so a path that does not exist yet resolves.
