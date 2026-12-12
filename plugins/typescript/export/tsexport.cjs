@@ -562,5 +562,12 @@ function emitProgram(R, shared) {
 
 }
 }
-for (const u of unitNos) T("ts.unit", () => runUnit(u));
+// the heap each unit leaves behind (after a collection when node runs with --expose-gc): a unit's program and checker are
+// out of reach once it returns, so what stays is the shared trees; heap growing unit over unit beyond them is a leak to fix
+const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
+for (const u of unitNos) {
+  T("ts.unit", () => runUnit(u));
+  tel.count("heap.after-unit-" + u + " MiB", heapMb());
+  tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
+}
 tel.end(root);
