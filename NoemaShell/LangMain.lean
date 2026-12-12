@@ -410,6 +410,13 @@ def doHoles (c : Cfg) : IO UInt32 := do
     return 0
   else
     for (d, ms) in hs do IO.eprintln s!"EMISSION REFUSED: {d} holds {ms}"
+    -- the frontier by reason: each distinct message, the number of definitions holding it, largest first
+    let mut byReason : Std.HashMap String Nat := {}
+    for (_, ms) in hs do
+      for m in ms.eraseDups do byReason := byReason.insert m (byReason.getD m 0 + 1)
+    let rows := byReason.toList.toArray.qsort (fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1))
+    IO.println s!"frontier: {hs.length} definitions hold {rows.size} distinct holes or refusals"
+    for (m, n) in rows do IO.println s!"{n}\t{m}"
     return 1
 
 def doStd (c : Cfg) : IO UInt32 := do
