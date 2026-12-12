@@ -479,6 +479,9 @@ function emitProgram(R, shared) {
   }
 
   // ---- nodes: pre-order, per file ------------------------------------------------------------------------
+  // node flags the checker sets while it works (`TypeCached`: the node has a cached type) say what has been checked so far, not what
+  // the node is: they are left out, so the export does not depend on the order of the checks or on a unit that shared the tree
+  const checkerFlags = ts.NodeFlags.TypeCached || 0;
   const nodeLines = [];
   const importLines = [];
   let nodeCount = 0;
@@ -505,7 +508,7 @@ function emitProgram(R, shared) {
     if (ts.isIdentifier(n)) sym = symbolId(checker.getSymbolAtLocation(n));
     if (ts.isExpression(n) || ts.isIdentifier(n)) typ = typeId(checker.getTypeAtLocation(n));
     nodeLines.push(
-      `NODE ${fi} ${id} ${parent} ${kindName(n.kind)} ${start} ${end} ${lc.line + 1} ${lc.character + 1} ${n.flags} ${sym} ${typ}`
+      `NODE ${fi} ${id} ${parent} ${kindName(n.kind)} ${start} ${end} ${lc.line + 1} ${lc.character + 1} ${n.flags & ~checkerFlags} ${sym} ${typ}`
     );
     if (ts.isStringLiteral(n) || ts.isNumericLiteral(n) || ts.isBigIntLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isRegularExpressionLiteral(n) ||
         ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
