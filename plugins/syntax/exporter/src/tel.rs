@@ -149,10 +149,17 @@ impl Tel {
 /// process): its trace is the next free `NN-nsyn-export.jsonl` of that folder, reserved with an exclusive create. Off when
 /// NOEMA_JOURNAL=off (a sandboxed process), and without a run folder nothing is recorded unless given a path.
 fn journal_file(run: &mut Option<String>) -> Option<String> {
-    if std::env::var("NOEMA_JOURNAL").map(|v| v == "off").unwrap_or(false) {
+    if std::env::var("NOEMA_JOURNAL")
+        .map(|v| v == "off")
+        .unwrap_or(false)
+    {
         return None;
     }
-    let dir = std::path::PathBuf::from(std::env::var("NOEMA_RUN_DIR").ok().filter(|d| !d.is_empty())?);
+    let dir = std::path::PathBuf::from(
+        std::env::var("NOEMA_RUN_DIR")
+            .ok()
+            .filter(|d| !d.is_empty())?,
+    );
     if !dir.is_dir() {
         return None;
     }
@@ -167,7 +174,12 @@ fn journal_file(run: &mut Option<String>) -> Option<String> {
     }
     for i in 1..=64u32 {
         let p = dir.join(format!("{:02}-nsyn-export.jsonl", top + i));
-        if std::fs::OpenOptions::new().write(true).create_new(true).open(&p).is_ok() {
+        if std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&p)
+            .is_ok()
+        {
             if run.is_none() {
                 *run = dir.file_name().map(|n| n.to_string_lossy().into_owned());
             }
