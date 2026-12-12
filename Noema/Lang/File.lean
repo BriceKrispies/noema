@@ -60,7 +60,11 @@ def elabType (ec : EC) (head rhs : Term) : Except Err (String × TypeDecl × Lis
   let ec := { ec with tv := ps }
   let mut ctors : Array CtorDecl := #[]
   let mut fnames : Array String := #[]
-  for ct in altsOf (rhs.size + 1) rhs do
+  -- `type T :: .` has no constructors (WG-6720)
+  let alts := match rhs with
+    | .app _ "$empty" [] => []
+    | _ => altsOf (rhs.size + 1) rhs
+  for ct in alts do
     let (cn, fields) ← match ct with
       | .app _ "$v" [.str _ n] => pure (n, [])
       | .app _ n xs => if Term.reserved n then ct.fail "expected a constructor" else pure (n, xs)

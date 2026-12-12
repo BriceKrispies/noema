@@ -8,6 +8,7 @@ Tier 1 is sugar over the Tier 0 clause form of `docs/design/noema-lang-tier0.md`
 |---|---|
 | `module eid.impl.` | none: `$x` stands for `eid.impl.x` |
 | `type T(A) :: c1(f: Ty, Ty) \| c2().` | `T`, and `T#names` when a field is named |
+| `type T(A) :: .` | `T` with no constructors (an uninhabited type); the right operand of `::` is empty |
 | `def D :: Ty.` with `D(Pat..) := Body.` | `D` (`defn`), `D#names`, `D#holes` |
 | `contract AC-X :: Stmt.` / `property AC-X :: Stmt.` | `eid.claim.ac-x` (`prop`), `#names`, `#holes` |
 | `evidence(TEST-X, AC-X, Ev).` / `evidence(AC-X, Ev).` | an `evidence` object on the claim |
@@ -40,6 +41,8 @@ back to the same objects).
 | PRNG | | `std.rand.{draw_u64, unit_f64, range, pick, derive, derive_indexed}`, `std.hash.{blake3, blake3_keyed, blake3_derive_key, blake3_xof, blake3_keyed_xof, blake3_derive_key_xof}` | Eidovra's seed contract: SplitMix64 draws, BLAKE3 `derive_key("eidovra.seed.v1", le8(seed) ++ key)` seeds |
 | f64 | | `std.f64.{floor, ceil, trunc, round, round_half_even, fract, copysign, is_finite, scalbn, pow2, exp, ln, sin, cos, tan, atan, atan2, acos, pow}` | ADR-1160: only correctly rounded operations, no fused multiply-add; the transcendental functions transcribe the pure-Rust `libm` crate operation for operation, so every target returns its bits. `sin`/`cos`/`tan` of `|x| >= 2^20*pi/2` fail by name (no Payne-Hanek reduction) |
 | text | | `std.char.{is_whitespace, is_control, is_ascii*, code}`, `std.str.{chars, char_len, trim*, lower_ascii, upper_ascii, has_control, is_printable_ascii, prefix_bytes, prefix_chars, starts_with, ends_with, find, contains, is_nfc}` | Unicode `White_Space` and `Cc`; `is_nfc` answers for ASCII text and fails by name otherwise |
+
+A type with no constructors is written `type T :: .` (WG-6720; it prints back the same way). No value of it exists, so `derive T :: [eq, cmp].` emits the vacuous bodies `T#eq := true` and `T#cmp := Eq` (a `case` over it would need no arms, but the kernel gives `case s []` no type, so none is written; a case over such a value is deferred on WG-6720). A type that carries it, such as `type B :: wrap(v: adt(T, [])) | none().`, derives as any other type once `T` is derived. Lowered to Rust it becomes an `enum` whose only variant is the filler `__Z`: the zero value a local of the type is declared with, which no program builds and on which every match traps (`codegen/Codegen/Rust.lean` section 4); an agreement case checks it.
 
 Phantom type parameters need nothing new: a `type` may declare more parameters than its fields use.
 
