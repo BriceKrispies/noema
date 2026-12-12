@@ -23,6 +23,7 @@ def clauseForms : List ClauseForm := [
   ⟨"def", "def D :: Ty.", "the signature of `D`; the equations below give its body"⟩,
   ⟨"def", "D(Pat, ..) := Body.", "one equation; patterns compile to nested `case`"⟩,
   ⟨"derive", "derive T :: [eq, cmp].", "the definitions `T#eq` and `T#cmp`"⟩,
+  ⟨"entity", "entity w :: [of(Ty), in(Parent, [Path]), ..].", "an entity's home, key and code: the note `w#entity` and the members `w.lookup`, `w.exists`, `w.get`, `w.check`, `w.ids`, `w.all`, `w.count`, and with options `w.find`, `w.ordered` (`entity-queries.md`)"⟩,
   ⟨"contract", "contract AC-X :: Stmt.", "a protected claim: it must be proven (`decide`) to commit"⟩,
   ⟨"property", "property AC-X :: Stmt.", "a claim that may be bounded-checked, unstated or a hole"⟩,
   ⟨"evidence", "evidence(TEST-X, AC-X, Ev).", "evidence for a claim: `decide(Fuel)` or `bounded(Inputs, Fuel)`"⟩,
@@ -58,6 +59,12 @@ def bodySugar : List (String × String) := [
 
 /-- A refusal code of the reader and elaborator: the code and when it is raised. -/
 def refusalCodes : List (String × String) := [
+  ("lang.entity_code", "an `entity` code that is empty, starts with `err:`, `hole:` or `refused:`, or is not `<area>.<name>`"),
+  ("lang.entity_cycle", "an `entity` whose parent chain reaches itself, or whose key path exceeds 8 keys"),
+  ("lang.entity_home", "an `entity` path step that names no field, crosses a sum type without `as`, crosses a container without `at`, ends on a type `of` does not match; a home name that is a member name or used twice; a dotted word"),
+  ("lang.entity_key", "an `entity` key that disagrees with its container, a set home whose `of` is not its key, a further home with another own key, `distinct` outside an array keyed by `field(f)`"),
+  ("lang.entity_stale", "emission and the audit: a member of an `entity` family that is not the derivation of its stored declaration and the current types"),
+  ("lang.entity_unique", "an `entity` `unique(A)` whose ancestor chain cannot be enumerated, or `order(..)` that is not an array of the own key"),
   ("lang.dangling_id", "a spec id (`REQ-..`, `AC-..`, `cmd:..`) is absent from the spec store"),
   ("lang.duplicate", "an id is written twice in one text"),
   ("lang.no_clause", "a definition has a signature but no equation"),
