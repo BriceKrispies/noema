@@ -2282,7 +2282,7 @@
    "modules":
    ["Noema.Lib.Stdlib.Ui", "Codegen.HostEgui", "NoemaTests.HostTest"],
    "limitations":
-   ["The native window has no file dialog backend (none is vendored): a pick there is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
+   ["On a target with no file dialog backend compiled in (Linux) a native pick is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
     "A failure of the platform's URL opener is not reported to the application"],
    "capability":
    "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation"},
@@ -2299,9 +2299,29 @@
    "limitations":
    ["A root output block recomputes the whole tree: the extendable output of n bytes costs ceil(n/64) tree hashes"],
    "capability":
-   "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-blake3-vectors (seven of the lengths, 0, 1, 64, 1024, 1025, 2049 and 8193, also by noema-lang-test), and all 35 lengths in the same modes are agreement cases against the Rust lowering; a fold whose function is a literal two-argument function is lowered as a loop with the body inline (the accumulator updated in place, so an array accumulator is no longer copied at every step), and std.array.range uses an array accumulator, so std.array.range, tabulate and concat are linear on the Rust target"}],
+   "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-blake3-vectors (seven of the lengths, 0, 1, 64, 1024, 1025, 2049 and 8193, also by noema-lang-test), and all 35 lengths in the same modes are agreement cases against the Rust lowering; a fold whose function is a literal two-argument function is lowered as a loop with the body inline (the accumulator updated in place, so an array accumulator is no longer copied at every step), and std.array.range uses an array accumulator, so std.array.range, tabulate and concat are linear on the Rust target"},
+  {"status": "implemented",
+   "source": "WG-6757.json",
+   "modules": ["Codegen.HostEgui"],
+   "limitations":
+   ["No dialog backend is compiled in on Linux: a native pick there is HostRefused(id, \"pick_file.no-dialog-backend\")"],
+   "capability":
+   "The egui host's native pick_file opens the operating system's file dialog through the vendored rfd crate (0.18.0, Win32 common dialogs on Windows, the open panel on macOS; no Linux backend), modal on the UI thread, and answers FilePicked(id, path) or FilePickCancelled(id) on the next step under the app.pick_file grant; without the grant it is HostRefused; a replay of a recorded pick feeds the recorded result and never opens a dialog"},
+  {"status": "implemented",
+   "source": "WG-6774.json",
+   "modules": ["Codegen.Kernel", "Codegen.Rust", "Codegen.HostEgui"],
+   "limitations": [],
+   "capability":
+   "Rust lowering size (WG-6774): a case on a one-constructor type reads a field where its arm uses it (Codegen.Kernel Slot.fld), not every field up front, so an arm that uses one field of a wide record reads one field; a local of a record or sum type with a zero is declared from the type's one zero function (`T::__nm_zero()`, Codegen.Rust zeroImpl) instead of an inlined deep zero per local. Eidovra's app (init, step and view; 5540 declarations) emits 6,742,170 bytes instead of 14,847,686, and its host release build peaks at 3.41 GB instead of running out of memory at the 4.5 GB cap"},
+  {"status": "implemented",
+   "source": "WG-6781.json",
+   "modules": ["runtime/noema-host-egui"],
+   "limitations":
+   ["entries of a submenu are reached by `menu` only when their title is open already; a `text` action selects all with Ctrl+A and types, so it replaces the field's text; `--drive` ignores `screen` lines (the window has its own size)"],
+   "capability":
+   "Input scripts for the egui host (WG-6781): `noema-app record <trace> <transcript> --script FILE` runs a script of actions by widget id (screen, click, menu entry, text into a field, number into a number field, canvas pixel click, canvas stroke through pixels, hold and release of the primary button, key with modifiers, wait, frames; runtime/noema-host-egui/src/script.rs) through real egui frames, so the recorded trace is ordinary input that replays identically; the trace format gains `key NAME PRESSED MODS`. `noema-app window --drive TRACE` feeds a trace as the window's own input frame by frame once the window has its size, with the program clock of the trace, so a pointer held at the end of the trace stays held for a shot. `record --canvas ID:PNG` writes the pixels of a canvas node of the last frame, one image pixel per canvas pixel. Nothing in these knows an application"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 397,
   "exported_theorems": 2233,
-  "constants_audited": 61018}}
+  "constants_audited": 61146}}
