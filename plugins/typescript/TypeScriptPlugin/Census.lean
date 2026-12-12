@@ -1,3 +1,4 @@
+import Std.Data.HashMap
 import TypeScriptPlugin.Export
 /-!
 # Census of the TypeScript export (WG-6541, WG-6618)
@@ -110,30 +111,40 @@ def reasonOf (c : Cls) : String :=
   | .refused => "runtime syntax that layer 3 refuses: the JavaScript refusal name and where layer 3 refuses it"
 
 /-- The census of one export: a per-kind table, then one line per refused node with its location. The verdict of each
-node comes from `verdictOf` (layer 3). -/
+node comes from `verdictOf` (layer 3).
+
+One pass over the nodes (WG-6741): the report filtered every node once per kind and appended each refused line to the
+end of a list, quadratic in the refused nodes (296,066 on a large program). -/
 def report (path : String) (d : Doc) (verdictOf : NodeRec → Verdict) : List String := Id.run do
   let files := d.files
   let nodes := d.nodes
-  let fileName (i : Nat) : String :=
-    match files.find? (fun f => f.idx == i) with
-    | some f => String.ofList (f.path.toList.map (fun (u : UInt16) => Char.ofNat u.toNat))  -- project paths are ASCII
-    | none => "?"
-  let cls (n : NodeRec) : Cls := (verdictOf n).cls
-  let mut out : List String := []
-  out := out ++ [s!"CENSUS {path} files={files.length} nodes={nodes.length} types={d.types.length} symbols={d.syms.length} imports={d.imports.length} diags={d.diags.length}"]
-  -- the classes of each kind, in the order kinds first occur
-  let kinds := nodes.foldl (fun acc n => if acc.contains n.kind then acc else acc ++ [n.kind]) ([] : List String)
-  for k in kinds do
-    let ns := nodes.filter (fun n => n.kind == k)
-    let count (c : Cls) : Nat := (ns.filter (fun n => cls n == c)).length
-    out := out ++ [s!"KIND {k} {ns.length} lexical={count .lexical} erased={count .erased} translated={count .translated} refused={count .refused}"]
-  for c in [Cls.lexical, .erased, .translated, .refused] do
-    let cnt := (nodes.filter (fun n => cls n == c)).length
-    out := out ++ [s!"CLASS {c.name} {cnt} {reasonOf c}"]
+  -- the first file of each index, as `find?` gave it
+  let names : Std.HashMap Nat String := files.foldl (fun (m : Std.HashMap Nat String) f =>
+    if m.contains f.idx then m
+    else m.insert f.idx (String.ofList (f.path.toList.map (fun (u : UInt16) => Char.ofNat u.toNat)))) {}  -- project paths are ASCII
+  let fileName (i : Nat) : String := match names.get? i with | some nm => nm | none => "?"
+  let slot (c : Cls) : Nat := match c with | .lexical => 0 | .erased => 1 | .translated => 2 | .refused => 3
+  let mut kinds : Array String := #[]
+  let mut perKind : Std.HashMap String (Array Nat) := {}
+  let mut perCls : Array Nat := #[0, 0, 0, 0]
+  let mut refused : Array String := #[]
   for n in nodes do
     let v := verdictOf n
+    let i := slot v.cls
+    let row ← match perKind.get? n.kind with
+      | some row => pure row
+      | none => do kinds := kinds.push n.kind; pure #[0, 0, 0, 0, 0]
+    perKind := perKind.insert n.kind ((row.modify 0 (· + 1)).modify (i + 1) (· + 1))
+    perCls := perCls.modify i (· + 1)
     if v.cls == .refused then
-      out := out ++ [s!"REFUSED {fileName n.file}:{n.line}:{n.col} {v.name} at {v.loc}"]
-  pure out
+      refused := refused.push s!"REFUSED {fileName n.file}:{n.line}:{n.col} {v.name} at {v.loc}"
+  let mut out : Array String := #[s!"CENSUS {path} files={files.length} nodes={nodes.length} types={d.types.length} symbols={d.syms.length} imports={d.imports.length} diags={d.diags.length}"]
+  -- the classes of each kind, in the order kinds first occur
+  for k in kinds do
+    let row := perKind.getD k #[0, 0, 0, 0, 0]
+    out := out.push s!"KIND {k} {row.getD 0 0} lexical={row.getD 1 0} erased={row.getD 2 0} translated={row.getD 3 0} refused={row.getD 4 0}"
+  for c in [Cls.lexical, .erased, .translated, .refused] do
+    out := out.push s!"CLASS {c.name} {perCls.getD (slot c) 0} {reasonOf c}"
+  pure (out ++ refused).toList
 
 end TypeScriptPlugin.Census

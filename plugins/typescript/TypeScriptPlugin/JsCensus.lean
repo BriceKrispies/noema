@@ -848,15 +848,23 @@ def declOf (t : Tree) (a : NodeRec) : Option NodeRec :=
       | none => none
   up 6 a.parent
 
-/-- Whether the project declares one of the names as an interface or a type alias. -/
-def declaresType (t : Tree) (names : List String) : Bool :=
-  t.nodes.any fun d =>
-    (d.kind == "InterfaceDeclaration" || d.kind == "TypeAliasDeclaration") &&
-      ((t.nameSym? d.id).map (t.symName ·)).any (names.contains ·)
+/-- The names the project declares as an interface or a type alias, once (WG-6741): `aliasVerdict` scanned every node
+of the program for each import or export name that does not resolve to a value. -/
+def typeNamesOf (t : Tree) : Std.HashSet String :=
+  t.nodes.foldl (fun (s : Std.HashSet String) d =>
+    if d.kind == "InterfaceDeclaration" || d.kind == "TypeAliasDeclaration" then
+      match t.nameSym? d.id with
+      | some y => s.insert (t.symName y)
+      | none => s
+    else s) {}
+
+/-- Whether the project declares one of the names as an interface or a type alias (`typeNames`: `typeNamesOf t`). -/
+def declaresType (typeNames : Std.HashSet String) (names : List String) : Bool :=
+  names.any typeNames.contains
 
 /-- The verdict of an alias (an import or export specifier, a namespace import or export, a default import): the binding
 it resolves to (`JsModules.resolveAlias`) is linked, or it is refused by its module refusal name. -/
-def aliasVerdict (t : Tree) (a : NodeRec) : Verdict :=
+def aliasVerdict (t : Tree) (typeNames : Std.HashSet String) (a : NodeRec) : Verdict :=
   -- an import clause with no default binding (`import { a }`, `import * as n`) binds nothing itself: its specifiers do
   if a.kind == "ImportClause" && !(t.children a.id).any (·.kind == "Identifier") then
     if (declOf t a).any (fun d => textStarts t d "import type") then { cls := .erased } else { cls := .translated }
@@ -868,29 +876,30 @@ def aliasVerdict (t : Tree) (a : NodeRec) : Verdict :=
     -- a name with no value binding is type-only when the statement says `import type` / `export type` or the name is an
     -- interface or a type alias of the project: TypeScript erases it, and a value use would not have checked
     let typeOnly := (declOf t a).any fun d => textStarts t d "import type" || textStarts t d "export type"
-    if typeOnly || (textStarts t a "type " || declaresType t (idents t a.id)) && r == .missing then
+    if typeOnly || (textStarts t a "type " || declaresType typeNames (idents t a.id)) && r == .missing then
       { cls := .erased }
     else match r with
       | .external => { cls := .refused, name := "js.refused.external-module", loc := locate t a.id }
       | _ => { cls := .refused, name := "js.refused.unresolved-import", loc := locate t a.id }
 
-/-- The first refused alias below a node, in source order: a module record that does not link. -/
-def refusedAlias (t : Tree) : Nat → Nat → Option Verdict
+/-- The first refused alias below a node, in source order: a module record that does not link (`av`: the verdict of an
+alias). -/
+def refusedAlias (t : Tree) (av : NodeRec → Verdict) : Nat → Nat → Option Verdict
   | 0, _ => none
   | fuel + 1, id =>
     (t.children id).findSome? fun c =>
       if JsModules.isAlias c.kind then
-        let v := aliasVerdict t c
+        let v := av c
         if v.cls == .refused then some v else none
-      else refusedAlias t fuel c.id
+      else refusedAlias t av fuel c.id
 
 /-- The module structure: a module record (WG-6619) links, or is refused by its module refusal name. `none` for a node
-that is not module structure. -/
-def moduleVerdict (t : Tree) (n : NodeRec) : Option Verdict :=
+that is not module structure (`av`: the verdict of an alias, `aliasVerdict`). -/
+def moduleVerdict (t : Tree) (av : NodeRec → Verdict) (n : NodeRec) : Option Verdict :=
   let linked : Verdict := { cls := .translated }
-  if JsModules.isAlias n.kind then some (aliasVerdict t n)
+  if JsModules.isAlias n.kind then some (av n)
   else if n.kind == "ImportDeclaration" || n.kind == "ExportDeclaration" || n.kind == "NamedImports" || n.kind == "NamedExports" then
-    some ((refusedAlias t (t.nodes.size + 1) n.id).getD linked)
+    some ((refusedAlias t av (t.nodes.size + 1) n.id).getD linked)
   else if n.kind == "ExportAssignment" then
     some (match permanentName t n with
       | some nm => { cls := .refused, name := nm, loc := locate t n.id }
@@ -927,8 +936,15 @@ def ownerOf (t : Tree) (owners : Std.HashMap Nat Verdict) : Nat → Nat → Opti
 
 /-- The verdict of every node of the checked program: the one classification both censuses report. A lexical or erased
 node keeps its syntax class; a runtime node takes the layer-3 outcome of the construct or module constant that contains
-it, else its module record, else it is a leftover (named). -/
+it, else its module record, else it is a leftover (named).
+
+The verdict of each alias is computed once (WG-6741): an alias is judged as itself and again from each of the
+declaration and the named list that contain it. -/
 def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
+  let typeNames := typeNamesOf t
+  let aliasVs : Std.HashMap Nat Verdict := t.nodes.foldl (fun (m : Std.HashMap Nat Verdict) n =>
+    if JsModules.isAlias n.kind then m.insert n.id (aliasVerdict t typeNames n) else m) {}
+  let av (n : NodeRec) : Verdict := match aliasVs.get? n.id with | some v => v | none => aliasVerdict t typeNames n
   let owners : Std.HashMap Nat Verdict :=
     r.constRows.foldl (fun (m : Std.HashMap Nat Verdict) (p : NodeRec × Except Refusal Unit) => m.insert p.1.id (outcome t p.2))
       (r.rows.foldl (fun (m : Std.HashMap Nat Verdict) (p : Construct × Except Refusal DefDecl) =>
@@ -942,7 +958,7 @@ def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
       | .runtime =>
         match ownerOf t owners t.nodes.size n.id with
         | some v => v
-        | none => (moduleVerdict t n).getD (leftoverVerdict t n)
+        | none => (moduleVerdict t av n).getD (leftoverVerdict t n)
     m.insert n.id v) {}
 
 /-- The census report: refused node names (from the verdicts), then one line per construct, and the coverage. -/
