@@ -854,8 +854,10 @@ def isObjMember (t : Tree) (n : NodeRec) : Bool :=
   (n.kind == "MethodDeclaration" || n.kind == "GetAccessor" || n.kind == "SetAccessor") &&
     (t.node? n.parent).any (fun p => p.kind == "ObjectLiteralExpression")
 
-/-- A function that translates as a closure: an arrow function, a function expression, or an object literal member. -/
-def isClosureT (t : Tree) (n : NodeRec) : Bool := isClosureNode n || isObjMember t n
+/-- A function that translates as a closure: an arrow function, a function expression, an object literal member, or a
+function declaration of a function body that captures bindings of the functions around it (`JsTree.closureFnDecls`). -/
+def isClosureT (t : Tree) (n : NodeRec) : Bool :=
+  isClosureNode n || isObjMember t n || (n.kind == "FunctionDeclaration" && t.closureFns.contains n.id)
 
 def fnLikeKinds : List String :=
   ["FunctionDeclaration", "FunctionExpression", "ArrowFunction", "MethodDeclaration", "Constructor", "GetAccessor", "SetAccessor"]
@@ -880,7 +882,9 @@ def freeVarsOf (t : Tree) (n : NodeRec) : List Nat :=
       match t.syms[d.sym - 1]? with
       | some s =>
         let p := (s.declFile, s.declPos)
-        if s.declFile != 0 && s.flags &&& 3 != 0 && !insideNode n p && fns.any (insideNode · p) then some d.sym else none
+        -- a variable or parameter, or a function declaration that is itself a closure (its binding is a local)
+        if s.declFile != 0 && (s.flags &&& 3 != 0 || t.closureFnSyms.contains d.sym) && !insideNode n p && fns.any (insideNode · p)
+        then some d.sym else none
       | none => none
     else none).eraseDups
 
@@ -2179,7 +2183,7 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   let kids := t.children n.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.closure-async" n.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" n.id
-  if (n.kind == "FunctionExpression" || isObjMember t n) && usesThis t n then refuse "js.refused.closure-this" n.id
+  if (n.kind == "FunctionExpression" || n.kind == "FunctionDeclaration" || isObjMember t n) && usesThis t n then refuse "js.refused.closure-this" n.id
   if c.pure then refuse "js.refused.callback-effect" n.id
   let mut items : List Expr := []
   for s in capsOf t n do
@@ -4186,8 +4190,14 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         -- name is read through that table, so the statement binds nothing. A reference before the declaration (which
         -- JavaScript raises as a ReferenceError, the class being in its temporal dead zone) is refused.
         -- a function declared in a function body is hoisted: its definition is its construct, and a call reads it through
-        -- the callees of the program (the binding is not in the environment)
-        | "FunctionDeclaration" => k env
+        -- the callees of the program (the binding is not in the environment). One that captures bindings of the functions
+        -- around it is a closure made here, bound to its name (`JsTree.closureFnDecls`: nothing refers to it before)
+        | "FunctionDeclaration" =>
+          if t.closureFns.contains s.id then
+            match t.nameSym? s.id with
+            | some fs => closureEff c env s fs k
+            | none => refuse "js.refused.function-declaration" s.id
+          else k env
         | "ClassDeclaration" =>
           match t.nameSym? s.id with
           | some cs =>
@@ -6910,7 +6920,7 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let kids := t.children f.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" f.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.closure-async" f.id
-  if f.kind == "FunctionExpression" && usesThis t f then refuse "js.refused.closure-this" f.id
+  if (f.kind == "FunctionExpression" || f.kind == "FunctionDeclaration") && usesThis t f then refuse "js.refused.closure-this" f.id
   let params := kids.filter (·.kind == "Parameter")
   if params.dropLast.any (isRestParam t) then refuse "js.refused.rest-parameter" f.id
   let psyms0 ← params.mapM fun p => if isRestParam t p then restSym t p else paramSym t p

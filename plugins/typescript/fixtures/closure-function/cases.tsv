@@ -1,0 +1,5 @@
+t01	src/nested.ts:counter	num:4010000000000000
+t02	src/nested.ts:logged
+t03	src/nested.ts:viaIife	num:4000000000000000
+t04	src/nested.ts:chain	num:4008000000000000
+t05	src/nested.ts:early	num:4008000000000000

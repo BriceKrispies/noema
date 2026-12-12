@@ -747,3 +747,12 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   as `js.refused.base-in-other-program` (was `js.refused.class-extends`); `instanceof` and `new` of one as
   `js.refused.class-in-other-program` (were `js.refused.instance-of` and `js.refused.new-expression`). Only the name of
   the refusal changes.
+* **A function declared in a function body that captures bindings around it** (`JsTree.closureFnDecls`): a function
+  declaration that is a statement of a function body and uses a variable or parameter of a function around it (or
+  another such declaration) is a closure over them, made when its declaration statement runs and bound to its name; a
+  captured binding that is rebound is a cell, as for any closure. This is exact only when the hoisting of the declaration
+  (ECMA-262 FunctionDeclarationInstantiation) cannot be observed: every reference to the name comes after the
+  declaration, every binding it captures is declared before it, it does not refer to itself, and it is neither a
+  generator nor async. Any other function declaration in a body is a function construct of its own, as before, and a
+  capture there stays refused by name (`js.refused.module-mutation`, `js.refused.free-identifier`, ...). Fixture
+  `closure-function` (its last case is the negative one).
