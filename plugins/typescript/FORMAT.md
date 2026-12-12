@@ -379,7 +379,8 @@ tested and measured stays a set value; one handed to a function that does not th
   of odd length, which no string key can equal. Well-known symbols other than `Symbol.iterator` (WG-6638), `Symbol.keyFor`, `toString`
   of a symbol and `Object.keys`/`getOwnPropertySymbols` stay refused by name.
 * A class's static fields live on a per-class object of the starting heap; each initialiser and each `static { }` block is
-  translated as a definition and run, in order, when the starting heap is built (`js.heap.start`). `Class.field` reads and
+  translated as a definition and run, in order, when the starting heap is built (`js.heap.start`); one that makes host
+  requests (WG-6643) runs only in its module's evaluation, as any other piece does (WG-6732). `Class.field` reads and
   writes go through the heap. When one of the initialisers of a class is refused, an access to its static fields is
   `js.refused.module-binding`. A static field is not inherited by a subclass here (`Sub.field` is refused).
 * A namespace-level `const` is a module constant, and `Ns.name` reads it.
@@ -618,7 +619,7 @@ against declare and Noema does not model. Nothing in the translation or the agre
 * **Fixtures.** `fixtures/host-boundary`: call order and arguments, a host throw caught and uncaught, a host global read,
   handle identity (same and different handles), a member write then read, an event callback the host calls (`cb:1()`),
   answers that run out; `src/element.ts` is a host subclass with `super()` and a lifecycle callback, refused
-  (`js.refused.host-subclass`) and so without a case. `fixtures/host-log-negative`: the same functions against
+  (`js.refused.host-subclass`) and so without a case. `src/statics.ts` is a static field whose initialiser makes a host request (WG-6732), without a case: its js-census must print no `UNTYPED` line. `fixtures/host-log-negative`: the same functions against
   expectations whose results are Node's and whose logs differ (requests swapped, a request missing, a call-back report
   missing); every case must DISAGREE:
   `noema-ts js-agree <export of host-boundary> plugins/typescript/fixtures/host-boundary

@@ -591,12 +591,14 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
     if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && allPieces.isEmpty then []
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
-      -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order)
+      -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
+      -- A static initialiser that makes host requests is a piece of module evaluation like any other (WG-6732): it runs
+      -- only in its module's evaluation, where the host answers; `js.heap.start` has no host, so it is left out of it
       let staticInits : List (Nat × Nat × DefId) := (tb.classes.toList.filter (·.usable)).flatMap fun cls =>
         cls.members.filterMap fun m =>
           if m.isStatic && (m.kind == .field || m.kind == .block) then
             match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == m.construct) with
-            | some (_, .ok _) => some (rank m.node.file, m.node.start, defId m.construct)
+            | some (_, .ok d) => if JsHost.performsHost d.ty then none else some (rank m.node.file, m.node.start, defId m.construct)
             | _ => none
           else none
       -- a piece that makes host requests runs only in its module's evaluation, where the host answers (WG-6643)
