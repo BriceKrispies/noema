@@ -731,3 +731,6 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   the definitions missing from the program that take rows down, with the number of rows each takes down
   (`danglingRoots`). `js.refused.dangling-definition` is never a cause of its own: it propagates the refusal of the
   missing definition, which the census names on that construct's own row.
+* **A class that implements a host interface** (`class R extends Body implements Response`): only the `extends` clause
+  makes a base class, so an `implements` clause, which names a type and is erased, no longer makes the class a host
+  subclass (`js.refused.host-subclass` stays for an `extends` of a host class). Fixture `implements-host`.
