@@ -1,10 +1,12 @@
 import NoemaShell.Telemetry
-import NoemaTests.HostSample
+import NoemaTests.AppEmit
+import Noema.Lang.File
+import Noema.Lib.Stdlib
 import Codegen.Rust
 import Codegen.App
 import Noema.Graph.Hash
 /-!
-# The trusted host runtime and the typed view model (`noema-host-test`, WG-6581, WG-6583)
+# The trusted host runtime and the frame types it draws (`noema-host-test`, WG-6581, WG-6583, WG-6728)
 
 Checks (milliseconds, no sandbox, no cargo):
 
@@ -13,24 +15,33 @@ Checks (milliseconds, no sandbox, no cargo):
   operation; adding the runtime to the Rust target's spec changes its identity;
 * **authority**: an operation whose authority is not granted is refused by name (default deny), a granted one
   resolves, an unknown one is refused;
-* **view model**: the sample module has no label refusal; each negative fixture (no label, an array for a label,
-  an empty label, a menu item with no label) is refused as `ui.label`;
-* **emission**: the sample module prints through the Rust target with no refusal; the printed text equals the
-  committed `runtime/noema-host-egui/src/sample/emitted.rs` (`--write` rewrites it);
-* **app** (WG-6703): the store's command type of an application is the declared operations (a missing
-  constructor, a renamed one and a wrongly typed field are each refused by name), and the committed emitted
-  application `src/eidovra/emitted.rs` has exactly the declared operations as its command constructors and
-  `interface.txt` lists them;
+* **application types**: the host draws `std.ui.Frame` and reports `std.app.Event`; the library's `std.app.Command`
+  is the declared operations and a type that is not is refused by name;
+* **demo application**: the sources `examples/noema-lang/ui-demo/ui-demo.nl` emit through the Rust target (the
+  same function `noema-emit-app` runs) to exactly the committed `src/app/emitted.rs`, and its view-only emission
+  (`init` and `view`) to exactly the committed `src/app/emitted_view.rs`; both name the std types the bridge reads, and
+  the full one has the declared operations as its commands (`--write` rewrites the committed files);
+* **no application in the host**: no source of the crate but the emitted files names an application;
 * **pins**: the declared source and lock hashes equal the hashes of the crate's files (`--hashes` prints them).
 -/
-open Codegen Codegen.Target NoemaTests.HostSample
+open Noema Codegen Codegen.Target
 
 namespace NoemaTests.HostTest
 
 def root : System.FilePath := "runtime/noema-host-egui"
-def emittedPath : System.FilePath := root / "src/sample/emitted.rs"
-def appEmittedPath : System.FilePath := root / "src/eidovra/emitted.rs"
-def appInterfacePath : System.FilePath := root / "src/eidovra/interface.txt"
+def appEmittedPath : System.FilePath := root / "src/app/emitted.rs"
+def viewEmittedPath : System.FilePath := root / "src/app/emitted_view.rs"
+def demoPath : System.FilePath := "examples/noema-lang/ui-demo/ui-demo.nl"
+def demoExports : List (String × String) :=
+  [("ui.demo.init", "init"), ("ui.demo.step", "step"), ("ui.demo.view", "view")]
+def demoViewExports : List (String × String) := [("ui.demo.init", "init"), ("ui.demo.view", "view")]
+
+/-- The demo's sources as a snapshot: the file's objects and the standard library, as `noema-lang check` reads them. -/
+def demoSnapshot : IO Snapshot := do
+  let text ← IO.FS.readFile demoPath
+  match Noema.Lang.elabFile { checkSpec := false } text with
+  | .error e => throw (IO.userError s!"{demoPath}:{e.render}")
+  | .ok p => pure (Snapshot.ofList (Noema.Stdlib.objects ++ p.objs.toList))
 
 def lines (s : String) : List String := (s.splitOn "\n").map String.trimAscii |>.map (·.toString)
 
@@ -102,34 +113,45 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report (match rt.authorize ["log.write"] "net.open" with | .error m => m.endsWith "unknown-op net.open" | .ok _ => false)
     "unknown operation refused")
   bad := bad + (← report (TrustedRuntime.ctorName "window.set_title" == "WindowSetTitle") "command constructor names")
-  -- view model
-  bad := bad + (← report ((UiModel.checkLabels sample).length == 0) "sample has every label")
-  for (n, m) in [("button without a label field", noLabel), ("array in the label position", arrayLabel),
-                 ("empty label", emptyLabel), ("menu item without a label", noMenuLabel)] do
-    let rs := UiModel.checkLabels m
-    bad := bad + (← report (rs.length == 1 && rs.all (·.construct == "ui.label")) s!"refused: {n}" (toString (rs.map (·.reason))))
-  -- emission
-  bad := bad + (← report ((Codegen.Rust.check sample).length == 0) "sample prints through the Rust target with no refusal"
-    (toString ((Codegen.Rust.check sample).map (·.text))))
-  match Codegen.Rust.emit sample with
-  | Emission.refused _ => bad := bad + (← report false "emission")
-  | Emission.ok t =>
-    let s := Text.render t
-    if write then IO.FS.writeFile emittedPath s
-    let disk ← try IO.FS.readFile emittedPath catch _ => pure ""
-    bad := bad + (← report (disk == s) "committed emitted.rs equals the printer's output" s!"{disk.length} vs {s.length} bytes")
-    bad := bad + (← report (!(s.splitOn "unsafe").tail.any (fun x => x.startsWith " ") && s.startsWith "#![forbid(unsafe_code)]") "emitted source forbids unsafe")
-  -- the application's host operations
-  let app ← try IO.FS.readFile appEmittedPath catch _ => pure ""
-  let ifc ← try IO.FS.readFile appInterfacePath catch _ => pure ""
-  let enumBody := (app.splitOn "pub enum __nm_Teid_impl_Command {").getD 1 "" |>.splitOn "\n}" |>.headD ""
-  let ctorLines := (lines enumBody).filter (fun l => l.startsWith "C")
-  bad := bad + (← report (ctorLines.length == rt.ops.length) "emitted application has the declared operations as its commands"
-    s!"{ctorLines.length} constructors, {rt.ops.length} operations")
-  bad := bad + (← report (app.startsWith "#![forbid(unsafe_code)]" && (app.splitOn "pub fn nm_export_step").length == 2
-      && (app.splitOn "pub fn nm_export_init").length == 2 && (app.splitOn "pub fn nm_export_view").length == 2)
-    "emitted application forbids unsafe and exports init, step and view")
-  bad := bad + (← report ((Codegen.App.interface rt).all fun l => (lines ifc).contains l) "application interface.txt lists the declared operations")
+  -- application types
+  let stdProgram := Noema.Stdlib.program
+  bad := bad + (← report (Codegen.App.commandProblems stdProgram rt "std.app.Command" == []) "std.app.Command is the declared operations")
+  bad := bad + (← report ((Codegen.App.commandProblems stdProgram rt "std.ui.Node").any (·.startsWith "host.command.arity:"))
+    "a type that is not the declared operations is refused by name")
+  bad := bad + (← report ((Codegen.App.commandProblems stdProgram rt "std.nothing").any (·.startsWith "host.command.type-missing:"))
+    "a missing command type is refused by name")
+  -- the demo application: committed emission equals a fresh one
+  let snap ← demoSnapshot
+  let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
+    "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align"]
+  for (path, exports, cmdTy, what) in
+      [(appEmittedPath, demoExports, "std.app.Command", "demo"), (viewEmittedPath, demoViewExports, "", "view-only demo")] do
+    match NoemaTests.AppEmit.emit snap exports cmdTy with
+    | .error rs => bad := bad + (← report false s!"{what} emits" (toString rs))
+    | .ok (src, _, _) =>
+      if write then IO.FS.writeFile path src
+      let disk ← try IO.FS.readFile path catch _ => pure ""
+      bad := bad + (← report (disk == src) s!"committed {what} emitted source equals a fresh emission" s!"{disk.length} vs {src.length} bytes")
+      bad := bad + (← report (src.startsWith "#![forbid(unsafe_code)]" && (src.splitOn "pub fn nm_export_init").length == 2
+          && (src.splitOn "pub fn nm_export_view").length == 2
+          && (src.splitOn "pub fn nm_export_step").length == (if cmdTy.isEmpty then 1 else 2))
+        s!"{what} forbids unsafe and exports exactly its functions")
+      bad := bad + (← report (names.all fun n => (src.splitOn s!"pub struct {n} ").length == 2 || (src.splitOn s!"pub struct {n}\n").length == 2)
+        s!"{what} declares the std.ui types the bridge reads")
+      if !cmdTy.isEmpty then
+        let enumBody := (src.splitOn "pub enum __nm_Tstd_app_Command {").getD 1 "" |>.splitOn "\n}" |>.headD ""
+        let ctorLines := (lines enumBody).filter (fun l => l.startsWith "C")
+        bad := bad + (← report (ctorLines.length == rt.ops.length) "demo has the declared operations as its commands"
+          s!"{ctorLines.length} constructors, {rt.ops.length} operations")
+        bad := bad + (← report ((src.splitOn "pub enum __nm_Tstd_app_Event {").length == 2) "demo declares std.app.Event")
+  -- no application in the host
+  let hostFiles := (← listFiles root "").filter fun f =>
+    f.endsWith ".rs" && !f.endsWith "emitted.rs" && !f.endsWith "emitted_view.rs"
+  let mut named := []
+  for f in hostFiles do
+    let t := (← IO.FS.readFile (root / f)).toLower
+    if (t.splitOn "eidovra").length > 1 then named := named ++ [f]
+  bad := bad + (← report named.isEmpty "no source of the host names an application" (toString named))
   -- pins
   let src := sha (← sourceListing)
   let lock ← lockHash
