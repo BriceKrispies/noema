@@ -7,6 +7,7 @@ import TypeScriptPlugin.JsRegexAgree
 import TypeScriptPlugin.JsHeapVectors
 import TypeScriptPlugin.Query
 import NoemaShell.FactStore
+import NoemaShell.Telemetry
 /-!
 # `noema-ts`: the TypeScript checker export, decoded and checked (WG-6541)
 
@@ -27,28 +28,75 @@ Both exit 1 when the export is not canonical or not well formed.
 open TypeScriptPlugin.Export TypeScriptPlugin.Census
 open TypeScriptPlugin.JsTree TypeScriptPlugin.JsTranslate TypeScriptPlugin.JsCensus TypeScriptPlugin.JsAgree
 
+namespace TsTel
+open NoemaShell
+
+/-- The probe that records the translation's phases as telemetry spans (WG-6711); off, the pure value alone. -/
+def ioProbe : Probe IO where
+  span := fun name attrs f => do
+    if Telemetry.enabledRaw () then
+      let id ← Telemetry.beginRaw name
+      for (k, v) in attrs () do
+        match v with
+        | .s x => Telemetry.attrRaw k x
+        | .n x => Telemetry.attrNumRaw k x.toUInt64
+      let r := f ()
+      Telemetry.endRaw id
+      pure r
+    else pure (f ())
+
+/-- The translation of a tree, timed; the refusals counted by name (`ts.refusal <name>` counters). -/
+def runTimed (t : Tree) : IO Run := do
+  let r ← Telemetry.stage "ts.translate" (runM ioProbe t)
+  if Telemetry.enabledRaw () then
+    Telemetry.count "ts.constructs" r.rows.length
+    for (_, o) in r.rows do
+      match o with
+      | .ok _ => Telemetry.count "ts.translated" 1
+      | .error e => Telemetry.count ("ts.refusal " ++ e.name) 1
+  pure r
+
+/-- The sizes of a decoded export as attributes of the open span. -/
+def docAttrs (d : Doc) : IO Unit := do
+  Telemetry.attrNat "files" (fun _ => d.files.length)
+  Telemetry.attrNat "nodes" (fun _ => d.nodes.length)
+  Telemetry.attrNat "types" (fun _ => d.types.length)
+  Telemetry.attrNat "symbols" (fun _ => d.syms.length)
+
+end TsTel
+
 /-- A decoded export as a tree, with the source text of each file read from the project directory. -/
-def treeOf (d : Doc) (projectDir : String) : IO Tree := do
+def treeOf (d : Doc) (projectDir : String) : IO Tree := NoemaShell.Telemetry.stage "ts.tree" do
   let mut srcs : Array (Array UInt16) := #[]
   for f in d.files do
-    let s ← IO.FS.readFile (projectDir ++ "/" ++ unitsStr f.path)
+    let s ← NoemaShell.Telemetry.span "ts.source" do
+      NoemaShell.Telemetry.attr "path" (fun _ => unitsStr f.path)
+      let s ← IO.FS.readFile (projectDir ++ "/" ++ unitsStr f.path)
+      NoemaShell.Telemetry.attrNat "bytes" (fun _ => s.utf8ByteSize)
+      pure s
     srcs := srcs.push (utf16Units s)
-  return { Tree.ofDoc d with srcs := srcs }
+  NoemaShell.Telemetry.stagePure "ts.tree.index" fun _ => { Tree.ofDoc d with srcs := srcs }
+
+/-- The export file decoded (`ts.export.read`, `ts.export.decode`, with the sizes). -/
+def loadDoc (path : String) : IO (Except String Doc) := do
+  let text ← NoemaShell.Telemetry.stage "ts.export.read" do
+    let t ← IO.FS.readFile path
+    NoemaShell.Telemetry.attrNat "bytes" (fun _ => t.utf8ByteSize)
+    pure t
+  NoemaShell.Telemetry.stage "ts.export.decode" do
+    let r ← NoemaShell.Telemetry.spanPure (fun _ => "ts.export.decode.parse") fun _ => decode text
+    if let .ok d := r then TsTel.docAttrs d
+    pure r
 
 /-- The checked program as a tree, with the source text of each file read from the project directory. -/
 def loadTree (exportPath projectDir : String) : IO (Except String Tree) := do
-  let text ← IO.FS.readFile exportPath
-  match decode text with
+  match ← loadDoc exportPath with
   | .error e => return .error e
   | .ok d => return .ok (← treeOf d projectDir)
 
 /-- The definitions that do not have their declared type under the program: named, or none. -/
 def untyped (P : Noema.Program) (defs : List (Noema.DefId × Noema.DefDecl)) : List String :=
   defs.filterMap fun (p : Noema.DefId × Noema.DefDecl) => if typeChecks P p.2 then none else some s!"UNTYPED {p.1}"
-
-def loadDoc (path : String) : IO (Except String Doc) := do
-  let text ← IO.FS.readFile path
-  pure (decode text)
 
 /-!
 # `noema-ts query-l2` and `noema-ts query-facts` (WG-6596)
@@ -93,22 +141,23 @@ def loadFiles (snap : Snapshot) (repo : String) : List TypeScriptPlugin.Query.Fi
 def run (args : List String) (commit : Bool) : IO UInt32 := do
   let some db := flagOf args "--db" | do IO.eprintln "--db DB"; return 2
   let repo := (flagOf args "--repo").getD "quarry"
-  let (dbh, sv) ← openServer db
+  let (dbh, sv) ← Telemetry.stage "ts.l2.store.open" (openServer db)
   let some snap := head? sv | do IO.eprintln "no head revision"; return 1
-  let files := loadFiles snap repo
+  let files ← Telemetry.stagePure "ts.l2.files" fun _ => loadFiles snap repo
   -- the checker's export of the project (`--export FILE`, with `--prefix` the project's directory in the repository)
   let checker ← match flagOf args "--export" with
     | none => pure none
     | some ep =>
-      match TypeScriptPlugin.Export.decode (← IO.FS.readFile ep) with
-      | .ok d => pure (some (TypeScriptPlugin.Query.Checker.ofDoc d ((flagOf args "--prefix").getD "")))
+      match ← loadDoc ep with
+      | .ok d => Telemetry.stagePure "ts.l2.checker" fun _ => some (TypeScriptPlugin.Query.Checker.ofDoc d ((flagOf args "--prefix").getD ""))
       | .error e => do IO.eprintln s!"export: {e}"; return 1
-  let (specs, lines) := TypeScriptPlugin.Query.analyse files checker
+  let (specs, lines) ← Telemetry.stagePure "ts.l2.analyse" fun _ => TypeScriptPlugin.Query.analyse files checker
+  Telemetry.count "ts.l2.constructs" specs.length
   if commit then
     let fetch (id : ObjId) : Option DataVal := match snap.get? id with | some (.value vd) => some vd.val | _ => none
-    let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) specs
+    let objs ← Telemetry.stagePure "ts.l2.objects" fun _ => Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) specs
     let all := Noema.Layer2.typeObjects ++ TypeScriptPlugin.Query.typeObjects ++ objs
-    match ← commitObjects (dbHooks dbh) sv all "WG-6596: TypeScript constructs and links" with
+    match ← Telemetry.stage "ts.l2.commit" (commitObjects (dbHooks dbh) sv all "WG-6596: TypeScript constructs and links") with
     | .error e => do IO.eprintln e; Sqlite.close dbh; return 1
     | .ok _ => pure ()
     IO.println s!"committed {specs.length} constructs of {files.length} files"
@@ -167,7 +216,7 @@ def batch (args : List String) : IO UInt32 := do
 
 end TsQueryCmd
 
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
   | ["roundtrip", path] =>
     match ← loadDoc path with
@@ -194,15 +243,17 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"CENSUS-FAIL decode: {e}"
       pure 1
     | .ok d =>
-      let problems := d.check
+      let problems ← NoemaShell.Telemetry.stagePure "ts.export.check" fun _ => d.check
       if !problems.isEmpty then
         for p in problems do IO.eprintln s!"CHECK {p}"
         pure 1
       else
         let t ← treeOf d proj
-        let vmap := verdictMap t (run t)
+        let r ← TsTel.runTimed t
+        let vmap ← NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap t r
         let verdictOf (n : NodeRec) : Verdict := (vmap.get? n.id).getD { cls := .lexical }
-        for l in TypeScriptPlugin.Census.report path d verdictOf do IO.println l
+        let lines ← NoemaShell.Telemetry.stagePure "ts.census.report" fun _ => TypeScriptPlugin.Census.report path d verdictOf
+        for l in lines do IO.println l
         pure 0
   | ["numbers", path] =>
     let text ← IO.FS.readFile path
@@ -219,16 +270,19 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"JS-CENSUS-FAIL {e}"
       pure 1
     | .ok t =>
-      let r := run t
+      let r ← TsTel.runTimed t
       let rows := r.rows
       let defs := defsOf r
       let P := program defs
-      for l in TypeScriptPlugin.JsCensus.report exp t rows (verdictMap t r) do IO.println l
-      for l in untyped P defs do IO.println l
+      let vmap ← NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap t r
+      let lines ← NoemaShell.Telemetry.stagePure "ts.jscensus.report" fun _ => TypeScriptPlugin.JsCensus.report exp t rows vmap
+      for l in lines do IO.println l
+      let unty ← NoemaShell.Telemetry.stagePure "ts.typecheck" fun _ => untyped P defs
+      for l in unty do IO.println l
       IO.FS.writeFile out (String.join (upRows rows |>.map (· ++ "
 ")))
       IO.println s!"JS-CENSUS-OK upRows={rows.length} wrote {out}"
-      pure (if (untyped P defs).isEmpty then 0 else 1)
+      pure (if unty.isEmpty then 0 else 1)
   | ["host-boundary", exp, proj, out] =>
     -- the host boundary the program compiles against (WG-6643): the globals and host-module bindings it refers to, from
     -- which the Node driver generates its recording stub host
@@ -249,7 +303,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"JS-DEFS-FAIL {e}"
       pure 1
     | .ok t =>
-      let defs := defsOf (run t)
+      let defs := defsOf (← TsTel.runTimed t)
       let lines := defs.map fun (id, d) => s!"{id}\t{(repr d).pretty 1000000000}"
       IO.FS.writeFile out (String.join (lines.map (· ++ "\n")))
       IO.println s!"JS-DEFS-OK definitions={defs.length} wrote {out}"
@@ -260,7 +314,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln s!"JS-AGREE-FAIL {e}"
       pure 1
     | .ok t =>
-      let defs := defsOf (run t)
+      let defs := defsOf (← TsTel.runTimed t)
       let P := program defs
       let lines := caseLines (← IO.FS.readFile cases)
       let (n, bad) := agreeAll P lines (parseExpected (← IO.FS.readFile expected))

@@ -5,13 +5,19 @@
  * never run (fail closed).  See docs/SECURITY.md.
  *
  * Layers: AppContainer (no capabilities) + per-launch staged copy of the
- * executable + explicit directory ACL grants (removed afterwards) + Job Object
+ * executable + explicit directory ACL grants (removed afterwards; a read-only tree grant is kept and reused
+ * through its own capability, WG-6713) + Job Object
  * (kill-on-close, bounded process count, memory/CPU limits for the whole process
  * tree, UI restrictions, no breakaway) + exact handle list + minimal environment.
  */
 #include <lean/lean.h>
 #include <string.h>
 #include <stdlib.h>
+
+/* telemetry of the launch phases (WG-6711, ffi/noema_telemetry.c): no-ops when telemetry is off */
+uint64_t noema_tel_cbegin(const char *name);
+void noema_tel_cend(uint64_t id);
+void noema_tel_cattr_num(const char *key, uint64_t n);
 
 static lean_obj_res io_err(const char *msg) {
   return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(msg)));
@@ -38,8 +44,17 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
   (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
+LEAN_EXPORT lean_obj_res noema_sandbox_tree_revoke(b_lean_obj_arg dir, lean_obj_arg w) {
+  (void)dir; (void)w;
+  return io_err("sandbox not implemented on this platform; refusing to run");
+}
+LEAN_EXPORT lean_obj_res noema_sandbox_tree_list(lean_obj_arg w) {
+  (void)w;
+  return io_err("sandbox not implemented on this platform; refusing to run");
+}
 #else
 #define WIN32_LEAN_AND_MEAN
+#include <wctype.h>
 /* the AppContainer helpers shared with the broker of every Noema-built executable (WG-6429) */
 #define NAPPC_FN static
 #define NAPPC_PREFIX "sandbox"
@@ -65,6 +80,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
 #define OUT_CAP (16u * 1024u * 1024u)
 #define MAX_GRANTS 32
 #define MAX_TREE 256
+#define MAX_TREECAPS 4
 
 typedef struct { HANDLE h; char *buf; size_t len; } Reader;
 typedef struct { HANDLE h; const char *buf; size_t len; } Writer;
@@ -147,6 +163,160 @@ static int acl_has_sid(const WCHAR *path, PSID sid, int *has) {
 }
 
 static lean_obj_res str_of(const char *b, size_t n) { return lean_mk_string_from_bytes(b ? b : "", n); }
+
+/*
+ * Tree grants (WG-6713).  A per-launch grant writes an inheritable ACE for the launch's own AppContainer SID on the
+ * directory, and Windows propagates it to every file below; the revoke propagates again.  On a large tree (a
+ * codebase with its node_modules) that costs seconds to minutes on every launch, for the same access each time.
+ *
+ * A tree grant gives the access to a capability instead: `noema.tree.<mode>.<hash of the directory's full path>`.
+ * The ACE is written once and recorded in %LOCALAPPDATA%\Noema\sandbox\trees\<capability>.txt; a launch that asks
+ * for the tree (grant mode "R" read+execute, "D" read only) carries that capability in its token and changes no
+ * ACL.  What a child can reach is unchanged: the same directories, with the same rights, and only while it runs a
+ * launch that asked for them; the capability is in no other token (the stage capabilities work the same way, see
+ * docs/SECURITY.md).  What changes is how long the ACE stays: until `noema-sandbox-demo --tree-revoke DIR` (or
+ * `Sandbox.treeRevoke`), which removes it from the tree and deletes the record.  The record is written before the
+ * ACE and marked done after it, so a grant interrupted while Windows propagates it is redone in full by the next
+ * launch, and a revoke finds every tree that may carry an ACE.
+ */
+static PSID derive_capability_sid(const char *name);
+static int trees_dir(WCHAR *out, size_t cap) {
+  WCHAR la[MAX_PATH];
+  DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH - 64) return 0;
+  const WCHAR *parts[3] = { L"Noema", L"sandbox", L"trees" };
+  swprintf(out, cap, L"%ls", la);
+  for (int i = 0; i < 3; i++) {
+    size_t l = wcslen(out); swprintf(out + l, cap - l, L"\\%ls", parts[i]);
+    if (!CreateDirectoryW(out, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return 0;
+  }
+  return 1;
+}
+
+/* The capability name of a tree grant: the mode and a 64-bit FNV-1a hash of the lower-cased full path. */
+static void tree_cap_name(const WCHAR *full, char mode, char *out, size_t cap) {
+  unsigned long long h = 1469598103934665603ULL;
+  size_t n = wcslen(full);
+  while (n > 3 && (full[n - 1] == L'\\' || full[n - 1] == L'/')) n--;
+  for (size_t i = 0; i < n; i++) {
+    WCHAR c = full[i] == L'/' ? L'\\' : towlower(full[i]);
+    h ^= (unsigned long long)(c & 0xff); h *= 1099511628211ULL;
+    h ^= (unsigned long long)(c >> 8); h *= 1099511628211ULL;
+  }
+  snprintf(out, cap, "noema.tree.%c.%016llx", mode, h);
+}
+
+static int tree_record_path(const char *capname, WCHAR *out, size_t cap) {
+  WCHAR d[MAX_PATH + 64]; if (!trees_dir(d, MAX_PATH + 64)) return 0;
+  WCHAR wc[64]; MultiByteToWideChar(CP_UTF8, 0, capname, -1, wc, 64);
+  swprintf(out, cap, L"%ls\\%ls.txt", d, wc);
+  return 1;
+}
+
+/* Read a tree record: its mode, its directory and whether the grant finished.  0 when absent or malformed. */
+static int tree_record_read(const WCHAR *rp, char *mode, WCHAR *dir, size_t dcap, int *finished) {
+  HANDLE f = CreateFileW(rp, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (f == INVALID_HANDLE_VALUE) return 0;
+  WCHAR buf[MAX_PATH * 4 + 64]; DWORD got = 0;
+  int rd = ReadFile(f, buf, sizeof buf - sizeof(WCHAR), &got, NULL); CloseHandle(f);
+  if (!rd) return 0;
+  buf[got / sizeof(WCHAR)] = 0;
+  WCHAR *nl = wcschr(buf, L'\n'); if (!nl) return 0; *nl = 0;
+  if (buf[0] != L'T' || buf[1] != L' ' || (buf[2] != L'R' && buf[2] != L'D') || buf[3] != L' ') return 0;
+  *mode = (char)buf[2];
+  swprintf(dir, dcap, L"%ls", buf + 4);
+  *finished = wcsncmp(nl + 1, L"done", 4) == 0;
+  return 1;
+}
+
+static int tree_record_write(const WCHAR *rp, char mode, const WCHAR *dir, int finished) {
+  HANDLE f = CreateFileW(rp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (f == INVALID_HANDLE_VALUE) return fail("write tree record");
+  WCHAR buf[MAX_PATH * 4 + 64];
+  int n = swprintf(buf, MAX_PATH * 4 + 64, L"T %c %ls\n%ls", (WCHAR)mode, dir, finished ? L"done\n" : L"");
+  DWORD put = 0; int ok = n > 0 && WriteFile(f, buf, (DWORD)n * sizeof(WCHAR), &put, NULL) && put == (DWORD)n * sizeof(WCHAR);
+  ok = FlushFileBuffers(f) && ok; CloseHandle(f);
+  return ok ? 1 : fail("write tree record");
+}
+
+/* The capability SID of the tree grant of `full` in `mode` ('R' or 'D'), granting it first unless a finished
+   record says it is in place and the directory still carries its ACE (one read of the root's DACL, no write).
+   Free with free().  NULL on failure (g_err says why). */
+static PSID tree_grant_ensure(const WCHAR *full, char mode) {
+  char cn[64]; tree_cap_name(full, mode, cn, sizeof cn);
+  PSID sid = derive_capability_sid(cn); if (!sid) return NULL;
+  WCHAR rp[MAX_PATH + 160]; if (!tree_record_path(cn, rp, MAX_PATH + 160)) { fail("tree record directory"); free(sid); return NULL; }
+  char m = 0; WCHAR d[MAX_PATH * 4]; int finished = 0, has = 0;
+  int rec = tree_record_read(rp, &m, d, MAX_PATH * 4, &finished);
+  if (rec && finished && m == mode && _wcsicmp(d, full) == 0 && acl_has_sid(full, sid, &has) && has) {
+    noema_tel_cattr_num("tree_reused", 1);
+    return sid;
+  }
+  DWORD mask = mode == 'R' ? (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE) : (FILE_GENERIC_READ & ~(DWORD)FILE_EXECUTE);
+  uint64_t tg = noema_tel_cbegin("sandbox.tree.grant");
+  int ok = tree_record_write(rp, mode, full, 0) && acl_edit(full, sid, mask, 1) && tree_record_write(rp, mode, full, 1);
+  noema_tel_cend(tg);
+  if (!ok) { free(sid); return NULL; }
+  return sid;
+}
+
+/* Revoke the tree grants of `full` (both modes): the capability's ACEs leave the directory and everything below,
+   the result is read back, and the record goes.  Returns how many grants were revoked, -1 on failure. */
+static int tree_revoke(const WCHAR *full) {
+  int n = 0;
+  for (int k = 0; k < 2; k++) {
+    char mode = k ? 'D' : 'R';
+    char cn[64]; tree_cap_name(full, mode, cn, sizeof cn);
+    WCHAR rp[MAX_PATH + 160]; if (!tree_record_path(cn, rp, MAX_PATH + 160)) return -1;
+    PSID sid = derive_capability_sid(cn); if (!sid) return -1;
+    int has = 0;
+    if (!acl_has_sid(full, sid, &has)) { free(sid); return -1; }
+    char m = 0; WCHAR d[MAX_PATH * 4]; int finished = 0;
+    int rec = tree_record_read(rp, &m, d, MAX_PATH * 4, &finished);
+    /* a record without the root's ACE may still have a half-propagated grant below: revoke anyway */
+    if (has || rec) {
+      if (!acl_edit(full, sid, 0, 0)) { free(sid); return -1; }
+      if (!acl_has_sid(full, sid, &has) || has) { free(sid); if (!g_err[0]) fail("the revoke left an ACE for the tree capability"); return -1; }
+      n++;
+    }
+    free(sid);
+    if (rec) DeleteFileW(rp);
+  }
+  return n;
+}
+
+/* noema_sandbox_tree_revoke dir -> IO Nat: revoke the tree grants of `dir`. */
+LEAN_EXPORT lean_obj_res noema_sandbox_tree_revoke(b_lean_obj_arg dir, lean_obj_arg w) {
+  (void)w; g_err[0] = 0;
+  WCHAR *p = to_wide(lean_string_cstr(dir)); if (!p) return io_err("sandbox: tree path is not valid UTF-8");
+  WCHAR full[MAX_PATH * 4]; DWORD n = GetFullPathNameW(p, MAX_PATH * 4, full, NULL); free(p);
+  if (n == 0 || n >= MAX_PATH * 4) return io_err("sandbox: tree path cannot be resolved");
+  while (n > 3 && (full[n - 1] == L'\\' || full[n - 1] == L'/')) full[--n] = 0;
+  int r = tree_revoke(full);
+  if (r < 0) return io_err(g_err[0] ? g_err : "sandbox: tree revoke failed");
+  return lean_io_result_mk_ok(lean_uint64_to_nat((uint64_t)r));
+}
+
+/* noema_sandbox_tree_list -> IO (Array String): one "MODE STATE DIR" line per recorded tree grant. */
+LEAN_EXPORT lean_obj_res noema_sandbox_tree_list(lean_obj_arg w) {
+  (void)w;
+  lean_object *out = lean_mk_empty_array();
+  WCHAR d[MAX_PATH + 64]; if (!trees_dir(d, MAX_PATH + 64)) return lean_io_result_mk_ok(out);
+  WCHAR pat[MAX_PATH + 80]; swprintf(pat, MAX_PATH + 80, L"%ls\\noema.tree.*.txt", d);
+  WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(pat, &fd);
+  if (h == INVALID_HANDLE_VALUE) return lean_io_result_mk_ok(out);
+  do {
+    WCHAR rp[MAX_PATH + 160]; swprintf(rp, MAX_PATH + 160, L"%ls\\%ls", d, fd.cFileName);
+    char m = 0; WCHAR dir[MAX_PATH * 4]; int finished = 0;
+    if (!tree_record_read(rp, &m, dir, MAX_PATH * 4, &finished)) continue;
+    char u[MAX_PATH * 4 * 3], line[MAX_PATH * 4 * 3 + 32];
+    WideCharToMultiByte(CP_UTF8, 0, dir, -1, u, sizeof u, NULL, NULL);
+    snprintf(line, sizeof line, "%c %s %s", m, finished ? "granted" : "interrupted", u);
+    out = lean_array_push(out, lean_mk_string(line));
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+  return lean_io_result_mk_ok(out);
+}
 
 /*
  * Per-launch AppContainer and the crash journal (WG-6268).
@@ -409,7 +579,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   HANDLE th_out = NULL, th_err = NULL, th_in = NULL;
   LPPROC_THREAD_ATTRIBUTE_LIST attrs = NULL;
   WCHAR *wexe = NULL, *wstage = NULL, *wstaged = NULL, *envblock = NULL; WBuf cmd = {0};
-  WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS], gtrav[MAX_GRANTS]; size_t ng = 0;
+  WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS], gtrav[MAX_GRANTS]; char gtree[MAX_GRANTS]; size_t ng = 0;
+  PSID tcaps[MAX_TREECAPS]; size_t ntc = 0, ntcs = 0; SID_AND_ATTRIBUTES capattrs[1 + MAX_TREECAPS];
   int stage_made = 0, staged_made = 0, resumed = 0, in_place = 0;
   WCHAR *sfiles[MAX_TREE + MAX_GRANTS + 1]; size_t nsf = 0;
   WCHAR *sdirs[MAX_TREE]; size_t nsd = 0;
@@ -470,20 +641,28 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     else if (!strcmp(m, "d")) gmask[ng] = FILE_GENERIC_READ & ~(DWORD)FILE_EXECUTE; /* data only: nothing under it can be executed or loaded */
     else if (!strcmp(m, "v") || !strcmp(m, "u")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE; /* read/write, no execute */
     else if (!strcmp(m, "w")) gmask[ng] = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
-    else { fail("grant mode must be r or w"); goto done; }
+    else if (!strcmp(m, "R") || !strcmp(m, "D")) gmask[ng] = 0; /* a tree grant: through its capability (WG-6713) */
+    else { fail("grant mode must be r, d, v, u, w, R or D"); goto done; }
     gtrav[ng] = !strcmp(m, "u");
+    gtree[ng] = (m[0] == 'R' || m[0] == 'D') ? m[0] : 0;
+    if (gtree[ng] && ntc >= MAX_TREECAPS) { fail("too many tree grants"); goto done; }
+    if (gtree[ng]) ntc++;
     gpaths[ng] = _wcsdup(full); gdone[ng] = 0; ng++;
   }
 
   /* --- AppContainer profile, no capabilities --- */
-  sweep_stale(0, NULL); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
+  { uint64_t ts = noema_tel_cbegin("sandbox.sweep");
+    sweep_stale(0, NULL); /* finish the cleanup of launches that died (their ACEs, staging directories, profiles) */
+    noema_tel_cend(ts); }
   if (lean_string_size(pname) > 1) { /* the caller's name: its SID is the one noema_sandbox_profile_sid reported */
     WCHAR *wp = to_wide(lean_string_cstr(pname));
     if (!wp) { fail("profile name is not valid UTF-8"); goto done; }
     wcsncpy(profile, wp, 95); profile[95] = 0; free(wp); }
   else { LARGE_INTEGER qpc; QueryPerformanceCounter(&qpc);
     swprintf(profile, 96, L"noema.sbx.%lu.%llx", (unsigned long)GetCurrentProcessId(), (unsigned long long)qpc.QuadPart); }
-  { HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+  { uint64_t ts = noema_tel_cbegin("sandbox.profile");
+    HRESULT hr = CreateAppContainerProfile(profile, L"Noema sandbox", L"Noema native executable sandbox", NULL, 0, &acsid);
+    noema_tel_cend(ts);
     if (FAILED(hr) || !acsid) { failc("AppContainer profile (a caller's profile name must not be in use)", (DWORD)hr); goto done; }
     profile_made = 1; }
   sc.AppContainerSid = acsid; sc.Capabilities = NULL; sc.CapabilityCount = 0;
@@ -491,8 +670,10 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     capsid = derive_capability_sid(lean_string_cstr(stagecap)); if (!capsid) goto done;
     capattr.Sid = capsid; capattr.Attributes = SE_GROUP_ENABLED;
     sc.Capabilities = &capattr; sc.CapabilityCount = 1; }
+  (void)ntcs;
 
   /* --- staging directory with a private copy of the executable --- */
+  uint64_t tstage = noema_tel_cbegin("sandbox.stage");
   { WCHAR tmp[MAX_PATH + 1]; DWORD n = GetTempPathW(MAX_PATH, tmp);
     if (n == 0 || n > MAX_PATH - 64) { fail("temp path"); goto done; }
     WCHAR d[MAX_PATH + 64];
@@ -559,6 +740,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       if (!okc) goto done;
     } }
 
+  noema_tel_cend(tstage);
   /* --- private temp directory (GetTempPath in an AppContainer is LOCALAPPDATA\Packages\<profile>\AC\Temp) --- */
   if (want_temp) {
     const WCHAR *parts[4] = { L"Packages", profile, L"AC", L"Temp" };
@@ -595,12 +777,31 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   }
 
   /* --- directory grants --- */
+  uint64_t tgrant = noema_tel_cbegin("sandbox.grant");
+  noema_tel_cattr_num("dirs", ng);
   for (size_t i = 0; i < ng; i++) {
+    if (gtree[i]) { /* a tree grant: its capability goes into the token, no per-launch ACL change (WG-6713) */
+      uint64_t tg = noema_tel_cbegin("sandbox.grant.tree");
+      PSID ts = tree_grant_ensure(gpaths[i], gtree[i]);
+      noema_tel_cend(tg);
+      if (!ts) goto done;
+      tcaps[ntcs++] = ts;
+      continue;
+    }
     if (!journal_add(jpath, L'G', gpaths[i])) { fail("write journal"); goto done; }
     gdone[i] = 1; /* mark first so a partial failure still revokes */
-    if (!acl_edit(gpaths[i], acsid, gmask[i], 1)) goto done;
+    uint64_t tg = noema_tel_cbegin("sandbox.grant.dir");
+    int okg = acl_edit(gpaths[i], acsid, gmask[i], 1);
+    noema_tel_cend(tg);
+    if (!okg) goto done;
     if (gtrav[i] && !acl_traverse_dirs(gpaths[i], acsid)) goto done;
   }
+  noema_tel_cend(tgrant);
+  if (ntcs) { /* the token's capabilities: the staged tree's (if any), then each tree grant's */
+    size_t k = 0;
+    if (capsid) capattrs[k++] = capattr;
+    for (size_t i = 0; i < ntcs; i++) { capattrs[k].Sid = tcaps[i]; capattrs[k].Attributes = SE_GROUP_ENABLED; k++; }
+    sc.Capabilities = capattrs; sc.CapabilityCount = (DWORD)k; }
 
   /* --- pipes (parent ends non-inheritable) --- */
   { SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
@@ -695,11 +896,13 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   if (ResumeThread(thr) == (DWORD)-1) { fail("resume"); goto done; }
   resumed = 1;
 
-  { DWORD wr_ = WaitForSingleObject(proc, wall > 0xFFFFFFF0ull ? 0xFFFFFFF0u : (DWORD)wall);
+  { uint64_t tc = noema_tel_cbegin("sandbox.child");
+    DWORD wr_ = WaitForSingleObject(proc, wall > 0xFFFFFFF0ull ? 0xFFFFFFF0u : (DWORD)wall);
     if (wr_ == WAIT_TIMEOUT) { timed_out = 1; TerminateJobObject(job, 1); WaitForSingleObject(proc, 5000); }
     GetExitCodeProcess(proc, &exitcode);
     TerminateJobObject(job, 1); /* kill anything left; pipes then reach EOF */
-    WaitForSingleObject(th_out, 5000); WaitForSingleObject(th_err, 5000); }
+    WaitForSingleObject(th_out, 5000); WaitForSingleObject(th_err, 5000);
+    noema_tel_cend(tc); }
   { DWORD code; ULONG_PTR key; LPOVERLAPPED ov;
     while (GetQueuedCompletionStatus(port, &code, &key, &ov, 0)) {
       if (code == JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT || code == JOB_OBJECT_MSG_JOB_MEMORY_LIMIT) mem_hit = 1;
@@ -754,6 +957,7 @@ done:
   if (attrs) { DeleteProcThreadAttributeList(attrs); free(attrs); }
   /* revoke ACEs, remove staging */
   { const char *cleanup_err = NULL;
+    uint64_t tr = noema_tel_cbegin("sandbox.cleanup");
     for (size_t i = 0; i < ng; i++) {
       if (gdone[i] && !acl_edit(gpaths[i], acsid, gmask[i], 0)) cleanup_err = "failed to revoke a directory grant";
       free(gpaths[i]);
@@ -764,9 +968,11 @@ done:
     if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); }
     if (!cleanup_err) { /* nothing left to finish: the profile and the journal go */
       if (profile_made) DeleteAppContainerProfile(profile);
-      if (journaled) DeleteFileW(jpath); } }
+      if (journaled) DeleteFileW(jpath); }
+    noema_tel_cend(tr); }
   if (acsid) FreeSid(acsid);
   free(capsid);
+  for (size_t i = 0; i < ntcs; i++) free(tcaps[i]);
   if (in_place) free(wstaged); /* otherwise it is one of sfiles, freed above */
   free(envblock); free(wexe); free(wstage); free(cmd.s);
   if (!result) return io_err(g_err[0] ? g_err : "sandbox: unknown failure; refusing to run");
