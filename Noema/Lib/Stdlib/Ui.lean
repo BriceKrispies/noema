@@ -30,7 +30,7 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.TextStyle` | `Mk(name: str, size: f64, font: Font)`; the names `Small`, `Body`, `Monospace`, `Button` and `Heading` are the host's built-in styles, any other name is a named style |
 | `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed, icons: IconPalette)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
 | `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
 
 The three host operations at the end of `std.app.Command`, each performed only under its granted authority (default deny):
@@ -66,6 +66,12 @@ The theme is the style: a program ships one `IconPalette` per theme in the `Styl
 state the host knows: disabled when not enabled, else pressed while the primary pointer button is held on it or when `selected`,
 else hover while the pointer is over it, else rest.  A malformed glyph, an unequal palette or a cell outside the palette is
 refused as `refused:ui.glyph`.
+
+`FieldCommitted` and `NumberCommitted` (WG-6831) report the final text or value of a `Field` or `Number` when the host sees
+it committed: the field loses focus by Enter, by Tab or by a click elsewhere, and Escape was not what ended the edit.  They
+come after the `TextChanged` or `NumberChanged` of the same frame, so a program that keeps a draft takes the value from
+`...Changed` and applies it on the commit, and restores its stored value when focus is lost without one.  A trace records
+the input (keys, pointer), not the event, so a replay produces the commit again.
 
 A `Button`, `IconButton`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
 `Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
@@ -120,7 +126,7 @@ def uiTypes : List (TypeId × TypeDecl) :=
       [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
         c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64],
         c "FilePicked" [.u64, .str], c "FilePickCancelled" [.u64], c "FileWritten" [.u64], c "HostRefused" [.u64, .str],
-        c "Started" [.u64] ]),
+        c "Started" [.u64], c "FieldCommitted" [.u32, .str], c "NumberCommitted" [.u32, .i64] ]),
     ("std.app.Command", sum
       [ c "WindowSetTitle" [.str], c "ClipboardWrite" [.str], c "LogWrite" [.str], c "StorageWrite" [.str, .str],
         c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [],

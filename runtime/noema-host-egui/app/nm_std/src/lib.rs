@@ -39,6 +39,8 @@ C8(u64),
 C9(u64),
 C10(u64, Arc<str>),
 C11(u64),
+C12(u32, Arc<str>),
+C13(u32, i64),
 }
 #[derive(Clone)]
 pub struct Tstd_app_Event { pub v: Arc<__nm_Tstd_app_Event> }

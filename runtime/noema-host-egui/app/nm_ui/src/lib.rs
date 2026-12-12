@@ -441,8 +441,8 @@ pub fn k_ui_demo_step_on_f934d93a(mut a0: Tui_demo_State) -> Arc<dyn Fn(u64) -> 
 return { let __c0 = a0.clone(); (Arc::new(move |_a0: u64| -> Arc<dyn Fn(Tstd_app_Event) -> Tui_demo_Out> { k_ui_demo_step_on_f934d93a_l_0(__c0.clone(), _a0) }) as Arc<dyn Fn(u64) -> Arc<dyn Fn(Tstd_app_Event) -> Tui_demo_Out>>) };
 }
 
-pub fn k_ui_demo_step_on_f934d93a_l_0(mut cp_135: Tui_demo_State, mut a0: u64) -> Arc<dyn Fn(Tstd_app_Event) -> Tui_demo_Out> {
-return { let __c0 = cp_135.clone(); (Arc::new(move |_a0: Tstd_app_Event| -> Tui_demo_Out { k_ui_demo_step_on_f934d93a_l_1(__c0.clone(), _a0) }) as Arc<dyn Fn(Tstd_app_Event) -> Tui_demo_Out>) };
+pub fn k_ui_demo_step_on_f934d93a_l_0(mut cp_151: Tui_demo_State, mut a0: u64) -> Arc<dyn Fn(Tstd_app_Event) -> Tui_demo_Out> {
+return { let __c0 = cp_151.clone(); (Arc::new(move |_a0: Tstd_app_Event| -> Tui_demo_Out { k_ui_demo_step_on_f934d93a_l_1(__c0.clone(), _a0) }) as Arc<dyn Fn(Tstd_app_Event) -> Tui_demo_Out>) };
 }
 
 pub fn k_ui_demo_step_on_f934d93a_l_1(mut cp_2: Tui_demo_State, mut a0: Tstd_app_Event) -> Tui_demo_Out {
@@ -577,7 +577,23 @@ let mut t_130: Arc<str> = Arc::<str>::from("");
 let mut t_131: Big = Big::default();
 let mut t_132: Big = Big::default();
 let mut t_133: Tui_demo_State = Tui_demo_State::__nm_zero();
-let mut r_134: Tui_demo_Out = Tui_demo_Out::__nm_zero();
+let mut v_134: u32 = 0u32;
+let mut v_135: Arc<str> = Arc::<str>::from("");
+let mut t_136: Big = Big::default();
+let mut t_137: i64 = 0i64;
+let mut t_138: Arc<str> = Arc::<str>::from("");
+let mut t_139: Big = Big::default();
+let mut t_140: Big = Big::default();
+let mut t_141: Tui_demo_State = Tui_demo_State::__nm_zero();
+let mut v_142: u32 = 0u32;
+let mut v_143: i64 = 0i64;
+let mut t_144: Big = Big::default();
+let mut t_145: i64 = 0i64;
+let mut t_146: Arc<str> = Arc::<str>::from("");
+let mut t_147: Big = Big::default();
+let mut t_148: Big = Big::default();
+let mut t_149: Tui_demo_State = Tui_demo_State::__nm_zero();
+let mut r_150: Tui_demo_Out = Tui_demo_Out::__nm_zero();
 { let __nm_s = a0.clone();
 match &*__nm_s.v {
 __nm_Tstd_app_Event::C0(__f0) => {
@@ -618,7 +634,7 @@ r_26 = r_25.clone();
 }
 r_27 = r_26.clone();
 }
-r_134 = r_27.clone();
+r_150 = r_27.clone();
 }
 __nm_Tstd_app_Event::C1(__f0, __f1) => {
 v_28 = __f0.clone();
@@ -628,7 +644,7 @@ t_31 = cp_2.f2.clone();
 t_32 = cp_2.f3.clone();
 t_33 = cp_2.f4.clone();
 t_34 = Tui_demo_State { f0: t_30.clone(), f1: v_29, f2: t_31.clone(), f3: t_32.clone(), f4: t_33.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_34.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_34.clone());
 }
 __nm_Tstd_app_Event::C2(__f0, __f1) => {
 v_35 = __f0.clone();
@@ -638,7 +654,7 @@ t_38 = cp_2.f1.clone();
 t_39 = cp_2.f3.clone();
 t_40 = cp_2.f4.clone();
 t_41 = Tui_demo_State { f0: t_37.clone(), f1: t_38, f2: v_36.clone(), f3: t_39.clone(), f4: t_40.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_41.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_41.clone());
 }
 __nm_Tstd_app_Event::C3(__f0) => {
 v_42 = __f0.clone();
@@ -668,7 +684,7 @@ r_59 = k_ui_demo_out_of_8b8360b5(x_50.clone());
 }
 r_60 = r_59.clone();
 }
-r_134 = r_60.clone();
+r_150 = r_60.clone();
 }
 __nm_Tstd_app_Event::C4(__f0, __f1, __f2, __f3) => {
 v_61 = __f0.clone();
@@ -694,7 +710,7 @@ t_77 = cp_2.f4.clone();
 t_78 = Tui_demo_State { f0: t_73.clone(), f1: t_74, f2: t_75.clone(), f3: t_76.clone(), f4: t_77.clone() };
 r_79 = k_ui_demo_out_of_8b8360b5(t_78.clone());
 }
-r_134 = r_79.clone();
+r_150 = r_79.clone();
 }
 __nm_Tstd_app_Event::C5 => {
 t_80 = cp_2.f0.clone();
@@ -703,7 +719,7 @@ t_82 = cp_2.f2.clone();
 t_83 = cp_2.f3.clone();
 t_84 = cp_2.f4.clone();
 t_85 = Tui_demo_State { f0: t_80.clone(), f1: t_81, f2: t_82.clone(), f3: t_83.clone(), f4: t_84.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_85.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_85.clone());
 }
 __nm_Tstd_app_Event::C6(__f0) => {
 v_86 = __f0.clone();
@@ -713,7 +729,7 @@ t_89 = cp_2.f2.clone();
 t_90 = cp_2.f3.clone();
 t_91 = cp_2.f4.clone();
 t_92 = Tui_demo_State { f0: t_87.clone(), f1: t_88, f2: t_89.clone(), f3: t_90.clone(), f4: t_91.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_92.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_92.clone());
 }
 __nm_Tstd_app_Event::C7(__f0, __f1) => {
 v_93 = __f0.clone();
@@ -728,7 +744,7 @@ t_101 = Arc::new(Vec::<Tstd_app_Command>::new());
 t_102 = cp_2.f2.clone();
 t_103 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C10(3u64, v_94.clone(), t_102.clone())) };
 t_104 = { let mut __t = t_101.clone(); let __v = t_103.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-r_134 = Tui_demo_Out { f0: t_100.clone(), f1: t_104.clone() };
+r_150 = Tui_demo_Out { f0: t_100.clone(), f1: t_104.clone() };
 }
 __nm_Tstd_app_Event::C8(__f0) => {
 v_105 = __f0.clone();
@@ -738,7 +754,7 @@ t_108 = cp_2.f2.clone();
 t_109 = cp_2.f3.clone();
 t_110 = cp_2.f4.clone();
 t_111 = Tui_demo_State { f0: t_106.clone(), f1: t_107, f2: t_108.clone(), f3: t_109.clone(), f4: t_110.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_111.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_111.clone());
 }
 __nm_Tstd_app_Event::C9(__f0) => {
 v_112 = __f0.clone();
@@ -748,7 +764,7 @@ t_115 = cp_2.f2.clone();
 t_116 = cp_2.f3.clone();
 t_117 = cp_2.f4.clone();
 t_118 = Tui_demo_State { f0: t_113.clone(), f1: t_114, f2: t_115.clone(), f3: t_116.clone(), f4: t_117.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_118.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_118.clone());
 }
 __nm_Tstd_app_Event::C10(__f0, __f1) => {
 v_119 = __f0.clone();
@@ -759,7 +775,7 @@ t_123 = cp_2.f2.clone();
 t_124 = cp_2.f3.clone();
 t_125 = cp_2.f4.clone();
 t_126 = Tui_demo_State { f0: t_121.clone(), f1: t_122, f2: t_123.clone(), f3: t_124.clone(), f4: t_125.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_126.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_126.clone());
 }
 __nm_Tstd_app_Event::C11(__f0) => {
 v_127 = __f0.clone();
@@ -769,14 +785,36 @@ t_130 = cp_2.f2.clone();
 t_131 = cp_2.f3.clone();
 t_132 = cp_2.f4.clone();
 t_133 = Tui_demo_State { f0: t_128.clone(), f1: t_129, f2: t_130.clone(), f3: t_131.clone(), f4: t_132.clone() };
-r_134 = k_ui_demo_out_of_8b8360b5(t_133.clone());
+r_150 = k_ui_demo_out_of_8b8360b5(t_133.clone());
+}
+__nm_Tstd_app_Event::C12(__f0, __f1) => {
+v_134 = __f0.clone();
+v_135 = __f1.clone();
+t_136 = cp_2.f0.clone();
+t_137 = cp_2.f1.clone();
+t_138 = cp_2.f2.clone();
+t_139 = cp_2.f3.clone();
+t_140 = cp_2.f4.clone();
+t_141 = Tui_demo_State { f0: t_136.clone(), f1: t_137, f2: t_138.clone(), f3: t_139.clone(), f4: t_140.clone() };
+r_150 = k_ui_demo_out_of_8b8360b5(t_141.clone());
+}
+__nm_Tstd_app_Event::C13(__f0, __f1) => {
+v_142 = __f0.clone();
+v_143 = __f1.clone();
+t_144 = cp_2.f0.clone();
+t_145 = cp_2.f1.clone();
+t_146 = cp_2.f2.clone();
+t_147 = cp_2.f3.clone();
+t_148 = cp_2.f4.clone();
+t_149 = Tui_demo_State { f0: t_144.clone(), f1: t_145, f2: t_146.clone(), f3: t_147.clone(), f4: t_148.clone() };
+r_150 = k_ui_demo_out_of_8b8360b5(t_149.clone());
 }
 _ => {
 __nm_trap();
 }
 }
 }
-return r_134.clone();
+return r_150.clone();
 }
 
 pub fn k_ui_demo_style_daaa816d() -> Tstd_ui_Style {
