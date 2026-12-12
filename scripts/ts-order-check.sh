@@ -9,8 +9,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ $# -ge 3 ] || { echo "usage: $0 PROJECT OUT UNITS [WORK]" >&2; exit 2; }
 : "${TSLIB:?set TSLIB}"
-PROJECT="$(cd "$1" && pwd)"; OUT="$(cd "$2" && pwd)"; UNITS="$3"; WORK="${4:-$OUT/order-check}"
-ROOT="$(git -C "$PROJECT" rev-parse --show-toplevel)"
+ROOT="$(git -C "$1" rev-parse --show-toplevel)"; PFX="$(git -C "$1" rev-parse --show-prefix)"; PFX="${PFX%/}"
+PROJECT="$ROOT${PFX:+/$PFX}"; OUT="$(cd "$2" && pwd)"; UNITS="$3"; WORK="${4:-$OUT/order-check}"
 NODE='C:\\Program Files\\nodejs\\node.exe'
 w() { cygpath -w "$1"; }
 TSL="$TSLIB"
