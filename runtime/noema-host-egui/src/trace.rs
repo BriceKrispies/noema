@@ -19,6 +19,9 @@ pub enum Input {
     Down(f32, f32),
     Up(f32, f32),
     Text(String),
+    /// a key by its egui name (`A`, `Enter`, `Escape`, `Tab`, ...), pressed or released, with the modifiers held
+    /// (bit 0 the command key, Ctrl on Windows and Linux; bit 1 Shift; bit 2 Alt)
+    Key(String, bool, u8),
     /// the drawing area's size in logical points (before the first frame and whenever the window is resized)
     Screen(f32, f32),
     /// a result the host got from the platform (a file pick, a file write): replay feeds it back instead of asking
@@ -34,10 +37,19 @@ impl Input {
             Input::Up(x, y) => Event::PointerButton {
                 pos: Pos2::new(*x, *y), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
             Input::Text(t) => Event::Text(t.clone()),
+            Input::Key(name, pressed, mods) => Event::Key {
+                key: egui::Key::from_name(name)?, physical_key: None, pressed: *pressed, repeat: false,
+                modifiers: modifiers(*mods) },
             // a size is the session's, not an egui event
             Input::Screen(..) | Input::Host(_) => return None,
         })
     }
+}
+
+/// The egui modifiers of the bits of `Input::Key`: the command bit is Ctrl and the platform's command key.
+pub fn modifiers(bits: u8) -> Modifiers {
+    let cmd = bits & 1 != 0;
+    Modifiers { alt: bits & 4 != 0, ctrl: cmd, shift: bits & 2 != 0, mac_cmd: false, command: cmd }
 }
 
 pub type Frames = Vec<Vec<Input>>;
@@ -52,6 +64,7 @@ pub fn encode(frames: &Frames) -> String {
                 Input::Down(x, y) => s.push_str(&format!("down {x} {y}\n")),
                 Input::Up(x, y) => s.push_str(&format!("up {x} {y}\n")),
                 Input::Text(t) => s.push_str(&format!("text {}\n", t.escape_default())),
+                Input::Key(k, p, m) => s.push_str(&format!("key {k} {} {m}\n", *p as u8)),
                 Input::Screen(w, h) => s.push_str(&format!("screen {w} {h}\n")),
                 Input::Host(Recorded::Pick { id, result }) => match result {
                     PickResult::Picked(p) => s.push_str(&format!("pick {id} {}\n", p.escape_default())),
@@ -118,6 +131,11 @@ pub fn decode(text: &str) -> Result<Frames, String> {
             "down" => { let (x, y) = xy(rest)?; Input::Down(x, y) }
             "up" => { let (x, y) = xy(rest)?; Input::Up(x, y) }
             "text" => Input::Text(unescape(rest)),
+            "key" => {
+                let f: Vec<&str> = rest.split(' ').collect();
+                if f.len() != 3 { return Err(format!("line {}: key needs name pressed mods", n + 1)); }
+                Input::Key(f[0].to_string(), f[1] == "1", f[2].parse().map_err(|_| format!("line {}: bad mods", n + 1))?)
+            }
             "screen" => { let (w, h) = xy(rest)?; Input::Screen(w, h) }
             "pick" => {
                 let (id, p) = rest.split_once(' ').ok_or(format!("line {}: needs id path", n + 1))?;
@@ -153,7 +171,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let f = vec![vec![Input::Move(1.5, 2.0), Input::Text("a\nb\u{e9}".into())], vec![], vec![Input::Down(0.1, 3.0), Input::Up(0.1, 3.0)],
+        let f = vec![vec![Input::Move(1.5, 2.0), Input::Text("a\nb\u{e9}".into())], vec![Input::Key("A".into(), true, 1), Input::Key("Enter".into(), false, 0)], vec![Input::Down(0.1, 3.0), Input::Up(0.1, 3.0)],
                      vec![Input::Host(Recorded::Pick { id: 1, result: PickResult::Picked("a b\\c\t.txt".into()) }),
                           Input::Host(Recorded::Pick { id: 2, result: PickResult::Cancelled }),
                           Input::Host(Recorded::Pick { id: 3, result: PickResult::NoBackend }),

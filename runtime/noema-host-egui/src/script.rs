@@ -1,0 +1,172 @@
+//! Input scripts: a person's (or an agent's) use of any application, written as one action per line by widget id,
+//! run through real egui frames by a headless `Session`.  The script names only ids and values the application's
+//! own frame shows (`std.ui` node ids, menu entry ids, canvas pixels); the host turns each action into pointer, key
+//! and text input, so the recorded trace is ordinary input and replays like any other.  Nothing here knows an
+//! application.
+//!
+//! ```text
+//! # a comment line; blank lines are ignored; ` # ...` ends a line, except on `text` lines
+//! screen 1920 1080          # the drawing area in points (do this first: ids are aimed at their drawn rectangles)
+//! menu 1002                 # pick menu entry 1002: open the menu that holds it, click the entry
+//! click 20000               # click the button (or any widget) with id 20000
+//! text 50000 My sprite      # click field 50000, select all (Ctrl+A), type the rest of the line
+//! number 50010 16           # click number field 50010, select all, type 16, press Enter
+//! canvas 60000 3 4          # click canvas 60000 at its pixel (3, 4)
+//! stroke 60000 0 0 7 0 7 7  # press on canvas 60000 at the first pixel, move through each following pixel, release at the last
+//! hold 101                  # move onto widget 101 and press the primary button, without releasing
+//! release                   # release the primary button where the pointer is
+//! key Enter                 # press and release a key (egui names); modifiers before it: key ctrl shift S
+//! wait 500                  # let 500 ms of program time pass (empty frames)
+//! frames 3                  # run 3 empty frames
+//! ```
+//! A line that names a widget the current frame does not show stops the script with its line number.
+
+use crate::headless::Session;
+use crate::host::Program;
+use crate::model::{MenuItem, Node};
+use crate::trace::Input;
+
+fn find_entry(items: &[MenuItem], id: u32) -> bool {
+    items.iter().any(|it| match it {
+        MenuItem::Entry { id: e, .. } => *e == id,
+        MenuItem::Separator => false,
+        MenuItem::Sub { items, .. } => find_entry(items, id),
+    })
+}
+
+/// The canvas node `id` of a frame, searched through clips: its rectangle and pixel size.
+fn find_canvas(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32)> {
+    ns.iter().find_map(|n| match n {
+        Node::Canvas { id: c, rect, w, h, .. } if *c == id => Some((*rect, *w, *h)),
+        Node::Clip(_, children) => find_canvas(children, id),
+        _ => None,
+    })
+}
+
+fn num<T: std::str::FromStr>(s: Option<&str>, what: &str) -> Result<T, String> {
+    s.ok_or(format!("missing {what}"))?.parse().map_err(|_| format!("bad {what}"))
+}
+
+/// One frame with a key pressed and one with it released.
+fn key<P: Program>(s: &mut Session<P>, name: &str, mods: u8) -> Result<(), String> {
+    if egui::Key::from_name(name).is_none() { return Err(format!("unknown key {name}")); }
+    s.frame(vec![Input::Key(name.into(), true, mods)]).map_err(|e| e.to_string())?;
+    s.frame(vec![Input::Key(name.into(), false, mods)]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn click<P: Program>(s: &mut Session<P>, id: u32) -> Result<(), String> {
+    if s.click(id).map_err(|e| e.to_string())? { Ok(()) } else { Err(format!("widget {id} is not on screen")) }
+}
+
+/// The centre of pixel `(x, y)` of canvas `id` in points.
+fn canvas_point<P: Program>(s: &Session<P>, id: u32, x: u32, y: u32) -> Result<(f32, f32), String> {
+    let view = s.current_view().map_err(|e| e.to_string())?;
+    let (r, w, h) = find_canvas(&view.nodes, id).ok_or(format!("canvas {id} is not on screen"))?;
+    if x >= w || y >= h { return Err(format!("pixel ({x}, {y}) is outside canvas {id} of {w} x {h}")); }
+    Ok((r.x as f32 + (x as f32 + 0.5) * r.w as f32 / w as f32, r.y as f32 + (y as f32 + 0.5) * r.h as f32 / h as f32))
+}
+
+fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
+    let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let mut it = rest.split_whitespace();
+    let frame = |s: &mut Session<P>, i: Vec<Input>| s.frame(i).map(|_| ()).map_err(|e| e.to_string());
+    match verb {
+        "screen" => {
+            let (w, h): (f32, f32) = (num(it.next(), "width")?, num(it.next(), "height")?);
+            frame(s, vec![Input::Screen(w, h)])?;
+            frame(s, vec![])
+        }
+        "click" => click(s, num(it.next(), "id")?),
+        "menu" => {
+            let id: u32 = num(it.next(), "entry id")?;
+            let view = s.current_view().map_err(|e| e.to_string())?;
+            let title = view.nodes.iter().find_map(|n| match n {
+                Node::MenuBar(_, menus) => menus.iter().position(|m| find_entry(&m.items, id)),
+                _ => None,
+            }).ok_or(format!("no menu holds entry {id}"))?;
+            click(s, crate::ui::MENU_TITLE_BASE + title as u32)?;
+            frame(s, vec![])?;
+            click(s, id)
+        }
+        "text" => {
+            let (id, text) = rest.split_once(' ').unwrap_or((rest, ""));
+            click(s, num(Some(id), "id")?)?;
+            key(s, "A", 1)?;
+            frame(s, vec![Input::Text(text.to_string())])?;
+            frame(s, vec![])
+        }
+        "number" => {
+            let id: u32 = num(it.next(), "id")?;
+            let v: i64 = num(it.next(), "value")?;
+            click(s, id)?;
+            key(s, "A", 1)?;
+            frame(s, vec![Input::Text(v.to_string())])?;
+            key(s, "Enter", 0)?;
+            frame(s, vec![])
+        }
+        "canvas" => {
+            let id: u32 = num(it.next(), "id")?;
+            let (x, y) = canvas_point(s, id, num(it.next(), "x")?, num(it.next(), "y")?)?;
+            frame(s, vec![Input::Move(x, y)])?;
+            frame(s, vec![Input::Down(x, y)])?;
+            frame(s, vec![Input::Up(x, y)])?;
+            frame(s, vec![])
+        }
+        "stroke" => {
+            let id: u32 = num(it.next(), "id")?;
+            let coords: Vec<u32> = it.map(|v| v.parse().map_err(|_| format!("bad pixel {v}"))).collect::<Result<_, _>>()?;
+            if coords.len() < 2 || coords.len() % 2 != 0 { return Err("stroke needs pixel pairs".into()); }
+            let mut pts = Vec::new();
+            for p in coords.chunks(2) { pts.push(canvas_point(s, id, p[0], p[1])?); }
+            let (x0, y0) = pts[0];
+            frame(s, vec![Input::Move(x0, y0)])?;
+            frame(s, vec![Input::Down(x0, y0)])?;
+            for (x, y) in &pts[1..] { frame(s, vec![Input::Move(*x, *y)])?; }
+            let (xl, yl) = *pts.last().unwrap();
+            frame(s, vec![Input::Up(xl, yl)])?;
+            frame(s, vec![])
+        }
+        "hold" => {
+            let id: u32 = num(it.next(), "id")?;
+            let (x, y) = s.center(id).ok_or(format!("widget {id} is not on screen"))?;
+            frame(s, vec![Input::Move(x, y)])?;
+            frame(s, vec![Input::Down(x, y)])
+        }
+        "release" => {
+            let (x, y) = s.pointer().ok_or("release with no pointer position")?;
+            frame(s, vec![Input::Up(x, y)])?;
+            frame(s, vec![])
+        }
+        "key" => {
+            let mut mods = 0u8;
+            let mut name = None;
+            for w in it {
+                match w { "ctrl" => mods |= 1, "shift" => mods |= 2, "alt" => mods |= 4, k => name = Some(k) }
+            }
+            key(s, name.ok_or("key needs a name")?, mods)
+        }
+        "wait" => {
+            let ms: u64 = num(it.next(), "ms")?;
+            let until = s.now() + ms;
+            s.wait_until(until).map_err(|e| e.to_string())
+        }
+        "frames" => {
+            for _ in 0..num::<u32>(it.next(), "count")? { frame(s, vec![])?; }
+            Ok(())
+        }
+        v => Err(format!("unknown action {v}")),
+    }
+}
+
+/// Run a script; an error names the line it stopped on.
+pub fn run<P: Program>(s: &mut Session<P>, script: &str) -> Result<(), String> {
+    for (n, raw) in script.lines().enumerate() {
+        // a comment is a line starting with `#`, or ` #` and what follows on a line that is not `text` (whose text may hold `#`)
+        let t = raw.trim();
+        let line = if t.starts_with('#') { "" } else if t.starts_with("text ") { t } else { t.split_once(" #").map(|(a, _)| a.trim()).unwrap_or(t) };
+        if line.is_empty() { continue; }
+        action(s, line).map_err(|e| format!("script line {}: {e} ({line})", n + 1))?;
+    }
+    Ok(())
+}
