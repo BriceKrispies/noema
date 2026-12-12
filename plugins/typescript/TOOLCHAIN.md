@@ -125,5 +125,6 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
   `TypeScriptPlugin/Export.lean`).
 * **Refusals:** a file every configuration of its chain rejects, at every level, is refused by name. It is left out of the export, and
   its errors from every configuration it was checked with go to `<export>.refused.tsv`. The columns are path, line,
-  column, code, message and configuration. Errors of the program itself are listed under path `-`. Every other file
+  column, code, message and configuration. Errors of a configuration's program itself (an option, a type library: no
+  file) are listed under path `-` in that configuration's own `<export>.refused.tsv` and are not passed on. Every other file
   is exported and goes on to census, translation and l2.

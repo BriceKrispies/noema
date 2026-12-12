@@ -140,7 +140,7 @@ node_export() {
 has_files() {
   local i="$1"
   grep -q "^PROGRAM $i .* rank 0/" "$OUT/plan.txt" && return 0
-  [ -s "$OUT/export-$((i - 1)).tsx1.retry.tsv" ]
+  [ -s "$OUT/export-$((i - 1)).tsx1.retry.tsv" ] && grep -qv $'^-\t' "$OUT/export-$((i - 1)).tsx1.retry.tsv"
 }
 for i in $(seq 0 $((NPROG - 1))); do
   if ! has_files "$i"; then printf 'export-%s\tskipped: the earlier configurations of its tie group accepted every file\n' "$i" >> "$OUT/stages.tsv"; continue; fi
