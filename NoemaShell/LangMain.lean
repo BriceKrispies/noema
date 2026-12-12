@@ -1,4 +1,5 @@
 import NoemaShell.Shell
+import NoemaShell.LangCli
 import Noema.Lang.Store
 import Noema.Lang.Gate
 import Noema.Api.Handle
@@ -70,8 +71,7 @@ def parseArgs : List String → Cfg → Except String Cfg
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v }
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
-def langUsage : String :=
-  "usage: noema-lang print --db DB [--out FILE] | parse --in FILE | roundtrip --db DB [--out FILE] | check --in FILE [--db DB] | fmt --in FILE [--out FILE] [--db DB] [--tier0] | commit --in FILE --db DB --author A [--message M] [--authorize ID]... | commit --batch LIST --db DB --author A [--authorize ID]... | show --db DB --prefix P [--home H] [--out FILE] | gates --db DB | holes --db DB --root ID... | std [--out FILE]"
+def langUsage : String := NoemaShell.LangCli.usage
 
 def kindCounts (objs : Array (ObjId × SemObject)) : List (String × Nat) :=
   let m : Std.HashMap String Nat := objs.foldl (init := {}) fun m (_, o) => m.insert o.kind (m.getD o.kind 0 + 1)

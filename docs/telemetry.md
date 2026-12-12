@@ -62,26 +62,27 @@ One JSON object per line. The first line is the header:
 {"schema":"noema-telemetry","version":1,"unit":"ns","clock":"QueryPerformanceCounter","pid":14940}
 ```
 
-Records, all times `t` in nanoseconds since the start of recording (monotonic clock):
+Records, all times `t` in nanoseconds since the start of recording (monotonic clock). Parsers should ignore unknown keys
+and unknown `k` values. Version 1 is the only version so far; the header's `epoch_ns`, `run` and `process`, the attribute
+and the gauge were added by WG-6711 without a version change.
+
+<!-- generated:telemetry -->
+Schema version 1: one JSON object per line.
 
 | record | fields | meaning |
-|---|---|---|
+| --- | --- | --- |
+| header | `{"schema":"noema-telemetry","version":1,"unit":"ns","clock":"QueryPerformanceCounter","pid":PID}` and, since WG-6711, `"epoch_ns":E`, `"run":ID`, `"process":NAME` | the first line: the clock, the process, the wall clock (Unix ns) at `t` = 0, the run id, the program (non-Lean writers) |
 | span begin | `{"k":"b","id":ID,"p":PARENT,"n":NAME,"t":T,"tid":TID}` | a span opened on thread `tid`; `p` is the id of the enclosing span on the same thread, `0` at top level |
 | span end | `{"k":"e","id":ID,"t":T,"tid":TID}` | the span `id` closed |
 | counter | `{"k":"c","n":NAME,"v":VALUE,"t":T,"tid":TID}` | a counter event adding `v` to `NAME` |
 | drop | `{"k":"drop","tid":TID,"n":COUNT}` | `COUNT` records of thread `TID` were dropped (`tid` 0: threads that found no ring slot) |
+| attribute | `{"k":"a","id":ID,"n":KEY,"s":STR}` or `{"k":"a","id":ID,"n":KEY,"v":N}` | a string or number attached to the span `id` (a file path, a node count, memory at a stage's begin and end) |
+| gauge | `{"k":"g","n":NAME,"v":VALUE,"t":T}` | the value of `NAME` at `t` (not a sum): `proc.ws_bytes`, `proc.private_bytes`, `proc.cpu_ns`, `proc.peak_ws_bytes`, `proc.peak_private_bytes`; Node adds `node.heap_used_bytes`, `node.heap_total_bytes`, `node.external_bytes`, `node.array_buffers_bytes` |
+<!-- end generated -->
 
 - `id` is `(ring number << 40) | sequence`, unique across threads, below 2^53.
 - `tid` is the operating system thread id.
 - `NAME` is a JSON string; the names used are listed below.
-
-Added by WG-6711 (still version 1: older parsers ignore them):
-
-| record | fields | meaning |
-|---|---|---|
-| header | `"epoch_ns":E`, `"run":ID`, `"process":NAME` | the wall clock (Unix ns) at `t` = 0, so several processes share a timeline; the run id; the program (non-Lean writers) |
-| attribute | `{"k":"a","id":ID,"n":KEY,"s":STR}` or `{"k":"a","id":ID,"n":KEY,"v":N}` | a string or number attached to the span `id` (a file path, a node count, memory at a stage's begin and end) |
-| gauge | `{"k":"g","n":NAME,"v":VALUE,"t":T}` | the value of `NAME` at `t` (not a sum): `proc.ws_bytes`, `proc.private_bytes`, `proc.cpu_ns`, `proc.peak_ws_bytes`, `proc.peak_private_bytes`; Node adds `node.heap_used_bytes`, `node.heap_total_bytes`, `node.external_bytes`, `node.array_buffers_bytes` |
 
 A stage (`Telemetry.stage`, `stagePure`) is a span with the attributes `mem.begin.ws`, `mem.begin.private`,
 `mem.end.ws`, `mem.end.private` and `mem.end.peak_private`: what the stage retained, and the peak so far.
