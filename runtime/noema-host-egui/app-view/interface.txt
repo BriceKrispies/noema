@@ -1,0 +1,2 @@
+export nm_export_init = ui.demo.init
+export nm_export_view = ui.demo.view
