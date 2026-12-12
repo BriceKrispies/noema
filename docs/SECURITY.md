@@ -71,7 +71,7 @@ policy type has the single constructor `none`.
 - **Tree grants** (WG-6713). A large read-only input that the caller owns and keeps changing (a codebase being
   ingested, with its `node_modules`) cannot be staged, and a per-launch grant on it is slow: Windows propagates
   the inheritable ACE to every file below the directory, and the revoke propagates again (on the Angular checkout
-  with its 1.8 GB of dependencies, the grant and revoke of one launch took about 90 s, see
+  with its 1.8 GB of dependencies, one launch of the layer-1 exporter took 102.7 s of wall for 12.2 s of CPU, see
   `docs/perf/WG-6711-angular-ingest.md`). A tree grant (`Grant.tree`, modes `R` read+execute and `D` read only;
   `noema-sandbox-demo --grant-tree-r|--grant-tree-d DIR`; `sandboxed.sh --ro-tree DIR`) gives the access to a
   capability SID derived from the mode and a hash of the directory's full path (`noema.tree.<mode>.<hash>`) instead
