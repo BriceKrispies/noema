@@ -901,10 +901,7 @@ def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
   | none => false
   | some ty =>
     let txt := unitsStr ty.text
-    !txt.endsWith "[]" && c.cls.classes.toList.any fun cl =>
-      match c.t.nameSym? cl.node.id with
-      | some s => let nm := c.t.symName s; txt == nm || txt.startsWith (nm ++ "<")
-      | none => false
+    !txt.endsWith "[]" && c.cls.namesClass c.t txt
 
 /-- The expression under the type-only wrappers of a node (parentheses, `as`, `!`): a cast does not change the value. -/
 def castFreeF : Nat → Tree → NodeRec → NodeRec
@@ -1273,8 +1270,7 @@ def memberNonNullish (t : Tree) (m : String) : Bool :=
   ["number", "string", "boolean", "bigint", "symbol", "true", "false", "never", "object"].contains m ||
     m.startsWith "\"" || m.startsWith "{" || m.startsWith "(" || m.endsWith "[]" || m.startsWith "Array<" ||
     m.startsWith "ReadonlyArray<" || (m.front.isDigit || m.front == '-') ||
-    t.types.any fun ty => unitsStr ty.text == m && ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 &&
-      ty.flags &&& 262144 == 0
+    t.nonNullishTypeText m
 
 /-- Whether the checker's type of a value may be `null` or `undefined` at run time (a sound over-approximation): a type
 parameter, an indexed or conditional type, `any` and `unknown` may be; a union may be when one of its members may be (a
@@ -1629,7 +1625,7 @@ def touchesClasses (c : Ctx) (id : Nat) : Bool :=
     | "ThisKeyword" | "SuperKeyword" => true
     | "PropertyAccessExpression" =>
       match c.t.children n.id with
-      | [_, m] => (memberKey? c m).any fun k => c.cls.keys.contains k
+      | [_, m] => (memberKey? c m).any fun k => c.cls.hasKey k
       | _ => false
     | "BinaryExpression" =>
       match c.t.children n.id with
