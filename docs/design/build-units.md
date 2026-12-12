@@ -130,3 +130,20 @@ its instantiation is carried by the TYPE of each node, which was identical in ev
 SYM row per name, flags without the Transient bit and declaration, and a symbol without a declaration by identity, so the
 rows no longer depend on which files were checked first. `scripts/ts-order-check.sh` exports units with the files checked in
 plan order, in reverse order and with every file of the program checked, and requires identical files.
+
+### Known: the printed text of a type depends on check order
+
+After the symbol and node-flag canonicalization the exports of a unit are identical under any order of the checks except in
+the TYPE rows: TypeScript fixes the property order of a normalised object-literal type (`{ provide: X; deps?: undefined }`
+against `{ deps?: undefined; provide: X }`) when it first meets it, so the text depends on which files were checked first,
+and on a program whose files another unit owns, on whether those were checked. For a given unit, scope and plan order the export
+is deterministic, and equal to the pipeline before the build-unit model on the programs compared. Making the printed text
+independent of the check set is its own task (needed by incremental ingest, which must not depend on what was checked);
+`scripts/ts-order-check.sh` reports these rows and is its acceptance test.
+
+### Releasing trees
+
+Which files a unit loads is known only once its program is created, so the last unit that uses a tree cannot be named ahead:
+the plan knows each unit's roots, not what module resolution reaches. A tree is therefore released once it has not been used
+by the last `--share-window` units (default 2); a released tree is parsed again if a later unit needs it, so the policy changes
+the time, never the bytes.
