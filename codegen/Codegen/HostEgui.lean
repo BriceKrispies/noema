@@ -14,7 +14,7 @@ def text : Ty := .array (.uint 8)
 
 def runtime : TrustedRuntime :=
   { id := "runtime.host-egui", crate := "noema-host-egui", version := "0.1.0",
-    sourceSha256 := "5a6c4372951f685dafe38c494a03cf4fe3614afafde031f2aa5295cb8792d75f",
+    sourceSha256 := "b305c6c2aa61de5c2f21af5440238df1ca97d47772ab360bfcbc8bd08169b6b2",
     lockSha256 := "db39776fcb9786b4529f98eae769ff9c886fed86ff42d67f30e0a9af406a9375",
     pins :=
       [ { name := "eframe", version := "0.37.0", sha256 := "9c5642501a65ca657d05f00c643a5c14ff2346cb3818032bfe23d58e1f8e5f84" },
@@ -28,6 +28,10 @@ def runtime : TrustedRuntime :=
       [ { name := "window.set_title", params := [("title", text)], authority := "ui.window" },
         { name := "clipboard.write", params := [("text", text)], authority := "ui.clipboard" },
         { name := "log.write", params := [("line", text)], authority := "log.write" },
-        { name := "storage.write", params := [("key", text), ("contents", text)], authority := "storage.write" } ] }
+        { name := "storage.write", params := [("key", text), ("contents", text)], authority := "storage.write" },
+        { name := "store.append", params := [("id", .uint 64), ("entry", text)], authority := "storage.write" },
+        { name := "timer.wake_at", params := [("at", .uint 64)], authority := "timer" },
+        { name := "timer.cancel", params := [], authority := "timer" },
+        { name := "window.close", params := [], authority := "ui.window" } ] }
 
 end Codegen.HostEgui
