@@ -66,6 +66,12 @@ fn menu(mn: &em::Tstd_ui_Menu) -> Result<m::Menu, ModelError> {
     Ok(m::Menu { title: label(&mn.f0, "menu")?, items: mn.f1.iter().map(item).collect::<Result<_, _>>()? })
 }
 
+fn mask(k: &em::Tstd_ui_Mask) -> m::Mask { m::Mask { w: k.f0, h: k.f1, bits: k.f2.to_vec() } }
+
+fn pressed(p: &em::Tstd_ui_Pressed) -> m::Pressed {
+    m::Pressed { fill: color(&p.f0), edge_dark: color(&p.f1), edge_light: color(&p.f2), edge_width: p.f3, offset: p.f4 }
+}
+
 fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
     use em::__nm_Tstd_ui_Node as N;
     Ok(match &*n.v {
@@ -82,6 +88,9 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
             id: *id, rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec() },
         N::C8(r, c) => m::Node::Clip(rect(r), c.iter().map(node).collect::<Result<_, _>>()?),
         N::C9(r, ms) => m::Node::MenuBar(rect(r), ms.iter().map(menu).collect::<Result<_, _>>()?),
+        N::C10(r, mk, c) => m::Node::Icon(rect(r), mask(mk), color(c)),
+        N::C11(id, r, l, mk, enabled, selected) => m::Node::IconButton {
+            id: *id, rect: rect(r), label: label(l, "icon button")?, mask: mask(mk), enabled: *enabled != 0, selected: *selected != 0 },
     })
 }
 
@@ -105,6 +114,7 @@ fn style(s: &em::Tstd_ui_Style) -> m::Style {
         icon_width: s.f24, icon_spacing: s.f25, scroll_bar_width: s.f26,
         text_styles: s.f27.iter().map(|t| m::TextStyle { name: t.f0.to_string(), size: t.f1, font: font(&t.f2) }).collect(),
         animation_time: s.f28,
+        pressed: pressed(&s.f29),
     }
 }
 
@@ -127,6 +137,7 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::FilePickCancelled(id) => E::C8(id),
         Event::FileWritten(id) => E::C9(id),
         Event::HostRefused(id, r) => E::C10(id, Arc::from(r)),
+        Event::Started(e) => E::C11(e),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }
