@@ -62,7 +62,11 @@ Claim roles matter to the kernel. A `contract` is protected: every later transac
 
 ## Commands
 
-`noema-lang check | fmt | commit | show | gates | holes | std` (see `NoemaShell/LangMain.lean`). `commit` builds one `Txn` on the head and goes through `Txn.commit`; the store is never written directly. Run under `plugins/syntax/scripts/sandboxed.sh`.
+<!-- generated:command-names -->
+Commands: `print` `parse` `roundtrip` `check` `fmt` `commit` `show` `gates` `holes` `std`. Flags: `--db` `--in` `--out` `--author` `--message` `--authorize` `--tier0` `--prefix` `--home` `--root` `--batch`.
+<!-- end generated -->
+
+The full usage is in `docs/noema-lang-reference.md`. `commit` builds one `Txn` on the head and goes through `Txn.commit`; the store is never written directly. Run under `plugins/syntax/scripts/sandboxed.sh`.
 
 ## Slices
 

@@ -58,22 +58,20 @@ structure OpInfo where
 def xfx (name : String) (len prec : Nat) : OpInfo := ⟨name, len, prec, prec - 1, prec - 1⟩
 def xfy (name : String) (len prec : Nat) : OpInfo := ⟨name, len, prec, prec - 1, prec⟩
 
+/-- The infix operators, longest first: the one table the reader and the generated grammar summary use. -/
+def opTable : List OpInfo :=
+  [xfx ":=" 2 1200, xfx "::" 2 1099, xfy "->" 2 1050, xfx "=>" 2 995, xfy ":" 1 200,
+   xfy ";" 1 1100, xfy "|" 1 1090, xfy "," 1 1000, xfx "is" 2 700]
+
+/-- Does the operator `op` stand at the cursor?  A word operator (`is`) must be followed by white space. -/
+def OpInfo.at (op : OpInfo) (bs : ByteArray) (c : Cur) : Bool :=
+  let bytes := op.name.toUTF8
+  (List.range op.len).all (fun k => bs[c.i + k]? == bytes[k]?) &&
+    (!((bytes[0]?).map isLowerB).getD false || ((bs[c.i + op.len]?).map isWs).getD false)
+
 /-- The infix operator at the cursor (white space already skipped). -/
 def peekInfix (bs : ByteArray) (c : Cur) : Option OpInfo :=
-  match bs[c.i]?, bs[c.i + 1]? with
-  | some 58, some 61 => some (xfx ":=" 2 1200)
-  | some 58, some 58 => some (xfx "::" 2 1099)
-  | some 58, _ => some (xfy ":" 1 200)
-  | some 45, some 62 => some (xfy "->" 2 1050)
-  | some 61, some 62 => some (xfx "=>" 2 995)
-  | some 59, _ => some (xfy ";" 1 1100)
-  | some 124, _ => some (xfy "|" 1 1090)
-  | some 44, _ => some (xfy "," 1 1000)
-  | some 105, some 115 =>
-    match bs[c.i + 2]? with
-    | some b => if isWs b then some (xfx "is" 2 700) else none
-    | none => none
-  | _, _ => none
+  opTable.find? (·.at bs c)
 
 /-- Step over `n` bytes. -/
 def Cur.skipN (c : Cur) (n : Nat) (bs : ByteArray) : Cur :=

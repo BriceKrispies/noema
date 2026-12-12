@@ -45,6 +45,7 @@ noema-replay-test B
 noema-startup-test B
 noema-nyn-render-test B
 noema-lang-test B
+noema-docs B
 "
 
 # Build every test executable first, then warm every cache the timed tests use (WG-6275, WG-6278).  Not
@@ -66,7 +67,7 @@ build_start=$(date +%s%N)
 # the lake target of an exe is its name without the hyphens (noema-gate-test -> noemagatetest)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
-if ! lake build $(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-') noemaleanbatch Noema:static NoemaShell:static > out-test-build.log 2>&1; then
+if ! lake build $(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-') noemaleanbatch noemalang Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1
