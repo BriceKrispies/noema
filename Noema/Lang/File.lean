@@ -1,4 +1,5 @@
 import Noema.Lang.Elab
+import Noema.Lang.Entity
 /-!
 # The Noema language, Tier 1: a file of clauses to objects (WG-6694)
 
@@ -15,6 +16,7 @@ written, each primary object followed by its derived notes), or the first refusa
 | `note T :: satisfies([REQ-X])` and the other kinds | the note `T#kind` with target `T` |
 | `object(Id, Term).` | the Tier 0 clause: any object of any kind |
 | `derive T :: [eq, cmp].` | the definitions `T#eq`, `T#cmp`: the structural equality and order of `T` (WG-6706) |
+| `entity w :: [of(Ty), in(Parent, Path), ..].` | the note `w#entity` and the members `w.lookup`, `w.exists`, `w.get`, ... (WG-6797) |
 
 The note kinds (the schemas of `docs/design/noema-lang-tier1.md`): `satisfies`, `verifies`, `gate`, `surface`,
 `assumes` (lists, merged and sorted when written twice), `emit`, `doc`, `refused(code, "why")` (one each).
@@ -134,6 +136,16 @@ def dropS (n : Nat) (s : String) : String := String.ofList (s.toList.drop n)
 def sortedUnion (a b : List String) : List String :=
   ((a ++ b).toArray.qsort (· < ·)).toList.eraseDups
 
+/-- `$w(A, ..)` in the parent position of an entity home is the application `w(A, ..)` (WG-6797). -/
+def callsToIds (e : Env) : Nat → Term → Except Err Term
+  | 0, t => t.fail "terms nested too deeply"
+  | f + 1, t =>
+    match t with
+    | .app p "$call" (h :: xs) => do return .app p (← e.idOf false h) (← xs.mapM (callsToIds e f))
+    | .app p g xs => do return .app p g (← xs.mapM (callsToIds e f))
+    | .list p xs => do return .list p (← xs.mapM (callsToIds e f))
+    | _ => .ok t
+
 /-- Read a file. -/
 def elabFile (env0 : Env) (text : String) : Except Err Prog := do
   let clauses ← parseSurface text
@@ -144,6 +156,7 @@ def elabFile (env0 : Env) (text : String) : Except Err Prog := do
   let mut eqs : Array (String × Term × Term × Env) := #[]
   let mut pend : Array (Term × Env) := #[]
   let mut ders : Array (Pos × Term × Env) := #[]
+  let mut ents : Array (Pos × Term × Env) := #[]
   for c in clauses do
     match c with
     | .app p "$module" [m] =>
@@ -154,7 +167,8 @@ def elabFile (env0 : Env) (text : String) : Except Err Prog := do
       match d.op2? "::" with
       | some (head, rhs) =>
         let (id, decl, fnames) ← elabType { env := env } head rhs
-        env := { env with fileTypes := env.fileTypes ++ [(id, decl)], fileIds := id :: env.fileIds }
+        env := { env with fileTypes := env.fileTypes ++ [(id, decl)], fileIds := id :: env.fileIds,
+                          fileNames := (id, fnames) :: env.fileNames }
         objs := objs.push (id, .type decl)
         if fnames.any (· != "_") then
           objs := objs.push (id ++ "#names", .note id (" ".intercalate fnames))
@@ -165,9 +179,10 @@ def elabFile (env0 : Env) (text : String) : Except Err Prog := do
         let (id, ps) ← headOf env head
         let ty : Ty ← decodeAs env ps tyT
         sigs := sigs.push (id, ps, ty, env, head.pos)
-        env := { env with fileIds := id :: env.fileIds }
+        env := { env with fileIds := id :: env.fileIds, fileDefTys := (id, ty) :: env.fileDefTys }
       | none => throw ⟨c.pos, "expected `def name(Params) :: Type`"⟩
     | .app p "$derive" [d] => ders := ders.push (p, d, env)
+    | .app p "$entity" [d] => ents := ents.push (p, d, env)
     | .app _ "$:=" [head, body] =>
       eqs := eqs.push (← eqHeadId env head, head, body, env)
     | _ => pend := pend.push (c, env)
@@ -200,6 +215,35 @@ def elabFile (env0 : Env) (text : String) : Except Err Prog := do
     for dep in (SemObject.defn dd).deps do
       if (dep.endsWith "#eq" || dep.endsWith "#cmp") && !env.declared dep && (Noema.Stdlib.snapshot.get? dep).isNone then
         throw ⟨p, s!"lang.no_structural_order: {did} needs {dep}, which is not derived in the file, the store or the standard library (add `derive {(dep.splitOn "#").headD dep} :: [eq, cmp].`)"⟩
+  -- entity families (WG-6797): read after every type and signature of the file, so the clause order does not matter
+  let mut edecls : Array EntityDecl := #[]
+  for (p, d, e0) in ents do
+    let e1 := { env with home := e0.home }
+    match d.op2? "::" with
+    | some (head, rhs) =>
+      let (id, ps) ← headOf e1 head
+      if (match head with | .app _ "$rel" [.str _ s] => s.contains '.' | _ => false) then
+        throw ⟨p, s!"lang.entity_home: the word {id} must be one segment with no dot"⟩
+      let rhs' ← callsToIds e1 (rhs.size + 8) rhs
+      let canonRhs ← canon e1 ps rhs'
+      edecls := edecls.push (← readEntity id ps.length p canonRhs)
+    | none => throw ⟨p, "expected `entity word :: [of(Ty), in(Parent, Path), ..]`"⟩
+  if !edecls.isEmpty then
+    let p0 : Pos := (ents[0]?.map (·.1)).getD {}
+    let eobjs ← deriveFile env edecls.toList
+    for (id, o) in eobjs do
+      objs := objs.push (id, o)
+      env := { env with fileIds := id :: env.fileIds }
+    -- a hand-written definition with a derived id is refused unless the declaration lists it in except (C6)
+    for (id, _) in eobjs do
+      if (sigs.any (·.1 == id)) || (eqs.any (·.1 == id)) then
+        throw ⟨p0, s!"lang.duplicate: {id} is derived by an entity declaration and also written by hand; list it in except([..]) to use the hand-written one"⟩
+      match env0.store.bind (·.get? id) with
+      | some (.defn _) =>
+        let owner := edecls.find? fun d => id.startsWith (d.id ++ ".")
+        if !(owner.any fun d => storeIsEnt env0 d.id) then
+          throw ⟨p0, s!"lang.duplicate: {id} is derived by an entity declaration but a hand-written definition of that id is in the store; list it in except([..])"⟩
+      | _ => pure ()
   -- definitions
   for (id, ps, ty, e0, hp) in sigs do
     let cl := (eqs.filter (·.1 == id)).toList.map fun (_, h, b, _) => (h, b)

@@ -9,7 +9,7 @@ the full tiers are `docs/design/noema-lang-tier0.md` and `docs/design/noema-lang
 <!-- generated:grammar -->
 Operators (priority, type), loosest first: `:=` 1200 xfx, `;` 1100 xfy, `::` 1099 xfx, `|` 1090 xfy, `->` 1050 xfy, `,` 1000 xfy, `=>` 995 xfx, `is` 700 xfx, `:` 200 xfy. Arguments and list items are read at 999. A clause ends with `.` and white space.
 
-Declarators: `type` `def` `contract` `property` `note` `module` `derive`. Spec ids: `REQ-..` `AC-..` `TEST-..` `INV-..` `ADR-..` `SCN-..` `WP-..` `DEF-..`; implementation ids `type:name` `cmd:name` `qry:name` `err:name` `eff:name` `evt:name` `ui:name` `term:name`. A capitalised word is a variable; `$x` is `module.x`.
+Declarators: `type` `def` `contract` `property` `note` `module` `derive` `entity`. Spec ids: `REQ-..` `AC-..` `TEST-..` `INV-..` `ADR-..` `SCN-..` `WP-..` `DEF-..`; implementation ids `type:name` `cmd:name` `qry:name` `err:name` `eff:name` `evt:name` `ui:name` `term:name`. A capitalised word is a variable; `$x` is `module.x`.
 <!-- end generated -->
 
 ## Types
@@ -29,6 +29,7 @@ Types: `int` `bool` `str` `unit` `u64` `u8` `u16` `u32` `i32` `i64` `i8` `i16` `
 | `def D :: Ty.` | the signature of `D`; the equations below give its body |
 | `D(Pat, ..) := Body.` | one equation; patterns compile to nested `case` |
 | `derive T :: [eq, cmp].` | the definitions `T#eq` and `T#cmp` |
+| `entity w :: [of(Ty), in(Parent, [Path]), ..].` | an entity's home, key and code: the note `w#entity` and the members `w.lookup`, `w.exists`, `w.get`, `w.check`, `w.ids`, `w.all`, `w.count`, and with options `w.find`, `w.ordered` (`entity-queries.md`) |
 | `contract AC-X :: Stmt.` | a protected claim: it must be proven (`decide`) to commit |
 | `property AC-X :: Stmt.` | a claim that may be bounded-checked, unstated or a hole |
 | `evidence(TEST-X, AC-X, Ev).` | evidence for a claim: `decide(Fuel)` or `bounded(Inputs, Fuel)` |
@@ -64,6 +65,12 @@ Types: `int` `bool` `str` `unit` `u64` `u8` `u16` `u32` `i32` `i64` `i8` `i16` `
 <!-- generated:refusals -->
 | code | raised when |
 | --- | --- |
+| `lang.entity_code` | an `entity` code that is empty, starts with `err:`, `hole:` or `refused:`, or is not `<area>.<name>` |
+| `lang.entity_cycle` | an `entity` whose parent chain reaches itself, or whose key path exceeds 8 keys |
+| `lang.entity_home` | an `entity` path step that names no field, crosses a sum type without `as`, crosses a container without `at`, ends on a type `of` does not match; a home name that is a member name or used twice; a dotted word |
+| `lang.entity_key` | an `entity` key that disagrees with its container, a set home whose `of` is not its key, a further home with another own key, `distinct` outside an array keyed by `field(f)` |
+| `lang.entity_stale` | emission and the audit: a member of an `entity` family that is not the derivation of its stored declaration and the current types |
+| `lang.entity_unique` | an `entity` `unique(A)` whose ancestor chain cannot be enumerated, or `order(..)` that is not an array of the own key |
 | `lang.dangling_id` | a spec id (`REQ-..`, `AC-..`, `cmd:..`) is absent from the spec store |
 | `lang.duplicate` | an id is written twice in one text |
 | `lang.no_clause` | a definition has a signature but no equation |

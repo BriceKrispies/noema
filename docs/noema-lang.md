@@ -7,7 +7,7 @@ Noema is a small Prolog-style language for **stored definitions**. A file is rea
 <!-- generated:grammar -->
 Operators (priority, type), loosest first: `:=` 1200 xfx, `;` 1100 xfy, `::` 1099 xfx, `|` 1090 xfy, `->` 1050 xfy, `,` 1000 xfy, `=>` 995 xfx, `is` 700 xfx, `:` 200 xfy. Arguments and list items are read at 999. A clause ends with `.` and white space.
 
-Declarators: `type` `def` `contract` `property` `note` `module` `derive`. Spec ids: `REQ-..` `AC-..` `TEST-..` `INV-..` `ADR-..` `SCN-..` `WP-..` `DEF-..`; implementation ids `type:name` `cmd:name` `qry:name` `err:name` `eff:name` `evt:name` `ui:name` `term:name`. A capitalised word is a variable; `$x` is `module.x`.
+Declarators: `type` `def` `contract` `property` `note` `module` `derive` `entity`. Spec ids: `REQ-..` `AC-..` `TEST-..` `INV-..` `ADR-..` `SCN-..` `WP-..` `DEF-..`; implementation ids `type:name` `cmd:name` `qry:name` `err:name` `eff:name` `evt:name` `ui:name` `term:name`. A capitalised word is a variable; `$x` is `module.x`.
 <!-- end generated -->
 
 <!-- generated:types -->
@@ -25,6 +25,14 @@ module card.
 type $Shape :: Circle(r: int) | Rect(w: int, h: int).
 type $Never :: .
 derive $Shape :: [eq, cmp].
+```
+
+`entity w :: [of(Ty), in(Parent, [Path]), ..]` states where an entity lives, its key and its refusal code. The front end derives `w.lookup`, `exists`, `get`, `check`, `ids`, `all`, `count` (and `find`, `ordered` under `unique`, `order`) as ordinary defs. A type change re-derives them; emission refuses stale ones. See `docs/design/entity-queries.md`.
+
+```noema+
+type $lib :: Lib(shelves: map(int, adt($shelf, []))).
+type $shelf :: Shelf(name: str).
+entity $shelf :: [of(adt($shelf, [])), in(adt($lib, []), [shelves]), code("shelf.not_found")].
 ```
 
 `def D :: Ty.` states the signature; one equation per constructor follows, with patterns in the head. Equations become nested `case`.

@@ -122,6 +122,8 @@ def reachableHoles (s : Snapshot) (roots : List String) : List (String × List S
   let mut seen : Std.HashSet String := {}
   let mut todo := roots
   let mut out : Array (String × List String) := #[]
+  -- the members of an entity declaration that are not its derivation (WG-6797): emission refuses them like holes
+  let stale := staleEntities s
   -- each step pops one id; an object pushes its dependencies once, when it is first visited, so the pops are at
   -- most the roots plus every dependency edge of the snapshot, and the walk always ends before the fuel does
   let fuel := roots.length + s.entries.foldl (fun n (_, o) => n + o.deps.length) 0 + 1
@@ -136,7 +138,7 @@ def reachableHoles (s : Snapshot) (roots : List String) : List (String × List S
       | some o =>
         match o with
         | .defn d =>
-          let ms := holeMsgs d.body
+          let ms := holeMsgs d.body ++ (stale.filter (·.1 == x)).map (·.2)
           if !ms.isEmpty then out := out.push (x, ms)
         | _ => pure ()
         todo := o.deps.filter (fun d => !seen.contains d) ++ todo
@@ -237,6 +239,8 @@ structure Audit where
   rows : List (String × String × String)
   unverified : List (String × String)
   missed : List (String × String)
+  /-- The members of entity declarations that are not their derivation (WG-6797): `(member, why)`. -/
+  stale : List (String × String) := []
 
 def auditStore (s : Snapshot) : Except String Audit := do
   let prog ← Noema.Query.Datalog.parse auditProgram
@@ -245,7 +249,8 @@ def auditStore (s : Snapshot) : Except String Audit := do
   let two (t : Tuple) : Option (String × String) := match t with | [a, b] => some (a.show, b.show) | _ => none
   let three (t : Tuple) : Option (String × String × String) := match t with | [a, b, c] => some (a.show, b.show, c.show) | _ => none
   match ans with
-  | [a, b, c] => return { rows := a.filterMap three, unverified := b.filterMap two, missed := c.filterMap two }
+  | [a, b, c] => return { rows := a.filterMap three, unverified := b.filterMap two, missed := c.filterMap two,
+                           stale := staleEntities s }
   | _ => throw "the audit program has three queries"
 
 end Noema.Lang

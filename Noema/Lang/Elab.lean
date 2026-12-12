@@ -67,6 +67,10 @@ structure Env where
   fileTypes : List (String × TypeDecl) := []
   /-- Every id declared by the file (set before the notes are read). -/
   fileIds : List String := []
+  /-- The field names of the types declared in the file (`_` for an unnamed field), in constructor order (WG-6797). -/
+  fileNames : List (String × List String) := []
+  /-- The types of the definitions whose signature the file declares (WG-6797). -/
+  fileDefTys : List (String × Ty) := []
   /-- The names that denote a spec id are checked against the store when `true`. -/
   checkSpec : Bool := true
 
@@ -79,6 +83,25 @@ def Env.typeDecl? (e : Env) (n : String) : Option TypeDecl :=
       match Noema.Stdlib.snapshot.get? n with
       | some (.type d) => some d
       | _ => none
+
+/-- The field names of a type, constructor by constructor (`_` for an unnamed field), from the file or the store's
+`T#names` note (WG-6797). -/
+def Env.fieldNames? (e : Env) (id : String) : Option (List String) :=
+  match e.fileNames.lookup id with
+  | some ns => some ns
+  | none =>
+    if (e.fileTypes.lookup id).isSome then none
+    else match e.store.bind (·.get? (id ++ "#names")) with
+      | some (.note _ t) => some ((t.splitOn " ").filter (· != ""))
+      | _ => none
+
+/-- The type of a definition declared in the file or the store. -/
+def Env.defTy? (e : Env) (id : String) : Option Ty :=
+  match e.fileDefTys.lookup id with
+  | some t => some t
+  | none => match e.store.bind (·.get? id) with
+    | some (.defn d) => some d.ty
+    | _ => none
 
 def Env.specExists (e : Env) (id : String) : Bool :=
   !e.checkSpec || (match e.store with | none => true | some s => (s.get? id).isSome)
