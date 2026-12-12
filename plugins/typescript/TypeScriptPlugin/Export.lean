@@ -1,13 +1,15 @@
 /-!
 # The TypeScript checker export, `TSX1` (WG-6541)
 
-The pinned tsc (5.0.2, run under node by `plugins/typescript/export/tsexport.cjs` in the sandbox) writes the checked
+The tsc the repository declares (else the pinned 5.0.2; `plugins/typescript/TOOLCHAIN.md`), run under node by
+`plugins/typescript/export/tsexport.cjs` in the sandbox, writes the checked
 program of one tsconfig as text, one record per line, in a fixed section order:
 
 | line | fields | holds |
 |---|---|---|
 | `TSX1` | | the format |
 | `TOOL typescript <u16>` | | the compiler version |
+| `TOOLCHAIN <u16 source> <integrity> <u16 tarball>` | | only for a compiler the repository declares (WG-6726, `plugins/typescript/TOOLCHAIN.md`): where it is declared, the package's sha512 integrity and the registry tarball it came from |
 | `HOST node <u16>` | | the node version that ran the exporter |
 | `OPTIONS <u16>` | | the options that decide the meaning (no paths), as JSON |
 | `FILE <i> <u16 path> <sha256> <bytes>` | | one line per source file, sorted by path, with the bytes' digest |
@@ -53,6 +55,7 @@ inductive K where
 
 def schema : String → Option (List K)
   | "TOOL" => some [.w, .h]
+  | "TOOLCHAIN" => some [.h, .w, .h]
   | "HOST" => some [.w, .h]
   | "OPTIONS" => some [.h]
   | "FILE" => some [.n, .h, .w, .n]
@@ -67,7 +70,7 @@ def schema : String → Option (List K)
 
 /-- The section a tag belongs to; the sections must come in this order. -/
 def phase : String → Option Nat
-  | "TOOL" | "HOST" | "OPTIONS" => some 0
+  | "TOOL" | "TOOLCHAIN" | "HOST" | "OPTIONS" => some 0
   | "FILE" => some 1
   | "TYPE" => some 2
   | "SYM" | "ORIGIN" => some 3

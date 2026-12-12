@@ -1,9 +1,11 @@
 "use strict";
 // TypeScript checker export (WG-6541): the checked program of one tsconfig, written as a stable line format
-// (`TSX1`, see plugins/typescript/TypeScriptPlugin/Export.lean). Runs under node with the pinned typescript
-// package (`--tslib DIR`, the directory holding typescript.js) and writes one file. Nothing is downloaded.
+// (`TSX1`, see plugins/typescript/TypeScriptPlugin/Export.lean). Runs under node with the typescript
+// package of `--tslib DIR` (the directory holding typescript.js): the pinned one, or the version the repository declares,
+// from the verified store of toolchain.cjs (WG-6726). Writes one file; nothing is downloaded here.
 //
-// usage: node tsexport.cjs --tslib DIR --project TSCONFIG --out FILE
+// usage: node tsexport.cjs --tslib DIR --project TSCONFIG --out FILE [--toolchain RESOLVED.json]
+//   --toolchain: the file `toolchain.cjs resolve` wrote; a declared compiler is then recorded as a TOOLCHAIN line
 //
 // Every text field is hex: lowercase hex of the UTF-16 code units, four digits per unit, so lone surrogates
 // survive. Numbers are decimal. Ids are 1-based per record kind, assigned in traversal order, so exporting the
@@ -102,6 +104,16 @@ files.forEach((sf, i) => fileIndex.set(sf, i + 1));
 const lines = [];
 lines.push("TSX1");
 lines.push(`TOOL typescript ${u16(ts.version)}`);
+// the declared compiler's provenance (WG-6726): where the version was declared, its integrity and its tarball. The
+// pinned compiler writes no such line, so the exports it makes stay as they were.
+{
+  const i = process.argv.indexOf("--toolchain");
+  const tc = i >= 0 ? JSON.parse(fs.readFileSync(process.argv[i + 1], "utf8")) : null;
+  if (tc && tc.source !== "pinned") {
+    if (tc.version !== ts.version) throw new Error(`toolchain: resolved ${tc.version} but loaded ${ts.version}`);
+    lines.push(`TOOLCHAIN ${u16(tc.source)} ${tc.integrity} ${u16(tc.tarball)}`);
+  }
+}
 lines.push(`HOST node ${u16(process.version)}`);
 // the options that decide what the program means; paths are left out (they are machine-local)
 const optionKeys = ["target", "module", "moduleResolution", "strict", "allowJs", "checkJs", "skipLibCheck", "lib", "types", "jsx"];
