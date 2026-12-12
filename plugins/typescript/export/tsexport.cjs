@@ -272,8 +272,14 @@ const refused = new Set();
   if (prog) {
     const mine = rows.map((r) => r + "\t" + prog.tsconfig);
     const rejected = new Set([...refused].map((sf) => relPath(sf.fileName)));
-    outRows = (priorRows || []).filter((l) => rejected.has(l.split("\t")[0])).concat(mine);
-    if (prog.rank + 1 < prog.ranks) sink = out + ".retry.tsv";
+    outRows = (priorRows || []).filter((l) => rejected.has(l.split("\t")[0])).concat(mine.filter((l) => !l.startsWith("-\t")));
+    // the program's own errors (no file) are this configuration's, not a file's: they stay in its refusals and are
+    // not passed on (a later configuration has no file to check for them)
+    const own = mine.filter((l) => l.startsWith("-\t"));
+    if (prog.rank + 1 < prog.ranks) {
+      if (own.length > 0) fs.writeFileSync(out + ".refused.tsv", own.join("\n") + "\n");
+      sink = out + ".retry.tsv";
+    } else outRows = outRows.concat(own);
   }
   if (outRows.length > 0 || fs.existsSync(sink)) fs.writeFileSync(sink, outRows.length ? outRows.join("\n") + "\n" : "");
   tel.attr("refused_files", refused.size);
