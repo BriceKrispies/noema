@@ -2233,6 +2233,20 @@
    "capability":
    "Telemetry of the whole TypeScript ingest (WG-6711): every stage of scripts/ts-ingest.sh traced into one run (the run id `--telemetry-run=ID`, the wall clock `epoch_ns` in every header): the layer-1 exporter (nsyn-export, Rust), the Node checker export (per-file check and export spans, memory sampler thread), the layer-1 store commit (per file, per batch, store persist phases), the TypeScript census, the layer-3 translation (per phase, per construct, per settling row, through a probe over the one translation code path), the ts-checked constructs into the store, and the sandbox launcher's phases and job figures; attributes on spans, process gauges (working set, private bytes, CPU) sampled every 100 ms, stage memory at begin and end; the trace survives a kill (periodic flush); `noema telemetry profile` merges the traces"},
   {"status": "implemented",
+   "source": "WG-6720.json",
+   "modules":
+   ["Noema.Lang.Surface",
+    "Noema.Lang.File",
+    "Noema.Lang.Print",
+    "Noema.Lang.PrintObj",
+    "Codegen.Rust",
+    "NoemaTests.LangTest",
+    "NoemaTests.StdCorpus"],
+   "limitations":
+   ["A case over a value of an empty type is not expressible: the kernel rejects `case s []` (Diag.emptyCase) because it has no unique type; a typed empty case or absurd node in Noema/Core would close it"],
+   "capability":
+   "Tier 1 declares a type with no constructors (WG-6720): `type T :: .` parses, prints and round-trips; `derive T :: [eq, cmp].` emits the vacuous bodies T#eq := true and T#cmp := Eq (no value of the type exists), and a type that carries it derives as any other; noema-lang check and commit accept it, and it lowers to Rust as an enum whose only variant is the filler `__Z` used as the zero of a local of the type, which no program builds and every match traps on (an agreement case); a case over such a value needs a typed empty case in the kernel and is not part of this"},
+  {"status": "implemented",
    "source": "WG-6722.json",
    "modules": ["NoemaShell.LangMain"],
    "limitations": [],
@@ -2262,9 +2276,32 @@
    ["A canvas pointer release is reported with the pixel under the pointer when the button is released, not a pixel the pointer left",
     "The host's WebGPU entry (wasm32) replays the committed demo trace headless; the browser window was not run"],
    "capability":
-   "The egui host (egui/eframe 0.38.0) draws any application's std.ui.Frame: it maps std.ui.Style onto egui's Style field by field, draws every std.ui.Node at its rectangle, reports std.app.Event values including Resize, and runs std.app.Command values under default-deny authority, through a bridge written once against the emitted std.ui/std.app types; a view-only mode draws an application that exports only init and view; a general demo program in the Noema language exercises every node kind; noema-emit-app and noema-host-test share NoemaTests.AppEmit"}],
+   "The egui host (egui/eframe 0.38.0) draws any application's std.ui.Frame: it maps std.ui.Style onto egui's Style field by field, draws every std.ui.Node at its rectangle, reports std.app.Event values including Resize, and runs std.app.Command values under default-deny authority, through a bridge written once against the emitted std.ui/std.app types; a view-only mode draws an application that exports only init and view; a general demo program in the Noema language exercises every node kind; noema-emit-app and noema-host-test share NoemaTests.AppEmit"},
+  {"status": "implemented",
+   "source": "WG-6750.json",
+   "modules":
+   ["Noema.Lib.Stdlib.Ui", "Codegen.HostEgui", "NoemaTests.HostTest"],
+   "limitations":
+   ["The native window has no file dialog backend (none is vendored): a pick there is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
+    "A failure of the platform's URL opener is not reported to the application"],
+   "capability":
+   "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation"},
+  {"status": "implemented",
+   "source": "WG-6753.json",
+   "modules":
+   ["Noema.Lib.Stdlib.Rand",
+    "Noema.Lib.Stdlib.Core",
+    "Noema.Lib.Stdlib.Vectors",
+    "Codegen.Kernel",
+    "NoemaTests.Blake3Vectors",
+    "NoemaTests.Blake3VectorsMain",
+    "NoemaTests.StdCorpus"],
+   "limitations":
+   ["A root output block recomputes the whole tree: the extendable output of n bytes costs ceil(n/64) tree hashes"],
+   "capability":
+   "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-blake3-vectors (seven of the lengths, 0, 1, 64, 1024, 1025, 2049 and 8193, also by noema-lang-test), and all 35 lengths in the same modes are agreement cases against the Rust lowering; a fold whose function is a literal two-argument function is lowered as a loop with the body inline (the accumulator updated in place, so an array accumulator is no longer copied at every step), and std.array.range uses an array accumulator, so std.array.range, tabulate and concat are linear on the Rust target"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 396,
-  "exported_theorems": 2231,
-  "constants_audited": 61050}}
+  "exported_theorems": 2233,
+  "constants_audited": 61095}}
