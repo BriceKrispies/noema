@@ -1,0 +1,6 @@
+[
+  { "capability": "Rust lowering size (WG-6774): a case on a one-constructor type reads a field where its arm uses it (Codegen.Kernel Slot.fld), not every field up front, so an arm that uses one field of a wide record reads one field; a local of a record or sum type with a zero is declared from the type's one zero function (`T::__nm_zero()`, Codegen.Rust zeroImpl) instead of an inlined deep zero per local. Eidovra's app (init, step and view; 5540 declarations) emits 6,742,170 bytes instead of 14,847,686, and its host release build peaks at 3.41 GB instead of running out of memory at the 4.5 GB cap",
+    "status": "implemented",
+    "modules": ["Codegen.Kernel", "Codegen.Rust", "Codegen.HostEgui"],
+    "limitations": [] }
+]
