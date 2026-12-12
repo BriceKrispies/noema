@@ -740,3 +740,10 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   the definitions missing from the program that take rows down, with the number of rows each takes down
   (`danglingRoots`). `js.refused.dangling-definition` is never a cause of its own: it propagates the refusal of the
   missing definition, which the census names on that construct's own row.
+* **A class of another program of the ingest** (interim, until WG-6758 links the programs): an ingest exports each
+  program's own files, so a name imported from a project source file that another program exports (import target
+  `E<file>`, `Tree.otherProgOf`), or a symbol whose declaration is in such a file (`ORIGIN file/<name>`, not a `.d.ts`),
+  names code this program cannot translate (`fromOtherProgram`). A class whose base, or an ancestor's, is one is refused
+  as `js.refused.base-in-other-program` (was `js.refused.class-extends`); `instanceof` and `new` of one as
+  `js.refused.class-in-other-program` (were `js.refused.instance-of` and `js.refused.new-expression`). Only the name of
+  the refusal changes.
