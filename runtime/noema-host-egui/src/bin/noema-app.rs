@@ -2,7 +2,8 @@
 //!
 //! `noema-app record <trace> <transcript> [--script FILE]`: run the generic scripted user (or, with `--script`, the
 //!   input script FILE: clicks, menu picks, text, numbers, canvas pixels and keys by widget id, `script.rs`) through
-//!   egui frames; write the input trace and the event/command/outcome transcript.  The file dialog is a test double (it answers with
+//!   egui frames; write the input trace and the event/command/outcome transcript.  `--canvas ID:PNG` (repeatable) also
+//!   writes the pixels of canvas node ID as the last frame shows them, one image pixel per canvas pixel.  The file dialog is a test double (it answers with
 //!   `app-files/picked.txt`); a granted write goes under its directory of the working directory.
 //! The application operations are denied unless granted per run: `--grant app.open_url`, `--grant app.pick_file`,
 //!   `--grant-write DIR` (repeatable; `app.write_file` confined to DIR), added to the default authority, on `record`,
@@ -132,14 +133,21 @@ fn main() -> ExitCode {
         Some("record") if args.len() >= 4 => {
             note_view_only();
             let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
-            let script_text = match extra.as_slice() {
-                [] => None,
-                [flag, path] if flag == "--script" => match std::fs::read_to_string(path) {
-                    Ok(t) => Some(t),
-                    Err(e) => { eprintln!("--script {path}: {e}"); return ExitCode::from(2); }
-                },
-                _ => { eprintln!("unknown argument {}", extra[0]); return ExitCode::from(2); }
-            };
+            let (mut script_text, mut canvases) = (None, Vec::new());
+            let mut rest = extra.iter();
+            while let Some(a) = rest.next() {
+                match (a.as_str(), rest.next()) {
+                    ("--script", Some(path)) => match std::fs::read_to_string(path) {
+                        Ok(t) => script_text = Some(t),
+                        Err(e) => { eprintln!("--script {path}: {e}"); return ExitCode::from(2); }
+                    },
+                    ("--canvas", Some(spec)) => match spec.split_once(':').and_then(|(id, p)| Some((id.parse::<u32>().ok()?, p.to_string()))) {
+                        Some(c) => canvases.push(c),
+                        None => { eprintln!("--canvas takes ID:PNG"); return ExitCode::from(2); }
+                    },
+                    _ => { eprintln!("unknown argument {a}"); return ExitCode::from(2); }
+                }
+            }
             let auth = cli.unwrap_or_else(default_authority);
             let header = trace::encode_grants(&auth.tokens());
             let io = ScriptedIo::new([PickResult::Picked(PICKED.to_string())]);
@@ -149,6 +157,18 @@ fn main() -> ExitCode {
                 None => script(&mut s).map_err(|e| e.to_string()),
             };
             if let Err(e) = ran { eprintln!("{e}"); return ExitCode::FAILURE; }
+            // the pixels of a canvas the last frame shows, as the program gave them (1 pixel per canvas pixel)
+            if !canvases.is_empty() {
+                let view = match s.current_view() { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; } };
+                for (id, path) in &canvases {
+                    let Some((_, w, h, px)) = noema_host_egui::script::canvas_node(&view.nodes, *id) else {
+                        eprintln!("--canvas: canvas {id} is not on screen at the end of the run"); return ExitCode::FAILURE;
+                    };
+                    let rgba: Vec<u8> = px.iter().flat_map(|p| p.to_le_bytes()).collect();
+                    std::fs::write(path, noema_host_egui::png::encode_rgba(w, h, &rgba)).expect("write canvas png");
+                    println!("canvas {id} {w} x {h} -> {path}");
+                }
+            }
             std::fs::write(&args[2], header + &trace::encode(&s.trace)).expect("write trace");
             std::fs::write(&args[3], transcript(&s)).expect("write transcript");
             println!("recorded {} frames, {} transcript lines", s.trace.len(), s.host.transcript.len());
@@ -175,7 +195,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "window")]
         Some("window") => window(&args[2..]),
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
+            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
             ExitCode::from(2)
         }
     }
