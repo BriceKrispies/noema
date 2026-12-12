@@ -39,9 +39,9 @@ def f64Of (d : String) (args : List B) : Option UInt64 :=
 
 /-! ## BLAKE3 and seeds -/
 
-#guard hex (callT "std.blake3.hash" [] [arrEmptyB .u8]) == some "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
-#guard hex (callT "std.blake3.hash" [] [callT "std.str.bytes" [] [strB "abc"]]) == some "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
-#guard hex (callT "std.blake3.derive_key" [] [strB "ctx", arrEmptyB .u8]) == some "94f45251bbb27e4cb8a340c51e46cf90977244a2ffd30dcb139e62e204fe48bb"
+#guard hex (callT "std.hash.blake3" [] [arrEmptyB .u8]) == some "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+#guard hex (callT "std.hash.blake3" [] [callT "std.str.bytes" [] [strB "abc"]]) == some "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+#guard hex (callT "std.hash.blake3_derive_key" [] [strB "ctx", arrEmptyB .u8]) == some "94f45251bbb27e4cb8a340c51e46cf90977244a2ffd30dcb139e62e204fe48bb"
 -- le8(42) ++ "leg.front.left" under "eidovra.seed.v1": the first eight bytes 02 e4 4c 45 05 9f 07 a2
 #guard lit? (run (callT "std.rand.derive" [] [strB "eidovra.seed.v1", u64B 42, strB "leg.front.left"])) == some (.u64 11675475403967620098)
 -- SplitMix64 of seed + index * 0x9E3779B97F4A7C15

@@ -10,6 +10,7 @@
 //! A trace holds nothing derived: replaying it into a fresh host must give the same event, command and outcome
 //! transcript, because egui is driven with an explicit clock and the program is pure.
 
+use crate::hostio::{PickResult, Recorded};
 use egui::{Event, Modifiers, PointerButton, Pos2};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +21,8 @@ pub enum Input {
     Text(String),
     /// the drawing area's size in logical points (before the first frame and whenever the window is resized)
     Screen(f32, f32),
+    /// a result the host got from the platform (a file pick, a file write): replay feeds it back instead of asking
+    Host(Recorded),
 }
 
 impl Input {
@@ -32,7 +35,7 @@ impl Input {
                 pos: Pos2::new(*x, *y), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
             Input::Text(t) => Event::Text(t.clone()),
             // a size is the session's, not an egui event
-            Input::Screen(..) => return None,
+            Input::Screen(..) | Input::Host(_) => return None,
         })
     }
 }
@@ -50,6 +53,15 @@ pub fn encode(frames: &Frames) -> String {
                 Input::Up(x, y) => s.push_str(&format!("up {x} {y}\n")),
                 Input::Text(t) => s.push_str(&format!("text {}\n", t.escape_default())),
                 Input::Screen(w, h) => s.push_str(&format!("screen {w} {h}\n")),
+                Input::Host(Recorded::Pick { id, result }) => match result {
+                    PickResult::Picked(p) => s.push_str(&format!("pick {id} {}\n", p.escape_default())),
+                    PickResult::Cancelled => s.push_str(&format!("pick_cancelled {id}\n")),
+                    PickResult::NoBackend => s.push_str(&format!("pick_no_backend {id}\n")),
+                },
+                Input::Host(Recorded::Write { id, path, contents, result }) => {
+                    let status = match result { Ok(()) => "ok".to_string(), Err(r) => format!("err:{r}") };
+                    s.push_str(&format!("write {id} {status}\t{}\t{}\n", path.escape_default(), contents.escape_default()));
+                }
             }
         }
     }
@@ -81,10 +93,19 @@ fn unescape(s: &str) -> String {
     out
 }
 
+/// The grants a trace was recorded under: its first line, `grants` and the tokens of `Authority::tokens`, tab separated.
+pub fn encode_grants(tokens: &[String]) -> String { format!("grants {}\n", tokens.join("\t")) }
+
+pub fn grants_of(text: &str) -> Option<Vec<String>> {
+    let l = text.lines().next()?.strip_prefix("grants ")?;
+    Some(l.split('\t').filter(|t| !t.is_empty()).map(String::from).collect())
+}
+
 pub fn decode(text: &str) -> Result<Frames, String> {
     let mut frames: Frames = Vec::new();
     for (n, line) in text.lines().enumerate() {
         if line.is_empty() { continue; }
+        if n == 0 && line.starts_with("grants ") { continue; }
         if line == "frame" { frames.push(Vec::new()); continue; }
         let cur = frames.last_mut().ok_or(format!("line {}: input before first frame", n + 1))?;
         let (kind, rest) = line.split_once(' ').ok_or(format!("line {}: malformed", n + 1))?;
@@ -98,6 +119,20 @@ pub fn decode(text: &str) -> Result<Frames, String> {
             "up" => { let (x, y) = xy(rest)?; Input::Up(x, y) }
             "text" => Input::Text(unescape(rest)),
             "screen" => { let (w, h) = xy(rest)?; Input::Screen(w, h) }
+            "pick" => {
+                let (id, p) = rest.split_once(' ').ok_or(format!("line {}: needs id path", n + 1))?;
+                Input::Host(Recorded::Pick { id: id.parse().map_err(|_| format!("line {}: bad id", n + 1))?, result: PickResult::Picked(unescape(p)) })
+            }
+            "pick_cancelled" => Input::Host(Recorded::Pick { id: rest.parse().map_err(|_| format!("line {}: bad id", n + 1))?, result: PickResult::Cancelled }),
+            "pick_no_backend" => Input::Host(Recorded::Pick { id: rest.parse().map_err(|_| format!("line {}: bad id", n + 1))?, result: PickResult::NoBackend }),
+            "write" => {
+                let mut parts = rest.splitn(3, '\t');
+                let head = parts.next().unwrap_or("");
+                let (path, contents) = (parts.next().ok_or(format!("line {}: needs path", n + 1))?, parts.next().ok_or(format!("line {}: needs contents", n + 1))?);
+                let (id, status) = head.split_once(' ').ok_or(format!("line {}: needs id status", n + 1))?;
+                let result = match status { "ok" => Ok(()), s => Err(s.strip_prefix("err:").ok_or(format!("line {}: bad status", n + 1))?.to_string()) };
+                Input::Host(Recorded::Write { id: id.parse().map_err(|_| format!("line {}: bad id", n + 1))?, path: unescape(path), contents: unescape(contents), result })
+            }
             k => return Err(format!("line {}: unknown input {k}", n + 1)),
         });
     }
@@ -108,8 +143,22 @@ pub fn decode(text: &str) -> Result<Frames, String> {
 mod tests {
     use super::*;
     #[test]
+    fn grants_header() {
+        let g = vec!["app.write_file=a b".to_string(), "timer".to_string()];
+        let text = encode_grants(&g) + &encode(&vec![vec![Input::Move(1.0, 2.0)]]);
+        assert_eq!(grants_of(&text), Some(g));
+        assert_eq!(decode(&text).unwrap(), vec![vec![Input::Move(1.0, 2.0)]]);
+        assert_eq!(grants_of("frame\n"), None);
+    }
+
+    #[test]
     fn round_trip() {
-        let f = vec![vec![Input::Move(1.5, 2.0), Input::Text("a\nb\u{e9}".into())], vec![], vec![Input::Down(0.1, 3.0), Input::Up(0.1, 3.0)]];
+        let f = vec![vec![Input::Move(1.5, 2.0), Input::Text("a\nb\u{e9}".into())], vec![], vec![Input::Down(0.1, 3.0), Input::Up(0.1, 3.0)],
+                     vec![Input::Host(Recorded::Pick { id: 1, result: PickResult::Picked("a b\\c\t.txt".into()) }),
+                          Input::Host(Recorded::Pick { id: 2, result: PickResult::Cancelled }),
+                          Input::Host(Recorded::Pick { id: 3, result: PickResult::NoBackend }),
+                          Input::Host(Recorded::Write { id: 4, path: "d/a b.txt".into(), contents: "l1\nl2\t\"q\"".into(), result: Ok(()) }),
+                          Input::Host(Recorded::Write { id: 5, path: "x".into(), contents: String::new(), result: Err("io-error".into()) })]];
         assert_eq!(decode(&encode(&f)).unwrap(), f);
     }
 }

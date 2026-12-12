@@ -1,0 +1,8 @@
+[
+  { "capability": "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation",
+    "status": "implemented",
+    "modules": ["Noema.Lib.Stdlib.Ui", "Codegen.HostEgui", "NoemaTests.HostTest"],
+    "limitations": [
+      "The native window has no file dialog backend (none is vendored): a pick there is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
+      "A failure of the platform's URL opener is not reported to the application" ] }
+]

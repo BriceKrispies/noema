@@ -123,6 +123,10 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::CanvasPointer { id, x, y, down } => E::C4(id, x, y, down as u8),
         Event::Tick => E::C5,
         Event::StoreDone(id) => E::C6(id),
+        Event::FilePicked(id, p) => E::C7(id, Arc::from(p)),
+        Event::FilePickCancelled(id) => E::C8(id),
+        Event::FileWritten(id) => E::C9(id),
+        Event::HostRefused(id, r) => E::C10(id, Arc::from(r)),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }
@@ -140,6 +144,9 @@ fn command(c: &em::Tstd_app_Command) -> Command {
         C::C5(at) => Command::TimerWakeAt(*at),
         C::C6 => Command::TimerCancel,
         C::C7 => Command::WindowClose,
+        C::C8(u) => Command::OpenUrl(u.to_string()),
+        C::C9(id, t) => Command::PickFile { id: *id, title: t.to_string() },
+        C::C10(id, p, c) => Command::WriteFile { id: *id, path: p.to_string(), contents: c.to_string() },
     }
 }
 
@@ -161,8 +168,9 @@ impl Program for AppProgram {
     fn step(s: State, _now: u64, _e: Event) -> (State, Vec<Command>) { (s, Vec::new()) }
 }
 
-/// The authorities the host grants: the window title and close, the log, storage and the timer.  The clipboard is
-/// not granted.
+/// The authorities the host grants by default: the window title and close, the log, storage and the timer.  The
+/// clipboard and the application operations (`app.open_url`, `app.pick_file`, `app.write_file`) are not granted; a
+/// run grants them explicitly (`noema-app --grant app.open_url`, `--grant-write DIR`).
 pub fn default_authority() -> Authority {
     Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer")
 }
@@ -180,9 +188,29 @@ mod tests {
         let t: Arc<str> = "x".into();
         let all = [
             mk(C::C0(t.clone())), mk(C::C1(t.clone())), mk(C::C2(t.clone())), mk(C::C3(t.clone(), t.clone())),
-            mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7),
+            mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7), mk(C::C8(t.clone())), mk(C::C9(2, t.clone())),
+            mk(C::C10(3, t.clone(), t.clone())),
         ];
         assert_eq!(all.len(), OPS.len());
         for (i, c) in all.iter().enumerate() { assert_eq!(command(c).op(), OPS[i].0, "constructor C{i}"); }
+    }
+
+    #[test]
+    fn default_authority_denies_the_application_operations() {
+        use crate::headless::{Session, SCREEN};
+        use crate::trace::Input;
+        let a = default_authority();
+        assert!(!a.allows("app.open_url") && !a.allows("app.pick_file") && !a.allows("app.write_file"));
+        // the demo application's buttons 6, 7 and 8 ask for the three operations
+        let mut s = Session::<AppProgram>::new(a);
+        s.frame(vec![Input::Screen(SCREEN.0, SCREEN.1)]).unwrap();
+        s.frame(vec![]).unwrap();
+        for id in [6, 7, 8] { assert!(s.click(id).unwrap(), "button {id}"); }
+        s.frame(vec![]).unwrap();
+        let t = s.host.transcript.join("\n");
+        for r in ["open_url.authority-not-granted", "pick_file.authority-not-granted", "write_file.authority-not-granted"] {
+            assert!(t.contains(&format!("host_refused ")) && t.contains(r), "{r}\n{t}");
+        }
+        assert!(!t.contains("O ok open_url") && !t.contains("O ok pick_file") && !t.contains("O ok write_file"));
     }
 }

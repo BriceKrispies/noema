@@ -17,8 +17,8 @@ namespace NoemaTests.StdCorpus
 open Noema Noema.Stdlib Noema.Regex.Dsl NativeTest
 
 /-- A case: the library, extra objects and `main () = body`. -/
-def std (name : String) (cod : Ty) (body : B) (extra : List (ObjId × SemObject) := []) : Case :=
-  { name := "std: " ++ name, defs := [], expect := "",
+def std (name : String) (cod : Ty) (body : B) (extra : List (ObjId × SemObject) := []) (fuel : Nat := 50000000) : Case :=
+  { name := "std: " ++ name, defs := [], expect := "", fuel := fuel,
     objects := Noema.Stdlib.objects ++ extra ++ [("main", .defn (gdef 0 [.unit] cod (a1 fun _ => body)))] }
 
 def strCat (xs : List B) : B := xs.foldl (fun acc x => primB .strAppend [acc, x]) (strB "")
@@ -112,9 +112,25 @@ def randBody : B :=
 def blakeBody : B :=
   let word (h : B) : B := arrFoldB .u8 .int (arrSliceB .u8 h (intB 0) (intB 8)) (intB 0)
     (lam2 .int .u8 .int fun acc b => addB (mulB acc (intB 256)) (toIntB .u8 b))
-  joinI [word (callT "std.blake3.hash" [] [callT "std.str.bytes" [] [strB "abc"]]),
-    word (callT "std.blake3.hash" [] [callT "std.array.tabulate" [.u8] [intB 1100, fnB .int .u8 fun j => ofIntB .u8 (modB j (intB 251))]]),
-    word (callT "std.blake3.derive_key" [] [strB "ctx", callT "std.str.bytes" [] [strB "material"]])]
+  joinI [word (callT "std.hash.blake3" [] [callT "std.str.bytes" [] [strB "abc"]]),
+    word (callT "std.hash.blake3" [] [callT "std.array.tabulate" [.u8] [intB 1100, fnB .int .u8 fun j => ofIntB .u8 (modB j (intB 251))]]),
+    word (callT "std.hash.blake3_derive_key" [] [strB "ctx", callT "std.str.bytes" [] [strB "material"]])]
+
+/-- The three modes (hash, keyed hash, derive key) with 131 bytes of extendable output over the input lengths of the
+official BLAKE3 test vectors (inputs `i mod 251`, the vector key and context), all outputs concatenated (WG-6753). -/
+def blakeVectorGroups : List (List Nat) :=
+  [[0, 1, 2, 3, 4, 5, 6, 7, 8, 63, 64, 65, 127, 128, 129], [1023, 1024, 1025, 2048, 2049, 3072, 3073, 4096, 4097],
+   [5120, 5121, 6144, 6145, 7168, 7169, 8192, 8193], [16384], [31744], [102400]]
+def blakeVectorsBody (lens : List Nat) : B :=
+  let key := callT "std.str.bytes" [] [strB "whats the Elvish word for friend"]
+  let ctx := strB "BLAKE3 2019-12-27 16:29:52 test vectors context"
+  arrFoldB .int (.array .u8) (arrOfB .int (lens.map fun (n : Nat) => intB (Int.ofNat n))) (arrEmptyB .u8)
+    (lam2 (.array .u8) .int (.array .u8) fun acc n =>
+      letB (callT "std.array.tabulate" [.u8] [n, fnB .int .u8 fun j => ofIntB .u8 (modB j (intB 251))]) fun input =>
+        callT "std.array.concat" [.u8] [acc, callT "std.array.concat" [.u8] [
+          callT "std.hash.blake3_xof" [] [input, intB 131],
+          callT "std.array.concat" [.u8] [callT "std.hash.blake3_keyed_xof" [] [key, input, intB 131],
+            callT "std.hash.blake3_derive_key_xof" [] [ctx, input, intB 131]]]])
 
 def fx (bits : UInt64) : B := fB bits
 def f1 (d : String) (x : UInt64) : B := fbits (callT s!"std.f64.{d}" [] [fx x])
@@ -156,6 +172,8 @@ def cases : List Case := [
   std "int bitwise and division" .str intBody,
   std "prng and seed derivation" (.array .u64) randBody,
   std "blake3" .str blakeBody,
+  ] ++ blakeVectorGroups.map (fun g => std s!"blake3 official vector lengths {g.head!}..{g.getLast!}, all three modes, extended output"
+      (.array .u8) (blakeVectorsBody g) (fuel := 4000000000)) ++ [
   std "f64 functions" (.array .u64) floatBody,
   std "f64 total order" .str floatOrderBody,
   std "text" .str textBody,

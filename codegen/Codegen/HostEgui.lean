@@ -14,7 +14,7 @@ def text : Ty := .array (.uint 8)
 
 def runtime : TrustedRuntime :=
   { id := "runtime.host-egui", crate := "noema-host-egui", version := "0.1.0",
-    sourceSha256 := "1133fdb19b10899ae89a3ccd886d27d003cde63d271fd8c7dee7fb3922ae58bb",
+    sourceSha256 := "57997bdd0152841987a31bc959548fcaf384f2707065a2bf3bd63eef127af6c9",
     lockSha256 := "902de9b77d57d2247e019125e7c5babce11deaea2afc858862ff09740f8409ee",
     pins :=
       [ { name := "eframe", version := "0.38.0", sha256 := "3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278" },
@@ -32,6 +32,9 @@ def runtime : TrustedRuntime :=
         { name := "store.append", params := [("id", .uint 64), ("entry", text)], authority := "storage.write" },
         { name := "timer.wake_at", params := [("at", .uint 64)], authority := "timer" },
         { name := "timer.cancel", params := [], authority := "timer" },
-        { name := "window.close", params := [], authority := "ui.window" } ] }
+        { name := "window.close", params := [], authority := "ui.window" },
+        { name := "open_url", params := [("url", text)], authority := "app.open_url" },
+        { name := "pick_file", params := [("id", .uint 64), ("title", text)], authority := "app.pick_file" },
+        { name := "write_file", params := [("id", .uint 64), ("path", text), ("contents", text)], authority := "app.write_file" } ] }
 
 end Codegen.HostEgui

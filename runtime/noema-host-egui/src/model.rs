@@ -196,6 +196,14 @@ pub enum Event {
     Tick,
     /// the host's: a `store.append` completed
     StoreDone(u64),
+    /// the host's: the file `PickFile(id, _)` asked for
+    FilePicked(u64, String),
+    /// the host's: the user closed the dialog of `PickFile(id, _)` without a file
+    FilePickCancelled(u64),
+    /// the host's: `WriteFile(id, _, _)` wrote its file
+    FileWritten(u64),
+    /// the host's: an operation was refused, with its reason code `<op>.<reason>` (the request id, `0` for `open_url`)
+    HostRefused(u64, String),
 }
 
 impl fmt::Display for Event {
@@ -208,6 +216,10 @@ impl fmt::Display for Event {
             Event::CanvasPointer { id, x, y, down } => write!(f, "pointer {id} {x} {y} {}", *down as u8),
             Event::Tick => write!(f, "tick"),
             Event::StoreDone(id) => write!(f, "store_done {id}"),
+            Event::FilePicked(id, p) => write!(f, "file_picked {id} {}", p.escape_default()),
+            Event::FilePickCancelled(id) => write!(f, "file_pick_cancelled {id}"),
+            Event::FileWritten(id) => write!(f, "file_written {id}"),
+            Event::HostRefused(id, r) => write!(f, "host_refused {id} {}", r.escape_default()),
         }
     }
 }
