@@ -23,20 +23,33 @@
 # DIR`), so no launch rewrites the ACLs of the whole checkout. BUDGET_MS (default: none) is the wall budget of the stages:
 # each stage gets what is left, and the run stops at the first stage killed at a limit or when the budget is spent (a
 # stage that fails is recorded and the run goes on; a later stage whose input is missing fails by name).
-# Telemetry: every process writes OUT/telemetry/NN-STAGE*.jsonl with one run id; this script writes driver.jsonl (one
-# span per stage); `noema telemetry profile OUT/telemetry` merges them (OUT/profile.txt).
+# Telemetry (WG-6760): the run is a folder of the run journal, printed by `noema runs begin` (its path is the first line of
+# the driver's header in the profile). Every stage writes its NN-STAGE*.jsonl there; this script writes 00-driver.jsonl (one
+# span per stage); `noema telemetry profile` of that folder merges them (OUT/profile.txt). `noema runs list` shows the run.
 # Needs: lake build noemacli noemats noemasyntax noemasandboxdemo; plugins/syntax/exporter built.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ $# -ge 2 ] && [ ! -e "$2" ] || { echo "usage: $0 PROJECT OUT (not existing) [BUDGET_MS]" >&2; exit 2; }
 : "${TSLIB:?set TSLIB to the directory holding the pinned typescript.js (plugins/typescript/pins.json), the fallback}"
 PROJECT="$(cd "$1" && pwd)"; OUT="$2"; BUDGET="${3:-0}"
-mkdir -p "$OUT/telemetry" "$OUT/kinds"
-OUT="$(cd "$OUT" && pwd)"; T="$OUT/telemetry"
+mkdir -p "$OUT/kinds"
+OUT="$(cd "$OUT" && pwd)"
 ROOT="$(git -C "$PROJECT" rev-parse --show-toplevel)"
 REL="$(realpath --relative-to="$ROOT" "$PROJECT")"; [ "$REL" = . ] && REL=""
 REPO="$(basename "$ROOT")"; REV="$(git -C "$ROOT" rev-parse HEAD)"
-RUN="ts-ingest-$(date +%Y%m%dT%H%M%S)-$$"
+# WG-6760: the run is a run of the run journal (%LOCALAPPDATA%\Noema\runs, or NOEMA_RUNS_DIR): its folder holds every
+# stage's trace, and run.json records the command, exit code and peaks. The owner is this script (its Windows pid, from
+# /proc). NOEMA_JOURNAL=off keeps the traces in OUT/telemetry instead.
+NOEMA_CLI=.lake/build/bin/noema.exe
+if [ "${NOEMA_JOURNAL:-}" = off ]; then
+  mkdir -p "$OUT/telemetry"; T="$OUT/telemetry"; RUN="ts-ingest-$(date +%Y%m%dT%H%M%S)-$$"
+else
+  RUNDIR_WIN="$("$NOEMA_CLI" runs begin "$(cat /proc/$$/winpid)" bash scripts/ts-ingest.sh "$PROJECT" "$OUT")"
+  RUNDIR="$(cygpath -u "$RUNDIR_WIN")"; T="$RUNDIR"; RUN="$(basename "$RUNDIR")"
+  export NOEMA_RUN_DIR="$RUNDIR_WIN"
+fi
+# the run ends (exit code, peaks, run.json) however the script ends
+trap 'rc=$?; if [ -n "${RUNDIR_WIN:-}" ]; then "$NOEMA_CLI" runs end "$RUNDIR_WIN" "$rc" >/dev/null || true; fi' EXIT
 NODE='C:\Program Files\nodejs\node.exe'
 S=plugins/syntax/scripts/sandboxed.sh
 m() { cygpath -m "$1"; }
