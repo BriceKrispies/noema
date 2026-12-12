@@ -37,12 +37,18 @@ one). Returns the server after the last commit, or the first error. -/
 def commitObjects (h : Rpc.Hooks) (sv : Server) (objs : List (ObjId × SemObject)) (message : String) (batch : Nat := 200)
     (authorize : Bool := false) : IO (Except String Server) := do
   let mut st := sv
+  -- with `authorize`, replacing an object's content is an intended change (a re-ingest), not one to prove
+  let auth (grp : List (ObjId × SemObject)) : List (String × J) :=
+    if authorize then [("authorizedChanges", J.arr (grp.map fun p => .str p.1))] else []
   let mut n := 1
   for grp in chunks batch objs do
-    let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
-    -- with `authorize`, replacing an object's content is an intended change (a re-ingest), not one to prove
-    let auth := if authorize then [("authorizedChanges", J.arr (grp.map fun p => .str p.1))] else []
-    let (st', resp) ← Rpc.step h st (req n "txn.commit" (J.obj ([("message", .str message), ("ops", .arr ops)] ++ auth)))
+    -- one stage per batch (WG-6711): the encoding and rendering of the request, then the RPC step's own spans
+    let (st', resp) ← Telemetry.stage "facts.batch" do
+      Telemetry.attrNat "objects" (fun _ => grp.length)
+      let line ← Telemetry.spanPure (fun _ => "facts.batch.encode") fun _ =>
+        req n "txn.commit" (J.obj ([("message", .str message), ("ops", .arr (grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]))] ++ auth grp))
+      Telemetry.attrNat "request_bytes" (fun _ => line.utf8ByteSize)
+      Rpc.step h st line
     n := n + 1
     match errorOf resp with
     | some e => return .error s!"txn.commit: {String.ofList (e.toList.take 600)}"

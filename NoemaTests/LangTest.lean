@@ -1,6 +1,9 @@
 import Noema.Lang.Store
 import Noema.Graph.Hash
 import Noema.Lang.Gate
+import Noema.Core.Machine
+import Noema.Core.Check
+import NoemaTests.Blake3Vectors
 /-!
 # Tests of the Noema language, Tier 0 (WG-6693)
 
@@ -12,8 +15,14 @@ Small, pure, no files and no store.  Four groups:
 * the derivation: a test inductive and the same inductive with an added constructor, both derived, need no
   printer or reader code for the new constructor;
 * `fmtText`: layout and clause order are normalised, comments are refused.
+* the standard library sugar (WG-6706): `map`/`set`/`tuple`/`option`/`ordering` types, `eq(Ty)`/`cmp(Ty)`
+  dictionaries and `derive`, with a phantom type parameter; they print back, type check against the library and
+  run; the whole library prints as text that reads back to the same objects.
 
-Run: `.lake/build/bin/noema-lang-test.exe` (milliseconds).
+* seven input lengths of the official BLAKE3 test vectors in all three modes (`NoemaTests/Blake3Vectors.lean`); the
+  whole file is `noema-blake3-vectors`, a heavy check.
+
+Run: `.lake/build/bin/noema-lang-test.exe` (seconds, most of them the BLAKE3 vectors).
 -/
 open Noema Noema.Lang
 
@@ -234,6 +243,8 @@ def tier1 (log : IO.Ref (Array String)) : IO Unit := do
   let snap := Snapshot.ofList hole
   check log "tier1: emission refuses a root that reaches a hole" ((reachableHoles snap ["t.r"]).map (·.1) == ["t.h"])
   check log "tier1: emission allows a root without holes" ((reachableHoles snap ["t.k"]).isEmpty)
+  check log "tier1: a hole behind repeated roots is still reached" ((reachableHoles snap (List.replicate 20 "t.k" ++ ["t.r"])).map (·.1) == ["t.h"])
+  check log "tier1: a root that is not in the store is reported missing" (reachableHoles snap ["t.absent"] == [("t.absent", ["missing:t.absent"])])
   check log "tier1: the hole leaves a marker note" (hole.any (·.1 == "t.h#holes"))
   -- gates: the claims of the ACs a gating test verifies become requiredProps; a test that verifies nothing is unresolved
   let gated := objsOf (src "def $c :: arrow(int, [], int).\n$c(X) := X.\ncontract AC-T-1.1 :: holds(lit(bool(true))).\nnote TEST-T-1 :: verifies([AC-T-1.1]).\nnote $c :: gate([TEST-T-1]).\n")
@@ -246,15 +257,146 @@ def tier1 (log : IO.Ref (Array String)) : IO Unit := do
   let g3 := requiredPropsOf (Snapshot.ofList noClaim) ["t.c"]
   check log "tier1: an AC without a claim is unresolved" (g3.problems.any fun s => (s.splitOn "has no claim").length > 1) (toString g3.problems)
 
+/-- The standard library from the language (WG-6706). -/
+def stdSrc : String := src ("type $pt(A) :: p(x: int, tag: A) | q().
+" ++
+  "type $id(A) :: mk(int).
+" ++
+  "derive $pt :: [eq, cmp].
+" ++
+  "derive $id :: [eq].
+" ++
+  "def $same :: arrow(adt($pt, [u8]), [], arrow(adt($pt, [u8]), [], bool)).
+" ++
+  "$same(A, B) := app(eq(adt($pt, [u8])), A, B).
+" ++
+  "def $order :: arrow(adt($pt, [u8]), [], arrow(adt($pt, [u8]), [], ordering)).
+" ++
+  "$order(A, B) := app(cmp(adt($pt, [u8])), A, B).
+" ++
+  "def $has :: arrow(map(str, tuple(int, option(u8))), [], bool).
+" ++
+  "$has(M) := app(ref(std.map.has, [str, tuple(int, option(u8))]), cmp(str), M, lit(str(\"k\"))).
+" ++
+  "def $ids :: arrow(adt($id, [str]), [], arrow(adt($id, [str]), [], bool)).
+" ++
+  "$ids(A, B) := app(eq(adt($id, [str])), A, B).
+" ++
+  "def $keys :: arrow(set(array(i64)), [], int).
+" ++
+  "$keys(S) := app(ref(std.set.size, [array(i64)]), S).
+")
+
+def runBool (prog : Program) (e : Expr) : Option String :=
+  match (Noema.runFast prog 1000000 (.start e)).1 with
+  | .value v => some v.fmt
+  | .failed m => some ("failed " ++ m)
+  | _ => none
+
+def stdlib (log : Log) : IO Unit := do
+  match fileOf stdSrc with
+  | .error e => log.modify (·.push s!"FAIL std: the file is refused at {e.render}")
+  | .ok p =>
+    let objs := p.objs.toList
+    check log "std: derive gives t.pt#eq, t.pt#cmp and t.id#eq" (["t.pt#eq", "t.pt#cmp", "t.id#eq"].all fun i => objs.any (·.1 == i))
+    let hasTy := objs.find? (·.1 == "t.has")
+    check log "std: map/tuple/option are the library types"
+      (match hasTy with
+        | some (_, .defn d) => d.ty == .arrow (.adt "std.Map" [.str, .adt "std.Tuple2" [.int, .adt "std.Option" [.u8]]]) [] .bool
+        | _ => false)
+    -- kernel check against the library
+    let snap := Snapshot.ofList (Noema.Stdlib.objects ++ objs)
+    check log "std: the file type checks against the library" (match Check.checkSnapshot snap with | .ok _ => true | .error _ => false)
+    let prog := snap.toProgram
+    let pt (k : Nat) (args : List Expr) : Expr := .con "t.pt" [.u8] k args
+    let p1 := pt 0 [.lit (.int 1), .lit (.u8 2)]
+    let p2 := pt 0 [.lit (.int 1), .lit (.u8 3)]
+    check log "std: derived equality" (runBool prog (.app (.app (.ref "t.same" []) p1) p1) == some "Noema.Lit.bool true"
+      && runBool prog (.app (.app (.ref "t.same" []) p1) p2) == some "Noema.Lit.bool false")
+    check log "std: derived order is by constructor, then fields"
+      (let lt := runBool prog (.con "std.Ordering" [] 0 [])
+       runBool prog (.app (.app (.ref "t.order" []) p1) p2) == lt && runBool prog (.app (.app (.ref "t.order" []) p1) (pt 1 [])) == lt
+        && runBool prog (.app (.app (.ref "t.order" []) (pt 1 [])) p1) == runBool prog (.con "std.Ordering" [] 2 []) && lt.isSome)
+    check log "std: a phantom type parameter needs no dictionary"
+      (runBool prog (.app (.app (.ref "t.ids" []) (.con "t.id" [.str] 0 [.lit (.int 4)])) (.con "t.id" [.str] 0 [.lit (.int 4)])) == some "Noema.Lit.bool true")
+    -- printing: the sugar comes back, the text reads back to the same objects and is a fixed point
+    let ctx : Ctx := { home := p.home, snap := Snapshot.ofList objs }
+    let (txt, _, fb) := printFile ctx objs
+    check log "std: printed with the sugar" (fb == 0 && ["map(str, tuple(int, option(u8)))", "eq(adt($pt, [u8]))", "derive $pt :: [eq]", "ordering", "set(array(i64))"].all fun f => (txt.splitOn f).length > 1) txt
+    match fileOf txt with
+    | .error e => log.modify (·.push s!"FAIL std: the printed text is refused at {e.render}")
+    | .ok p2 =>
+      check log "std: parse(print) gives the same objects" (sorted p2.objs.toList == sorted objs)
+      check log "std: print is a fixed point" ((printFile { home := p2.home, snap := Snapshot.ofList p2.objs.toList } p2.objs.toList).1 == txt)
+  match fileOf (src "def $bad :: arrow(int, [], bool).
+$bad(X) := app(eq(arrow(int, [], int)), X, X).
+") with
+  | .ok _ => log.modify (·.push "FAIL std: equality on a function type was accepted")
+  | .error e => check log "std: no structural equality on a function type" ((e.render.splitOn "lang.no_structural_order").length > 1) e.render
+  -- clause order does not matter for `derive` (WG-6722): the derive comes before both types it needs
+  match fileOf (src "derive $outer :: [eq, cmp].\ntype $outer :: o(v: adt($inner, [])).\ntype $inner :: i(int).\nderive $inner :: [eq, cmp].\n") with
+  | .error e => log.modify (·.push s!"FAIL std: a derive before its types is refused at {e.render}")
+  | .ok p => check log "std: a derive before its types reads" (["t.outer#eq", "t.outer#cmp", "t.inner#cmp"].all fun i => p.objs.toList.any (·.1 == i))
+  -- a field type without a derived dictionary is refused by name when the file is read, not at commit
+  match elabFile { store := some (Snapshot.ofList []), checkSpec := false }
+      (src "type $inner :: i(int).\ntype $outer :: o(v: adt($inner, [])).\nderive $outer :: [eq].\n") with
+  | .ok _ => log.modify (·.push "FAIL std: a derive over a field type with no equality was accepted")
+  | .error e => check log "std: a missing field dictionary is refused by name" ((e.render.splitOn "needs t.inner#eq").length > 1) e.render
+  -- a constructor of a library type outside the core resolves by name against a store that does not hold it yet
+  match elabFile { store := some (Snapshot.ofList []), checkSpec := false }
+      (src "def $red :: adt(std.ui.Color, []).\n$red := con(std.ui.Color, [], 'Mk', [lit(u8(255)), lit(u8(0)), lit(u8(0)), lit(u8(255))]).\n") with
+  | .error e => log.modify (·.push s!"FAIL std: a std.ui constructor name did not resolve: {e.render}")
+  | .ok p => check log "std: a std.ui constructor resolves by name" (p.objs.toList.any (·.1 == "t.red"))
+  -- the whole library as text
+  let lib := sorted Noema.Stdlib.objects
+  let (ltxt, _, _) := printFile { snap := Noema.Stdlib.snapshot } lib
+  check log "std: the library prints as text that reads back to the same objects"
+    (match fileOf ltxt with | .ok p3 => sorted p3.objs.toList == lib | .error _ => false)
+
+/-- A type with no constructors (WG-6720): `type T :: .`, its derived dictionaries, and a type that carries it. -/
+def emptyType (log : Log) : IO Unit := do
+  let text := src ("type $void :: .\n" ++ "derive $void :: [eq, cmp].\n" ++ "type $box :: wrap(v: adt($void, [])) | none().\n" ++
+    "derive $box :: [eq, cmp].\n" ++ "def $same :: arrow(adt($void, []), [], arrow(adt($void, []), [], bool)).\n" ++
+    "$same(A, B) := app(eq(adt($void, [])), A, B).\n")
+  match fileOf text with
+  | .error e => log.modify (·.push s!"FAIL empty type: the file is refused at {e.render}")
+  | .ok p =>
+    let objs := p.objs.toList
+    check log "empty type: a type with zero constructors is declared"
+      (objs.any fun (i, o) => i == "t.void" && match o with | .type d => d.ctors.isEmpty | _ => false)
+    check log "empty type: derive gives t.void#eq, t.void#cmp, t.box#eq and t.box#cmp"
+      (["t.void#eq", "t.void#cmp", "t.box#eq", "t.box#cmp"].all fun i => objs.any (·.1 == i))
+    check log "empty type: derived equality and order are the vacuous bodies and type check"
+      (match Check.checkSnapshot (Snapshot.ofList (Noema.Stdlib.objects ++ objs)) with | .ok _ => true | .error _ => false)
+    let ctx : Ctx := { home := p.home, snap := Snapshot.ofList objs }
+    let (txt, _, fb) := printFile ctx objs
+    check log "empty type: printed as `type $void :: .`" (fb == 0 && (txt.splitOn "type $void :: .\n").length > 1) txt
+    match fileOf txt with
+    | .error e => log.modify (·.push s!"FAIL empty type: the printed text is refused at {e.render}")
+    | .ok p2 =>
+      check log "empty type: parse(print) gives the same objects" (sorted p2.objs.toList == sorted objs)
+      check log "empty type: print is a fixed point" ((printFile { home := p2.home, snap := Snapshot.ofList p2.objs.toList } p2.objs.toList).1 == txt)
+    -- the vacuous bodies
+    let prog := (Snapshot.ofList (Noema.Stdlib.objects ++ objs)).toProgram
+    check log "empty type: a function over it is total on the values that exist (a variant that carries it)"
+      (runBool prog (.app (.app (.ref "t.box#eq" []) (.con "t.box" [] 1 [])) (.con "t.box" [] 1 [])) == some "Noema.Lit.bool true")
+  -- `A :: .` is for a type only
+  match fileOf (src "def $f :: .\n") with
+  | .ok _ => log.modify (·.push "FAIL empty type: `def f :: .` was accepted")
+  | .error e => check log "empty type: `def f :: .` is refused" (e.render.startsWith "2:") e.render
+
 def main : IO UInt32 := do
   let log ← IO.mkRef #[]
+  stdlib log
   roundTrip log
   negatives log
   derivation log
   tier1 log
+  emptyType log
+  let vectors ← NoemaTests.Blake3Vectors.run log "NoemaTests/fixtures/blake3/test_vectors.json" [0, 1, 64, 1024, 1025, 2049, 8193]
   let fails ← log.get
   if fails.isEmpty then
-    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures)"
+    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, empty type, standard library, {vectors} BLAKE3 official vectors of 7 input lengths)"
     return 0
   else
     for f in fails do IO.eprintln f

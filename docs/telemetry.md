@@ -1,10 +1,68 @@
 # Telemetry
 
-Spans and counters for diagnosing where Noema spends time (WG-6265). Telemetry is off by default.
-It is switched on per run by `--telemetry[=PATH]`, and it records to a JSON Lines file.
+Spans and counters for diagnosing where Noema spends time (WG-6265). Every run is recorded by default into the run
+journal (WG-6760, below). `--telemetry[=PATH]` still writes one process's trace to a file of your choosing, and
+`NOEMA_JOURNAL=off` turns the default recording off. Traces are JSON Lines.
 
 Code: `ffi/noema_telemetry.c` (the recording runtime), `NoemaShell/Telemetry.lean` (the Lean API,
 the switch and the summary), and the call sites in `NoemaShell/` and `Noema/Backend/LeanGen.lean`.
+
+## Run journal (WG-6760)
+
+Each run is recorded by default in the run journal:
+
+```
+%LOCALAPPDATA%\Noema\runs\<run-id>\        (NOEMA_RUNS_DIR overrides the folder)
+  00-driver.jsonl, 01-bundle.jsonl, ...   one trace per process of the run (the schema below)
+  run.json                                command, cwd, start and end, exit, peaks, killed flag (written once, at the end)
+  lock                                    pid and identity of the live top-level process, and the start record
+                                          (second line; removed at the end)
+  peaks.log                               one line per process: its start, then its stop with its peaks
+```
+
+The run id is `YYYYMMDDTHHMMSSmmm-PID` (UTC), so the folder names sort by start time.
+
+- A run is one top-level invocation of a Noema executable (or of a driver script, `scripts/ts-ingest.sh`). The
+  top-level process reserves the folder and its lock on the calling thread, exports `NOEMA_RUN_DIR`, and arms the
+  recorder: records are kept in memory until the trace file is open. Opening the trace, appending the start line to
+  `peaks.log` and retention run on a background task that the exit waits for. Its unsandboxed children join the run
+  through that variable, each writing the next free `NN-<process>.jsonl`.
+- The exit writes the peaks and CPU time the process kept in memory, and the peaks of each child from its stop line in
+  `peaks.log`. A process with no stop line (killed, or a non-Lean writer) is summarised from its trace at that point.
+- A sandboxed child gets `NOEMA_JOURNAL=off` (the sandbox environment is otherwise minimal, so it cannot join): it
+  records only when it is given an explicit `--telemetry=PATH`. The sandbox launcher records the job's figures in its
+  own trace, and the driver passes the stage traces explicit paths in the run folder.
+- The Rust exporter (`nsyn-export`) and the Node checker (`telemetry.cjs`) join the same way (Node was checked by a manual run
+  joining a run folder; the Rust join is compiled but was not run, see the WG-6760 report). A standalone run of them
+  without a run folder records nothing unless given a path.
+- **Retention.** When a new top-level run starts, it takes the journal lock (`.lock`), keeps the newest
+  `NOEMA_RUNS_KEEP` folders (default 10; at least 1), and deletes the older ones. A folder whose run is live (its
+  `lock` names a live process with the recorded identity) is never deleted, however old. Deletion is only of direct
+  children of the journal folder, after resolving real paths; anything else is refused.
+- **run.json** holds `status` (`running` while live; `done` after a normal end; `killed` when the top-level process
+  died without ending the run), `killed`, `exit`, `command`, `cwd`, `pid`, `start`/`end` (ISO and ms), and
+  `processes`: for each trace, `peak_ws_bytes`, `peak_private_bytes`, `cpu_ns` and `clean` (false when the trace has no
+  stop record, i.e. the process was killed).
+- **Measured (WG-6760, this machine, Windows 10, job-capped, median of wall time; `off` = NOEMA_JOURNAL=off, `tel` =
+  off plus `--telemetry=PATH`, `on` = default journal):**
+  - one `describe` request, 10 repetitions: off 47.9 ms, tel 47.9 ms, on 49.8 ms. The journal adds about 2 ms.
+  - the store commit of the factorial script ten times over (90 requests), 7 repetitions: off 134.7 ms, tel 137.0 ms,
+    on 140.3 ms. The journal adds about 4 percent.
+  - a process that exits almost at once (no arguments), 10 repetitions: off 21.1 ms, on 30.8 ms. This is the worst
+    case: the exit waits for the background trace start, so the journal adds about 10 ms.
+- **Off:** `NOEMA_JOURNAL=off`. **Explicit file:** `--telemetry=PATH` writes that file only and creates no run folder.
+
+Commands:
+
+```
+noema runs list            the runs, newest first: id, status, exit, start, wall s, peak MB, command
+noema runs show ID         the profile of a run (the output of `noema telemetry profile FOLDER`)
+noema runs path           the journal folder
+noema runs begin PID CMD   (for drivers) start a run owned by process PID; prints its folder
+noema runs end FOLDER EXIT (for drivers) finish a run started by `runs begin`
+```
+
+`runs` commands are not recorded themselves.
 
 ## Switch
 
@@ -17,13 +75,20 @@ noema --db store.db --telemetry=t.jsonl call txn.commit '{...}'
 - `--telemetry` anywhere on the command line turns recording on; `--telemetry=PATH` also sets the file.
   The last one wins. An empty path is an error.
 - The switch is stripped before the rest of the arguments are parsed, so it works with every subcommand.
-- Every Noema executable takes it: `noema` (all subcommands), `noema-audit`, `noema-ingest`,
+- Every Noema executable takes it (and records into the journal when it is not given): `noema` (all subcommands), `noema-audit`, `noema-ingest`,
   `noema-sandbox-demo`, `noema-evidence-test`, `noema-nmir-test`, `noema-tests` and the other
   `noema-*-test` executables, `noema-cemit-probe`, and the programs Noema generates.
 - A generated program (`out/native/<hash>/prog.exe`, from `compile.native` or `exec.native`) takes the same
   switch when run directly. `exec.native` does not forward the switch to the program it runs in the sandbox.
-- Without the switch nothing is recorded and no file is written.
+- Without the switch, the process is recorded in the run journal (above), unless `NOEMA_JOURNAL=off`.
 - If the file cannot be created, the executable exits with status 2 and a message on stderr.
+- `--telemetry-run=ID` (WG-6711) writes `"run":ID` into the header, so the traces of the processes of one run (a
+  driver script's stages) are recognised as one run. Like `--telemetry`, it is stripped before the other arguments are
+  read; arguments after `--` are left for the program the tool runs.
+- The TypeScript ingest's non-Lean programs take the same two switches and write the same schema: the layer-1
+  exporter `nsyn-export` (Rust, `plugins/syntax/exporter/src/tel.rs`) and the Node checker export
+  (`plugins/typescript/export/telemetry.cjs`, which also writes `PATH.sampler.jsonl` from a worker thread that samples
+  the process memory and CPU every 100 ms while the main thread is inside a long synchronous call).
 
 ## Recording model (when on)
 
@@ -39,6 +104,12 @@ noema --db store.db --telemetry=t.jsonl call txn.commit '{...}'
 - Stopping happens when the executable returns from its `main` (the Lean side calls `stop` in a `finally`), and
   at process exit through `atexit`. Stopping turns the flag off, drains everything, writes the drop counts and
   closes the file. Spans still open when the file is closed have only their begin record.
+- A killed process (a sandbox wall or memory limit ends it with `TerminateJobObject`, so neither the stop nor
+  `atexit` runs) keeps its trace (WG-6711): the drain thread flushes the file at least every 100 ms, and writes the
+  process gauges at the same period. At most the last 100 ms of records are lost. `noema telemetry profile` closes
+  the spans still open at the process's last record and marks them truncated.
+- Every 100 ms, and at the stop, the drain thread writes the process gauges: working set, private bytes (commit) and
+  CPU time (user and kernel); at the stop also the peak working set and peak private bytes.
 - Telemetry is Windows only. On other platforms the C side compiles to a no-op.
 
 ## Schema (version 1)
@@ -49,18 +120,30 @@ One JSON object per line. The first line is the header:
 {"schema":"noema-telemetry","version":1,"unit":"ns","clock":"QueryPerformanceCounter","pid":14940}
 ```
 
-Records, all times `t` in nanoseconds since the start of recording (monotonic clock):
+Records, all times `t` in nanoseconds since the start of recording (monotonic clock). Parsers should ignore unknown keys
+and unknown `k` values. Version 1 is the only version so far; the header's `epoch_ns`, `run` and `process`, the attribute
+and the gauge were added by WG-6711 without a version change.
+
+<!-- generated:telemetry -->
+Schema version 1: one JSON object per line.
 
 | record | fields | meaning |
-|---|---|---|
+| --- | --- | --- |
+| header | `{"schema":"noema-telemetry","version":1,"unit":"ns","clock":"QueryPerformanceCounter","pid":PID}` and, since WG-6711, `"epoch_ns":E`, `"run":ID`, `"process":NAME` | the first line: the clock, the process, the wall clock (Unix ns) at `t` = 0, the run id, the program (non-Lean writers) |
 | span begin | `{"k":"b","id":ID,"p":PARENT,"n":NAME,"t":T,"tid":TID}` | a span opened on thread `tid`; `p` is the id of the enclosing span on the same thread, `0` at top level |
 | span end | `{"k":"e","id":ID,"t":T,"tid":TID}` | the span `id` closed |
 | counter | `{"k":"c","n":NAME,"v":VALUE,"t":T,"tid":TID}` | a counter event adding `v` to `NAME` |
 | drop | `{"k":"drop","tid":TID,"n":COUNT}` | `COUNT` records of thread `TID` were dropped (`tid` 0: threads that found no ring slot) |
+| attribute | `{"k":"a","id":ID,"n":KEY,"s":STR}` or `{"k":"a","id":ID,"n":KEY,"v":N}` | a string or number attached to the span `id` (a file path, a node count, memory at a stage's begin and end) |
+| gauge | `{"k":"g","n":NAME,"v":VALUE,"t":T}` | the value of `NAME` at `t` (not a sum): `proc.ws_bytes`, `proc.private_bytes`, `proc.cpu_ns`, `proc.peak_ws_bytes`, `proc.peak_private_bytes`; Node adds `node.heap_used_bytes`, `node.heap_total_bytes`, `node.external_bytes`, `node.array_buffers_bytes` |
+<!-- end generated -->
 
 - `id` is `(ring number << 40) | sequence`, unique across threads, below 2^53.
 - `tid` is the operating system thread id.
 - `NAME` is a JSON string; the names used are listed below.
+
+A stage (`Telemetry.stage`, `stagePure`) is a span with the attributes `mem.begin.ws`, `mem.begin.private`,
+`mem.end.ws`, `mem.end.private` and `mem.end.peak_private`: what the stage retained, and the peak so far.
 
 Parsers should ignore unknown keys and unknown `k` values. Version 1 is the only version so far.
 
@@ -82,8 +165,27 @@ Parsers should ignore unknown keys and unknown `k` values. Version 1 is the only
 | `evidence.check`, `evidence.lean` | a proof check; the sandboxed `lean` run inside it |
 | `render.env`, `render.run` | render harness: environment record, the GPU-locked run |
 | `program.run` | a generated program's `main` (`Telemetry.withSwitch` plus the run) |
+| `rpc.parse` | the JSON parse of a request line (the span of `rpc.pure` is named from it, not from a second parse) |
+| `store.persist.tx`, `.delta`, `.objects`, `.edits`, `.pairs` | a commit's transaction; the canonical encoding and hashing of the new rows (`rowsForCommit`); the object reads and inserts (`objects`, `bytes`); the entry edits of each new revision, and the two snapshots' pair lists they are diffed from (`base_pairs`, `new_pairs`) |
+| `sandbox.run` | the launcher's launch, with the job's figures as attributes: `exe`, `exit`, `timed_out`, `mem_limit_hit`, `cpu_limit_hit`, `user_ms`, `kernel_ms`, `peak_mem_bytes`, `wall_ms` |
+| `sandbox.sweep`, `.profile`, `.stage`, `.grant`, `.grant.dir`, `.child`, `.cleanup` | the phases of a sandbox launch (C, `ffi/noema_sandbox.c`): finishing dead launches, the AppContainer profile, the staging copies, the directory grants (ACL), the child's run, the revocation and removal |
+| `sandbox.grant.tree`, `sandbox.tree.grant` | a tree grant of a launch (WG-6713): the check that the tree's capability ACE is in place (attribute `tree_reused` 1 when it is) and, only when it is not, the one-time grant (`sandbox.tree.grant`) |
+| `syntax.files`, `.bundle.read`, `.bundle.index`, `.store.open` | `noema-syntax commit`: its inputs and the store open (stages) |
+| `syntax.file` (`path`, `bytes`, `tree_bytes`, `level`), `.classify`, `.regions` | each file: its classification and the split of its tree into region objects |
+| `syntax.batch` (`objects`, `request_bytes`, `files_so_far`), `.reused`, `.encode`, `.render`; `syntax.census` | each batch commit: the reuse check, the encoding of the objects, the request text; then the RPC step's own spans; the census commit |
+| `facts.batch`, `facts.batch.encode` | each batch of `FactStore.commitObjects` (the dialect constructs of every plugin) |
+| `ts.export.read`, `.decode` (`files`, `nodes`, `types`, `symbols`), `.check`; `ts.tree`, `ts.source`, `ts.tree.index` | `noema-ts`: the checker export read and decoded; the sources read; the tree built |
+| `ts.translate`; `js.run.*`, `js.round.*`, `js.fixpoint.*`, `js.settle.*` | the layer-3 translation (`JsCensus.runM`) by phase; `js.translate.construct` (`key`, `kind`, `file`, `chars`, `line`) is each construct of the first round, `js.settle.row` each row of the first settling pass |
+| `ts.verdicts`, `ts.census.report`, `ts.jscensus.report`, `ts.typecheck` | the census verdicts, the reports, the type check of the translated definitions |
+| `ts.l2.store.open`, `.files`, `.checker`, `.analyse`, `.objects`, `.commit` | `noema-ts query-l2` |
+| `nsyn.bundle`, `nsyn.list`, `nsyn.files`, `nsyn.file` (`path`, `bytes`, `grammar`, `tree_bytes`, `refused`), `nsyn.write` | the layer-1 exporter |
+| `node.export`, `ts.load`, `ts.config`, `ts.program`, `ts.checker`, `ts.check`, `ts.check.file` (`path`, `chars`), `ts.diagnostics`, `ts.export.nodes`, `ts.export.file` (`path`, `nodes`), `ts.export.write` | the Node checker export |
 
-The counter API `Telemetry.count` exists but no call site uses it yet.
+Counters: `ts.constructs`, `ts.translated`, `ts.refusal <name>` (layer-3 refusals by name), `ts.l2.constructs`,
+`ts.error TS<code>` and `ts.missing-module <name>` (the checker's errors), `nsyn.files`, `nsyn.refusal parse-error <grammar>`.
+
+The translation is pure. It takes a probe (`JsCensus.Probe`): `run` uses `Probe.none` in `Id`, `noema-ts` one that
+records spans, so the timed code and the untimed code are the same definitions.
 
 ## Overhead
 
@@ -120,6 +222,41 @@ The per-record throughput is the limit. A thread producing more than about 4 mil
 sustained will overflow its ring while the drain catches up, and the surplus is counted as dropped. The
 work-paced measurement above dropped nothing (800000 records). A tight loop of spans with no work dropped most
 records, which the summary reports.
+
+### The TypeScript ingest instrumentation, switched off (WG-6711)
+
+Same machine, same method at process level: each stage of `scripts/ts-ingest.sh` on `corpus/web` (812 files), run
+under the sandbox launcher with telemetry off, five runs alternating the build before WG-6711 (base) and this one
+(new). Job CPU (user + kernel) in ms, from the launcher's `EXIT` line; the machine was shared, so the noise is large.
+
+| stage | base: median (range) | new: median (range) |
+|---|---|---|
+| `nsyn-export bundle` | 827 (812 to 890) | 874 (781 to 968) |
+| node checker export | 2202 (2046 to 2827) | 2421 (2359 to 2718) |
+| `noema-syntax commit` | 9890 (9265 to 10280) | 10233 (9640 to 10718) |
+| `noema-ts census` | 546 (530 to 577) | 515 (499 to 608) |
+| `noema-ts js-census` | 546 (484 to 639) | 593 (499 to 655) |
+
+Every new range overlaps the base range: the difference is within the noise of the machine. Off, each added point
+is one read of the flag (Lean, C), one atomic load (Rust) or one boolean test (Node); the translation's probe in `Id`
+is the identity. The outputs are unchanged: the export of `corpus/web` is byte-identical to the base exporter's, and
+the census and js-census reports and the `l2.up` rows are identical to the base build's.
+
+## Profile of a run (WG-6711)
+
+```
+noema telemetry profile [--top N] [--min-calls N] TRACE|DIR...
+```
+
+It reads every trace given (a directory: its `*.jsonl` files) and prints the processes on the run's timeline (wall,
+CPU, peak working set and private bytes, truncated or clean), the jobs the sandbox launcher ran (exit, limits hit,
+CPU, job peak memory, wall), top spans by self and total time over all processes, the distribution of every span name
+with enough calls (p50, p90, p99, max, the time per KiB or per node where the span has a size attribute, and the
+slowest instances with their path or key), memory by stage (begin, end, largest delta, peak; the growth over repeated
+stages, per call), each process's memory timeline, the counters, and the distinct paths reached per span name.
+
+`scripts/ts-ingest.sh PROJECT OUT [BUDGET_MS]` is the whole TypeScript ingest of one project with every stage traced
+into `OUT/telemetry/` under one run id; it ends with the profile in `OUT/profile.txt`.
 
 ## Summary
 
@@ -315,7 +452,11 @@ file open were already allowed.
 - Spans nest per thread only. A span opened on one thread and closed on another is not supported; the shell
   does not do that.
 - `exec.native` runs a generated program in the sandbox and does not pass the switch. To record a generated
-  program, run its `prog.exe` directly with `--telemetry=PATH`.
+  program, run its `prog.exe` directly with `--telemetry=PATH`. (The TypeScript ingest does not use `exec.native`:
+  its driver passes the switch to every program it launches.)
+- The pure core's phases inside `rpc.pure txn.commit` (checking, canonical encoding, hashing of the request's objects)
+  are one span; Lean's runtime does not expose allocator statistics, so memory is attributed by stage, not by
+  allocation site.
 - The drain thread's rate is the limit described under overhead. Dropped records are counted, not
   reconstructed.
 - Span ids are 53-bit safe; a process with more than 255 threads that record spans shares the dead ring

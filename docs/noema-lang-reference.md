@@ -1,0 +1,433 @@
+# Noema language reference, generated (WG-6771)
+
+Every table below is written by `noema-docs` from the code it describes and checked for drift (`lake exe noema-docs`).
+Do not edit between the markers; change the code and run `lake exe noema-docs --write`. The narrative is `docs/noema-lang.md`;
+the full tiers are `docs/design/noema-lang-tier0.md` and `docs/design/noema-lang-tier1.md`.
+
+## Grammar
+
+<!-- generated:grammar -->
+Operators (priority, type), loosest first: `:=` 1200 xfx, `;` 1100 xfy, `::` 1099 xfx, `|` 1090 xfy, `->` 1050 xfy, `,` 1000 xfy, `=>` 995 xfx, `is` 700 xfx, `:` 200 xfy. Arguments and list items are read at 999. A clause ends with `.` and white space.
+
+Declarators: `type` `def` `contract` `property` `note` `module` `derive`. Spec ids: `REQ-..` `AC-..` `TEST-..` `INV-..` `ADR-..` `SCN-..` `WP-..` `DEF-..`; implementation ids `type:name` `cmd:name` `qry:name` `err:name` `eff:name` `evt:name` `ui:name` `term:name`. A capitalised word is a variable; `$x` is `module.x`.
+<!-- end generated -->
+
+## Types
+
+<!-- generated:types -->
+Types: `int` `bool` `str` `unit` `u64` `u8` `u16` `u32` `i32` `i64` `i8` `i16` `u128` `i128` `char` `f32` `f64` `bytes`; `array(elem)` `tvar(i)` `arrow(dom, eff, cod)` `adt(name, args)`. Library sugar: `map(K, V)` `set(K)` `option(A)` `tuple(A1, .., An)` `ordering` (`tuple` takes 2 to 8 types).
+<!-- end generated -->
+
+## Clause forms
+
+<!-- generated:clauses -->
+| clause | reads as |
+| --- | --- |
+| `module eid.impl.` | the prefix `$x` stands for (`eid.impl.x`); no object |
+| `type T(A) :: c1(f: Ty, Ty) \| c2().` | an algebraic type; a named field also writes the note `T#names` |
+| `type T(A) :: .` | a type with no constructors |
+| `def D :: Ty.` | the signature of `D`; the equations below give its body |
+| `D(Pat, ..) := Body.` | one equation; patterns compile to nested `case` |
+| `derive T :: [eq, cmp].` | the definitions `T#eq` and `T#cmp` |
+| `contract AC-X :: Stmt.` | a protected claim: it must be proven (`decide`) to commit |
+| `property AC-X :: Stmt.` | a claim that may be bounded-checked, unstated or a hole |
+| `evidence(TEST-X, AC-X, Ev).` | evidence for a claim: `decide(Fuel)` or `bounded(Inputs, Fuel)` |
+| `note T :: kind(..).` | a link note on `T`: satisfies, verifies, gate, surface, assumes, emit, doc, refused |
+| `object(Id, Term).` | any object, in the Tier 0 clause form |
+<!-- end generated -->
+
+## Body forms
+
+<!-- generated:body -->
+| form | meaning |
+| --- | --- |
+| `lit(int(3))` | a literal: `int bool str unit u8 .. u128 i8 .. i128 char f32 f64 bytes` constructors |
+| `ref(Id)  ref(Id, [Ty])` | a definition, with type arguments when it has parameters |
+| `app(F, A, ..)` | application, curried |
+| `con(T, [Ty], 'Ctor', [Arg])` | a constructor of type `T` (name or index) |
+| `prim(P, [Arg])` | a primitive operation |
+| `case(S, [[X, ..] => Body])` | one alternative per constructor, in constructor order |
+| `fn(Self, X, Dom, [Eff], Cod, Body)` | a function value |
+| `perform(Op, Arg)` | an effect operation |
+| `fail(Ty, "msg")` | a structured failure |
+| `hole(Ty, "reason")` | a stated gap: the commit passes, emission is refused |
+| `refused(Ty, "code")` | a refusal: failure marked `refused:code` |
+| `eq(Ty)` | the structural equality of a closed type, `Ty -> Ty -> bool` |
+| `cmp(Ty)` | the structural order of a closed type, `Ty -> Ty -> ordering` |
+| `X is V, Body` | let: `X` names `V` in `Body` |
+| `( C -> T ; E )` | conditional chain, right-nested; a chain ends with an `E` arm |
+| `X` | a variable (capitalised word); `_` is a wildcard pattern |
+<!-- end generated -->
+
+## Refusal codes
+
+<!-- generated:refusals -->
+| code | raised when |
+| --- | --- |
+| `lang.dangling_id` | a spec id (`REQ-..`, `AC-..`, `cmd:..`) is absent from the spec store |
+| `lang.duplicate` | an id is written twice in one text |
+| `lang.no_clause` | a definition has a signature but no equation |
+| `lang.no_signature` | equations with no `def D :: Type` before them |
+| `lang.no_structural_order` | `eq` or `cmp` of a type that is not derived, or of a function or `bytes` |
+| `lang.note_schema` | a note kind that is not one of the fixed link notes, or a list note given a non-list |
+| `lang.pattern_shape` | equations that overlap, miss a constructor, mix variable and constructor patterns, or bind a name twice |
+| `lang.unknown_ctor` | a pattern or `con` names a constructor the type lacks |
+| `lang.unknown_target` | a note names an id that is neither in the file nor in the store |
+| `lang.unknown_type` | a type id that is neither in the file, the store nor the standard library |
+<!-- end generated -->
+
+## Commands and flags
+
+<!-- generated:commands -->
+| command | usage | does |
+| --- | --- | --- |
+| `noema-lang print` | `--db DB [--out FILE]` | the head snapshot of a store as Tier 0 clauses |
+| `noema-lang parse` | `--in FILE` | read a Tier 0 text: counts per kind and the snapshot id, or `line:col: reason` |
+| `noema-lang roundtrip` | `--db DB [--out FILE]` | print a store, read it back, compare every object and id |
+| `noema-lang check` | `--in FILE [--db DB]` | read a Tier 1 file, its holes and gates; with `--db` also the kernel check |
+| `noema-lang fmt` | `--in FILE [--out FILE] [--db DB] [--tier0]` | the canonical Tier 1 text (`--tier0`: the Tier 0 normal form) |
+| `noema-lang commit` | `--in FILE --db DB --author A [--message M] [--authorize ID]...` | commit a file as one transaction |
+| `noema-lang commit` | `--batch LIST --db DB --author A [--authorize ID]...` | commit every file named in LIST, loading the store once |
+| `noema-lang show` | `--db DB --prefix P [--home H] [--out FILE]` | stored objects as Tier 1 text |
+| `noema-lang gates` | `--db DB` | the Datalog gate audit of the whole store |
+| `noema-lang holes` | `--db DB --root ID...` | refuse (exit 1) when a hole or refusal is reachable from a root |
+| `noema-lang std` | `[--out FILE]` | the standard library as Tier 1 text, checked to read back to the same objects |
+
+| flag | argument | meaning |
+| --- | --- | --- |
+| `--db` | `DB` | the store (a SQLite file) |
+| `--in` | `FILE` | the input text |
+| `--out` | `FILE` | write the output here, not to standard output |
+| `--author` | `A` | the author of a commit |
+| `--message` | `M` | the commit message |
+| `--authorize` | `ID` | an object id whose change the commit authorizes (repeatable) |
+| `--tier0` |  | print Tier 0 clauses |
+| `--prefix` | `P` | the object-id prefix to show |
+| `--home` | `H` | the module prefix `$x` is printed against |
+| `--root` | `ID` | a root definition for the emission check (repeatable) |
+| `--batch` | `LIST` | a file listing one input file a line |
+<!-- end generated -->
+
+## Primitives
+
+The kernel primitives, from `Noema.Prim` (`Noema/Core/Syntax.lean`): `prim(Name, [Arg, ..])`.
+
+<!-- generated:primitives -->
+| primitive | parameters | signature |
+| --- | --- | --- |
+| `intAdd` |  | `int, int -> int` |
+| `intSub` |  | `int, int -> int` |
+| `intMul` |  | `int, int -> int` |
+| `intDiv` |  | `int, int -> int` |
+| `intMod` |  | `int, int -> int` |
+| `intNeg` |  | `int -> int` |
+| `intLt` |  | `int, int -> bool` |
+| `intLe` |  | `int, int -> bool` |
+| `intEq` |  | `int, int -> bool` |
+| `boolNot` |  | `bool -> bool` |
+| `boolAnd` |  | `bool, bool -> bool` |
+| `boolOr` |  | `bool, bool -> bool` |
+| `boolEq` |  | `bool, bool -> bool` |
+| `strAppend` |  | `str, str -> str` |
+| `strEq` |  | `str, str -> bool` |
+| `strLen` |  | `str -> int` |
+| `strOfInt` |  | `int -> str` |
+| `strLt` |  | `str, str -> bool` |
+| `strByteLen` |  | `str -> int` |
+| `strByteAt` |  | `str, int -> u8` |
+| `strOfBytes` |  | `bytes -> str` |
+| `strSlice` |  | `str, int, int -> str` |
+| `u64Add` |  | `u64, u64 -> u64` |
+| `u64Sub` |  | `u64, u64 -> u64` |
+| `u64Mul` |  | `u64, u64 -> u64` |
+| `u64AddChecked` |  | `u64, u64 -> u64` |
+| `u64SubChecked` |  | `u64, u64 -> u64` |
+| `u64MulChecked` |  | `u64, u64 -> u64` |
+| `u64Lt` |  | `u64, u64 -> bool` |
+| `u64Eq` |  | `u64, u64 -> bool` |
+| `u64OfInt` |  | `int -> u64` |
+| `u64ToInt` |  | `u64 -> int` |
+| `iBin(op, w)` | IntOp, IntWidth | `u8, u8 -> u8` at `iBin(add, u8)` |
+| `iUn(op, w)` | IntUnOp, IntWidth | `u8 -> u8` at `iUn(not, u8)` |
+| `iCmp(op, w)` | NumCmp, IntWidth | `u8, u8 -> bool` at `iCmp(eq, u8)` |
+| `iConv(src, dst)` | IntWidth, IntWidth | `u8 -> u8` at `iConv(u8, u8)` |
+| `iOfInt(w)` | IntWidth | `int -> u8` at `iOfInt(u8)` |
+| `iToInt(w)` | IntWidth | `u8 -> int` at `iToInt(u8)` |
+| `charOfU32` |  | `u32 -> char` |
+| `charToU32` |  | `char -> u32` |
+| `charCmp(op)` | NumCmp | `char, char -> bool` at `charCmp(eq)` |
+| `fBin(op, w)` | FloatOp, FloatWidth | `f32, f32 -> f32` at `fBin(add, f32)` |
+| `fUn(op, w)` | FloatUnOp, FloatWidth | `f32 -> f32` at `fUn(neg, f32)` |
+| `fFma(w)` | FloatWidth | `f32, f32, f32 -> f32` at `fFma(f32)` |
+| `fCmp(op, w)` | NumCmp, FloatWidth | `f32, f32 -> bool` at `fCmp(eq, f32)` |
+| `fUno(w)` | FloatWidth | `f32, f32 -> bool` at `fUno(f32)` |
+| `fExt` |  | `f32 -> f64` |
+| `fTrunc` |  | `f64 -> f32` |
+| `fOfInt(w)` | FloatWidth | `int -> f32` at `fOfInt(f32)` |
+| `fToInt(w)` | FloatWidth | `f32 -> int` at `fToInt(f32)` |
+| `fToIntSat(w, dst)` | FloatWidth, IntWidth | `f32 -> u8` at `fToIntSat(f32, u8)` |
+| `fToBits(w)` | FloatWidth | `f32 -> u32` at `fToBits(f32)` |
+| `fOfBits(w)` | FloatWidth | `u32 -> f32` at `fOfBits(f32)` |
+| `bytesMake` |  | `int, u8 -> bytes` |
+| `bytesLen` |  | `bytes -> int` |
+| `bytesGet(k)` | MemScalar | `bytes, int -> u8` at `bytesGet(int(u8))` |
+| `bytesSet(k)` | MemScalar | `bytes, int, u8 -> bytes` at `bytesSet(int(u8))` |
+| `bytesSlice` |  | `bytes, int, int -> bytes` |
+| `bytesConcat` |  | `bytes, bytes -> bytes` |
+| `arrMake(t)` | Ty | `int, int -> array(int)` at `arrMake(int)` |
+| `arrLen(t)` | Ty | `array(int) -> int` at `arrLen(int)` |
+| `arrGet(t)` | Ty | `array(int), int -> int` at `arrGet(int)` |
+| `arrSet(t)` | Ty | `array(int), int, int -> array(int)` at `arrSet(int)` |
+| `arrPush(t)` | Ty | `array(int), int -> array(int)` at `arrPush(int)` |
+| `arrSlice(t)` | Ty | `array(int), int, int -> array(int)` at `arrSlice(int)` |
+| `arrFold(t, s)` | Ty, Ty | `array(int), int, arrow(int, [], arrow(int, [], int)) -> int` at `arrFold(int, int)` |
+| `arrMap(t, s)` | Ty, Ty | `array(int), arrow(int, [], int) -> array(int)` at `arrMap(int, int)` |
+| `arrFoldK(t, s)` | Ty, Ty | `array(int), arrow(int, [], arrow(int, [], int)), int, int -> int` at `arrFoldK(int, int)` |
+| `arrMapK(t, s)` | Ty, Ty | `array(int), arrow(int, [], int), int, array(int), int -> array(int)` at `arrMapK(int, int)` |
+| `arrEmpty(t)` | Ty | ` -> array(int)` at `arrEmpty(int)` |
+| `callForeign(id, params, res)` | String, List Ty, Ty | ` -> int` at `callForeign("", [], int)` |
+
+Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64` `u128` `i8` `i16` `i128`; FloatWidth: `f32` `f64`; IntOp: `add` `sub` `mul` `addChecked` `subChecked` `mulChecked` `div` `rem` `and` `or` `xor` `shl` `shr`; IntUnOp: `not` `neg`; NumCmp: `eq` `ne` `lt` `le` `gt` `ge`; FloatOp: `add` `sub` `mul` `div` `min` `max`; FloatUnOp: `neg` `abs` `sqrt`; MemScalar: `int(w)` `float(w)`.
+<!-- end generated -->
+
+## Standard library
+
+The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
+
+<!-- generated:std -->
+28 types and 200 definitions.
+
+| type | constructors |
+| --- | --- |
+| `std.Map(A, B)` | `Mk(array(tuple(A, B)))` |
+| `std.Option(A)` | `None() \| Some(A)` |
+| `std.Ordering` | `Lt() \| Eq() \| Gt()` |
+| `std.Set(A)` | `Mk(array(A))` |
+| `std.Tuple2(A, B)` | `Mk(A, B)` |
+| `std.Tuple3(A, B, C)` | `Mk(A, B, C)` |
+| `std.Tuple4(A, B, C, D)` | `Mk(A, B, C, D)` |
+| `std.Tuple5(A, B, C, D, E)` | `Mk(A, B, C, D, E)` |
+| `std.Tuple6(A, B, C, D, E, F)` | `Mk(A, B, C, D, E, F)` |
+| `std.Tuple7(A, B, C, D, E, F, G)` | `Mk(A, B, C, D, E, F, G)` |
+| `std.Tuple8(A, B, C, D, E, F, G, H)` | `Mk(A, B, C, D, E, F, G, H)` |
+| `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel() \| WindowClose() \| OpenUrl(str) \| PickFile(u64, str) \| WriteFile(u64, str, str)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64)` |
+| `std.ui.Align` | `Start() \| Center() \| End()` |
+| `std.ui.Color` | `Mk(u8, u8, u8, u8)` |
+| `std.ui.Font` | `Proportional() \| Monospace()` |
+| `std.ui.Frame` | `Mk(adt(std.ui.Style, []), adt(std.ui.Color, []), array(adt(std.ui.Node, [])), str)` |
+| `std.ui.Label` | `Mk(u8, str)` |
+| `std.ui.Mask` | `Mk(u32, u32, array(u8))` |
+| `std.ui.Menu` | `Mk(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])))` |
+| `std.ui.MenuItem` | `Entry(u32, adt(std.ui.Label, []), str, bool, bool) \| Separator() \| Sub(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])))` |
+| `std.ui.Node` | `Fill(adt(std.ui.Rect, []), adt(std.ui.Color, [])) \| Border(adt(std.ui.Rect, []), f64, adt(std.ui.Color, [])) \| Line(i32, i32, i32, i32, f64, adt(std.ui.Color, [])) \| Text(adt(std.ui.Rect, []), adt(std.ui.Text, []), adt(std.ui.Align, []), adt(std.ui.Align, [])) \| Button(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Text, []), bool, bool) \| Field(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), str) \| Number(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), i64, i64, i64) \| Canvas(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), u32, u32, array(u32)) \| Clip(adt(std.ui.Rect, []), array(adt(std.ui.Node, []))) \| MenuBar(adt(std.ui.Rect, []), array(adt(std.ui.Menu, []))) \| Icon(adt(std.ui.Rect, []), adt(std.ui.Mask, []), adt(std.ui.Color, [])) \| IconButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Mask, []), bool, bool)` |
+| `std.ui.Pressed` | `Mk(adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, i32)` |
+| `std.ui.Rect` | `Mk(i32, i32, i32, i32)` |
+| `std.ui.Style` | `Mk(bool, adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), array(adt(std.ui.WidgetVisuals, [])), f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, array(adt(std.ui.TextStyle, [])), f64, adt(std.ui.Pressed, []))` |
+| `std.ui.Text` | `Mk(str, f64, adt(std.ui.Font, []), adt(std.ui.Color, []))` |
+| `std.ui.TextStyle` | `Mk(str, f64, adt(std.ui.Font, []))` |
+| `std.ui.WidgetVisuals` | `Mk(adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), u8, f64, adt(std.ui.Color, []), f64)` |
+
+| definition | type |
+| --- | --- |
+| `std.Map#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(map(A, B), [], arrow(map(A, B), [], ordering))))` |
+| `std.Map#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(map(A, B), [], arrow(map(A, B), [], bool))))` |
+| `std.Option#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(option(A), [], arrow(option(A), [], ordering)))` |
+| `std.Option#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(option(A), [], arrow(option(A), [], bool)))` |
+| `std.Ordering#cmp` | `arrow(ordering, [], arrow(ordering, [], ordering))` |
+| `std.Ordering#eq` | `arrow(ordering, [], arrow(ordering, [], bool))` |
+| `std.Set#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], ordering)))` |
+| `std.Set#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(set(A), [], arrow(set(A), [], bool)))` |
+| `std.Tuple2#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(tuple(A, B), [], arrow(tuple(A, B), [], ordering))))` |
+| `std.Tuple2#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(tuple(A, B), [], arrow(tuple(A, B), [], bool))))` |
+| `std.Tuple3#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(C, [], arrow(C, [], ordering)), [], arrow(tuple(A, B, C), [], arrow(tuple(A, B, C), [], ordering)))))` |
+| `std.Tuple3#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(arrow(C, [], arrow(C, [], bool)), [], arrow(tuple(A, B, C), [], arrow(tuple(A, B, C), [], bool)))))` |
+| `std.Tuple4#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(C, [], arrow(C, [], ordering)), [], arrow(arrow(D, [], arrow(D, [], ordering)), [], arrow(tuple(A, B, C, D), [], arrow(tuple(A, B, C, D), [], ordering))))))` |
+| `std.Tuple4#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(arrow(C, [], arrow(C, [], bool)), [], arrow(arrow(D, [], arrow(D, [], bool)), [], arrow(tuple(A, B, C, D), [], arrow(tuple(A, B, C, D), [], bool))))))` |
+| `std.Tuple5#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(C, [], arrow(C, [], ordering)), [], arrow(arrow(D, [], arrow(D, [], ordering)), [], arrow(arrow(E, [], arrow(E, [], ordering)), [], arrow(tuple(A, B, C, D, E), [], arrow(tuple(A, B, C, D, E), [], ordering)))))))` |
+| `std.Tuple5#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(arrow(C, [], arrow(C, [], bool)), [], arrow(arrow(D, [], arrow(D, [], bool)), [], arrow(arrow(E, [], arrow(E, [], bool)), [], arrow(tuple(A, B, C, D, E), [], arrow(tuple(A, B, C, D, E), [], bool)))))))` |
+| `std.Tuple6#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(C, [], arrow(C, [], ordering)), [], arrow(arrow(D, [], arrow(D, [], ordering)), [], arrow(arrow(E, [], arrow(E, [], ordering)), [], arrow(arrow(F, [], arrow(F, [], ordering)), [], arrow(tuple(A, B, C, D, E, F), [], arrow(tuple(A, B, C, D, E, F), [], ordering))))))))` |
+| `std.Tuple6#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(arrow(C, [], arrow(C, [], bool)), [], arrow(arrow(D, [], arrow(D, [], bool)), [], arrow(arrow(E, [], arrow(E, [], bool)), [], arrow(arrow(F, [], arrow(F, [], bool)), [], arrow(tuple(A, B, C, D, E, F), [], arrow(tuple(A, B, C, D, E, F), [], bool))))))))` |
+| `std.Tuple7#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(C, [], arrow(C, [], ordering)), [], arrow(arrow(D, [], arrow(D, [], ordering)), [], arrow(arrow(E, [], arrow(E, [], ordering)), [], arrow(arrow(F, [], arrow(F, [], ordering)), [], arrow(arrow(G, [], arrow(G, [], ordering)), [], arrow(tuple(A, B, C, D, E, F, G), [], arrow(tuple(A, B, C, D, E, F, G), [], ordering)))))))))` |
+| `std.Tuple7#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(arrow(C, [], arrow(C, [], bool)), [], arrow(arrow(D, [], arrow(D, [], bool)), [], arrow(arrow(E, [], arrow(E, [], bool)), [], arrow(arrow(F, [], arrow(F, [], bool)), [], arrow(arrow(G, [], arrow(G, [], bool)), [], arrow(tuple(A, B, C, D, E, F, G), [], arrow(tuple(A, B, C, D, E, F, G), [], bool)))))))))` |
+| `std.Tuple8#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(C, [], arrow(C, [], ordering)), [], arrow(arrow(D, [], arrow(D, [], ordering)), [], arrow(arrow(E, [], arrow(E, [], ordering)), [], arrow(arrow(F, [], arrow(F, [], ordering)), [], arrow(arrow(G, [], arrow(G, [], ordering)), [], arrow(arrow(H, [], arrow(H, [], ordering)), [], arrow(tuple(A, B, C, D, E, F, G, H), [], arrow(tuple(A, B, C, D, E, F, G, H), [], ordering))))))))))` |
+| `std.Tuple8#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(arrow(C, [], arrow(C, [], bool)), [], arrow(arrow(D, [], arrow(D, [], bool)), [], arrow(arrow(E, [], arrow(E, [], bool)), [], arrow(arrow(F, [], arrow(F, [], bool)), [], arrow(arrow(G, [], arrow(G, [], bool)), [], arrow(arrow(H, [], arrow(H, [], bool)), [], arrow(tuple(A, B, C, D, E, F, G, H), [], arrow(tuple(A, B, C, D, E, F, G, H), [], bool))))))))))` |
+| `std.array.all` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
+| `std.array.any` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
+| `std.array.bsearch` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], int))))` |
+| `std.array.concat` | `arrow(array(A), [], arrow(array(A), [], array(A)))` |
+| `std.array.filter` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], array(A)))` |
+| `std.array.insert_at` | `arrow(array(A), [], arrow(int, [], arrow(A, [], array(A))))` |
+| `std.array.range` | `arrow(int, [], arrow(int, [], array(int)))` |
+| `std.array.remove_at` | `arrow(array(A), [], arrow(int, [], array(A)))` |
+| `std.array.tabulate` | `arrow(int, [], arrow(arrow(int, [], A), [], array(A)))` |
+| `std.blake3.chunk` | `arrow(array(u32), [], arrow(array(u8), [], arrow(int, [], arrow(u32, [], arrow(bool, [], arrow(u64, [], array(u32)))))))` |
+| `std.blake3.compress` | `arrow(array(u32), [], arrow(array(u32), [], arrow(u64, [], arrow(u32, [], arrow(u32, [], array(u32))))))` |
+| `std.blake3.left_len` | `arrow(int, [], int)` |
+| `std.blake3.node` | `arrow(array(u32), [], arrow(array(u8), [], arrow(u32, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(u64, [], array(u32))))))))` |
+| `std.blake3.out` | `arrow(array(u32), [], arrow(int, [], array(u8)))` |
+| `std.blake3.root` | `arrow(array(u32), [], arrow(u32, [], arrow(array(u8), [], array(u32))))` |
+| `std.blake3.root_at` | `arrow(array(u32), [], arrow(u32, [], arrow(array(u8), [], arrow(u64, [], array(u32)))))` |
+| `std.blake3.words` | `arrow(array(u8), [], arrow(int, [], arrow(int, [], array(u32))))` |
+| `std.blake3.xof` | `arrow(array(u32), [], arrow(u32, [], arrow(array(u8), [], arrow(int, [], array(u8)))))` |
+| `std.char.code` | `arrow(char, [], int)` |
+| `std.char.is_ascii` | `arrow(char, [], bool)` |
+| `std.char.is_ascii_alnum` | `arrow(char, [], bool)` |
+| `std.char.is_ascii_alpha` | `arrow(char, [], bool)` |
+| `std.char.is_ascii_digit` | `arrow(char, [], bool)` |
+| `std.char.is_ascii_lower` | `arrow(char, [], bool)` |
+| `std.char.is_ascii_printable` | `arrow(char, [], bool)` |
+| `std.char.is_ascii_upper` | `arrow(char, [], bool)` |
+| `std.char.is_control` | `arrow(char, [], bool)` |
+| `std.char.is_whitespace` | `arrow(char, [], bool)` |
+| `std.cmp.array` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(array(A), [], ordering)))` |
+| `std.cmp.bool` | `arrow(bool, [], arrow(bool, [], ordering))` |
+| `std.cmp.char` | `arrow(char, [], arrow(char, [], ordering))` |
+| `std.cmp.f32` | `arrow(f32, [], arrow(f32, [], ordering))` |
+| `std.cmp.f64` | `arrow(f64, [], arrow(f64, [], ordering))` |
+| `std.cmp.i128` | `arrow(i128, [], arrow(i128, [], ordering))` |
+| `std.cmp.i16` | `arrow(i16, [], arrow(i16, [], ordering))` |
+| `std.cmp.i32` | `arrow(i32, [], arrow(i32, [], ordering))` |
+| `std.cmp.i64` | `arrow(i64, [], arrow(i64, [], ordering))` |
+| `std.cmp.i8` | `arrow(i8, [], arrow(i8, [], ordering))` |
+| `std.cmp.int` | `arrow(int, [], arrow(int, [], ordering))` |
+| `std.cmp.str` | `arrow(str, [], arrow(str, [], ordering))` |
+| `std.cmp.u128` | `arrow(u128, [], arrow(u128, [], ordering))` |
+| `std.cmp.u16` | `arrow(u16, [], arrow(u16, [], ordering))` |
+| `std.cmp.u32` | `arrow(u32, [], arrow(u32, [], ordering))` |
+| `std.cmp.u64` | `arrow(u64, [], arrow(u64, [], ordering))` |
+| `std.cmp.u8` | `arrow(u8, [], arrow(u8, [], ordering))` |
+| `std.cmp.unit` | `arrow(unit, [], arrow(unit, [], ordering))` |
+| `std.eq.array` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(array(A), [], arrow(array(A), [], bool)))` |
+| `std.eq.bool` | `arrow(bool, [], arrow(bool, [], bool))` |
+| `std.eq.char` | `arrow(char, [], arrow(char, [], bool))` |
+| `std.eq.f32` | `arrow(f32, [], arrow(f32, [], bool))` |
+| `std.eq.f64` | `arrow(f64, [], arrow(f64, [], bool))` |
+| `std.eq.i128` | `arrow(i128, [], arrow(i128, [], bool))` |
+| `std.eq.i16` | `arrow(i16, [], arrow(i16, [], bool))` |
+| `std.eq.i32` | `arrow(i32, [], arrow(i32, [], bool))` |
+| `std.eq.i64` | `arrow(i64, [], arrow(i64, [], bool))` |
+| `std.eq.i8` | `arrow(i8, [], arrow(i8, [], bool))` |
+| `std.eq.int` | `arrow(int, [], arrow(int, [], bool))` |
+| `std.eq.str` | `arrow(str, [], arrow(str, [], bool))` |
+| `std.eq.u128` | `arrow(u128, [], arrow(u128, [], bool))` |
+| `std.eq.u16` | `arrow(u16, [], arrow(u16, [], bool))` |
+| `std.eq.u32` | `arrow(u32, [], arrow(u32, [], bool))` |
+| `std.eq.u64` | `arrow(u64, [], arrow(u64, [], bool))` |
+| `std.eq.u8` | `arrow(u8, [], arrow(u8, [], bool))` |
+| `std.eq.unit` | `arrow(unit, [], arrow(unit, [], bool))` |
+| `std.f64.acos` | `arrow(f64, [], f64)` |
+| `std.f64.atan` | `arrow(f64, [], f64)` |
+| `std.f64.atan2` | `arrow(f64, [], arrow(f64, [], f64))` |
+| `std.f64.atan_poly` | `arrow(f64, [], f64)` |
+| `std.f64.ceil` | `arrow(f64, [], f64)` |
+| `std.f64.copysign` | `arrow(f64, [], arrow(f64, [], f64))` |
+| `std.f64.cos` | `arrow(f64, [], f64)` |
+| `std.f64.exp` | `arrow(f64, [], f64)` |
+| `std.f64.floor` | `arrow(f64, [], f64)` |
+| `std.f64.fract` | `arrow(f64, [], f64)` |
+| `std.f64.is_finite` | `arrow(f64, [], bool)` |
+| `std.f64.k_cos` | `arrow(f64, [], arrow(f64, [], f64))` |
+| `std.f64.k_sin` | `arrow(f64, [], arrow(f64, [], arrow(int, [], f64)))` |
+| `std.f64.k_tan` | `arrow(f64, [], arrow(f64, [], arrow(int, [], f64)))` |
+| `std.f64.ln` | `arrow(f64, [], f64)` |
+| `std.f64.ln_core` | `arrow(f64, [], arrow(int, [], f64))` |
+| `std.f64.pow` | `arrow(f64, [], arrow(f64, [], f64))` |
+| `std.f64.pow2` | `arrow(int, [], f64)` |
+| `std.f64.pow_tail` | `arrow(f64, [], arrow(f64, [], arrow(f64, [], arrow(f64, [], f64))))` |
+| `std.f64.rem_pio2` | `arrow(f64, [], tuple(int, f64, f64))` |
+| `std.f64.rem_pio2_medium` | `arrow(f64, [], arrow(int, [], tuple(int, f64, f64)))` |
+| `std.f64.round` | `arrow(f64, [], f64)` |
+| `std.f64.round_half_even` | `arrow(f64, [], f64)` |
+| `std.f64.scalbn` | `arrow(f64, [], arrow(int, [], f64))` |
+| `std.f64.sin` | `arrow(f64, [], f64)` |
+| `std.f64.tan` | `arrow(f64, [], f64)` |
+| `std.f64.trunc` | `arrow(f64, [], f64)` |
+| `std.fst` | `arrow(tuple(A, B), [], A)` |
+| `std.hash.blake3` | `arrow(array(u8), [], array(u8))` |
+| `std.hash.blake3_derive_key` | `arrow(str, [], arrow(array(u8), [], array(u8)))` |
+| `std.hash.blake3_derive_key_xof` | `arrow(str, [], arrow(array(u8), [], arrow(int, [], array(u8))))` |
+| `std.hash.blake3_keyed` | `arrow(array(u8), [], arrow(array(u8), [], array(u8)))` |
+| `std.hash.blake3_keyed_xof` | `arrow(array(u8), [], arrow(array(u8), [], arrow(int, [], array(u8))))` |
+| `std.hash.blake3_xof` | `arrow(array(u8), [], arrow(int, [], array(u8)))` |
+| `std.int.abs` | `arrow(int, [], int)` |
+| `std.int.and` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.clamp` | `arrow(int, [], arrow(int, [], arrow(int, [], int)))` |
+| `std.int.div_euclid` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.div_floor` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.div_round_half_even` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.div_trunc` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.max` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.min` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.mod_floor` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.not` | `arrow(int, [], int)` |
+| `std.int.or` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.pow` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.pow2` | `arrow(int, [], int)` |
+| `std.int.rem_euclid` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.rem_trunc` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.shl` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.shr` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.xor` | `arrow(int, [], arrow(int, [], int))` |
+| `std.map.empty` | `map(A, B)` |
+| `std.map.entries` | `arrow(map(A, B), [], array(tuple(A, B)))` |
+| `std.map.get` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], option(B))))` |
+| `std.map.get_or` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], arrow(B, [], B))))` |
+| `std.map.has` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], bool)))` |
+| `std.map.insert` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], arrow(B, [], map(A, B)))))` |
+| `std.map.keys` | `arrow(map(A, B), [], array(A))` |
+| `std.map.of_entries` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(tuple(A, B)), [], map(A, B)))` |
+| `std.map.remove` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], map(A, B))))` |
+| `std.map.search` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], int)))` |
+| `std.map.singleton` | `arrow(A, [], arrow(B, [], map(A, B)))` |
+| `std.map.size` | `arrow(map(A, B), [], int)` |
+| `std.map.union` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(map(A, B), [], map(A, B))))` |
+| `std.map.values` | `arrow(map(A, B), [], array(B))` |
+| `std.rand.derive` | `arrow(str, [], arrow(u64, [], arrow(str, [], u64)))` |
+| `std.rand.derive_indexed` | `arrow(str, [], arrow(u64, [], arrow(str, [], arrow(u64, [], u64))))` |
+| `std.rand.draw_u64` | `arrow(u64, [], arrow(u64, [], u64))` |
+| `std.rand.pick` | `arrow(u64, [], arrow(u64, [], arrow(array(A), [], A)))` |
+| `std.rand.range` | `arrow(u64, [], arrow(u64, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.rand.unit_f64` | `arrow(u64, [], arrow(u64, [], f64))` |
+| `std.set.diff` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], set(A))))` |
+| `std.set.elements` | `arrow(set(A), [], array(A))` |
+| `std.set.empty` | `set(A)` |
+| `std.set.has` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(A, [], bool)))` |
+| `std.set.insert` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(A, [], set(A))))` |
+| `std.set.inter` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], set(A))))` |
+| `std.set.of_array` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], set(A)))` |
+| `std.set.remove` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(A, [], set(A))))` |
+| `std.set.singleton` | `arrow(A, [], set(A))` |
+| `std.set.size` | `arrow(set(A), [], int)` |
+| `std.set.union` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], set(A))))` |
+| `std.snd` | `arrow(tuple(A, B), [], B)` |
+| `std.str.all_chars` | `arrow(str, [], arrow(arrow(char, [], bool), [], bool))` |
+| `std.str.any_chars` | `arrow(str, [], arrow(arrow(char, [], bool), [], bool))` |
+| `std.str.bytes` | `arrow(str, [], array(u8))` |
+| `std.str.char_at` | `arrow(str, [], arrow(int, [], char))` |
+| `std.str.char_len` | `arrow(str, [], int)` |
+| `std.str.char_offset` | `arrow(str, [], arrow(int, [], arrow(int, [], int)))` |
+| `std.str.chars` | `arrow(str, [], array(char))` |
+| `std.str.chars_from` | `arrow(str, [], arrow(int, [], arrow(array(char), [], array(char))))` |
+| `std.str.contains` | `arrow(str, [], arrow(str, [], bool))` |
+| `std.str.ends_with` | `arrow(str, [], arrow(str, [], bool))` |
+| `std.str.find` | `arrow(str, [], arrow(str, [], int))` |
+| `std.str.has_control` | `arrow(str, [], bool)` |
+| `std.str.is_ascii` | `arrow(str, [], bool)` |
+| `std.str.is_nfc` | `arrow(str, [], bool)` |
+| `std.str.is_printable_ascii` | `arrow(str, [], bool)` |
+| `std.str.lower_ascii` | `arrow(str, [], str)` |
+| `std.str.lower_ascii_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
+| `std.str.match_at` | `arrow(str, [], arrow(str, [], arrow(int, [], bool)))` |
+| `std.str.prefix_bytes` | `arrow(str, [], arrow(int, [], str))` |
+| `std.str.prefix_chars` | `arrow(str, [], arrow(int, [], str))` |
+| `std.str.starts_with` | `arrow(str, [], arrow(str, [], bool))` |
+| `std.str.trim` | `arrow(str, [], str)` |
+| `std.str.trim_end` | `arrow(str, [], str)` |
+| `std.str.trim_start` | `arrow(str, [], str)` |
+| `std.str.upper_ascii` | `arrow(str, [], str)` |
+| `std.str.upper_ascii_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
+| `std.str.ws_end` | `arrow(str, [], arrow(int, [], arrow(int, [], int)))` |
+| `std.str.ws_start` | `arrow(str, [], arrow(int, [], int))` |
+| `std.utf8.width` | `arrow(str, [], arrow(int, [], int))` |
+<!-- end generated -->

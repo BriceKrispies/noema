@@ -1,14 +1,17 @@
 /-!
 # The TypeScript checker export, `TSX1` (WG-6541)
 
-The pinned tsc (5.0.2, run under node by `plugins/typescript/export/tsexport.cjs` in the sandbox) writes the checked
+The tsc the repository declares (else the pinned 5.0.2; `plugins/typescript/TOOLCHAIN.md`), run under node by
+`plugins/typescript/export/tsexport.cjs` in the sandbox, writes the checked
 program of one tsconfig as text, one record per line, in a fixed section order:
 
 | line | fields | holds |
 |---|---|---|
 | `TSX1` | | the format |
 | `TOOL typescript <u16>` | | the compiler version |
+| `TOOLCHAIN <u16 source> <integrity> <u16 tarball>` | | only for a compiler the repository declares (WG-6726, `plugins/typescript/TOOLCHAIN.md`): where it is declared, the package's sha512 integrity and the registry tarball it came from |
 | `HOST node <u16>` | | the node version that ran the exporter |
+| `PROGRAM <u16 tsconfig> <rank> <ranks>` | | only in an export of a plan (WG-6725, WG-6733, `plugins/typescript/TOOLCHAIN.md`): the configuration, relative to the project's directory, that checked and accepted every file of the export, and its place in its tie group |
 | `OPTIONS <u16>` | | the options that decide the meaning (no paths), as JSON |
 | `FILE <i> <u16 path> <sha256> <bytes>` | | one line per source file, sorted by path, with the bytes' digest |
 | `TYPE <i> <u16 text> <flags>` | | a checker type, interned in first-occurrence order (a claim: TypeScript's types are unsound and erased) |
@@ -17,7 +20,7 @@ program of one tsconfig as text, one record per line, in a fixed section order:
 | `NODE <file> <id> <parent> <kind> <start> <end> <line> <col> <flags> <sym> <type>` | | a node of the checked AST, pre-order, ids from 1, parent 0 at the root |
 | `TEXT <id> <u16 value> <u16 raw>` | | the value and source text of a literal node (string, numeric, no-substitution template, and the head, middle and tail of a template) |
 | `IMPORT <file> <id> <u16 spec> <target>` | | a module reference: `F<file>` (a project file), `X<u16 name>` (an external package), `E<u16 base name>` (a library file), `U<u16 spec>` (unresolved) or `-` |
-| `DIAG <file> <code> <pos> <category> <u16 message>` | | a diagnostic the checker reports (the export refuses a program with errors) |
+| `DIAG <file> <code> <pos> <category> <u16 message>` | | a diagnostic the checker reports on an exported file or the program; a file with errors is refused by name and left out (WG-6725: `<export>.refused.tsv`) |
 | `END` | | the last line |
 
 Fields are separated by one space. A number is decimal with no sign and no leading zero. A `u16` field is the JavaScript
@@ -53,7 +56,9 @@ inductive K where
 
 def schema : String → Option (List K)
   | "TOOL" => some [.w, .h]
+  | "TOOLCHAIN" => some [.h, .w, .h]
   | "HOST" => some [.w, .h]
+  | "PROGRAM" => some [.h, .n, .n]
   | "OPTIONS" => some [.h]
   | "FILE" => some [.n, .h, .w, .n]
   | "TYPE" => some [.n, .h, .n]
@@ -67,7 +72,7 @@ def schema : String → Option (List K)
 
 /-- The section a tag belongs to; the sections must come in this order. -/
 def phase : String → Option Nat
-  | "TOOL" | "HOST" | "OPTIONS" => some 0
+  | "TOOL" | "TOOLCHAIN" | "HOST" | "PROGRAM" | "OPTIONS" => some 0
   | "FILE" => some 1
   | "TYPE" => some 2
   | "SYM" | "ORIGIN" => some 3
