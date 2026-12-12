@@ -239,6 +239,8 @@ def tier1 (log : IO.Ref (Array String)) : IO Unit := do
   let snap := Snapshot.ofList hole
   check log "tier1: emission refuses a root that reaches a hole" ((reachableHoles snap ["t.r"]).map (·.1) == ["t.h"])
   check log "tier1: emission allows a root without holes" ((reachableHoles snap ["t.k"]).isEmpty)
+  check log "tier1: a hole behind repeated roots is still reached" ((reachableHoles snap (List.replicate 20 "t.k" ++ ["t.r"])).map (·.1) == ["t.h"])
+  check log "tier1: a root that is not in the store is reported missing" (reachableHoles snap ["t.absent"] == [("t.absent", ["missing:t.absent"])])
   check log "tier1: the hole leaves a marker note" (hole.any (·.1 == "t.h#holes"))
   -- gates: the claims of the ACs a gating test verifies become requiredProps; a test that verifies nothing is unresolved
   let gated := objsOf (src "def $c :: arrow(int, [], int).\n$c(X) := X.\ncontract AC-T-1.1 :: holds(lit(bool(true))).\nnote TEST-T-1 :: verifies([AC-T-1.1]).\nnote $c :: gate([TEST-T-1]).\n")
