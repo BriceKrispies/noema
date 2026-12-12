@@ -24,12 +24,15 @@ pub struct WindowOpts {
     /// the renderer's dithering (noise that hides banding in gradients); on by default, off gives flat colours
     /// whose pixels are the exact result of the draw, for captures that are compared
     pub dithering: bool,
+    /// input frames fed to the window as its own input, one per frame, once the window has its size; the program
+    /// clock follows the trace's (`headless::clock_ms`) while they last
+    pub drive: crate::trace::Frames,
 }
 
 impl Default for WindowOpts {
     fn default() -> Self {
         WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0),
-            one_pixel_per_point: false, dithering: true }
+            one_pixel_per_point: false, dithering: true, drive: Vec::new() }
     }
 }
 
@@ -41,15 +44,38 @@ pub struct App<P: Program> {
     shot_requested: bool,
     shot_done: std::sync::Arc<std::sync::atomic::AtomicBool>,
     scale_stage: u8,
+    /// the next frame of `opts.drive` to feed, once the window has its size
+    driven: usize,
+    /// frames run with the window at its size, before driving starts
+    settled: u64,
 }
 
 impl<P: Program> App<P> {
     pub fn new(host: Host<P>, opts: WindowOpts) -> Self {
-        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0 }
+        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0 }
+    }
+}
+
+impl<P: Program> App<P> {
+    /// Driving starts two frames after the window was asked for its size (or at once without a size request).
+    fn driving(&self) -> bool {
+        (!self.opts.one_pixel_per_point || self.scale_stage >= 2) && self.settled >= 2 && self.driven < self.opts.drive.len()
     }
 }
 
 impl<P: Program> eframe::App for App<P> {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if self.driving() {
+            let f = &self.opts.drive[self.driven];
+            for i in f {
+                if let crate::trace::Input::Host(r) = i { self.host.feed_recorded(r.clone()); }
+            }
+            // the trace is the input of this frame: the window's own pointer and keys are not mixed in
+            raw.events = f.iter().filter_map(crate::trace::Input::to_egui).collect();
+            self.driven += 1;
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if self.opts.one_pixel_per_point && self.scale_stage < 2 {
             // points are pixels from here on.  The window is asked for `size` of them one frame later: a size
@@ -63,7 +89,12 @@ impl<P: Program> eframe::App for App<P> {
             }
             self.scale_stage += 1;
         }
-        let now = self.opts.clock_base_ms + (ui.input(|i| i.time) * 1000.0) as u64;
+        if !self.opts.one_pixel_per_point || self.scale_stage >= 2 { self.settled += 1; }
+        let now = if !self.opts.drive.is_empty() {
+            self.opts.clock_base_ms + crate::headless::clock_ms(self.driven as u64)
+        } else {
+            self.opts.clock_base_ms + (ui.input(|i| i.time) * 1000.0) as u64
+        };
         self.host.advance(now);
         let area = ui.max_rect().size();
         match self.host.view(area.x, area.y) {
