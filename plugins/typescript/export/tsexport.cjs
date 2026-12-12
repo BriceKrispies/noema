@@ -238,7 +238,8 @@ if (runs.length === 0) {
 }
 // the files this unit checks: those offered to it by any of its programs, and every file that has no owner in the project
 // (the default library, declarations of other packages): their diagnostics are the program's own
-const scope = runs.some((r) => r.own === null) ? null : new Set(runs.flatMap((r) => [...r.own]));
+// `--check-all` checks every file the program loads (the pipeline before WG-6772): for comparing the two, never for ingest
+const scope = process.argv.includes("--check-all") || runs.some((r) => r.own === null) ? null : new Set(runs.flatMap((r) => [...r.own]));
 const inScope = (sf) => { const abs = path.resolve(sf.fileName); return scope === null || !inBase(abs) || scope.has(key(abs)); };
 tel.attr("programs", runs.length);
 tel.attr("offered_files", scope === null ? -1 : scope.size);
@@ -289,7 +290,7 @@ if (!shares.every((c) => c)) {
   // syntactic and semantic diagnostics are cached by the program, and each file's check is timed
   const scoped = program.getSourceFiles().filter(inScope);
   T("ts.check", () => {
-    for (const sf of scoped) {
+    for (const sf of process.argv.includes("--check-reverse") ? scoped.slice().reverse() : scoped) {
       T(inBase(path.resolve(sf.fileName)) ? "ts.check.file" : "ts.check.external", () => {
         tel.attr("path", sf.fileName);
         tel.attr("chars", sf.text.length);
@@ -440,17 +441,27 @@ function emitProgram(R, shared) {
     }
     return id;
   }
+  // A symbol is exported by what it is, never by which checker object stands for it. The checker answers a property access
+  // with the declared member or with an instantiated copy of it (the `Transient` flag), depending on which files it has
+  // checked and in what order, and the copy has the same name and declaration: one SYM row per name, flags (without the
+  // Transient bit) and declaration, so the export does not change with the order of the checks. The instantiation itself is
+  // carried by the TYPE of each node, which does not depend on it.
   const symIds = new Map();
+  const symByKey = new Map();
   const symLines = [];
+  let symNoDecl = 0;
   function symbolId(s) {
     if (!s) return 0;
     let id = symIds.get(s);
     if (id === undefined) {
-      id = symIds.size + 1;
-      symIds.set(s, id);
       const decl = s.valueDeclaration || (s.declarations && s.declarations[0]);
-      const df = decl ? fileIndex.get(decl.getSourceFile()) || 0 : 0;
-      const dpos = decl ? decl.getStart(decl.getSourceFile()) : 0;
+      const flags = s.flags & ~ts.SymbolFlags.Transient;
+      const dsf = decl ? decl.getSourceFile() : null;
+      const k = decl ? [s.getName(), flags, dsf.fileName, decl.getStart(dsf)].join("\0") : null;
+      if (k !== null && symByKey.has(k)) { id = symByKey.get(k); symIds.set(s, id); return id; }
+      id = symByKey.size + symNoDecl + 1;
+      if (k !== null) symByKey.set(k, id); else symNoDecl += 1;
+      symIds.set(s, id);
       symLines.push(`SYM ${id} ${u16(s.getName())} ${s.flags} ${df} ${dpos}`);
       // the declaration file of a symbol declared outside the project's own files (WG-6643): a default library file
       // (`lib/<name>`), a file of an external package (`pkg/<path under node_modules>`), or another file (`file/<name>`)
