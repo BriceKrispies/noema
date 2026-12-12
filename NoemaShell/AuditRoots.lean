@@ -10,6 +10,7 @@ import Noema.Lang.File
 import Noema.Lang.Print
 import Noema.Lang.PrintObj
 import Noema.Lang.Gate
+import Noema.Lang.Forms
 import NoemaShell.GitDir
 import NoemaShell.Repo
 import Codegen.Code
