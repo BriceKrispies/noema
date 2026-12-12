@@ -1,0 +1,7 @@
+[
+  { "capability": "Tier 1 declares a type with no constructors (WG-6720): `type T :: .` parses, prints and round-trips; `derive T :: [eq, cmp].` emits the vacuous bodies T#eq := true and T#cmp := Eq (no value of the type exists), and a type that carries it derives as any other; noema-lang check and commit accept it, and it lowers to Rust as an enum whose only variant is the filler `__Z` used as the zero of a local of the type, which no program builds and every match traps on (an agreement case); a case over such a value needs a typed empty case in the kernel and is not part of this",
+    "status": "implemented",
+    "modules": ["Noema.Lang.Surface", "Noema.Lang.File", "Noema.Lang.Print", "Noema.Lang.PrintObj", "Codegen.Rust", "NoemaTests.LangTest", "NoemaTests.StdCorpus"],
+    "limitations": [
+      "A case over a value of an empty type is not expressible: the kernel rejects `case s []` (Diag.emptyCase) because it has no unique type; a typed empty case or absurd node in Noema/Core would close it" ] }
+]

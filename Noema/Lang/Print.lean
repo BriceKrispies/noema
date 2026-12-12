@@ -73,6 +73,7 @@ def flat : Nat → Term → Nat → String
     | .str _ s => (escapeInto '"' s "\"").push '"'
     | .list _ xs => "[" ++ ", ".intercalate (xs.map (go · 999)) ++ "]"
     | .app _ "$v" [.str _ n] => n
+    | .app _ "$empty" [] => ""
     | .app _ "$r" [.num _ i] => s!"#{i}"
     | .app _ "$s" [.str _ s] => s
     | .app _ "$rel" [.str _ s] => if bareAtom s then "$" ++ s else "$" ++ atomInto s ""
