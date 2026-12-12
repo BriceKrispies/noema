@@ -15,6 +15,7 @@ There are three samples:
 * The second ran after the dependencies were installed and after WG-6712 (region objects) and WG-6713 (tree grants)
   were fixed, with a 2-minute limit.
 * The third is the second again, with the compiler Angular declares (WG-6726).
+* The fourth checks each program Angular's workspace declares and refuses only the rejected files (WG-6725).
 
 ## Second sample: dependencies installed, WG-6712 and WG-6713 fixed, 2 minutes
 
@@ -86,6 +87,73 @@ the layer-1 commit would take about 95 s and end near 3.5 GiB private; any later
 whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one job would come close to the 4.5 GB
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
+
+## Fourth sample: one program per package, rejected files refused by name (WG-6725)
+
+Run of `out/wg6711-angular-6`, with the same limits as before: one job, 120 s, 4.5 GB. The export now checks each
+program the project's build declares (`tsexport.cjs --plan-out`):
+
+* the `tsconfig.json` of every workspace package in `pnpm-workspace.yaml` inside `packages/`, and every project
+  reference, the most specific first;
+* then the umbrella `packages/tsconfig.json`, for the files no other program claimed.
+
+Each program is checked with the compiler its directory declares (6.0.3 for all of them, all from the store). A file
+its checker rejects is left out of the export, and its errors go to `export-N.tsx1.refused.tsv`. Every other file goes
+on. The stages now run per program: export, census and js-census, smallest first, then the commit, then l2 per
+program.
+
+Eight programs were found: zone.js/test/typings (1 file), benchpress (43), compiler-cli (1,934), language-service
+(90), router (120), service-worker (54), zone.js (220), and the rest under the umbrella tsconfig.
+
+| stage | result | wall | job peak |
+|---|---|---|---|
+| plan | 8 programs | 3.8 s | |
+| bundle | ok, 6,733 files | 12.3 s | 195 MiB |
+| export 0, zone.js/test/typings | 1 exported, 0 refused | 4.2 s | 298 MiB |
+| census 0 / js-census 0 | ok | 1.3 s / 1.1 s | 23 MiB |
+| export 1, benchpress | 29 exported, 14 refused | 7.0 s | 486 MiB |
+| census 1 / js-census 1 | census ok; js-census **exit 1**: `UNTYPED js.heap.start` (WG-6732) | 1.8 s / 1.4 s | 55 MiB |
+| export 2, compiler-cli | 1,914 exported, 20 refused (733,593 nodes, 88.8 MB export) | 26.5 s | 2.1 GiB |
+| census 2 | stopped at the budget, inside `js.run.consts` | 49.6 s (stopped) | 1.1 GiB |
+
+Programs 3 to 7, the commit and l2 were not reached.
+
+**Files exported vs refused: 1,944 exported, 34 refused** (in the 3 programs reached). Refused, by the first error of
+each file:
+
+| files | cause |
+|---|---|
+| 14 | TS2593, test-runner globals missing (`describe`): the benchpress specs. `benchpress/tsconfig.json` has no jasmine types, and the build checks its tests with another config (decision: WG-6733) |
+| 14 | TS2305, `vscode-languageserver` has no such export: `compiler-cli/preprocessor/language-service`, a sub-workspace whose own dependency version is not the one resolved here |
+| 3 | TS7006, implicit any: `compiler-cli/linker/babel` (Babel types) |
+| 2 | TS2307: compliance test cases that import modules on purpose that do not exist (`./external`, `external_library`) |
+| 1 | TS2451, `ngDevMode` declared twice: `compiler-cli/src/ngtsc/testing/fake_common/http/index.ts` |
+
+**Census and translation** (first numbers):
+
+* Program 0 (1 file, 109 nodes): 15 nodes translated, 39 refused, 5 erased, 50 lexical. js-census found 11
+  constructs; 2 closures and 2 of 9 module initialisers were translated.
+* Program 1, benchpress (29 files, 9,633 nodes): 1,152 nodes translated, 3,386 refused, 828 erased, 4,267
+  lexical. js-census:
+
+  | construct | translated |
+  |---|---|
+  | functions | 8 of 13 |
+  | classes | 18 of 28 |
+  | members | 69 of 162 |
+  | closures | 58 of 82 |
+  | inits | 5 of 7 |
+
+  Evidence: exact 131, host-relative 27, refused 134. The largest refusal names are `class-declaration` (2,442 nodes),
+  `method-all` (127), `module-initialiser-refused` (122) and `module-state-unknown` (105).
+* l2: not reached.
+
+**Hotspot.** Census of the compiler-cli program spent 40.3 s in `js.run.consts`, the layer-3 translation of module
+constants, before the budget stopped it. On the 29-file program the same step took under 0.7 s (WG-6731). Decoding the
+88.8 MB export took 5.5 s.
+
+**Memory.** The largest job was the compiler-cli export, with node at 2.1 GiB peak. The census of that program held
+1.1 GiB when it was stopped. Nothing came near the 4.5 GB stop.
 
 ## Third sample: the compiler Angular declares, TypeScript 6.0.3 (WG-6726)
 
@@ -335,7 +403,9 @@ WG-6712 region ids (blocks the commit), WG-6713 sandbox ACL propagation, WG-6714
 layer-1 commit, WG-6715 whole store loaded and retained, WG-6716 sequential exporter and bundle copy, WG-6717 batches
 by count not bytes, WG-6718 quadratic file list in query-l2, WG-6719 export memory and checker scope. From the
 second sample: WG-6723 SQLite transaction time in the store commit, WG-6724 kind tables launched per grammar,
-WG-6725 the export's whole-program refusal (needs a decision). WG-6712 and WG-6713 are fixed on this branch.
+WG-6725 the export's whole-program refusal (decided and implemented on this branch). From the fourth sample: WG-6731
+module-constant translation time, WG-6732 benchpress translation untyped, WG-6733 which tsconfig checks a package's
+tests (needs a decision). WG-6712 and WG-6713 are fixed on this branch.
 
 ## Refusals
 
