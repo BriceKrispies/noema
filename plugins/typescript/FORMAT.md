@@ -727,3 +727,7 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   that is not callable is refused at run time (`js.refused.not-callable`), and a callee that is a member under parentheses,
   `(o.f)()`, or an element access, `o[k]()`, is still refused (`js.refused.call-expression`). A function expression that
   reads `this` is a closure the translation refuses (`js.refused.closure-this`). Fixture `value-call`.
+* **Dangling definitions, by root** (telemetry): the span `js.settle.dangling-roots` of a `js-census --telemetry` run names
+  the definitions missing from the program that take rows down, with the number of rows each takes down
+  (`danglingRoots`). `js.refused.dangling-definition` is never a cause of its own: it propagates the refusal of the
+  missing definition, which the census names on that construct's own row.

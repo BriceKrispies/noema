@@ -643,6 +643,30 @@ def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId := Id.run
         bad := bad.push u
   return out
 
+/-- The definitions missing from `P` that take rows down, for the telemetry (WG-6752): each row of `ds` whose references
+meet `dangling` is counted under the first missing definition found below it (walking only through `dangling`); the
+count is the number of rows it takes down, the most first, at most `n` of them. -/
+def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDecl) (n : Nat) : List (DefId × Nat) := Id.run do
+  let mut cnt : Std.HashMap DefId Nat := {}
+  for d in ds do
+    let start := (refDefsOf 100000000 d.body).filter dangling.contains
+    if start.isEmpty then continue
+    let mut seen : Std.HashSet DefId := {}
+    let mut todo : Array DefId := start.toArray
+    let mut root : Option DefId := none
+    while root.isNone do
+      let some x := todo.back? | break
+      todo := todo.pop
+      if !seen.contains x then
+        seen := seen.insert x
+        match P.def? x with
+        | none => root := some x
+        | some dd =>
+          for r in refDefsOf 100000000 dd.body do
+            if dangling.contains r then todo := todo.push r
+    if let some r := root then cnt := cnt.insert r (cnt.getD r 0 + 1)
+  return ((cnt.toArray.qsort (fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1))).toList.take n)
+
 /-- The rows settled against the program they make: a translated row that needs a definition the program lacks is
 refused by name (`js.refused.dangling-definition`), one that does not have its declared type is refused as ill typed.
 A dropped row can take a definition away from the rows that call it, so the check repeats until no row changes. -/
@@ -653,6 +677,10 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m) (progOf : List (Cons
     let P' ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
     let dangling ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
       danglingDefs P' (rs.filterMap fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok d => some d | .error _ => none)
+    -- which missing definitions take the rows down (telemetry only: the attributes are computed when a probe records them)
+    P.span "js.settle.dangling-roots" (fun _ =>
+      (danglingRoots P' dangling (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+        match p.2 with | .ok d => some d | .error _ => none) 60).map fun (r, k) => (r, AttrV.n k)) fun _ => ()
     let check (p : Construct × Except Refusal DefDecl) : Construct × Except Refusal DefDecl :=
       match p.2 with
       | .ok d =>
