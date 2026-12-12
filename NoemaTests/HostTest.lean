@@ -113,6 +113,19 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report (match rt.authorize ["log.write"] "net.open" with | .error m => m.endsWith "unknown-op net.open" | .ok _ => false)
     "unknown operation refused")
   bad := bad + (← report (TrustedRuntime.ctorName "window.set_title" == "WindowSetTitle") "command constructor names")
+  -- the application operations: open a URL, pick a file, write a file (default deny, each under its own authority)
+  for (op, auth, ctor) in [("open_url", "app.open_url", "OpenUrl"), ("pick_file", "app.pick_file", "PickFile"),
+                           ("write_file", "app.write_file", "WriteFile")] do
+    bad := bad + (← report (TrustedRuntime.ctorName op == ctor) s!"{op} is the constructor {ctor}")
+    bad := bad + (← report (match rt.authorize [] op with
+        | .error m => m == s!"refused:runtime.host-egui:{op} authority {auth} not granted" | .ok _ => false)
+      s!"{op} is refused by default")
+    bad := bad + (← report (match rt.authorize ["ui.window", "ui.clipboard", "storage.write"] op with | .error _ => true | .ok _ => false)
+      s!"{op} is refused under other grants")
+    bad := bad + (← report (match rt.authorize [auth] op with | .ok o => o.name == op && o.authority == auth | .error _ => false)
+      s!"{op} runs under {auth}")
+    bad := bad + (← report (match rt.authorize [auth] "window.close" with | .error _ => true | .ok _ => false)
+      s!"{auth} grants nothing else")
   -- application types
   let stdProgram := Noema.Stdlib.program
   bad := bad + (← report (Codegen.App.commandProblems stdProgram rt "std.app.Command" == []) "std.app.Command is the declared operations")
@@ -120,6 +133,15 @@ def checks (write : Bool) : IO Nat := do
     "a type that is not the declared operations is refused by name")
   bad := bad + (← report ((Codegen.App.commandProblems stdProgram rt "std.nothing").any (·.startsWith "host.command.type-missing:"))
     "a missing command type is refused by name")
+  let tyShape (n : String) : List String :=
+    match stdProgram.type? n with
+    | none => ["missing"]
+    | some td => td.ctors.map fun c => c.name ++ "(" ++ String.intercalate "," (c.fields.map (·.fmt)) ++ ")"
+  bad := bad + (← report ((tyShape "std.app.Command").drop 8 == ["OpenUrl(str)", "PickFile(u64,str)", "WriteFile(u64,str,str)"])
+    "std.app.Command lists OpenUrl, PickFile and WriteFile with their types" (toString (tyShape "std.app.Command")))
+  bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
+      ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)"])
+    "std.app.Event lists the host's results with their types" (toString (tyShape "std.app.Event")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",

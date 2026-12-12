@@ -107,6 +107,72 @@ frame
 up 452 184
 frame
 frame
+move 91 389
+frame
+down 91 389
+frame
+up 91 389
+frame
+frame
+text hello
+frame
+frame
+move 91 389
+frame
+down 91 389
+frame
+move 105 389
+frame
+move 119 389
+frame
+up 119 389
+frame
+frame
+move 251 389
+frame
+down 251 389
+frame
+up 251 389
+pick 1 app-files/picked.txt
+frame
+write 3 ok	app-files/picked.txt	Noemahello
+frame
+text hello
+frame
+frame
+move 251 389
+frame
+down 251 389
+frame
+move 265 389
+frame
+move 279 389
+frame
+up 279 389
+frame
+frame
+move 411 389
+frame
+down 411 389
+frame
+up 411 389
+write 2 ok	app-files/note.txt	Noemahello
+frame
+frame
+text hello
+frame
+frame
+move 411 389
+frame
+down 411 389
+frame
+move 425 389
+frame
+move 439 389
+frame
+up 439 389
+frame
+frame
 screen 1120 630
 frame
 frame

@@ -26,16 +26,25 @@ pub struct Session<P: Program> {
 }
 
 impl<P: Program> Session<P> {
-    pub fn new(authority: Authority) -> Self {
+    pub fn new(authority: Authority) -> Self { Self::with_host(Host::new(authority)) }
+
+    /// A session around a host the caller built (for instance one with a scripted platform).
+    pub fn with_host(host: Host<P>) -> Self {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.0);
-        Session { host: Host::new(authority), layout: Layout::default(), ctx, frame: 0, screen: SCREEN, trace: Vec::new() }
+        Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, trace: Vec::new() }
     }
 
     /// One frame: feed `inputs`, report the size, draw the current frame, dispatch the typed events it produced.
     pub fn frame(&mut self, inputs: Vec<Input>) -> Result<usize, ModelError> {
         let now = clock_ms(self.frame);
-        for i in &inputs { if let Input::Screen(w, h) = i { self.screen = (*w, *h); } }
+        for i in &inputs {
+            match i {
+                Input::Screen(w, h) => self.screen = (*w, *h),
+                Input::Host(r) => self.host.feed_recorded(r.clone()),
+                _ => {}
+            }
+        }
         self.host.advance(now);
         let view = self.host.view(self.screen.0, self.screen.1)?;
         let mut raw = egui::RawInput::default();
@@ -50,6 +59,9 @@ impl<P: Program> Session<P> {
         self.trace.push(inputs);
         let n = events.len();
         for e in events { self.host.dispatch(now, e); }
+        // the platform's answers of this frame are part of its input: replay feeds them back
+        let answered = self.host.take_log();
+        if let Some(f) = self.trace.last_mut() { f.extend(answered); }
         Ok(n)
     }
 
@@ -69,8 +81,10 @@ impl<P: Program> Session<P> {
     }
 
     pub fn replay(&mut self, frames: &Frames) -> Result<(), ModelError> {
-        for f in frames { self.frame(f.clone())?; }
-        Ok(())
+        self.host.replaying = true;
+        let r = frames.iter().try_for_each(|f| self.frame(f.clone()).map(|_| ()));
+        self.host.replaying = false;
+        r
     }
 
     pub fn center(&self, id: u32) -> Option<(f32, f32)> {

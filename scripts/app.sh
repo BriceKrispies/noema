@@ -30,7 +30,7 @@ sandboxed() {  # EXE [--ro DIR] [--rw DIR] -- ARGS
     esac
   done
   shift
-  .lake/build/bin/noema-sandbox-demo.exe "$exe" "${opts[@]}" --mem 8000000000 --cpu "${CPU_MS:-300000}" --wall "${WALL_MS:-300000}" -- "$@"
+  "$ROOT/.lake/build/bin/noema-sandbox-demo.exe" "$exe" "${opts[@]}" --mem 8000000000 --cpu "${CPU_MS:-300000}" --wall "${WALL_MS:-300000}" -- "$@"
 }
 case "$1" in
   store)
@@ -56,8 +56,9 @@ case "$1" in
     (cd "$CRATE" && cargo build --release --locked --offline "${feat[@]}")
     exe="$CARGO_TARGET_DIR/release/noema-app.exe"
     if [ "${3:-}" != view ]; then
-      sandboxed "$exe" --rw "$out" -- record "$out/app.trace" "$out/app.transcript"
-      sandboxed "$exe" --ro "$out" -- replay "$out/app.trace" "$out/app.transcript"
+      # the host's files go under app-files of the working directory, which is OUT, the one directory the run may write
+      (cd "$out" && sandboxed "$exe" --rw "$out" -- record "$out/app.trace" "$out/app.transcript")
+      (cd "$out" && sandboxed "$exe" --ro "$out" -- replay "$out/app.trace" "$out/app.transcript")
     fi
     WALL_MS=90000 sandboxed "$exe" --ro "$out" --rw "$out" -- window --size 1920x1080 ${APP_WINDOW_FLAGS:-} --shot "$out/shot.png:30" --frames 400 ;;
   *) echo "usage: $0 store DB FILE... | checks DB INIT STEP VIEW | emit DB OUTDIR INIT STEP VIEW | install OUTDIR [view] | run OUTDIR [view]" >&2; exit 2;;
