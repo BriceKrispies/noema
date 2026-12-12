@@ -29,6 +29,39 @@ use std::process::ExitCode;
 
 type S = Session<AppProgram>;
 
+/// The system allocator, counting live bytes and allocations for the long-session telemetry
+/// (`noema_host_egui::telemetry`, on with `NOEMA_TELEMETRY`).  Two relaxed atomic adds per call.
+mod heap {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    pub struct Counting;
+    static LIVE: AtomicU64 = AtomicU64::new(0);
+    static ALLOCS: AtomicU64 = AtomicU64::new(0);
+    #[allow(unsafe_code)]
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            LIVE.fetch_add(l.size() as u64, Relaxed); ALLOCS.fetch_add(1, Relaxed);
+            unsafe { System.alloc(l) }
+        }
+        unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+            LIVE.fetch_add(l.size() as u64, Relaxed); ALLOCS.fetch_add(1, Relaxed);
+            unsafe { System.alloc_zeroed(l) }
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            LIVE.fetch_sub(l.size() as u64, Relaxed);
+            unsafe { System.dealloc(p, l) }
+        }
+        unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+            LIVE.fetch_add(n as u64, Relaxed); LIVE.fetch_sub(l.size() as u64, Relaxed); ALLOCS.fetch_add(1, Relaxed);
+            unsafe { System.realloc(p, l, n) }
+        }
+    }
+    pub fn probe() -> (u64, u64) { (LIVE.load(Relaxed), ALLOCS.load(Relaxed)) }
+}
+
+#[global_allocator]
+static ALLOC: heap::Counting = heap::Counting;
+
 /// where the test double of the file dialog says the user picked
 const PICKED: &str = "app-files/picked.txt";
 
@@ -128,6 +161,7 @@ fn window(args: &[String]) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    noema_host_egui::telemetry::set_heap_probe(heap::probe);
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("record") if args.len() >= 4 => {
