@@ -90,6 +90,68 @@ whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
 
+## Eighth sample: per-pass settle check (WG-6740), program-level errors kept (e7ed9a7)
+
+Run of `out/wg6711-angular-10`, same limits (one job, 120 s, 4.5 GB). **A heavy build was running when it started**:
+a `cargo` and a `rustc` process belonging to other work, with CPU load at 39%.
+
+**Programs.**
+
+| program | configuration | files | time | result |
+|---|---|---|---|---|
+| 0 | zone.js/test/typings | 1 | 2.2 s | exported; ranks 1 to 6 skipped |
+| 7 | benchpress/tsconfig.json | 43 | 5.3 s | 29 exported, 14 specs passed on (TS2304, TS2593, TS7006) |
+| 8 | tsconfig-legacy-saucelabs.json | 14 | 36.9 s, 2.4 GB peak | the 14 specs exported |
+| 9 to 11 | umbrella configurations | | | **skipped**: nothing was passed on |
+| 12 | service-worker/tsconfig.json | 54 | 8.8 s, 0.77 GB peak | 54 exported; census cut at the outer limit (7 s left) |
+
+Program 8's own errors (TS5101 and TS5107, no file) stayed in `export-8.tsx1.refused.tsv`, and the chain stopped
+there. That is the change in `e7ed9a7`: in the seventh sample, program 9 ran 23 s with no file to check.
+
+Totals: **98 files exported, none refused**.
+
+**Translation coverage by construct (js-census)**, for the record only: coverage work is a TypeScript round.
+
+| construct | zone.js/test/typings | benchpress (29) | benchpress specs (14) |
+|---|---|---|---|
+| functions | 0 of 0 | 8 of 13 | 9 of 26 |
+| classes | 0 of 0 | 18 of 28 | 0 of 15 |
+| members | 0 of 0 | 69 of 162 | 0 of 40 |
+| closures | 2 of 2 | 58 of 82 | 186 of 317 |
+| module initialisers | 2 of 9 | 5 of 7 | 9 of 14 |
+| nodes translated / refused | 15 / 39 | 1,152 / 3,386 | 2,650 / 3,291 |
+
+The specs' largest refusals are `call-expression` (1,975 nodes), `class-extends` (489) and `module-mutation` (463).
+
+**WG-6740, the settle check, measured before and after:**
+
+| | before | after |
+|---|---|---|
+| settle on compiler-cli (12,221 rows) | about 1.6 s a row; cut after 30 rows | 4.8 s for all rows, second pass 10 ms |
+| service-worker census CPU | 10.2 s | 4.6 s |
+| language-service census CPU | 81.6 s | 18.9 s |
+
+The trace split each row's check in two. All the time was in `missingDefsOf`, about 4 s for a row that reaches the
+heap invokers; the type check was about 0 ms. `missingDefsOf` walked the row's whole transitive closure again for every
+row, tracking what it had seen in a List. Rows reaching the invokers, which name every callable, walked most of the
+program.
+
+`danglingDefs` now walks every definition reachable from a pass's rows once, then propagates the missing ones back
+along the reversed references.
+
+Census, js-census and `up.tsv` are byte-identical before and after on corpus/web, the host-boundary fixture, and
+Angular's benchpress, service-worker and language-service exports.
+
+On compiler-cli the census still does not finish within the limit. The fixpoint takes about 113 s. After the settle,
+`ts.verdicts` takes 39 s and `ts.census.report` more than 26 s: WG-6741.
+
+**The read cost again.** This sample's bundle took 32.8 s of wall, in `nsyn.read` at 3.3 ms a file. The same tree was
+read at 0.1 ms a file about 25 minutes earlier, and Defender's log shows no update in between (the last was at
+18:35). A signature update is therefore not the only thing that makes Defender rescan. Its scan cache may age, or the
+concurrent build may be loading Defender so each scan waits; that was not measured. The measurement in the seventh
+sample stands: the slow read is Defender's on-access scan (first read 9.6 ms with Defender busy, second read 0.13 ms,
+with or without the sandbox), not the reading code.
+
 ## Seventh sample: fall-back across configurations (WG-6733), incremental fixpoint (WG-6735), the slow first read
 
 Run of `out/wg6711-angular-9`, same limits (one job, 120 s, 4.5 GB). **A heavy build was running when it started**: a
@@ -176,7 +238,8 @@ the same 6,733 files (`out/wg6736-read/`):
 - Later reads cost about 0.1 ms in both modes.
 - The sandbox adds about 0.03 ms a read.
 - Defender's log shows signature and configuration updates through the day (events 2000 and 5007, the last at
-  18:35), which invalidate its cache. That is why the samples' bundle times wander: 12 s, 66 s, 31.6 s, 14.5 s.
+  18:35), which can invalidate its cache; the eighth sample shows a rescan without an update as well. That is why the
+  samples' bundle times wander: 12 s, 66 s, 31.6 s, 14.5 s, 32.8 s.
 - The tree-grant oddity seen earlier (about 10 ms a file once, after an ACL change) is the same effect, since a
   changed file is rescanned.
 - Defender's settings were not changed. There is nothing in the reading code to fix.
@@ -636,8 +699,8 @@ second sample: WG-6723 SQLite transaction time in the store commit, WG-6724 kind
 WG-6725 the export's whole-program refusal (decided and implemented on this branch). From the fourth sample: WG-6731
 module-constant translation time, WG-6732 benchpress translation untyped, WG-6733 which tsconfig checks a package's
 tests (decided: option b), WG-6734 per-construct translation cost on large programs, WG-6735 the translation fixpoint re-translating every
-construct per round, WG-6740 the per-row settle check. WG-6712, WG-6713, WG-6731,
-WG-6732, WG-6733 and WG-6735 are done on this branch.
+construct per round, WG-6740 the per-row settle check, WG-6741 the verdict map and report after translation. WG-6712, WG-6713,
+WG-6731, WG-6732, WG-6733, WG-6735 and WG-6740 are done on this branch.
 
 ## Refusals
 
