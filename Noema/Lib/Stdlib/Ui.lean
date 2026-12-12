@@ -29,6 +29,17 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
 
+The three host operations at the end of `std.app.Command`, each performed only under its granted authority (default deny):
+
+| Constructor | Authority | Fields | Answer |
+|---|---|---|---|
+| `OpenUrl(url)` | `app.open_url` | the URL; only `https:` unless the grant names more schemes | no success event; `HostRefused(0, reason)` when refused |
+| `PickFile(id, title)` | `app.pick_file` | a request id and the filter / title text for the dialog | `FilePicked(id, path)`, `FilePickCancelled(id)` or `HostRefused(id, reason)` |
+| `WriteFile(id, path, contents)` | `app.write_file` | a request id, the path and the contents as text; the path must lie in a directory the grant names (no `..`, no escape through a symbolic link) | `FileWritten(id)` or `HostRefused(id, reason)` |
+
+`reason` is a code `<operation>.<cause>`: `open_url.authority-not-granted`, `open_url.scheme-not-allowed`,
+`write_file.path-outside-grant`, `write_file.io-error`, `pick_file.no-dialog-backend` (a host without a file dialog) and so on.
+
 A `Button`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
 `Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
 -/
@@ -72,10 +83,12 @@ def uiTypes : List (TypeId × TypeDecl) :=
     ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
     ("std.app.Event", sum
       [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
-        c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64] ]),
+        c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64],
+        c "FilePicked" [.u64, .str], c "FilePickCancelled" [.u64], c "FileWritten" [.u64], c "HostRefused" [.u64, .str] ]),
     ("std.app.Command", sum
       [ c "WindowSetTitle" [.str], c "ClipboardWrite" [.str], c "LogWrite" [.str], c "StorageWrite" [.str, .str],
-        c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [] ]) ]
+        c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [],
+        c "OpenUrl" [.str], c "PickFile" [.u64, .str], c "WriteFile" [.u64, .str, .str] ]) ]
 
 def uiObjects : Objs := uiTypes.map fun (n, d) => (n, SemObject.type d)
 
