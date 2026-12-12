@@ -89,7 +89,7 @@ def runMain (args : List String) : IO UInt32 := do
   let mut total := 0
   let mut work : List (String × Except String Reference) := []
   if store.isEmpty then
-    for c in NoemaTests.AgreementCorpus.cases ++ NoemaTests.StdCorpus.cases do
+    for c in NoemaTests.AgreementCorpus.cases ++ NoemaTests.AgreementCorpus.wideIntCases ++ NoemaTests.StdCorpus.cases do
       if !only.isEmpty && !(c.name.splitOn only).length.beq 2 && (c.name.splitOn only).length < 2 then continue
       work := work ++ [(c.name, reference c)]
   else
