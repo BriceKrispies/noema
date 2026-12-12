@@ -3,7 +3,11 @@
 // (`TSX1`, see plugins/typescript/TypeScriptPlugin/Export.lean). Runs under node with the pinned typescript
 // package (`--tslib DIR`, the directory holding typescript.js) and writes one file. Nothing is downloaded.
 //
-// usage: node tsexport.cjs --tslib DIR --project TSCONFIG --out FILE
+// usage: node tsexport.cjs --tslib DIR --project TSCONFIG --out FILE [--deps FILE]
+//
+// --deps FILE also writes `sha256 TAB path` for every input of the checked program outside node_modules and the
+// default library (its source files, the tsconfig and the configs it extends or references), paths relative to the
+// project directory: what an incremental ingest compares to decide whether the project must be exported again.
 //
 // Every text field is hex: lowercase hex of the UTF-16 code units, four digits per unit, so lone surrogates
 // survive. Numbers are decimal. Ids are 1-based per record kind, assigned in traversal order, so exporting the
@@ -22,6 +26,8 @@ const tslib = path.resolve(flag("--tslib"));
 const project = path.resolve(flag("--project"));
 const out = path.resolve(flag("--out"));
 const ts = require(path.join(tslib, "typescript.js"));
+const depsIdx = process.argv.indexOf("--deps");
+const depsOut = depsIdx >= 0 ? path.resolve(flag("--deps")) : null;
 
 function u16(s) {
   let r = "";
@@ -40,9 +46,10 @@ const parsed = ts.getParsedCommandLineOfConfigFile(project, {}, {
 if (!parsed) throw new Error("tsconfig did not parse");
 // nothing is emitted, so the emit layout of a project-reference build (rootDir, composite) must not make errors
 const options = { ...parsed.options, rootDir: undefined, composite: false, incremental: false, tsBuildInfoFile: undefined };
-// a referenced project's sources are checked here, not its built .d.ts, so its ambient declarations
-// (e.g. `declare module "*.css?inline"`) must be in the program as a `tsc -b` build has them
-function referencedAmbients(cmd, seen) {
+// a referenced project's sources are checked here, not its built .d.ts, so the ambient declarations of a referenced
+// project whose sources the program pulls in (e.g. `declare module "*.css?inline"`) must be in it, as they are when
+// `tsc -b` checks that project; the ambients of projects the program does not reach stay out (they may clash)
+function referencedProjects(cmd, seen) {
   const outs = [];
   for (const ref of cmd.projectReferences || []) {
     const cfg = ts.resolveProjectReferencePath(ref);
@@ -50,12 +57,21 @@ function referencedAmbients(cmd, seen) {
     seen.add(cfg);
     const sub = ts.getParsedCommandLineOfConfigFile(cfg, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal });
     if (!sub) continue;
-    outs.push(...sub.fileNames.filter((f) => f.endsWith(".d.ts")), ...referencedAmbients(sub, seen));
+    outs.push(sub, ...referencedProjects(sub, seen));
   }
   return outs;
 }
-const rootNames = [...new Set([...parsed.fileNames, ...referencedAmbients(parsed, new Set([project]))])];
-const program = ts.createProgram({ rootNames, options });
+const ownRoots = new Set(parsed.fileNames.map((f) => path.resolve(f)));
+const program0 = ts.createProgram({ rootNames: [...ownRoots], options });
+const reached = new Set(program0.getSourceFiles().map((sf) => path.resolve(sf.fileName)));
+const ambientRoots = new Set();
+for (const sub of referencedProjects(parsed, new Set([project]))) {
+  const files = sub.fileNames.map((f) => path.resolve(f));
+  if (!files.some((f) => !f.endsWith(".d.ts") && reached.has(f))) continue;
+  for (const f of files) if (f.endsWith(".d.ts") && !ownRoots.has(f)) ambientRoots.add(f);
+}
+const program = ambientRoots.size === 0 ? program0
+  : ts.createProgram({ rootNames: [...ownRoots, ...ambientRoots], options, oldProgram: program0 });
 const checker = program.getTypeChecker();
 const projectDir = path.dirname(project);
 const diags = ts.getPreEmitDiagnostics(program);
@@ -72,6 +88,35 @@ if (errors.length > 0) {
   throw new Error(`checker reports ${errors.length} error(s); first${at}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
 }
 
+if (depsOut) {
+  const configs = [project];
+  const addConfig = (cmd) => {
+    const cf = cmd.options.configFile;
+    for (const e of (cf && cf.extendedSourceFiles) || []) configs.push(path.resolve(e));
+  };
+  addConfig(parsed);
+  const seenRefs = new Set([project]);
+  const walkRefs = (cmd) => {
+    for (const ref of cmd.projectReferences || []) {
+      const cfg = ts.resolveProjectReferencePath(ref);
+      if (seenRefs.has(cfg) || !fs.existsSync(cfg)) continue;
+      seenRefs.add(cfg);
+      configs.push(cfg);
+      const sub = ts.getParsedCommandLineOfConfigFile(cfg, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal });
+      if (sub) { addConfig(sub); walkRefs(sub); }
+    }
+  };
+  walkRefs(parsed);
+  const inputs = [...new Set([
+    ...program.getSourceFiles().filter((sf) => !program.isSourceFileDefaultLibrary(sf)).map((sf) => path.resolve(sf.fileName)),
+    ...configs.map((c) => path.resolve(c)),
+  ])].filter((abs) => !abs.includes(`${path.sep}node_modules${path.sep}`) && fs.existsSync(abs));
+  const rows = inputs
+    .map((abs) => `${crypto.createHash("sha256").update(fs.readFileSync(abs)).digest("hex")}\t${relPath(abs)}`)
+    .sort();
+  fs.writeFileSync(depsOut, rows.map((r) => r + "\n").join(""));
+}
+
 // the files of the project: its own sources (not the default library, not node_modules, not declarations
 // of another package)
 const files = program
@@ -79,7 +124,8 @@ const files = program
   .filter((sf) => !program.isSourceFileDefaultLibrary(sf) && !program.isSourceFileFromExternalLibrary(sf))
   .filter((sf) => {
     const abs = path.resolve(sf.fileName);
-    return abs.startsWith(projectDir + path.sep) && !abs.includes(`${path.sep}node_modules${path.sep}`);
+    // a referenced project's ambient declarations are checked with the program but are that project's files
+    return abs.startsWith(projectDir + path.sep) && !abs.includes(`${path.sep}node_modules${path.sep}`) && !ambientRoots.has(abs);
   })
   .sort((a, b) => (relPath(a.fileName) < relPath(b.fileName) ? -1 : relPath(a.fileName) > relPath(b.fileName) ? 1 : 0));
 
