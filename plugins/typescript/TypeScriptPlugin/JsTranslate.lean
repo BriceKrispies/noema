@@ -107,7 +107,19 @@ structure Flags where
   heap : Bool := false
   deriving Inhabited, BEq, Repr
 
-abbrev TM := StateT Flags (Except Refusal)
+/-- The callees a translation looked up (WG-6735/WG-6741): the declaration nodes whose entry in `Ctx.callees` it read,
+present or not, in the order read. Kept below the refusal, so a translation that is refused still says what it read:
+the fixpoint re-translates a construct only when one of these entries changed. -/
+abbrev Reads := Array Nat
+
+abbrev TM := StateT Flags (ExceptT Refusal (StateM Reads))
+
+/-- Run a translation from the given flags: its outcome, and the callees it looked up. -/
+def TM.runR {α : Type} (m : TM α) (s : Flags := {}) : Except Refusal (α × Flags) × Reads :=
+  ((m.run s).run).run #[]
+
+/-- The outcome of a translation alone. -/
+def TM.runE {α : Type} (m : TM α) (s : Flags := {}) : Except Refusal (α × Flags) := (TM.runR m s).1
 
 def refuse {α : Type} (name : String) (node : Nat) : TM α := throw ⟨name, node⟩
 
@@ -647,13 +659,23 @@ def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
       match (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? with
       | some d =>
         if JsModules.isAlias d.kind then
-          match JsModules.resolveAlias c.t 256 d with
+          match JsModules.resolveAlias256 c.t d with
           | .decl x => c.t.node? x
           | .ns sf => c.t.node? sf
           | _ => none
         else some (c.t.implOf d)
       | none => none
   | none => none
+
+/-- The callee entry of a declaration node, recorded as looked up (`Reads`, WG-6741). -/
+def calleeR (c : Ctx) (k : Nat) : TM (Option Callee) := do
+  modifyThe Reads (·.push k)
+  pure (c.callees.get? k)
+
+/-- The callee entry of a declaration, when there is one, recorded as looked up. -/
+def calleeOfDecl (c : Ctx) : Option NodeRec → TM (Option Callee)
+  | some d => calleeR c d.id
+  | none => pure none
 
 /-- The refusal of an identifier that names an import the translation cannot bind: the binding of an external module, or
 a name the imported module does not export (`none` for every other identifier). -/
@@ -665,7 +687,7 @@ def unresolvedImport (c : Ctx) (n : NodeRec) : Option String :=
       match (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? with
       | some d =>
         if JsModules.isAlias d.kind then
-          match JsModules.resolveAlias c.t 256 d with
+          match JsModules.resolveAlias256 c.t d with
           | .external => some "js.refused.external-module"
           | .missing => some "js.refused.unresolved-import"
           | _ => none
@@ -832,8 +854,10 @@ def isObjMember (t : Tree) (n : NodeRec) : Bool :=
   (n.kind == "MethodDeclaration" || n.kind == "GetAccessor" || n.kind == "SetAccessor") &&
     (t.node? n.parent).any (fun p => p.kind == "ObjectLiteralExpression")
 
-/-- A function that translates as a closure: an arrow function, a function expression, or an object literal member. -/
-def isClosureT (t : Tree) (n : NodeRec) : Bool := isClosureNode n || isObjMember t n
+/-- A function that translates as a closure: an arrow function, a function expression, an object literal member, or a
+function declaration of a function body that captures bindings of the functions around it (`JsTree.closureFnDecls`). -/
+def isClosureT (t : Tree) (n : NodeRec) : Bool :=
+  isClosureNode n || isObjMember t n || (n.kind == "FunctionDeclaration" && t.closureFns.contains n.id)
 
 def fnLikeKinds : List String :=
   ["FunctionDeclaration", "FunctionExpression", "ArrowFunction", "MethodDeclaration", "Constructor", "GetAccessor", "SetAccessor"]
@@ -858,7 +882,9 @@ def freeVarsOf (t : Tree) (n : NodeRec) : List Nat :=
       match t.syms[d.sym - 1]? with
       | some s =>
         let p := (s.declFile, s.declPos)
-        if s.declFile != 0 && s.flags &&& 3 != 0 && !insideNode n p && fns.any (insideNode · p) then some d.sym else none
+        -- a variable or parameter, or a function declaration that is itself a closure (its binding is a local)
+        if s.declFile != 0 && (s.flags &&& 3 != 0 || t.closureFnSyms.contains d.sym) && !insideNode n p && fns.any (insideNode · p)
+        then some d.sym else none
       | none => none
     else none).eraseDups
 
@@ -901,10 +927,7 @@ def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
   | none => false
   | some ty =>
     let txt := unitsStr ty.text
-    !txt.endsWith "[]" && c.cls.classes.toList.any fun cl =>
-      match c.t.nameSym? cl.node.id with
-      | some s => let nm := c.t.symName s; txt == nm || txt.startsWith (nm ++ "<")
-      | none => false
+    !txt.endsWith "[]" && c.cls.namesClass c.t txt
 
 /-- The expression under the type-only wrappers of a node (parentheses, `as`, `!`): a cast does not change the value. -/
 def castFreeF : Nat → Tree → NodeRec → NodeRec
@@ -915,6 +938,23 @@ def castFreeF : Nat → Tree → NodeRec → NodeRec
       | e :: _ => castFreeF fuel t e
       | [] => n
     else n
+
+/-- The callee of a call of a function value that is neither a name nor a member (WG-6752), under its type-only wrappers:
+an immediately invoked function `(function () {...})()` or `(async () => ...)()`, a call of what a call answers `f()()`, a
+chosen function `(a ? f : g)()` or `(f || g)()`. The callee is not a Reference to a property, so the call passes
+`this` as `undefined` (ECMA-262 13.3.6.1 EvaluateCall); a value that is not callable is refused by the invoker
+(`js.refused.not-callable`). -/
+def valueCallee? (t : Tree) (callee : NodeRec) : Option NodeRec :=
+  let s := castFreeF 64 t callee
+  if ["FunctionExpression", "ArrowFunction", "CallExpression", "ConditionalExpression", "BinaryExpression"].contains s.kind
+  then some s else none
+
+/-- Whether the identifier `nm` of the shorthand property `m` carries the symbol of the binding it reads, as
+`JsTree.resolveShorthands` gives it, rather than the property's own symbol (declared at `m`). -/
+def shorthandResolved (t : Tree) (m nm : NodeRec) : Bool :=
+  match t.syms[nm.sym - 1]? with
+  | some r => !(r.declFile == m.file && r.declPos == m.start)
+  | none => false
 
 /-- Whether the checker types a node as an array (through its type-only wrappers). -/
 def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
@@ -989,8 +1029,7 @@ def protoIterable (t : Tree) (n : NodeRec) : Bool :=
     let txt := unitsStr ty.text
     iterTypeText txt || (txt.splitOn "Symbol.iterator").length > 1 ||
       (ty.flags &&& 524288 != 0 && !txt.isEmpty && txt.all (fun ch => ch.isAlphanum || ch == '_') &&
-        t.nodes.any fun d => (d.kind == "ClassDeclaration" || d.kind == "InterfaceDeclaration") &&
-          (t.nameSym? d.id).map t.symName == some txt)
+        t.declaresTypeNamed txt)
 
 /-- The methods of a `Set` or `Map` that the translation carries on the heap. -/
 def collMethods : List String := ["add", "set", "get", "has", "delete", "clear", "forEach", "keys", "values", "entries"]
@@ -1180,6 +1219,19 @@ def heapCallee (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
       ((declOf c callee).bind fun d => c.callees.get? d.id).any (·.heap)
   | [] => false
 
+/-- `Promise.resolve(...)` of the built-in `Promise` (WG-6752): a call that reads the heap (the `then` of an object), so it is
+an effect of a function that threads the heap, translated through `callExpr` (`js.heap.promiseResolve`). -/
+def isPromiseResolve (t : Tree) (env : Env) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" &&
+    match t.children n.id with
+    | callee :: _ =>
+      callee.kind == "PropertyAccessExpression" &&
+        match t.children callee.id with
+        | [o, m] => o.kind == "Identifier" && o.sym != 0 && (lookupVar env o.sym).isNone && isAmbient t o &&
+            t.symName o.sym == "Promise" && t.nameOf m == "resolve"
+        | _ => false
+    | [] => false
+
 /-- Whether a node is itself an effect on the heap that a plain expression cannot thread: `new` of a class, a call of a
 method or of a function that threads the heap, a read of an accessor. -/
 def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
@@ -1201,11 +1253,12 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           ["Set", "Map"].contains (t.symName callee.sym))
     | [] => false
   | "CallExpression" =>
-    builtinCallAny t n || heapCallee c env n ||
+    builtinCallAny t n || heapCallee c env n || isPromiseResolve t env n ||
     match valueKids t n.id with
     | callee :: _ =>
       if callee.kind == "SuperKeyword" then true
       else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then true
+      else if (valueCallee? t callee).isSome then true
       else if isSymbolIdent c env callee then true
       else if callee.kind == "PropertyAccessExpression" then
         match t.children callee.id with
@@ -1273,8 +1326,7 @@ def memberNonNullish (t : Tree) (m : String) : Bool :=
   ["number", "string", "boolean", "bigint", "symbol", "true", "false", "never", "object"].contains m ||
     m.startsWith "\"" || m.startsWith "{" || m.startsWith "(" || m.endsWith "[]" || m.startsWith "Array<" ||
     m.startsWith "ReadonlyArray<" || (m.front.isDigit || m.front == '-') ||
-    t.types.any fun ty => unitsStr ty.text == m && ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 &&
-      ty.flags &&& 262144 == 0
+    t.nonNullishTypeText m
 
 /-- Whether the checker's type of a value may be `null` or `undefined` at run time (a sound over-approximation): a type
 parameter, an indexed or conditional type, `any` and `unknown` may be; a union may be when one of its members may be (a
@@ -1372,6 +1424,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | callee :: _ =>
     if callee.kind == "SuperKeyword" then false
     else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then c.pure
+    else if (valueCallee? t callee).isSome then c.pure
     else if isSymbolIdent c env callee then false
     else if callee.kind == "PropertyAccessExpression" then
       match t.children callee.id with
@@ -1629,7 +1682,7 @@ def touchesClasses (c : Ctx) (id : Nat) : Bool :=
     | "ThisKeyword" | "SuperKeyword" => true
     | "PropertyAccessExpression" =>
       match c.t.children n.id with
-      | [_, m] => (memberKey? c m).any fun k => c.cls.keys.contains k
+      | [_, m] => (memberKey? c m).any fun k => c.cls.hasKey k
       | _ => false
     | "BinaryExpression" =>
       match c.t.children n.id with
@@ -1750,6 +1803,32 @@ threads the heap, the value model's read otherwise. -/
 def propGet (c : Ctx) (env : Env) (v key : Expr) : TM Expr :=
   if c.heap || c.readHeap then do pure (libApp3 "js.heap.getV" v key (← heapVar env)) else pure (libApp2 "js.lib.getProp" v key)
 
+/-- Whether a name (or the leftmost name of `ns.X`) is imported from a source file of another program of the ingest
+(`Tree.otherProgOf`, WG-6752), or carries the symbol of a declaration in such a file (its `ORIGIN`): what it names is translated in that program, which this one does not link to yet. -/
+def fromOtherProgram (c : Ctx) (n : NodeRec) : Bool := Id.run do
+  let mut x := n
+  for _ in [0:16] do
+    if x.kind == "PropertyAccessExpression" then
+      match c.t.children x.id with
+      | o :: _ => x := o
+      | [] => return false
+    else break
+  if x.kind != "Identifier" || x.sym == 0 then return false
+  let some s := c.t.syms[x.sym - 1]? | return false
+  -- a symbol declared outside the exported files: another program's when its origin is a source file of the project
+  -- (`file/<name>`, not a declaration file; a package is `pkg/`, the default library `lib/`)
+  if s.declFile == 0 then
+    return (c.t.origins.get? x.sym).any fun o => o.startsWith "file/" && !o.endsWith ".d.ts"
+  let some d := (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? | return false
+  -- the alias (an import specifier, clause or namespace import) up to its import declaration
+  let mut cur := d
+  for _ in [0:6] do
+    if c.t.otherProgOf.contains cur.id then return true
+    match c.t.node? cur.parent with
+    | some p => cur := p
+    | none => return false
+  return false
+
 /-- `x instanceof C` for a class of the program: `OrdinaryHasInstance`, the prototype of `C` on the chain of `x`; for a
 built-in error constructor, an error value of that name (or, for `Error`, an object whose chain holds `Error.prototype`). -/
 def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh) :=
@@ -1758,6 +1837,7 @@ def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh
     if c.heap then
       return (libAppN "js.heap.instanceOfErr" [le, nm, intLit (c.cls.errProto : Int), (← heapVar env)], .bool)
     else return (libApp2 "js.lib.errIs" le nm, .bool)
+  else if fromOtherProgram c r then refuse "js.refused.class-in-other-program" r.id
   else if !c.heap then refuse "js.refused.instance-of" r.id
   else if ambientNamed c.t r ["ArrayBuffer"] then do
     return (libApp2 "js.typed.isBuffer" le (← heapVar env), .bool)
@@ -2021,7 +2101,7 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
           | some ci =>
             -- a module cell whose value is unknown: its initialiser is refused, or a refused piece of module evaluation may
             -- have changed it
-            if ci.hasInit && (c.callees.get? d.id).isNone then refuse "js.refused.module-initialiser-refused" n.id
+            if ci.hasInit && (← calleeR c d.id).isNone then refuse "js.refused.module-initialiser-refused" n.id
             else refuse "js.refused.module-state-unknown" n.id
           | none => refuse "js.refused.module-binding" n.id
     | none =>
@@ -2115,7 +2195,7 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   let kids := t.children n.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.closure-async" n.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" n.id
-  if (n.kind == "FunctionExpression" || isObjMember t n) && usesThis t n then refuse "js.refused.closure-this" n.id
+  if (n.kind == "FunctionExpression" || n.kind == "FunctionDeclaration" || isObjMember t n) && usesThis t n then refuse "js.refused.closure-this" n.id
   if c.pure then refuse "js.refused.callback-effect" n.id
   let mut items : List Expr := []
   for s in capsOf t n do
@@ -2489,7 +2569,7 @@ def taggedTemplate (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr �
           else if c.heap then refuse "js.refused.tagged-template-heap" n.id
           else if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
           else
-            match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
+            match declOf c tag, (← calleeOfDecl c (declOf c tag)) with
             | some d, some ce =>
               if ce.heap || ce.throws || ce.host then refuse "js.refused.tagged-template-callee" n.id
               else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
@@ -2631,7 +2711,8 @@ def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               if d.kind == "VariableDeclaration" then
                 match (valueKids t d.id).find? (·.kind == "ObjectLiteralExpression") with
                 | some obj =>
-                  match t.nodes.find? (fun x => x.kind == "SourceFile" && x.file == d.file) with
+                  match (if t.sfOf.isEmpty then t.nodes.find? (fun x => x.kind == "SourceFile" && x.file == d.file)
+                         else ((t.sfOf.get? d.file).bind t.node?).filter (·.kind == "SourceFile")) with
                   | some sf => if (assignedIn t sf.id).contains ((t.nameSym? d.id).getD o.sym) then refuse "js.refused.table-mutated" n.id else pure ()
                   | none => pure ()
                   return some (← tableEntries t (t.children obj.id))
@@ -2699,7 +2780,12 @@ def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh)
               match hit with
               | some (i, (_, sh)) =>
                 acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal (.var i) sh)
-              | none => refuse "js.refused.shorthand-property-assignment" m.id
+              | none =>
+                -- a module binding the tree resolved the shorthand to (`JsTree.resolveShorthands`): read as the identifier
+                if shorthandResolved t m nm then
+                  let (ve, vsh) ← expr fuel c env nm.id
+                  acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal ve vsh)
+                else refuse "js.refused.shorthand-property-assignment" m.id
             | _ => refuse "js.refused.shorthand-property-assignment" m.id
           | "SpreadAssignment" =>
             match valueKids t m.id with
@@ -2846,6 +2932,7 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
               ((declOf c callee).any (·.kind == "FunctionDeclaration")) then
             -- an ordinary function used as a constructor: its prototype object and its `this` are not modelled
             refuse "js.refused.new-constructor-function" n.id
+          else if fromOtherProgram c callee then refuse "js.refused.class-in-other-program" n.id
           else refuse "js.refused.new-expression" n.id
         | [] => refuse "js.refused.new-expression" n.id
   termination_by structural fuel
@@ -2947,13 +3034,7 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
               | [_, m] => if m.kind == "Identifier" then some m else none
               | _ => none
             else none
-          let direct : Option Callee :=
-            match calleeName with
-            | some nm =>
-              match declOf c nm with
-              | some d => c.callees.get? d.id
-              | none => none
-            | none => none
+          let direct : Option Callee ← calleeOfDecl c (calleeName.bind (declOf c))
           match direct with
           | some ce =>
             if c.pure && (ce.throws || ce.host || ce.heap) then refuse "js.refused.callback-effect" n.id
@@ -3210,6 +3291,20 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let fn := match name with | "keys" => "js.forIn.keysOwn" | "values" => "js.forIn.valuesOwn" | _ => "js.forIn.entriesOwn"
               done (libApp2 fn (toVal ae ash) hv) .val
           | _ => refuse "js.refused.call-arity" n.id
+        else if ambientName == "Promise" && name == "resolve" && args.length ≤ 1 && !args.any (·.kind == "SpreadElement") then
+          -- `Promise.resolve(v)` (WG-6752): the promise of `v` (`js.heap.promiseResolve`), which reads `then` of an object;
+          -- without the heap an object is a value of the model, whose `then` is not read, so it is refused
+          if !c.heap then refuse "js.refused.promise-resolve" n.id
+          else do
+            let ve ← match args with
+              | [a] => do
+                let (ae, ash) ← expr fuel c env a.id
+                pure (toVal ae ash)
+              | _ => pure undefV
+            let hv ← heapVar env
+            markHeap
+            markThrows
+            return { e := libApp2 "js.heap.promiseResolve" ve hv, sh := .val, needsCheck := true, heapRes := true }
         else if ambientName == "Promise" then refuse "js.refused.promise-interleave" n.id
         else if protoNames.contains name && !(name == "toString" && args.isEmpty) then refuse "js.refused.prototype-property" n.id
         else if o.kind == "RegularExpressionLiteral" then do
@@ -3426,7 +3521,7 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
           let tag := tagTarget c env tag0
           if tag.kind != "Identifier" || (lookupVar env tag.sym).isSome then refuse "js.refused.tagged-template-tag" n.id
           else
-            match declOf c tag, (declOf c tag).bind (fun d => c.callees.get? d.id) with
+            match declOf c tag, (← calleeOfDecl c (declOf c tag)) with
             | some d, some ce =>
               if ce.host || (ce.throws && !ce.heap && t.mayBeObject n) then refuse "js.refused.tagged-template-callee" n.id
               else if (descendants t d.id).any (fun m => m.kind == "PropertyAccessExpression" &&
@@ -3698,7 +3793,9 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                 let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
                 match hit with
                 | some (i, (_, sh)) => step (strLitE (asciiUnits name)) (fun kv => kv env (toVal (.var i) sh)) false
-                | none => refuse "js.refused.shorthand-property-assignment" m.id
+                | none =>
+                  if shorthandResolved t m nm then step (strLitE (asciiUnits name)) (nodeValue nm) false
+                  else refuse "js.refused.shorthand-property-assignment" m.id
               | _ => refuse "js.refused.shorthand-property-assignment" m.id
             | "SpreadAssignment" =>
               match valueKids t m.id with
@@ -3974,7 +4071,7 @@ def varHoisted (t : Tree) (d : NodeRec) : Bool :=
   match valueKids t d.id with
   | nm :: _ =>
     nm.kind != "Identifier" ||
-      t.nodes.any (fun m => m.kind == "Identifier" && m.sym == nm.sym && m.file == d.file && m.start < d.start)
+      t.identBefore nm.sym d.file d.start
   | [] => true
 /-- The `var` declarations of a function body (not those of the functions inside it, which `evalDescendants` leaves out),
 as the names they bind: the identifier of each declarator of a `var` list (a destructuring pattern gives no name). -/
@@ -4120,12 +4217,18 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         -- name is read through that table, so the statement binds nothing. A reference before the declaration (which
         -- JavaScript raises as a ReferenceError, the class being in its temporal dead zone) is refused.
         -- a function declared in a function body is hoisted: its definition is its construct, and a call reads it through
-        -- the callees of the program (the binding is not in the environment)
-        | "FunctionDeclaration" => k env
+        -- the callees of the program (the binding is not in the environment). One that captures bindings of the functions
+        -- around it is a closure made here, bound to its name (`JsTree.closureFnDecls`: nothing refers to it before)
+        | "FunctionDeclaration" =>
+          if t.closureFns.contains s.id then
+            match t.nameSym? s.id with
+            | some fs => closureEff c env s fs k
+            | none => refuse "js.refused.function-declaration" s.id
+          else k env
         | "ClassDeclaration" =>
           match t.nameSym? s.id with
           | some cs =>
-            if (t.nodes.toList.any fun n => n.kind == "Identifier" && n.sym == cs && n.file == s.file && n.start < s.start)
+            if t.identBefore cs s.file s.start
             then refuse "js.refused.class-use-before-declaration" s.id
             else k env
           | none => refuse "js.refused.class-declaration" s.id
@@ -5409,6 +5512,8 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
             -- `findLast` of an array is a pure fold over its elements: it has no effect of its own, so it is read as a value
             else if isArrayFindLast c n then genCall fuel c env n dest k
+            -- `Promise.resolve` answers a promise and the heap through `callExpr` (`methodCall`)
+            else if isPromiseResolve c.t env n then genCall fuel c env n dest k
             else if !(callEffRefuses c env n && (mayThrowNode c env n || (evalDescendants c.t n.id).any (mayThrowNode c env)))
             then callEff fuel c env n dest k
             else genCall fuel c env n dest k
@@ -5837,6 +5942,7 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
                 let (e, sh) ← newExpr fuel c envA n
                 let body ← k ((dest, Sh.val) :: envA)
                 return .letE (toVal e sh) body
+            else if fromOtherProgram c callee then refuse "js.refused.class-in-other-program" n.id
             else refuse "js.refused.new-expression" n.id
           | some cls =>
             let arity := JsClasses.ctorArity t c.cls 64 cls
@@ -5847,7 +5953,7 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
               markHeap
               markThrows
               -- a constructor that makes host requests (a class that extends a host class, WG-6643)
-              if (c.callees.get? cls.node.id).any (·.host) then
+              if (← calleeR c cls.node.id).any (·.host) then
                 if c.pure then refuse "js.refused.callback-effect" n.id
                 markHost
               let raw := appChain (.ref (defId cls.key) []) (padArgs es arity ++ [hv])
@@ -6051,7 +6157,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
                   finishCall envA (appChain (← invokerFor c (c.reach.syms.contains callee.sym || (c.reach.escapes && !boundToClosure c callee))) [fE, undefV, pack, hv])
           else if callee.kind == "Identifier" then
-            match (declOf c callee).bind (fun d => c.callees.get? d.id) with
+            match (← calleeOfDecl c (declOf c callee)) with
             | some ce =>
               -- a function of the program that does not thread the heap, or a host one: its arguments are sequenced, then
               -- the call is read through `callExpr` (`genCall`), which checks a thrown completion where the call is
@@ -6074,6 +6180,22 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
             | none =>
               -- an ambient function (`String`, `Number`, ...): its arguments are sequenced, then it is called
               if isAmbient t callee then genCall fuel c env n dest k else refuse "js.refused.callee-refused" n.id
+          else if let some v := valueCallee? t callee then
+            -- a call of a function value that is neither a name nor a member (`valueCallee?`): the callee is evaluated
+            -- first, then the arguments, and the value is called with `this` undefined (ECMA-262 13.3.6.1). A function
+            -- written in place is exactly that closure; any other value may be one that makes host requests.
+            if c.pure then refuse "js.refused.callback-effect" n.id
+            else
+              let fsym := 8300000 + callee.id
+              let mayHost := if v.kind == "FunctionExpression" || v.kind == "ArrowFunction" then c.reach.nodes.contains v.id
+                else true
+              effExpr fuel c env callee.id fsym fun envF =>
+                effList fuel c envF pairs fun envA => do
+                  let es ← syms.mapM fun s => slotE envA s n.id
+                  let fE ← slotE envA fsym n.id
+                  let hv ← heapVar envA
+                  let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                  finishCall envA (appChain (← invokerFor c mayHost) [fE, undefV, pack, hv])
           else refuse "js.refused.call-expression" n.id
         | [] => refuse "js.refused.call-expression" n.id
   termination_by structural fuel
@@ -6492,7 +6614,7 @@ def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo)
           markHeap
           markThrows
           -- a constructor body that makes host requests (its `super(...)` is the host's, WG-6643)
-          if (c.callees.get? ct.id).any (·.host) then
+          if (← calleeR c ct.id).any (·.host) then
             if c.pure then refuse "js.refused.callback-effect" node
             markHost
           let raw := appChain (.ref (defId (target.key ++ "#init")) []) ([thisE] ++ padArgs es (paramCount c.t ct) ++ [hv])
@@ -6707,6 +6829,11 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
     | none => bodyK envP
   let scanId := match pre with | some cls => cls.node.id | none => f.id
   let body ← bindCells c' env scanId fun envB => prologue (fuelOf c.t) c' envB params withFields
+  -- a generator that makes host requests is refused by what its translation does, not only by the effect its previous
+  -- translation declared (WG-6745): refused only under a declared host effect, a generator translated without one came
+  -- out making host requests, was refused under the effect that implies, and was translated again without it, every
+  -- round of the fixpoint
+  if isGen && (← get).host then refuse "js.refused.generator-host" f.id
   let body :=
     if !isAsync then body
     else if c.heap then .case body [.con JsHeap.resId [] 0 [libApp1 "js.lib.finishAsync" (.var 1), .var 0]]
@@ -6741,7 +6868,7 @@ def translateStaticField (c : Ctx) (cls : JsClasses.ClassInfo) (f : NodeRec) : T
 initialiser. The definition takes the heap and answers a `js.Res`. A host request at module level is made in the module's
 evaluation (`js.mod.eval:<file>`, WG-6643); such a piece is left out of the starting heap (`js.heap.start`), which has no
 host to answer. -/
-def translateCellInit (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flags) :=
+def translateCellInitR (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flags) × Reads :=
   let t := c.t
   let m : TM Expr := do
     let some ci := c.cls.cellOf? d.id | refuse "js.refused.module-binding" d.id
@@ -6765,25 +6892,31 @@ def translateCellInit (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flags
         return .letE (libApp4 "js.heap.defineField" (refV (intLit (ci.idx : Int))) (strLitE (asciiUnits "v")) undefV hv)
           (.con JsHeap.resId [] 0 [undefV, .var 0])
     | _ => refuse "js.refused.uninitialized" d.id
-  match m.run {} with
-  | .ok (body, fl) =>
-    let tys := [JsHeap.heapTy]
-    .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
-  | .error e => .error e
+  let (r, reads) := TM.runR m
+  (match r with
+   | .ok (body, fl) =>
+     let tys := [JsHeap.heapTy]
+     .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
+   | .error e => .error e, reads)
 
 /-- A top-level statement, run while the starting heap is built, in module evaluation order (ECMA-262 16.2.1.6.4). -/
-def translateModuleStmt (c : Ctx) (s : NodeRec) : Except Refusal (DefDecl × Flags) :=
+def translateModuleStmtR (c : Ctx) (s : NodeRec) : Except Refusal (DefDecl × Flags) × Reads :=
   let t := c.t
   let m : TM Expr := do
     let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
     let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t s.id }
     markHeap
     bindCells c' env s.id fun env0 => stmts (fuelOf t) c' env0 [s] (fun envE => finish c' envE undefV)
-  match m.run {} with
-  | .ok (body, fl) =>
-    let tys := [JsHeap.heapTy]
-    .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
-  | .error e => .error e
+  let (r, reads) := TM.runR m
+  (match r with
+   | .ok (body, fl) =>
+     let tys := [JsHeap.heapTy]
+     .ok ({ params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }, fl)
+   | .error e => .error e, reads)
+
+def translateCellInit (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flags) := (translateCellInitR c d).1
+
+def translateModuleStmt (c : Ctx) (s : NodeRec) : Except Refusal (DefDecl × Flags) := (translateModuleStmtR c s).1
 
 /-- The kinds of top-level statement that run when the module is evaluated. -/
 def moduleStmtKinds : List String :=
@@ -6821,7 +6954,7 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let kids := t.children f.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" f.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.closure-async" f.id
-  if f.kind == "FunctionExpression" && usesThis t f then refuse "js.refused.closure-this" f.id
+  if (f.kind == "FunctionExpression" || f.kind == "FunctionDeclaration") && usesThis t f then refuse "js.refused.closure-this" f.id
   let params := kids.filter (·.kind == "Parameter")
   if params.dropLast.any (isRestParam t) then refuse "js.refused.rest-parameter" f.id
   let psyms0 ← params.mapM fun p => if isRestParam t p then restSym t p else paramSym t p
@@ -6888,8 +7021,9 @@ def needsHeapClosure (c : Ctx) (id : Nat) : Bool :=
        | [] => false)) ||
     (n.kind == "CallExpression" &&
       (match c.t.children n.id with
-       | callee :: _ => callee.kind == "Identifier" && callee.sym != 0 && !knownCallee c callee &&
-           ((declOf c callee).isNone || (declOf c callee).any (·.kind == "VariableDeclaration"))
+       | callee :: _ => (callee.kind == "Identifier" && callee.sym != 0 && !knownCallee c callee &&
+           ((declOf c callee).isNone || (declOf c callee).any (·.kind == "VariableDeclaration"))) ||
+           (valueCallee? c.t callee).isSome
        | [] => false))
 /-- Whether a function body writes a property in a way the value model does not carry: an element write, a compound
 property write, or a write through a nested object (`a[k] = v`, `o.n += 1`, `a.b.c = v`). Such a function threads the heap. -/
@@ -7016,6 +7150,9 @@ def needsHeapBuiltin (t : Tree) (id : Nat) : Bool :=
 /-- Whether a function body calls `JSON.stringify` or `JSON.parse`: they read and allocate objects of the heap. -/
 def needsHeapJson (c : Ctx) (id : Nat) : Bool := (descendants c.t id).any (jsonCallAny c)
 
+/-- Whether a function body calls `Promise.resolve`, which reads the `then` of an object on the heap. -/
+def needsHeapPromise (t : Tree) (id : Nat) : Bool := (descendants t id).any (isPromiseResolve t [])
+
 /-- Whether a function body builds an object literal with a function-valued member (a function value, a method or an
 accessor): such a literal lives on the heap, with its functions as heap closures. -/
 def needsHeapLitFn (t : Tree) (id : Nat) : Bool :=
@@ -7028,8 +7165,10 @@ def needsHeapLitFn (t : Tree) (id : Nat) : Bool :=
 def isGeneratorFn (t : Tree) (f : NodeRec) : Bool := (t.children f.id).any (·.kind == "AsteriskToken")
 
 /-- The definition of a function, and what its translation used. -/
-def translateFn(c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) :=
-  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapBuiltin c.t f.id || needsHeapHostCallback c f.id } f none).run {}
+def translateFnR (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) × Reads :=
+  (translateFnBody { c with heap := c.heap || isGeneratorFn c.t f || needsHeapIter c f.id || needsHeapSyntax c.t f.id || needsHeapIdentity c.t f.id || needsHeapAlias c.t f.id || needsHeapClosure c f.id || needsHeapPassThrough c.t f.id || touchesClasses c f.id || needsHeapCollection c f.id || namesCell c f.id || needsHeapPop c f.id || needsHeapLitFn c.t f.id || needsHeapObjKeys c.t f.id || needsHeapJson c f.id || needsHeapPromise c.t f.id || needsHeapBuiltin c.t f.id || needsHeapHostCallback c f.id } f none).runR
+
+def translateFn (c : Ctx) (f : NodeRec) : Except Refusal (DefDecl × Flags) := (translateFnR c f).1
 
 /-- The definition of a module constant: the value of its initializer. -/
 def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Flags) :=
@@ -7041,7 +7180,7 @@ def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Fl
         let (e, sh) ← expr (fuelOf c.t) c [] ini.id
         pure ({ params := 0, ty := sh.ty, body := e }, sh)
     | _ => refuse "js.refused.uninitialized" d.id
-  match m.run {} with
+  match TM.runE m with
   | .ok ((df, sh), fl) => if fl.throws || fl.host || fl.heap then .error ⟨"js.refused.module-effect", d.id⟩ else .ok (df, sh, fl)
   | .error e => .error e
 

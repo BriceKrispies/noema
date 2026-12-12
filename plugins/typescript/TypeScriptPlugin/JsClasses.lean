@@ -106,6 +106,21 @@ structure InitInfo where
   effectful : Bool := true
   deriving Inhabited
 
+/-- Indexes over a finished table (WG-6734): the lookups the translation makes per expression, which a scan of the table
+made proportional to the size of the program. Built by `Table.withIndex` once the table is final. -/
+structure TableIx where
+  /-- the first cell of each declaration -/
+  cellOf : Std.HashMap Nat Nat := {}
+  /-- the first class of each class declaration node -/
+  classOf : Std.HashMap Nat Nat := {}
+  /-- `keys` as a set -/
+  keySet : Std.HashSet String := {}
+  /-- the instance members of the usable classes, as `<kind tag>:<key>` -/
+  members : Std.HashSet String := {}
+  /-- the names of the classes of the table (every class, usable or not) -/
+  names : Std.HashSet String := {}
+  deriving Inhabited
+
 structure Table where
   classes : Array ClassInfo := #[]
   /-- The first heap index after the objects of the classes: the cells of the module bindings follow. -/
@@ -118,16 +133,65 @@ structure Table where
   keys : List String := []
   /-- The heap index of the `Error.prototype` object (`0`: no class extends `Error`, and the heap has none). -/
   errProto : Nat := 0
+  /-- The indexes of the final table (`withIndex`); without them the lookups scan the arrays (same answers). -/
+  ix : Option TableIx := none
 
 
-def Table.cellOf? (tb : Table) (decl : Nat) : Option CellInfo := tb.cells.find? (·.decl == decl)
-def Table.byNode? (tb : Table) (id : Nat) : Option ClassInfo := tb.classes.find? (·.node.id == id)
+def Table.cellOf? (tb : Table) (decl : Nat) : Option CellInfo :=
+  match tb.ix with
+  | some ix => (ix.cellOf.get? decl).bind (tb.cells[·]?)
+  | none => tb.cells.find? (·.decl == decl)
+def Table.byNode? (tb : Table) (id : Nat) : Option ClassInfo :=
+  match tb.ix with
+  | some ix => (ix.classOf.get? id).bind (tb.classes[·]?)
+  | none => tb.classes.find? (·.node.id == id)
+
+def MKind.tag : MKind → String
+  | .method => "m" | .getter => "g" | .setter => "s" | .field => "f" | .block => "b"
+
+/-- Whether `key` is the property key of a member of a usable class (`keys`). -/
+def Table.hasKey (tb : Table) (key : String) : Bool :=
+  match tb.ix with
+  | some ix => ix.keySet.contains key
+  | none => tb.keys.contains key
+
+/-- Whether the checker's text of a type names a class of the table: the class's name, or the name with type arguments
+(`C<T>`). Class names are identifiers, so they hold no `<`. -/
+def Table.namesClass (tb : Table) (t : Tree) (txt : String) : Bool :=
+  match tb.ix with
+  | some ix =>
+    ix.names.contains txt || (match txt.splitOn "<" with
+      | nm :: _ :: _ => ix.names.contains nm
+      | _ => false)
+  | none =>
+    tb.classes.toList.any fun cl =>
+      match t.nameSym? cl.node.id with
+      | some s => let nm := t.symName s; txt == nm || txt.startsWith (nm ++ "<")
+      | none => false
+
+/-- The table with its indexes, for a table that will not change any more. -/
+def Table.withIndex (tb : Table) (t : Tree) : Table :=
+  let cellOf := tb.cells.zipIdx.foldl (fun (m : Std.HashMap Nat Nat) (p : CellInfo × Nat) =>
+    if m.contains p.1.decl then m else m.insert p.1.decl p.2) {}
+  let classOf := tb.classes.zipIdx.foldl (fun (m : Std.HashMap Nat Nat) (p : ClassInfo × Nat) =>
+    if m.contains p.1.node.id then m else m.insert p.1.node.id p.2) {}
+  let keySet := tb.keys.foldl (fun (s : Std.HashSet String) k => s.insert k) {}
+  let members := tb.classes.foldl (fun (s : Std.HashSet String) c =>
+    if !c.usable then s
+    else c.members.foldl (fun s m => if m.isStatic then s else s.insert (m.kind.tag ++ ":" ++ m.key)) s) {}
+  let names := tb.classes.foldl (fun (s : Std.HashSet String) cl =>
+    match t.nameSym? cl.node.id with
+    | some sym => s.insert (t.symName sym)
+    | none => s) {}
+  { tb with ix := some { cellOf, classOf, keySet, members, names } }
 def Table.get? (tb : Table) (i : Nat) : Option ClassInfo := tb.classes[i]?
 def Table.isEmpty (tb : Table) : Bool := tb.classes.isEmpty
 
 /-- Whether a class of the table, or one of its ancestors, has an instance member of that kind and key. -/
 def Table.hasMember (tb : Table) (kind : MKind) (key : String) : Bool :=
-  tb.classes.any fun c => c.usable && c.members.any fun m => m.kind == kind && !m.isStatic && m.key == key
+  match tb.ix with
+  | some ix => ix.members.contains (kind.tag ++ ":" ++ key)
+  | none => tb.classes.any fun c => c.usable && c.members.any fun m => m.kind == kind && !m.isStatic && m.key == key
 
 /-- The source text of a node. -/
 def srcText (t : Tree) (n : NodeRec) : String :=
@@ -144,7 +208,7 @@ def declNode (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (n : NodeRec) : O
       match (decls.get? (s.declFile, s.declPos)).bind t.node? with
       | some d =>
         if JsModules.isAlias d.kind then
-          match JsModules.resolveAlias t 256 d with
+          match JsModules.resolveAlias256 t d with
           | .decl x => t.node? x
           | _ => none
         else some d
@@ -548,10 +612,26 @@ def errorInitDef : DefDecl :=
             [id, strLit "message", dataPd (strVB (call1 "js.lib.toStr" msg)) bTrue bFalse bTrue, h]) fun _ h2 => h2))
       h)
 
+/-- `Promise.resolve(v)` (ECMA-262 27.2.4.7, PromiseResolve, and the resolve function of 27.2.1.3.2), in the promise values
+of the model (`js.Value` 11 fulfilled, 12 rejected; WG-6752): a promise is answered as it is; an object is read for `then`
+(through the invoker, so a getter runs, synchronously as in the resolve function), and with no `then` it is fulfilled
+with the object, while a `then` would adopt it through a promise job, which the model does not run
+(`js.refused.promise-thenable`); a primitive is fulfilled. Any other value of the model (a value-model object, a host
+handle) is refused (`js.refused.promise-resolve-value`). -/
+def promiseResolveDef : DefDecl :=
+  defN [vTy, heapTy] resTy (args2 fun v h =>
+    valueCase v [(11, 1, fun _ => resB v h), (12, 1, fun _ => resB v h)]
+      (refCase v
+        (fun id => resCase (callN "js.heap.get" [id, strLit "then", refVB id, refB "js.heap.invoke", h]) fun th h2 =>
+          iteB (ieq (call1 "js.lib.tag" th) (il 0)) (resB (conB valueId 11 [v]) h2) (failB resTy "js.refused.promise-thenable"))
+        (iteB (ile (call1 "js.lib.tag" v) (il 4)) (resB (conB valueId 11 [v]) h)
+          (failB resTy "js.refused.promise-resolve-value"))))
+
 /-- The definitions every program with classes adds to the heap library. -/
 def libDefs : List (DefId × DefDecl) :=
   [ ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
-    ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef) ]
+    ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef),
+    ("js.heap.promiseResolve", promiseResolveDef) ]
 
 end TypeScriptPlugin.JsClasses

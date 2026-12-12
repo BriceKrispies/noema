@@ -1,0 +1,28 @@
+E @0 started 1214513776187409624
+E @66 click 1
+E @500 text 3 Noemahello
+E @850 pointer 5 2 2 1
+E @866 pointer 5 2 2 0
+E @950 pointer 5 2 2 1
+E @966 pointer 5 2 2 1
+E @983 pointer 5 2 2 1
+E @1000 pointer 5 2 2 0
+E @1066 click 6
+C open_url https://example.org/noema
+O ok open_url
+E @1266 click 7
+C pick_file 1 *.txt
+O ok pick_file
+E @1283 file_picked 1 app-files/picked.txt
+C write_file 3 app-files/picked.txt Noemahello
+O ok write_file
+E @1300 file_written 3
+E @1466 click 8
+C write_file 2 app-files/note.txt Noemahello
+O ok write_file
+E @1483 file_written 2
+E @1666 click 9
+E @1983 menu 10
+C log.write menu: count
+O ok log.write
+E @2150 menu 20

@@ -61,6 +61,16 @@ lim() { local name="$1" want="$2"; shift 2; local out ok=FAIL
 lim "memory limit (64 MiB, alloc 512)" "mem=true" --mem 67108864 -- alloc 512
 lim "cpu limit (300 ms, spin)" "cpu=true" --cpu 300 --wall 20000 -- spin
 lim "wall timeout (1 s, sleep)" "timedOut=true" --wall 1000 -- sleep
+# output (WG-6742): kept whole under the cap (20 MiB, past the old 16 MiB cap), refused by name over it (300 MiB of
+# the 256 MiB cap), never handed back cut short
+bytes=$("$DEMO" "$PROBE" --wall 120000 -- flood 20 2>/dev/null | grep -v '^EXIT' | wc -c)
+ok=FAIL; [[ "$bytes" -eq $((20 * 1024 * 1024)) ]] && ok=OK; [[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "output over 16 MiB kept whole" "-" "$bytes bytes" "$ok"
+out=$("$DEMO" "$PROBE" --wall 120000 -- flood 300 2>&1 | tr -d '\r'); code=$?
+ok=FAIL; [[ "$out" == LAUNCH-ERROR*"sandbox.output-limit"* && "$out" != *EXIT* && "$out" != *xxxx* ]] && ok=OK
+[[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "output over the cap -> refused" "-" "${out:0:40}" "$ok"
+
 # fail closed: a bad grant must refuse to run, and the program must not run
 out=$("$DEMO" "$PROBE" --grant-w "$(w "$WORK")\\does-not-exist" -- spawn 2>&1 | head -1)
 ok=FAIL; [[ "$out" == LAUNCH-ERROR*"refusing to run"* ]] && ok=OK; [[ $ok == OK ]] || FAILS=$((FAILS+1))

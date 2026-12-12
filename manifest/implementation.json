@@ -2178,9 +2178,150 @@
     "Exception messages are not modelled; only exception types",
     "Comparer overloads of the set operators, anonymous types as set elements and lambdas that capture this are refused"],
    "capability":
-   "C# round 2 (WG-6696): the .NET Regex as a dialect of the shared regex engine (Params.unsetBackrefFails; the JS dialect is unchanged), with 210 recorded cases from the pinned runtime (188 agree, 22 refused by name); try/catch/finally with an exception base chain, is-patterns and relational/not/and/or patterns, typeof, conditional access, static fields, multi-label switch sections, partial methods without implementation, set operators, Join, Last and ElementAt (running only the delegate the runtime runs); reflection and P/Invoke sites as named effects with location, feeding link and assumption (noema-csharp effects); Quarry corpus/dotnet 17 -> 24 of 35 members translated"}],
+   "C# round 2 (WG-6696): the .NET Regex as a dialect of the shared regex engine (Params.unsetBackrefFails; the JS dialect is unchanged), with 210 recorded cases from the pinned runtime (188 agree, 22 refused by name); try/catch/finally with an exception base chain, is-patterns and relational/not/and/or patterns, typeof, conditional access, static fields, multi-label switch sections, partial methods without implementation, set operators, Join, Last and ElementAt (running only the delegate the runtime runs); reflection and P/Invoke sites as named effects with location, feeding link and assumption (noema-csharp effects); Quarry corpus/dotnet 17 -> 24 of 35 members translated"},
+  {"status": "partial",
+   "source": "WG-6703.json",
+   "modules":
+   ["Codegen.Kernel",
+    "Codegen.App",
+    "Codegen.HostEgui",
+    "NoemaTests.StoreAgree",
+    "NoemaTests.EmitApp"],
+   "limitations":
+   ["id_counters, timers and effects_in_flight are arrays of pairs standing in for maps (WG-6706)",
+    "The host simulates the completion of store.append after a fixed latency; no real store is attached",
+    "Only the slice's acceptance cases agree between the reference machine and the emitted Rust (6 cases)"],
+   "capability":
+   "The first Eidovra slice (palette model, cmd:sprite.create size rules, ui:statusbar.app text table, timer wake) written as init/step/view in the Noema language, lowered from store definitions to Rust by the Rust target (exported entry points, host-operation check against the runtime declaration) and run in the trusted egui host with an explicit clock input to step; recorded input trace replays to an identical transcript"},
+  {"status": "partial",
+   "source": "WG-6706.json",
+   "modules":
+   ["Noema.Lib.Stdlib",
+    "Noema.Lib.Stdlib.Build",
+    "Noema.Lib.Stdlib.Core",
+    "Noema.Lib.Stdlib.Derive",
+    "Noema.Lib.Stdlib.Int",
+    "Noema.Lib.Stdlib.Rand",
+    "Noema.Lib.Stdlib.Float",
+    "Noema.Lib.Stdlib.Text",
+    "Noema.Lib.Stdlib.Vectors",
+    "Noema.Lang.Elab",
+    "Noema.Lang.Print"],
+   "limitations":
+   ["sin, cos and tan of |x| >= 2^20*pi/2 fail by name: Payne-Hanek argument reduction is not provided",
+    "cbrt and hypot are not provided (the libm cbrt uses fma, which the kernel has no operation for)",
+    "str.is_nfc answers for ASCII text and fails by name otherwise (no Unicode normalization tables)",
+    "The C target refuses the standard library cases by name (unbounded int, fixed-width conversions, float bit casts)",
+    "Library definitions whose bodies are case-bodies print as Tier 0 clauses, for lack of #names notes"],
+   "capability":
+   "Standard library (WG-6706): std.* as ordinary kernel definitions (no kernel change) - Ordering, Option, Tuple2..Tuple8 with fst/snd, ordered maps and sets kept sorted by key (iteration in key order, operations take a cmp dictionary), derived structural equality and order (derive T :: [eq, cmp]; eq(T)/cmp(T) expressions; phantom parameters take no dictionary), array tabulate/range/any/all/filter/concat/bsearch, unbounded-int bitwise operations and floor/trunc/round-half-even division, SplitMix64 draws and BLAKE3-keyed seed derivation, binary64 functions transcribed from libm 0.2.16 operation for operation (sin, cos, tan, atan, atan2, acos, exp, ln, pow, floor, ceil, trunc, round, round_half_even, scalbn, pow2), text predicates and ASCII text functions; Tier 1 sugar map(K,V), set(K), option(T), tuple(..), ordering, eq(T), cmp(T) with parse/print round trip; noema-lang std prints the library; 13 Rust agreement cases (13 agree, 0 disagree)"},
+  {"status": "implemented",
+   "source": "WG-6711.json",
+   "modules":
+   ["NoemaShell.Telemetry",
+    "NoemaShell.TelProfile",
+    "NoemaShell.Store",
+    "NoemaShell.Rpc",
+    "NoemaShell.FactStore",
+    "NoemaShell.SandboxDemo",
+    "TypeScriptPlugin.JsCensus"],
+   "limitations":
+   ["the pure core is timed from the shell: a txn.commit's checking, canonical encoding and hashing inside the pure handler are one span (rpc.pure txn.commit); the persist side (delta encoding, object writes, entry edits) is split",
+    "Lean runtime allocator statistics are not exposed by the runtime; memory is attributed through process gauges and stage begin/end figures, not per allocation site",
+    "a span still open when a process is killed is closed at its last record by the profile and marked truncated; records drained in the last 100 ms before a kill can be lost",
+    "Windows only (the gauges and the clock); elsewhere the C side is a no-op"],
+   "capability":
+   "Telemetry of the whole TypeScript ingest (WG-6711): every stage of scripts/ts-ingest.sh traced into one run (the run id `--telemetry-run=ID`, the wall clock `epoch_ns` in every header): the layer-1 exporter (nsyn-export, Rust), the Node checker export (per-file check and export spans, memory sampler thread), the layer-1 store commit (per file, per batch, store persist phases), the TypeScript census, the layer-3 translation (per phase, per construct, per settling row, through a probe over the one translation code path), the ts-checked constructs into the store, and the sandbox launcher's phases and job figures; attributes on spans, process gauges (working set, private bytes, CPU) sampled every 100 ms, stage memory at begin and end; the trace survives a kill (periodic flush); `noema telemetry profile` merges the traces"},
+  {"status": "implemented",
+   "source": "WG-6720.json",
+   "modules":
+   ["Noema.Lang.Surface",
+    "Noema.Lang.File",
+    "Noema.Lang.Print",
+    "Noema.Lang.PrintObj",
+    "Codegen.Rust",
+    "NoemaTests.LangTest",
+    "NoemaTests.StdCorpus"],
+   "limitations":
+   ["A case over a value of an empty type is not expressible: the kernel rejects `case s []` (Diag.emptyCase) because it has no unique type; a typed empty case or absurd node in Noema/Core would close it"],
+   "capability":
+   "Tier 1 declares a type with no constructors (WG-6720): `type T :: .` parses, prints and round-trips; `derive T :: [eq, cmp].` emits the vacuous bodies T#eq := true and T#cmp := Eq (no value of the type exists), and a type that carries it derives as any other; noema-lang check and commit accept it, and it lowers to Rust as an enum whose only variant is the filler `__Z` used as the zero of a local of the type, which no program builds and every match traps on (an agreement case); a case over such a value needs a typed empty case in the kernel and is not part of this"},
+  {"status": "implemented",
+   "source": "WG-6722.json",
+   "modules": ["NoemaShell.LangMain"],
+   "limitations": [],
+   "capability":
+   "noema-lang telemetry: --telemetry/--telemetry-run with stages for store load, elaboration, std closure, gates, holes, preview, transaction and persist"},
+  {"status": "implemented",
+   "source": "WG-6722.json",
+   "modules": ["NoemaShell.LangMain"],
+   "limitations":
+   ["the store is still loaded whole at session start (WG-6715)"],
+   "capability":
+   "noema-lang commit --batch: one store load per session, one transaction per file, a refused file leaves the store unchanged"},
+  {"status": "implemented",
+   "source": "WG-6722.json",
+   "modules": ["Noema.Lang.File"],
+   "limitations": [],
+   "capability":
+   "derive read after every type of the file; a missing field dictionary is refused by name at read time"},
+  {"status": "implemented",
+   "source": "WG-6728.json",
+   "modules":
+   ["NoemaTests.AppEmit",
+    "NoemaTests.EmitApp",
+    "Codegen.HostEgui",
+    "Noema.Lang.Elab"],
+   "limitations":
+   ["A canvas pointer release is reported with the pixel under the pointer when the button is released, not a pixel the pointer left",
+    "The host's WebGPU entry (wasm32) replays the committed demo trace headless; the browser window was not run"],
+   "capability":
+   "The egui host (egui/eframe 0.38.0) draws any application's std.ui.Frame: it maps std.ui.Style onto egui's Style field by field, draws every std.ui.Node at its rectangle, reports std.app.Event values including Resize, and runs std.app.Command values under default-deny authority, through a bridge written once against the emitted std.ui/std.app types; a view-only mode draws an application that exports only init and view; a general demo program in the Noema language exercises every node kind; noema-emit-app and noema-host-test share NoemaTests.AppEmit"},
+  {"status": "implemented",
+   "source": "WG-6750.json",
+   "modules":
+   ["Noema.Lib.Stdlib.Ui", "Codegen.HostEgui", "NoemaTests.HostTest"],
+   "limitations":
+   ["On a target with no file dialog backend compiled in (Linux) a native pick is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
+    "A failure of the platform's URL opener is not reported to the application"],
+   "capability":
+   "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation"},
+  {"status": "implemented",
+   "source": "WG-6753.json",
+   "modules":
+   ["Noema.Lib.Stdlib.Rand",
+    "Noema.Lib.Stdlib.Core",
+    "Noema.Lib.Stdlib.Vectors",
+    "Codegen.Kernel",
+    "NoemaTests.Blake3Vectors",
+    "NoemaTests.Blake3VectorsMain",
+    "NoemaTests.StdCorpus"],
+   "limitations":
+   ["A root output block recomputes the whole tree: the extendable output of n bytes costs ceil(n/64) tree hashes"],
+   "capability":
+   "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-blake3-vectors (seven of the lengths, 0, 1, 64, 1024, 1025, 2049 and 8193, also by noema-lang-test), and all 35 lengths in the same modes are agreement cases against the Rust lowering; a fold whose function is a literal two-argument function is lowered as a loop with the body inline (the accumulator updated in place, so an array accumulator is no longer copied at every step), and std.array.range uses an array accumulator, so std.array.range, tabulate and concat are linear on the Rust target"},
+  {"status": "implemented",
+   "source": "WG-6757.json",
+   "modules": ["Codegen.HostEgui"],
+   "limitations":
+   ["No dialog backend is compiled in on Linux: a native pick there is HostRefused(id, \"pick_file.no-dialog-backend\")"],
+   "capability":
+   "The egui host's native pick_file opens the operating system's file dialog through the vendored rfd crate (0.18.0, Win32 common dialogs on Windows, the open panel on macOS; no Linux backend), modal on the UI thread, and answers FilePicked(id, path) or FilePickCancelled(id) on the next step under the app.pick_file grant; without the grant it is HostRefused; a replay of a recorded pick feeds the recorded result and never opens a dialog"},
+  {"status": "implemented",
+   "source": "WG-6774.json",
+   "modules": ["Codegen.Kernel", "Codegen.Rust", "Codegen.HostEgui"],
+   "limitations": [],
+   "capability":
+   "Rust lowering size (WG-6774): a case on a one-constructor type reads a field where its arm uses it (Codegen.Kernel Slot.fld), not every field up front, so an arm that uses one field of a wide record reads one field; a local of a record or sum type with a zero is declared from the type's one zero function (`T::__nm_zero()`, Codegen.Rust zeroImpl) instead of an inlined deep zero per local. Eidovra's app (init, step and view; 5540 declarations) emits 6,742,170 bytes instead of 14,847,686, and its host release build peaks at 3.41 GB instead of running out of memory at the 4.5 GB cap"},
+  {"status": "implemented",
+   "source": "WG-6781.json",
+   "modules": ["runtime/noema-host-egui"],
+   "limitations":
+   ["entries of a submenu are reached by `menu` only when their title is open already; a `text` action selects all with Ctrl+A and types, so it replaces the field's text; `--drive` ignores `screen` lines (the window has its own size)"],
+   "capability":
+   "Input scripts for the egui host (WG-6781): `noema-app record <trace> <transcript> --script FILE` runs a script of actions by widget id (screen, click, menu entry, text into a field, number into a number field, canvas pixel click, canvas stroke through pixels, hold and release of the primary button, key with modifiers, wait, frames; runtime/noema-host-egui/src/script.rs) through real egui frames, so the recorded trace is ordinary input that replays identically; the trace format gains `key NAME PRESSED MODS`. `noema-app window --drive TRACE` feeds a trace as the window's own input frame by frame once the window has its size, with the program clock of the trace, so a pointer held at the end of the trace stays held for a shot. `record --canvas ID:PNG` writes the pixels of a canvas node of the last frame, one image pixel per canvas pixel. Nothing in these knows an application"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 385,
-  "exported_theorems": 2231,
-  "constants_audited": 60287}}
+  "modules_audited": 397,
+  "exported_theorems": 2233,
+  "constants_audited": 61146}}
