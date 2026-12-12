@@ -1148,7 +1148,9 @@ draw faithfully (a duplicate widget id, a canvas whose pixel count is not width 
 label).
 
 **Operations with a scope (WG-6750).** `open_url`, `pick_file` and `write_file` (authorities `app.open_url`,
-`app.pick_file`, `app.write_file`) are answered as host events on the next step, never synchronously: `FilePicked`,
+`app.pick_file`, `app.write_file`) are default-deny like every other operation: the default authority of the host
+grants none of them, and a run grants them explicitly (`noema-app --grant app.open_url`, `--grant app.pick_file`,
+`--grant-write DIR`). They are answered as host events on the next step, never synchronously: `FilePicked`,
 `FilePickCancelled`, `FileWritten` and `HostRefused(id, "<op>.<reason>")`. A grant can carry a scope
 (`Authority::grant_in`): the directories `write_file` is confined to (a path outside them, with a `..` component,
 or that escapes through a symbolic link, is refused as `write_file.path-outside-grant`), and the URL schemes
@@ -1156,7 +1158,9 @@ or that escapes through a symbolic link, is refused as `write_file.path-outside-
 write) are recorded in the input trace; a replay feeds the recorded result back, opens no dialog, and checks a
 write against the recording instead of performing it. The vendored tree has no file dialog crate: the native
 window's `pick_file` is the named refusal `pick_file.no-dialog-backend`; headless runs and tests use a scripted
-dialog.
+dialog. A trace records the grants it ran under (its first line); replay uses them and refuses by name
+(`refused:grants-differ`) if the command line names different grants, so a trace is never replayed under other
+authority.
 
 **What is trusted.** The runtime crate (about 900 lines of Rust: view-model mapping, input to typed events,
 command executor), egui, eframe and wgpu with their transitive crates (the vendored tree: what `Cargo.lock` pins;

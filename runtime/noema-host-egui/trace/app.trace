@@ -1,3 +1,4 @@
+grants app.open_url	app.pick_file	app.write_file=app-files	log.write	storage.write	timer	ui.window
 frame
 screen 1280 720
 frame

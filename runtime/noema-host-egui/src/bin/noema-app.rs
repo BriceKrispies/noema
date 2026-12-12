@@ -2,7 +2,11 @@
 //!
 //! `noema-app record <trace> <transcript>`: run the generic scripted user through egui frames; write the input
 //!   trace and the event/command/outcome transcript.  The file dialog is a test double (it answers with
-//!   `app-files/picked.txt`) and files are written under `app-files` of the working directory.
+//!   `app-files/picked.txt`); a granted write goes under its directory of the working directory.
+//! The application operations are denied unless granted per run: `--grant app.open_url`, `--grant app.pick_file`,
+//!   `--grant-write DIR` (repeatable; `app.write_file` confined to DIR), added to the default authority, on `record`,
+//!   `replay` and `window`.  A trace's first line records the grants it ran under; replay uses them, and refuses by
+//!   name if the command line names different ones.
 //! `noema-app replay <trace> <transcript>`: replay a trace into a fresh host and compare transcripts.
 //! `noema-app window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:FRAMES]] [--shot PNG[:FRAME]] [--frames N]`: the app in an
 //!   eframe/wgpu window (default 1920x1080); with `--preload` it starts from the state a replayed trace reached.
@@ -10,7 +14,8 @@
 //!   scale (a 1920x1080 view is a 1920x1080 PNG on a 1.25-scale display); `--no-dither` turns the renderer's
 //!   dithering off, so flat colours are drawn exactly (both are `WindowOpts` settings of the host).
 
-use noema_host_egui::app::{default_authority, AppProgram, FILES_DIR};
+use noema_host_egui::app::{default_authority, AppProgram};
+use noema_host_egui::command::{replay_authority, Authority};
 use noema_host_egui::host::Host;
 use noema_host_egui::hostio::{NativeIo, PickResult, ScriptedIo};
 use noema_host_egui::headless::{script, Session};
@@ -19,6 +24,36 @@ use noema_host_egui::trace;
 use std::process::ExitCode;
 
 type S = Session<AppProgram>;
+
+/// where the test double of the file dialog says the user picked
+const PICKED: &str = "app-files/picked.txt";
+
+/// Split `--grant AUTHORITY` and `--grant-write DIR` (repeatable) out of `args`: the default authority plus those
+/// grants (`Some` when any was named), and the other arguments.
+fn grants(args: &[String]) -> Result<(Option<Authority>, Vec<String>), String> {
+    let (mut auth, mut named, mut rest) = (default_authority(), false, Vec::new());
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--grant" => {
+                let g = it.next().ok_or("--grant takes an authority")?;
+                if !matches!(g.as_str(), "app.open_url" | "app.pick_file") {
+                    return Err(format!("--grant names app.open_url or app.pick_file, not {g}"));
+                }
+                auth = auth.grant(g);
+                named = true;
+            }
+            "--grant-write" => { auth = auth.grant_in("app.write_file", it.next().ok_or("--grant-write takes a directory")?); named = true; }
+            _ => rest.push(a.clone()),
+        }
+    }
+    Ok((named.then_some(auth), rest))
+}
+
+/// The authority a replay of `trace` runs under (see `replay_authority`).
+fn authority_for(trace: &str, cli: Option<&Authority>) -> Result<Authority, String> {
+    replay_authority(trace::grants_of(trace).as_deref(), cli, &default_authority())
+}
 
 fn transcript(s: &S) -> String { s.host.transcript.join("\n") + "\n" }
 
@@ -31,6 +66,8 @@ fn note_view_only() {
 #[cfg(feature = "window")]
 fn window(args: &[String]) -> ExitCode {
     use noema_host_egui::window::{run_host, WindowOpts};
+    let (cli, args) = match grants(args) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
+    let args = &args[..];
     let mut opts = WindowOpts::default();
     let mut preload: Option<(String, Option<usize>)> = None;
     let mut it = args.iter();
@@ -60,16 +97,18 @@ fn window(args: &[String]) -> ExitCode {
     note_view_only();
     let host = match preload {
         Some((path, frames)) => {
-            let mut fs = trace::decode(&std::fs::read_to_string(&path).expect("read trace")).expect("decode trace");
+            let text = std::fs::read_to_string(&path).expect("read trace");
+            let mut fs = trace::decode(&text).expect("decode trace");
             if let Some(n) = frames { fs.truncate(n); }
-            let mut s = S::new(default_authority());
+            let auth = match authority_for(&text, cli.as_ref()) { Ok(a) => a, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
+            let mut s = S::new(auth);
             s.replay(&fs).expect("view");
             let (host, now) = s.into_host();
             opts.clock_base_ms = now;
             println!("preloaded {} frames, program clock {now} ms", fs.len());
             host
         }
-        None => Host::new(default_authority()),
+        None => Host::new(cli.unwrap_or_else(default_authority)),
     };
     // the window is the desktop: URLs go to the system's opener, and there is no file dialog backend
     let host = host.with_io(Box::new(NativeIo));
@@ -82,20 +121,28 @@ fn window(args: &[String]) -> ExitCode {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
-        Some("record") if args.len() == 4 => {
+        Some("record") if args.len() >= 4 => {
             note_view_only();
-            let io = ScriptedIo::new([PickResult::Picked(format!("{FILES_DIR}/picked.txt"))]);
-            let mut s = S::with_host(Host::new(default_authority()).with_io(Box::new(io)));
+            let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
+            if !extra.is_empty() { eprintln!("unknown argument {}", extra[0]); return ExitCode::from(2); }
+            let auth = cli.unwrap_or_else(default_authority);
+            let header = trace::encode_grants(&auth.tokens());
+            let io = ScriptedIo::new([PickResult::Picked(PICKED.to_string())]);
+            let mut s = S::with_host(Host::new(auth).with_io(Box::new(io)));
             if let Err(e) = script(&mut s) { eprintln!("{e}"); return ExitCode::FAILURE; }
-            std::fs::write(&args[2], trace::encode(&s.trace)).expect("write trace");
+            std::fs::write(&args[2], header + &trace::encode(&s.trace)).expect("write trace");
             std::fs::write(&args[3], transcript(&s)).expect("write transcript");
             println!("recorded {} frames, {} transcript lines", s.trace.len(), s.host.transcript.len());
             ExitCode::SUCCESS
         }
-        Some("replay") if args.len() == 4 => {
-            let frames = trace::decode(&std::fs::read_to_string(&args[2]).expect("read trace")).expect("decode trace");
+        Some("replay") if args.len() >= 4 => {
+            let text = std::fs::read_to_string(&args[2]).expect("read trace");
+            let frames = trace::decode(&text).expect("decode trace");
+            let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
+            if !extra.is_empty() { eprintln!("unknown argument {}", extra[0]); return ExitCode::from(2); }
+            let auth = match authority_for(&text, cli.as_ref()) { Ok(a) => a, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
             let expected = std::fs::read_to_string(&args[3]).expect("read transcript");
-            let mut s = S::new(default_authority());
+            let mut s = S::new(auth);
             if let Err(e) = s.replay(&frames) { eprintln!("{e}"); return ExitCode::FAILURE; }
             let got = transcript(&s);
             if got == expected && s.host.unused_recorded() == 0 {
@@ -109,7 +156,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "window")]
         Some("window") => window(&args[2..]),
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> | replay <trace> <transcript> | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--shot PNG[:FRAME]] [--frames N]");
+            eprintln!("usage: noema-app record <trace> <transcript> [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
             ExitCode::from(2)
         }
     }

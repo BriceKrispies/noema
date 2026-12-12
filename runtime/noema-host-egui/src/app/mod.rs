@@ -168,14 +168,11 @@ impl Program for AppProgram {
     fn step(s: State, _now: u64, _e: Event) -> (State, Vec<Command>) { (s, Vec::new()) }
 }
 
-/// The directory `app.write_file` is granted by default, relative to the working directory.
-pub const FILES_DIR: &str = "app-files";
-
-/// The authorities the host grants: the window title and close, the log, storage and the timer; opening `https:`
-/// URLs and picking a file; writing files under `FILES_DIR` (and nowhere else).  The clipboard is not granted.
+/// The authorities the host grants by default: the window title and close, the log, storage and the timer.  The
+/// clipboard and the application operations (`app.open_url`, `app.pick_file`, `app.write_file`) are not granted; a
+/// run grants them explicitly (`noema-app --grant app.open_url`, `--grant-write DIR`).
 pub fn default_authority() -> Authority {
     Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer")
-        .grant("app.open_url").grant("app.pick_file").grant_in("app.write_file", FILES_DIR)
 }
 
 #[cfg(all(test, not(feature = "view-only")))]
@@ -196,5 +193,24 @@ mod tests {
         ];
         assert_eq!(all.len(), OPS.len());
         for (i, c) in all.iter().enumerate() { assert_eq!(command(c).op(), OPS[i].0, "constructor C{i}"); }
+    }
+
+    #[test]
+    fn default_authority_denies_the_application_operations() {
+        use crate::headless::{Session, SCREEN};
+        use crate::trace::Input;
+        let a = default_authority();
+        assert!(!a.allows("app.open_url") && !a.allows("app.pick_file") && !a.allows("app.write_file"));
+        // the demo application's buttons 6, 7 and 8 ask for the three operations
+        let mut s = Session::<AppProgram>::new(a);
+        s.frame(vec![Input::Screen(SCREEN.0, SCREEN.1)]).unwrap();
+        s.frame(vec![]).unwrap();
+        for id in [6, 7, 8] { assert!(s.click(id).unwrap(), "button {id}"); }
+        s.frame(vec![]).unwrap();
+        let t = s.host.transcript.join("\n");
+        for r in ["open_url.authority-not-granted", "pick_file.authority-not-granted", "write_file.authority-not-granted"] {
+            assert!(t.contains(&format!("host_refused ")) && t.contains(r), "{r}\n{t}");
+        }
+        assert!(!t.contains("O ok open_url") && !t.contains("O ok pick_file") && !t.contains("O ok write_file"));
     }
 }

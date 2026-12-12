@@ -93,10 +93,19 @@ fn unescape(s: &str) -> String {
     out
 }
 
+/// The grants a trace was recorded under: its first line, `grants` and the tokens of `Authority::tokens`, tab separated.
+pub fn encode_grants(tokens: &[String]) -> String { format!("grants {}\n", tokens.join("\t")) }
+
+pub fn grants_of(text: &str) -> Option<Vec<String>> {
+    let l = text.lines().next()?.strip_prefix("grants ")?;
+    Some(l.split('\t').filter(|t| !t.is_empty()).map(String::from).collect())
+}
+
 pub fn decode(text: &str) -> Result<Frames, String> {
     let mut frames: Frames = Vec::new();
     for (n, line) in text.lines().enumerate() {
         if line.is_empty() { continue; }
+        if n == 0 && line.starts_with("grants ") { continue; }
         if line == "frame" { frames.push(Vec::new()); continue; }
         let cur = frames.last_mut().ok_or(format!("line {}: input before first frame", n + 1))?;
         let (kind, rest) = line.split_once(' ').ok_or(format!("line {}: malformed", n + 1))?;
@@ -133,6 +142,15 @@ pub fn decode(text: &str) -> Result<Frames, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grants_header() {
+        let g = vec!["app.write_file=a b".to_string(), "timer".to_string()];
+        let text = encode_grants(&g) + &encode(&vec![vec![Input::Move(1.0, 2.0)]]);
+        assert_eq!(grants_of(&text), Some(g));
+        assert_eq!(decode(&text).unwrap(), vec![vec![Input::Move(1.0, 2.0)]]);
+        assert_eq!(grants_of("frame\n"), None);
+    }
+
     #[test]
     fn round_trip() {
         let f = vec![vec![Input::Move(1.5, 2.0), Input::Text("a\nb\u{e9}".into())], vec![], vec![Input::Down(0.1, 3.0), Input::Up(0.1, 3.0)],
