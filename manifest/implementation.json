@@ -2262,7 +2262,16 @@
    ["A canvas pointer release is reported with the pixel under the pointer when the button is released, not a pixel the pointer left",
     "The host's WebGPU entry (wasm32) replays the committed demo trace headless; the browser window was not run"],
    "capability":
-   "The egui host (egui/eframe 0.38.0) draws any application's std.ui.Frame: it maps std.ui.Style onto egui's Style field by field, draws every std.ui.Node at its rectangle, reports std.app.Event values including Resize, and runs std.app.Command values under default-deny authority, through a bridge written once against the emitted std.ui/std.app types; a view-only mode draws an application that exports only init and view; a general demo program in the Noema language exercises every node kind; noema-emit-app and noema-host-test share NoemaTests.AppEmit"}],
+   "The egui host (egui/eframe 0.38.0) draws any application's std.ui.Frame: it maps std.ui.Style onto egui's Style field by field, draws every std.ui.Node at its rectangle, reports std.app.Event values including Resize, and runs std.app.Command values under default-deny authority, through a bridge written once against the emitted std.ui/std.app types; a view-only mode draws an application that exports only init and view; a general demo program in the Noema language exercises every node kind; noema-emit-app and noema-host-test share NoemaTests.AppEmit"},
+  {"status": "implemented",
+   "source": "WG-6750.json",
+   "modules":
+   ["Noema.Lib.Stdlib.Ui", "Codegen.HostEgui", "NoemaTests.HostTest"],
+   "limitations":
+   ["The native window has no file dialog backend (none is vendored): a pick there is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
+    "A failure of the platform's URL opener is not reported to the application"],
+   "capability":
+   "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 396,

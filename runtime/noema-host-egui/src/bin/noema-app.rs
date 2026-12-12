@@ -1,7 +1,8 @@
 //! Any application emitted from a store, on the egui host.
 //!
 //! `noema-app record <trace> <transcript>`: run the generic scripted user through egui frames; write the input
-//!   trace and the event/command/outcome transcript.
+//!   trace and the event/command/outcome transcript.  The file dialog is a test double (it answers with
+//!   `app-files/picked.txt`) and files are written under `app-files` of the working directory.
 //! `noema-app replay <trace> <transcript>`: replay a trace into a fresh host and compare transcripts.
 //! `noema-app window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:FRAMES]] [--shot PNG[:FRAME]] [--frames N]`: the app in an
 //!   eframe/wgpu window (default 1920x1080); with `--preload` it starts from the state a replayed trace reached.
@@ -9,7 +10,9 @@
 //!   scale (a 1920x1080 view is a 1920x1080 PNG on a 1.25-scale display); `--no-dither` turns the renderer's
 //!   dithering off, so flat colours are drawn exactly (both are `WindowOpts` settings of the host).
 
-use noema_host_egui::app::{default_authority, AppProgram};
+use noema_host_egui::app::{default_authority, AppProgram, FILES_DIR};
+use noema_host_egui::host::Host;
+use noema_host_egui::hostio::{NativeIo, PickResult, ScriptedIo};
 use noema_host_egui::headless::{script, Session};
 use noema_host_egui::host::Program;
 use noema_host_egui::trace;
@@ -66,8 +69,10 @@ fn window(args: &[String]) -> ExitCode {
             println!("preloaded {} frames, program clock {now} ms", fs.len());
             host
         }
-        None => noema_host_egui::host::Host::new(default_authority()),
+        None => Host::new(default_authority()),
     };
+    // the window is the desktop: URLs go to the system's opener, and there is no file dialog backend
+    let host = host.with_io(Box::new(NativeIo));
     match run_host("Noema", host, opts) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => { eprintln!("window: {e}"); ExitCode::FAILURE }
@@ -79,7 +84,8 @@ fn main() -> ExitCode {
     match args.get(1).map(String::as_str) {
         Some("record") if args.len() == 4 => {
             note_view_only();
-            let mut s = S::new(default_authority());
+            let io = ScriptedIo::new([PickResult::Picked(format!("{FILES_DIR}/picked.txt"))]);
+            let mut s = S::with_host(Host::new(default_authority()).with_io(Box::new(io)));
             if let Err(e) = script(&mut s) { eprintln!("{e}"); return ExitCode::FAILURE; }
             std::fs::write(&args[2], trace::encode(&s.trace)).expect("write trace");
             std::fs::write(&args[3], transcript(&s)).expect("write transcript");
@@ -92,7 +98,7 @@ fn main() -> ExitCode {
             let mut s = S::new(default_authority());
             if let Err(e) = s.replay(&frames) { eprintln!("{e}"); return ExitCode::FAILURE; }
             let got = transcript(&s);
-            if got == expected {
+            if got == expected && s.host.unused_recorded() == 0 {
                 println!("replay identical: {} frames, {} transcript lines", frames.len(), s.host.transcript.len());
                 ExitCode::SUCCESS
             } else {

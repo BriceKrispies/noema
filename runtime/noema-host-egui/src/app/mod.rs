@@ -123,6 +123,10 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::CanvasPointer { id, x, y, down } => E::C4(id, x, y, down as u8),
         Event::Tick => E::C5,
         Event::StoreDone(id) => E::C6(id),
+        Event::FilePicked(id, p) => E::C7(id, Arc::from(p)),
+        Event::FilePickCancelled(id) => E::C8(id),
+        Event::FileWritten(id) => E::C9(id),
+        Event::HostRefused(id, r) => E::C10(id, Arc::from(r)),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }
@@ -140,6 +144,9 @@ fn command(c: &em::Tstd_app_Command) -> Command {
         C::C5(at) => Command::TimerWakeAt(*at),
         C::C6 => Command::TimerCancel,
         C::C7 => Command::WindowClose,
+        C::C8(u) => Command::OpenUrl(u.to_string()),
+        C::C9(id, t) => Command::PickFile { id: *id, title: t.to_string() },
+        C::C10(id, p, c) => Command::WriteFile { id: *id, path: p.to_string(), contents: c.to_string() },
     }
 }
 
@@ -161,10 +168,14 @@ impl Program for AppProgram {
     fn step(s: State, _now: u64, _e: Event) -> (State, Vec<Command>) { (s, Vec::new()) }
 }
 
-/// The authorities the host grants: the window title and close, the log, storage and the timer.  The clipboard is
-/// not granted.
+/// The directory `app.write_file` is granted by default, relative to the working directory.
+pub const FILES_DIR: &str = "app-files";
+
+/// The authorities the host grants: the window title and close, the log, storage and the timer; opening `https:`
+/// URLs and picking a file; writing files under `FILES_DIR` (and nowhere else).  The clipboard is not granted.
 pub fn default_authority() -> Authority {
     Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer")
+        .grant("app.open_url").grant("app.pick_file").grant_in("app.write_file", FILES_DIR)
 }
 
 #[cfg(all(test, not(feature = "view-only")))]
@@ -180,7 +191,8 @@ mod tests {
         let t: Arc<str> = "x".into();
         let all = [
             mk(C::C0(t.clone())), mk(C::C1(t.clone())), mk(C::C2(t.clone())), mk(C::C3(t.clone(), t.clone())),
-            mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7),
+            mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7), mk(C::C8(t.clone())), mk(C::C9(2, t.clone())),
+            mk(C::C10(3, t.clone(), t.clone())),
         ];
         assert_eq!(all.len(), OPS.len());
         for (i, c) in all.iter().enumerate() { assert_eq!(command(c).op(), OPS[i].0, "constructor C{i}"); }
