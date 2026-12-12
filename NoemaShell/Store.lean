@@ -1,4 +1,5 @@
 import NoemaShell.Sqlite
+import NoemaShell.Telemetry
 import Noema.Persist.Ops
 import Noema.Persist.EntryEdits
 import Noema.Persist.Lazy
@@ -531,7 +532,9 @@ def appendCommit (db : Db) (s s' : Store) : M Unit := do
   let hdr := fun (r : Revision) => (r.id, r.parents, hexStr (encRevInfo r.info))
   if s'.revs.length < n || (s'.revs.take n).map hdr != s.revs.map hdr then
     throw (.notAppend "the new store does not extend the base store")
-  withTx db "BEGIN IMMEDIATE" do
+  -- spans (WG-6711): the canonical encoding and hashing of the delta, the object writes, the entry edits, the transaction
+  let tspan {α : Type} (name : String) (x : M α) : M α := ExceptT.mk (Telemetry.span name x.run)
+  tspan "store.persist.tx" <| withTx db "BEGIN IMMEDIATE" do
     let cnt ← cellNat ((← sql db "SELECT COUNT(*) FROM revisions")[0]?.getD #[]) 0
     if cnt != n then
       throw (.conflict s!"database holds {cnt} revisions, the commit was prepared on {n}")
@@ -540,20 +543,29 @@ def appendCommit (db : Db) (s s' : Store) : M Unit := do
       throw (.conflict s!"database clock is {clock}, the commit was prepared at {s.clock}")
     if (← readBranchRows db) != branchRowsFrom 0 s.branches then
       throw (.conflict "branch heads moved since the commit was prepared")
-    let d := rowsForCommit s s'
-    for o in d.objects do
-      let ex ← sql db "SELECT bytes FROM objects WHERE content_id = ?" #[some o.contentId]
-      match ex[0]? with
-      | none => insertObj db o
-      | some row =>
-        if (← cellStr row 0) != o.bytes then
-          throw (.persist (.hashCollision o.contentId))
+    let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForCommit s s'))
+    liftIO (Telemetry.attrNat "objects" (fun _ => d.objects.length))
+    tspan "store.persist.objects" do
+      liftIO (Telemetry.attrNat "objects" (fun _ => d.objects.length))
+      liftIO (Telemetry.attrNat "bytes" (fun _ => d.objects.foldl (fun a o => a + o.bytes.utf8ByteSize) 0))
+      for o in d.objects do
+        let ex ← sql db "SELECT bytes FROM objects WHERE content_id = ?" #[some o.contentId]
+        match ex[0]? with
+        | none => insertObj db o
+        | some row =>
+          if (← cellStr row 0) != o.bytes then
+            throw (.persist (.hashCollision o.contentId))
     for r in d.revisions do insertRev db r
     for r in s'.revs.drop n do
-      let base := match r.parents.head? with
-        | some p => if p < r.id then (s'.getRev p).map pairsOfRev |>.getD [] else []
-        | none => []
-      insertEdits db r.id base (pairsOfRev r)
+      tspan "store.persist.edits" do
+        let (base, now) ← liftIO (Telemetry.spanPure (fun _ => "store.persist.pairs") fun _ =>
+          let base := match r.parents.head? with
+            | some p => if p < r.id then (s'.getRev p).map pairsOfRev |>.getD [] else []
+            | none => []
+          (base, pairsOfRev r))
+        liftIO (Telemetry.attrNat "base_pairs" (fun _ => base.length))
+        liftIO (Telemetry.attrNat "new_pairs" (fun _ => now.length))
+        insertEdits db r.id base now
     if let some bs := d.branches then
       let _ ← sql db "DELETE FROM branches"
       for b in bs do insertBranch db b

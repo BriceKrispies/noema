@@ -11,6 +11,10 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+// telemetry (WG-6711): `--telemetry=PATH [--telemetry-run=ID]`, see telemetry.cjs and docs/telemetry.md
+const tel = require("./telemetry.cjs");
+const T = tel.span;
+const root = tel.begin("node.export");
 
 function flag(name) {
   const i = process.argv.indexOf(name);
@@ -21,7 +25,7 @@ function flag(name) {
 const tslib = path.resolve(flag("--tslib"));
 const project = path.resolve(flag("--project"));
 const out = path.resolve(flag("--out"));
-const ts = require(path.join(tslib, "typescript.js"));
+const ts = T("ts.load", () => require(path.join(tslib, "typescript.js")), true);
 
 function u16(s) {
   let r = "";
@@ -34,9 +38,9 @@ function relPath(abs) {
 
 // ---- program -------------------------------------------------------------------------------------------
 const fatal = (d) => { throw new Error("tsconfig: " + ts.flattenDiagnosticMessageText(d.messageText, "\n")); };
-const parsed = ts.getParsedCommandLineOfConfigFile(project, {}, {
+const parsed = T("ts.config", () => ts.getParsedCommandLineOfConfigFile(project, {}, {
   ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal,
-});
+}));
 if (!parsed) throw new Error("tsconfig did not parse");
 // nothing is emitted, so the emit layout of a project-reference build (rootDir, composite) must not make errors
 const options = { ...parsed.options, rootDir: undefined, composite: false, incremental: false, tsBuildInfoFile: undefined };
@@ -55,13 +59,42 @@ function referencedAmbients(cmd, seen) {
   return outs;
 }
 const rootNames = [...new Set([...parsed.fileNames, ...referencedAmbients(parsed, new Set([project]))])];
-const program = ts.createProgram({ rootNames, options });
-const checker = program.getTypeChecker();
+tel.attr("root_files", rootNames.length);
+// createProgram reads and parses every file the roots reach (module resolution included)
+const program = T("ts.program", () => {
+  const p = ts.createProgram({ rootNames, options });
+  tel.attr("source_files", p.getSourceFiles().length);
+  return p;
+}, true);
+const checker = T("ts.checker", () => program.getTypeChecker(), true);
 const projectDir = path.dirname(project);
-const diags = ts.getPreEmitDiagnostics(program);
+// the checker, file by file: the syntactic and semantic diagnostics are cached by the program, so the pre-emit
+// diagnostics below answer from that cache (the same diagnostics, in the same order) and each file's check is timed
+T("ts.check", () => {
+  for (const sf of program.getSourceFiles()) {
+    if (program.isSourceFileDefaultLibrary(sf)) continue;
+    T("ts.check.file", () => {
+      tel.attr("path", sf.fileName);
+      tel.attr("chars", sf.text.length);
+      program.getSyntacticDiagnostics(sf);
+      program.getSemanticDiagnostics(sf);
+    });
+  }
+}, true);
+const diags = T("ts.diagnostics", () => ts.getPreEmitDiagnostics(program), true);
 
 // the checked program must be clean: a file with errors is not an export of a program that builds
 const errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error);
+if (tel.on) {
+  // the errors by code, and the modules that do not resolve (TS2307), as counters: what the program lacks
+  for (const d of errors) {
+    tel.count("ts.error TS" + d.code, 1);
+    if (d.code === 2307) {
+      const m = /'([^']+)'/.exec(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+      if (m) tel.count("ts.missing-module " + m[1], 1);
+    }
+  }
+}
 if (errors.length > 0) {
   const d = errors[0];
   let at = "";
@@ -198,7 +231,16 @@ function visit(sf, fi, n, parent) {
   ts.forEachChild(n, (c) => visit(sf, fi, c, id));
 }
 
-for (const sf of files) visit(sf, fileIndex.get(sf), sf, 0);
+T("ts.export.nodes", () => {
+  for (const sf of files) {
+    T("ts.export.file", () => {
+      const before = nodeCount;
+      tel.attr("path", relPath(sf.fileName));
+      visit(sf, fileIndex.get(sf), sf, 0);
+      tel.attr("nodes", nodeCount - before);
+    });
+  }
+}, true);
 
 // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
 const diagLines = [];
@@ -211,6 +253,7 @@ for (const d of diags) {
 for (const part of [typeLines, symLines, nodeLines, importLines, diagLines]) for (const l of part) lines.push(l);
 lines.push("END");
 // a large program's export exceeds V8's maximum string length: write it in chunks
+const wspan = tel.begin("ts.export.write");
 const fd = fs.openSync(out, "w");
 let buf = [], size = 0;
 for (const l of lines) {
@@ -219,4 +262,7 @@ for (const l of lines) {
 }
 if (buf.length) fs.writeSync(fd, buf.join("\n") + "\n");
 fs.closeSync(fd);
+tel.attr("lines", lines.length);
+tel.end(wspan);
+tel.end(root);
 process.stdout.write(`exported ${files.length} files, ${nodeCount} nodes, ${typeLines.length} types, ${symLines.length} symbols\n`);

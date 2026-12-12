@@ -34,6 +34,8 @@ policy type has the single constructor `none`.
   The process token is a low-box token whose only identity is the AppContainer SID.
   It has no capabilities, with one optional exception: a launch that asks for a persistent staged tree
   (`SandboxConfig.stageCap`, see "Persistent staged tree") carries that tree's private capability SID.
+  A launch with tree grants (`Grant.tree`, see "Tree grants") also carries one capability SID per tree it asked
+  for, at most four.
   Without `internetClient`/`privateNetworkClientServer` there is no network,
   including loopback (loopback exemption is not granted). The user profile and
   libraries are not readable, because their ACLs name neither the AppContainer SID
@@ -66,6 +68,28 @@ policy type has the single constructor `none`.
   `F <path> <reason>` line. Launches leave such a journal alone, so a stuck journal does not cost every launch
   a retry. `noema sandbox cleanup` retries each one once, prints every revoke that still fails to stderr
   (`sandbox cleanup: revoke still failing: <journal>: <path>: <reason>`) and exits 1 if any remain (WG-6284).
+- **Tree grants** (WG-6713). A large read-only input that the caller owns and keeps changing (a codebase being
+  ingested, with its `node_modules`) cannot be staged, and a per-launch grant on it is slow: Windows propagates
+  the inheritable ACE to every file below the directory, and the revoke propagates again (on the Angular checkout
+  with its 1.8 GB of dependencies, one launch of the layer-1 exporter took 102.7 s of wall for 12.2 s of CPU, see
+  `docs/perf/WG-6711-angular-ingest.md`). A tree grant (`Grant.tree`, modes `R` read+execute and `D` read only;
+  `noema-sandbox-demo --grant-tree-r|--grant-tree-d DIR`; `sandboxed.sh --ro-tree DIR`) gives the access to a
+  capability SID derived from the mode and a hash of the directory's full path (`noema.tree.<mode>.<hash>`) instead
+  of the launch's AppContainer SID. The ACE is written once and recorded in
+  `%LOCALAPPDATA%\Noema\sandbox\trees\<capability>.txt`; every later launch that asks for the same tree carries
+  the capability in its token and changes no ACL (it reads the root's DACL once to check the ACE is still there,
+  and grants again if it is not). The record is written before the ACE and marked done after it, so a grant
+  interrupted while Windows propagates it is redone in full by the next launch that asks for it.
+  - What a child can reach is unchanged: the same directory, with the same rights, and only while it runs a
+    launch that asked for that tree. The capability is in no token that did not ask for it, and an AppContainer
+    process cannot add a capability to its own token (the same property the staged trees rely on). Tree grants
+    are read-only: `Sandbox.launch` refuses a tree grant with write access, and writes stay per-launch grants
+    with their journal and revoke.
+  - What changes is how long the ACE stays: until `noema-sandbox-demo --tree-revoke DIR` (`Sandbox.treeRevoke`),
+    which removes the capability's ACEs from the directory and everything below, reads the result back and
+    deletes the record; `--tree-list` (`Sandbox.treeList`) prints every recorded tree grant. A tree grant is
+    never revoked by the launches themselves, so concurrent launches of the same tree never take access from one
+    another.
 - **Persistent staged tree** (WG-6266). A large read-only input that every launch needs (the Lean
   toolchain's `.olean` files, about 230 MB in 10,000 files) is copied once into
   `%LOCALAPPDATA%\Noema\sandbox\stage\<key>` (`key` = hash of the pinned `lean.exe` hash and version)

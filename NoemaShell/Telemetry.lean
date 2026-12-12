@@ -27,6 +27,11 @@ open Noema Noema.Json
 @[extern "noema_tel_begin", never_extract] opaque beginRaw : @& String → IO UInt64
 @[extern "noema_tel_end", never_extract] opaque endRaw : UInt64 → IO Unit
 @[extern "noema_tel_count", never_extract] opaque countRaw : @& String → UInt64 → IO Unit
+@[extern "noema_tel_set_run", never_extract] opaque setRunRaw : @& String → IO Unit
+@[extern "noema_tel_attr", never_extract] opaque attrRaw : @& String → @& String → IO Unit
+@[extern "noema_tel_attr_num", never_extract] opaque attrNumRaw : @& String → UInt64 → IO Unit
+/-- The process memory now (WG-6711): 0 working set, 1 private bytes, 2 peak working set, 3 peak private bytes. -/
+@[extern "noema_tel_mem", never_extract] opaque memRaw : UInt8 → UInt64
 
 /-- Where `--telemetry` without a path writes. -/
 def defaultPath : String := "noema-telemetry.jsonl"
@@ -59,6 +64,62 @@ end (the `Unit` argument keeps it from being evaluated before the span starts). 
 @[always_inline, inline] def count (name : String) (n : Nat) : IO Unit := do
   if enabledRaw () then countRaw name n.toUInt64 else pure ()
 
+/-- Opens a span that `leave` closes, for a loop body that updates mutable variables (no closure to pass to `span`).
+Not closed by an exception: use `span` where the body can throw and the run goes on. -/
+@[always_inline, inline] def enter (name : String) : IO UInt64 := do
+  if enabledRaw () then beginRaw name else pure 0
+
+@[always_inline, inline] def leave (id : UInt64) : IO Unit := do
+  if enabledRaw () then endRaw id else pure ()
+
+/-- Attach `key = value` to the innermost open span of this thread (WG-6711): a file path, a name.  Off: nothing. -/
+@[always_inline, inline] def attr (key : String) (value : Unit → String) : IO Unit := do
+  if enabledRaw () then attrRaw key (value ()) else pure ()
+
+/-- Attach `key = n` to the innermost open span of this thread: a count or a size. -/
+@[always_inline, inline] def attrNat (key : String) (n : Unit → Nat) : IO Unit := do
+  if enabledRaw () then attrNumRaw key (n ()).toUInt64 else pure ()
+
+/-- The process memory at this point as attributes of the innermost open span, keys `PREFIX.ws`, `PREFIX.private`. -/
+def memAttrs (pfx : String) : IO Unit := do
+  if enabledRaw () then
+    attrNumRaw (pfx ++ ".ws") (memRaw 0)
+    attrNumRaw (pfx ++ ".private") (memRaw 1)
+    attrNumRaw (pfx ++ ".peak_private") (memRaw 3)
+
+/-- A stage: a span whose begin and end carry the process memory (`mem.begin.*`, `mem.end.*`), so the profile gives
+each stage's memory delta, what it retained, and the peak so far (WG-6711). -/
+def stage {α : Type} (name : String) (act : IO α) : IO α := do
+  if enabledRaw () then
+    let id ← beginRaw name
+    memAttrs "mem.begin"
+    try act finally do
+      memAttrs "mem.end"
+      endRaw id
+  else act
+
+/-- A pure computation as a stage (`stage` for `spanPure`). -/
+def stagePure {α : Type} (name : String) (f : Unit → α) : IO α := do
+  if enabledRaw () then
+    let id ← beginRaw name
+    memAttrs "mem.begin"
+    let r := f ()
+    memAttrs "mem.end"
+    endRaw id
+    pure r
+  else pure (f ())
+
+/-- Removes `--telemetry-run=ID` (the run id written in the header, shared by the processes of one run, WG-6711); the
+arguments after `--` are left alone. -/
+def splitRun (args : List String) : Option String × List String :=
+  go args none []
+where
+  go : List String → Option String → List String → Option String × List String
+    | [], r, acc => (r, acc.reverse)
+    | "--" :: rest, r, acc => (r, acc.reverse ++ ("--" :: rest))
+    | a :: rest, r, acc =>
+      if a.startsWith "--telemetry-run=" then go rest (some (a.drop 16).toString) acc else go rest r (a :: acc)
+
 /-- Removes the switch from the arguments: `--telemetry` (to `defaultPath`) or `--telemetry=PATH`,
 the last one wins; the arguments after a `--` are left alone. -/
 def splitSwitch (args : List String) : Except String (Option String × List String) :=
@@ -79,6 +140,8 @@ where
 /-- Runs `k` on the arguments without the switch.  With the switch, recording runs from before `k`
 until after it returns or throws; the file is complete when this returns. -/
 def withSwitch (args : List String) (k : List String → IO UInt32) : IO UInt32 := do
+  let (run, args) := splitRun args
+  if let some r := run then setRunRaw r
   match splitSwitch args with
   | .error e =>
     IO.eprintln s!"noema: {e}"
@@ -175,7 +238,7 @@ def summary (file : String) (top : Nat := 15) : IO UInt32 := do
         | some tid, some n => drops := drops.insert tid (drops.getD tid 0 + n)
         | _, _ => badLines := badLines + 1
       | none => pure ()  -- the header line has no "k"
-      | some _ => badLines := badLines + 1
+      | some _ => pure ()  -- attributes, gauges and later kinds: read by `noema telemetry profile`
   -- self time: duration minus the durations of the direct children
   let mut childSum : Std.HashMap Nat Nat := {}
   for d in dones do

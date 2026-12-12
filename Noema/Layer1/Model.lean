@@ -30,7 +30,8 @@ syn.Config = Config (kind source : str) (bytes : bytes) -- a project-configurati
   printing the file is concatenation through the refs.
 * **Nested regions** (WG-6540, the owner's choice still open, see `plugins/syntax/FORMAT.md`): a host tree holds a
   `Region` node where another grammar's text sits (the `<script>` of an HTML file).  It names the claiming plugin,
-  the object id of the embedded `File` (`regionId`: the content id of the child's NSYN blob), the byte range `[lo, hi)`
+  the object id of the embedded `File` (`regionId`: the content id of the child's NSYN blob; the embedded `File` has
+  an empty `source` and `unit`, so its value depends on that blob only, `Regions.lean`), the byte range `[lo, hi)`
   of the host file the region covers and its decoding map (`Seg`, the entities, escapes and placeholders between the
   host bytes and the text the child parsed).  Printing the host prints the embedded file's root through the link and
   maps it back to the host bytes; the map must give exactly `hi - lo` host bytes.  A region no plugin claims is not a

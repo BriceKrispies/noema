@@ -26,5 +26,7 @@ $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $Exe; $psi.Arguments = $ArgLine; $psi.WorkingDirectory = $Dir; $psi.UseShellExecute = $false
 $p = [System.Diagnostics.Process]::Start($psi)
 [JobCap]::Add($job, $p.Handle)
-if (-not $p.WaitForExit($WallSec * 1000)) { $p.Kill($true); Write-Output "WALL-LIMIT"; exit 124 }
+# at the wall limit: kill the program; closing the job (kill on close, when this script exits) ends every process
+# left in it, so the whole tree stops even on Windows PowerShell 5, whose Process.Kill takes no argument
+if (-not $p.WaitForExit($WallSec * 1000)) { try { $p.Kill() } catch {}; Write-Output "WALL-LIMIT"; exit 124 }
 exit $p.ExitCode

@@ -24,6 +24,10 @@ structure Grant where
   /-- with `write` and `data`: also the traverse right on the directories themselves, so the process can use one
   as its current directory (a directory's traverse right is its execute bit); no file in it can be started -/
   traverse : Bool := false
+  /-- a tree grant (WG-6713), read-only access only (`write` must be false): the access goes to a capability of
+  the directory, granted once and kept until `treeRevoke`, and the launch carries that capability instead of
+  changing the directory's ACL (on a large tree the per-launch grant and revoke propagate to every file) -/
+  tree : Bool := false
   deriving Repr
 
 structure SandboxConfig where
@@ -94,7 +98,9 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   match cfg.network with
   | .none => pure ()
   let paths := cfg.grants.toArray.map (·.path)
-  let modes := cfg.grants.toArray.map (fun g => if g.write then (if g.data then (if g.traverse then "u" else "v") else "w") else if g.data then "d" else "r")
+  if cfg.grants.any (fun g => g.tree && g.write) then
+    throw (IO.userError "sandbox: a tree grant is read-only; refusing to run")
+  let modes := cfg.grants.toArray.map (fun g => if g.tree then (if g.data then "D" else "R") else if g.write then (if g.data then (if g.traverse then "u" else "v") else "w") else if g.data then "d" else "r")
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
@@ -122,5 +128,15 @@ journals it finished, and one line per revoke that still fails ("journal: path: 
 the finishing first, but never retries a failed revoke; only this retries (see docs/SECURITY.md). -/
 @[extern "noema_sandbox_cleanup"]
 opaque cleanup : IO (Nat × Array String)
+
+/-- Revoke the tree grants of `dir` (both modes, WG-6713): the capability ACEs leave the directory and everything
+below, and the records go.  Returns how many grants were revoked. -/
+@[extern "noema_sandbox_tree_revoke"]
+opaque treeRevoke (dir : @& String) : IO Nat
+
+/-- The recorded tree grants, one `MODE STATE DIR` line each (`R` read+execute or `D` read-only; `granted`, or
+`interrupted` when a grant stopped while propagating: the next launch that asks for it redoes it). -/
+@[extern "noema_sandbox_tree_list"]
+opaque treeList : IO (Array String)
 
 end NoemaShell.Sandbox

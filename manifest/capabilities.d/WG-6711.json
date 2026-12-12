@@ -1,0 +1,21 @@
+[
+ {
+  "capability": "Telemetry of the whole TypeScript ingest (WG-6711): every stage of scripts/ts-ingest.sh traced into one run (the run id `--telemetry-run=ID`, the wall clock `epoch_ns` in every header): the layer-1 exporter (nsyn-export, Rust), the Node checker export (per-file check and export spans, memory sampler thread), the layer-1 store commit (per file, per batch, store persist phases), the TypeScript census, the layer-3 translation (per phase, per construct, per settling row, through a probe over the one translation code path), the ts-checked constructs into the store, and the sandbox launcher's phases and job figures; attributes on spans, process gauges (working set, private bytes, CPU) sampled every 100 ms, stage memory at begin and end; the trace survives a kill (periodic flush); `noema telemetry profile` merges the traces",
+  "status": "implemented",
+  "modules": [
+   "NoemaShell.Telemetry",
+   "NoemaShell.TelProfile",
+   "NoemaShell.Store",
+   "NoemaShell.Rpc",
+   "NoemaShell.FactStore",
+   "NoemaShell.SandboxDemo",
+   "TypeScriptPlugin.JsCensus"
+  ],
+  "limitations": [
+   "the pure core is timed from the shell: a txn.commit's checking, canonical encoding and hashing inside the pure handler are one span (rpc.pure txn.commit); the persist side (delta encoding, object writes, entry edits) is split",
+   "Lean runtime allocator statistics are not exposed by the runtime; memory is attributed through process gauges and stage begin/end figures, not per allocation site",
+   "a span still open when a process is killed is closed at its last record by the profile and marked truncated; records drained in the last 100 ms before a kill can be lost",
+   "Windows only (the gauges and the clock); elsewhere the C side is a no-op"
+  ]
+ }
+]
