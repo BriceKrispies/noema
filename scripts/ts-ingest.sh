@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# The whole ingest of one TypeScript project, every stage traced (WG-6711). Any TypeScript project in a git checkout:
+#   TSLIB=<dir of the pinned typescript lib> scripts/ts-ingest.sh PROJECT OUT [BUDGET_MS]
+# PROJECT is a directory holding tsconfig.json inside a git checkout; OUT must not exist. Stages, in dependency order:
+#   files    the tracked files under PROJECT (`git ls-files -s -z`, the input of every layer-1 ingest)
+#   kinds    the node-kind tables of the grammars (nsyn-export kinds)
+#   bundle   layer 1: every tracked file parsed by its grammar (nsyn-export bundle)
+#   export   the checker export of the project (Node, plugins/typescript/export/tsexport.cjs)
+#   commit   layer 1 into a fresh store OUT/store.db (noema-syntax commit)
+#   census   the TypeScript census (noema-ts census)
+#   jscensus the layer-3 translation of every function and class (noema-ts js-census)
+#   l2       the ts-checked constructs and their links into the store (noema-ts query-l2)
+# The export runs before the store commit: it needs no store, and the stages after the commit need both.
+# Every program runs under the sandbox launcher with an 8 GB memory cap and a wall limit; the launcher writes its own
+# trace (the job's CPU, peak memory, wall, limits hit). The checkout and PROJECT are read through tree grants (WG-6713):
+# granted on first use, kept and reused by later launches and runs (`noema-sandbox-demo --tree-list`, `--tree-revoke
+# DIR`), so no launch rewrites the ACLs of the whole checkout. BUDGET_MS (default: none) is the wall budget of the stages:
+# each stage gets what is left, and the run stops at the first stage killed at a limit or when the budget is spent (a
+# stage that fails is recorded and the run goes on; a later stage whose input is missing fails by name).
+# Telemetry: every process writes OUT/telemetry/NN-STAGE*.jsonl with one run id; this script writes driver.jsonl (one
+# span per stage); `noema telemetry profile OUT/telemetry` merges them (OUT/profile.txt).
+# Needs: lake build noemacli noemats noemasyntax noemasandboxdemo; plugins/syntax/exporter built.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ $# -ge 2 ] && [ ! -e "$2" ] || { echo "usage: $0 PROJECT OUT (not existing) [BUDGET_MS]" >&2; exit 2; }
+: "${TSLIB:?set TSLIB to the directory holding the pinned typescript.js (plugins/typescript/pins.json)}"
+PROJECT="$(cd "$1" && pwd)"; OUT="$2"; BUDGET="${3:-0}"
+mkdir -p "$OUT/telemetry" "$OUT/kinds"
+OUT="$(cd "$OUT" && pwd)"; T="$OUT/telemetry"
+ROOT="$(git -C "$PROJECT" rev-parse --show-toplevel)"
+REL="$(realpath --relative-to="$ROOT" "$PROJECT")"; [ "$REL" = . ] && REL=""
+REPO="$(basename "$ROOT")"; REV="$(git -C "$ROOT" rev-parse HEAD)"
+RUN="ts-ingest-$(date +%Y%m%dT%H%M%S)-$$"
+NODE='C:\Program Files\nodejs\node.exe'
+S=plugins/syntax/scripts/sandboxed.sh
+m() { cygpath -m "$1"; }
+w() { cygpath -w "$1"; }
+
+# the driver's own trace: one span per stage, on the run's timeline
+T0=$(date +%s%N); DRV="$T/00-driver.jsonl"; SPAN=0
+printf '{"schema":"noema-telemetry","version":1,"unit":"ns","clock":"date","pid":%d,"epoch_ns":%s,"run":"%s","process":"driver"}\n' $$ "$T0" "$RUN" > "$DRV"
+now() { echo $(( $(date +%s%N) - T0 )); }
+tb() { SPAN=$((SPAN + 1)); printf '{"k":"b","id":%d,"p":0,"n":"stage.%s","t":%s,"tid":1}\n' $SPAN "$1" "$(now)" >> "$DRV"; }
+te() { printf '{"k":"e","id":%d,"t":%s,"tid":1}\n' $SPAN "$(now)" >> "$DRV"; }
+left() { if [ "$BUDGET" -gt 0 ]; then echo $(( BUDGET - ($(date +%s%N) - B0) / 1000000 )); else echo 600000; fi; }
+: > "$OUT/stages.tsv"
+# `stage NN NAME CMD...`: runs one launch with what is left of the budget; records its EXIT line; stops the run when the
+# stage was killed at a limit or the budget is spent
+stage() {
+  local nn="$1" name="$2"; shift 2
+  local wall; wall=$(left)
+  if [ "$wall" -le 1000 ]; then echo "budget spent before stage $name" | tee -a "$OUT/stages.tsv"; finish; fi
+  echo "== $name (wall limit ${wall} ms)"
+  tb "$name"
+  export NOEMA_WALL_MS="$wall" NOEMA_LAUNCHER_TELEMETRY="$(m "$T/$nn-$name.launcher.jsonl")"
+  "$@" > "$OUT/$nn-$name.out" 2> "$OUT/$nn-$name.err" || true
+  te
+  local ex; ex=$(tr -d '\r' < "$OUT/$nn-$name.out" | grep '^EXIT' | tail -1 || true)
+  printf '%s\t%s\n' "$name" "${ex:-no EXIT line}" >> "$OUT/stages.tsv"
+  echo "   ${ex:-no EXIT line}"
+  case "$ex" in
+    *timedOut=true*|*mem=true*|*cpu=true*) echo "stage $name hit a limit: the run stops here" | tee -a "$OUT/stages.tsv"; finish;;
+    "EXIT 0 "*) ;;
+    *) echo "stage $name did not succeed (see $OUT/$nn-$name.out, .err)" | tee -a "$OUT/stages.tsv";;
+  esac
+}
+finish() {
+  echo "== profile"
+  NOEMA_WALL_MS=600000 NOEMA_LAUNCHER_TELEMETRY="" bash "$S" noema --ro "$T" -- telemetry profile "$(m "$T")" \
+    | tr -d '\r' | grep -v '^EXIT' > "$OUT/profile.txt" || true
+  echo "profile: $OUT/profile.txt"
+  exit 0
+}
+tel() { echo "--telemetry=$(m "$T/$1.jsonl")" "--telemetry-run=$RUN"; }
+
+tb files
+( cd "$ROOT" && git ls-files -s -z -- "${REL:-.}" ) > "$OUT/lsfiles.bin"
+( cd "$ROOT" && git ls-files -- "${REL:-.}" ) | LC_ALL=C sort > "$OUT/files.txt"
+te
+echo "files: $(wc -l < "$OUT/files.txt") tracked under ${REL:-the root} of $REPO at $REV"
+
+tb kinds
+for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript yaml; do
+  NOEMA_LAUNCHER_TELEMETRY="" bash "$S" nsyn --rw "$OUT/kinds" -- kinds --grammar $g | grep -P '^\d+\t' > "$OUT/kinds/$g.tsv"
+done
+te
+# the budget covers the stages over the codebase; the file list and the grammars' kind tables come before it
+B0=$(date +%s%N)
+
+stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
+  --refusals "$(m "$OUT/refusals.tsv")" --list "$(m "$OUT/files.txt")" $(tel 01-bundle)
+
+# node under the launcher directly (the limits and the launcher's trace are read when the stage runs)
+node_export() {
+  .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
+    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSLIB" --grant-w "$(w "$OUT")" \
+    --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --preserve-symlinks --preserve-symlinks-main \
+    "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSLIB" --project "$(w "$PROJECT/tsconfig.json")" \
+    --out "$(w "$OUT/export.tsx1")" $(tel 02-export)
+}
+stage 02 export node_export
+
+stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
+  --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
+  --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 $(tel 03-commit)
+
+stage 04 census bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export.tsx1")" "$(m "$PROJECT")" $(tel 04-census)
+
+stage 05 jscensus bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export.tsx1")" \
+  "$(m "$PROJECT")" "$(m "$OUT/up.tsv")" $(tel 05-jscensus)
+
+stage 06 l2 bash "$S" noema-ts --ro "$OUT" --rw "$OUT" -- query-l2 --db "$(m "$OUT/store.db")" --repo "$REPO" \
+  --export "$(m "$OUT/export.tsx1")" --prefix "${REL:+$REL/}" $(tel 06-l2)
+
+finish
