@@ -1,15 +1,18 @@
 //! Any application emitted from a store, on the egui host.
 //!
-//! `noema-app record <trace> <transcript>`: run the generic scripted user through egui frames; write the input
-//!   trace and the event/command/outcome transcript.  The file dialog is a test double (it answers with
+//! `noema-app record <trace> <transcript> [--script FILE]`: run the generic scripted user (or, with `--script`, the
+//!   input script FILE: clicks, menu picks, text, numbers, canvas pixels and keys by widget id, `script.rs`) through
+//!   egui frames; write the input trace and the event/command/outcome transcript.  The file dialog is a test double (it answers with
 //!   `app-files/picked.txt`); a granted write goes under its directory of the working directory.
 //! The application operations are denied unless granted per run: `--grant app.open_url`, `--grant app.pick_file`,
 //!   `--grant-write DIR` (repeatable; `app.write_file` confined to DIR), added to the default authority, on `record`,
 //!   `replay` and `window`.  A trace's first line records the grants it ran under; replay uses them, and refuses by
 //!   name if the command line names different ones.
 //! `noema-app replay <trace> <transcript>`: replay a trace into a fresh host and compare transcripts.
-//! `noema-app window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:FRAMES]] [--shot PNG[:FRAME]] [--frames N]`: the app in an
-//!   eframe/wgpu window (default 1920x1080); with `--preload` it starts from the state a replayed trace reached.
+//! `noema-app window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:FRAMES]] [--drive TRACE] [--shot PNG[:FRAME]] [--frames N]`: the app in an
+//!   eframe/wgpu window (default 1920x1080); with `--preload` it starts from the state a replayed trace reached; with
+//!   `--drive` the window's own input is the trace's, frame by frame, once the window has its size (a pointer still
+//!   held when the trace ends stays held, so a shot shows a pressed widget).
 //!   `--one-pixel-per-point` makes the window and a `--shot` capture exactly `--size` pixels whatever the display's
 //!   scale (a 1920x1080 view is a 1920x1080 PNG on a 1.25-scale display); `--no-dither` turns the renderer's
 //!   dithering off, so flat colours are drawn exactly (both are `WindowOpts` settings of the host).
@@ -78,6 +81,11 @@ fn window(args: &[String]) -> ExitCode {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--preload" => { preload = it.next().map(|v| split(v)); }
+            "--drive" => match it.next().map(|p| std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| trace::decode(&t))) {
+                Some(Ok(f)) => opts.drive = f,
+                Some(Err(e)) => { eprintln!("--drive: {e}"); return ExitCode::from(2); }
+                None => { eprintln!("--drive takes a trace"); return ExitCode::from(2); }
+            },
             "--shot" => {
                 if let Some((p, n)) = it.next().map(|v| split(v)) { opts.screenshot = Some((p.into(), n.unwrap_or(30) as u64)); }
             }
@@ -124,12 +132,23 @@ fn main() -> ExitCode {
         Some("record") if args.len() >= 4 => {
             note_view_only();
             let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
-            if !extra.is_empty() { eprintln!("unknown argument {}", extra[0]); return ExitCode::from(2); }
+            let script_text = match extra.as_slice() {
+                [] => None,
+                [flag, path] if flag == "--script" => match std::fs::read_to_string(path) {
+                    Ok(t) => Some(t),
+                    Err(e) => { eprintln!("--script {path}: {e}"); return ExitCode::from(2); }
+                },
+                _ => { eprintln!("unknown argument {}", extra[0]); return ExitCode::from(2); }
+            };
             let auth = cli.unwrap_or_else(default_authority);
             let header = trace::encode_grants(&auth.tokens());
             let io = ScriptedIo::new([PickResult::Picked(PICKED.to_string())]);
             let mut s = S::with_host(Host::new(auth).with_io(Box::new(io)));
-            if let Err(e) = script(&mut s) { eprintln!("{e}"); return ExitCode::FAILURE; }
+            let ran = match &script_text {
+                Some(t) => noema_host_egui::script::run(&mut s, t),
+                None => script(&mut s).map_err(|e| e.to_string()),
+            };
+            if let Err(e) = ran { eprintln!("{e}"); return ExitCode::FAILURE; }
             std::fs::write(&args[2], header + &trace::encode(&s.trace)).expect("write trace");
             std::fs::write(&args[3], transcript(&s)).expect("write transcript");
             println!("recorded {} frames, {} transcript lines", s.trace.len(), s.host.transcript.len());
@@ -156,7 +175,7 @@ fn main() -> ExitCode {
         #[cfg(feature = "window")]
         Some("window") => window(&args[2..]),
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
+            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
             ExitCode::from(2)
         }
     }
