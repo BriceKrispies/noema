@@ -353,6 +353,38 @@ $bad(X) := app(eq(arrow(int, [], int)), X, X).
   check log "std: the library prints as text that reads back to the same objects"
     (match fileOf ltxt with | .ok p3 => sorted p3.objs.toList == lib | .error _ => false)
 
+/-- A type with no constructors (WG-6720): `type T :: .`, its derived dictionaries, and a type that carries it. -/
+def emptyType (log : Log) : IO Unit := do
+  let text := src ("type $void :: .\n" ++ "derive $void :: [eq, cmp].\n" ++ "type $box :: wrap(v: adt($void, [])) | none().\n" ++
+    "derive $box :: [eq, cmp].\n" ++ "def $same :: arrow(adt($void, []), [], arrow(adt($void, []), [], bool)).\n" ++
+    "$same(A, B) := app(eq(adt($void, [])), A, B).\n")
+  match fileOf text with
+  | .error e => log.modify (·.push s!"FAIL empty type: the file is refused at {e.render}")
+  | .ok p =>
+    let objs := p.objs.toList
+    check log "empty type: a type with zero constructors is declared"
+      (objs.any fun (i, o) => i == "t.void" && match o with | .type d => d.ctors.isEmpty | _ => false)
+    check log "empty type: derive gives t.void#eq, t.void#cmp, t.box#eq and t.box#cmp"
+      (["t.void#eq", "t.void#cmp", "t.box#eq", "t.box#cmp"].all fun i => objs.any (·.1 == i))
+    check log "empty type: derived equality and order are the vacuous bodies and type check"
+      (match Check.checkSnapshot (Snapshot.ofList (Noema.Stdlib.objects ++ objs)) with | .ok _ => true | .error _ => false)
+    let ctx : Ctx := { home := p.home, snap := Snapshot.ofList objs }
+    let (txt, _, fb) := printFile ctx objs
+    check log "empty type: printed as `type $void :: .`" (fb == 0 && (txt.splitOn "type $void :: .\n").length > 1) txt
+    match fileOf txt with
+    | .error e => log.modify (·.push s!"FAIL empty type: the printed text is refused at {e.render}")
+    | .ok p2 =>
+      check log "empty type: parse(print) gives the same objects" (sorted p2.objs.toList == sorted objs)
+      check log "empty type: print is a fixed point" ((printFile { home := p2.home, snap := Snapshot.ofList p2.objs.toList } p2.objs.toList).1 == txt)
+    -- the vacuous bodies
+    let prog := (Snapshot.ofList (Noema.Stdlib.objects ++ objs)).toProgram
+    check log "empty type: a function over it is total on the values that exist (a variant that carries it)"
+      (runBool prog (.app (.app (.ref "t.box#eq" []) (.con "t.box" [] 1 [])) (.con "t.box" [] 1 [])) == some "Noema.Lit.bool true")
+  -- `A :: .` is for a type only
+  match fileOf (src "def $f :: .\n") with
+  | .ok _ => log.modify (·.push "FAIL empty type: `def f :: .` was accepted")
+  | .error e => check log "empty type: `def f :: .` is refused" (e.render.startsWith "2:") e.render
+
 def main : IO UInt32 := do
   let log ← IO.mkRef #[]
   stdlib log
@@ -360,10 +392,11 @@ def main : IO UInt32 := do
   negatives log
   derivation log
   tier1 log
+  emptyType log
   let vectors ← NoemaTests.Blake3Vectors.run log "NoemaTests/fixtures/blake3/test_vectors.json" [0, 1, 64, 1024, 1025, 2049, 8193]
   let fails ← log.get
   if fails.isEmpty then
-    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, standard library, {vectors} BLAKE3 official vectors of 7 input lengths)"
+    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, empty type, standard library, {vectors} BLAKE3 official vectors of 7 input lengths)"
     return 0
   else
     for f in fails do IO.eprintln f

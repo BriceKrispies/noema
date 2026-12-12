@@ -191,7 +191,7 @@ def typeCand (c : Ctx) (id : String) (d : TypeDecl) (note? : Option SemObject) :
         | none => tT)
       (acc ++ [Term.app {} cd.name fs], k + cd.fields.length)) ([], 0)
     match cts.reverse with
-    | [] => []
+    | [] => [renderClause (.app {} "$type" [mkOp {} "::" (headT c.home id tvs) (.app {} "$empty" [])])]
     | last :: more =>
       let chain := more.foldl (fun acc a => mkOp {} "|" a acc) last
       [renderClause (.app {} "$type" [mkOp {} "::" (headT c.home id tvs) chain])]
