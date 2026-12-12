@@ -18,11 +18,18 @@ pub struct WindowOpts {
     pub screenshot: Option<(PathBuf, u64)>,
     /// the window's inner size in logical points
     pub size: (f32, f32),
+    /// one pixel per point: the window is `size` pixels and a screenshot is `size` pixels, whatever the display's
+    /// scale (a 1920x1080 view is a 1920x1080 image on a 1.25-scale display); off keeps the display's own scale
+    pub one_pixel_per_point: bool,
+    /// the renderer's dithering (noise that hides banding in gradients); on by default, off gives flat colours
+    /// whose pixels are the exact result of the draw, for captures that are compared
+    pub dithering: bool,
 }
 
 impl Default for WindowOpts {
     fn default() -> Self {
-        WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0) }
+        WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0),
+            one_pixel_per_point: false, dithering: true }
     }
 }
 
@@ -33,16 +40,25 @@ pub struct App<P: Program> {
     frames: u64,
     shot_requested: bool,
     shot_done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    scale_set: bool,
 }
 
 impl<P: Program> App<P> {
     pub fn new(host: Host<P>, opts: WindowOpts) -> Self {
-        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default() }
+        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_set: false }
     }
 }
 
 impl<P: Program> eframe::App for App<P> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.opts.one_pixel_per_point && !self.scale_set {
+            // points are pixels from here on; the window is then asked for `size` of them (the command is
+            // converted with the new scale, so the window is `size` pixels)
+            self.scale_set = true;
+            let ctx = ui.ctx();
+            ctx.set_pixels_per_point(1.0);
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(self.opts.size.0, self.opts.size.1)));
+        }
         let now = self.opts.clock_base_ms + (ui.input(|i| i.time) * 1000.0) as u64;
         self.host.advance(now);
         let area = ui.max_rect().size();
@@ -105,6 +121,7 @@ pub fn run_host<P: Program + 'static>(title: &str, host: Host<P>, opts: WindowOp
     let size = opts.size;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([size.0, size.1]).with_title(title),
+        dithering: opts.dithering,
         ..Default::default()
     };
     eframe::run_native(title, options, Box::new(move |_cc| Ok(Box::new(App::<P>::new(host, opts)))))

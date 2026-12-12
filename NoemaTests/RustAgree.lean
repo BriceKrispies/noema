@@ -70,7 +70,10 @@ structure Tally where
   lowered : Nat := 0
 
 def runMain (args : List String) : IO UInt32 := do
-  let repo ← IO.currentDir
+  -- `--repo DIR` names the repository when the program runs from a staged directory (under the launcher)
+  let repo ← match args.dropWhile (· != "--repo") with
+    | _ :: x :: _ => pure (System.FilePath.mk x)
+    | _ => IO.currentDir
   let run := args.contains "--run"
   let steps := if args.contains "--debug" then ["build-release", "build-debug"] else ["build-release"]
   let snap ← if run then
@@ -82,6 +85,7 @@ def runMain (args : List String) : IO UInt32 := do
   let t0 ← IO.monoMsNow
   let only := match args.dropWhile (· != "--only") with | _ :: x :: _ => x | _ => ""
   let store := match args.dropWhile (· != "--store") with | _ :: x :: _ => x | _ => ""
+  let pre := match args.dropWhile (· != "--cases") with | _ :: x :: _ => x | _ => "case."
   let mut total := 0
   let mut work : List (String × Except String Reference) := []
   if store.isEmpty then
@@ -90,7 +94,7 @@ def runMain (args : List String) : IO UInt32 := do
       work := work ++ [(c.name, reference c)]
   else
     let head ← NoemaTests.StoreAgree.loadHead store
-    for id in NoemaTests.StoreAgree.caseIds head do
+    for id in NoemaTests.StoreAgree.caseIds head pre do
       if !only.isEmpty && (id.splitOn only).length < 2 then continue
       work := work ++ [(id, (NoemaTests.StoreAgree.reduced head id).bind (NoemaTests.StoreAgree.referenceOf id))]
   for (name, rr) in work do
