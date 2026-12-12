@@ -469,7 +469,8 @@ The egui host (`runtime/noema-host-egui`) measures its own frames for long-sessi
 journal: set `NOEMA_TELEMETRY=PATH` (and optionally `NOEMA_TELEMETRY_WINDOW=N`, default 120 frames) on `noema-app`
 (`record`, `replay` or `window`). Every N frames it appends one JSON line to PATH (`src/telemetry.rs` documents the
 fields): per-phase frame times as p50/p95/p99/max/mean in ms (`total`, `interval` between frame starts, `advance`,
-the program's `view`, `validate`, egui `draw`, `dispatch`, and `step` summed over the frame), window means of steps,
+the program's `view`, `validate`, egui `draw`, `dispatch`, and `step` summed over the frame), window means of steps, calls of the program's `view` (`views`: a frame served from the host's view cache,
+  because no step ran and the size is unchanged, is not one),
 frame nodes, canvas pixels and heap allocations per frame, and the size at the window's end of every structure the
 host keeps (`Host::sizes`, `Layout::sizes`, egui textures and memory entries, the headless session's trace) plus the
 live heap from the counting allocator `noema-app` installs. Nothing in it names an application. Off, the host pays

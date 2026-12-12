@@ -109,7 +109,7 @@ impl<P: Program> eframe::App for App<P> {
         match &viewed {
             Ok(view) => {
                 let td = crate::telemetry::Stopwatch::start();
-                let events = draw(ui, view, &mut self.layout);
+                let events = draw(ui, &**view, &mut self.layout);
                 times.draw_ns = td.ns();
                 let tx = crate::telemetry::Stopwatch::start();
                 for e in events { self.host.dispatch(now, e); }
@@ -125,7 +125,7 @@ impl<P: Program> eframe::App for App<P> {
         if let (Some(t), Some(t0)) = (self.telemetry.as_mut(), t0) {
             times.total_ns = t0.elapsed().as_nanos() as u64;
             let (host, layout) = (&self.host, &self.layout);
-            t.end_frame(times, host.prof, viewed.as_ref().ok(), || {
+            t.end_frame(times, host.prof, viewed.as_ref().ok().map(|v| &**v), || {
                 let mut s = host.sizes();
                 s.extend(layout.sizes());
                 s.extend(crate::telemetry::egui_sizes(&ctx));

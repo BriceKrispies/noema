@@ -54,6 +54,8 @@ impl Stopwatch {
 pub struct Prof {
     pub step_ns: u64,
     pub steps: u32,
+    /// calls of the program's `view` (a frame served from the cache is not one)
+    pub views: u32,
     pub view_ns: u64,
     pub validate_ns: u64,
 }
@@ -74,7 +76,7 @@ pub struct FrameTimes {
 #[derive(Clone, Copy, Debug, Default)]
 struct Sample {
     total: u64, interval: u64, advance: u64, view: u64, validate: u64, draw: u64, dispatch: u64, step: u64,
-    steps: u32, nodes: u64, canvas_px: u64, allocs: u64,
+    steps: u32, views: u32, nodes: u64, canvas_px: u64, allocs: u64,
 }
 
 pub struct Telemetry {
@@ -122,7 +124,7 @@ impl Telemetry {
         let allocs = heap().map(|h| h.1.saturating_sub(self.allocs_at_start)).unwrap_or(0);
         if let Some(s) = self.samples.last_mut() {
             *s = Sample { total: t.total_ns, advance: t.advance_ns, view: p.view_ns, validate: p.validate_ns, draw: t.draw_ns,
-                dispatch: t.dispatch_ns, step: p.step_ns, steps: p.steps, nodes, canvas_px, allocs, ..*s };
+                dispatch: t.dispatch_ns, step: p.step_ns, steps: p.steps, views: p.views, nodes, canvas_px, allocs, ..*s };
         }
         self.frame += 1;
         if self.samples.len() >= self.window { self.flush(sizes()); }
@@ -143,11 +145,11 @@ impl Telemetry {
         let iv: Vec<Sample> = s.iter().copied().filter(|x| x.interval > 0).collect();
         let mean = |f: fn(&Sample) -> u64| s.iter().map(f).sum::<u64>() as f64 / n as f64;
         let mut line = format!(
-            "{{\"frame\":{},\"t_ms\":{},\"frames\":{n},\"ms\":{{\"total\":{},\"interval\":{},\"advance\":{},\"view\":{},\"validate\":{},\"draw\":{},\"dispatch\":{},\"step\":{}}},\"per_frame\":{{\"steps\":{:.3},\"nodes\":{:.1},\"canvas_px\":{:.1},\"allocs\":{:.1}}},\"sizes\":{{",
+            "{{\"frame\":{},\"t_ms\":{},\"frames\":{n},\"ms\":{{\"total\":{},\"interval\":{},\"advance\":{},\"view\":{},\"validate\":{},\"draw\":{},\"dispatch\":{},\"step\":{}}},\"per_frame\":{{\"steps\":{:.3},\"views\":{:.3},\"nodes\":{:.1},\"canvas_px\":{:.1},\"allocs\":{:.1}}},\"sizes\":{{",
             self.frame, self.start.elapsed().as_millis(), ms(|x| x.total, s),
             if iv.is_empty() { "null".to_string() } else { ms(|x| x.interval, &iv) },
             ms(|x| x.advance, s), ms(|x| x.view, s), ms(|x| x.validate, s), ms(|x| x.draw, s), ms(|x| x.dispatch, s), ms(|x| x.step, s),
-            mean(|x| x.steps as u64), mean(|x| x.nodes), mean(|x| x.canvas_px), mean(|x| x.allocs));
+            mean(|x| x.steps as u64), mean(|x| x.views as u64), mean(|x| x.nodes), mean(|x| x.canvas_px), mean(|x| x.allocs));
         let mut first = true;
         let heap_sizes: Sizes = heap().map(|(live, allocs)| vec![("heap_live_bytes", live), ("heap_allocs_total", allocs)]).unwrap_or_default();
         for (k, v) in sizes.iter().chain(heap_sizes.iter()) {
