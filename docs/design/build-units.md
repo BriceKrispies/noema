@@ -120,3 +120,13 @@ affect a source file or its binding). Two programs under one key get one tree. T
 show the reuse. The byte comparison of the exports decides whether sharing is safe: the checker binds a tree once, and a
 difference in any export would mean a bound tree is not program-independent for that option set, in which case the
 registry key has to name the option that differs.
+
+## The export does not depend on check order (WG-6772)
+
+Checking only the files offered to a unit showed that the export of master depended on the order and extent of the checks:
+`getSymbolAtLocation` answers a property access (`names.length`) with the declared member or with an instantiated copy of it
+(symbol flag `Transient`), according to what the checker had resolved before. The copy has the same name and declaration, and
+its instantiation is carried by the TYPE of each node, which was identical in every case compared. The export now writes one
+SYM row per name, flags without the Transient bit and declaration, and a symbol without a declaration by identity, so the
+rows no longer depend on which files were checked first. `scripts/ts-order-check.sh` exports units with the files checked in
+plan order, in reverse order and with every file of the program checked, and requires identical files.
