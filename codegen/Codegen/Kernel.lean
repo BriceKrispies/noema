@@ -1,5 +1,8 @@
 import Noema.Core.Syntax
 import Noema.Api.Json
+import Noema.Graph.Hash
+import Std.Data.HashMap
+import Codegen.Partition
 import Codegen.Code
 import Codegen.Target
 /-!
@@ -55,6 +58,21 @@ abbrev DefId := Noema.DefId
 
 def san (s : String) : String :=
   String.ofList ((s.toList.take 12).map fun c => if c.isAlphanum then c else '_')
+
+/-- An identifier's readable part: up to 40 characters, each one that is not alphanumeric as `_`. -/
+def sanLong (s : String) : String :=
+  String.ofList ((s.toList.take 40).map fun c => if c.isAlphanum then c else '_')
+
+/-- The first 8 hex digits of the SHA-256 of `key`: the part of a name that tells instances apart (WG-6776). -/
+def h8 (key : String) : String := String.ofList ((Noema.Hash.sha256HexBA key.toUTF8).toList.take 8)
+
+/-- The namespace of a store id: the id without its last segment (`""` when it has none). -/
+def nsOf (id : String) : String := ".".intercalate (id.splitOn ".").dropLast
+
+/-- Where a declaration of the lowered module belongs (WG-6776, `docs/design/rust-crate-graph.md` §3.1): with the
+root (the exports and the entry), fixed in the namespace of its definition or type (no type arguments), or free (an
+instance at type arguments, a `show`), placed by the partition with what it depends on. -/
+abbrev Place := Codegen.Partition.Place
 
 
 def intOpName : Noema.IntOp → String
@@ -301,6 +319,14 @@ structure LS where
   shows : List (String × String) := []
   showQueue : List (KTy × String) := []
   fn : FnSt := {}
+  /-- the name of the function being lowered: a lambda it lifts is named after it -/
+  cur : String := ""
+  /-- where the declarations of the function being lowered go -/
+  place : Place := {}
+  /-- declaration name -> where it belongs, newest first -/
+  owners : List (String × Place) := []
+  /-- every module-level name given so far -> the key it was given for (a collision is an error, never a rename) -/
+  given : Std.HashMap String String := {}
 
 abbrev M := StateT LS (Except String)
 
@@ -315,7 +341,25 @@ def emit (st : St) : M Unit :=
 def declareLocal (x : String) (t : Ty) : M Unit :=
   modify fun s => { s with fn := { s.fn with locals := Var.mk x t :: s.fn.locals } }
 
-def pushDecl (d : Decl) : M Unit := modify fun s => { s with decls := d :: s.decls }
+def declName : Decl → String := Codegen.Partition.declName
+
+def pushDeclAt (p : Place) (d : Decl) : M Unit :=
+  modify fun s => { s with decls := d :: s.decls, owners := (declName d, p) :: s.owners }
+
+def pushDecl (d : Decl) : M Unit := do pushDeclAt (← get).place d
+
+/-- Give the module-level name `nm` for `key`; two keys with one name stop the lowering, both named. -/
+def giveName (nm key : String) : M String := do
+  match (← get).given.get? nm with
+  | some k => if k == key then pure nm else throw ("name collision: " ++ nm ++ " for " ++ k ++ " and " ++ key)
+  | none =>
+    modify fun s => { s with given := s.given.insert nm key }
+    pure nm
+
+/-- Start lowering the function `name`, whose declarations go to `p`: its locals, labels and lambdas are numbered from
+0, so a function's text does not depend on what was lowered before it (WG-6776). -/
+def startFn (name : String) (p : Place) : M Unit :=
+  modify fun s => { s with next := 0, cur := name, place := p }
 
 /-- Run `m` collecting the statements it emits instead of emitting them. -/
 def withBlock {α : Type} (m : M α) : M (α × List St) := do
@@ -353,11 +397,12 @@ def isSumTy (td : Noema.TypeDecl) : Bool := td.ctors.length != 1
 
 /-- The code name of an algebraic type: `T` and its whole identifier with every character that is not
 alphanumeric replaced by `_`, so a type keeps one readable name across builds (`eid.impl.View` is
-`Teid_impl_View`).  An instance at type arguments, or a name already taken, takes a fresh counter. -/
-def typeName (n : String) (plain : Bool) : M String := do
+`Teid_impl_View`).  An instance at type arguments, or a name already taken, adds 8 hex digits of the hash of its
+key, so the name depends on what the type is, never on the order types were met (WG-6776). -/
+def typeName (n : String) (plain : Bool) (key : String) : M String := do
   let base := "T" ++ String.ofList (n.toList.map fun c => if c.isAlphanum then c else '_')
-  let taken := (← get).adts.any fun (_, (nm, _)) => nm == base
-  if plain && !taken then pure base else fresh base
+  let taken := (← get).given.contains base
+  giveName (if plain && !taken then base else base ++ "_" ++ h8 key) key
 
 def cty : Nat → KTy → M Ty
   | 0, _ => throw "type nesting too deep"
@@ -383,18 +428,19 @@ def cty : Nat → KTy → M Ty
         let td ← match (← get).prog.type? n with
           | some td => pure td
           | none => throw ("unknown type " ++ n)
-        let nm ← typeName n args.isEmpty
+        let nm ← typeName n args.isEmpty ("type|" ++ key)
+        let tp : Place := { fixed := args.isEmpty, home := nsOf n }
         let isRec := !isSumTy td
         modify fun s => { s with adts := (key, (nm, isRec)) :: s.adts }
         if isRec then
           let fs ← match td.ctors with
             | [c] => c.fields.mapM (fun ft => cty f (Noema.Ty.subst args ft))
             | _ => throw "record shape"
-          pushDecl (.aggregate nm ((List.range fs.length).zip fs |>.map fun (i, ft) => (fieldName i, ft)))
+          pushDeclAt tp (.aggregate nm ((List.range fs.length).zip fs |>.map fun (i, ft) => (fieldName i, ft)))
           pure (.agg nm)
         else
           let cs ← td.ctors.mapM fun c => c.fields.mapM (fun ft => cty f (Noema.Ty.subst args ft))
-          pushDecl (.sum nm ((List.range cs.length).zip cs |>.map fun (k, fs) => (ctorName k, fs)))
+          pushDeclAt tp (.sum nm ((List.range cs.length).zip cs |>.map fun (k, fs) => (ctorName k, fs)))
           pure (.sum nm)
 
 def ctyM (t : KTy) : M Ty := cty 256 t
@@ -519,7 +565,7 @@ def getInstance (d : DefId) (targs : List KTy) : M (String × Bool × KTy) := do
       | none => throw ("missing callee " ++ d)
     let ty := Noema.Ty.subst targs dd.ty
     let isFn := match dd.body with | .fn _ _ _ _ => true | _ => false
-    let name ← fresh ("k_" ++ san d)
+    let name ← giveName ("k_" ++ sanLong d ++ "_" ++ h8 key) key
     modify fun s => { s with insts := (key, (name, isFn, ty)) :: s.insts, queue := s.queue ++ [(d, targs, name)] }
     pure (name, isFn, ty)
 
@@ -528,7 +574,7 @@ def showName (t : KTy) : M String := do
   match (← get).shows.lookup key with
   | some n => pure n
   | none =>
-    let n ← fresh "show"
+    let n ← giveName ("show_" ++ h8 ("show|" ++ key)) ("show|" ++ key)
     modify fun s => { s with shows := (key, n) :: s.shows, showQueue := s.showQueue ++ [(t, n)] }
     pure n
 
@@ -1029,7 +1075,9 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
     let cloTy : Ty := .clo [cdom] ccod
     let fname ← match name with
       | some n => pure n
-      | none => fresh "lam"
+      | none => do
+        let k ← fresh "l"
+        pure ((← get).cur ++ "_" ++ k)
     let selfTy : KTy := .arrow dom eff cod
     let Γ' : Env := (dom, Slot.loc "a0") :: (selfTy, Slot.loc "slf") :: capEnv Γ
     let ((), fs) ← withFn (do
@@ -1050,6 +1098,7 @@ end
 
 /-- Lower one queued definition instance. -/
 def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : M Unit := do
+  startFn name { fixed := targs.isEmpty, home := nsOf d }
   let dd ← match (← get).prog.def? d with
     | some dd => pure dd
     | none => throw ("missing callee " ++ d)
@@ -1080,6 +1129,7 @@ def widthTag (w : Noema.IntWidth) : String := w.name
 /-- The body of `show <t>`: a function of one argument `a0` returning the JSON of the value, as
 `Noema.Backend.encIRValue` renders it. -/
 def lowerShow (t : KTy) (name : String) : M Unit := do
+  startFn name { fixed := false, home := (match t with | .adt n _ => nsOf n | _ => "") }
   let ct ← ctyM t
   let a : Ex := vx "a0"
   let wrap (tag : String) (v : Ex) : Ex := catAll [lit ("{" ++ q tag ++ ":"), v, lit "}"]
@@ -1175,6 +1225,7 @@ def drain : Nat → M Unit
 def entryName : String := "nm_entry"
 
 def lowerRoot (root : DefId) : M Unit := do
+  startFn entryName { root := true }
   let (name, isFn, ty) ← getInstance root []
   let rt := rootResult ty
   match rt with
@@ -1195,6 +1246,7 @@ def lowerRoot (root : DefId) : M Unit := do
 type; none for a value) that evaluates the definition applied to them.  The signature is the program's interface
 to a host: an application is `init`, `step` and `view` exported this way. -/
 def lowerExport (d : DefId) (name : String) : M Unit := do
+  startFn ("nm_export_" ++ name) { root := true }
   let (_, _, ty) ← getInstance d []
   let (ps, res) := peelParams 64 ty
   let n := ps.length
@@ -1208,12 +1260,18 @@ def lowerExport (d : DefId) (name : String) : M Unit := do
   pushDecl (.func (.mk ("nm_export_" ++ name) ("nm_export_" ++ name) rt params fs.locals.reverse []
     "entry" [Block.mk "entry" fs.stmts.reverse]))
 
-/-- Lower a set of exports (and everything they reach); the module has no `nm_entry`. -/
-def lowerExports (P : Noema.Program) (exports : List (DefId × String)) : Except String Module := do
+/-- Lower a set of exports (and everything they reach), with where each declaration belongs (WG-6776); the module
+has no `nm_entry`. -/
+def lowerExportsPlaced (P : Noema.Program) (exports : List (DefId × String)) :
+    Except String (Module × List (String × Place)) := do
   let ((), s) ← (do
     for (d, nm) in exports do lowerExport d nm
     drain 100000).run { prog := P }
-  pure (.mk s.decls.reverse)
+  pure (.mk s.decls.reverse, s.owners.reverse)
+
+/-- Lower a set of exports (and everything they reach); the module has no `nm_entry`. -/
+def lowerExports (P : Noema.Program) (exports : List (DefId × String)) : Except String Module :=
+  (lowerExportsPlaced P exports).map (·.1)
 
 /-- Lower the definitions reachable from `root` (which is `main : unit -> τ` or a value) to a module whose
 `nm_entry` returns the outcome line.  Errors are lowering failures the scan does not find (ill-typed terms). -/
@@ -1241,5 +1299,15 @@ def buildExports (spec : Target.TargetSpec) (P : Noema.Program) (exports : List 
     match lowerExports P exports with
     | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
     | .ok m => .ok m
+
+/-- `buildExports` with where each declaration belongs, for a printer that splits the module (WG-6776). -/
+def buildExportsPlaced (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String)) :
+    Except (List Target.Refusal) (Module × List (String × Place)) :=
+  match scan spec P (exports.map (·.1)) true with
+  | r :: rs => .error (r :: rs)
+  | [] =>
+    match lowerExportsPlaced P exports with
+    | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
+    | .ok r => .ok r
 
 end Codegen.Kernel

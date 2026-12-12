@@ -3,13 +3,18 @@
 #
 #   scripts/app.sh store   DB FILE.nl...              commit the sources to a fresh store DB
 #   scripts/app.sh checks  DB INIT STEP VIEW          holes from the three exports (none allowed) and the gate audit
-#   scripts/app.sh emit    DB OUTDIR INIT STEP VIEW   emit the exports to OUTDIR/emitted.rs; STEP `-` is the view-only mode
-#   scripts/app.sh install OUTDIR [view]              copy OUTDIR/emitted.rs to the host crate (src/app/emitted[_view].rs)
+#   scripts/app.sh emit    DB OUTDIR INIT STEP VIEW   emit the exports as a crate graph in OUTDIR (crates nm_*); STEP `-` is
+#                                                     the view-only mode (crates nmv_*)
+#   scripts/app.sh install OUTDIR [view]              replace the host's app/ (app-view/) with the crate graph in OUTDIR
 #   scripts/app.sh run     OUTDIR [view]              build the host, record a scripted trace, replay it, take the screenshot
 #
 # INIT, STEP and VIEW are the store ids of the application's exports.  Programs run under the Noema sandbox (8 GB cap,
 # wall limit); one heavy process (lake or cargo) at a time.  CARGO_TARGET_DIR defaults to out/target; the crate's
 # vendored dependencies come from runtime/noema-host-egui/vendor.  `view` selects the view-only host (feature view-only).
+# The emitter writes only changed files and keeps their times, so emitting straight into the host's app/
+# (`scripts/app.sh emit DB runtime/noema-host-egui/app ...`) rebuilds only the crates that changed (WG-6776).  The host's
+# Cargo.lock lists the application's path crates, so `run` builds without --locked: only path entries can change, the
+# registry crates come from the vendored directory.
 # The window run takes the host's `--one-pixel-per-point` and `--no-dither` (see runtime/noema-host-egui/src/bin/noema-app.rs); set
 # APP_WINDOW_FLAGS to pass them, e.g. APP_WINDOW_FLAGS="--one-pixel-per-point --no-dither".
 set -euo pipefail
@@ -43,17 +48,20 @@ case "$1" in
     lang gates --db "$2" ;;
   emit)
     if [ "$5" = "-" ]; then
-      lake exe noemaemitapp --db "$2" --out "$3" --export "$4=init" --export "$6=view"
+      lake exe noemaemitapp --db "$2" --out "$3" --export "$4=init" --export "$6=view" --crate-prefix nmv
     else
       lake exe noemaemitapp --db "$2" --out "$3" --export "$4=init" --export "$5=step" --export "$6=view" --command-type std.app.Command
     fi ;;
   install)
-    if [ "${3:-}" = view ]; then dst=emitted_view.rs; else dst=emitted.rs; fi
-    cp "$2/emitted.rs" "$CRATE/src/app/$dst" ;;
+    if [ "${3:-}" = view ]; then dst=app-view; else dst=app; fi
+    src="$(cd "$2" && pwd)"
+    case "$src" in "$ROOT/$CRATE/$dst") exit 0;; esac
+    rm -rf "$CRATE/$dst"
+    cp -rp "$src" "$CRATE/$dst" ;;
   run)
     out="$2"; mkdir -p "$out"; out="$(cygpath -m "$(cd "$out" && pwd)")"
-    feat=(); [ "${3:-}" = view ] && feat=(--features view-only)
-    (cd "$CRATE" && cargo build --release --locked --offline "${feat[@]}")
+    feat=(); [ "${3:-}" = view ] && feat=(--no-default-features --features window,view-only)
+    (cd "$CRATE" && cargo build --release --offline "${feat[@]}")
     exe="$CARGO_TARGET_DIR/release/noema-app.exe"
     if [ "${3:-}" != view ]; then
       # The application operations are denied unless granted per run.  The demo needs these; the host's files go under
