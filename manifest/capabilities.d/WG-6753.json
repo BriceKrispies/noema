@@ -1,0 +1,7 @@
+[
+  { "capability": "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-lang-test, and all 35 lengths in the same modes are agreement cases against the Rust lowering; a fold whose function is a literal two-argument function is lowered as a loop with the body inline (the accumulator updated in place, so an array accumulator is no longer copied at every step), and std.array.range uses an array accumulator, so std.array.range, tabulate and concat are linear on the Rust target",
+    "status": "implemented",
+    "modules": ["Noema.Lib.Stdlib.Rand", "Noema.Lib.Stdlib.Core", "Noema.Lib.Stdlib.Vectors", "Codegen.Kernel", "NoemaTests.Blake3Vectors", "NoemaTests.Blake3VectorsMain", "NoemaTests.StdCorpus"],
+    "limitations": [
+      "A root output block recomputes the whole tree: the extendable output of n bytes costs ceil(n/64) tree hashes" ] }
+]

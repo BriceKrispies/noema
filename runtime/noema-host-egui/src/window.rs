@@ -78,6 +78,8 @@ impl<P: Program> eframe::App for App<P> {
             Err(e) => { ui.colored_label(egui::Color32::RED, e.to_string()); }
         }
         let ctx = ui.ctx().clone();
+        // a window records no trace: drop the platform results of this frame
+        let _ = self.host.take_log();
         let fx = &mut self.host.effects;
         if fx.dirty_window {
             if let Some(t) = &fx.title { ctx.send_viewport_cmd(egui::ViewportCommand::Title(t.clone())); }

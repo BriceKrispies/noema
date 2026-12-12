@@ -282,6 +282,8 @@ structure FnSt where
   /-- captured entries of the enclosing environment: index, parameter name, type (newest first) -/
   caps : List (Nat × String × KTy) := []
   selfUsed : Bool := false
+  /-- set when the body of an inlined fold function names one of its own (absent) self slots -/
+  inlSelf : Bool := false
 
 structure LS where
   prog : Noema.Program
@@ -488,6 +490,7 @@ def lookupVar (Γ : Env) (i : Nat) : M (Ex × KTy) :=
   | none => throw "unbound variable"
   | some (t, .loc n) => do
     if n == "slf" then modify fun s => { s with fn := { s.fn with selfUsed := true } }
+    if n == "inl_slf" then modify fun s => { s with fn := { s.fn with inlSelf := true } }
     pure (.var n, t)
   | some (t, .cap j) => do
     match (← get).fn.caps.find? (fun c => c.1 == j) with
@@ -882,12 +885,17 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       | .sum nm => pure (.mkSum nm (ctorName k) xs, ty)
       | _ => throw "constructor of a non-algebraic type"
     | .prim p args => do
-      let mut xs : List Ex := []
-      for a in args do
-        let (ae, aty) ← lowerE f Γ a
-        xs := xs ++ [← atom aty ae]
-
-      lowerPrim p xs
+      let inl ← match p, args with
+        | .arrFold t s, [a, ini, lamE@(.fn _ _ _ (.fn _ _ _ _))] => lowerFold f Γ t s a ini lamE
+        | _, _ => pure none
+      match inl with
+      | some r => pure r
+      | none => do
+        let mut xs : List Ex := []
+        for a in args do
+          let (ae, aty) ← lowerE f Γ a
+          xs := xs ++ [← atom aty ae]
+        lowerPrim p xs
     | .ite c t e => do
       let (ce, ct) ← lowerE f Γ c
       let ce ← atom ct ce
@@ -907,6 +915,46 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       match sty with
       | .adt n targs => lowerCase f Γ se n targs alts
       | _ => throw "case on a non-algebraic type"
+
+/-- A fold whose function is a literal two-argument function is lowered as a loop with the function body inline: the
+accumulator is one local, assigned the body's result at the end of each step, so a body such as `push acc x` updates
+the array in place instead of building a closure per step that holds a second reference to it (which made every step
+copy the array). A body that names one of the two functions itself is lowered the general way (`none`). -/
+def lowerFold : Nat → Env → KTy → KTy → KE → KE → KE → M (Option (Ex × KTy))
+  | 0, _, _, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, t, s, a, ini, lamE =>
+    match lamE with
+    | .fn d1 e1 c1 (.fn d2 e2 c2 body) => do
+      let saved ← get
+      modify fun st => { st with fn := { st.fn with inlSelf := false } }
+      let (ae, aty) ← lowerE f Γ a
+      let ae ← atom aty ae
+      let (ie, ity) ← lowerE f Γ ini
+      let ie ← atom ity ie
+      let ct ← ctyM t
+      let cs ← ctyM s
+      let acc ← newLocal "t" cs
+      let xv ← newLocal "t" ct
+      let i ← newLocal "t" U64
+      let n ← newLocal "t" U64
+      emit (.set acc ie)
+      emit (.set i (k64 0))
+      emit (.set n (.arrLen ae))
+      let l ← fresh "L"
+      let Γ' : Env := (d2, Slot.loc xv) :: (.arrow d2 e2 c2, Slot.loc "inl_slf") :: (d1, Slot.loc acc) ::
+        (.arrow d1 e1 c1, Slot.loc "inl_slf") :: Γ
+      let ((re, _), blk) ← withBlock (do
+        emit (.set xv (.arrGet ct ae (vx i)))
+        lowerE f Γ' body)
+      if (← get).fn.inlSelf then
+        set saved
+        pure none
+      else
+        modify fun st => { st with fn := { st.fn with inlSelf := saved.fn.inlSelf } }
+        emit (.loop l ([.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] []] ++ blk ++
+          [.set acc re, .set i (.bin .add U64 (vx i) (k64 1))]))
+        pure (some (vx acc, s))
+    | _ => pure none
 
 /-- `case` on the atom `se` of the algebraic type `n targs`. -/
 def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex × KTy)

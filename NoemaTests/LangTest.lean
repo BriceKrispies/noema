@@ -3,6 +3,7 @@ import Noema.Graph.Hash
 import Noema.Lang.Gate
 import Noema.Core.Machine
 import Noema.Core.Check
+import NoemaTests.Blake3Vectors
 /-!
 # Tests of the Noema language, Tier 0 (WG-6693)
 
@@ -18,7 +19,10 @@ Small, pure, no files and no store.  Four groups:
   dictionaries and `derive`, with a phantom type parameter; they print back, type check against the library and
   run; the whole library prints as text that reads back to the same objects.
 
-Run: `.lake/build/bin/noema-lang-test.exe` (milliseconds).
+* seven input lengths of the official BLAKE3 test vectors in all three modes (`NoemaTests/Blake3Vectors.lean`); the
+  whole file is `noema-blake3-vectors`, a heavy check.
+
+Run: `.lake/build/bin/noema-lang-test.exe` (seconds, most of them the BLAKE3 vectors).
 -/
 open Noema Noema.Lang
 
@@ -356,9 +360,10 @@ def main : IO UInt32 := do
   negatives log
   derivation log
   tier1 log
+  let vectors ← NoemaTests.Blake3Vectors.run log "NoemaTests/fixtures/blake3/test_vectors.json" [0, 1, 64, 1024, 1025, 2049, 8193]
   let fails ← log.get
   if fails.isEmpty then
-    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, standard library)"
+    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, standard library, {vectors} BLAKE3 official vectors of 7 input lengths)"
     return 0
   else
     for f in fails do IO.eprintln f
