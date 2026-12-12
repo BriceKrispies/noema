@@ -110,6 +110,39 @@ def decN {α : Type} (dec : Dec α) : Nat → Dec (List α)
     let (as, r') ← decN dec n r
     some (a :: as, r')
 
+/-- `decN` with an accumulator.  `decN` recurses once per element, which overflows the stack on
+multi-megabyte lists (an ingested source's bytes, WG-6743); compiled code uses this version
+(`@[csimp]` below), and the definition and its theorems are unchanged. -/
+def decNAux {α : Type} (dec : Dec α) : Nat → Bytes → List α → Option (List α × Bytes)
+  | 0, bs, acc => some (acc.reverse, bs)
+  | n + 1, bs, acc =>
+    match dec bs with
+    | none => none
+    | some (a, r) => decNAux dec n r (a :: acc)
+
+theorem decNAux_eq {α : Type} (dec : Dec α) : (n : Nat) → (bs : Bytes) → (acc : List α) →
+    decNAux dec n bs acc = (decN dec n bs).map (fun p => (acc.reverse ++ p.1, p.2))
+  | 0, bs, acc => by simp [decNAux, decN]
+  | n + 1, bs, acc => by
+    simp only [decNAux, decN, Bind.bind, Option.bind]
+    cases dec bs with
+    | none => rfl
+    | some p =>
+      obtain ⟨a, r⟩ := p
+      simp only
+      rw [decNAux_eq dec n r (a :: acc)]
+      cases decN dec n r with
+      | none => rfl
+      | some q => simp
+
+def decNTR {α : Type} (dec : Dec α) (n : Nat) (bs : Bytes) : Option (List α × Bytes) :=
+  decNAux dec n bs []
+
+@[csimp] theorem decN_eq_decNTR : @decN = @decNTR := by
+  funext α dec n bs
+  simp only [decNTR, decNAux_eq]
+  cases decN dec n bs <;> simp
+
 def decList {α : Type} (dec : Dec α) : Dec (List α) := fun bs => do
   let (n, r) ← decNat bs
   decN dec n r
