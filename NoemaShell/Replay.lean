@@ -40,8 +40,8 @@ The executable is never granted the trace file and it is not copied into the run
 stdin text, so it cannot reach the trace by a path.  The command stream it emits is compared, not trusted; a
 program that echoes its input back produces `in` lines where the recorded commands are, and is divergent.
 What is not covered: the executable's own correctness beyond the recorded trace, and the streams of traces
-larger than the sandbox's 16 MiB stdout cap (the cap makes such a run divergent, since `END` markers are lost);
-a plugin that needs larger traces must chunk its steps.
+larger than the sandbox's 256 MiB stdout cap (such a run is refused, `sandbox.output-limit`: the launcher never hands
+back output cut short, WG-6742); a plugin that needs larger traces must chunk its steps.
 -/
 namespace NoemaShell.Replay
 open Noema Noema.Json NoemaShell.Sandbox NoemaShell.Harness
@@ -167,7 +167,9 @@ def replay (exe : String) (args : List String) (cfg : SandboxConfig) (traceFile 
                steps := steps.length, commands := n, expectedSha256 := sha }
   let (wantN, wantSha) := expectedOf steps
   let stdin := String.join (steps.map fun s => s.input ++ "\n")
-  let r ← launch exe args stdin cfg
+  let r ← try launch exe args stdin cfg
+    catch e => return { verdict := "refused", reason := toString e, steps := steps.length, commands := wantN,
+                        expectedSha256 := wantSha }
   let sb : J := .obj [("exitCode", .num r.exitCode.toNat), ("timedOut", .bool r.timedOut),
                       ("memoryLimitHit", .bool r.memoryLimitHit), ("cpuLimitHit", .bool r.cpuLimitHit)]
   if r.exitCode != 0 || r.timedOut || r.memoryLimitHit || r.cpuLimitHit then

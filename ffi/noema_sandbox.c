@@ -77,23 +77,30 @@ LEAN_EXPORT lean_obj_res noema_sandbox_tree_list(lean_obj_arg w) {
 #define JOB_OBJECT_MSG_END_OF_PROCESS_TIME 2
 #endif
 
-#define OUT_CAP (16u * 1024u * 1024u)
+/* The most bytes kept of a child's stdout, and of its stderr (WG-6742).  A child that writes more is refused by
+   name (`sandbox.output-limit`), never handed back cut short: the reader keeps draining the pipe, so the child is not
+   blocked, and records that it overflowed. */
+#define OUT_CAP (256u * 1024u * 1024u)
 #define MAX_GRANTS 32
 #define MAX_TREE 256
 #define MAX_TREECAPS 4
 
-typedef struct { HANDLE h; char *buf; size_t len; } Reader;
+typedef struct { HANDLE h; char *buf; size_t len; size_t cap; int overflow; int failed; } Reader;
 typedef struct { HANDLE h; const char *buf; size_t len; } Writer;
 
 static DWORD WINAPI reader_main(LPVOID p) {
-  Reader *r = (Reader *)p; char tmp[8192]; DWORD n;
-  r->buf = (char *)malloc(1); r->len = 0;
+  Reader *r = (Reader *)p; char tmp[65536]; DWORD n;
+  r->cap = 65536; r->buf = (char *)malloc(r->cap + 1); r->len = 0;
+  if (!r->buf) { r->failed = 1; r->cap = 0; }
   while (ReadFile(r->h, tmp, sizeof tmp, &n, NULL) && n > 0) {
-    if (r->len + n <= OUT_CAP) {
-      char *nb = (char *)realloc(r->buf, r->len + n + 1);
-      if (!nb) continue;
-      r->buf = nb; memcpy(r->buf + r->len, tmp, n); r->len += n;
-    }
+    if (r->overflow || r->failed) continue;
+    if (r->len + n > OUT_CAP) { r->overflow = 1; continue; }
+    if (r->len + n > r->cap) { /* grow geometrically: appending is linear in the output, not quadratic */
+      size_t nc = r->cap * 2; while (nc < r->len + n) nc *= 2; if (nc > OUT_CAP) nc = OUT_CAP;
+      char *nb = (char *)realloc(r->buf, nc + 1);
+      if (!nb) { r->failed = 1; continue; }
+      r->buf = nb; r->cap = nc; }
+    memcpy(r->buf + r->len, tmp, n); r->len += n;
   }
   return 0;
 }
@@ -805,7 +812,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
 
   /* --- pipes (parent ends non-inheritable) --- */
   { SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE };
-    if (!CreatePipe(&inR, &inW, &sa, 0) || !CreatePipe(&outR, &outW, &sa, 0) || !CreatePipe(&errR, &errW, &sa, 0)) { fail("CreatePipe"); goto done; }
+    if (!CreatePipe(&inR, &inW, &sa, 0) || !CreatePipe(&outR, &outW, &sa, 1u << 20) || !CreatePipe(&errR, &errW, &sa, 1u << 20)) { fail("CreatePipe"); goto done; }
     if (!SetHandleInformation(inW, HANDLE_FLAG_INHERIT, 0) || !SetHandleInformation(outR, HANDLE_FLAG_INHERIT, 0) ||
         !SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0)) { fail("SetHandleInformation"); goto done; } }
 
@@ -901,7 +908,10 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     if (wr_ == WAIT_TIMEOUT) { timed_out = 1; TerminateJobObject(job, 1); WaitForSingleObject(proc, 5000); }
     GetExitCodeProcess(proc, &exitcode);
     TerminateJobObject(job, 1); /* kill anything left; pipes then reach EOF */
-    WaitForSingleObject(th_out, 5000); WaitForSingleObject(th_err, 5000);
+    /* every process of the job is gone, so the pipes reach end of file once drained; output not drained in time is
+       refused as incomplete, never read while a reader may still be writing it */
+    if (WaitForSingleObject(th_out, 60000) != WAIT_OBJECT_0) ro.failed = 2;
+    if (WaitForSingleObject(th_err, 60000) != WAIT_OBJECT_0) re.failed = 2;
     noema_tel_cend(tc); }
   { DWORD code; ULONG_PTR key; LPOVERLAPPED ov;
     while (GetQueuedCompletionStatus(port, &code, &key, &ov, 0)) {
@@ -926,14 +936,21 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     arr = lean_array_push(arr, lean_mk_string(timed_out ? "1" : "0"));
     arr = lean_array_push(arr, lean_mk_string(mem_hit ? "1" : "0"));
     arr = lean_array_push(arr, lean_mk_string(cpu_hit ? "1" : "0"));
-    arr = lean_array_push(arr, str_of(ro.buf, ro.len));
-    arr = lean_array_push(arr, str_of(re.buf, re.len));
+    int out_bad = ro.overflow || ro.failed || re.overflow || re.failed;
+    arr = lean_array_push(arr, str_of(out_bad ? "" : ro.buf, out_bad ? 0 : ro.len));
+    arr = lean_array_push(arr, str_of(out_bad ? "" : re.buf, out_bad ? 0 : re.len));
     if (acct_ok && have_times) {
       snprintf(nb, sizeof nb, "%llu", user_ms); arr = lean_array_push(arr, lean_mk_string(nb));
       snprintf(nb, sizeof nb, "%llu", kernel_ms); arr = lean_array_push(arr, lean_mk_string(nb));
       snprintf(nb, sizeof nb, "%llu", peak_bytes); arr = lean_array_push(arr, lean_mk_string(nb));
       snprintf(nb, sizeof nb, "%llu", wall_ms); arr = lean_array_push(arr, lean_mk_string(nb));
     } else for (int i = 0; i < 4; i++) arr = lean_array_push(arr, lean_mk_string("?"));
+    /* the output state: "" whole, else what went wrong (overflow beyond OUT_CAP, out of memory, not drained) */
+    { char st[96]; st[0] = 0;
+      if (ro.overflow || re.overflow) snprintf(st, sizeof st, "over %u bytes on %s", OUT_CAP, ro.overflow ? (re.overflow ? "stdout and stderr" : "stdout") : "stderr");
+      else if (ro.failed == 1 || re.failed == 1) snprintf(st, sizeof st, "out of memory keeping the output");
+      else if (ro.failed || re.failed) snprintf(st, sizeof st, "output not drained within 60 s of the end of the job");
+      arr = lean_array_push(arr, lean_mk_string(st)); }
     result = lean_io_result_mk_ok(arr); }
 
 done:

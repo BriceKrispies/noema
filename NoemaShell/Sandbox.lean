@@ -88,9 +88,16 @@ private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& 
     (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
     (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String)
     (profile : @& String) (temp : Bool) (treeRoot : @& String) : IO (Array String)
--- the result array: [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr, userMs, kernelMs, peakMemBytes, wallMs];
--- the last four are "?" when the job could not be queried
+-- the result array: [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr, userMs, kernelMs, peakMemBytes, wallMs,
+-- output]; the four figures are "?" when the job could not be queried, and `output` is "" when stdout and stderr are
+-- whole, else what went wrong (then both are empty)
 
+/-- The name of the refusal of a run whose output could not be kept whole (WG-6742). -/
+def outputLimitName : String := "sandbox.output-limit"
+
+/-- Run `exe` in the sandbox.  A run whose stdout or stderr cannot be kept whole (more than 256 MiB, or not drained
+after the job ended) is refused by name (`sandbox.output-limit`, an error): its output is never returned cut short
+(WG-6742). -/
 def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) :
     IO SandboxResult := do
   unless System.Platform.isWindows do
@@ -105,7 +112,10 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     (cfg.env.toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
     (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot)
-  if h : r.size = 10 then
+  if h : r.size = 11 then
+    let problem := r[10]'(by omega)
+    unless problem.isEmpty do
+      throw (IO.userError s!"{outputLimitName}: the program's output was not kept whole ({problem}); refused, exit {r[0]'(by omega)}, wallMs {r[9]'(by omega)}")
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
            cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5],
            userMs := (r[6]'(by omega)).toNat?, kernelMs := (r[7]'(by omega)).toNat?,

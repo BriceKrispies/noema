@@ -123,7 +123,10 @@ policy type has the single constructor `none`.
   `LOCALAPPDATA` (set to the staging directory). `CreateProcess` for an AppContainer
   fails with `ERROR_ENVVAR_NOT_FOUND` (203) when `LOCALAPPDATA` is absent, so a fully
   empty block is not possible; neither value reveals user data.
-- **Output.** stdout and stderr are each capped at 16 MiB (excess is discarded).
+- **Output.** stdout and stderr are each kept up to 256 MiB. A run that writes more, or whose output is not drained
+  after its job ends, is refused by name (`sandbox.output-limit`, an error from `launch`; `noema-sandbox-demo` prints
+  `LAUNCH-ERROR` and exits 3): output is never handed back cut short (WG-6742). The child is not blocked meanwhile;
+  the launcher keeps draining and discarding.
 
 Evidence: `scripts/sandbox-demo.sh` runs `tools/probe/probe.c` directly (every
 operation succeeds) and through `launch` (reading profile files and a `.db`, loopback
@@ -245,7 +248,7 @@ A recorded host trace is replayed by feeding the executable its recorded respons
 emits with the recorded stream. The protocol and verdicts are in `NoemaShell/Replay.lean` and in
 `docs/plugins.md` ("Trace replay"). What the sandbox adds: the trace file is never granted to the executable
 (a trace inside a read grant is refused before launch), its input arrives on stdin only, its stdout is capped at
-16 MiB, and a non-zero exit or a limit hit refuses the run. Count and stream hash come from the bytes the
+256 MiB (beyond it the run is refused, never truncated), and a non-zero exit or a limit hit refuses the run. Count and stream hash come from the bytes the
 executable wrote. `noema-replay-test` runs three stand-ins: one that computes its commands (replayed), one that
 echoes its input (divergent at step 0, command 0), and one that tries to read the trace (refused, the open is
 denied). The result is about the recorded stream only; it says nothing about the executable beyond that trace.

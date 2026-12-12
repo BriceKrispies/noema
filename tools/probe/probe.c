@@ -21,6 +21,12 @@ static int denied(const char *what) { printf("DENIED %s (win32 error %lu)\n", wh
 int main(int argc, char **argv) {
   if (argc < 2) { puts("usage"); return 2; }
   const char *m = argv[1];
+  if (!strcmp(m, "flood") && argc >= 3) { /* write N MiB of 'x' lines to stdout (WG-6742: the output cap) */
+    static char line[1024]; memset(line, 'x', sizeof line - 1); line[sizeof line - 1] = '\n';
+    long mib = atol(argv[2]);
+    for (long i = 0; i < mib * 1024; i++) fwrite(line, 1, sizeof line, stdout);
+    fflush(stdout); return 0;
+  }
   if (!strcmp(m, "read") && argc >= 3) {
     HANDLE h = CreateFileA(argv[2], GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE) return denied("open");
