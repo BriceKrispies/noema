@@ -5,7 +5,8 @@ import Noema.Api.Handle
 # Agreement cases from a store (WG-6703)
 
 The agreement corpus of `NoemaTests.AgreementCorpus` is built in Lean.  An application's cases are definitions of
-a store: `eid.impl.case.*`, each `unit -> str`, written in the Noema language (`examples/noema-lang/eidovra-app`).
+a store: definitions `unit -> τ` under a prefix (`--cases PREFIX`, default `case.`), written in the Noema language
+(`examples/noema-lang/app-agreement`).  A case may answer any type: the outcome compared is the canonical value.
 A case is run as `main ()` of a small snapshot that holds exactly the definitions and types it reaches (by
 `deps`) and a `main` that is the case itself: the reference machine runs it, `Codegen.Kernel` lowers the same
 definitions, and `NoemaTests.RustAgree --store DB` compares the two.
@@ -33,11 +34,13 @@ def closure (s : Snapshot) (root : String) : List String := Id.run do
       | none => pure ()
   return out.toList
 
-/-- The store's case definitions: `eid.impl.case.*` of type `unit -> str`, in id order. -/
-def caseIds (s : Snapshot) : List String :=
+/-- The store's case definitions: those under `pre` of type `unit -> τ`, in id order. -/
+def caseIds (s : Snapshot) (pre : String := "case.") : List String :=
   let ids := s.entries.filterMap fun (i, o) =>
     match o with
-    | .defn d => if i.startsWith "eid.impl.case." && d.ty.fmt == "(unit -[]-> str)" then some i else none
+    | .defn d => match d.ty with
+      | .arrow .unit _ _ => if i.startsWith pre then some i else none
+      | _ => none
     | _ => none
   (ids.toArray.qsort (· < ·)).toList
 
