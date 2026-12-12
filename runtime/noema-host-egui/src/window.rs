@@ -66,6 +66,7 @@ impl<P: Program> App<P> {
 impl<P: Program> eframe::App for App<P> {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if self.driving() {
+            crate::startup::mark("input_fed");
             let f = &self.opts.drive[self.driven];
             for i in f {
                 // a driving trace's `started` is not this run's: the window's host has started already
@@ -78,6 +79,14 @@ impl<P: Program> eframe::App for App<P> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // the start of frame n+1 is after frame n was presented (eframe presents when `ui` returns)
+        match self.frames {
+            0 => crate::startup::mark("frame1_begin"),
+            1 => crate::startup::mark("frame1_presented"),
+            _ => {}
+        }
+        if crate::startup::has("input_visible") { crate::startup::mark("input_presented"); }
+        if crate::startup::has("input_handled") { crate::startup::mark("input_visible_begin"); }
         if self.opts.one_pixel_per_point && self.scale_stage < 2 {
             // points are pixels from here on.  The window is asked for `size` of them one frame later: a size
             // command is converted with the scale in force when it is handled, so the first frame sets the scale
@@ -101,6 +110,8 @@ impl<P: Program> eframe::App for App<P> {
         match self.host.view(area.x, area.y) {
             Ok(view) => {
                 let events = draw(ui, &view, &mut self.layout);
+                // the first event a driven input raised: the program handles it in this frame
+                if !events.is_empty() && crate::startup::has("input_fed") { crate::startup::mark("input_handled"); }
                 for e in events { self.host.dispatch(now, e); }
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
@@ -120,6 +131,12 @@ impl<P: Program> eframe::App for App<P> {
             fx.dirty_window = false;
         }
         self.frames += 1;
+        if self.frames == 1 { crate::startup::mark("frame1_end"); }
+        if crate::startup::has("input_visible_begin") { crate::startup::mark("input_visible"); }
+        if crate::startup::has("input_presented") && crate::startup::enabled() {
+            crate::startup::write();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         // a screenshot is requested once; the callback saves it and raises `shot_done`
         if let Some((path, after)) = &self.opts.screenshot {
             if self.frames >= *after && !self.shot_requested {
@@ -162,5 +179,6 @@ pub fn run_host<P: Program + 'static>(title: &str, host: Host<P>, opts: WindowOp
         dithering: opts.dithering,
         ..Default::default()
     };
-    eframe::run_native(title, options, Box::new(move |_cc| Ok(Box::new(App::<P>::new(host, opts)))))
+    crate::startup::mark("window_requested");
+    eframe::run_native(title, options, Box::new(move |_cc| { crate::startup::mark("window_created"); Ok(Box::new(App::<P>::new(host, opts))) }))
 }

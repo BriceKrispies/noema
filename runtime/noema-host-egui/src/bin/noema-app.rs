@@ -117,7 +117,12 @@ fn window(args: &[String]) -> ExitCode {
             println!("preloaded {} frames, program clock {now} ms", fs.len());
             host
         }
-        None => Host::new(cli.unwrap_or_else(default_authority)),
+        None => {
+            noema_host_egui::startup::mark("init_start");
+            let h = Host::new(cli.unwrap_or_else(default_authority));
+            noema_host_egui::startup::mark("init_done");
+            h
+        }
     };
     // the window is the desktop: URLs go to the system's opener, and a pick opens the system's file dialog where a backend is compiled in (`NativeIo`)
     let host = host.with_io(Box::new(NativeIo));
@@ -128,6 +133,7 @@ fn window(args: &[String]) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    noema_host_egui::startup::mark("main");
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("record") if args.len() >= 4 => {
