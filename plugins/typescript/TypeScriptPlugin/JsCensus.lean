@@ -113,7 +113,8 @@ def constructs (t : Tree) : List Construct :=
       | none =>
         if n.kind == "ClassDeclaration" then some ⟨t.fileName n.file ++ ":class#" ++ toString n.id, n⟩
         -- a function declared inside a function body (a generator too) is a construct of its own, as a module function
-        else if n.kind == "FunctionDeclaration" && (t.node? n.parent).any (·.kind != "SourceFile") then
+        -- (one that captures bindings of the functions around it is a closure instead: `JsTree.closureFnDecls`)
+        else if n.kind == "FunctionDeclaration" && (t.node? n.parent).any (·.kind != "SourceFile") && !t.closureFns.contains n.id then
           some ⟨t.fileName n.file ++ ":fn#" ++ toString n.id, n⟩
         else none
     else none
@@ -184,72 +185,129 @@ def closureConstructs (t : Tree) : List Construct :=
 def pieceKeyOf (t : Tree) (n : NodeRec) : Option (Nat × Nat) :=
   some ((JsModules.evalOrder t).findIdx (· == n.file), n.start)
 
+/-- The expression of a class's `extends` clause. -/
+def extendsExpr? (t : Tree) (cls : NodeRec) : Option NodeRec :=
+  match (t.children cls.id).find? fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) with
+  | some h =>
+    match t.children h.id with
+    | [e] => (t.children e.id).head?
+    | _ => none
+  | none => none
+
+/-- Whether the class, or an ancestor in the table, extends a class imported from another program of the ingest
+(`fromOtherProgram`, WG-6752). -/
+def otherBaseDeep (c : Ctx) : Nat → JsClasses.ClassInfo → Bool
+  | 0, _ => false
+  | fuel + 1, k =>
+    if k.extendsOther then (extendsExpr? c.t k.node).any (fromOtherProgram c)
+    else match k.super?.bind c.cls.get? with
+      | some s => otherBaseDeep c fuel s
+      | none => false
+
+/-- The name a class that is not carried is refused under: its base (or an ancestor's) is a class of another program
+of the ingest (`js.refused.base-in-other-program`, which linking the programs would translate), something else outside
+the table (`js.refused.class-extends`), or the class itself is not carried (`js.refused.class-declaration`). -/
+def unusableClassName (c : Ctx) (cls : JsClasses.ClassInfo) : String :=
+  if JsClasses.extendsOtherDeep c.cls 64 cls then
+    if otherBaseDeep c 64 cls then "js.refused.base-in-other-program" else "js.refused.class-extends"
+  else "js.refused.class-declaration"
+
 /-- The translation of a construct: its layer-3 definition and what it used, or the refusal that stopped it. -/
-def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) :=
+def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) × Reads :=
   let t := c.t
   match cn.node.kind with
-  | "FunctionDeclaration" => translateFn c cn.node
+  | "FunctionDeclaration" =>
+    -- a function declaration of a function body that captures bindings around it is a closure (`JsTree.closureFnDecls`)
+    if t.closureFns.contains cn.node.id then (translateClosure { c with heap := true } cn.node).runR
+    else translateFnR c cn.node
   | "ArrowFunction" | "FunctionExpression" =>
-    match (translateClosure { c with heap := true } cn.node).run {} with
-    | .ok (d, fl) => .ok (d, fl)
-    | .error e => .error e
+    (translateClosure { c with heap := true } cn.node).runR
   | "ClassDeclaration" =>
     let kids := t.children cn.node.id
-    if kids.any (fun k => k.kind == "Decorator") then .error ⟨"js.refused.decorator", cn.node.id⟩
+    if kids.any (fun k => k.kind == "Decorator") then (.error ⟨"js.refused.decorator", cn.node.id⟩, #[])
     else if !((c.cls.byNode? cn.node.id).any (·.hostBase.isSome)) &&
-        (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
-      -- a class that extends a host class (WG-6643): its instances are made by the host's constructor
-      .error ⟨"js.refused.host-subclass", cn.node.id⟩
+        (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
+      -- a class that extends a host class (WG-6643): its instances are made by the host's constructor. Only the `extends`
+      -- clause makes a base class: an `implements` clause names a type only and is erased (WG-6752)
+      (.error ⟨"js.refused.host-subclass", cn.node.id⟩, #[])
     else
       match c.cls.byNode? cn.node.id with
       | some cls =>
         match cls.unsupported with
-        | some (nm, node) => .error ⟨nm, node⟩
+        | some (nm, node) => (.error ⟨nm, node⟩, #[])
         | none =>
-          if cls.usable then (translateClassCtor c cls).run {}
-          else .error ⟨(if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩
-      | none => .error ⟨"js.refused.class-declaration", cn.node.id⟩
-  | "VariableDeclaration" => translateCellInit { c with pieceKey := pieceKeyOf t cn.node } cn.node
+          if cls.usable then (translateClassCtor c cls).runR
+          else (.error ⟨(unusableClassName c cls), cn.node.id⟩, #[])
+      | none => (.error ⟨"js.refused.class-declaration", cn.node.id⟩, #[])
+  | "VariableDeclaration" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
     if isObjMember t cn.node then
       -- a method or an accessor of an object literal: a closure of the literal
-      match (translateClosure { c with heap := true } cn.node).run {} with
-      | .ok (d, fl) => .ok (d, fl)
-      | .error e => .error e
+      (translateClosure { c with heap := true } cn.node).runR
     else
     if moduleStmtKinds.contains k && (t.node? cn.node.parent).any (·.kind == "SourceFile") then
-      translateModuleStmt { c with pieceKey := pieceKeyOf t cn.node } cn.node
+      translateModuleStmtR { c with pieceKey := pieceKeyOf t cn.node } cn.node
     else
     -- a member of a class of the table
     match JsClasses.enclosing t c.cls cn.node.id with
     | some cls =>
-      if !cls.usable then .error ⟨(cls.unsupported.map (·.1)).getD (if JsClasses.extendsOtherDeep c.cls 64 cls then "js.refused.class-extends" else "js.refused.class-declaration"), cn.node.id⟩
+      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (unusableClassName c cls), cn.node.id⟩, #[])
       else
         let isCtor := cls.ctor.any (·.id == cn.node.id)
         let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
-        let r :=
-          if cn.node.kind == "PropertyDeclaration" then (translateStaticField { c with heap := true } cls cn.node).run {}
-          else (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).run {}
-        match r with
-        | .ok (d, fl) => .ok (d, fl)
-        | .error e => .error e
-    | none => .error ⟨"js.refused.class-declaration", cn.node.id⟩
+        if cn.node.kind == "PropertyDeclaration" then (translateStaticField { c with heap := true } cls cn.node).runR
+        else (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).runR
+    | none => (.error ⟨"js.refused.class-declaration", cn.node.id⟩, #[])
+
+/-- The translation of a construct, without what it looked up. -/
+def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) := (translateConstructR c cn).1
 
 /-- The effects a function with these flags may perform. -/
 def effOf (fl : Flags) : List EffId := if fl.host then [hostEff] else []
 
-/-- One round of the translation of every construct, given what the previous round learned about the functions. -/
-def round (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (info : Std.HashMap Nat (Callee × Flags))
-    : List (Construct × Except Refusal (DefDecl × Flags)) :=
-  let decls := declIndex t
-  let hb := JsHost.Boundary.of t
-  let reach := JsHost.Reach.of t hb (info.fold (fun (acc : List Nat) k (v : Callee × Flags) => if v.2.host then k :: acc else acc) [])
-  let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
-  cs.map fun cn =>
+/-! ### Probes (WG-6711)
+
+The translation is pure; a probe lets the shell time its phases without a second copy of the code. `run` uses the pure
+probe (`Probe.none`, the identity in `Id`); `noema-ts` passes one that records a telemetry span per phase, per
+construct of the first round and per row of the first settling pass, with the attributes given. -/
+
+/-- An attribute of a timed piece: a string or a number. -/
+inductive AttrV where
+  | s (v : String)
+  | n (v : Nat)
+
+/-- Runs a pure piece of the translation, named and with attributes; the result is the piece's value. -/
+structure Probe (m : Type → Type) where
+  span : {α : Type} → String → (Unit → List (String × AttrV)) → (Unit → α) → m α
+
+/-- The probe of the pure translation: no timing. -/
+def Probe.none : Probe Id := { span := fun _ _ f => f () }
+
+/-- The attributes of a construct: its key, kind, file and source length. -/
+def constructAttrs (t : Tree) (cn : Construct) : List (String × AttrV) :=
+  [("key", .s cn.key), ("kind", .s cn.node.kind), ("file", .s (t.fileName cn.node.file)),
+   ("chars", .n (cn.node.stop - cn.node.start)), ("line", .n cn.node.line)]
+
+/-- One round of the translation: the shared context once, then each construct; with a probe, each construct is its own
+piece when `each` (the first round). -/
+def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) (cs : List Construct)
+    (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (info : Std.HashMap Nat (Callee × Flags))
+    (decls : Std.HashMap (Nat × Nat) Nat) (hb : JsHost.Boundary)
+    : m (List ((Construct × Except Refusal (DefDecl × Flags)) × Reads)) := do
+  let reach ← P.span "js.round.hostReach" (fun _ => []) fun _ =>
+    JsHost.Reach.of t hb (info.fold (fun (acc : List Nat) k (v : Callee × Flags) => if v.2.host then k :: acc else acc) [])
+  -- the callees a call can name by declaration: a function declaration that is a closure (`JsTree.closureFnDecls`) is
+  -- not one, its binding is a local the call reads (its row stays in `info`, keyed by node like every closure)
+  let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) =>
+    if t.closureFns.contains k then m else m.insert k v.1) {}
+  let one (cn : Construct) : (Construct × Except Refusal (DefDecl × Flags)) × Reads :=
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
     let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed,
                      hostB := hb, reach := reach }
-    (cn, translateConstruct c cn)
+    let (r, reads) := translateConstructR c cn
+    ((cn, r), reads)
+  if each then cs.mapM fun cn => P.span "js.translate.construct" (fun _ => constructAttrs t cn) fun _ => one cn
+  else P.span "js.round.translate" (fun _ => [("constructs", .n cs.length)]) fun _ => cs.map one
 
 /-- The translated module constants, by declaration node, in evaluation order: the modules in the order of
 `JsModules.evalOrder`, a module's constants in source order. A constant is translated with the constants evaluated
@@ -257,15 +315,19 @@ before it, so a reference to a constant that is not yet evaluated (a later one, 
 evaluated) is not in scope and is refused. -/
 def constsOf (t : Tree) (excl : List Nat := []) : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) :=
   let decls := declIndex t
-  let ordered := (JsModules.evalOrder t).flatMap fun f => (moduleConsts t).filter fun p => p.1.file == f && !excl.contains p.1.id
-  (ordered.foldl (fun (acc : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) × Std.HashMap Nat ConstInfo)
+  -- the constants grouped by file once, in source order (WG-6731: scanning every node once per file was quadratic)
+  let exclS : Std.HashSet Nat := excl.foldl (fun s i => s.insert i) {}
+  let byFile : Std.HashMap Nat (Array (NodeRec × String)) := (moduleConsts t).foldl (fun m p =>
+    if exclS.contains p.1.id then m else m.insert p.1.file ((m.getD p.1.file #[]).push p)) {}
+  let ordered := (JsModules.evalOrder t).flatMap fun f => (byFile.getD f #[]).toList
+  (ordered.foldl (fun (acc : Array (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) × Std.HashMap Nat ConstInfo)
       (p : NodeRec × String) =>
     let c : Ctx := { t := t, decls := decls, consts := acc.2 }
     let r := translateConst c p.1
     let m' := match r with
       | .ok (_, sh, _) => acc.2.insert p.1.id { defId := defId p.2, sh := sh }
       | .error _ => acc.2
-    (acc.1 ++ [(p.1, p.2, r)], m')) ([], {})).1
+    (acc.1.push (p.1, p.2, r), m')) (#[], {})).1.toList
 
 /-! ### Mutable module bindings (WG-6636) -/
 
@@ -284,6 +346,13 @@ read from its literal still translates. A binding of a pattern, an ambient decla
 declaration of a namespace are not. -/
 def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags))) :
     List (NodeRec × String) :=
+  -- sets and a per-file grouping, built once (WG-6731): list lookups and a scan of every node per file were quadratic
+  let exclS : Std.HashSet Nat := excl.foldl (fun s i => s.insert i) {}
+  -- the first row of each constant, as `cr.find?` would find it: is it refused?
+  let crRefused : Std.HashMap Nat Bool := cr.foldl (fun m p =>
+    if m.contains p.1.id then m else m.insert p.1.id (match p.2.2 with | .error _ => true | .ok _ => false)) {}
+  let varsByFile : Std.HashMap Nat (Array NodeRec) := t.nodes.foldl (fun m n =>
+    if n.kind == "VariableDeclaration" then m.insert n.file ((m.getD n.file #[]).push n) else m) {}
   let isCell (n : NodeRec) : Bool :=
     match t.node? n.parent with
     | some dl =>
@@ -293,27 +362,28 @@ def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String �
           (t.node? st.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n &&
           (t.children n.id).any (·.kind == "Identifier") && (t.nameSym? n.id).isSome &&
           (if dl.flags % 4 == 2 then
-            excl.contains n.id || (cr.find? (·.1.id == n.id)).any fun p => match p.2.2 with | .error _ => true | .ok _ => false
+            exclS.contains n.id || (crRefused.getD n.id false)
            else true)
       | none => false
     | none => false
   (JsModules.evalOrder t).flatMap fun f =>
-    (t.nodes.toList.filter fun n => n.kind == "VariableDeclaration" && n.file == f && isCell n).filterMap fun n =>
+    ((varsByFile.getD f #[]).toList.filter isCell).filterMap fun n =>
       (t.nameSym? n.id).map fun sym => (n, t.fileName n.file ++ ":" ++ t.symName sym ++ "#cell")
 
 /-- The files reachable from a file through imports and re-exports, the file included. -/
 def reachFiles (t : Tree) (f : Nat) : List Nat :=
-  let rec go : Nat → List Nat → List Nat → List Nat
-    | 0, _, seen => seen
-    | _, [], seen => seen
-    | fuel + 1, g :: rest, seen =>
-      if seen.contains g then go fuel rest seen
+  -- `seen` as a set beside the list (WG-6731): a list lookup per step was quadratic in the closure
+  let rec go : Nat → List Nat → List Nat × Std.HashSet Nat → List Nat
+    | 0, _, (seen, _) => seen
+    | _, [], (seen, _) => seen
+    | fuel + 1, g :: rest, (seen, set) =>
+      if set.contains g then go fuel rest (seen, set)
       else
         let deps := match t.sfOf.get? g with
           | some sf => JsModules.requested t sf
           | none => []
-        go fuel (deps ++ rest) (g :: seen)
-  go (t.nodes.size + t.files.size + 10) [f] []
+        go fuel (deps ++ rest) (g :: seen, set.insert g)
+  go (t.nodes.size + t.files.size + 10) [f] ([], {})
 
 /-- Top-level statements that run when a module is evaluated, in files that are not declaration files. -/
 def moduleStmts (t : Tree) : List NodeRec :=
@@ -341,29 +411,187 @@ def effectfulNode (t : Tree) (id : Nat) : Bool :=
 /-- Whether a construct is a piece of module evaluation (a cell initialiser or a top-level statement). -/
 def isInitNode (n : NodeRec) : Bool := n.kind == "VariableDeclaration" || moduleStmtKinds.contains n.kind
 
-/-- The fixpoint of the rounds: the callable functions, with the flags of their translations. -/
-def fixpoint (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : List (Construct × Except Refusal DefDecl) :=
-  let init : Std.HashMap Nat (Callee × Flags) :=
-    cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" then {} else { heap := true })) {}
-  let rec go (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags))
-      : List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) :=
-    let rs := round t cs consts tb boxed info
-    match fuel with
-    | 0 => (rs, info)
-    | fuel + 1 =>
-      let info' : Std.HashMap Nat (Callee × Flags) :=
-        rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
-          match p.2 with
-          | .ok (_, fl) => m.insert p.1.node.id (calleeOf t p.1.key p.1.node fl, fl)
-          | .error _ => m) {}
-      let same := info'.size == info.size && info'.fold (fun ok k (v : Callee × Flags) =>
-        ok && match info.get? k with | some w => w.2 == v.2 | none => false) true
-      if same then (rs, info) else go fuel info'
-  let (rs, usedInfo) := go 12 init
-  -- a function that threads the heap but was translated without it (a caller whose callee turned out to thread it, in a
-  -- round that did not settle) has no valid translation
-  rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
-    (p.1, match p.2 with
+/-- The functions and pieces whose translation changed between two rounds: a different outcome (translated or refused)
+or different flags. -/
+def changedIds (old new : Std.HashMap Nat (Callee × Flags)) : Std.HashSet Nat :=
+  let s := new.fold (fun (s : Std.HashSet Nat) k (v : Callee × Flags) =>
+    match old.get? k with
+    | some w => if w.2 == v.2 then s else s.insert k
+    | none => s.insert k) {}
+  old.fold (fun (s : Std.HashSet Nat) k _ => if new.contains k then s else s.insert k) s
+
+/-- The fixpoint of the rounds: the callable functions, with the flags of their translations.
+
+The first round translates every construct. A later round re-translates only the constructs a change of the previous
+round can reach (WG-6735, WG-6741): those that looked up a function or piece whose outcome or flags changed. A
+translation records the callee entries it reads as it runs (`Reads`, kept through a refusal), and `js.fixpoint.deps`
+adds what pure analyses of its nodes read without recording: its own nodes, the declarations its identifiers name, and
+the class, constructor and members of a class among them. Also redone: those that name a property or symbol whose host
+reach changed; every reader of a module cell when a piece of module evaluation was translated or
+refused; and every construct when a function escapes to unknown callers or a private name's reach changed. The other
+constructs keep their translation. The host boundary and the declaration index are built once.
+
+The round that reaches the fixpoint is then repeated in full, and that full round is the result. When it does not
+reproduce the same outcomes and flags, a dependency was missed: `js.fixpoint.missed` is recorded and the rounds start
+again in full from the beginning, as before WG-6735, so the result is always that of the full rounds. The span names
+how many constructs differed and the first of them, which points at the lookup that went unrecorded.
+
+Each round records what changed (`js.fixpoint.changed`: the count, and the first constructs with their flags before and
+after and the refusal that removed one). A fixpoint not reached within the round limit is not used as one (WG-6745): the
+rounds in full decide, and a construct still changing at the limit is refused (`js.refused.fixpoint-limit`). -/
+def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo)
+    (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : m (List (Construct × Except Refusal DefDecl)) := do
+  let init : Std.HashMap Nat (Callee × Flags) ←
+    P.span "js.fixpoint.init" (fun _ => []) fun _ =>
+      cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" && !t.closureFns.contains cn.node.id then {} else { heap := true })) {}
+  -- what does not change between rounds, once
+  let decls ← P.span "js.fixpoint.declIndex" (fun _ => []) fun _ => declIndex t
+  let hb ← P.span "js.fixpoint.hostBoundary" (fun _ => []) fun _ => JsHost.Boundary.of t
+  let initIds : Std.HashSet Nat := cs.foldl (fun (s : Std.HashSet Nat) cn => if isInitNode cn.node then s.insert cn.node.id else s) {}
+  let csA := cs.toArray
+  let infoOf (rs : List (Construct × Except Refusal (DefDecl × Flags))) : Std.HashMap Nat (Callee × Flags) :=
+    rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
+      match p.2 with
+      | .ok (_, fl) => m.insert p.1.node.id (calleeOf t p.1.key p.1.node fl, fl)
+      | .error _ => m) {}
+  let sameInfo (a b : Std.HashMap Nat (Callee × Flags)) : Bool :=
+    a.size == b.size && a.fold (fun ok k (v : Callee × Flags) => ok && match b.get? k with | some w => w.2 == v.2 | none => false) true
+  let hostIds (i : Std.HashMap Nat (Callee × Flags)) : Std.HashSet Nat :=
+    i.fold (fun (s : Std.HashSet Nat) k (v : Callee × Flags) => if v.2.host then s.insert k else s) {}
+  let fullR (k : Nat) (info : Std.HashMap Nat (Callee × Flags)) := roundM P (k == 0) t cs consts tb boxed info decls hb
+  let full (k : Nat) (info : Std.HashMap Nat (Callee × Flags)) : m (List (Construct × Except Refusal (DefDecl × Flags))) := do
+    pure ((← fullR k info).map (·.1))
+  let readsOf (xs : List ((Construct × Except Refusal (DefDecl × Flags)) × Reads)) (into : Std.HashMap Nat Reads) :
+      Std.HashMap Nat Reads :=
+    xs.foldl (fun (m : Std.HashMap Nat Reads) p => m.insert p.1.1.node.id p.2) into
+  -- the constructs a change from `old` to `new` can reach, or `none` for all of them
+  let reachOf (i : Std.HashMap Nat (Callee × Flags)) : JsHost.Reach := JsHost.Reach.of t hb (hostIds i).toList
+  -- the names and symbols each construct's nodes carry: a change of the host reach by property name or by symbol reaches
+  -- the constructs that name it
+  let named : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat) ←
+    P.span "js.fixpoint.names" (fun _ => []) fun _ =>
+      csA.foldl (fun (m : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat)) cn =>
+        m.insert cn.node.id ((cn.node :: descendants t cn.node.id).foldl (fun (acc : Std.HashSet String × Std.HashSet Nat) n =>
+          let acc := if n.sym != 0 then (acc.1, acc.2.insert n.sym) else acc
+          if n.kind == "Identifier" || n.kind == "PrivateIdentifier" then (acc.1.insert (t.nameOf n), acc.2) else acc) ({}, {}))) {}
+  -- what each construct's translation looks up in the callees (WG-6741): the lookups the translation records as it runs
+  -- (`Reads`, from its last translation), and these, which pure analyses of its own nodes make without recording: its own
+  -- nodes (the host reach of its closures and arguments), the declarations its identifiers name and, for a class among
+  -- them, the class, its constructor and its members; plus, for a reader of a module cell, every piece of module
+  -- evaluation (whether each is translated)
+  let c0 : Ctx := { t := t, decls := decls, cls := tb }
+  let cellDecls : Std.HashSet Nat := tb.cells.foldl (fun (s : Std.HashSet Nat) ci => s.insert ci.decl) {}
+  let (statics, cellUsers) : Std.HashMap Nat (Array Nat) × Std.HashSet Nat ←
+    P.span "js.fixpoint.deps" (fun _ => [("constructs", .n csA.size)]) fun _ =>
+      csA.foldl (fun (acc : Std.HashMap Nat (Array Nat) × Std.HashSet Nat) cn =>
+        let sub := cn.node :: descendants t cn.node.id
+        let ds := sub.filterMap fun n => if n.kind == "Identifier" && n.sym != 0 then declOf c0 n else none
+        let classKeys := (ds.filterMap fun d => tb.byNode? d.id).flatMap fun ci =>
+          ci.node.id :: (ci.ctor.map (·.id)).toList ++ ci.members.map (·.node.id)
+        -- its own nodes: whether a closure or an argument among them makes host requests (`JsHost.Reach.nodes`) changes
+        -- how it is called
+        let keys := (sub.map (·.id) ++ ds.map (·.id) ++ classKeys).toArray
+        let readsCell := ds.any fun d => cellDecls.contains d.id
+        (acc.1.insert cn.node.id keys, if readsCell then acc.2.insert cn.node.id else acc.2)) ({}, {})
+  let symDiff {α : Type} [BEq α] [Hashable α] (a b : Std.HashSet α) : Std.HashSet α :=
+    b.fold (fun s k => if a.contains k then s else s.insert k) (a.fold (fun s k => if b.contains k then s else s.insert k) {})
+  -- the constructs a change from `old` to `new` can reach, with the reason; `none` for all of them
+  let dirtyOf (old new : Std.HashMap Nat (Callee × Flags)) (reads : Std.HashMap Nat Reads) : String × Option (Std.HashSet Nat) :=
+    let ch := changedIds old new
+    let ro := reachOf old
+    let rn := reachOf new
+    let dp := symDiff ro.props rn.props
+    let ds := symDiff ro.syms rn.syms
+    -- a function escaping to unknown callers reaches every call; a private name's key is not its text
+    if ro.escapes != rn.escapes then ("escapes", none)
+    else if dp.fold (fun any k => any || k.startsWith "#") false then ("private-key", none)
+    else
+      -- a piece of module evaluation translated or refused changes what a reader of any module cell may read
+      let initMoved := ch.fold (fun any k => any || (initIds.contains k && (old.contains k != new.contains k))) false
+      let hits (ks : Array Nat) : Bool := ks.any ch.contains
+      ("partial", some (csA.foldl (fun (s : Std.HashSet Nat) cn =>
+        if ch.contains cn.node.id || (initMoved && cellUsers.contains cn.node.id)
+          || ((statics.get? cn.node.id).any hits) || ((reads.get? cn.node.id).any hits)
+          || ((named.get? cn.node.id).any fun (ns, ss) => dp.fold (fun any k => any || ns.contains k) false ||
+                ds.fold (fun any k => any || ss.contains k) false)
+        then s.insert cn.node.id else s) {}))
+  -- the rounds in full from `info` (the translation before WG-6735), used after a missed dependency
+  -- each answers the rounds' translation, the information it was made under, and the constructs still changing when
+  -- the round limit was reached (empty at a fixpoint)
+  let rec goFull (k : Nat) (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags)) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
+    let rs ← full k info
+    let (same, info') ← P.span "js.fixpoint.compare" (fun _ => [("round", .n k)]) fun _ =>
+      let info' := infoOf rs
+      (sameInfo info' info, info')
+    if same then pure (rs, info, {})
+    else match fuel with
+      | 0 => pure (rs, info, changedIds info info')
+      | fuel + 1 => goFull (k + 1) fuel info'
+  -- `rs` is the translation under `prev`; the next round is under `info`
+  let rec go (k : Nat) (fuel : Nat) (prev info : Std.HashMap Nat (Callee × Flags))
+      (rs : List (Construct × Except Refusal (DefDecl × Flags))) (reads : Std.HashMap Nat Reads)
+      : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
+    let (why, dirty?) := dirtyOf prev info reads
+    let (rs', reads') ← match dirty? with
+      | none => do
+        let _ ← P.span "js.fixpoint.full" (fun _ => [("round", .n k), ("reason", .s why)]) fun _ => ()
+        let xs ← fullR k info
+        pure (xs.map (·.1), readsOf xs {})
+      | some dirty => do
+        let sub := cs.filter fun cn => dirty.contains cn.node.id
+        let part ← P.span "js.fixpoint.partial" (fun _ => [("round", .n k), ("constructs", .n sub.length), ("of", .n cs.length)])
+          fun _ => ()
+        let part ← (fun (_ : Unit) => roundM P false t sub consts tb boxed info decls hb) part
+        let byId : Std.HashMap Nat (Except Refusal (DefDecl × Flags)) :=
+          part.foldl (fun m (p : (Construct × Except Refusal (DefDecl × Flags)) × Reads) => m.insert p.1.1.node.id p.1.2) {}
+        pure (rs.map (fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
+          match byId.get? p.1.node.id with
+          | some r => (p.1, r)
+          | none => p), readsOf part reads)
+    do
+      let (same, info') ← P.span "js.fixpoint.compare" (fun _ => [("round", .n k)]) fun _ =>
+        let info' := infoOf rs'
+        (sameInfo info' info, info')
+      -- what changed in this round: how many constructs, and the first few with their flags before and after
+      let _ ← P.span "js.fixpoint.changed" (fun _ =>
+        let ch := changedIds info info'
+        let fl (v : Option (Callee × Flags)) : String := match v with
+          | some (_, f) => s!"{if f.throws then "t" else "-"}{if f.host then "h" else "-"}{if f.heap then "p" else "-"}"
+          | none => "absent"
+        [("round", .n k), ("constructs", .n ch.size)] ++ ((cs.filter fun cn => ch.contains cn.node.id).take 6).map fun cn =>
+          (cn.key, .s s!"{fl (info.get? cn.node.id)} -> {fl (info'.get? cn.node.id)}{
+            match (rs'.find? (·.1.node.id == cn.node.id)).map (·.2) with
+            | some (.error e) => s!" ({e.name} at {e.node})"
+            | _ => ""}")) fun _ => ()
+      if same then pure (rs', info, {})
+      else match fuel with
+        | 0 => pure (rs', info, changedIds info info')
+        | fuel + 1 => go (k + 1) fuel info info' rs' reads'
+  let xs0 ← fullR 0 init
+  let rs0 := xs0.map (·.1)
+  let info1 := infoOf rs0
+  let (rs, usedInfo, unsettled) ← if sameInfo info1 init then pure (rs0, init, ({} : Std.HashSet Nat)) else do
+    let (rsI, infoI, unsI) ← go 1 11 init info1 rs0 (readsOf xs0 {})
+    if !unsI.isEmpty then
+      -- the partial rounds reached the round limit: the rounds in full decide, and what still changes there is refused
+      let _ ← P.span "js.fixpoint.limit" (fun _ => [("constructs", .n unsI.size)]) fun _ => ()
+      goFull 0 12 init
+    else
+    -- the check: the fixpoint round in full must reproduce the same outcomes and flags
+    let rsC ← full 99 infoI
+    let ok ← P.span "js.fixpoint.check" (fun _ => []) fun _ => sameInfo (infoOf rsC) (infoOf rsI)
+    if ok then pure (rsC, infoI, {})
+    else do
+      -- the constructs the partial rounds left different: how many, and the first few, to name the missed dependency
+      let diff := changedIds (infoOf rsI) (infoOf rsC)
+      let named := (cs.filter fun cn => diff.contains cn.node.id).take 8
+      let _ ← P.span "js.fixpoint.missed" (fun _ => [("constructs", .n diff.size)] ++
+        named.map fun cn => (cn.key, .s s!"{cn.node.kind} {t.fileName cn.node.file}:{cn.node.line}")) fun _ => ()
+      goFull 0 12 init
+  -- a construct still changing at the round limit has no settled translation: it is refused by name (WG-6745)
+  let _ ← P.span "js.fixpoint.unsettled" (fun _ => [("constructs", .n unsettled.size)]) fun _ => ()
+  pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
+    (p.1, if unsettled.contains p.1.node.id then .error ⟨"js.refused.fixpoint-limit", p.1.node.id⟩ else match p.2 with
       | .ok (d, fl) =>
         if fl.heap && !((usedInfo.get? p.1.node.id).map (·.2.heap) |>.getD false)
         then .error ⟨"js.refused.heap-unsettled", p.1.node.id⟩ else .ok d
@@ -441,30 +669,96 @@ def missingDefsOf (P : Program) (d : DefDecl) : List DefId :=
         | some dd => go fuel (refDefsOf 100000000 dd.body ++ rest) (x :: seen) miss
   go 1000000 (refDefsOf 100000000 d.body) [] []
 
+/-- The definitions that are missing from `P` or need, transitively, one that is (WG-6740): every definition reachable
+from the bodies `ds` is visited once, and the missing ones are propagated back along the reversed references. A body
+whose references meet this set needs a definition the program lacks, as `missingDefsOf` finds row by row; this answers
+for every row of a pass in one walk, where `missingDefsOf` walks the shared closure again for each row. -/
+def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId := Id.run do
+  let mut seen : Std.HashSet DefId := {}
+  let mut rev : Std.HashMap DefId (Array DefId) := {}
+  let mut bad : Array DefId := #[]
+  let mut todo : Array DefId := #[]
+  for d in ds do
+    for r in refDefsOf 100000000 d.body do
+      todo := todo.push r
+  while true do
+    let some x := todo.back? | break
+    todo := todo.pop
+    if !seen.contains x then
+      seen := seen.insert x
+      match P.def? x with
+      | none => bad := bad.push x
+      | some dd =>
+        for r in refDefsOf 100000000 dd.body do
+          rev := rev.insert r ((rev.getD r #[]).push x)
+          todo := todo.push r
+  let mut out : Std.HashSet DefId := {}
+  while true do
+    let some x := bad.back? | break
+    bad := bad.pop
+    if !out.contains x then
+      out := out.insert x
+      for u in rev.getD x #[] do
+        bad := bad.push u
+  return out
+
+/-- The definitions missing from `P` that take rows down, for the telemetry (WG-6752): each row of `ds` whose references
+meet `dangling` is counted under the first missing definition found below it (walking only through `dangling`); the
+count is the number of rows it takes down, the most first, at most `n` of them. -/
+def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDecl) (n : Nat) : List (DefId × Nat) := Id.run do
+  let mut cnt : Std.HashMap DefId Nat := {}
+  for d in ds do
+    let start := (refDefsOf 100000000 d.body).filter dangling.contains
+    if start.isEmpty then continue
+    let mut seen : Std.HashSet DefId := {}
+    let mut todo : Array DefId := start.toArray
+    let mut root : Option DefId := none
+    while root.isNone do
+      let some x := todo.back? | break
+      todo := todo.pop
+      if !seen.contains x then
+        seen := seen.insert x
+        match P.def? x with
+        | none => root := some x
+        | some dd =>
+          for r in refDefsOf 100000000 dd.body do
+            if dangling.contains r then todo := todo.push r
+    if let some r := root then cnt := cnt.insert r (cnt.getD r 0 + 1)
+  return ((cnt.toArray.qsort (fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1))).toList.take n)
+
 /-- The rows settled against the program they make: a translated row that needs a definition the program lacks is
 refused by name (`js.refused.dangling-definition`), one that does not have its declared type is refused as ill typed.
 A dropped row can take a definition away from the rows that call it, so the check repeats until no row changes. -/
-def settleRows (progOf : List (Construct × Except Refusal DefDecl) → Program) :
-    Nat → List (Construct × Except Refusal DefDecl) → List (Construct × Except Refusal DefDecl)
-  | 0, rs => rs
-  | fuel + 1, rs =>
-    let P := progOf rs
-    let rs' := rs.map fun (p : Construct × Except Refusal DefDecl) =>
+def settleRowsM {m : Type → Type} [Monad m] (P : Probe m) (progOf : List (Construct × Except Refusal DefDecl) → Program) (t : Tree) :
+    Nat → Nat → List (Construct × Except Refusal DefDecl) → m (List (Construct × Except Refusal DefDecl))
+  | _, 0, rs => pure rs
+  | k, fuel + 1, rs => do
+    let P' ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
+    let dangling ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
+      danglingDefs P' (rs.filterMap fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok d => some d | .error _ => none)
+    -- which missing definitions take the rows down (telemetry only: the attributes are computed when a probe records them)
+    P.span "js.settle.dangling-roots" (fun _ =>
+      (danglingRoots P' dangling (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+        match p.2 with | .ok d => some d | .error _ => none) 60).map fun (r, k) => (r, AttrV.n k)) fun _ => ()
+    let check (p : Construct × Except Refusal DefDecl) : Construct × Except Refusal DefDecl :=
       match p.2 with
       | .ok d =>
-        if !(missingDefsOf P d).isEmpty then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
-        else if typeChecks P d then p
+        if (refDefsOf 100000000 d.body).any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
+        else if typeChecks P' d then p
         else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id⟩)
       | .error _ => p
+    let rs' ← if k == 0 then rs.mapM fun p => P.span "js.settle.row" (fun _ => constructAttrs t p.1) fun _ => check p
+      else P.span "js.settle.pass" (fun _ => [("pass", .n k), ("rows", .n rs.length)]) fun _ => rs.map check
     let okCount (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
       (xs.filter fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false).length
-    if okCount rs' == okCount rs then rs else settleRows progOf fuel rs'
+    if okCount rs' == okCount rs then pure rs else settleRowsM P progOf t (k + 1) fuel rs'
 
-/-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
-def run (t : Tree) : Run :=
-  let excl := mutatedDecls t
-  let cr := constsOf t excl
-  let cellDs := moduleCellDecls t excl cr
+/-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint), with a
+probe timing its phases (WG-6711). -/
+def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
+  let excl ← P.span "js.run.mutatedDecls" (fun _ => []) fun _ => mutatedDecls t
+  let cr ← P.span "js.run.consts" (fun _ => []) fun _ => constsOf t excl
+  let cellDs ← P.span "js.run.cells" (fun _ => []) fun _ => moduleCellDecls t excl cr
   let infos : Std.HashMap Nat ConstInfo := cr.foldl (fun m (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) =>
     match p.2.2 with
     | .ok (_, sh, _) => m.insert p.1.id { defId := defId p.2.1, sh := sh }
@@ -474,28 +768,29 @@ def run (t : Tree) : Run :=
     | .ok (d, _, _) => some (defId p.2.1, d)
     | .error _ => none
   let classCs := (constructs t).filter (·.node.kind == "ClassDeclaration")
-  let tb0 := JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node)) (JsHost.Boundary.of t).syms
+  let tb0 ← P.span "js.run.classes" (fun _ => [("classes", .n classCs.length)]) fun _ =>
+    JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node)) (JsHost.Boundary.of t).syms
   -- the temporal dead zone (ECMA-262 9.1.1.1.1): a `let` or `const` cell can be read before its declaration runs when a piece
   -- of module evaluation that can run code (it calls, constructs, assigns, ...) precedes the declaration, or is the
   -- declaration, in the evaluation order, in a module that reaches the cell's module through imports
-  let order := JsModules.evalOrder t
+  let order ← P.span "js.run.evalOrder" (fun _ => [("files", .n t.files.size)]) fun _ => JsModules.evalOrder t
   let rank (f : Nat) : Nat := order.findIdx (· == f)
-  let reachMap : Std.HashMap Nat (List Nat) :=
+  let reachMap : Std.HashMap Nat (List Nat) ← P.span "js.run.reachMap" (fun _ => [("files", .n t.files.size)]) fun _ =>
     (List.range (t.files.size + 1)).foldl (fun (m : Std.HashMap Nat (List Nat)) f => m.insert f (reachFiles t f)) {}
   let hasInitializer (d : NodeRec) : Bool := (valueKids t d.id).length == 2
-  let pieces : List (Nat × Nat × Nat) :=
+  let pieces : List (Nat × Nat × Nat) ← P.span "js.run.pieces" (fun _ => []) fun _ =>
     ((moduleStmts t).filter (fun n => effectfulNode t n.id)).map (fun n => (rank n.file, n.start, n.file)) ++
     (cellDs.filter fun p => hasInitializer p.1 && effectfulNode t p.1.id).map (fun p => (rank p.1.file, p.1.start, p.1.file)) ++
     (tb0.classes.toList.filter (·.usable)).flatMap (fun cls =>
       (cls.members.filter fun m => m.isStatic && (m.kind == .field || m.kind == .block) && effectfulNode t m.node.id).map
         fun m => (rank m.node.file, m.node.start, m.node.file))
   let isLetConst (d : NodeRec) : Bool := ((t.node? d.parent).map (·.flags % 4)).any (· != 0)
-  let tdzIds : List Nat := cellDs.filterMap fun p =>
+  let tdzIds : List Nat ← P.span "js.run.tdz" (fun _ => [("cells", .n cellDs.length)]) fun _ => cellDs.filterMap fun p =>
     let d := p.1
     if isLetConst d && pieces.any (fun q =>
         (q.1 < rank d.file || (q.1 == rank d.file && q.2.1 ≤ d.start)) && ((reachMap.get? q.2.2).getD []).contains d.file)
     then some d.id else none
-  let inits := initConstructs t cellDs (fun d => hasInitializer d || tdzIds.contains d.id)
+  let inits ← P.span "js.run.inits" (fun _ => []) fun _ => initConstructs t cellDs (fun d => hasInitializer d || tdzIds.contains d.id)
   let tb : JsClasses.Table :=
     { tb0 with
       cells := (cellDs.zipIdx.map fun (p, i) =>
@@ -503,7 +798,11 @@ def run (t : Tree) : Run :=
            name := ((t.nameSym? p.1.id).map (t.symName ·)).getD "", tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
       inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id } : JsClasses.InitInfo)).toArray,
       reach := reachMap }
-  let rows0 := fixpoint t (constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits) infos tb (boxedSyms t)
+  -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
+  let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => tb.withIndex t
+  let all ← P.span "js.run.constructs" (fun _ => []) fun _ => constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits
+  let boxed ← P.span "js.run.boxedSyms" (fun _ => []) fun _ => boxedSyms t
+  let rows0 ← fixpointM P t all infos tb boxed
   let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
     let hostDefs : Std.HashSet DefId := rs.foldl (fun (s : Std.HashSet DefId) (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => if JsHost.performsHost d.ty then s.insert (defId p.1.key) else s | .error _ => s) {}
@@ -556,12 +855,14 @@ def run (t : Tree) : Run :=
     if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && allPieces.isEmpty then []
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
-      -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order)
+      -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
+      -- A static initialiser that makes host requests is a piece of module evaluation like any other (WG-6732): it runs
+      -- only in its module's evaluation, where the host answers; `js.heap.start` has no host, so it is left out of it
       let staticInits : List (Nat × Nat × DefId) := (tb.classes.toList.filter (·.usable)).flatMap fun cls =>
         cls.members.filterMap fun m =>
           if m.isStatic && (m.kind == .field || m.kind == .block) then
             match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == m.construct) with
-            | some (_, .ok _) => some (rank m.node.file, m.node.start, defId m.construct)
+            | some (_, .ok d) => if JsHost.performsHost d.ty then none else some (rank m.node.file, m.node.start, defId m.construct)
             | _ => none
           else none
       -- a piece that makes host requests runs only in its module's evaluation, where the host answers (WG-6643)
@@ -590,11 +891,15 @@ def run (t : Tree) : Run :=
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
     program (defs ++ extraOf rs ++ rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => some (defId p.1.key, d) | .error _ => none)
-  let rows := settleRows progOf (rows0.length + 1) rows0
-  let extra := extraOf rows
+  let rows ← settleRowsM P progOf t 0 (rows0.length + 1) rows0
+  let extra ← P.span "js.run.extra" (fun _ => []) fun _ => extraOf rows
+  P.span "js.run.constRows" (fun _ => []) fun _ =>
   { rows := rows, consts := defs, extra := extra,
     constRows := (cr.filter fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => !cellDs.any (·.1.id == p.1.id)).map
       fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
+
+/-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
+def run (t : Tree) : Run := Id.run (runM Probe.none t)
 
 /-- The translated definitions of a run, by definition id. -/
 def defsOf (r : Run) : List (DefId × DefDecl) :=
@@ -627,15 +932,23 @@ def declOf (t : Tree) (a : NodeRec) : Option NodeRec :=
       | none => none
   up 6 a.parent
 
-/-- Whether the project declares one of the names as an interface or a type alias. -/
-def declaresType (t : Tree) (names : List String) : Bool :=
-  t.nodes.any fun d =>
-    (d.kind == "InterfaceDeclaration" || d.kind == "TypeAliasDeclaration") &&
-      ((t.nameSym? d.id).map (t.symName ·)).any (names.contains ·)
+/-- The names the project declares as an interface or a type alias, once (WG-6741): `aliasVerdict` scanned every node
+of the program for each import or export name that does not resolve to a value. -/
+def typeNamesOf (t : Tree) : Std.HashSet String :=
+  t.nodes.foldl (fun (s : Std.HashSet String) d =>
+    if d.kind == "InterfaceDeclaration" || d.kind == "TypeAliasDeclaration" then
+      match t.nameSym? d.id with
+      | some y => s.insert (t.symName y)
+      | none => s
+    else s) {}
+
+/-- Whether the project declares one of the names as an interface or a type alias (`typeNames`: `typeNamesOf t`). -/
+def declaresType (typeNames : Std.HashSet String) (names : List String) : Bool :=
+  names.any typeNames.contains
 
 /-- The verdict of an alias (an import or export specifier, a namespace import or export, a default import): the binding
 it resolves to (`JsModules.resolveAlias`) is linked, or it is refused by its module refusal name. -/
-def aliasVerdict (t : Tree) (a : NodeRec) : Verdict :=
+def aliasVerdict (t : Tree) (typeNames : Std.HashSet String) (a : NodeRec) : Verdict :=
   -- an import clause with no default binding (`import { a }`, `import * as n`) binds nothing itself: its specifiers do
   if a.kind == "ImportClause" && !(t.children a.id).any (·.kind == "Identifier") then
     if (declOf t a).any (fun d => textStarts t d "import type") then { cls := .erased } else { cls := .translated }
@@ -647,29 +960,30 @@ def aliasVerdict (t : Tree) (a : NodeRec) : Verdict :=
     -- a name with no value binding is type-only when the statement says `import type` / `export type` or the name is an
     -- interface or a type alias of the project: TypeScript erases it, and a value use would not have checked
     let typeOnly := (declOf t a).any fun d => textStarts t d "import type" || textStarts t d "export type"
-    if typeOnly || (textStarts t a "type " || declaresType t (idents t a.id)) && r == .missing then
+    if typeOnly || (textStarts t a "type " || declaresType typeNames (idents t a.id)) && r == .missing then
       { cls := .erased }
     else match r with
       | .external => { cls := .refused, name := "js.refused.external-module", loc := locate t a.id }
       | _ => { cls := .refused, name := "js.refused.unresolved-import", loc := locate t a.id }
 
-/-- The first refused alias below a node, in source order: a module record that does not link. -/
-def refusedAlias (t : Tree) : Nat → Nat → Option Verdict
+/-- The first refused alias below a node, in source order: a module record that does not link (`av`: the verdict of an
+alias). -/
+def refusedAlias (t : Tree) (av : NodeRec → Verdict) : Nat → Nat → Option Verdict
   | 0, _ => none
   | fuel + 1, id =>
     (t.children id).findSome? fun c =>
       if JsModules.isAlias c.kind then
-        let v := aliasVerdict t c
+        let v := av c
         if v.cls == .refused then some v else none
-      else refusedAlias t fuel c.id
+      else refusedAlias t av fuel c.id
 
 /-- The module structure: a module record (WG-6619) links, or is refused by its module refusal name. `none` for a node
-that is not module structure. -/
-def moduleVerdict (t : Tree) (n : NodeRec) : Option Verdict :=
+that is not module structure (`av`: the verdict of an alias, `aliasVerdict`). -/
+def moduleVerdict (t : Tree) (av : NodeRec → Verdict) (n : NodeRec) : Option Verdict :=
   let linked : Verdict := { cls := .translated }
-  if JsModules.isAlias n.kind then some (aliasVerdict t n)
+  if JsModules.isAlias n.kind then some (av n)
   else if n.kind == "ImportDeclaration" || n.kind == "ExportDeclaration" || n.kind == "NamedImports" || n.kind == "NamedExports" then
-    some ((refusedAlias t (t.nodes.size + 1) n.id).getD linked)
+    some ((refusedAlias t av (t.nodes.size + 1) n.id).getD linked)
   else if n.kind == "ExportAssignment" then
     some (match permanentName t n with
       | some nm => { cls := .refused, name := nm, loc := locate t n.id }
@@ -706,8 +1020,15 @@ def ownerOf (t : Tree) (owners : Std.HashMap Nat Verdict) : Nat → Nat → Opti
 
 /-- The verdict of every node of the checked program: the one classification both censuses report. A lexical or erased
 node keeps its syntax class; a runtime node takes the layer-3 outcome of the construct or module constant that contains
-it, else its module record, else it is a leftover (named). -/
+it, else its module record, else it is a leftover (named).
+
+The verdict of each alias is computed once (WG-6741): an alias is judged as itself and again from each of the
+declaration and the named list that contain it. -/
 def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
+  let typeNames := typeNamesOf t
+  let aliasVs : Std.HashMap Nat Verdict := t.nodes.foldl (fun (m : Std.HashMap Nat Verdict) n =>
+    if JsModules.isAlias n.kind then m.insert n.id (aliasVerdict t typeNames n) else m) {}
+  let av (n : NodeRec) : Verdict := match aliasVs.get? n.id with | some v => v | none => aliasVerdict t typeNames n
   let owners : Std.HashMap Nat Verdict :=
     r.constRows.foldl (fun (m : Std.HashMap Nat Verdict) (p : NodeRec × Except Refusal Unit) => m.insert p.1.id (outcome t p.2))
       (r.rows.foldl (fun (m : Std.HashMap Nat Verdict) (p : Construct × Except Refusal DefDecl) =>
@@ -721,7 +1042,7 @@ def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
       | .runtime =>
         match ownerOf t owners t.nodes.size n.id with
         | some v => v
-        | none => (moduleVerdict t n).getD (leftoverVerdict t n)
+        | none => (moduleVerdict t av n).getD (leftoverVerdict t n)
     m.insert n.id v) {}
 
 /-- The census report: refused node names (from the verdicts), then one line per construct, and the coverage. -/
@@ -732,7 +1053,7 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   let nodeCls (c : Cls) : Nat := (t.nodes.toList.filter fun n => (verdictOf n).cls == c).length
   let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) =>
     match p.2 with | .ok _ => none | .error e => if isClosureT t p.1.node then none else some (e.name))
-  let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration"
+  let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration" && !t.closureFns.contains p.1.node.id
   let isCls (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "ClassDeclaration"
   let okc (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
     (xs.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)).length

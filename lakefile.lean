@@ -95,11 +95,24 @@ lean_exe noemalang where
   root := `NoemaShell.LangMain
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- The generated reference documents and their drift check (WG-6771): regenerates the marked sections of `docs/`,
+checks the language card's size and runs its examples through `noema-lang check`.  Run from the repository root. -/
+lean_exe noemadocs where
+  exeName := "noema-docs"
+  root := `NoemaShell.DocsMain
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 /-- Tier 0 language tests (WG-6693): every kind and variant round trips, refusals carry positions, a derived type needs no
 printer change when it gains a constructor. Pure and small. -/
 lean_exe noemalangtest where
   exeName := "noema-lang-test"
   root := `NoemaTests.LangTest
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
+/-- The complete official BLAKE3 test vectors against the evaluator (WG-6753): a heavy check, not a routine test. -/
+lean_exe noemablake3vectors where
+  exeName := "noema-blake3-vectors"
+  root := `NoemaTests.Blake3VectorsMain
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
 lean_exe noematests where
@@ -678,5 +691,13 @@ sandbox. -/
 lean_exe noemarustagree where
   exeName := "noema-rust-agree"
   root := `NoemaTests.RustAgree
+  supportInterpreter := true
+  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+
+/-- Emit an application's `init`, `step` and `view` from a store as Rust (WG-6703): the hole check, the host-operation
+check against the trusted runtime's declaration, the typed lowering and the Rust print. -/
+lean_exe noemaemitapp where
+  exeName := "noema-emit-app"
+  root := `NoemaTests.EmitApp
   supportInterpreter := true
   moreLinkArgs := #["-luserenv", "-ladvapi32"]

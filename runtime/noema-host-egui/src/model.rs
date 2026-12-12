@@ -1,23 +1,49 @@
-//! The typed UI view model and the events (plain data, no egui types).  Mirrors `Codegen.UiModel`.
+//! The host's model of `std.ui` and `std.app` (`Noema/Lib/Stdlib/Ui.lean`): plain data, no egui types, fields in
+//! the order of the standard library's declarations.  The bridge (`app`) builds these from the emitted `Tstd_ui_*`
+//! values; `ui` draws them.  Nothing here names an application.
 
 use std::fmt;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Why the host will not draw a frame.  A frame it cannot draw faithfully is refused by name, never drawn partly.
+#[derive(Clone, Debug, PartialEq)]
 pub enum ModelError {
     EmptyLabel(&'static str),
     DuplicateId(u32),
     CanvasSize { id: u32 },
+    WidgetStates(usize),
+    BadNumber(&'static str),
+    EmptyTextStyleName,
+    NumberRange { id: u32 },
+    /// a mask whose byte count is not `w * h` or that holds a byte other than 0 and 1
+    Mask { what: &'static str },
 }
 
 impl fmt::Display for ModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ModelError::EmptyLabel(w) => write!(f, "refused:ui.label: {w} has no accessibility label"),
-            ModelError::DuplicateId(id) => write!(f, "refused:ui.id: widget id {id} is used twice"),
+            ModelError::DuplicateId(id) => write!(f, "refused:ui.id: id {id} is used twice"),
             ModelError::CanvasSize { id } => write!(f, "refused:ui.canvas: canvas {id} pixel count is not width x height"),
+            ModelError::WidgetStates(n) => write!(f, "refused:ui.style.widgets: {n} widget states, expected 5"),
+            ModelError::BadNumber(w) => write!(f, "refused:ui.number: {w} is not a finite non-negative number"),
+            ModelError::EmptyTextStyleName => write!(f, "refused:ui.style.text_styles: a text style has no name"),
+            ModelError::NumberRange { id } => write!(f, "refused:ui.number: number field {id} has min above max"),
+            ModelError::Mask { what } => write!(f, "refused:ui.mask: {what} mask is not w x h bytes of 0 and 1"),
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Color { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Font { Proportional, Monospace }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align { Start, Center, End }
 
 /// An accessibility label: never empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,68 +56,163 @@ impl Label {
     pub fn as_str(&self) -> &str { &self.0 }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Widget {
-    Text(String),
-    Button { id: u32, label: Label, text: String },
-    Number { id: u32, label: Label, value: i64, min: i64, max: i64 },
-    Field { id: u32, label: Label, value: String },
-    /// `pixels` are packed `0xAABBGGRR` words, row-major, `w * h` of them
-    Canvas { id: u32, label: Label, w: u32, h: u32, pixels: Vec<u32> },
-    Row(Vec<Widget>),
-    Column(Vec<Widget>),
+#[derive(Clone, Debug, PartialEq)]
+pub struct Text { pub text: String, pub size: f64, pub font: Font, pub color: Color }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuItem {
+    Entry { id: u32, label: Label, shortcut: String, enabled: bool, checked: bool },
+    Separator,
+    Sub { label: Label, items: Vec<MenuItem> },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MenuItem { pub id: u32, pub label: Label, pub enabled: bool }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Menu { pub title: Label, pub items: Vec<MenuItem> }
 
-/// The docking tree.  `Split` axis 0 puts `a` left of `b`, 1 puts `a` above `b`; `ratio` is the permille of
-/// the space `a` takes.
+/// A single-colour mask: `w * h` bytes, row-major from the top left, each 0 (clear) or 1 (set).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Dock {
-    Leaf { title: Label, content: Widget },
-    Split { axis: u8, ratio: u32, a: Box<Dock>, b: Box<Dock> },
-    Tabs { tabs: Vec<Dock>, active: u32 },
+pub struct Mask { pub w: u32, pub h: u32, pub bits: Vec<u8> }
+
+impl Mask {
+    fn validate(&self, what: &'static str) -> Result<(), ModelError> {
+        if self.bits.len() as u64 != self.w as u64 * self.h as u64 || self.bits.iter().any(|b| *b > 1) {
+            return Err(ModelError::Mask { what });
+        }
+        Ok(())
+    }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct View { pub menus: Vec<Menu>, pub dock: Dock, pub status: String }
+/// The look of a `Button` or `IconButton` while the primary pointer button is held on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pressed { pub fill: Color, pub edge_dark: Color, pub edge_light: Color, pub edge_width: f64, pub offset: i32 }
 
-impl View {
-    /// What the runtime enforces whatever the program produced: unique interactive ids, canvas sizes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Node {
+    Fill(Rect, Color),
+    Border(Rect, f64, Color),
+    Line { x0: i32, y0: i32, x1: i32, y1: i32, width: f64, color: Color },
+    Text { rect: Rect, text: Text, h: Align, v: Align },
+    Button { id: u32, rect: Rect, label: Label, text: Text, enabled: bool, selected: bool },
+    Field { id: u32, rect: Rect, label: Label, value: String },
+    Number { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64 },
+    /// `pixels` are packed `0xAABBGGRR` words, row-major, `w * h` of them
+    Canvas { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32> },
+    Clip(Rect, Vec<Node>),
+    MenuBar(Rect, Vec<Menu>),
+    /// the set pixels of the mask in the colour, scaled to the rectangle with no smoothing
+    Icon(Rect, Mask, Color),
+    /// a button whose content is the mask, tinted with the text colour of the state it is drawn in
+    IconButton { id: u32, rect: Rect, label: Label, mask: Mask, enabled: bool, selected: bool },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WidgetVisuals {
+    pub bg_fill: Color, pub weak_bg_fill: Color, pub bg_stroke_width: f64, pub bg_stroke: Color,
+    pub corner_radius: u8, pub fg_stroke_width: f64, pub fg_stroke: Color, pub expansion: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextStyle { pub name: String, pub size: f64, pub font: Font }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Style {
+    pub dark_mode: bool,
+    pub panel_fill: Color, pub window_fill: Color, pub window_stroke_width: f64, pub window_stroke: Color,
+    pub faint_bg: Color, pub extreme_bg: Color, pub text_edit_bg: Color, pub warn_fg: Color, pub error_fg: Color,
+    pub hyperlink: Color, pub weak_text: Color, pub selection_bg: Color,
+    pub selection_stroke_width: f64, pub selection_stroke: Color,
+    /// `noninteractive`, `inactive`, `hovered`, `active`, `open`
+    pub widgets: Vec<WidgetVisuals>,
+    pub item_spacing_x: f64, pub item_spacing_y: f64, pub button_padding_x: f64, pub button_padding_y: f64,
+    pub menu_margin: f64, pub window_margin: f64, pub interact_size_x: f64, pub interact_size_y: f64,
+    pub icon_width: f64, pub icon_spacing: f64, pub scroll_bar_width: f64,
+    pub text_styles: Vec<TextStyle>,
+    pub animation_time: f64,
+    pub pressed: Pressed,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame { pub style: Style, pub background: Color, pub nodes: Vec<Node>, pub title: String }
+
+fn finite(x: f64, what: &'static str) -> Result<(), ModelError> {
+    if x.is_finite() && x >= 0.0 { Ok(()) } else { Err(ModelError::BadNumber(what)) }
+}
+
+impl Style {
+    fn validate(&self) -> Result<(), ModelError> {
+        if self.widgets.len() != 5 { return Err(ModelError::WidgetStates(self.widgets.len())); }
+        for w in &self.widgets {
+            finite(w.bg_stroke_width, "widget bg_stroke_width")?;
+            finite(w.fg_stroke_width, "widget fg_stroke_width")?;
+            finite(w.expansion.abs(), "widget expansion")?;
+        }
+        for (v, n) in [
+            (self.window_stroke_width, "window_stroke_width"), (self.selection_stroke_width, "selection_stroke_width"),
+            (self.item_spacing_x, "item_spacing_x"), (self.item_spacing_y, "item_spacing_y"),
+            (self.button_padding_x, "button_padding_x"), (self.button_padding_y, "button_padding_y"),
+            (self.menu_margin, "menu_margin"), (self.window_margin, "window_margin"),
+            (self.interact_size_x, "interact_size_x"), (self.interact_size_y, "interact_size_y"),
+            (self.icon_width, "icon_width"), (self.icon_spacing, "icon_spacing"),
+            (self.scroll_bar_width, "scroll_bar_width"), (self.animation_time, "animation_time"),
+            (self.pressed.edge_width, "pressed edge_width"),
+        ] { finite(v, n)?; }
+        for t in &self.text_styles {
+            if t.name.is_empty() { return Err(ModelError::EmptyTextStyleName); }
+            finite(t.size, "text style size")?;
+        }
+        Ok(())
+    }
+}
+
+impl Frame {
+    /// What the host enforces whatever the program produced: finite sizes, unique interactive ids (widgets and
+    /// menu entries share one namespace), canvas sizes, the five widget states.
     pub fn validate(&self) -> Result<(), ModelError> {
+        self.style.validate()?;
         let mut ids = Vec::new();
-        for m in &self.menus { for i in &m.items { ids.push(i.id); } }
-        fn walk(d: &Dock, ids: &mut Vec<u32>) -> Result<(), ModelError> {
-            match d {
-                Dock::Leaf { content, .. } => widget(content, ids),
-                Dock::Split { a, b, .. } => { walk(a, ids)?; walk(b, ids) }
-                Dock::Tabs { tabs, .. } => { for t in tabs { walk(t, ids)?; } Ok(()) }
+        fn text(t: &Text) -> Result<(), ModelError> { finite(t.size, "text size") }
+        fn items(is: &[MenuItem], ids: &mut Vec<u32>) {
+            for i in is {
+                match i {
+                    MenuItem::Entry { id, .. } => ids.push(*id),
+                    MenuItem::Separator => {}
+                    MenuItem::Sub { items: s, .. } => items(s, ids),
+                }
             }
         }
-        fn widget(w: &Widget, ids: &mut Vec<u32>) -> Result<(), ModelError> {
-            match w {
-                Widget::Text(_) => {}
-                Widget::Button { id, .. } | Widget::Number { id, .. } | Widget::Field { id, .. } => ids.push(*id),
-                Widget::Canvas { id, w, h, pixels, .. } => {
-                    if pixels.len() as u64 != (*w as u64) * (*h as u64) { return Err(ModelError::CanvasSize { id: *id }); }
-                    ids.push(*id)
+        fn walk(ns: &[Node], ids: &mut Vec<u32>) -> Result<(), ModelError> {
+            for n in ns {
+                match n {
+                    Node::Fill(..) => {}
+                    Node::Border(_, w, _) => finite(*w, "border width")?,
+                    Node::Line { width, .. } => finite(*width, "line width")?,
+                    Node::Text { text: t, .. } => text(t)?,
+                    Node::Button { id, text: t, .. } => { text(t)?; ids.push(*id) }
+                    Node::Field { id, .. } => ids.push(*id),
+                    Node::Number { id, min, max, .. } => {
+                        if min > max { return Err(ModelError::NumberRange { id: *id }); }
+                        ids.push(*id)
+                    }
+                    Node::Canvas { id, w, h, pixels, .. } => {
+                        if pixels.len() as u64 != (*w as u64) * (*h as u64) { return Err(ModelError::CanvasSize { id: *id }); }
+                        ids.push(*id)
+                    }
+                    Node::Clip(_, c) => walk(c, ids)?,
+                    Node::MenuBar(_, ms) => { for m in ms { items(&m.items, ids); } }
+                    Node::Icon(_, mask, _) => mask.validate("icon")?,
+                    Node::IconButton { id, mask, .. } => { mask.validate("icon button")?; ids.push(*id) }
                 }
-                Widget::Row(c) | Widget::Column(c) => { for x in c { widget(x, ids)?; } }
             }
             Ok(())
         }
-        walk(&self.dock, &mut ids)?;
+        walk(&self.nodes, &mut ids)?;
         let mut seen = std::collections::BTreeSet::new();
         for id in ids { if !seen.insert(id) { return Err(ModelError::DuplicateId(id)); } }
         Ok(())
     }
 }
 
-/// What the runtime reports to `step`.
+/// What the host reports to `step` (`std.app.Event`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     Click(u32),
@@ -99,6 +220,21 @@ pub enum Event {
     TextChanged(u32, String),
     MenuPick(u32),
     CanvasPointer { id: u32, x: u32, y: u32, down: bool },
+    /// the host's: an armed wake came due
+    Tick,
+    /// the host's: a `store.append` completed
+    StoreDone(u64),
+    /// the host's: the file `PickFile(id, _)` asked for
+    FilePicked(u64, String),
+    /// the host's: the user closed the dialog of `PickFile(id, _)` without a file
+    FilePickCancelled(u64),
+    /// the host's: `WriteFile(id, _, _)` wrote its file
+    FileWritten(u64),
+    /// the host's: an operation was refused, with its reason code `<op>.<reason>` (the request id, `0` for `open_url`)
+    HostRefused(u64, String),
+    /// the host's: the first event of every run, once, before any other event and the first frame; 64 bits the host
+    /// drew from the operating system (a replay delivers the recorded value)
+    Started(u64),
 }
 
 impl fmt::Display for Event {
@@ -109,6 +245,13 @@ impl fmt::Display for Event {
             Event::TextChanged(id, t) => write!(f, "text {id} {}", t.escape_default()),
             Event::MenuPick(id) => write!(f, "menu {id}"),
             Event::CanvasPointer { id, x, y, down } => write!(f, "pointer {id} {x} {y} {}", *down as u8),
+            Event::Tick => write!(f, "tick"),
+            Event::StoreDone(id) => write!(f, "store_done {id}"),
+            Event::FilePicked(id, p) => write!(f, "file_picked {id} {}", p.escape_default()),
+            Event::FilePickCancelled(id) => write!(f, "file_pick_cancelled {id}"),
+            Event::FileWritten(id) => write!(f, "file_written {id}"),
+            Event::HostRefused(id, r) => write!(f, "host_refused {id} {}", r.escape_default()),
+            Event::Started(e) => write!(f, "started {e}"),
         }
     }
 }

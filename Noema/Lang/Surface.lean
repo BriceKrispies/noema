@@ -25,7 +25,7 @@ Reading is total: a text is a list of clauses or one positioned refusal.
 -/
 namespace Noema.Lang
 
-def declarators : List String := ["type", "def", "contract", "property", "note", "module"]
+def declarators : List String := ["type", "def", "contract", "property", "note", "module", "derive"]
 def specPrefixes : List String := ["REQ", "AC", "TEST", "INV", "ADR", "SCN", "WP", "DEF"]
 def specKinds : List String := ["type", "cmd", "qry", "err", "eff", "evt", "ui", "term"]
 
@@ -58,22 +58,20 @@ structure OpInfo where
 def xfx (name : String) (len prec : Nat) : OpInfo := ⟨name, len, prec, prec - 1, prec - 1⟩
 def xfy (name : String) (len prec : Nat) : OpInfo := ⟨name, len, prec, prec - 1, prec⟩
 
+/-- The infix operators, longest first: the one table the reader and the generated grammar summary use. -/
+def opTable : List OpInfo :=
+  [xfx ":=" 2 1200, xfx "::" 2 1099, xfy "->" 2 1050, xfx "=>" 2 995, xfy ":" 1 200,
+   xfy ";" 1 1100, xfy "|" 1 1090, xfy "," 1 1000, xfx "is" 2 700]
+
+/-- Does the operator `op` stand at the cursor?  A word operator (`is`) must be followed by white space. -/
+def OpInfo.at (op : OpInfo) (bs : ByteArray) (c : Cur) : Bool :=
+  let bytes := op.name.toUTF8
+  (List.range op.len).all (fun k => bs[c.i + k]? == bytes[k]?) &&
+    (!((bytes[0]?).map isLowerB).getD false || ((bs[c.i + op.len]?).map isWs).getD false)
+
 /-- The infix operator at the cursor (white space already skipped). -/
 def peekInfix (bs : ByteArray) (c : Cur) : Option OpInfo :=
-  match bs[c.i]?, bs[c.i + 1]? with
-  | some 58, some 61 => some (xfx ":=" 2 1200)
-  | some 58, some 58 => some (xfx "::" 2 1099)
-  | some 58, _ => some (xfy ":" 1 200)
-  | some 45, some 62 => some (xfy "->" 2 1050)
-  | some 61, some 62 => some (xfx "=>" 2 995)
-  | some 59, _ => some (xfy ";" 1 1100)
-  | some 124, _ => some (xfy "|" 1 1090)
-  | some 44, _ => some (xfy "," 1 1000)
-  | some 105, some 115 =>
-    match bs[c.i + 2]? with
-    | some b => if isWs b then some (xfx "is" 2 700) else none
-    | none => none
-  | _, _ => none
+  opTable.find? (·.at bs c)
 
 /-- Step over `n` bytes. -/
 def Cur.skipN (c : Cur) (n : Nat) (bs : ByteArray) : Cur :=
@@ -220,7 +218,10 @@ def parseT (bs : ByteArray) : Nat → Nat → Cur → Except Err (Term × Cur)
       | none => break
       | some op =>
         if op.prec > maxP || lp > op.lmax then break
-        let (r, c3) ← parseT bs fuel op.rmax (c2.skipN op.len bs)
+        let c2b ← skipWs bs (c2.skipN op.len bs)
+        -- `A :: .`: the right operand is empty (a type with no constructors, WG-6720)
+        let emptyRhs := op.name == "::" && bs[c2b.i]? == some 46 && ((bs[c2b.i + 1]?).map isWs).getD true
+        let (r, c3) ← if emptyRhs then pure (Term.app c2b.pos "$empty" [], c2b) else parseT bs fuel op.rmax c2b
         left := mkOp c2.pos op.name left r
         lp := op.prec
         cur := c3

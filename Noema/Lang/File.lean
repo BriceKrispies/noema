@@ -14,6 +14,7 @@ written, each primary object followed by its derived notes), or the first refusa
 | `evidence(TEST-X, AC-X, decide(N)).` / `evidence(AC-X, Ev).` | an `evidence` object on the claim |
 | `note T :: satisfies([REQ-X])` and the other kinds | the note `T#kind` with target `T` |
 | `object(Id, Term).` | the Tier 0 clause: any object of any kind |
+| `derive T :: [eq, cmp].` | the definitions `T#eq`, `T#cmp`: the structural equality and order of `T` (WG-6706) |
 
 The note kinds (the schemas of `docs/design/noema-lang-tier1.md`): `satisfies`, `verifies`, `gate`, `surface`,
 `assumes` (lists, merged and sorted when written twice), `emit`, `doc`, `refused(code, "why")` (one each).
@@ -59,7 +60,11 @@ def elabType (ec : EC) (head rhs : Term) : Except Err (String × TypeDecl × Lis
   let ec := { ec with tv := ps }
   let mut ctors : Array CtorDecl := #[]
   let mut fnames : Array String := #[]
-  for ct in altsOf (rhs.size + 1) rhs do
+  -- `type T :: .` has no constructors (WG-6720)
+  let alts := match rhs with
+    | .app _ "$empty" [] => []
+    | _ => altsOf (rhs.size + 1) rhs
+  for ct in alts do
     let (cn, fields) ← match ct with
       | .app _ "$v" [.str _ n] => pure (n, [])
       | .app _ n xs => if Term.reserved n then ct.fail "expected a constructor" else pure (n, xs)
@@ -138,6 +143,7 @@ def elabFile (env0 : Env) (text : String) : Except Err Prog := do
   let mut sigs : Array (String × List String × Ty × Env × Pos) := #[]
   let mut eqs : Array (String × Term × Term × Env) := #[]
   let mut pend : Array (Term × Env) := #[]
+  let mut ders : Array (Pos × Term × Env) := #[]
   for c in clauses do
     match c with
     | .app p "$module" [m] =>
@@ -161,9 +167,39 @@ def elabFile (env0 : Env) (text : String) : Except Err Prog := do
         sigs := sigs.push (id, ps, ty, env, head.pos)
         env := { env with fileIds := id :: env.fileIds }
       | none => throw ⟨c.pos, "expected `def name(Params) :: Type`"⟩
+    | .app p "$derive" [d] => ders := ders.push (p, d, env)
     | .app _ "$:=" [head, body] =>
       eqs := eqs.push (← eqHeadId env head, head, body, env)
     | _ => pend := pend.push (c, env)
+  -- derived equality and order: read after every type of the file is declared, so the order of the clauses in
+  -- the file does not matter (a `derive` may name a type, or have a field of a type, declared further down)
+  let mut derived : Array (Pos × String × DefDecl) := #[]
+  for (p, d, e0) in ders do
+    let e1 := { env with home := e0.home }
+    match d.op2? "::" with
+    | some (head, .list _ ks) =>
+      let id ← e1.idOf false head
+      let some decl := env.typeDecl? id
+        | throw ⟨p, s!"lang.unknown_type: {id} is not declared in the file or the store"⟩
+      for k in ks do
+        let kind ← match k with
+          | .atom _ "eq" => pure Noema.Stdlib.DictKind.eq
+          | .atom _ "cmp" => pure Noema.Stdlib.DictKind.cmp
+          | _ => k.fail "expected eq or cmp"
+        match Noema.Stdlib.deriveDict kind env.typeDecl? id decl with
+        | .ok dd =>
+          let did := Noema.Stdlib.derivedId kind id
+          objs := objs.push (did, .defn dd)
+          derived := derived.push (k.pos, did, dd)
+          env := { env with fileIds := did :: env.fileIds }
+        | .error m => throw ⟨k.pos, m⟩
+    | _ => throw ⟨p, "expected `derive Type :: [eq, cmp]`"⟩
+  -- a derived dictionary calls the dictionaries of its field types: each must be derived in this file, be in the
+  -- store or be in the standard library, else the commit would be rejected later with a dangling reference
+  for (p, did, dd) in derived do
+    for dep in (SemObject.defn dd).deps do
+      if (dep.endsWith "#eq" || dep.endsWith "#cmp") && !env.declared dep && (Noema.Stdlib.snapshot.get? dep).isNone then
+        throw ⟨p, s!"lang.no_structural_order: {did} needs {dep}, which is not derived in the file, the store or the standard library (add `derive {(dep.splitOn "#").headD dep} :: [eq, cmp].`)"⟩
   -- definitions
   for (id, ps, ty, e0, hp) in sigs do
     let cl := (eqs.filter (·.1 == id)).toList.map fun (_, h, b, _) => (h, b)

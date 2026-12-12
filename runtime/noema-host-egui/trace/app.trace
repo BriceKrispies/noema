@@ -1,0 +1,232 @@
+grants app.open_url	app.pick_file	app.write_file=app-files	log.write	storage.write	timer	ui.window
+frame
+started 1214513776187409624
+screen 1280 720
+frame
+frame
+move 91 137
+frame
+down 91 137
+frame
+up 91 137
+frame
+frame
+text hello
+frame
+frame
+move 91 137
+frame
+down 91 137
+frame
+move 105 137
+frame
+move 119 137
+frame
+up 119 137
+frame
+frame
+move 251 137
+frame
+down 251 137
+frame
+up 251 137
+frame
+frame
+text hello
+frame
+frame
+move 251 137
+frame
+down 251 137
+frame
+move 265 137
+frame
+move 279 137
+frame
+up 279 137
+frame
+frame
+move 171 185
+frame
+down 171 185
+frame
+up 171 185
+frame
+frame
+text hello
+frame
+frame
+move 171 185
+frame
+down 171 185
+frame
+move 185 185
+frame
+move 199 185
+frame
+up 199 185
+frame
+frame
+move 91 225
+frame
+down 91 225
+frame
+up 91 225
+frame
+frame
+text hello
+frame
+frame
+move 91 225
+frame
+down 91 225
+frame
+move 105 225
+frame
+move 119 225
+frame
+up 119 225
+frame
+frame
+move 424 184
+frame
+down 424 184
+frame
+up 424 184
+frame
+frame
+text hello
+frame
+frame
+move 424 184
+frame
+down 424 184
+frame
+move 438 184
+frame
+move 452 184
+frame
+up 452 184
+frame
+frame
+move 91 389
+frame
+down 91 389
+frame
+up 91 389
+frame
+frame
+text hello
+frame
+frame
+move 91 389
+frame
+down 91 389
+frame
+move 105 389
+frame
+move 119 389
+frame
+up 119 389
+frame
+frame
+move 251 389
+frame
+down 251 389
+frame
+up 251 389
+pick 1 app-files/picked.txt
+frame
+write 3 ok	app-files/picked.txt	Noemahello
+frame
+text hello
+frame
+frame
+move 251 389
+frame
+down 251 389
+frame
+move 265 389
+frame
+move 279 389
+frame
+up 279 389
+frame
+frame
+move 411 389
+frame
+down 411 389
+frame
+up 411 389
+write 2 ok	app-files/note.txt	Noemahello
+frame
+frame
+text hello
+frame
+frame
+move 411 389
+frame
+down 411 389
+frame
+move 425 389
+frame
+move 439 389
+frame
+up 439 389
+frame
+frame
+move 512 162
+frame
+down 512 162
+frame
+up 512 162
+frame
+frame
+text hello
+frame
+frame
+move 512 162
+frame
+down 512 162
+frame
+move 526 162
+frame
+move 540 162
+frame
+up 540 162
+frame
+frame
+screen 1120 630
+frame
+frame
+move 13.703125 12
+frame
+down 13.703125 12
+frame
+up 13.703125 12
+frame
+frame
+frame
+move 54.28125 43
+frame
+down 54.28125 43
+frame
+up 54.28125 43
+frame
+frame
+frame
+move 53.78125 12
+frame
+down 53.78125 12
+frame
+up 53.78125 12
+frame
+frame
+frame
+move 99.109375 43
+frame
+down 99.109375 43
+frame
+up 99.109375 43
+frame
+frame

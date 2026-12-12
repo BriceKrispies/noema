@@ -16,6 +16,7 @@
 //!                                                            a nested region (a byte range of a host file)
 use std::fs;
 use std::path::{Path, PathBuf};
+mod tel;
 use tree_sitter::{Language, Node, Parser, Point, Range};
 
 const FORM_TOKEN: u64 = 0;
@@ -931,7 +932,16 @@ fn named_paths(args: &[String], base: &Path) -> Vec<(String, PathBuf)> {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // `--telemetry=PATH [--telemetry-run=ID]` (WG-6711): taken out of the arguments before the command reads them
+    let args: Vec<String> = tel::init(std::env::args().skip(1).collect());
+    let root = tel::begin(&format!("nsyn.{}", args.first().map(String::as_str).unwrap_or("")));
+    let code = run(&args);
+    tel::end(root);
+    tel::finish();
+    std::process::exit(code);
+}
+
+fn run(args: &[String]) -> i32 {
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let rest = &args[1.min(args.len())..];
     let base = PathBuf::from(arg_value(rest, "--base").unwrap_or_else(|| ".".into()));
@@ -997,7 +1007,8 @@ fn main() {
         },
         "bundle" => {
             let out = arg_value(rest, "--out").expect("--out");
-            let files = named_paths(rest, &base);
+            let files = tel::stage("nsyn.list", || named_paths(rest, &base));
+            tel::count("nsyn.files", files.len() as u64);
             let mut bundle = Vec::new();
             bundle.extend_from_slice(b"NSYB");
             put_num(&mut bundle, 1);
@@ -1005,23 +1016,35 @@ fn main() {
             let mut failed = 0;
             let mut entries = 0u64;
             let mut refusals: Vec<String> = Vec::new();
+            let all = tel::begin("nsyn.files");
             for (rel, path) in &files {
-                let src = fs::read(path).unwrap_or_else(|e| panic!("{}: {}", rel, e));
+                let fspan = tel::begin("nsyn.file");
+                tel::attr_str("path", rel);
+                let src = tel::stage_quiet("nsyn.read", || fs::read(path).unwrap_or_else(|e| panic!("{}: {}", rel, e)));
                 let plugin = claim(rel).expect("claimed");
-                match export(plugin, &src) {
+                tel::attr_num("bytes", src.len() as u64);
+                tel::attr_str("grammar", plugin.name);
+                match tel::stage_quiet("nsyn.parse", || export(plugin, &src)) {
                     Ok((blob, c)) if c.errors == 0 && c.missing == 0 => {
+                        tel::attr_num("tree_bytes", blob.len() as u64);
                         put_bytes(&mut bundle, rel.as_bytes());
                         put_bytes(&mut bundle, &blob);
                         entries += 1;
                     }
                     // a tree with ERROR or MISSING nodes is not trusted: the file is kept as exact bytes
-                    Ok((_, c)) => refusals.push(format!("{}	{}	parse-error: {} ERROR, {} MISSING nodes", rel, plugin.name, c.errors, c.missing)),
+                    Ok((_, c)) => {
+                        tel::attr_str("refused", "parse-error");
+                        tel::count(&format!("nsyn.refusal parse-error {}", plugin.name), 1);
+                        refusals.push(format!("{}	{}	parse-error: {} ERROR, {} MISSING nodes", rel, plugin.name, c.errors, c.missing))
+                    }
                     Err(e) => {
                         eprintln!("FAIL {}: {}", rel, e);
                         failed += 1;
                     }
                 }
+                tel::end(fspan);
             }
+            tel::end(all);
             // the entry count sits after the version: rewrite it now that refusals are known
             let mut head = Vec::new();
             head.extend_from_slice(b"NSYB");
@@ -1030,14 +1053,14 @@ fn main() {
             let body_at = 4 + 1 + num_len(files.len() as u64);
             head.extend_from_slice(&bundle[body_at..]);
             let bundle = head;
-            fs::write(&out, &bundle).expect("write bundle");
+            tel::stage("nsyn.write", || fs::write(&out, &bundle).expect("write bundle"));
             if let Some(r) = arg_value(rest, "--refusals") {
                 fs::write(&r, refusals.iter().map(|l| format!("{l}
 ")).collect::<String>()).expect("write refusals");
             }
             println!("files {} bundled {} refused {} bundle-bytes {} failed {}", files.len(), entries, refusals.len(), bundle.len(), failed);
             if failed > 0 {
-                std::process::exit(1);
+                return 1;
             }
         }
         "check" => {
@@ -1098,4 +1121,5 @@ fn main() {
             std::process::exit(2);
         }
     }
+    0
 }

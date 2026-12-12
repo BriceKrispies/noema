@@ -1,5 +1,6 @@
 import Noema
 import Noema.Lib.Num.Vectors
+import Noema.Lib.Stdlib.Vectors
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
 import Noema.Lang.Store
@@ -9,6 +10,7 @@ import Noema.Lang.File
 import Noema.Lang.Print
 import Noema.Lang.PrintObj
 import Noema.Lang.Gate
+import Noema.Lang.Forms
 import NoemaShell.GitDir
 import NoemaShell.Repo
 import Codegen.Code
@@ -18,7 +20,6 @@ import Codegen.Target
 import Codegen.Rust
 import Codegen.Runtime
 import Codegen.HostEgui
-import Codegen.UiModel
 import Codegen.Text
 import Codegen.Backend.Ir
 import Codegen.Backend.Lower
@@ -59,6 +60,7 @@ import NynPlugin.FxDevSess
 import NynPlugin.FxDevProbe
 import Codegen.Spirv
 import Codegen.Kernel
+import Codegen.App
 import NynPlugin.SpirvKir
 import NynPlugin.SpirvPorts
 import NynPlugin.SpirvArena

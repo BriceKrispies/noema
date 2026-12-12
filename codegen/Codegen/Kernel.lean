@@ -25,6 +25,8 @@ reference machine evaluates) to `Codegen.Module`, for every target whose table l
   `ite` and `case` are statements assigning a result local, a failure ends the run at the point it is reached;
 * a `case` on a one-constructor type that rebuilds that constructor with some fields unchanged is a record
   update (`recUpd`);
+* a `case` on a one-constructor type reads a field where its arm uses it (`Slot.fld`), so an arm that uses one field
+  of a wide record reads one field, not all of them (WG-6774);
 * failures: the machine's structured failures (`fail`, division by zero, checked overflow, out-of-range access,
   ...) are `st.fail` with the machine's message; a result that does not fit the code model's integers is a trap.
 
@@ -205,6 +207,12 @@ def scanLoop : Nat → Noema.Program → List DefId → List DefId → List (Str
         let w := walkE 100000 w dd.body
         scanLoop f P (rest ++ w.refs) (d :: done) (acc ++ [(d, w.ids)])
 
+/-- The parameter types of a function type (one per arrow) and its final result. -/
+def peelParams : Nat → KTy → List KTy × KTy
+  | 0, t => ([], t)
+  | f + 1, .arrow a _ b => let (ps, r) := peelParams f b; (a :: ps, r)
+  | _, t => ([], t)
+
 /-- The result type of a root: the type of `main ()` for `main : unit -> τ`, else the root's own type. -/
 def rootResult (ty : KTy) : KTy :=
   match ty with
@@ -239,14 +247,15 @@ end
 
 /-- The places of a kernel program reachable from `roots`, with the construct ids each uses: the scan of the
 kernel as a program model, in the shape the contract checks (`Target.checkUses`).  A reference to a definition
-that does not exist is a place of the referring definition. -/
-def scanUses (P : Noema.Program) (roots : List DefId) : List Target.Use :=
+that does not exist is a place of the referring definition.  A root is an entry (`main`, whose outcome is printed)
+or, with `exports`, a function a host calls: its parameters may be functions, its final result may not hold one. -/
+def scanUses (P : Noema.Program) (roots : List DefId) (exports : Bool := false) : List Target.Use :=
   (scanLoop 100000 P roots [] []).map fun (d, ids) =>
     let ids := ids.filter (fun i => !String.isPrefixOf "lowering.missing-callee:" i)
     let closureResult :=
       roots.contains d &&
         (match P.def? d with
-         | some dd => (arrowIn 64 P [] (rootResult dd.ty)).1
+         | some dd => (arrowIn 64 P [] (if exports then (peelParams 64 dd.ty).2 else rootResult dd.ty)).1
          | none => false)
     { site := "def " ++ d, ids := if closureResult then Target.add ids "lowering.result.closure" else ids, names := [] }
 
@@ -257,14 +266,17 @@ def missingCallees (P : Noema.Program) (roots : List DefId) : List DefId :=
   (all.filter (String.isPrefixOf "lowering.missing-callee:")).map (fun i => (i.drop 24).toString)
 
 /-- The refusals of a kernel program under a target's table. -/
-def scan (spec : Target.TargetSpec) (P : Noema.Program) (roots : List DefId) : List Target.Refusal :=
-  Target.checkUses spec (scanUses P roots)
+def scan (spec : Target.TargetSpec) (P : Noema.Program) (roots : List DefId) (exports : Bool := false) :
+    List Target.Refusal :=
+  Target.checkUses spec (scanUses P roots exports)
 
 /-! ## 3. The lowering state -/
 
 inductive Slot where
   | loc : String → Slot
   | cap : Nat → Slot
+  /-- field `f` of the record held by the atom `e`, read where it is used (WG-6774) -/
+  | fld : Ex → String → Slot
 
 abbrev Env := List (KTy × Slot)
 
@@ -274,6 +286,8 @@ structure FnSt where
   /-- captured entries of the enclosing environment: index, parameter name, type (newest first) -/
   caps : List (Nat × String × KTy) := []
   selfUsed : Bool := false
+  /-- set when the body of an inlined fold function names one of its own (absent) self slots -/
+  inlSelf : Bool := false
 
 structure LS where
   prog : Noema.Program
@@ -337,6 +351,14 @@ def fieldName (k : Nat) : String := "f" ++ toString k
 
 def isSumTy (td : Noema.TypeDecl) : Bool := td.ctors.length != 1
 
+/-- The code name of an algebraic type: `T` and its whole identifier with every character that is not
+alphanumeric replaced by `_`, so a type keeps one readable name across builds (`eid.impl.View` is
+`Teid_impl_View`).  An instance at type arguments, or a name already taken, takes a fresh counter. -/
+def typeName (n : String) (plain : Bool) : M String := do
+  let base := "T" ++ String.ofList (n.toList.map fun c => if c.isAlphanum then c else '_')
+  let taken := (← get).adts.any fun (_, (nm, _)) => nm == base
+  if plain && !taken then pure base else fresh base
+
 def cty : Nat → KTy → M Ty
   | 0, _ => throw "type nesting too deep"
   | f + 1, t =>
@@ -361,7 +383,7 @@ def cty : Nat → KTy → M Ty
         let td ← match (← get).prog.type? n with
           | some td => pure td
           | none => throw ("unknown type " ++ n)
-        let nm ← fresh ("T" ++ san n)
+        let nm ← typeName n args.isEmpty
         let isRec := !isSumTy td
         modify fun s => { s with adts := (key, (nm, isRec)) :: s.adts }
         if isRec then
@@ -472,7 +494,9 @@ def lookupVar (Γ : Env) (i : Nat) : M (Ex × KTy) :=
   | none => throw "unbound variable"
   | some (t, .loc n) => do
     if n == "slf" then modify fun s => { s with fn := { s.fn with selfUsed := true } }
+    if n == "inl_slf" then modify fun s => { s with fn := { s.fn with inlSelf := true } }
     pure (.var n, t)
+  | some (t, .fld e fl) => pure (.field e fl, t)
   | some (t, .cap j) => do
     match (← get).fn.caps.find? (fun c => c.1 == j) with
     | some (_, n, _) => pure (.var n, t)
@@ -665,11 +689,9 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   | .iConv s d => pure (.conv (wty d) (wty s) a, d.ty)
   | .iOfInt w => do
     let t := wty w
-    if w == .u128 then
-      failIf (bLt a (kI 0)) "u128 out of range"
-    else if w == .i128 then pure ()
-    else
-      failIf (bor8 (bLt a (kI (wMin w))) (bLt (kI (wMax w)) a)) (w.name ++ " out of range")
+    -- every width is checked against its own bounds, 128-bit ones included: `__nm_btos` keeps the low
+    -- 128 bits, so an unchecked out-of-range value would wrap where the evaluator refuses (WG-6744)
+    failIf (bor8 (bLt a (kI (wMin w))) (bLt (kI (wMax w)) a)) (w.name ++ " out of range")
     pure (.conv t I128 (.bigOp .toS [a]), w.ty)
   | .iToInt w => do
     pure (if w.signed then .bigOp .ofS [.conv I128 (wty w) a] else .bigOp .ofU [.conv U128 (wty w) a], .int)
@@ -868,12 +890,17 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       | .sum nm => pure (.mkSum nm (ctorName k) xs, ty)
       | _ => throw "constructor of a non-algebraic type"
     | .prim p args => do
-      let mut xs : List Ex := []
-      for a in args do
-        let (ae, aty) ← lowerE f Γ a
-        xs := xs ++ [← atom aty ae]
-
-      lowerPrim p xs
+      let inl ← match p, args with
+        | .arrFold t s, [a, ini, lamE@(.fn _ _ _ (.fn _ _ _ _))] => lowerFold f Γ t s a ini lamE
+        | _, _ => pure none
+      match inl with
+      | some r => pure r
+      | none => do
+        let mut xs : List Ex := []
+        for a in args do
+          let (ae, aty) ← lowerE f Γ a
+          xs := xs ++ [← atom aty ae]
+        lowerPrim p xs
     | .ite c t e => do
       let (ce, ct) ← lowerE f Γ c
       let ce ← atom ct ce
@@ -894,6 +921,46 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       | .adt n targs => lowerCase f Γ se n targs alts
       | _ => throw "case on a non-algebraic type"
 
+/-- A fold whose function is a literal two-argument function is lowered as a loop with the function body inline: the
+accumulator is one local, assigned the body's result at the end of each step, so a body such as `push acc x` updates
+the array in place instead of building a closure per step that holds a second reference to it (which made every step
+copy the array). A body that names one of the two functions itself is lowered the general way (`none`). -/
+def lowerFold : Nat → Env → KTy → KTy → KE → KE → KE → M (Option (Ex × KTy))
+  | 0, _, _, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, t, s, a, ini, lamE =>
+    match lamE with
+    | .fn d1 e1 c1 (.fn d2 e2 c2 body) => do
+      let saved ← get
+      modify fun st => { st with fn := { st.fn with inlSelf := false } }
+      let (ae, aty) ← lowerE f Γ a
+      let ae ← atom aty ae
+      let (ie, ity) ← lowerE f Γ ini
+      let ie ← atom ity ie
+      let ct ← ctyM t
+      let cs ← ctyM s
+      let acc ← newLocal "t" cs
+      let xv ← newLocal "t" ct
+      let i ← newLocal "t" U64
+      let n ← newLocal "t" U64
+      emit (.set acc ie)
+      emit (.set i (k64 0))
+      emit (.set n (.arrLen ae))
+      let l ← fresh "L"
+      let Γ' : Env := (d2, Slot.loc xv) :: (.arrow d2 e2 c2, Slot.loc "inl_slf") :: (d1, Slot.loc acc) ::
+        (.arrow d1 e1 c1, Slot.loc "inl_slf") :: Γ
+      let ((re, _), blk) ← withBlock (do
+        emit (.set xv (.arrGet ct ae (vx i)))
+        lowerE f Γ' body)
+      if (← get).fn.inlSelf then
+        set saved
+        pure none
+      else
+        modify fun st => { st with fn := { st.fn with inlSelf := saved.fn.inlSelf } }
+        emit (.loop l ([.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] []] ++ blk ++
+          [.set acc re, .set i (.bin .add U64 (vx i) (k64 1))]))
+        pure (some (vx acc, s))
+    | _ => pure none
+
 /-- `case` on the atom `se` of the algebraic type `n targs`. -/
 def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex × KTy)
   | 0, _, _, _, _, _ => throw "lowering depth exhausted"
@@ -901,16 +968,11 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex
     let cT ← ctyM (.adt n targs)
     match cT, alts with
     | .agg nm, [alt] => do
-      -- a record: the fields are read once into locals
+      -- a record: a field is read where the arm uses it, not all of them up front (WG-6774).  `se` is an atom that
+      -- nothing assigns while the arm is lowered, and a read cannot fail, so the arm sees the same values; a field the
+      -- arm does not use is never read
       let fs ← ctorFields n targs 0
-      let mut names : List String := []
-      let mut i := 0
-      for ft in fs do
-        let x ← newLocal "v" (← ctyM ft)
-        emit (.set x (.field se (fieldName i)))
-        names := names ++ [x]
-        i := i + 1
-      let Γ' : Env := ((fs.zip names).map fun (ft, x) => (ft, Slot.loc x)).reverse ++ Γ
+      let Γ' : Env := ((fs.zip (List.range fs.length)).map fun (ft, i) => (ft, Slot.fld se (fieldName i))).reverse ++ Γ
       -- a one-constructor type rebuilt with some fields unchanged is a record update
       match alt with
       | .con t _ 0 args =>
@@ -1129,6 +1191,30 @@ def lowerRoot (root : DefId) : M Unit := do
   pushDecl (.func (.mk entryName entryName .str [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
   drain 100000
 
+/-- One exported definition: `nm_export_<name>`, a function of the definition's arguments (one per arrow of its
+type; none for a value) that evaluates the definition applied to them.  The signature is the program's interface
+to a host: an application is `init`, `step` and `view` exported this way. -/
+def lowerExport (d : DefId) (name : String) : M Unit := do
+  let (_, _, ty) ← getInstance d []
+  let (ps, res) := peelParams 64 ty
+  let n := ps.length
+  let params ← (ps.zip (List.range n)).mapM fun (t, i) => do pure (Var.mk ("a" ++ toString i) (← ctyM t))
+  let Γ : Env := ((ps.zip (List.range n)).map fun (t, i) => (t, Slot.loc ("a" ++ toString i))).reverse
+  let call : KE := (List.range n).foldl (fun acc i => .app acc (.var (n - 1 - i))) (.ref d [])
+  let ((), fs) ← withFn (do
+    let (re, _) ← lowerE 100000 Γ call
+    emit (.ret re))
+  let rt ← ctyM res
+  pushDecl (.func (.mk ("nm_export_" ++ name) ("nm_export_" ++ name) rt params fs.locals.reverse []
+    "entry" [Block.mk "entry" fs.stmts.reverse]))
+
+/-- Lower a set of exports (and everything they reach); the module has no `nm_entry`. -/
+def lowerExports (P : Noema.Program) (exports : List (DefId × String)) : Except String Module := do
+  let ((), s) ← (do
+    for (d, nm) in exports do lowerExport d nm
+    drain 100000).run { prog := P }
+  pure (.mk s.decls.reverse)
+
 /-- Lower the definitions reachable from `root` (which is `main : unit -> τ` or a value) to a module whose
 `nm_entry` returns the outcome line.  Errors are lowering failures the scan does not find (ill-typed terms). -/
 def lower (P : Noema.Program) (root : DefId) : Except String Module := do
@@ -1143,6 +1229,17 @@ def build (spec : Target.TargetSpec) (P : Noema.Program) (root : DefId) : Except
   | [] =>
     match lower P root with
     | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "def " ++ root, reason := e }]
+    | .ok m => .ok m
+
+/-- The module of exported definitions under a target: the scan's refusals over every exported root first, then
+the lowering. -/
+def buildExports (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String)) :
+    Except (List Target.Refusal) Module :=
+  match scan spec P (exports.map (·.1)) true with
+  | r :: rs => .error (r :: rs)
+  | [] =>
+    match lowerExports P exports with
+    | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
     | .ok m => .ok m
 
 end Codegen.Kernel

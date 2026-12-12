@@ -156,7 +156,22 @@ def kernelCases : List Case :=
   , w "k: failure inside a closure" .int (.app (N.lam "x" .int .int (.fail .int "inner")) (i 1))
   , k "k: failure array out of bounds" .int (.prim (.arrGet .int) [arrInts, i 7])
   , k "k: failure text slice off the boundary" .str (.prim .strSlice [s "h\u00e9llo", i 2, i 1])
-  , k "k: failure checked u64" .u64 (.prim .u64SubChecked [.lit (.u64 1), .lit (.u64 2)]) ]
+  , k "k: failure checked u64" .u64 (.prim .u64SubChecked [.lit (.u64 1), .lit (.u64 2)])
+  , k "k: failure u128 below zero" .u128 (.prim (.iOfInt .u128) [i (-1)]) ]
+
+/-- 128-bit conversions at their bounds (WG-6744): in range they round-trip, one past either bound fails.  Their
+literals need more than 64 bits, which the C backend does not have (its integers are 64-bit, refused by name in
+`CBackend.xLit`), so these run in the Rust agreement only. -/
+def wideIntCases : List Case :=
+  [ k "k: int to i128 and back at the minimum" .int
+      (.prim (.iToInt .i128) [.prim (.iOfInt .i128) [i (-170141183460469231731687303715884105728)]])
+  , k "k: int to i128 and back at the maximum" .int
+      (.prim (.iToInt .i128) [.prim (.iOfInt .i128) [i 170141183460469231731687303715884105727]])
+  , k "k: int to u128 and back at the maximum" .int
+      (.prim (.iToInt .u128) [.prim (.iOfInt .u128) [i 340282366920938463463374607431768211455]])
+  , k "k: failure i128 above its maximum" .i128 (.prim (.iOfInt .i128) [i 170141183460469231731687303715884105728])
+  , k "k: failure i128 below its minimum" .i128 (.prim (.iOfInt .i128) [i (-170141183460469231731687303715884105729)])
+  , k "k: failure u128 above its maximum" .u128 (.prim (.iOfInt .u128) [i 340282366920938463463374607431768211456]) ]
 
 /-- The whole agreement corpus. -/
 def cases : List Case := NoemaTests.CBackendCorpus.cases ++ kernelCases
