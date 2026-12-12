@@ -6,7 +6,21 @@ E @950 pointer 5 2 2 1
 E @966 pointer 5 2 2 1
 E @983 pointer 5 2 2 1
 E @1000 pointer 5 2 2 0
-E @1183 menu 10
+E @1066 click 6
+C open_url https://example.org/noema
+O ok open_url
+E @1266 click 7
+C pick_file 1 *.txt
+O ok pick_file
+E @1283 file_picked 1 app-files/picked.txt
+C write_file 3 app-files/picked.txt Noemahello
+O ok write_file
+E @1300 file_written 3
+E @1466 click 8
+C write_file 2 app-files/note.txt Noemahello
+O ok write_file
+E @1483 file_written 2
+E @1783 menu 10
 C log.write menu: count
 O ok log.write
-E @1350 menu 20
+E @1950 menu 20
