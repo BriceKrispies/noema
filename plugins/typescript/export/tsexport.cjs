@@ -12,7 +12,7 @@
 //     and of each workspace package's directory inside it, and every project reference, as the manifest `noema units plan`
 //     reads: a unit (name, directory, fingerprint of its verdicts) and the files it includes. Which unit owns which file, and
 //     in what order each is offered it (the most specific first, each passing on what it rejects), is decided there.
-//   --plan/--unit: run unit N of the plan (docs/design/build-units.md): the configuration's program is created once, checks the
+//   --plan/--unit: run unit N (or units N,M,... in order, sharing the parsed files with --share-sources) of the plan (docs/design/build-units.md): the configuration's program is created once, checks the
 //     files offered to it (those of its programs that no earlier unit accepted, plus the files that have no owner in the
 //     project) and exports `export-<program>.tsx1` in DIR for each program of the plan that is its own, with every path
 //     relative to the project's directory.
@@ -181,7 +181,34 @@ if (opt("--units-out")) {
 // built nor exported.
 const planFile = opt("--plan");
 const planDoc = planFile ? JSON.parse(fs.readFileSync(planFile, "utf8")) : null;
-const unitNo = planDoc ? Number(flag("--unit")) : 0;
+// the units this process runs, in order (`--unit 3` or `--unit 3,4,5`): one process per compiler, so that the files the units
+// share are parsed once (`--share-sources`, WG-6772)
+const unitNos = planDoc ? flag("--unit").split(",").map(Number) : [0];
+// the parsed files of this process, shared by the units whose options parse a file the same way: a unit's program takes a
+// file's syntax tree from here instead of reading and parsing the file again. A file's tree depends on the language version,
+// the module format it implies and the options that affect a source file or its binding; the document registry's key for
+// the compilation settings names exactly those, so two programs under one key get one tree.
+const registry = ts.createDocumentRegistry();
+const parsedFiles = new Map();
+const sharedHost = (options) => {
+  const host = ts.createCompilerHost(options);
+  const settingsKey = registry.getKeyForCompilationSettings(options);
+  const original = host.getSourceFile.bind(host);
+  host.getSourceFile = (fileName, langOrOpts, onError, shouldCreate) => {
+    const o = typeof langOrOpts === "object" ? langOrOpts : { languageVersion: langOrOpts };
+    const k = [fileName, settingsKey, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode].join("\0");
+    let sf = parsedFiles.get(k);
+    if (sf === undefined) {
+      sf = original(fileName, langOrOpts, onError, shouldCreate);
+      if (sf !== undefined) parsedFiles.set(k, sf);
+      tel.count("ts.source.parsed", 1);
+    } else tel.count("ts.source.shared", 1);
+    return sf;
+  };
+  return host;
+};
+const shareSources = process.argv.includes("--share-sources");
+function runUnit(unitNo) {
 if (planDoc && !(unitNo >= 0 && unitNo < planDoc.units.length)) throw new Error("no unit " + unitNo + " in the plan");
 const unitDoc = planDoc ? planDoc.units[unitNo] : null;
 const project = planDoc ? path.resolve(baseDir, unitDoc.name) : rootProject;
@@ -206,9 +233,8 @@ else for (const idx of unitDoc.programs) {
 }
 tel.attr("unit", path.relative(baseDir, project).split(path.sep).join("/"));
 if (runs.length === 0) {
-  tel.end(root);
-  process.stdout.write("offered no file: nothing built\n");
-  process.exit(0);
+  process.stdout.write(`unit ${unitNo}: offered no file, nothing built\n`);
+  return;
 }
 // the files this unit checks: those offered to it by any of its programs, and every file that has no owner in the project
 // (the default library, declarations of other packages): their diagnostics are the program's own
@@ -254,7 +280,7 @@ let program, checker, diags = [], entriesAll = null;
 if (!shares.every((c) => c)) {
   // createProgram reads and parses every file the roots reach (module resolution included)
   program = T("ts.program", () => {
-    const p = ts.createProgram({ rootNames, options });
+    const p = ts.createProgram({ rootNames, options, host: shareSources ? sharedHost(options) : undefined });
     tel.attr("source_files", p.getSourceFiles().length);
     return p;
   }, true);
@@ -306,7 +332,6 @@ if (planDoc && entriesAll && planDoc.programs.some((q) => q.aliasOf !== null && 
 }
 
 runs.forEach((R, i) => T("ts.export.program", () => emitProgram(R, shares[i])));
-tel.end(root);
 
 function emitProgram(R, shared) {
   const { prog, priorRows, out, exportsFile } = R;
@@ -379,8 +404,10 @@ function emitProgram(R, shared) {
   // the declared compiler's provenance (WG-6726): where the version was declared, its integrity and its tarball. The
   // pinned compiler writes no such line, so the exports it makes stay as they were.
   {
+    const d = process.argv.indexOf("--toolchain-dir");
     const i = process.argv.indexOf("--toolchain");
-    const tc = i >= 0 ? JSON.parse(fs.readFileSync(process.argv[i + 1], "utf8")) : null;
+    const tcFile = d >= 0 ? path.join(process.argv[d + 1], "toolchain-u" + unitNo + ".json") : i >= 0 ? process.argv[i + 1] : null;
+    const tc = tcFile ? JSON.parse(fs.readFileSync(tcFile, "utf8")) : null;
     if (tc && tc.source !== "pinned") {
       if (tc.version !== ts.version) throw new Error(`toolchain: resolved ${tc.version} but loaded ${ts.version}`);
       lines.push(`TOOLCHAIN ${u16(tc.source)} ${tc.integrity} ${u16(tc.tarball)}`);
@@ -534,3 +561,6 @@ function emitProgram(R, shared) {
   process.stdout.write(`${prog ? "program " + R.idx + ": " : ""}exported ${files.length} files, ${nodeCount} nodes, ${typeLines.length} types, ${symLines.length} symbols\n`);
 
 }
+}
+for (const u of unitNos) T("ts.unit", () => runUnit(u));
+tel.end(root);

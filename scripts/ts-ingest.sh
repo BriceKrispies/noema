@@ -138,55 +138,54 @@ B0=$(date +%s%N)
 stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --list "$(m "$OUT/files.txt")" $(tel 01-bundle)
 
-# node under the launcher directly (the limits and the launcher's trace are read when the stage runs); unit $1 of the plan
-# with the compiler its own directory declares (toolchain.cjs resolve, a store hit after the first). One process per unit:
-# its program is created once and every program of the plan that is the unit's own is exported from it (WG-6772)
+# node under the launcher directly (the limits and the launcher's trace are read when the stage runs); the units $1 (a comma
+# list, in plan order) with the compiler $2, which their own directories declare (toolchain.cjs resolve, a store hit after the
+# first). One process per run of units with one compiler: each unit's program is created once, every program of the plan that
+# is the unit's own is exported from it, and the files the units share are parsed once (WG-6772)
 node_export() {
-  local u="$1" dir tc tsl cfg
-  cfg="$(grep -m1 " unit $u\( alias [0-9]*\)\?$" "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')"
-  dir="$(dirname "$PROJECT/$cfg")"
-  tc="$(node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve --repo "$(w "$ROOT")" --project "$(w "$dir")" \
-    --pinned "$TSLIB" --out "$(w "$OUT/toolchain-u$u.json")" | tr -d '\r')" || { echo "toolchain of unit $u refused"; return 1; }
-  tsl="$(echo "$tc" | sed -n 's/^TSLIB //p')"
+  local units="$1" tsl="$2"
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$tsl" --grant-w "$(w "$OUT")" \
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
-    --plan "$(w "$OUT/plan.json")" --unit "$u" --out-dir "$(w "$OUT")" \
-    --toolchain "$(w "$OUT/toolchain-u$u.json")" $(tel "02-export-u$u")
+    --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" --share-sources \
+    $(tel "02-export-$BATCH")
 }
-# whether program $1 has files to check: a later configuration of a chain has none when the previous one accepted all
-has_files() {
-  local i="$1"
-  grep -q "^PROGRAM $i .* rank 0/" "$OUT/plan.txt" && return 0
-  [ -s "$OUT/export-$((i - 1)).tsx1.retry.tsv" ] && grep -qv $'^-\t' "$OUT/export-$((i - 1)).tsx1.retry.tsv"
-}
-# the units in processing order (the most specific first): every file's earlier chain members have run before its unit
-for u in $(seq 0 $((NUNITS - 1))); do
-  progs="$(sed -n "s/^PROGRAM \([0-9]*\) .* unit $u\( alias [0-9]*\)\?$/\1/p" "$OUT/plan.txt")"
-  [ -n "$progs" ] || continue
-  any=0
-  for i in $progs; do if has_files "$i"; then any=1; fi; done
-  if [ "$any" = 0 ]; then
-    for i in $progs; do
-      printf 'export-%s\tskipped (%s): the earlier configurations of its chain accepted every file, it owns none\n' "$i" \
-        "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"
+# the programs of unit $1, from the plan
+programs_of() { sed -n "s/^PROGRAM \([0-9]*\) .* unit $1\( alias [0-9]*\)\?$/\1/p" "$OUT/plan.txt"; }
+# a batch of units is exported, then each of its programs that has an export is censused (the others own no file)
+flush_batch() {
+  [ -n "$BUNITS" ] || return 0
+  BATCH=$((BATCH + 1))
+  stage 02 "export-b$BATCH" node_export "${BUNITS#,}" "$BTSL"
+  for u in ${BUNITS//,/ }; do
+    for i in $(programs_of "$u"); do
+      if [ ! -f "$OUT/export-$i.tsx1" ]; then
+        printf 'export-%s\tskipped (%s): the earlier configurations of its chain accepted every file, it owns none\n' "$i" \
+          "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"
+        continue
+      fi
+      stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
+        "$(m "$PROJECT")" $(tel "04-census-$i")
+      stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
+        "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" $(tel "05-jscensus-$i")
     done
-    continue
-  fi
-  stage 02 "export-u$u" node_export "$u"
-  for i in $progs; do
-    if [ ! -f "$OUT/export-$i.tsx1" ]; then
-      printf 'export-%s\tskipped (%s): the earlier configurations of its chain accepted every file, it owns none\n' "$i" \
-        "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"
-      continue
-    fi
-    stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
-      "$(m "$PROJECT")" $(tel "04-census-$i")
-    stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
-      "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" $(tel "05-jscensus-$i")
   done
+  BUNITS=""
+}
+# the units in processing order (the most specific first): every file's earlier chain members have run before its unit. A unit
+# offered no file is not built (the export finds that from the earlier units' retry lists)
+BATCH=0; BUNITS=""; BTSL=""
+for u in $(seq 0 $((NUNITS - 1))); do
+  [ -n "$(programs_of "$u")" ] || continue
+  cfg="$(grep -m1 " unit $u\( alias [0-9]*\)\?$" "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')"
+  tc="$(node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve --repo "$(w "$ROOT")" --project "$(w "$(dirname "$PROJECT/$cfg")")" \
+    --pinned "$TSLIB" --out "$(w "$OUT/toolchain-u$u.json")" | tr -d '\r')" || { echo "toolchain of unit $u refused"; continue; }
+  tsl="$(echo "$tc" | sed -n 's/^TSLIB //p')"
+  if [ -n "$BUNITS" ] && [ "$tsl" != "$BTSL" ]; then flush_batch; fi
+  BUNITS="$BUNITS,$u"; BTSL="$tsl"
 done
+flush_batch
 
 stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
   --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
