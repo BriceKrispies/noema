@@ -168,6 +168,7 @@ Parsers should ignore unknown keys and unknown `k` values. Version 1 is the only
 | `rpc.parse` | the JSON parse of a request line (the span of `rpc.pure` is named from it, not from a second parse) |
 | `store.persist.tx`, `.delta`, `.objects`, `.edits`, `.pairs` | a commit's transaction; the canonical encoding and hashing of the new rows (`rowsForCommit`); the object reads and inserts (`objects`, `bytes`); the entry edits of each new revision, and the two snapshots' pair lists they are diffed from (`base_pairs`, `new_pairs`) |
 | `sandbox.run` | the launcher's launch, with the job's figures as attributes: `exe`, `exit`, `timed_out`, `mem_limit_hit`, `cpu_limit_hit`, `user_ms`, `kernel_ms`, `peak_mem_bytes`, `wall_ms` |
+| `main`, `init_start`, `init_done`, `gpu.prepare` (`gpu.instance`, `gpu.adapter`, `gpu.device`, `gpu.prepared` with `backend`, `adapter`), `gpu.join`, `gpu.fallback`, `window_requested`, `event_loop`, `window_build`, `window_created` (`backend`, `adapter`, `format`), `frame1_begin`, `frame1_end`, `frame1_presented`, `input_fed`, `input_handled`, `input_visible`, `input_presented` | the egui host's startup (`runtime/noema-host-egui/src/telemetry.rs`; see "The egui host" below); instants are spans of no length, each recorded once |
 | `sandbox.sweep`, `.profile`, `.stage`, `.grant`, `.grant.dir`, `.child`, `.cleanup` | the phases of a sandbox launch (C, `ffi/noema_sandbox.c`): finishing dead launches, the AppContainer profile, the staging copies, the directory grants (ACL), the child's run, the revocation and removal |
 | `sandbox.grant.tree`, `sandbox.tree.grant` | a tree grant of a launch (WG-6713): the check that the tree's capability ACE is in place (attribute `tree_reused` 1 when it is) and, only when it is not, the one-time grant (`sandbox.tree.grant`) |
 | `syntax.files`, `.bundle.read`, `.bundle.index`, `.store.open` | `noema-syntax commit`: its inputs and the store open (stages) |
@@ -241,6 +242,28 @@ Every new range overlaps the base range: the difference is within the noise of t
 is one read of the flag (Lean, C), one atomic load (Rust) or one boolean test (Node); the translation's probe in `Id`
 is the identity. The outputs are unchanged: the export of `corpus/web` is byte-identical to the base exporter's, and
 the census and js-census reports and the `l2.up` rows are identical to the base build's.
+
+## The egui host (WG-6833)
+
+`noema-app` (the egui host, `runtime/noema-host-egui`) writes the same schema from Rust (`src/telemetry.rs`):
+`--telemetry=PATH` anywhere on its command line, or a run folder of the run journal (`NOEMA_RUN_DIR`, the trace is
+the next `NN-noema-app.jsonl`). It records nothing otherwise; a host launched by itself does not start a run. The
+spans are its startup, each recorded once: process `main`, the app's `init`, the graphics device (`gpu.*`, made on
+its own thread from the start of `main`, see `src/gpu.rs` for the backend policy), the window (`window_requested`
+to `window_created`), the first frame (built, then presented: `frame1_presented` is the start of the second frame,
+which eframe begins after presenting the first), and the first driven input (`input_fed` to `input_presented`, with
+`window --drive TRACE`). `window --close-after-input` closes the window once that input's result is on screen, so a
+launcher can time launch to first interaction. The trace is written when the window closes.
+
+Cost per call, `examples/telemetry_cost.rs`, 10 million calls, three runs (release build, i7-8700K):
+
+| | off | on |
+|---|---|---|
+| `mark` | 0.5 ns (bare loop 0.5 to 0.9 ns) | 57 to 64 ns |
+| `span` | 0.5 ns | 101 to 108 ns |
+| `has` | 0.7 ns | 11 ns |
+
+Off, a call is one relaxed load of a flag: within the noise of the bare loop.
 
 ## Profile of a run (WG-6711)
 
