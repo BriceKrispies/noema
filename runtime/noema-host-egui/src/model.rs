@@ -16,6 +16,7 @@ pub enum ModelError {
     NumberRange { id: u32 },
     /// a mask whose byte count is not `w * h` or that holds a byte other than 0 and 1
     Mask { what: &'static str },
+    Glyph { what: &'static str },
 }
 
 impl fmt::Display for ModelError {
@@ -28,6 +29,7 @@ impl fmt::Display for ModelError {
             ModelError::BadNumber(w) => write!(f, "refused:ui.number: {w} is not a finite non-negative number"),
             ModelError::EmptyTextStyleName => write!(f, "refused:ui.style.text_styles: a text style has no name"),
             ModelError::NumberRange { id } => write!(f, "refused:ui.number: number field {id} has min above max"),
+            ModelError::Glyph { what } => write!(f, "refused:ui.glyph: {what}"),
             ModelError::Mask { what } => write!(f, "refused:ui.mask: {what} mask is not w x h bytes of 0 and 1"),
         }
     }
@@ -82,6 +84,59 @@ impl Mask {
     }
 }
 
+/// A palette-indexed colour icon: `w * h` cells, row-major from the top left; cell 0 is transparent, cell `k` is slot
+/// `k` of the icon palette (`palette[k - 1]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Glyph { pub w: u32, pub h: u32, pub cells: Vec<u8> }
+
+/// The colour of each icon slot in each button state; the four vectors have the same length (the slot count).
+#[derive(Clone, Debug, PartialEq)]
+pub struct IconPalette { pub rest: Vec<Color>, pub hover: Vec<Color>, pub pressed: Vec<Color>, pub disabled: Vec<Color> }
+
+/// The state a glyph is drawn in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconState { Rest, Hover, Pressed, Disabled }
+
+impl IconState {
+    pub fn from_code(c: u8) -> Option<IconState> {
+        match c { 0 => Some(IconState::Rest), 1 => Some(IconState::Hover), 2 => Some(IconState::Pressed), 3 => Some(IconState::Disabled), _ => None }
+    }
+}
+
+impl IconPalette {
+    pub fn slots(&self, s: IconState) -> &[Color] {
+        match s { IconState::Rest => &self.rest, IconState::Hover => &self.hover, IconState::Pressed => &self.pressed, IconState::Disabled => &self.disabled }
+    }
+    fn validate(&self) -> Result<(), ModelError> {
+        let n = self.rest.len();
+        if self.hover.len() != n || self.pressed.len() != n || self.disabled.len() != n {
+            return Err(ModelError::Glyph { what: "icon palette states differ in length" });
+        }
+        Ok(())
+    }
+}
+
+impl Glyph {
+    fn validate(&self, slots: usize, what: &'static str) -> Result<(), ModelError> {
+        if self.cells.len() as u64 != self.w as u64 * self.h as u64 || self.cells.iter().any(|c| *c as usize > slots) {
+            return Err(ModelError::Glyph { what });
+        }
+        Ok(())
+    }
+
+    /// The pixels of the glyph in a state: `w * h` straight-alpha RGBA, one per cell, row-major (transparent for cell 0).
+    pub fn pixels(&self, pal: &IconPalette, s: IconState) -> Vec<[u8; 4]> {
+        let slots = pal.slots(s);
+        self.cells.iter().map(|k| match *k {
+            0 => [0, 0, 0, 0],
+            k => { let c = slots[k as usize - 1]; [c.r, c.g, c.b, c.a] }
+        }).collect()
+    }
+}
+
+/// Whether a glyph is well formed for a palette of `slots` slots (the host's check, public for tests).
+pub fn check_glyph(g: &Glyph, slots: usize) -> Result<(), ModelError> { g.validate(slots, "glyph is not w x h cells within the palette") }
+
 /// The look of a `Button` or `IconButton` while the primary pointer button is held on it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pressed { pub fill: Color, pub edge_dark: Color, pub edge_light: Color, pub edge_width: f64, pub offset: i32 }
@@ -103,6 +158,10 @@ pub enum Node {
     Icon(Rect, Mask, Color),
     /// a button whose content is the mask, tinted with the text colour of the state it is drawn in
     IconButton { id: u32, rect: Rect, label: Label, mask: Mask, enabled: bool, selected: bool },
+    /// a colour icon in a named state, each cell scaled to the rectangle with no smoothing
+    GlyphIcon(Rect, Glyph, IconState),
+    /// a button whose content is a colour icon in the state the host knows (disabled, pressed or selected, hover, rest)
+    GlyphButton { id: u32, rect: Rect, label: Label, glyph: Glyph, enabled: bool, selected: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -129,6 +188,7 @@ pub struct Style {
     pub text_styles: Vec<TextStyle>,
     pub animation_time: f64,
     pub pressed: Pressed,
+    pub icons: IconPalette,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +216,7 @@ impl Style {
             (self.scroll_bar_width, "scroll_bar_width"), (self.animation_time, "animation_time"),
             (self.pressed.edge_width, "pressed edge_width"),
         ] { finite(v, n)?; }
+        self.icons.validate()?;
         for t in &self.text_styles {
             if t.name.is_empty() { return Err(ModelError::EmptyTextStyleName); }
             finite(t.size, "text style size")?;
@@ -180,7 +241,7 @@ impl Frame {
                 }
             }
         }
-        fn walk(ns: &[Node], ids: &mut Vec<u32>) -> Result<(), ModelError> {
+        fn walk(ns: &[Node], ids: &mut Vec<u32>, slots: usize) -> Result<(), ModelError> {
             for n in ns {
                 match n {
                     Node::Fill(..) => {}
@@ -197,15 +258,19 @@ impl Frame {
                         if pixels.len() as u64 != (*w as u64) * (*h as u64) { return Err(ModelError::CanvasSize { id: *id }); }
                         ids.push(*id)
                     }
-                    Node::Clip(_, c) => walk(c, ids)?,
+                    Node::Clip(_, c) => walk(c, ids, slots)?,
                     Node::MenuBar(_, ms) => { for m in ms { items(&m.items, ids); } }
                     Node::Icon(_, mask, _) => mask.validate("icon")?,
                     Node::IconButton { id, mask, .. } => { mask.validate("icon button")?; ids.push(*id) }
+                    Node::GlyphIcon(_, g, _) => g.validate(slots, "glyph is not w x h cells within the palette")?,
+                    Node::GlyphButton { id, glyph, .. } => {
+                        glyph.validate(slots, "glyph is not w x h cells within the palette")?; ids.push(*id)
+                    }
                 }
             }
             Ok(())
         }
-        walk(&self.nodes, &mut ids)?;
+        walk(&self.nodes, &mut ids, self.style.icons.rest.len())?;
         let mut seen = std::collections::BTreeSet::new();
         for id in ids { if !seen.insert(id) { return Err(ModelError::DuplicateId(id)); } }
         Ok(())
