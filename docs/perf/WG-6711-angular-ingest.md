@@ -90,6 +90,68 @@ whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
 
+## Ninth sample: verdicts and the census report (WG-6741)
+
+Run of `out/wg6711-angular-11`, same limits (one job, 120 s, 4.5 GB). **A heavy build was running when it started**:
+a `lake` build (two `lake` processes and a `lean` process, from other work), with CPU load at 33%.
+
+**Reached.**
+
+| stage | result |
+|---|---|
+| bundle | 42.0 s wall: `nsyn.read` at 4.5 ms a file, the first-read scan again (see the seventh sample) |
+| program 0, zone.js/test/typings | 1 file exported, 2.5 s; ranks 1 to 6 skipped |
+| program 7, benchpress | 29 files exported, 14 specs passed on, 8.0 s |
+| program 8, the specs under legacy-saucelabs | cut at the outer limit after 40 s (it needed 37 s in the eighth sample) |
+
+30 files were exported and none refused. The slow bundle took the time the specs' program needed. Coverage of the
+stages that finished is the same as in the eighth sample.
+
+**WG-6741, on the compiler-cli export (733,593 nodes), before and after:**
+
+| | before | after |
+|---|---|---|
+| `ts.verdicts` | 39 s | 0.63 s |
+| `ts.census.report` | cut at the limit after 26 s | 0.64 s |
+| census | does not finish | finishes, 121 s wall |
+| service-worker census CPU | 4.6 s | 2.7 s |
+| language-service census CPU | 18.9 s | 7.9 s |
+
+A probe run split the verdicts by phase:
+- resolving the 13,781 module-level aliases took 0.37 s;
+- judging them took 21.6 s, because `declaresType` scanned all 733,593 nodes for each name that does not resolve to a
+  value;
+- the module verdicts took 31 s, because each alias was judged again from the declaration and from the named list
+  that contain it.
+
+The declared type names are now collected once, and each alias is judged once. The report filtered every node once
+per kind and appended each of its 296,066 refused lines to the end of a list; it now makes one pass.
+
+Census, js-census and `up.tsv` are byte-identical before and after on corpus/web, the host-boundary fixture, and
+Angular's benchpress, service-worker and language-service exports.
+
+**The finished compiler-cli census lost output.** The sandbox launcher keeps at most 16 MiB of a child's output and
+drops the rest without saying so (`OUT_CAP` in `ffi/noema_sandbox.c`). The census printed 296,066 refused lines; the
+captured output stops mid-line at 97,838 of them, under an `EXIT 0` line. That is WG-6742.
+
+**What is left of the compiler-cli census: the fixpoint, 109 s.**
+
+| phase | time | constructs |
+|---|---|---|
+| round 1 (full) | 18.3 s | 12,221 |
+| rounds 2 to 6 (partial) | 38 s | 7,615 / 4,622 / 1,532 / 304 / 231 |
+| check round (full) | 18.3 s | 12,221 |
+
+This is translation work, not a scan: about 1.6 ms a construct on average, with the 40 slowest taking 26% (up to
+0.56 s each).
+
+Ways to reduce it, not yet taken:
+- track what each construct actually looked up during its translation, and re-translate only constructs whose
+  lookups changed (the static dependency index over-approximates: round 2 redoes 7,615 constructs);
+- profile inside the slowest constructs' translation;
+- drop or thin the check round, which guarantees the result equals the full rounds' result. That is a decision for
+  the owner, since it trades that guarantee for 18 s.
+
 ## Eighth sample: per-pass settle check (WG-6740), program-level errors kept (e7ed9a7)
 
 Run of `out/wg6711-angular-10`, same limits (one job, 120 s, 4.5 GB). **A heavy build was running when it started**:
@@ -699,8 +761,8 @@ second sample: WG-6723 SQLite transaction time in the store commit, WG-6724 kind
 WG-6725 the export's whole-program refusal (decided and implemented on this branch). From the fourth sample: WG-6731
 module-constant translation time, WG-6732 benchpress translation untyped, WG-6733 which tsconfig checks a package's
 tests (decided: option b), WG-6734 per-construct translation cost on large programs, WG-6735 the translation fixpoint re-translating every
-construct per round, WG-6740 the per-row settle check, WG-6741 the verdict map and report after translation. WG-6712, WG-6713,
-WG-6731, WG-6732, WG-6733, WG-6735 and WG-6740 are done on this branch.
+construct per round, WG-6740 the per-row settle check, WG-6741 the verdict map and report after translation, WG-6742 the launcher's silent 16 MiB output cap. WG-6712,
+WG-6713, WG-6731, WG-6732, WG-6733, WG-6735, WG-6740 and WG-6741 (verdicts and report) are done on this branch.
 
 ## Refusals
 
