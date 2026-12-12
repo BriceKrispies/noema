@@ -198,7 +198,7 @@ def sourceChecks : IO (List String) := do
   -- refusal codes: every `lang.code:` message of the language sources
   let mut codes : List String := []
   for f in ["Noema/Lang/Class.lean", "Noema/Lang/Elab.lean", "Noema/Lang/File.lean", "Noema/Lang/Gate.lean", "Noema/Lang/Surface.lean",
-            "Noema/Lang/Store.lean", "Noema/Lang/Term.lean", "Noema/Lang/Derive.lean", "NoemaShell/LangMain.lean"] do
+            "Noema/Lang/Store.lean", "Noema/Lang/Entity.lean", "Noema/Lang/Term.lean", "Noema/Lang/Derive.lean", "NoemaShell/LangMain.lean"] do
     let t ← IO.FS.readFile f
     codes := codes ++ ((between t "lang." ":").filter (fun s => !s.isEmpty && s.all fun ch => ch.isLower || ch == '_')).map ("lang." ++ ·)
   errs := errs ++ sameSet "refusal codes" codes (refusalCodes.map (·.1))

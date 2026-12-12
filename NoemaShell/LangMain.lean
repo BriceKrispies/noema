@@ -244,13 +244,18 @@ def prepareIn (c : Cfg) (inp msg text : String) (sv : Api.Server) : IO (Except S
   | .ok p =>
     Telemetry.attrNat "objects" (fun _ => p.objs.size)
     let lib ← Telemetry.stagePure "lang.std" (fun _ => stdNeeded (some base) p.objs.toList)
-    let merged := overlay (some base) (lib ++ p.objs.toList)
+    let merged0 := overlay (some base) (lib ++ p.objs.toList)
+    -- the entity families whose types this file changes are re-derived in the same transaction (WG-6797); their members
+    -- are authorized together with the type change that caused them, never on their own
+    let (reObjs, reIds, causes) := rederiveAffected merged0 (p.objs.toList.map (·.1))
+    let merged := if reObjs.isEmpty then merged0 else overlay (some base) (lib ++ p.objs.toList ++ reObjs)
+    let authorize := if causes.any (c.authorize.contains ·) then c.authorize ++ reIds else c.authorize
     let defs := p.objs.toList.filterMap fun (i, o) => match o with | .defn _ => some i | _ => none
     let g ← Telemetry.stagePure "lang.gates" (fun _ => requiredPropsOf merged defs)
-    let t : Txn := { branch := Store.mainBranch, base := hd, ops := (lib ++ p.objs.toList).map fun (i, o) => Op.put i o,
+    let t : Txn := { branch := Store.mainBranch, base := hd, ops := (lib ++ p.objs.toList ++ reObjs).map fun (i, o) => Op.put i o,
                      author := if c.author.isEmpty then "noema-lang" else c.author, role := "agent",
                      message := if msg.isEmpty then s!"noema-lang: {inp}" else msg,
-                     authorizedChanges := c.authorize, requiredProps := g.required }
+                     authorizedChanges := authorize, requiredProps := g.required }
     return .ok (p, merged, g, t)
 
 /-- Everything `check` and `commit` share: the file read against the store, the transaction, its gates. -/
@@ -391,6 +396,7 @@ def doGates (c : Cfg) : IO UInt32 := do
     for (d, ac, st) in a.rows do IO.println s!"{d}\t{ac}\t{st}"
     for (d, t) in a.unverified do IO.println s!"{d}\t{t}\tunverified test"
     for (d, ac) in a.missed do IO.println s!"{d}\t{ac}\trequired by the spec's Gating field, not reached by the authored gate"
+    for (m, why) in a.stale do IO.println s!"{m}\t{why}"
     -- the builder and the audit must agree
     let (rows, bad) := gateRows s allGates
     let key3 := fun (x : String × String × String) => x.1 ++ "|" ++ x.2.1 ++ "|" ++ x.2.2
@@ -399,7 +405,8 @@ def doGates (c : Cfg) : IO UInt32 := do
     let agree := mine == theirs && bad.length == a.unverified.length
     IO.println s!"unresolved: {(a.rows.filter (·.2.2 == "unresolved")).length}; hole: {(a.rows.filter (·.2.2 == "hole")).length}; evidenced: {(a.rows.filter (·.2.2 == "evidenced")).length}; claimed: {(a.rows.filter (·.2.2 == "claimed")).length}; tests verifying nothing: {a.unverified.length}; spec-required ACs missed: {a.missed.length}"
     IO.println s!"the audit and the requiredProps builder agree: {agree} (gated definitions {gated.length})"
-    return if agree then 0 else 1
+    IO.println s!"stale entity members: {a.stale.length}"
+    return if agree && a.stale.isEmpty then 0 else 1
 
 def doHoles (c : Cfg) : IO UInt32 := do
   if c.db.isEmpty || c.roots.isEmpty then IO.eprintln langUsage; return 2
