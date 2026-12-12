@@ -2,7 +2,7 @@
 // Telemetry for the Node side of the TypeScript ingest (WG-6711): spans, attributes, counters and gauges in the JSON Lines
 // schema of docs/telemetry.md (version 1), so one profile merges them with the Lean tools' traces of the same run.
 //
-//   --telemetry=PATH       record to PATH (off without it; nothing is written)
+//   --telemetry=PATH       record to PATH (WG-6760: without it, a process of a run in the run journal records there)
 //   --telemetry-run=ID     the run id written in the header, shared by every process of one run
 //
 // Times are nanoseconds since this process's start of recording (process.hrtime.bigint); the header's `epoch_ns` is
@@ -22,8 +22,44 @@ function argValue(prefix) {
 }
 
 const path = argValue("--telemetry=");
-const run = argValue("--telemetry-run=");
-const on = path !== null && path !== "";
+let run = argValue("--telemetry-run=");
+
+// WG-6760: without --telemetry=PATH, a process of a run recorded in the run journal joins that run: NOEMA_RUN_DIR (the
+// folder the top-level process exported) gets this process's trace as its next NN-node.jsonl. A sandboxed process has
+// NOEMA_JOURNAL=off and records only with an explicit path. A standalone process (no run) records nothing unless given a path.
+// Reserves the file with an exclusive create, so two processes of one run never share a name.
+function journalFile() {
+  if (process.env.NOEMA_JOURNAL === "off") return null;
+  const dir = process.env.NOEMA_RUN_DIR;
+  if (!dir || !fs.existsSync(dir)) return null;
+  let top = 0;
+  for (const f of fs.readdirSync(dir)) {
+    const m = /^(\d+)-.*\.jsonl$/.exec(f);
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  for (let i = 1; i <= 64; i++) {
+    const p = require("path").join(dir, String(top + i).padStart(2, "0") + "-node.jsonl");
+    try {
+      fs.closeSync(fs.openSync(p, "wx"));
+      if (run === null) run = require("path").basename(dir);
+      // the start line of this process in the run's peaks.log (no stop line: the owner reads the trace)
+      try {
+        fs.appendFileSync(require("path").join(dir, "peaks.log"),
+          JSON.stringify({ file: require("path").basename(p), clean: false }) + "\n");
+      } catch (_) {
+        // best effort: the owner then summarises this trace from the file
+      }
+      return p;
+    } catch (_) {
+      // taken by another process of the run: try the next number
+    }
+  }
+  return null;
+}
+
+const explicit = path !== null && path !== "";
+const target = explicit ? path : journalFile();
+const on = target !== null;
 
 let fd = -1;
 let t0 = 0n;
@@ -69,7 +105,7 @@ function gauges() {
 }
 
 if (on) {
-  fd = fs.openSync(path, "w");
+  fd = fs.openSync(target, "w");
   t0 = process.hrtime.bigint();
   fs.writeSync(fd, header("node"));
   lastFlush = Date.now();
@@ -97,7 +133,7 @@ if (on) {
          fs.writeSync(fd, JSON.stringify({ k: "g", n: "proc.ws_bytes", v: process.memoryUsage.rss(), t }) + "\\n" +
            JSON.stringify({ k: "g", n: "proc.cpu_ns", v: (c.user + c.system) * 1000, t }) + "\\n");
        }, ${SAMPLE_MS});`,
-      { eval: true, workerData: { path: path + ".sampler.jsonl", header: header("node-sampler"), offset: Number(now()) } }
+      { eval: true, workerData: { path: target + ".sampler.jsonl", header: header("node-sampler"), offset: Number(now()) } }
     );
     w.unref();
   } catch (_) {
