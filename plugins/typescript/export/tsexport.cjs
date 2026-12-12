@@ -172,11 +172,13 @@ const priorRows = (() => {
 })();
 /** Is `abs` a file this run exports?  Without a plan, every project file; with one, the program's own files (in a later
  * configuration of a tie group, those the earlier ones rejected). */
+let ownKeys = null;
 const exportsFile = (() => {
   if (!prog) return () => true;
   let own = prog.files;
   if (priorRows) { const p = new Set(priorRows.map((l) => l.split("\t")[0])); own = own.filter((f) => p.has(f)); }
   const set = new Set(own.map((f) => key(path.join(baseDir, f))));
+  ownKeys = set;
   return (abs) => set.has(key(abs));
 })();
 const out = path.resolve(flag("--out"));
@@ -215,13 +217,43 @@ function referencedAmbients(cmd, seen) {
 }
 const rootNames = [...new Set([...parsed.fileNames, ...referencedAmbients(parsed, new Set([project]))])];
 tel.attr("root_files", rootNames.length);
+// WG-6761: a program whose roots and options are those of one this ingest has already checked (the same configuration in
+// another group of the plan, or one that differs from it in name only) is the same program, and it rejects the same files
+// with the same errors. Each checked program leaves its signature, every error it found and the diagnostics of its
+// program-level and external files in `check-<signature>.json` beside the export; a program whose files were all rejected
+// there exports nothing, so it reads that file instead of reading, parsing and checking the whole program again. A program
+// with a file the earlier check accepted still checks, as before.
+const sigOf = () => crypto.createHash("sha256").update(JSON.stringify({
+  ts: ts.version, lib: tslib, roots: rootNames.slice().sort(),
+  options: Object.fromEntries(Object.entries(options).filter(([k]) => k !== "configFilePath").sort(([a], [b]) => (a < b ? -1 : 1))),
+  parseErrors: (parsed.errors || []).map((d) => d.code + ":" + ts.flattenDiagnosticMessageText(d.messageText, "\n")),
+  references: (parsed.projectReferences || []).map((r) => r.path),
+})).digest("hex");
+const signature = sigOf();
+const checkFile = path.join(path.dirname(out), "check-" + signature.slice(0, 32) + ".json");
+const sharedCheck = (() => {
+  if (!prog || !ownKeys || ownKeys.size === 0 || !fs.existsSync(checkFile)) return null;
+  const c = JSON.parse(fs.readFileSync(checkFile, "utf8"));
+  if (c.signature !== signature || !c.shareable) return null;
+  const rejectedKeys = new Set(c.errors.filter((e) => e.file !== null).map((e) => key(path.resolve(baseDir, e.file))));
+  for (const k of ownKeys) if (!rejectedKeys.has(k)) return null;
+  return c;
+})();
+let program, checker, errors, diags, savedErrors = null, savedDiags = null;
+if (sharedCheck) {
+  tel.attr("shared_check", 1);
+  savedErrors = sharedCheck.errors; savedDiags = sharedCheck.diags;
+  // every file this run is asked to check was rejected by the identical program before: its errors are those rows
+  errors = [];
+  diags = [];
+} else {
 // createProgram reads and parses every file the roots reach (module resolution included)
-const program = T("ts.program", () => {
+program = T("ts.program", () => {
   const p = ts.createProgram({ rootNames, options });
   tel.attr("source_files", p.getSourceFiles().length);
   return p;
 }, true);
-const checker = T("ts.checker", () => program.getTypeChecker(), true);
+checker = T("ts.checker", () => program.getTypeChecker(), true);
 // the checker, file by file: the syntactic and semantic diagnostics are cached by the program, so the pre-emit
 // diagnostics below answer from that cache (the same diagnostics, in the same order) and each file's check is timed
 T("ts.check", () => {
@@ -235,34 +267,40 @@ T("ts.check", () => {
     });
   }
 }, true);
-const diags = T("ts.diagnostics", () => ts.getPreEmitDiagnostics(program), true);
-
+diags = T("ts.diagnostics", () => ts.getPreEmitDiagnostics(program), true);
+errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error);
+}
+// the files of the project: its own sources (not the default library, not node_modules, not declarations
+// o
 // a file the checker rejects is refused by name (WG-6725): its errors go to `<out>.refused.tsv`, and the file is left
-// out of the export; the program's own errors (an option, a missing type library: no file) are written there too
-const errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error);
+// out of the export; the program's own errors (an option, a missing type library: no file) are written there too.
+// `entries` is every error of the program, whoever's file it is; this run keeps those of the files it exports
+const entries = savedErrors || errors.map((e) => {
+  let where = "-\t0\t0";
+  if (e.file) {
+    const lc = e.start !== undefined ? e.file.getLineAndCharacterOfPosition(e.start) : { line: -1, character: -1 };
+    where = `${relPath(e.file.fileName)}\t${lc.line + 1}\t${lc.character + 1}`;
+  }
+  return { file: e.file ? relPath(e.file.fileName) : null, code: e.code, text: ts.flattenDiagnosticMessageText(e.messageText, "\n"),
+    row: `${where}\tTS${e.code}\t${ts.flattenDiagnosticMessageText(e.messageText, " ").replace(/[\t\r\n]+/g, " ")}` };
+});
+const mine0 = entries.filter((e) => e.file === null || exportsFile(path.resolve(baseDir, e.file)));
 if (tel.on) {
   // the errors by code, and the modules that do not resolve (TS2307), as counters: what the program lacks
-  for (const d of errors) {
-    if (d.file && !exportsFile(path.resolve(d.file.fileName))) continue;
-    tel.count("ts.error TS" + d.code, 1);
-    if (d.code === 2307) {
-      const m = /'([^']+)'/.exec(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+  for (const e of mine0) {
+    tel.count("ts.error TS" + e.code, 1);
+    if (e.code === 2307) {
+      const m = /'([^']+)'/.exec(e.text);
       if (m) tel.count("ts.missing-module " + m[1], 1);
     }
   }
 }
-const refused = new Set();
+const refusedRel = new Set();
 {
   const rows = [];
-  for (const e of errors) {
-    if (e.file && !exportsFile(path.resolve(e.file.fileName))) continue;
-    let where = "-\t0\t0";
-    if (e.file) {
-      refused.add(e.file);
-      const lc = e.start !== undefined ? e.file.getLineAndCharacterOfPosition(e.start) : { line: -1, character: -1 };
-      where = `${relPath(e.file.fileName)}\t${lc.line + 1}\t${lc.character + 1}`;
-    }
-    rows.push(`${where}\tTS${e.code}\t${ts.flattenDiagnosticMessageText(e.messageText, " ").replace(/[\t\r\n]+/g, " ")}`);
+  for (const e of mine0) {
+    if (e.file !== null) refusedRel.add(e.file);
+    rows.push(e.row);
   }
   // in a plan every row names the configuration that rejected the file; a file rejected by an earlier configuration of
   // its tie group carries those rows too. A configuration with a later one in its group passes its rejected files on
@@ -271,7 +309,7 @@ const refused = new Set();
   let sink = out + ".refused.tsv";
   if (prog) {
     const mine = rows.map((r) => r + "\t" + prog.tsconfig);
-    const rejected = new Set([...refused].map((sf) => relPath(sf.fileName)));
+    const rejected = refusedRel;
     outRows = (priorRows || []).filter((l) => rejected.has(l.split("\t")[0])).concat(mine.filter((l) => !l.startsWith("-\t")));
     // the program's own errors (no file) are this configuration's, not a file's: they stay in its refusals and are
     // not passed on (a later configuration has no file to check for them)
@@ -282,22 +320,21 @@ const refused = new Set();
     } else outRows = outRows.concat(own);
   }
   if (outRows.length > 0 || fs.existsSync(sink)) fs.writeFileSync(sink, outRows.length ? outRows.join("\n") + "\n" : "");
-  tel.attr("refused_files", refused.size);
-  tel.attr("program_errors", errors.filter((e) => !e.file).length);
-  if (tel.on) for (const sf of refused) {
-    const first = errors.find((e) => e.file === sf);
+  tel.attr("refused_files", refusedRel.size);
+  tel.attr("program_errors", mine0.filter((e) => e.file === null).length);
+  if (tel.on) for (const rel of refusedRel) {
+    const first = mine0.find((e) => e.file === rel);
     tel.count("ts.refused-file TS" + first.code, 1);
   }
 }
 
 // the files of the project: its own sources (not the default library, not node_modules, not declarations
 // of another package)
-const files = program
-  .getSourceFiles()
+const files = (program ? program.getSourceFiles() : [])
   .filter((sf) => !program.isSourceFileDefaultLibrary(sf) && !program.isSourceFileFromExternalLibrary(sf))
   .filter((sf) => {
     const abs = path.resolve(sf.fileName);
-    return inBase(abs) && exportsFile(abs) && !refused.has(sf);
+    return inBase(abs) && exportsFile(abs) && !refusedRel.has(relPath(sf.fileName));
   })
   .sort((a, b) => (relPath(a.fileName) < relPath(b.fileName) ? -1 : relPath(a.fileName) > relPath(b.fileName) ? 1 : 0));
 
@@ -440,13 +477,23 @@ T("ts.export.nodes", () => {
 }, true);
 
 // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
+const diagLine = (d, fi) => {
+  const pos = d.start === undefined ? 0 : d.start;
+  return `DIAG ${fi} ${d.code} ${pos} ${d.category} ${u16(ts.flattenDiagnosticMessageText(d.messageText, "\n"))}`;
+};
 const diagLines = [];
 for (const d of diags) {
   // the diagnostics of the exported files and of the program; a refused or another program's file is not exported
   if (d.file && !fileIndex.has(d.file) && inBase(path.resolve(d.file.fileName))) continue;
-  const fi = d.file ? fileIndex.get(d.file) || 0 : 0;
-  const pos = d.start === undefined ? 0 : d.start;
-  diagLines.push(`DIAG ${fi} ${d.code} ${pos} ${d.category} ${u16(ts.flattenDiagnosticMessageText(d.messageText, "\n"))}`);
+  diagLines.push(diagLine(d, d.file ? fileIndex.get(d.file) || 0 : 0));
+}
+if (savedDiags) for (const l of savedDiags) diagLines.push(l);
+// what a later configuration with the same roots and options reads (WG-6761): the program's errors, and the diagnostic
+// lines an export of none of its files has. A diagnostic of a configuration file is not shared: it names the file.
+if (prog) {
+  const own = savedDiags || diags.filter((d) => !d.file || !inBase(path.resolve(d.file.fileName))).map((d) => diagLine(d, 0));
+  if (!sharedCheck) fs.writeFileSync(checkFile, JSON.stringify({ signature, shareable: !entries.some((e) => e.file !== null && e.file.endsWith(".json")),
+    errors: entries, diags: own }) + "\n");
 }
 
 for (const part of [typeLines, symLines, nodeLines, importLines, diagLines]) for (const l of part) lines.push(l);
