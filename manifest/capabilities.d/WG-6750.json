@@ -3,6 +3,6 @@
     "status": "implemented",
     "modules": ["Noema.Lib.Stdlib.Ui", "Codegen.HostEgui", "NoemaTests.HostTest"],
     "limitations": [
-      "The native window has no file dialog backend (none is vendored): a pick there is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
+      "On a target with no file dialog backend compiled in (Linux) a native pick is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
       "A failure of the platform's URL opener is not reported to the application" ] }
 ]

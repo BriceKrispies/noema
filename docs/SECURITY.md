@@ -1156,8 +1156,10 @@ grants none of them, and a run grants them explicitly (`noema-app --grant app.op
 or that escapes through a symbolic link, is refused as `write_file.path-outside-grant`), and the URL schemes
 `open_url` allows besides `https` (nothing else by default). The results a replay could not reproduce (a pick, a
 write) are recorded in the input trace; a replay feeds the recorded result back, opens no dialog, and checks a
-write against the recording instead of performing it. The vendored tree has no file dialog crate: the native
-window's `pick_file` is the named refusal `pick_file.no-dialog-backend`; headless runs and tests use a scripted
+write against the recording instead of performing it. The native window's `pick_file` (under the `app.pick_file`
+grant) opens the operating system's file dialog through the vendored `rfd` crate (WG-6757; Windows and macOS, modal on
+the UI thread, answered as `FilePicked` or `FilePickCancelled` on the next step); on a target with no dialog backend
+compiled in (Linux) it is the named refusal `pick_file.no-dialog-backend`; headless runs and tests use a scripted
 dialog. A trace records the grants it ran under (its first line); replay uses them and refuses by name
 (`refused:grants-differ`) if the command line names different grants, so a trace is never replayed under other
 authority.
