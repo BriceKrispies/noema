@@ -14,7 +14,9 @@ noema-query --db DB effects NAME               what NAME does, itself and throug
 noema-query --db DB unknowns                   every relation no link step could resolve, with its reason
 noema-query --db DB stats                      the constructs and facts a query reads
 noema-query --db DB check                      relations that name a construct the store does not have
-noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Query.Facts`): sites are checked against layer 1
+noema-query --db DB commit-facts --repo R [--replace] FILE...   commit fact files (`Noema.Query.Facts`): sites are checked against layer 1;
+                                               --replace also removes every fact sited in R that the files no longer hold
+noema-query --db DB ids [PREFIX]               every object id of the head with its content id, sorted (to compare stores)
 noema-query --db DB file-census [--repo R]     per file of layer 1: its form, its constructs, the facts and unknowns sited in it (WG-6553)
 noema-query --db DB constructs                 every construct: name, kind, file, extent (widened to the layer-1 item), the reason it has no node
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
@@ -54,7 +56,8 @@ def fileBytes (snap : Snapshot) (repo path : String) : Option ByteArray :=
   | none => (valueOf? snap (rawId repo path)).bind bytesOfObject?
 
 def commitFacts (c : Cfg) : IO UInt32 := do
-  if c.repo.isEmpty || c.rest.isEmpty then do IO.eprintln "usage: commit-facts --repo R FILE..."; return 2
+  if c.repo.isEmpty || c.rest.isEmpty then do IO.eprintln "usage: commit-facts --repo R [--replace] FILE..."; return 2
+  let replace := c.rest.contains "--replace"
   let (db, sv) ← openServer c.db
   let hooks := dbHooks db
   let some snap := head? sv | do IO.eprintln "no head revision"; return 1
@@ -62,7 +65,7 @@ def commitFacts (c : Cfg) : IO UInt32 := do
     (valueOf? snap (fileId c.repo p)).bind dataToTree
   let mut facts : Array Fact := #[]
   let mut bad : Array String := #[]
-  for f in c.rest.drop 1 do
+  for f in (c.rest.drop 1).filter (· != "--replace") do
     match parseFile (← IO.FS.readFile f) with
     | .error e => bad := bad.push s!"{f}: {e}"
     | .ok raws =>
@@ -72,10 +75,25 @@ def commitFacts (c : Cfg) : IO UInt32 := do
         | .error e => bad := bad.push s!"{f}: {e}"
   for b in bad do IO.eprintln s!"REFUSED {b}"
   let objs := Layer2.typeObjects ++ Query.typeObjects ++ facts.toList.map Fact.object
-  match ← commitObjects hooks sv objs s!"WG-6596: {facts.size} cross-language facts" with
-  | .error e => do IO.eprintln e; Sqlite.close db; return 1
-  | .ok _ => pure ()
+  let sv ← match ← commitObjects hooks sv objs s!"WG-6596: {facts.size} cross-language facts" (authorize := replace) with
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+    | .ok sv' => pure sv'
   IO.println s!"committed {facts.size} facts, refused {bad.size}"
+  if replace && bad.isEmpty then
+    -- the facts of R the new files do not hold: sited in a file of R (the site is the file's layer-1 id)
+    let keep : Std.HashSet ObjId := facts.foldl (fun s f => s.insert f.id) {}
+    let pre := fileId c.repo ""
+    let stale := sortStrings (snap.entries.filterMap fun (id, o) =>
+      if !isFactId id || keep.contains id then none
+      else match o with
+        | .value vd => match Fact.ofD vd.val with
+          | some (.edge _ _ _ _ a) | some (.unknown _ _ _ _ a) => if a.site.startsWith pre then some id else none
+          | none => none
+        | _ => none)
+    match ← removeObjects hooks sv stale s!"{stale.length} facts no longer held" with
+    | .error e => do IO.eprintln e; Sqlite.close db; return 1
+    | .ok _ => pure ()
+    IO.println s!"removed {stale.length} stale facts"
   Sqlite.close db
   return if bad.isEmpty then 0 else 1
 
@@ -143,6 +161,15 @@ def main (args : List String) : IO UInt32 := do
   match c.rest with
   | "commit-facts" :: _ => commitFacts c
   | "commit-report" :: _ => commitReport c
+  | "ids" :: pre =>
+    let (db, sv) ← openServer c.db
+    let some snap := head? sv | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+    let p := pre.headD ""
+    for l in sortStrings (snap.entries.filterMap fun (id, o) =>
+        if id.startsWith p then some s!"{id}\t{(Hash.contentIdOf o).hex}" else none) do
+      IO.println l
+    Sqlite.close db
+    return 0
   | "report" :: _ => printStored c
   | "file-census" :: _ =>
     match ← withSnap c with

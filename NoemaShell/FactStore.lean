@@ -34,13 +34,30 @@ where
 
 /-- Commits objects in batches of `batch`; objects already stored with the same content id are sent again (the store keeps
 one). Returns the server after the last commit, or the first error. -/
-def commitObjects (h : Rpc.Hooks) (sv : Server) (objs : List (ObjId × SemObject)) (message : String) (batch : Nat := 200) :
-    IO (Except String Server) := do
+def commitObjects (h : Rpc.Hooks) (sv : Server) (objs : List (ObjId × SemObject)) (message : String) (batch : Nat := 200)
+    (authorize : Bool := false) : IO (Except String Server) := do
   let mut st := sv
   let mut n := 1
   for grp in chunks batch objs do
     let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
-    let (st', resp) ← Rpc.step h st (req n "txn.commit" (J.obj [("message", .str message), ("ops", .arr ops)]))
+    -- with `authorize`, replacing an object's content is an intended change (a re-ingest), not one to prove
+    let auth := if authorize then [("authorizedChanges", J.arr (grp.map fun p => .str p.1))] else []
+    let (st', resp) ← Rpc.step h st (req n "txn.commit" (J.obj ([("message", .str message), ("ops", .arr ops)] ++ auth)))
+    n := n + 1
+    match errorOf resp with
+    | some e => return .error s!"txn.commit: {String.ofList (e.toList.take 600)}"
+    | none => st := st'
+  return .ok st
+
+/-- Remove objects by id, in batches of `batch`; every id must be in the head snapshot. -/
+def removeObjects (h : Rpc.Hooks) (sv : Server) (ids : List ObjId) (message : String) (batch : Nat := 200) :
+    IO (Except String Server) := do
+  let mut st := sv
+  let mut n := 1
+  for grp in chunks batch ids do
+    let ops := grp.map fun id => J.obj [("remove", .str id)]
+    let (st', resp) ← Rpc.step h st (req n "txn.commit"
+      (J.obj [("message", .str message), ("ops", .arr ops), ("authorizedChanges", .arr (grp.map .str))]))
     n := n + 1
     match errorOf resp with
     | some e => return .error s!"txn.commit: {String.ofList (e.toList.take 600)}"

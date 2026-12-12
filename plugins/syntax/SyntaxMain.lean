@@ -9,7 +9,7 @@ Every request goes through the JSON-RPC API of a Noema server over a store datab
 
 ```
 noema-syntax commit  --db DB --repo NAME --commit REV --base DIR --files LSFILES --bundle B.nsyb
-                     --refusals R.tsv --kinds DIR [--batch N] [--message M]
+                     --refusals R.tsv --kinds DIR [--since OLDREV] [--batch N] [--message M]
 noema-syntax print   --db DB --repo NAME --base DIR [--out DIR]
 noema-syntax seed-export  --db DB --repo NAME --out FILE [--commit REV]
 noema-syntax seed-compile --in FILE --out DIR
@@ -22,6 +22,12 @@ noema-syntax plugins [--exporter DESCRIBE.jsonl]
   at `REV`), reads its bytes from `BASE`, takes its tree from the bundle when a plugin claims it and the
   exporter trusted it, and stores a `syn.File` (or the exact bytes as a `syn.Raw` with the named reason),
   the ingest's source object (repository, commit, path, mode, git blob id, SHA-256, bytes) and the commit's census.  Nothing is dropped.
+  With `--since OLDREV` (a commit whose census the store holds) the commit is incremental: a file whose source
+  object (mode, path and the blob of its bytes) is unchanged keeps its census entry, so the bundle need only hold
+  the changed files, and a changed file the bundle does not hold is an error;
+  the layer-1 and source objects of deleted files, and of the previous form of changed ones, are removed, as are
+  the census of OLDREV and the region objects no file reaches any more.  `BASE` must be a clean checkout of REV;
+  a file whose index blob is unchanged is not read.
   `--kinds DIR` holds `GRAMMAR.tsv`, the output of `nsyn-export kinds --grammar GRAMMAR`.
 * `print`: reads the census, then every file back from the store, prints it and compares with `BASE`; the
   SHA-256 of the stored source must match the bytes too.
@@ -54,6 +60,7 @@ structure Cfg where
   db : String := ""
   repo : String := ""
   commit : String := ""
+  since : String := ""
   base : String := ""
   files : String := ""
   bundle : String := ""
@@ -75,6 +82,7 @@ def parseArgs : List String → Cfg → Cfg
   | "--repo" :: v :: r, c => parseArgs r { c with repo := v }
   | "--commit" :: v :: r, c => parseArgs r { c with commit := v }
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
+  | "--since" :: v :: r, c => parseArgs r { c with since := v }
   | "--files" :: v :: r, c => parseArgs r { c with files := v }
   | "--bundle" :: v :: r, c => parseArgs r { c with bundle := v }
   | "--refusals" :: v :: r, c => parseArgs r { c with refusals := v }
@@ -115,18 +123,19 @@ def fileSize (p : String) : IO Nat := do
   try pure (← System.FilePath.metadata p).byteSize.toNat catch _ => pure 0
 
 /-- The rows of `git ls-files -s -z`: `<mode> <blob> <stage>\t<path>`, NUL separated. -/
-def parseLsFiles (raw : ByteArray) : Except String (List (String × String)) := do
+def parseLsFiles (raw : ByteArray) : Except String (List (String × String × String)) := do
   let text ← match String.fromUTF8? raw with
     | some t => pure t
     | none => throw "the file list is not UTF-8"
-  let mut rows : Array (String × String) := #[]
+  let mut rows : Array (String × String × String) := #[]
   for ent in text.splitOn "\x00" do
     if ent.isEmpty then continue
     match ent.splitOn "\t" with
     | hdr :: pathParts =>
       let path := "\t".intercalate pathParts
       match hdr.splitOn " " with
-      | mode :: _ => rows := rows.push (mode, path)
+      | mode :: blob :: _ => rows := rows.push (mode, blob, path)
+      | [_] => throw s!"bad row {ent}"
       | [] => throw s!"bad row {ent}"
     | [] => throw s!"bad row {ent}"
   return rows.toList
@@ -142,6 +151,36 @@ def head? (sv : Server) : Option Snapshot := do
   some rv.snapshot
 
 /-! ## commit -/
+
+/-- `txn.commit` parameters for an ingest: the objects it writes or removes are authorized changes, since a new
+commit of the source changes layer 1 by intent (an object whose content is unchanged needs no authority). -/
+def txnParams (message : String) (ops : List J) (ids : List ObjId) : J :=
+  J.obj [("message", .str message), ("ops", .arr ops), ("authorizedChanges", .arr (ids.map .str))]
+
+/-- The region-child object ids a stored tree value names (`regionD` nodes), in order. -/
+partial def regionRefs : DataVal → Array ObjId → Array ObjId
+  | .lit _, acc => acc
+  | .con t k args, acc =>
+    let acc := if t == tNode && k == 5 then
+        match args[1]? with
+        | some (Noema.DataVal.lit (Noema.Lit.str s)) => acc.push s
+        | _ => acc
+      else acc
+    args.foldl (fun a d => regionRefs d a) acc
+
+/-- The region objects reachable from the given values through region nodes, nested regions included. -/
+def reachRegions (snap : Snapshot) (roots : List DataVal) : Std.HashSet ObjId := Id.run do
+  let mut seen : Std.HashSet ObjId := {}
+  let mut work : Array ObjId := roots.foldl (fun a d => regionRefs d a) #[]
+  let mut fuel := snap.entries.length + work.size + 1
+  while fuel > 0 && !work.isEmpty do
+    fuel := fuel - 1
+    let id := work.back!
+    work := work.pop
+    if seen.contains id then continue
+    seen := seen.insert id
+    if let some (.value vd) := snap.get? id then work := regionRefs vd.val work
+  return seen
 
 def commit (c : Cfg) : IO UInt32 := do
   if c.repo.isEmpty || c.repo.contains ':' then do IO.eprintln "--repo NAME (no ':') is required"; return 2
@@ -178,6 +217,16 @@ def commit (c : Cfg) : IO UInt32 := do
     let s ← snap
     let o ← s.get? id
     some (Hash.contentIdOf o).hex
+  let has (id : ObjId) : Bool := (snap.bind (·.get? id)).isSome
+  -- the census an incremental commit starts from, by path
+  let prior : Std.HashMap String CensusEntry ← if c.since.isEmpty then pure {} else
+    match snap.bind (·.get? (Ingest.censusId c.repo c.since)) with
+    | some (.census d) => pure (d.entries.foldl (fun m e => m.insert e.path e) {})
+    | _ => do IO.eprintln s!"--since {c.since}: the store holds no census of {c.repo} at that commit"; Sqlite.close db; return 1
+  let mut removals : Array ObjId := #[]
+  let mut kept := 0
+  -- the layer-1 values a changed or deleted file held before: their regions may become garbage
+  let mut oldValues : List DataVal := []
   -- objects are sent as soon as a batch is full, file by file, so the store is written while the ingest runs and
   -- the ingest never holds more than one batch of objects beyond the store itself
   let batch := max c.batch 1
@@ -189,11 +238,25 @@ def commit (c : Cfg) : IO UInt32 := do
   let mut census : Array CensusEntry := #[]
   let mut grammarsUsed : Std.HashMap String Unit := {}
   let mut srcBytes := 0
-  for (mode, path) in ls do
+  for (mode, blob, path) in ls do
+    if let some e := prior.get? path then
+      if e.source == Ingest.sourceId c.repo mode blob path then
+        census := census.push e
+        kept := kept + 1
+        continue
     let bytes ← try IO.FS.readBinFile (c.base ++ "/" ++ path) catch _ => do
       IO.eprintln s!"{path}: cannot read"; Sqlite.close db; return 1
     srcBytes := srcBytes + bytes.size
+    -- the checkout's bytes may differ from the index blob (line-ending conversion): the bytes decide, as in a full commit
+    if let some e := prior.get? path then
+      if e.source == sourceIdOfBytes c.repo mode path bytes then
+        census := census.push e
+        kept := kept + 1
+        continue
     let blob := blobOf path
+    if !c.since.isEmpty && blob.isNone && (refusals.get? path).isNone && (claimFirst SyntaxLang.plugins path).isSome then
+      IO.eprintln s!"{path}: changed since {c.since} but not in the bundle (bundle every file git reports changed)"
+      Sqlite.close db; return 1
     let ex : Export := { blob, refusal := refusals.get? path }
     let cl := classify SyntaxLang.plugins kindCount c.repo mode path bytes ex
     let sid := sourceIdOfBytes c.repo mode path bytes
@@ -206,6 +269,11 @@ def commit (c : Cfg) : IO UInt32 := do
     -- (it keeps the commit that first stored it) and is not written again
     if (snap.bind (·.get? sid)).isNone then pending := pending.push (sid, sourceObject c.repo c.commit mode path bytes)
     pending := pending.push (cl.id, .value ⟨cl.ty, cl.value⟩)
+    if let some e := prior.get? path then
+      if e.source != sid && has e.source then removals := removals.push e.source
+      for id in [fileId c.repo path, rawId c.repo path, configId c.repo path] do
+        if let some (.value vd) := snap.bind (·.get? id) then oldValues := vd.val :: oldValues
+        if id != cl.id && has id then removals := removals.push id
     -- the child trees of the regions of a parsed file (WG-6540): one object each, keyed by their blob's content id
     if let .parsed _ _ := cl.verdict then
       if let some b := blob then
@@ -222,11 +290,22 @@ def commit (c : Cfg) : IO UInt32 := do
         if existingId id == some (Hash.contentIdOf o).hex then reused := reused + 1
       sent := sent + grp.length
       let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
-      let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
+      let (st', r) ← call hooks st n "txn.commit" (txnParams c.message ops (grp.map (·.1)))
       n := n + 1
       match r with
       | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
       | .ok _ => st := st'
+  -- an incremental commit removes what the files no longer at REV left behind, and the census it started from
+  if !c.since.isEmpty then
+    let present : Std.HashSet String := ls.foldl (fun s (_, _, p) => s.insert p) {}
+    let gone := (prior.toList.filter fun (p, _) => !present.contains p).map Prod.snd
+    for e in gone.toArray.qsort (fun a b => a.path < b.path) do
+      for id in [fileId c.repo e.path, rawId c.repo e.path, configId c.repo e.path, e.source] do
+        if let some (.value vd) := snap.bind (·.get? id) then oldValues := vd.val :: oldValues
+        if has id then removals := removals.push id
+    if c.since != c.commit && has (Ingest.censusId c.repo c.since) then
+      removals := removals.push (Ingest.censusId c.repo c.since)
+    IO.println s!"since {c.since}: {kept} files unchanged, {ls.length - kept} added or changed, {gone.length} deleted"
   -- the census names every file, so it goes last, with whatever is still pending
   pending := pending.push (Ingest.censusId c.repo c.commit, .census { repo := c.repo, commit := c.commit, entries := census.toList })
   for grp in chunks batch pending.toList do
@@ -234,11 +313,29 @@ def commit (c : Cfg) : IO UInt32 := do
       if existingId id == some (Hash.contentIdOf o).hex then reused := reused + 1
     sent := sent + grp.length
     let ops := grp.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
-    let (st', r) ← call hooks st n "txn.commit" (J.obj [("message", .str c.message), ("ops", .arr ops)])
+    let (st', r) ← call hooks st n "txn.commit" (txnParams c.message ops (grp.map (·.1)))
     n := n + 1
     match r with
     | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
     | .ok _ => st := st'
+  -- regions the old forms reached that no stored file reaches now; only then is every file walked
+  if !c.since.isEmpty then
+    let some snap1 := head? st | do IO.eprintln "no head revision after the commit"; Sqlite.close db; return 1
+    let candidates := (reachRegions snap1 oldValues).toList.filter fun id => (snap1.get? id).isSome
+    let mut garbage : Array ObjId := #[]
+    if !candidates.isEmpty then
+      let live := reachRegions snap1 (snap1.entries.filterMap fun (id, o) =>
+        if id.startsWith "syn.file:" then match o with | .value vd => some vd.val | _ => none else none)
+      garbage := (candidates.filter fun id => !live.contains id).toArray
+    let removeIds : Array ObjId := ((removals ++ garbage).foldl (fun (s : Std.HashSet ObjId) i => s.insert i) {}).toArray.qsort (· < ·)
+    for grp in chunks batch removeIds.toList do
+      let ops := grp.map fun id => J.obj [("remove", .str id)]
+      let (st', r) ← call hooks st n "txn.commit" (txnParams c.message ops grp)
+      n := n + 1
+      match r with
+      | .error e => do IO.eprintln s!"remove failed: {e}"; Sqlite.close db; return 1
+      | .ok _ => st := st'
+    IO.println s!"removed {removeIds.size} objects ({garbage.size} unreachable regions)"
   let (rows1, bytes1) ← storeCounts db
   let dbSize ← fileSize c.db
   IO.println s!"files: {ls.length} ({srcBytes} bytes), objects sent {sent}, reused at the same content id {reused}"

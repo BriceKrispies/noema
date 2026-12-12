@@ -124,7 +124,9 @@ def stamp (path prefix_ : String) : IO String := do
 
 /-- `query-batch --db DB --repo R --list LIST --out DIR`: `query-l2` and `query-facts` for every line of LIST
 (`name TAB export TAB prefix`), the stored files read once. Each export commits its constructs, then writes
-`DIR/<name>.tsv` (its facts) and `DIR/<name>.done`; a rerun skips the exports whose `.done` still matches. -/
+`DIR/<name>.tsv` (its facts), `DIR/<name>.ids` (the object ids it committed) and `DIR/<name>.done`; a rerun skips
+the exports whose `.done` still matches. `DIR/committed.ids` is the union of the `.ids` of the last run's list: an id
+in it that no export of this list holds (a construct that is gone, an export dropped from the list) is removed. -/
 def batch (args : List String) : IO UInt32 := do
   let some db := flagOf args "--db" | do IO.eprintln "--db DB"; return 2
   let some list := flagOf args "--list" | do IO.eprintln "--list LIST"; return 2
@@ -140,7 +142,6 @@ def batch (args : List String) : IO UInt32 := do
     let done := s!"{out}/{n}.done"
     let finished ← if ← System.FilePath.pathExists done then pure ((← IO.FS.readFile done) == (← stamp e p)) else pure false
     if finished then IO.println s!"skip {n}: done" else todo := todo ++ [(n, e, p)]
-  if todo.isEmpty then do IO.println "nothing to do"; return 0
   let (dbh, sv0) ← openServer db
   let some snap := head? sv0 | do IO.eprintln "no head revision"; return 1
   let files := loadFiles snap repo
@@ -155,13 +156,36 @@ def batch (args : List String) : IO UInt32 := do
     let (specs, lines) := TypeScriptPlugin.Query.analyse files (some (TypeScriptPlugin.Query.Checker.ofDoc d p))
     let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) specs
     let all := Noema.Layer2.typeObjects ++ TypeScriptPlugin.Query.typeObjects ++ objs
-    match ← commitObjects (dbHooks dbh) sv all "WG-6596: TypeScript constructs and links" with
+    match ← commitObjects (dbHooks dbh) sv all "WG-6596: TypeScript constructs and links" (authorize := true) with
     | .error err => do IO.eprintln s!"{n}: {err}"; Sqlite.close dbh; return 1
     | .ok sv' => sv := sv'
     IO.FS.writeFile s!"{out}/{n}.tsv.tmp" (String.join (lines.map (· ++ "\n")))
     IO.FS.rename s!"{out}/{n}.tsv.tmp" s!"{out}/{n}.tsv"
+    IO.FS.writeFile s!"{out}/{n}.ids" (String.join (objs.map (·.1 ++ "\n")))
     IO.FS.writeFile s!"{out}/{n}.done" (← stamp e p)
     IO.println s!"{n}: {specs.length} constructs, {lines.length} facts, {(← IO.monoMsNow) - t0} ms"
+  -- the constructs no export of the list holds any more
+  let mut held : Std.HashSet ObjId := {}
+  let mut complete := true
+  for (n, _, _) in items do
+    let f := s!"{out}/{n}.ids"
+    if ← System.FilePath.pathExists f then
+      for l in (← IO.FS.readFile f).splitOn "\n" do
+        if !l.isEmpty then held := held.insert l
+    else complete := false
+  let prevFile := s!"{out}/committed.ids"
+  if !complete then
+    IO.println "some exports have no .ids (committed by an older query-batch): stale constructs are not removed"
+  else
+    let prevText ← if ← System.FilePath.pathExists prevFile then IO.FS.readFile prevFile else pure ""
+    let prev : List String := (prevText.splitOn "\n").filter (!·.isEmpty)
+    let some snap1 := head? sv | do IO.eprintln "no head revision"; Sqlite.close dbh; return 1
+    let stale := prev.filter fun id => !held.contains id && (snap1.get? id).isSome
+    match ← removeObjects (dbHooks dbh) sv stale "TypeScript constructs no export holds" with
+    | .error err => do IO.eprintln err; Sqlite.close dbh; return 1
+    | .ok _ => pure ()
+    IO.FS.writeFile prevFile (String.join ((held.toArray.qsort (· < ·)).toList.map (· ++ "\n")))
+    IO.println s!"removed {stale.length} constructs and links no export holds"
   Sqlite.close dbh
   return 0
 
