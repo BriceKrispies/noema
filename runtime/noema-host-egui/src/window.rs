@@ -27,12 +27,14 @@ pub struct WindowOpts {
     /// input frames fed to the window as its own input, one per frame, once the window has its size; the program
     /// clock follows the trace's (`headless::clock_ms`) while they last
     pub drive: crate::trace::Frames,
+    /// close the window once the result of the first driven input has been presented (startup measurements)
+    pub close_after_input: bool,
 }
 
 impl Default for WindowOpts {
     fn default() -> Self {
         WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0),
-            one_pixel_per_point: false, dithering: true, drive: Vec::new() }
+            one_pixel_per_point: false, dithering: true, drive: Vec::new(), close_after_input: false }
     }
 }
 
@@ -66,7 +68,7 @@ impl<P: Program> App<P> {
 impl<P: Program> eframe::App for App<P> {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if self.driving() {
-            crate::startup::mark("input_fed");
+            crate::telemetry::mark("input_fed");
             let f = &self.opts.drive[self.driven];
             for i in f {
                 // a driving trace's `started` is not this run's: the window's host has started already
@@ -81,12 +83,12 @@ impl<P: Program> eframe::App for App<P> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // the start of frame n+1 is after frame n was presented (eframe presents when `ui` returns)
         match self.frames {
-            0 => crate::startup::mark("frame1_begin"),
-            1 => crate::startup::mark("frame1_presented"),
+            0 => crate::telemetry::mark("frame1_begin"),
+            1 => crate::telemetry::mark("frame1_presented"),
             _ => {}
         }
-        if crate::startup::has("input_visible") { crate::startup::mark("input_presented"); }
-        if crate::startup::has("input_handled") { crate::startup::mark("input_visible_begin"); }
+        if crate::telemetry::has("input_visible") { crate::telemetry::mark("input_presented"); }
+        if crate::telemetry::has("input_handled") { crate::telemetry::mark("input_visible_begin"); }
         if self.opts.one_pixel_per_point && self.scale_stage < 2 {
             // points are pixels from here on.  The window is asked for `size` of them one frame later: a size
             // command is converted with the scale in force when it is handled, so the first frame sets the scale
@@ -111,7 +113,7 @@ impl<P: Program> eframe::App for App<P> {
             Ok(view) => {
                 let events = draw(ui, &view, &mut self.layout);
                 // the first event a driven input raised: the program handles it in this frame
-                if !events.is_empty() && crate::startup::has("input_fed") { crate::startup::mark("input_handled"); }
+                if !events.is_empty() && crate::telemetry::has("input_fed") { crate::telemetry::mark("input_handled"); }
                 for e in events { self.host.dispatch(now, e); }
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
@@ -131,10 +133,9 @@ impl<P: Program> eframe::App for App<P> {
             fx.dirty_window = false;
         }
         self.frames += 1;
-        if self.frames == 1 { crate::startup::mark("frame1_end"); }
-        if crate::startup::has("input_visible_begin") { crate::startup::mark("input_visible"); }
-        if crate::startup::has("input_presented") && crate::startup::enabled() {
-            crate::startup::write();
+        if self.frames == 1 { crate::telemetry::mark("frame1_end"); }
+        if crate::telemetry::has("input_visible_begin") { crate::telemetry::mark("input_visible"); }
+        if self.opts.close_after_input && crate::telemetry::has("input_presented") {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         // a screenshot is requested once; the callback saves it and raises `shot_done`
@@ -173,12 +174,30 @@ pub fn run<P: Program + 'static>(title: &str, authority: Authority, max_frames: 
 /// Run a host (fresh, or resumed from a replayed trace) in a native window.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run_host<P: Program + 'static>(title: &str, host: Host<P>, opts: WindowOpts) -> eframe::Result {
+    run_host_with(title, host, opts, crate::gpu::prepare())
+}
+
+/// Run a host in a native window on a graphics device whose creation started earlier (`gpu::prepare`), so the
+/// caller's own setup overlaps it.  The telemetry trace is written when the window closes.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: WindowOpts, gpu: crate::gpu::Prepared) -> eframe::Result {
     let size = opts.size;
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([size.0, size.1]).with_title(title),
         dithering: opts.dithering,
+        event_loop_builder: Some(Box::new(|_| crate::telemetry::mark("event_loop"))),
+        window_builder: Some(Box::new(|b| { crate::telemetry::mark("window_build"); b })),
         ..Default::default()
     };
-    crate::startup::mark("window_requested");
-    eframe::run_native(title, options, Box::new(move |_cc| { crate::startup::mark("window_created"); Ok(Box::new(App::<P>::new(host, opts))) }))
+    options.wgpu_options.wgpu_setup = crate::gpu::setup(gpu);
+    crate::telemetry::mark("window_requested");
+    let r = eframe::run_native(title, options, Box::new(move |cc| {
+        crate::telemetry::note("window_created", || cc.wgpu_render_state.as_ref().map(|rs| {
+            let i = rs.adapter.get_info();
+            vec![("backend", format!("{:?}", i.backend)), ("adapter", i.name), ("format", format!("{:?}", rs.target_format))]
+        }).unwrap_or_default());
+        Ok(Box::new(App::<P>::new(host, opts)))
+    }));
+    crate::telemetry::finish();
+    r
 }
