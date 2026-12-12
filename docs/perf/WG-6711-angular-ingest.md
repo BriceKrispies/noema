@@ -16,6 +16,7 @@ There are three samples:
   were fixed, with a 2-minute limit.
 * The third is the second again, with the compiler Angular declares (WG-6726).
 * The fourth checks each program Angular's workspace declares and refuses only the rejected files (WG-6725).
+* The fifth follows WG-6733 (every `tsconfig*.json` of a package), WG-6732 and WG-6731.
 
 ## Second sample: dependencies installed, WG-6712 and WG-6713 fixed, 2 minutes
 
@@ -87,6 +88,76 @@ the layer-1 commit would take about 95 s and end near 3.5 GiB private; any later
 whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one job would come close to the 4.5 GB
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
+
+## Fifth sample: every tsconfig of a package, WG-6732 and WG-6731 fixed
+
+Run of `out/wg6711-angular-7`, same limits as before (one job, 120 s, 4.5 GB).
+
+**Programs (WG-6733).** Every `tsconfig*.json` of a workspace package is now a candidate. The plan has 9 programs:
+
+| # | program | files |
+|---|---|---|
+| 0 | zone.js/test/typings | 1 |
+| 1 | benchpress | 43 |
+| 2 | service-worker | 54 |
+| 3 | language-service | 90 |
+| 4 | router | 120 |
+| 5 | zone.js/tsconfig-test | 220 |
+| 6 | core/tsconfig-build | 1,094 |
+| 7 | compiler-cli/tsconfig-test | 1,934 |
+| 8 | the umbrella tsconfig | the rest |
+
+Two limits of the rule, both left to the owner:
+
+* Angular's build and test configs of one package include the same files. Neither is more specific, so the tie goes
+  by name: `tsconfig-build` for core, `tsconfig-test` for compiler-cli and zone.js.
+* The benchpress specs are built with the umbrella `packages/tsconfig-test.json`, which is not in a package
+  directory. So they are still refused for missing jasmine types.
+
+**Reached.** Programs 0 to 2 were exported, and census and translation finished for 0 and 1. The census of program 2
+(service-worker) was cut at the outer limit.
+
+The bundle took 66.6 s of wall for 13 s of CPU, against 12.3 s in the fourth sample. `nsyn.read` took 54.4 s, 8.1 ms
+per file, while another agent's Rust build was loading the machine (CPU 53%). That slowdown comes from the
+environment, not this code: the bundle code did not change. The compiler-cli census was therefore measured on its
+own, from the fourth sample's export (below).
+
+| program | exported | refused |
+|---|---|---|
+| zone.js/test/typings | 1 | 0 |
+| benchpress | 29 | 14 (TS2593, jasmine types, see above) |
+| service-worker | 54 | 0 |
+
+**Translation coverage by construct:**
+
+| construct | zone.js/test/typings | benchpress |
+|---|---|---|
+| functions | 0 of 0 | 8 of 13 |
+| classes | 0 of 0 | 18 of 28 |
+| members | 0 of 0 | 69 of 162 |
+| closures | 2 of 2 | 58 of 82 |
+| module initialisers | 2 of 9 | 5 of 7 |
+| nodes translated / refused / erased / lexical | 15 / 39 / 5 / 50 | 1,152 / 3,386 / 828 / 4,267 |
+| js-census exit | 0 | **0** (was 1 before WG-6732) |
+
+The largest benchpress refusals by node count are `class-declaration` (2,442), `method-all` (127),
+`module-initialiser-refused` (122), `module-state-unknown` (105) and `method-to-upper-case` (96).
+
+**WG-6732.** A static field initialiser that makes host requests (`static SAMPLE_ID = new InjectionToken(...)`, with
+`InjectionToken` from another package) was chained into `js.heap.start`, which has no host effect. It is now left out
+of the starting heap and runs in its module's evaluation, as module-level host pieces already did. The fixture
+`host-boundary/src/statics.ts` reproduces the bug: exit 1 before the fix, exit 0 after.
+
+**WG-6731, on the compiler-cli export (1,914 files, 733,593 nodes), measured alone:** `js.run.consts` went from over
+40.3 s (still running at the stop) to 1.2 s. It had scanned every node once per file; it now groups by file once.
+The census still does not finish in 110 s. The time now goes to:
+
+* `js.translate.construct`: 74.6 s for 198 constructs, median 72 ms each, max 5.6 s;
+* `ts.source`: 17 s, 8.9 ms per file read;
+* export decode: 6.8 s.
+
+This is WG-6734. Census memory was 1.1 GiB at the stop; the compiler-cli export peaked at 2.1 GiB. corpus/web's
+census, js-census and up.tsv are byte-identical before and after WG-6731.
 
 ## Fourth sample: one program per package, rejected files refused by name (WG-6725)
 
@@ -405,7 +476,8 @@ by count not bytes, WG-6718 quadratic file list in query-l2, WG-6719 export memo
 second sample: WG-6723 SQLite transaction time in the store commit, WG-6724 kind tables launched per grammar,
 WG-6725 the export's whole-program refusal (decided and implemented on this branch). From the fourth sample: WG-6731
 module-constant translation time, WG-6732 benchpress translation untyped, WG-6733 which tsconfig checks a package's
-tests (needs a decision). WG-6712 and WG-6713 are fixed on this branch.
+tests (decided: option b), WG-6734 per-construct translation cost on large programs. WG-6712, WG-6713, WG-6731,
+WG-6732 and WG-6733 are done on this branch.
 
 ## Refusals
 
