@@ -1,0 +1,7 @@
+[
+  { "capability": "The egui host's native pick_file opens the operating system's file dialog through the vendored rfd crate (0.18.0, Win32 common dialogs on Windows, the open panel on macOS; no Linux backend), modal on the UI thread, and answers FilePicked(id, path) or FilePickCancelled(id) on the next step under the app.pick_file grant; without the grant it is HostRefused; a replay of a recorded pick feeds the recorded result and never opens a dialog",
+    "status": "implemented",
+    "modules": ["Codegen.HostEgui"],
+    "limitations": [
+      "No dialog backend is compiled in on Linux: a native pick there is HostRefused(id, \"pick_file.no-dialog-backend\")" ] }
+]
