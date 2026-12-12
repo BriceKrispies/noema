@@ -5,7 +5,18 @@
 // from the verified store of toolchain.cjs (WG-6726). Writes one file; nothing is downloaded here.
 //
 // usage: node tsexport.cjs --tslib DIR --project TSCONFIG --out FILE [--toolchain RESOLVED.json]
+//                           [--plan PLAN.json --program N]
+//        node tsexport.cjs --tslib DIR --project TSCONFIG --repo DIR --plan-out PLAN.json
 //   --toolchain: the file `toolchain.cjs resolve` wrote; a declared compiler is then recorded as a TOOLCHAIN line
+//   --plan-out: the programs of the project (WG-6725), as its build finds them: the tsconfig.json of every workspace
+//     package inside the project (pnpm-workspace.yaml, package.json `workspaces`) and every project reference, the
+//     most specific first, then the project's own tsconfig. Each source file belongs to the first program that names
+//     it as a root; the project's own program takes every file of the project no other program claimed.
+//   --plan/--program: export program N of a plan: its own files, with every path relative to the project's directory.
+//
+// A file the checker rejects is refused by name (WG-6725): it is left out of the export and its errors are written to
+// `<out>.refused.tsv` (path, line, column, code, message), with the program's own errors (no file) as path `-`. Every
+// other file of the program is exported.
 //
 // Every text field is hex: lowercase hex of the UTF-16 code units, four digits per unit, so lone surrogates
 // survive. Numbers are decimal. Ids are 1-based per record kind, assigned in traversal order, so exporting the
@@ -24,10 +35,127 @@ function flag(name) {
   return process.argv[i + 1];
 }
 
+function opt(name) {
+  const i = process.argv.indexOf(name);
+  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : null;
+}
+
 const tslib = path.resolve(flag("--tslib"));
-const project = path.resolve(flag("--project"));
-const out = path.resolve(flag("--out"));
+const rootProject = path.resolve(flag("--project"));
+const baseDir = path.dirname(rootProject);
 const ts = T("ts.load", () => require(path.join(tslib, "typescript.js")), true);
+const key = (f) => path.resolve(f).toLowerCase();
+const inBase = (abs) => abs.startsWith(baseDir + path.sep) && !abs.includes(`${path.sep}node_modules${path.sep}`);
+
+// ---- the programs of a project (WG-6725) ---------------------------------------------------------------------
+function readConfig(file) {
+  return ts.getParsedCommandLineOfConfigFile(file, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
+}
+/** Workspace package directories declared at the repository root: pnpm-workspace.yaml `packages:` and package.json
+ * `workspaces` (an array, or `{ packages }`). A pattern is a path with `*` (one directory level) and `**` (any depth)
+ * segments; a leading `!` excludes. */
+function workspaceDirs(repo) {
+  const pats = [];
+  const pw = path.join(repo, "pnpm-workspace.yaml");
+  if (fs.existsSync(pw)) {
+    let inPk = false;
+    for (const l of fs.readFileSync(pw, "utf8").split(/\r?\n/)) {
+      if (/^packages:\s*$/.test(l)) { inPk = true; continue; }
+      if (inPk && /^\S/.test(l)) inPk = false;
+      const m = inPk && /^\s+-\s+['"]?([^'"#]+?)['"]?\s*(#.*)?$/.exec(l);
+      if (m) pats.push(m[1].trim());
+    }
+  }
+  const pj = path.join(repo, "package.json");
+  if (fs.existsSync(pj)) {
+    const w = JSON.parse(fs.readFileSync(pj, "utf8")).workspaces;
+    for (const x of Array.isArray(w) ? w : w && Array.isArray(w.packages) ? w.packages : []) pats.push(x);
+  }
+  const expand = (dir, segs) => {
+    if (segs.length === 0) return [dir];
+    const [s, ...rest] = segs;
+    if (s === "**") {
+      const outD = expand(dir, rest);
+      for (const e of fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [])
+        if (e.isDirectory() && e.name !== "node_modules" && !e.name.startsWith(".")) outD.push(...expand(path.join(dir, e.name), segs));
+      return outD;
+    }
+    if (s.includes("*")) {
+      const re = new RegExp("^" + s.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$");
+      return (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [])
+        .filter((e) => e.isDirectory() && e.name !== "node_modules" && re.test(e.name))
+        .flatMap((e) => expand(path.join(dir, e.name), rest));
+    }
+    return expand(path.join(dir, s), rest);
+  };
+  const inc = new Set(), exc = new Set();
+  for (const p of pats) {
+    const neg = p.startsWith("!");
+    const segs = p.replace(/^!/, "").split("/").filter((x) => x !== "" && x !== ".");
+    for (const d of expand(repo, segs)) (neg ? exc : inc).add(path.resolve(d));
+  }
+  return [...inc].filter((d) => !exc.has(d) && fs.existsSync(d));
+}
+function plan(repo, outFile) {
+  const configs = [];
+  const seen = new Set();
+  const addRefs = (file) => {
+    const pc = readConfig(file);
+    for (const r of (pc && pc.projectReferences) || []) {
+      let f = path.resolve(r.path);
+      if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "tsconfig.json");
+      if (fs.existsSync(f) && !seen.has(key(f)) && key(f) !== key(rootProject)) { seen.add(key(f)); configs.push(f); addRefs(f); }
+    }
+  };
+  for (const d of workspaceDirs(repo)) {
+    const f = path.join(d, "tsconfig.json");
+    if (inBase(f) && fs.existsSync(f) && key(f) !== key(rootProject) && !seen.has(key(f))) { seen.add(key(f)); configs.push(f); addRefs(f); }
+  }
+  addRefs(rootProject);
+  // the most specific program first: a deeper directory claims its files before an enclosing one
+  configs.sort((a, b) => b.split(path.sep).length - a.split(path.sep).length || (a < b ? -1 : a > b ? 1 : 0));
+  configs.push(rootProject);
+  const claimed = new Set();
+  const programs = configs.map((f, i) => {
+    const pc = readConfig(f);
+    const mine = [];
+    if (i < configs.length - 1) {
+      for (const r of (pc && pc.fileNames) || []) {
+        const abs = path.resolve(r);
+        if (inBase(abs) && !claimed.has(key(abs))) { claimed.add(key(abs)); mine.push(path.relative(baseDir, abs).split(path.sep).join("/")); }
+      }
+    }
+    return { tsconfig: path.relative(baseDir, f).split(path.sep).join("/"), files: i < configs.length - 1 ? mine.sort() : null };
+  });
+  fs.writeFileSync(outFile, JSON.stringify({ base: ".", programs }, null, 1) + "\n");
+  process.stdout.write(programs.map((p, i) => `PROGRAM ${i} ${p.tsconfig} ${p.files ? p.files.length + " files" : "the rest"}`).join("\n") + "\n");
+}
+if (opt("--plan-out")) {
+  T("ts.plan", () => plan(path.resolve(flag("--repo")), path.resolve(opt("--plan-out"))), true);
+  tel.end(root);
+  process.exit(0);
+}
+
+// the program this run exports: the project's tsconfig, or program N of a plan, and the files it exports
+const planFile = opt("--plan");
+const planDoc = planFile ? JSON.parse(fs.readFileSync(planFile, "utf8")) : null;
+const programNo = planDoc ? Number(flag("--program")) : 0;
+if (planDoc && !(programNo >= 0 && programNo < planDoc.programs.length)) throw new Error("no program " + programNo + " in the plan");
+const project = planDoc ? path.resolve(baseDir, planDoc.programs[programNo].tsconfig) : rootProject;
+/** Is `abs` a file this run exports?  Without a plan, every project file; with one, the program's own files, or for the
+ * last program (the project's tsconfig) every project file no earlier program claimed. */
+const exportsFile = (() => {
+  if (!planDoc) return () => true;
+  const progs = planDoc.programs;
+  if (progs[programNo].files) {
+    const own = new Set(progs[programNo].files.map((f) => key(path.join(baseDir, f))));
+    return (abs) => own.has(key(abs));
+  }
+  const other = new Set(progs.flatMap((p) => (p.files || []).map((f) => key(path.join(baseDir, f)))));
+  return (abs) => !other.has(key(abs));
+})();
+const out = path.resolve(flag("--out"));
+tel.attr("program", path.relative(baseDir, project).split(path.sep).join("/"));
 
 function u16(s) {
   let r = "";
@@ -35,7 +163,7 @@ function u16(s) {
   return r;
 }
 function relPath(abs) {
-  return path.relative(path.dirname(project), abs).split(path.sep).join("/");
+  return path.relative(baseDir, abs).split(path.sep).join("/");
 }
 
 // ---- program -------------------------------------------------------------------------------------------
@@ -54,7 +182,6 @@ const program = T("ts.program", () => {
   return p;
 }, true);
 const checker = T("ts.checker", () => program.getTypeChecker(), true);
-const projectDir = path.dirname(project);
 // the checker, file by file: the syntactic and semantic diagnostics are cached by the program, so the pre-emit
 // diagnostics below answer from that cache (the same diagnostics, in the same order) and each file's check is timed
 T("ts.check", () => {
@@ -70,11 +197,13 @@ T("ts.check", () => {
 }, true);
 const diags = T("ts.diagnostics", () => ts.getPreEmitDiagnostics(program), true);
 
-// the checked program must be clean: a file with errors is not an export of a program that builds
+// a file the checker rejects is refused by name (WG-6725): its errors go to `<out>.refused.tsv`, and the file is left
+// out of the export; the program's own errors (an option, a missing type library: no file) are written there too
 const errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error);
 if (tel.on) {
   // the errors by code, and the modules that do not resolve (TS2307), as counters: what the program lacks
   for (const d of errors) {
+    if (d.file && !exportsFile(path.resolve(d.file.fileName))) continue;
     tel.count("ts.error TS" + d.code, 1);
     if (d.code === 2307) {
       const m = /'([^']+)'/.exec(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
@@ -82,20 +211,26 @@ if (tel.on) {
     }
   }
 }
-if (errors.length > 0) {
-  // the refusal names every error: `<out>.errors.tsv`, one line per error (file relative to the tsconfig, line, column,
-  // code, message), in the checker's order, so what the program lacks can be read without running it again
-  const rows = errors.map((e) => {
+const refused = new Set();
+{
+  const rows = [];
+  for (const e of errors) {
+    if (e.file && !exportsFile(path.resolve(e.file.fileName))) continue;
     let where = "-\t0\t0";
-    if (e.file && e.start !== undefined) {
-      const lc = e.file.getLineAndCharacterOfPosition(e.start);
+    if (e.file) {
+      refused.add(e.file);
+      const lc = e.start !== undefined ? e.file.getLineAndCharacterOfPosition(e.start) : { line: -1, character: -1 };
       where = `${relPath(e.file.fileName)}\t${lc.line + 1}\t${lc.character + 1}`;
     }
-    return `${where}\tTS${e.code}\t${ts.flattenDiagnosticMessageText(e.messageText, " ").replace(/[\t\r\n]+/g, " ")}`;
-  });
-  fs.writeFileSync(out + ".errors.tsv", rows.join("\n") + "\n");
-  const d = errors[0];
-  throw new Error(`checker reports ${errors.length} error(s); first: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+    rows.push(`${where}\tTS${e.code}\t${ts.flattenDiagnosticMessageText(e.messageText, " ").replace(/[\t\r\n]+/g, " ")}`);
+  }
+  if (rows.length > 0 || fs.existsSync(out + ".refused.tsv")) fs.writeFileSync(out + ".refused.tsv", rows.length ? rows.join("\n") + "\n" : "");
+  tel.attr("refused_files", refused.size);
+  tel.attr("program_errors", errors.filter((e) => !e.file).length);
+  if (tel.on) for (const sf of refused) {
+    const first = errors.find((e) => e.file === sf);
+    tel.count("ts.refused-file TS" + first.code, 1);
+  }
 }
 
 // the files of the project: its own sources (not the default library, not node_modules, not declarations
@@ -105,7 +240,7 @@ const files = program
   .filter((sf) => !program.isSourceFileDefaultLibrary(sf) && !program.isSourceFileFromExternalLibrary(sf))
   .filter((sf) => {
     const abs = path.resolve(sf.fileName);
-    return abs.startsWith(projectDir + path.sep) && !abs.includes(`${path.sep}node_modules${path.sep}`);
+    return inBase(abs) && exportsFile(abs) && !refused.has(sf);
   })
   .sort((a, b) => (relPath(a.fileName) < relPath(b.fileName) ? -1 : relPath(a.fileName) > relPath(b.fileName) ? 1 : 0));
 
@@ -248,6 +383,8 @@ T("ts.export.nodes", () => {
 // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
 const diagLines = [];
 for (const d of diags) {
+  // the diagnostics of the exported files and of the program; a refused or another program's file is not exported
+  if (d.file && !fileIndex.has(d.file) && inBase(path.resolve(d.file.fileName))) continue;
   const fi = d.file ? fileIndex.get(d.file) || 0 : 0;
   const pos = d.start === undefined ? 0 : d.start;
   diagLines.push(`DIAG ${fi} ${d.code} ${pos} ${d.category} ${u16(ts.flattenDiagnosticMessageText(d.messageText, "\n"))}`);
@@ -266,6 +403,7 @@ for (const l of lines) {
 if (buf.length) fs.writeSync(fd, buf.join("\n") + "\n");
 fs.closeSync(fd);
 tel.attr("lines", lines.length);
+tel.attr("files", files.length);
 tel.end(wspan);
 tel.end(root);
 process.stdout.write(`exported ${files.length} files, ${nodeCount} nodes, ${typeLines.length} types, ${symLines.length} symbols\n`);
