@@ -3,6 +3,7 @@ import Noema.Graph.Hash
 import Noema.Lang.Gate
 import Noema.Core.Machine
 import Noema.Core.Check
+import NoemaTests.Blake3Vectors
 /-!
 # Tests of the Noema language, Tier 0 (WG-6693)
 
@@ -356,9 +357,10 @@ def main : IO UInt32 := do
   negatives log
   derivation log
   tier1 log
+  let vectors ← NoemaTests.Blake3Vectors.run log "NoemaTests/fixtures/blake3/test_vectors.json"
   let fails ← log.get
   if fails.isEmpty then
-    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, standard library)"
+    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, standard library, {vectors} BLAKE3 official vectors)"
     return 0
   else
     for f in fails do IO.eprintln f

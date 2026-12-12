@@ -1,0 +1,7 @@
+test_vectors.json is the official BLAKE3 test vector file, unmodified.
+URL:        https://raw.githubusercontent.com/BLAKE3-team/BLAKE3/3d2992d47ca48a023da9f20dd458d1dadc3ab895/test_vectors/test_vectors.json
+Release:    BLAKE3-team/BLAKE3 tag 1.8.9 (latest release when fetched, 2026-12-12)
+Commit:     3d2992d47ca48a023da9f20dd458d1dadc3ab895
+SHA-256:    dcb91ea8accc77e6d6e632af7cdc1a99a9f3ae78cf648da595c7d064db32f624
+Git blob:   f6da91792c6cdf5c6a0f6dad01803045bb204a68 (equal to the blob sha the GitHub contents API reports for the file at that commit, and to `git hash-object` of the download)
+Size:       31922 bytes

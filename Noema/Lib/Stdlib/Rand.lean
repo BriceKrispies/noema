@@ -13,9 +13,11 @@ every target draws the same bits.
 * `std.rand.derive context seed key`: a sub-seed, the first 8 bytes (little endian) of the BLAKE3 `derive_key` of
   `context` over the 8 little-endian bytes of `seed` followed by the UTF-8 bytes of `key`;
   `std.rand.derive_indexed context seed key k` is `derive context (derive context seed key) (decimal k)`.
-* `std.blake3.hash bytes`, `std.blake3.derive_key context bytes`: BLAKE3 with a 32-byte output (the hash mode and the
-  key-derivation mode of the BLAKE3 specification), over inputs of any length (chunks of 1024 bytes, the binary
-  tree of chaining values). `std.str.bytes s`: the UTF-8 bytes of a string.
+* `std.hash.blake3 bytes`, `std.hash.blake3_keyed key bytes`, `std.hash.blake3_derive_key context bytes`: BLAKE3 with
+  a 32-byte output (the hash, keyed-hash and key-derivation modes of the BLAKE3 specification; the key is 32 bytes),
+  over inputs of any length (chunks of 1024 bytes, the binary tree of chaining values). `std.hash.blake3_xof bytes n`,
+  `std.hash.blake3_keyed_xof key bytes n`, `std.hash.blake3_derive_key_xof context bytes n`: the first `n` bytes of
+  the extendable output (root compression counters 0, 1, ...; the first 32 bytes are the default output). `std.str.bytes s`: the UTF-8 bytes of a string.
 
 The compression function is unrolled in the definition (`std.blake3.compress`): seven rounds of eight `G` steps
 over sixteen `u32` locals, the message schedule fixed at construction, so it is straight-line `u32` arithmetic on
@@ -64,6 +66,7 @@ def flagChunkStart : Nat := 1
 def flagChunkEnd : Nat := 2
 def flagParent : Nat := 4
 def flagRoot : Nat := 8
+def flagKeyed : Nat := 16
 def flagDeriveContext : Nat := 32
 def flagDeriveMaterial : Nat := 64
 
@@ -140,9 +143,11 @@ def wordsDef : DefDecl :=
 
 def flagIf (c : B) (f : Nat) : B := iteB c (u32B f) (u32B 0)
 
-/-- `std.blake3.chunk key input index flags root`: the output words of the last block of chunk `index`. -/
+/-- `std.blake3.chunk key input index flags root oc`: the output words of the last block of chunk `index`; when `root`
+is set the last block is the root compression and its counter is the output block counter `oc`. -/
 def chunkDef : DefDecl :=
-  gdef 0 [.array .u32, .array .u8, .int, .u32, .bool] (.array .u32) (a5 fun key input idx flags root =>
+  gdef 0 [.array .u32, .array .u8, .int, .u32, .bool, .u64] (.array .u32) (fun xs => match xs with
+    | [key, input, idx, flags, root, oc] =>
     letB (mulB idx (intB 1024)) fun start =>
     letB (subB (arrLenB .u8 input) start) fun rest =>
     letB (iteB (ltB rest (intB 1024)) rest (intB 1024)) fun len =>
@@ -155,34 +160,54 @@ def chunkDef : DefDecl :=
         letB (iteB (ltB left (intB 64)) left (intB 64)) fun blen =>
           callT "std.blake3.compress" [] [arrSliceB .u32 acc (intB 0) (intB 8),
             callT "std.blake3.words" [] [input, addB start (mulB b (intB 64)), blen],
-            ofIntB .u64 idx, ofIntB .u32 blen,
+            iteB (andB last root) oc (ofIntB .u64 idx), ofIntB .u32 blen,
             or32 (or32 flags (flagIf (eqB b (intB 0)) flagChunkStart))
-                 (or32 (flagIf last flagChunkEnd) (flagIf (andB last root) flagRoot))]))
+                 (or32 (flagIf last flagChunkEnd) (flagIf (andB last root) flagRoot))])
+    | _ => failB .unit "std.arity")
 
 /-- The largest power of two below `n` (`n >= 2`): the chunks of the left subtree. -/
 def leftLenDef : DefDecl :=
   gdef 0 [.int] .int (a1 fun n =>
     appB (recB .int .int fun self p => iteB (ltB (mulB p (intB 2)) n) (appB self (mulB p (intB 2))) p) (intB 1))
 
-/-- `std.blake3.node key input flags lo hi root`: the output words of the subtree of chunks `lo .. hi-1`. -/
+/-- `std.blake3.node key input flags lo hi root oc`: the output words of the subtree of chunks `lo .. hi-1` (`oc` is the
+output block counter of the root compression). -/
 def nodeDef : DefDecl :=
-  gdef 0 [.array .u32, .array .u8, .u32, .int, .int, .bool] (.array .u32) (fun xs => match xs with
-    | [key, input, flags, lo, hi, root] =>
-      iteB (eqB (subB hi lo) (intB 1)) (callT "std.blake3.chunk" [] [key, input, lo, flags, root])
+  gdef 0 [.array .u32, .array .u8, .u32, .int, .int, .bool, .u64] (.array .u32) (fun xs => match xs with
+    | [key, input, flags, lo, hi, root, oc] =>
+      iteB (eqB (subB hi lo) (intB 1)) (callT "std.blake3.chunk" [] [key, input, lo, flags, root, oc])
         (letB (addB lo (callT "std.blake3.left_len" [] [subB hi lo])) fun mid =>
           callT "std.blake3.compress" [] [key,
             callT "std.array.concat" [.u32] [
-              arrSliceB .u32 (callT "std.blake3.node" [] [key, input, flags, lo, mid, falseB]) (intB 0) (intB 8),
-              arrSliceB .u32 (callT "std.blake3.node" [] [key, input, flags, mid, hi, falseB]) (intB 0) (intB 8)],
-            u64B 0, u32B 64, or32 (or32 flags (u32B flagParent)) (flagIf root flagRoot)])
+              arrSliceB .u32 (callT "std.blake3.node" [] [key, input, flags, lo, mid, falseB, oc]) (intB 0) (intB 8),
+              arrSliceB .u32 (callT "std.blake3.node" [] [key, input, flags, mid, hi, falseB, oc]) (intB 0) (intB 8)],
+            iteB root oc (u64B 0), u32B 64, or32 (or32 flags (u32B flagParent)) (flagIf root flagRoot)])
     | _ => failB .unit "std.arity")
+
+/-- `std.blake3.root_at key flags input oc`: the sixteen root output words of output block `oc`. -/
+def rootAtDef : DefDecl :=
+  gdef 0 [.array .u32, .u32, .array .u8, .u64] (.array .u32) (a4 fun key flags input oc =>
+    letB (arrLenB .u8 input) fun n =>
+    letB (iteB (leB n (intB 0)) (intB 1) (divB (addB n (intB 1023)) (intB 1024))) fun chunks =>
+      callT "std.blake3.node" [] [key, input, flags, intB 0, chunks, trueB, oc])
 
 /-- `std.blake3.root key flags input`: the root output words (the first eight are the 32-byte output). -/
 def rootDef : DefDecl :=
   gdef 0 [.array .u32, .u32, .array .u8] (.array .u32) (a3 fun key flags input =>
-    letB (arrLenB .u8 input) fun n =>
-    letB (iteB (leB n (intB 0)) (intB 1) (divB (addB n (intB 1023)) (intB 1024))) fun chunks =>
-      callT "std.blake3.node" [] [key, input, flags, intB 0, chunks, trueB])
+    callT "std.blake3.root_at" [] [key, flags, input, u64B 0])
+
+/-- `std.blake3.xof key flags input n`: the first `n` bytes of the extendable output (block `k` of 64 bytes is the root
+compression with counter `k`). -/
+def xofDef : DefDecl :=
+  gdef 0 [.array .u32, .u32, .array .u8, .int] (.array .u8) (a4 fun key flags input n =>
+    iteB (ltB n (intB 0)) (failB (.array .u8) "std.hash.negative_length")
+      (arrSliceB .u8
+        (arrFoldB .int (.array .u8) (callT "std.array.range" [] [intB 0, divB (addB n (intB 63)) (intB 64)])
+          (arrEmptyB .u8)
+          (lam2 (.array .u8) .int (.array .u8) fun acc k =>
+            callT "std.array.concat" [.u8] [acc,
+              callT "std.blake3.out" [] [callT "std.blake3.root_at" [] [key, flags, input, ofIntB .u64 k], intB 64]]))
+        (intB 0) n))
 
 /-- `std.blake3.out words n`: the first `n` bytes (`n <= 64`) of the words, little endian. -/
 def outDef : DefDecl :=
@@ -192,17 +217,41 @@ def outDef : DefDecl :=
 
 def ivB : B := arrOfB .u32 (blakeIV.map u32B)
 
-def hashDef : DefDecl :=
-  gdef 0 [.array .u8] (.array .u8) (a1 fun input =>
-    callT "std.blake3.out" [] [callT "std.blake3.root" [] [ivB, u32B 0, input], intB 32])
+/-- The words of a 32-byte key; any other length fails. -/
+def keyWordsB (key : B) : B :=
+  iteB (eqB (arrLenB .u8 key) (intB 32))
+    (arrSliceB .u32 (callT "std.blake3.words" [] [key, intB 0, intB 32]) (intB 0) (intB 8))
+    (failB (.array .u32) "std.hash.key_length")
 
 /-- The key of a derivation context: the first eight words of the context hashed in the context mode. -/
 def contextKeyB (ctx : B) : B :=
   arrSliceB .u32 (callT "std.blake3.root" [] [ivB, u32B flagDeriveContext, callT "std.str.bytes" [] [ctx]]) (intB 0) (intB 8)
 
+/-- `std.hash.blake3 input`: the 32-byte BLAKE3 hash. -/
+def hashDef : DefDecl :=
+  gdef 0 [.array .u8] (.array .u8) (a1 fun input =>
+    callT "std.blake3.out" [] [callT "std.blake3.root" [] [ivB, u32B 0, input], intB 32])
+
+/-- `std.hash.blake3_keyed key input`: the 32-byte keyed hash (`key` is 32 bytes). -/
+def keyedDef : DefDecl :=
+  gdef 0 [.array .u8, .array .u8] (.array .u8) (a2 fun key input =>
+    callT "std.blake3.out" [] [callT "std.blake3.root" [] [keyWordsB key, u32B flagKeyed, input], intB 32])
+
+/-- `std.hash.blake3_derive_key context material`: the 32-byte derived key. -/
 def deriveKeyDef : DefDecl :=
   gdef 0 [.str, .array .u8] (.array .u8) (a2 fun ctx material =>
     callT "std.blake3.out" [] [callT "std.blake3.root" [] [contextKeyB ctx, u32B flagDeriveMaterial, material], intB 32])
+
+/-- The extendable-output forms: the first `n` bytes of the output (the first 32 are the default outputs). -/
+def hashXofDef : DefDecl :=
+  gdef 0 [.array .u8, .int] (.array .u8) (a2 fun input n =>
+    callT "std.blake3.xof" [] [ivB, u32B 0, input, n])
+def keyedXofDef : DefDecl :=
+  gdef 0 [.array .u8, .array .u8, .int] (.array .u8) (a3 fun key input n =>
+    callT "std.blake3.xof" [] [keyWordsB key, u32B flagKeyed, input, n])
+def deriveKeyXofDef : DefDecl :=
+  gdef 0 [.str, .array .u8, .int] (.array .u8) (a3 fun ctx material n =>
+    callT "std.blake3.xof" [] [contextKeyB ctx, u32B flagDeriveMaterial, material, n])
 
 def strBytesDef : DefDecl :=
   gdef 0 [.str] (.array .u8) (a1 fun s =>
@@ -229,7 +278,10 @@ def randDefs : List (DefId × DefDecl) :=
     ("std.rand.pick", pickDef), ("std.rand.derive", deriveDef), ("std.rand.derive_indexed", deriveIndexedDef),
     ("std.blake3.compress", compressDef), ("std.blake3.words", wordsDef), ("std.blake3.chunk", chunkDef),
     ("std.blake3.left_len", leftLenDef), ("std.blake3.node", nodeDef), ("std.blake3.root", rootDef),
-    ("std.blake3.out", outDef), ("std.blake3.hash", hashDef), ("std.blake3.derive_key", deriveKeyDef),
+    ("std.blake3.root_at", rootAtDef), ("std.blake3.xof", xofDef), ("std.blake3.out", outDef),
+    ("std.hash.blake3", hashDef), ("std.hash.blake3_keyed", keyedDef), ("std.hash.blake3_derive_key", deriveKeyDef),
+    ("std.hash.blake3_xof", hashXofDef), ("std.hash.blake3_keyed_xof", keyedXofDef),
+    ("std.hash.blake3_derive_key_xof", deriveKeyXofDef),
     ("std.str.bytes", strBytesDef) ]
 
 end Noema.Stdlib

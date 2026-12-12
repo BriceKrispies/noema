@@ -2271,9 +2271,21 @@
    ["The native window has no file dialog backend (none is vendored): a pick there is refused as HostRefused(id, \"pick_file.no-dialog-backend\"); headless runs and tests use a scripted dialog",
     "A failure of the platform's URL opener is not reported to the application"],
    "capability":
-   "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation"}],
+   "std.app.Command has OpenUrl(str), PickFile(u64, str) and WriteFile(u64, str, str), and std.app.Event has FilePicked(u64, str), FilePickCancelled(u64), FileWritten(u64) and HostRefused(u64, str); the egui host performs each only under its authority (app.open_url, app.pick_file, app.write_file; default deny), answers on the next step with a host event, confines a file write to the directories of its grant (a path outside them, with .., or escaping through a symbolic link is refused), allows only https: URLs unless the grant names more schemes, records a pick's and a write's result in the input trace and on replay feeds them back without opening a dialog or writing again; the general demo exercises each operation"},
+  {"status": "implemented",
+   "source": "WG-6753.json",
+   "modules":
+   ["Noema.Lib.Stdlib.Rand",
+    "Noema.Lib.Stdlib.Vectors",
+    "NoemaTests.Blake3Vectors",
+    "NoemaTests.StdCorpus"],
+   "limitations":
+   ["The 102400-byte vector is checked against the evaluator only: a Rust run of a tree hash grows much faster than linearly with the input length (nine tree hashes of 31744 bytes took 35 s; three of 102400 bytes exceeded the 240 s limit)",
+    "A root output block recomputes the whole tree: the extendable output of n bytes costs ceil(n/64) tree hashes"],
+   "capability":
+   "Standard library hashing (WG-6753): std.hash.blake3 (bytes -> 32 bytes), std.hash.blake3_keyed (32-byte key, bytes), std.hash.blake3_derive_key (context str, key material) and the extendable-output forms std.hash.blake3_xof, std.hash.blake3_keyed_xof and std.hash.blake3_derive_key_xof (first n bytes, root compression counters 0, 1, ...), built on the BLAKE3 definitions std.rand uses (std.blake3.*); every case of the official BLAKE3 test vector file (tag 1.8.9, 35 input lengths, three modes, 131 output bytes each) is run against the evaluator by noema-lang-test, and the lengths up to 31744 in the same modes are agreement cases against the Rust lowering"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 396,
   "exported_theorems": 2233,
-  "constants_audited": 60955}}
+  "constants_audited": 60964}}
