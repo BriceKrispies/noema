@@ -2331,6 +2331,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {α : Type} (dec : Noema.Canon.Dec α) (n : Nat) (bs : Noema.Canon.Bytes) (acc : List α), Noema.Canon.decNAux dec n bs acc = Option.map (fun p => (acc.reverse ++ p.fst, p.snd)) (Noema.Canon.decN dec n bs)",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The accumulator list decoder agrees with the element-recursive one",
+  "id": "Noema.Canon.decNAux_eq",
+  "depends_on": [],
+  "axioms": ["propext", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {α : Type} (enc : α → Noema.Canon.Bytes) (dec : Noema.Canon.Dec α) (l : List α), (∀ (x : α), x ∈ l → ∀ (rest : Noema.Canon.Bytes), dec (enc x ++ rest) = some (x, rest)) → ∀ (rest : Noema.Canon.Bytes), Noema.Canon.decN dec l.length (List.flatMap enc l ++ rest) = some (l, rest)",
   "module": "Noema.Graph.Canon",
   "intent":
@@ -2338,6 +2348,15 @@
   "id": "Noema.Canon.decN_enc",
   "depends_on": [],
   "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "@Noema.Canon.decN = @Noema.Canon.decNTR",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "Constant-stack canonical list decoding used in compiled code (@[csimp]); a multi-megabyte ingested source overflowed the stack when a store was opened",
+  "id": "Noema.Canon.decN_eq_decNTR",
+  "depends_on": ["Noema.Canon.decNAux_eq"],
+  "axioms": ["propext", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
   "statement":
