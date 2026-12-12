@@ -15,6 +15,9 @@ as the source of its transcendental functions, so these definitions return the b
 
 * exact functions: `std.f64.floor`, `ceil`, `trunc`, `round` (half away from zero), `round_half_even`, `fract`,
   `copysign`, `is_finite`, `scalbn` (`x * 2^n`, `n : int`), `pow2` (`2^n`);
+* `std.f64.powi x n` (`f64 -> int -> f64`, the `f64.pow` of `mechanical-forms.md` section 2): the left-to-right product
+  of `n` IEEE multiplies, `((1.0 * x) * x) ... * x`, each rounded once, `1.0` for `n = 0`; a negative `n` fails with
+  `std.f64.powi: negative exponent` rather than return a value (the specification defines no negative power);
 * `std.f64.exp`, `ln`, `sin`, `cos`, `tan`, `atan`, `atan2`, `acos`, `asin`, `pow`, `hypot` is not provided;
 * `sin`, `cos` and `tan` reduce their argument with `libm`'s `rem_pio2` for `|x| < 2^20 * pi/2`; a larger finite
   argument needs the Payne-Hanek reduction (`rem_pio2_large`), which the library does not provide: the call fails
@@ -524,6 +527,24 @@ def powDefF : DefDecl := f2def fun x y =>
      lv (zeroLow (((zh + zl) + dpH) + t)) fun t1 =>
      tail t1 (zl - (((t1 - t) - dpH) - zh)))
 
+/-! ## Integer powers (`f64.pow` of mechanical-forms.md section 2) -/
+
+/-- One step of the left-to-right product: `acc * x` with `n` factors still to multiply (each product rounded once).
+`n = 0` returns the accumulated product. -/
+def powiStepDef : DefDecl :=
+  gdef 0 [.f64, .f64, .int] .f64 (a3 fun acc0 x0 n0 =>
+    let acc : FE := ⟨acc0⟩
+    let x : FE := ⟨x0⟩
+    let n : IE := ⟨n0⟩
+    (sel (n.eq 0) acc (callF "std.f64.powi_step" [(acc * x).b, x0, (n - 1).b])).b)
+
+/-- `x^n` for `n >= 0` as the left-to-right product `((1.0 * x) * x) ... * x` of `n` factors, `1.0` for `n = 0`.
+A negative `n` fails by name: the specification defines the power for non-negative integers only. -/
+def powiDef : DefDecl :=
+  gdef 0 [.f64, .int] .f64 (a2 fun x n =>
+    iteB (ltB n (intB 0)) (failB .f64 "std.f64.powi: negative exponent")
+      (callT "std.f64.powi_step" [] [f1.b, x, n]))
+
 /-! ## The library part -/
 
 def floatDefs : List (DefId × DefDecl) := [
@@ -535,6 +556,7 @@ def floatDefs : List (DefId × DefDecl) := [
   ("std.f64.rem_pio2_medium", remMediumDef), ("std.f64.rem_pio2", remPio2Def),
   ("std.f64.sin", sinDef), ("std.f64.cos", cosDef), ("std.f64.tan", tanDef),
   ("std.f64.atan_poly", atanPolyDef), ("std.f64.atan", atanDef), ("std.f64.atan2", atan2Def),
-  ("std.f64.acos", acosDef), ("std.f64.pow_tail", powTailDef), ("std.f64.pow", powDefF)]
+  ("std.f64.acos", acosDef), ("std.f64.pow_tail", powTailDef), ("std.f64.pow", powDefF),
+  ("std.f64.powi_step", powiStepDef), ("std.f64.powi", powiDef)]
 
 end Noema.Stdlib

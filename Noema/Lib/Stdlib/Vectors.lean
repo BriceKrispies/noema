@@ -59,6 +59,15 @@ def f64Of (d : String) (args : List B) : Option UInt64 :=
 #guard f64Of "std.f64.exp" [fB 0x4086340000000000] == some 0x7FF0000000000000
 #guard f64Of "std.f64.round_half_even" [fB 0xC004000000000000] == some 0xC000000000000000
 #guard f64Of "std.f64.floor" [fB 0x8000000000000000] == some 0x8000000000000000
+-- f64.pow (mechanical-forms.md section 2): ((1.0 * X) * X) ... * X, N factors, 1.0 for N = 0
+#guard f64Of "std.f64.powi" [fB 0x3FF8000000000000, intB 0] == some 0x3FF0000000000000
+#guard f64Of "std.f64.powi" [fB 0x3FF8000000000000, intB 1] == some 0x3FF8000000000000
+#guard f64Of "std.f64.powi" [fB 0x3FF8000000000000, intB 2] == some 0x4002000000000000
+#guard f64Of "std.f64.powi" [fB 0x3FF8000000000000, intB 3] == some 0x400B000000000000
+#guard f64Of "std.f64.powi" [fB 0xC004000000000000, intB 3] == some 0xC02F400000000000
+-- 0.1^4 by the left-to-right product is ...432F; libm pow gives ...432E and squaring gives ...4330
+#guard f64Of "std.f64.powi" [fB 0x3FB999999999999A, intB 4] == some 0x3F1A36E2EB1C432F
+#guard failed? (run (callT "std.f64.powi" [] [fB 0x3FF8000000000000, intB (-1)])) == some "std.f64.powi: negative exponent"
 #guard failed? (run (callT "std.f64.sin" [] [fB 0x7E37E43C8800759C])) == some "std.f64.rem_pio2: |x| >= 2^20*pi/2 needs Payne-Hanek reduction (not provided)"
 
 /-! ## Maps iterate in key order -/
