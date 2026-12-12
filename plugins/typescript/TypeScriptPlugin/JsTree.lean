@@ -11,6 +11,18 @@ namespace TypeScriptPlugin.JsTree
 
 open TypeScriptPlugin.Export
 
+/-- What a module-scope name denotes once the import and export tables are followed. -/
+inductive Res where
+  /-- a declaration node: a function, a variable, a class, an enum or a namespace -/
+  | decl (node : Nat)
+  /-- a module namespace object: the root node of the module -/
+  | ns (sf : Nat)
+  /-- a binding of a module outside the project (a package, a library file) -/
+  | external
+  /-- no such export, an ambiguous star export, or a cycle of re-exports -/
+  | missing
+  deriving BEq, Repr, Inhabited
+
 structure Tree where
   nodes : Array NodeRec
   kids : Array (Array Nat)
@@ -41,6 +53,15 @@ structure Tree where
   parameter), once (WG-6734): `memberNonNullish` looked each union member up by a scan of every type of the program.
   `none` for a tree not made by `ofDoc`, whose lookups scan. -/
   nonNullTexts : Option (Std.HashSet String) := none
+  /-- The binding each alias node resolves to, computed on first use (`JsModules.withAliasMemo`, WG-6762). Empty for a tree
+  without it: lookups resolve afresh. -/
+  aliasMemo : Std.HashMap Nat (Thunk Res) := {}
+  /-- The smallest start of an identifier node with a given symbol in a given file, by `(symbol, file)`, built on first use
+  (WG-6762): "is the name used earlier in its file" was a scan of every node of the program per declaration. `none` for a
+  tree not made by `ofDoc`, whose lookups scan. -/
+  identMin : Option (Thunk (Std.HashMap (Nat × Nat) Nat)) := none
+  /-- The names of the classes and interfaces of the program, built on first use (WG-6762). `none`: lookups scan. -/
+  typeDeclNames : Option (Thunk (Std.HashSet String)) := none
 
 /-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
 def unitsStr (u : JsStr) : String :=
@@ -209,7 +230,20 @@ def Tree.ofDoc (d : Doc) : Tree :=
   let ns := resolveShorthands ns kids d.syms.toArray
   let (closureFns, closureFnSyms) := closureFnDecls ns kids d.syms.toArray
   { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
-    targetOf := targetOf, otherProgOf := otherProgOf, closureFns := closureFns, closureFnSyms := closureFnSyms, origins := origins, nonNullTexts := some nonNull }
+    targetOf := targetOf, otherProgOf := otherProgOf,
+    identMin := some (Thunk.mk fun _ => ns.foldl (fun (m : Std.HashMap (Nat × Nat) Nat) n =>
+      if n.kind == "Identifier" then
+        match m.get? (n.sym, n.file) with
+        | some s => if n.start < s then m.insert (n.sym, n.file) n.start else m
+        | none => m.insert (n.sym, n.file) n.start
+      else m) {}),
+    typeDeclNames := some (Thunk.mk fun _ => let sy := d.syms.toArray; ns.foldl (fun (s : Std.HashSet String) n =>
+      if n.kind == "ClassDeclaration" || n.kind == "InterfaceDeclaration" then
+        match ((kids[n.id - 1]?).bind fun ks => ks.findSome? fun k => (ns[k - 1]?).bind fun c => if c.kind == "Identifier" then some c.sym else none) with
+        | some sym => if sym == 0 then s else match sy[sym - 1]? with | some r => s.insert (unitsStr r.name) | none => s
+        | none => s
+      else s) {}),
+    closureFns := closureFns, closureFnSyms := closureFnSyms, origins := origins, nonNullTexts := some nonNull }
 
 /-- Whether `m` is the text of a type of the program that the checker gives an object or primitive kind (and that is not a
 type parameter). -/
@@ -220,6 +254,13 @@ def Tree.nonNullishTypeText (t : Tree) (m : String) : Bool :=
       ty.flags &&& 262144 == 0
 
 def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
+
+/-- Whether an identifier with symbol `sym` starts before `start` in file `file`: the same answer as a scan of every node
+(WG-6762), from the index when the tree has one. -/
+def Tree.identBefore (t : Tree) (sym file start : Nat) : Bool :=
+  match t.identMin with
+  | some th => ((th.get).get? (sym, file)).any (· < start)
+  | none => t.nodes.any fun m => m.kind == "Identifier" && m.sym == sym && m.file == file && m.start < start
 
 /-- The children of a node, in source order. -/
 def Tree.children (t : Tree) (id : Nat) : List NodeRec :=
@@ -289,6 +330,13 @@ def Tree.nameSym? (t : Tree) (id : Nat) : Option Nat :=
   match t.childOfKind? id "Identifier" with
   | some n => if n.sym == 0 then none else some n.sym
   | none => none
+
+/-- Whether the program declares a class or an interface with this name (WG-6762: from the index when the tree has one). -/
+def Tree.declaresTypeNamed (t : Tree) (txt : String) : Bool :=
+  match t.typeDeclNames with
+  | some th => th.get.contains txt
+  | none => t.nodes.any fun d => (d.kind == "ClassDeclaration" || d.kind == "InterfaceDeclaration") &&
+      (t.nameSym? d.id).map t.symName == some txt
 
 /-- The node's text as written: its kind and the names of its identifier children, for diagnostics. -/
 def Tree.label (t : Tree) (n : NodeRec) : String :=

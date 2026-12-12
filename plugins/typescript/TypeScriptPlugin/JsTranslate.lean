@@ -659,7 +659,7 @@ def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
       match (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? with
       | some d =>
         if JsModules.isAlias d.kind then
-          match JsModules.resolveAlias c.t 256 d with
+          match JsModules.resolveAlias256 c.t d with
           | .decl x => c.t.node? x
           | .ns sf => c.t.node? sf
           | _ => none
@@ -687,7 +687,7 @@ def unresolvedImport (c : Ctx) (n : NodeRec) : Option String :=
       match (c.decls.get? (s.declFile, s.declPos)).bind c.t.node? with
       | some d =>
         if JsModules.isAlias d.kind then
-          match JsModules.resolveAlias c.t 256 d with
+          match JsModules.resolveAlias256 c.t d with
           | .external => some "js.refused.external-module"
           | .missing => some "js.refused.unresolved-import"
           | _ => none
@@ -1029,8 +1029,7 @@ def protoIterable (t : Tree) (n : NodeRec) : Bool :=
     let txt := unitsStr ty.text
     iterTypeText txt || (txt.splitOn "Symbol.iterator").length > 1 ||
       (ty.flags &&& 524288 != 0 && !txt.isEmpty && txt.all (fun ch => ch.isAlphanum || ch == '_') &&
-        t.nodes.any fun d => (d.kind == "ClassDeclaration" || d.kind == "InterfaceDeclaration") &&
-          (t.nameSym? d.id).map t.symName == some txt)
+        t.declaresTypeNamed txt)
 
 /-- The methods of a `Set` or `Map` that the translation carries on the heap. -/
 def collMethods : List String := ["add", "set", "get", "has", "delete", "clear", "forEach", "keys", "values", "entries"]
@@ -2712,7 +2711,8 @@ def elemExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
               if d.kind == "VariableDeclaration" then
                 match (valueKids t d.id).find? (·.kind == "ObjectLiteralExpression") with
                 | some obj =>
-                  match t.nodes.find? (fun x => x.kind == "SourceFile" && x.file == d.file) with
+                  match (if t.sfOf.isEmpty then t.nodes.find? (fun x => x.kind == "SourceFile" && x.file == d.file)
+                         else ((t.sfOf.get? d.file).bind t.node?).filter (·.kind == "SourceFile")) with
                   | some sf => if (assignedIn t sf.id).contains ((t.nameSym? d.id).getD o.sym) then refuse "js.refused.table-mutated" n.id else pure ()
                   | none => pure ()
                   return some (← tableEntries t (t.children obj.id))
@@ -4071,7 +4071,7 @@ def varHoisted (t : Tree) (d : NodeRec) : Bool :=
   match valueKids t d.id with
   | nm :: _ =>
     nm.kind != "Identifier" ||
-      t.nodes.any (fun m => m.kind == "Identifier" && m.sym == nm.sym && m.file == d.file && m.start < d.start)
+      t.identBefore nm.sym d.file d.start
   | [] => true
 /-- The `var` declarations of a function body (not those of the functions inside it, which `evalDescendants` leaves out),
 as the names they bind: the identifier of each declarator of a `var` list (a destructuring pattern gives no name). -/
@@ -4228,7 +4228,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
         | "ClassDeclaration" =>
           match t.nameSym? s.id with
           | some cs =>
-            if (t.nodes.toList.any fun n => n.kind == "Identifier" && n.sym == cs && n.file == s.file && n.start < s.start)
+            if t.identBefore cs s.file s.start
             then refuse "js.refused.class-use-before-declaration" s.id
             else k env
           | none => refuse "js.refused.class-declaration" s.id
