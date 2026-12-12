@@ -935,6 +935,16 @@ def castFreeF : Nat → Tree → NodeRec → NodeRec
       | [] => n
     else n
 
+/-- The callee of a call of a function value that is neither a name nor a member (WG-6752), under its type-only wrappers:
+an immediately invoked function `(function () {...})()` or `(async () => ...)()`, a call of what a call answers `f()()`, a
+chosen function `(a ? f : g)()` or `(f || g)()`. The callee is not a Reference to a property, so the call passes
+`this` as `undefined` (ECMA-262 13.3.6.1 EvaluateCall); a value that is not callable is refused by the invoker
+(`js.refused.not-callable`). -/
+def valueCallee? (t : Tree) (callee : NodeRec) : Option NodeRec :=
+  let s := castFreeF 64 t callee
+  if ["FunctionExpression", "ArrowFunction", "CallExpression", "ConditionalExpression", "BinaryExpression"].contains s.kind
+  then some s else none
+
 /-- Whether the checker types a node as an array (through its type-only wrappers). -/
 def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
   let o := castFreeF 64 c.t o
@@ -1225,6 +1235,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
     | callee :: _ =>
       if callee.kind == "SuperKeyword" then true
       else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then true
+      else if (valueCallee? t callee).isSome then true
       else if isSymbolIdent c env callee then true
       else if callee.kind == "PropertyAccessExpression" then
         match t.children callee.id with
@@ -1390,6 +1401,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | callee :: _ =>
     if callee.kind == "SuperKeyword" then false
     else if callee.kind == "Identifier" && (lookupVar env callee.sym).isSome then c.pure
+    else if (valueCallee? t callee).isSome then c.pure
     else if isSymbolIdent c env callee then false
     else if callee.kind == "PropertyAccessExpression" then
       match t.children callee.id with
@@ -6086,6 +6098,22 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
             | none =>
               -- an ambient function (`String`, `Number`, ...): its arguments are sequenced, then it is called
               if isAmbient t callee then genCall fuel c env n dest k else refuse "js.refused.callee-refused" n.id
+          else if let some v := valueCallee? t callee then
+            -- a call of a function value that is neither a name nor a member (`valueCallee?`): the callee is evaluated
+            -- first, then the arguments, and the value is called with `this` undefined (ECMA-262 13.3.6.1). A function
+            -- written in place is exactly that closure; any other value may be one that makes host requests.
+            if c.pure then refuse "js.refused.callback-effect" n.id
+            else
+              let fsym := 8300000 + callee.id
+              let mayHost := if v.kind == "FunctionExpression" || v.kind == "ArrowFunction" then c.reach.nodes.contains v.id
+                else true
+              effExpr fuel c env callee.id fsym fun envF =>
+                effList fuel c envF pairs fun envA => do
+                  let es ← syms.mapM fun s => slotE envA s n.id
+                  let fE ← slotE envA fsym n.id
+                  let hv ← heapVar envA
+                  let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                  finishCall envA (appChain (← invokerFor c mayHost) [fE, undefV, pack, hv])
           else refuse "js.refused.call-expression" n.id
         | [] => refuse "js.refused.call-expression" n.id
   termination_by structural fuel
@@ -6906,8 +6934,9 @@ def needsHeapClosure (c : Ctx) (id : Nat) : Bool :=
        | [] => false)) ||
     (n.kind == "CallExpression" &&
       (match c.t.children n.id with
-       | callee :: _ => callee.kind == "Identifier" && callee.sym != 0 && !knownCallee c callee &&
-           ((declOf c callee).isNone || (declOf c callee).any (·.kind == "VariableDeclaration"))
+       | callee :: _ => (callee.kind == "Identifier" && callee.sym != 0 && !knownCallee c callee &&
+           ((declOf c callee).isNone || (declOf c callee).any (·.kind == "VariableDeclaration"))) ||
+           (valueCallee? c.t callee).isSome
        | [] => false))
 /-- Whether a function body writes a property in a way the value model does not carry: an element write, a compound
 property write, or a write through a nested object (`a[k] = v`, `o.n += 1`, `a.b.c = v`). Such a function threads the heap. -/

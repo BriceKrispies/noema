@@ -716,3 +716,14 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   `js.refused.logical-assignment-target`, `js.refused.assignment-position` (an assignment target of another shape),
   `js.refused.compound-on-nullable`.
 * Fixture `eval-order`: 65 functions, 133 cases, Node's answers recorded in `node.tsv`; every case agrees.
+
+## Coverage aimed at large programs (WG-6752)
+
+* **Calls of a function value that is neither a name nor a member** (`valueCallee?`, `callEff`): an immediately invoked
+  function `(function () {...})()` or `(() => ...)()`, a call of what a call answers `f()()`, a function chosen by `?:`,
+  `||` or `,`, under parentheses, `as` and `!`. The callee is evaluated first, then the arguments, and the value is called
+  with `this` undefined (ECMA-262 13.3.6.1: the callee is not a Reference to a property; a module is strict code). A
+  function written in place is exactly that closure; any other value is called through the host-capable invoker. A value
+  that is not callable is refused at run time (`js.refused.not-callable`), and a callee that is a member under parentheses,
+  `(o.f)()`, or an element access, `o[k]()`, is still refused (`js.refused.call-expression`). A function expression that
+  reads `this` is a closure the translation refuses (`js.refused.closure-this`). Fixture `value-call`.

@@ -1,0 +1,8 @@
+t01	src/calls.ts:iife	num:4008000000000000
+t02	src/calls.ts:arrowIife	num:4000000000000000	num:4014000000000000
+t03	src/calls.ts:curried	num:4008000000000000	num:4010000000000000
+t04	src/calls.ts:chosen	bool:1	num:4014000000000000
+t05	src/calls.ts:chosen	bool:0	num:4014000000000000
+t06	src/calls.ts:orElse	num:3ff0000000000000
+t07	src/calls.ts:nonNull	num:4008000000000000
+t08	src/calls.ts:order
