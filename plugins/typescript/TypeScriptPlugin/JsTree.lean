@@ -27,6 +27,10 @@ structure Tree where
   /-- The project file an import or export declaration (or a dynamic import) names, by the node of the declaration. A
   module reference to a file outside the project (a package, a library file) has no entry. -/
   targetOf : Std.HashMap Nat Nat := {}
+  /-- The import or export declarations whose module is a source file of the project that this program does not export
+  (WG-6752): a file of another program of the same ingest, by the node of the declaration (the hex of its file name). A
+  declaration file (`.d.ts`) is not one: it declares, it has no code to translate. -/
+  otherProgOf : Std.HashMap Nat String := {}
   /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
   origins : Std.HashMap Nat String := {}
   /-- The texts of the checker's object or primitive types (an object, an enum or a non-primitive flag, not a type
@@ -118,12 +122,16 @@ def Tree.ofDoc (d : Doc) : Tree :=
       | some f => m.insert im.node f
       | none => m
     else m) {}
+  -- `E<hex of the file name>`: resolved to a project file outside the export; `.d.ts` in hex is 002e0064002e00740073
+  let otherProgOf := d.imports.foldl (fun (m : Std.HashMap Nat String) (im : ImportRec) =>
+    if im.target.startsWith "E" && !im.target.endsWith "002e0064002e00740073" then m.insert im.node (im.target.drop 1).toString
+    else m) {}
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
   let nonNull := d.types.foldl (fun (s : Std.HashSet String) (ty : TypeRec) =>
     if ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 && ty.flags &&& 262144 == 0 then s.insert (unitsStr ty.text) else s) {}
   let ns := resolveShorthands ns kids d.syms.toArray
   { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
-    targetOf := targetOf, origins := origins, nonNullTexts := some nonNull }
+    targetOf := targetOf, otherProgOf := otherProgOf, origins := origins, nonNullTexts := some nonNull }
 
 /-- Whether `m` is the text of a type of the program that the checker gives an object or primitive kind (and that is not a
 type parameter). -/
