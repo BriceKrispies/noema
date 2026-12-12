@@ -113,7 +113,8 @@ def constructs (t : Tree) : List Construct :=
       | none =>
         if n.kind == "ClassDeclaration" then some ⟨t.fileName n.file ++ ":class#" ++ toString n.id, n⟩
         -- a function declared inside a function body (a generator too) is a construct of its own, as a module function
-        else if n.kind == "FunctionDeclaration" && (t.node? n.parent).any (·.kind != "SourceFile") then
+        -- (one that captures bindings of the functions around it is a closure instead: `JsTree.closureFnDecls`)
+        else if n.kind == "FunctionDeclaration" && (t.node? n.parent).any (·.kind != "SourceFile") && !t.closureFns.contains n.id then
           some ⟨t.fileName n.file ++ ":fn#" ++ toString n.id, n⟩
         else none
     else none
@@ -215,7 +216,10 @@ def unusableClassName (c : Ctx) (cls : JsClasses.ClassInfo) : String :=
 def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) × Reads :=
   let t := c.t
   match cn.node.kind with
-  | "FunctionDeclaration" => translateFnR c cn.node
+  | "FunctionDeclaration" =>
+    -- a function declaration of a function body that captures bindings around it is a closure (`JsTree.closureFnDecls`)
+    if t.closureFns.contains cn.node.id then (translateClosure { c with heap := true } cn.node).runR
+    else translateFnR c cn.node
   | "ArrowFunction" | "FunctionExpression" =>
     (translateClosure { c with heap := true } cn.node).runR
   | "ClassDeclaration" =>
@@ -292,7 +296,10 @@ def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) 
     : m (List ((Construct × Except Refusal (DefDecl × Flags)) × Reads)) := do
   let reach ← P.span "js.round.hostReach" (fun _ => []) fun _ =>
     JsHost.Reach.of t hb (info.fold (fun (acc : List Nat) k (v : Callee × Flags) => if v.2.host then k :: acc else acc) [])
-  let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) => m.insert k v.1) {}
+  -- the callees a call can name by declaration: a function declaration that is a closure (`JsTree.closureFnDecls`) is
+  -- not one, its binding is a local the call reads (its row stays in `info`, keyed by node like every closure)
+  let callees := info.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) =>
+    if t.closureFns.contains k then m else m.insert k v.1) {}
   let one (cn : Construct) : (Construct × Except Refusal (DefDecl × Flags)) × Reads :=
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
     let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed,
@@ -432,7 +439,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
     (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : m (List (Construct × Except Refusal DefDecl)) := do
   let init : Std.HashMap Nat (Callee × Flags) ←
     P.span "js.fixpoint.init" (fun _ => []) fun _ =>
-      cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" then {} else { heap := true })) {}
+      cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" && !t.closureFns.contains cn.node.id then {} else { heap := true })) {}
   -- what does not change between rounds, once
   let decls ← P.span "js.fixpoint.declIndex" (fun _ => []) fun _ => declIndex t
   let hb ← P.span "js.fixpoint.hostBoundary" (fun _ => []) fun _ => JsHost.Boundary.of t
@@ -1022,7 +1029,7 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   let nodeCls (c : Cls) : Nat := (t.nodes.toList.filter fun n => (verdictOf n).cls == c).length
   let refused := rows.filterMap (fun (p : Construct × Except Refusal DefDecl) =>
     match p.2 with | .ok _ => none | .error e => if isClosureT t p.1.node then none else some (e.name))
-  let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration"
+  let isFn (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "FunctionDeclaration" && !t.closureFns.contains p.1.node.id
   let isCls (p : Construct × Except Refusal DefDecl) : Bool := p.1.node.kind == "ClassDeclaration"
   let okc (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
     (xs.filter (fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false)).length
