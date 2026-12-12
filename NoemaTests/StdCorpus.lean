@@ -163,11 +163,28 @@ def textBody : B :=
     iteB (callT "std.char.is_whitespace" [] [litB (.char ' ')]) (s "ws") (s "-"), sep,
     iteB (callT "std.str.ends_with" [] [s "atlas.png", s ".png"]) (s "png") (s "-")]
 
+/-- A type with no constructors and a variant that carries it (WG-6720): the derived dictionaries of the empty type
+are vacuous (equal, `Eq`), and the variant's own dictionaries compare its other constructor. -/
+def voidDecl : TypeDecl := ⟨0, []⟩
+def boxDecl : TypeDecl := ⟨0, [⟨"wrap", [.adt "Void" []]⟩, ⟨"none", []⟩]⟩
+def voidLook (n : TypeId) : Option TypeDecl :=
+  if n == "Void" then some voidDecl else if n == "Box" then some boxDecl else stdLook n
+def voidObjs : List (ObjId × SemObject) :=
+  [("Void", .type voidDecl), ("Box", .type boxDecl)] ++
+  (match deriveEq voidLook "Void" voidDecl, deriveCmp voidLook "Void" voidDecl,
+         deriveEq voidLook "Box" boxDecl, deriveCmp voidLook "Box" boxDecl with
+    | .ok e, .ok c, .ok e2, .ok c2 => [("Void#eq", .defn e), ("Void#cmp", .defn c), ("Box#eq", .defn e2), ("Box#cmp", .defn c2)]
+    | _, _, _, _ => [])
+def voidBody : B :=
+  joinI [iteB (appsB (refT "Box#eq" []) [conT "Box" [] 1 [], conT "Box" [] 1 []]) (intB 1) (intB 0),
+    ordCode (appsB (refT "Box#cmp" []) [conT "Box" [] 1 [], conT "Box" [] 1 []])]
+
 def cases : List Case := [
   std "ordered map" .str mapBody,
   std "set" .str setBody,
   std "tuple and option, derived equality and order" .str tupleBody,
   std "phantom type parameter" .str phantomBody phantomObjs,
+  std "uninhabited type" .str voidBody voidObjs,
   std "array range and tabulate" .str arrayBody,
   std "int bitwise and division" .str intBody,
   std "prng and seed derivation" (.array .u64) randBody,

@@ -220,7 +220,10 @@ def parseT (bs : ByteArray) : Nat → Nat → Cur → Except Err (Term × Cur)
       | none => break
       | some op =>
         if op.prec > maxP || lp > op.lmax then break
-        let (r, c3) ← parseT bs fuel op.rmax (c2.skipN op.len bs)
+        let c2b ← skipWs bs (c2.skipN op.len bs)
+        -- `A :: .`: the right operand is empty (a type with no constructors, WG-6720)
+        let emptyRhs := op.name == "::" && bs[c2b.i]? == some 46 && ((bs[c2b.i + 1]?).map isWs).getD true
+        let (r, c3) ← if emptyRhs then pure (Term.app c2b.pos "$empty" [], c2b) else parseT bs fuel op.rmax c2b
         left := mkOp c2.pos op.name left r
         lp := op.prec
         cur := c3

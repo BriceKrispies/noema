@@ -141,8 +141,9 @@ def bitsTy (ty : Ty) : String := String.append "u" (Nat.repr (Ty.bits ty))
 
 Every local is declared at the top of its function (the model assigns before it reads); Rust needs a value to
 declare it with.  `zeroOpt` builds one, down to `fuel` levels: numbers 0, a record of zeros, an empty array, a
-function value that traps, and for a sum the first constructor whose fields all have a zero.  `none` is a type
-with no zero (a sum with no constructor that does not contain itself). -/
+function value that traps, for a sum the first constructor whose fields all have a zero, and for a sum with no
+constructors (an uninhabited type) its filler variant `__Z`, which no program builds and every match traps on.  `none`
+is a type with no zero within the fuel (a sum each of whose constructors contains itself). -/
 
 def commaSep : List Text → Text
   | [] => Text.nil
@@ -180,6 +181,7 @@ def zeroOpt (env : Env) : Nat → Ty → Option Text
   | f + 1, .sum n =>
       match env.sums.lookup n with
       | none => none
+      | some [] => some (j [id_ n, s " { v: Arc::new(", s (enumName n), s "::__Z) }"])  -- an uninhabited type: its filler (WG-6720)
       | some cs =>
         match cs.findSome? (fun (p : String × List Ty) => (p.2.mapM (zeroOpt env f)).map (fun zs => (p.1, zs))) with
         | none => none
@@ -625,7 +627,9 @@ def decl (env : Env) : Decl → Text
   | .note n => j [s "/* ", s n, s " */\n"]
   | .aggregate n fs => j [s "#[derive(Clone)]\npub struct ", id_ n, s " {\n", aggFieldsText fs, s "}\n\n"]
   | .sum n cs =>
-      j [s "#[derive(Clone)]\npub enum ", s (enumName n), s " {\n", ctorText cs, s "}\n#[derive(Clone)]\npub struct ",
+      -- a type with no constructors gets one filler variant `__Z`: the zero a local of the type is declared with
+      -- (`zeroOpt`); no program builds a value of the type, and every match on it ends in a trapping `_` arm (WG-6720)
+      j [s "#[derive(Clone)]\npub enum ", s (enumName n), s " {\n", (if cs.isEmpty then s "__Z,\n" else ctorText cs), s "}\n#[derive(Clone)]\npub struct ",
          id_ n, s " { pub v: Arc<", s (enumName n), s "> }\n\n"]
 
 def decls (env : Env) : List Decl → Text
