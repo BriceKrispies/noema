@@ -19,7 +19,7 @@ program of one tsconfig as text, one record per line, in a fixed section order:
 | `NODE <file> <id> <parent> <kind> <start> <end> <line> <col> <flags> <sym> <type>` | | a node of the checked AST, pre-order, ids from 1, parent 0 at the root |
 | `TEXT <id> <u16 value> <u16 raw>` | | the value and source text of a literal node (string, numeric, no-substitution template, and the head, middle and tail of a template) |
 | `IMPORT <file> <id> <u16 spec> <target>` | | a module reference: `F<file>` (a project file), `X<u16 name>` (an external package), `E<u16 base name>` (a library file), `U<u16 spec>` (unresolved) or `-` |
-| `DIAG <file> <code> <pos> <category> <u16 message>` | | a diagnostic the checker reports (the export refuses a program with errors) |
+| `DIAG <file> <code> <pos> <category> <u16 message>` | | a diagnostic the checker reports on an exported file or the program; a file with errors is refused by name and left out (WG-6725: `<export>.refused.tsv`) |
 | `END` | | the last line |
 
 Fields are separated by one space. A number is decimal with no sign and no leading zero. A `u16` field is the JavaScript
