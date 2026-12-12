@@ -399,7 +399,11 @@ constructs keep their translation. The host boundary and the declaration index a
 The round that reaches the fixpoint is then repeated in full, and that full round is the result. When it does not
 reproduce the same outcomes and flags, a dependency was missed: `js.fixpoint.missed` is recorded and the rounds start
 again in full from the beginning, as before WG-6735, so the result is always that of the full rounds. The span names
-how many constructs differed and the first of them, which points at the lookup that went unrecorded. -/
+how many constructs differed and the first of them, which points at the lookup that went unrecorded.
+
+Each round records what changed (`js.fixpoint.changed`: the count, and the first constructs with their flags before and
+after and the refusal that removed one). A fixpoint not reached within the round limit is not used as one (WG-6745): the
+rounds in full decide, and a construct still changing at the limit is refused (`js.refused.fixpoint-limit`). -/
 def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo)
     (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : m (List (Construct × Except Refusal DefDecl)) := do
   let init : Std.HashMap Nat (Callee × Flags) ←
@@ -477,20 +481,21 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
                 ds.fold (fun any k => any || ss.contains k) false)
         then s.insert cn.node.id else s) {}))
   -- the rounds in full from `info` (the translation before WG-6735), used after a missed dependency
-  let rec goFull (k : Nat) (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags))
-      : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags)) := do
+  -- each answers the rounds' translation, the information it was made under, and the constructs still changing when
+  -- the round limit was reached (empty at a fixpoint)
+  let rec goFull (k : Nat) (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags)) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
     let rs ← full k info
-    match fuel with
-    | 0 => pure (rs, info)
-    | fuel + 1 =>
-      let (same, info') ← P.span "js.fixpoint.compare" (fun _ => [("round", .n k)]) fun _ =>
-        let info' := infoOf rs
-        (sameInfo info' info, info')
-      if same then pure (rs, info) else goFull (k + 1) fuel info'
+    let (same, info') ← P.span "js.fixpoint.compare" (fun _ => [("round", .n k)]) fun _ =>
+      let info' := infoOf rs
+      (sameInfo info' info, info')
+    if same then pure (rs, info, {})
+    else match fuel with
+      | 0 => pure (rs, info, changedIds info info')
+      | fuel + 1 => goFull (k + 1) fuel info'
   -- `rs` is the translation under `prev`; the next round is under `info`
   let rec go (k : Nat) (fuel : Nat) (prev info : Std.HashMap Nat (Callee × Flags))
       (rs : List (Construct × Except Refusal (DefDecl × Flags))) (reads : Std.HashMap Nat Reads)
-      : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags)) := do
+      : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
     let (why, dirty?) := dirtyOf prev info reads
     let (rs', reads') ← match dirty? with
       | none => do
@@ -508,22 +513,39 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
           match byId.get? p.1.node.id with
           | some r => (p.1, r)
           | none => p), readsOf part reads)
-    match fuel with
-    | 0 => pure (rs', info)
-    | fuel + 1 =>
+    do
       let (same, info') ← P.span "js.fixpoint.compare" (fun _ => [("round", .n k)]) fun _ =>
         let info' := infoOf rs'
         (sameInfo info' info, info')
-      if same then pure (rs', info) else go (k + 1) fuel info info' rs' reads'
+      -- what changed in this round: how many constructs, and the first few with their flags before and after
+      let _ ← P.span "js.fixpoint.changed" (fun _ =>
+        let ch := changedIds info info'
+        let fl (v : Option (Callee × Flags)) : String := match v with
+          | some (_, f) => s!"{if f.throws then "t" else "-"}{if f.host then "h" else "-"}{if f.heap then "p" else "-"}"
+          | none => "absent"
+        [("round", .n k), ("constructs", .n ch.size)] ++ ((cs.filter fun cn => ch.contains cn.node.id).take 6).map fun cn =>
+          (cn.key, .s s!"{fl (info.get? cn.node.id)} -> {fl (info'.get? cn.node.id)}{
+            match (rs'.find? (·.1.node.id == cn.node.id)).map (·.2) with
+            | some (.error e) => s!" ({e.name} at {e.node})"
+            | _ => ""}")) fun _ => ()
+      if same then pure (rs', info, {})
+      else match fuel with
+        | 0 => pure (rs', info, changedIds info info')
+        | fuel + 1 => go (k + 1) fuel info info' rs' reads'
   let xs0 ← fullR 0 init
   let rs0 := xs0.map (·.1)
   let info1 := infoOf rs0
-  let (rs, usedInfo) ← if sameInfo info1 init then pure (rs0, init) else do
-    let (rsI, infoI) ← go 1 11 init info1 rs0 (readsOf xs0 {})
+  let (rs, usedInfo, unsettled) ← if sameInfo info1 init then pure (rs0, init, ({} : Std.HashSet Nat)) else do
+    let (rsI, infoI, unsI) ← go 1 11 init info1 rs0 (readsOf xs0 {})
+    if !unsI.isEmpty then
+      -- the partial rounds reached the round limit: the rounds in full decide, and what still changes there is refused
+      let _ ← P.span "js.fixpoint.limit" (fun _ => [("constructs", .n unsI.size)]) fun _ => ()
+      goFull 0 12 init
+    else
     -- the check: the fixpoint round in full must reproduce the same outcomes and flags
     let rsC ← full 99 infoI
     let ok ← P.span "js.fixpoint.check" (fun _ => []) fun _ => sameInfo (infoOf rsC) (infoOf rsI)
-    if ok then pure (rsC, infoI)
+    if ok then pure (rsC, infoI, {})
     else do
       -- the constructs the partial rounds left different: how many, and the first few, to name the missed dependency
       let diff := changedIds (infoOf rsI) (infoOf rsC)
@@ -531,8 +553,10 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
       let _ ← P.span "js.fixpoint.missed" (fun _ => [("constructs", .n diff.size)] ++
         named.map fun cn => (cn.key, .s s!"{cn.node.kind} {t.fileName cn.node.file}:{cn.node.line}")) fun _ => ()
       goFull 0 12 init
+  -- a construct still changing at the round limit has no settled translation: it is refused by name (WG-6745)
+  let _ ← P.span "js.fixpoint.unsettled" (fun _ => [("constructs", .n unsettled.size)]) fun _ => ()
   pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
-    (p.1, match p.2 with
+    (p.1, if unsettled.contains p.1.node.id then .error ⟨"js.refused.fixpoint-limit", p.1.node.id⟩ else match p.2 with
       | .ok (d, fl) =>
         if fl.heap && !((usedInfo.get? p.1.node.id).map (·.2.heap) |>.getD false)
         then .error ⟨"js.refused.heap-unsettled", p.1.node.id⟩ else .ok d
