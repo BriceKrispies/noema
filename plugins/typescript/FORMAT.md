@@ -756,3 +756,10 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   generator nor async. Any other function declaration in a body is a function construct of its own, as before, and a
   capture there stays refused by name (`js.refused.module-mutation`, `js.refused.free-identifier`, ...). Fixture
   `closure-function` (its last case is the negative one).
+* **`Promise.resolve(v)`** (`js.heap.promiseResolve`, in a function that threads the heap): a promise is answered as it
+  is, a primitive is fulfilled, and an object is read for `then` through the invoker (synchronously, as the resolve
+  function does): without one it is fulfilled with the object, with one it would be adopted through a promise job, which
+  the model does not run (`js.refused.promise-thenable` at run time). A value-model object or a host handle is refused
+  (`js.refused.promise-resolve-value`), and so is `Promise.resolve` where the heap is not threaded
+  (`js.refused.promise-resolve`). The identity of promises is not modelled: `===` on them stays
+  `js.refused.object-identity`. Fixture `promise-resolve` (its last case is the negative one).
