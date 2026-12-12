@@ -62,6 +62,8 @@ stage() {
   "$@" > "$OUT/$nn-$name.out" 2> "$OUT/$nn-$name.err" || true
   te
   local ex; ex=$(tr -d '\r' < "$OUT/$nn-$name.out" | grep '^EXIT' | tail -1 || true)
+  # a launch the sandbox refused (e.g. `sandbox.output-limit`, WG-6742) has no EXIT line: record the refusal
+  [ -n "$ex" ] || ex=$(tr -d '\r' < "$OUT/$nn-$name.err" | grep '^LAUNCH-ERROR' | tail -1 || true)
   printf '%s\t%s\n' "$name" "${ex:-no EXIT line}" >> "$OUT/stages.tsv"
   echo "   ${ex:-no EXIT line}"
   case "$ex" in
