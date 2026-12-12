@@ -27,7 +27,7 @@ use emitted as em;
 use std::sync::Arc;
 
 /// The application's state type: the result of its `init` export.
-pub type State = em::Tui_demo_State;
+pub type State = em::NmState;
 
 fn label(l: &em::Tstd_ui_Label, what: &'static str) -> Result<Label, ModelError> {
     // the first byte and the rest: a label cannot be empty by construction

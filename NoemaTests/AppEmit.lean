@@ -40,7 +40,13 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
     match Codegen.Rust.emit m with
     | .refused rs => .error (rs.map fun r => s!"REFUSED ({r.construct}): {r.text}")
     | .ok t =>
-      let src := Text.render t
+      -- the host's bridge names the application's state through this alias, so it holds no application's type name
+      let stateAlias := match exports.find? (·.2 == "init") with
+        | some (id, _) => match snap.get? id with
+          | some (.defn { ty := .adt n [], .. }) => s!"\n/// The application's state: the type of its `init` export.\npub type NmState = T{n.replace "." "_"};\n"
+          | _ => ""
+        | none => ""
+      let src := Text.render t ++ stateAlias
       let iface := String.intercalate "\n"
         (exports.map (fun (id, nm) => s!"export nm_export_{nm} = {id}") ++
          (if cmdTy.isEmpty then [] else Codegen.App.interface Codegen.HostEgui.runtime)) ++ "\n"
