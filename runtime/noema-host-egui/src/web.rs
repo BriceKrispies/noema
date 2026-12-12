@@ -13,7 +13,8 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
         .get_element_by_id(&canvas_id)
         .ok_or("canvas not found")?
         .dyn_into::<web_sys::HtmlCanvasElement>()?;
-    let app = crate::window::App::<SampleProgram>::new(Authority::none().grant("ui.window").grant("log.write"), None);
+    let host = crate::host::Host::<SampleProgram>::new(Authority::none().grant("ui.window").grant("log.write"));
+    let app = crate::window::App::<SampleProgram>::new(host, crate::window::WindowOpts::default());
     eframe::WebRunner::new()
         .start(canvas, eframe::WebOptions::default(), Box::new(move |_cc| Ok(Box::new(app))))
         .await
