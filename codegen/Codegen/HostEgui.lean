@@ -14,12 +14,13 @@ def text : Ty := .array (.uint 8)
 
 def runtime : TrustedRuntime :=
   { id := "runtime.host-egui", crate := "noema-host-egui", version := "0.1.0",
-    sourceSha256 := "9b95f2bea6b7827b188d09b7a81baefc5a0fcd81c39ab15ba1d45ac402b8e98a",
-    lockSha256 := "902de9b77d57d2247e019125e7c5babce11deaea2afc858862ff09740f8409ee",
+    sourceSha256 := "d1b6219a81c866a36e97a84545d637360b60237f6d7f65516f57b67d7d2c36c7",
+    lockSha256 := "70afe42951f8c6b73e0edcd5090af707734e81d96370496a7a33fd79b960a9c3",
     pins :=
       [ { name := "eframe", version := "0.38.0", sha256 := "3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278" },
         { name := "egui", version := "0.38.0", sha256 := "e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b" },
         { name := "egui-wgpu", version := "0.38.0", sha256 := "aa5855839e41b3c9728fe509daa35e0c4f765216d60f93eef9c5b48290eaf63e" },
+        { name := "rfd", version := "0.18.0", sha256 := "c4b9d4857b10297ffb0f64cae711e983a7aeaee561848d56d429d3858bd8ed93" },
         { name := "wgpu", version := "30.0.2", sha256 := "146fc3d654250e6207921a66c87534c621bc886c70df83dcf466c1d66813810e" },
         { name := "winit", version := "0.30.13", sha256 := "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d" },
         { name := "wasm-bindgen", version := "0.2.130", sha256 := "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c" } ],
