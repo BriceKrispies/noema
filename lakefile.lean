@@ -95,6 +95,13 @@ lean_exe noemalang where
   root := `NoemaShell.LangMain
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- The generated reference documents and their drift check (WG-6771): regenerates the marked sections of `docs/`,
+checks the language card's size and runs its examples through `noema-lang check`.  Run from the repository root. -/
+lean_exe noemadocs where
+  exeName := "noema-docs"
+  root := `NoemaShell.DocsMain
+  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+
 /-- Tier 0 language tests (WG-6693): every kind and variant round trips, refusals carry positions, a derived type needs no
 printer change when it gains a constructor. Pure and small. -/
 lean_exe noemalangtest where
