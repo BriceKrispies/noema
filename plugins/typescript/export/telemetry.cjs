@@ -42,6 +42,13 @@ function journalFile() {
     try {
       fs.closeSync(fs.openSync(p, "wx"));
       if (run === null) run = require("path").basename(dir);
+      // the start line of this process in the run's peaks.log (no stop line: the owner reads the trace)
+      try {
+        fs.appendFileSync(require("path").join(dir, "peaks.log"),
+          JSON.stringify({ file: require("path").basename(p), clean: false }) + "\n");
+      } catch (_) {
+        // best effort: the owner then summarises this trace from the file
+      }
       return p;
     } catch (_) {
       // taken by another process of the run: try the next number

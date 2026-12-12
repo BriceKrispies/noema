@@ -14,15 +14,21 @@ Each run is recorded by default in the run journal:
 ```
 %LOCALAPPDATA%\Noema\runs\<run-id>\        (NOEMA_RUNS_DIR overrides the folder)
   00-driver.jsonl, 01-bundle.jsonl, ...   one trace per process of the run (the schema below)
-  run.json                                command, cwd, start and end, exit, peaks, killed flag
-  lock                                    pid and identity of the live top-level process (removed at the end)
+  run.json                                command, cwd, start and end, exit, peaks, killed flag (written once, at the end)
+  lock                                    pid and identity of the live top-level process, and the start record
+                                          (second line; removed at the end)
+  peaks.log                               one line per process: its start, then its stop with its peaks
 ```
 
 The run id is `YYYYMMDDTHHMMSSmmm-PID` (UTC), so the folder names sort by start time.
 
 - A run is one top-level invocation of a Noema executable (or of a driver script, `scripts/ts-ingest.sh`). The
-  top-level process creates the folder, writes run.json, and exports `NOEMA_RUN_DIR`. Its unsandboxed children join
-  the run through that variable, each writing the next free `NN-<process>.jsonl`.
+  top-level process reserves the folder and its lock on the calling thread, exports `NOEMA_RUN_DIR`, and arms the
+  recorder: records are kept in memory until the trace file is open. Opening the trace, appending the start line to
+  `peaks.log` and retention run on a background task that the exit waits for. Its unsandboxed children join the run
+  through that variable, each writing the next free `NN-<process>.jsonl`.
+- The exit writes the peaks and CPU time the process kept in memory, and the peaks of each child from its stop line in
+  `peaks.log`. A process with no stop line (killed, or a non-Lean writer) is summarised from its trace at that point.
 - A sandboxed child gets `NOEMA_JOURNAL=off` (the sandbox environment is otherwise minimal, so it cannot join): it
   records only when it is given an explicit `--telemetry=PATH`. The sandbox launcher records the job's figures in its
   own trace, and the driver passes the stage traces explicit paths in the run folder.
@@ -37,15 +43,14 @@ The run id is `YYYYMMDDTHHMMSSmmm-PID` (UTC), so the folder names sort by start 
   died without ending the run), `killed`, `exit`, `command`, `cwd`, `pid`, `start`/`end` (ISO and ms), and
   `processes`: for each trace, `peak_ws_bytes`, `peak_private_bytes`, `cpu_ns` and `clean` (false when the trace has no
   stop record, i.e. the process was killed).
-- **Measured (WG-6760, this machine, Windows 10, store commit `noema --db DB rpc` on examples/rpc/factorial.jsonl
-  ten times over, 90 requests, median of 5 wall; `off` = NOEMA_JOURNAL=off, `tel` = off plus `--telemetry=PATH`,
-  `on` = default journal): off 129.6 to 131.7 ms; tel 153.3 to 156 ms; on 169 to 180.7 ms. So the telemetry runtime
-  adds about 24 ms here and the journal's own work (run.json, retention, the summary at the end) about 16 to 25 ms more.
-  On the single-request factorial script (about 40 ms) the same deltas are about 45 ms (off 41.2, tel 86.3, on 94.7 ms
-  wall). These are not within a few percent of a store commit: the cost of starting and stopping the recording on a
-  short process is not isolated yet (a follow-up task), and the journal's own share is measured here, not estimated.
-- **Off:** `NOEMA_JOURNAL=off`. **Explicit file:** `--telemetry=PATH` writes that file only (the journal does not also
-  keep the process's trace; the run folder is still created for the top-level process when it has none of its own).
+- **Measured (WG-6760, this machine, Windows 10, job-capped, median of wall time; `off` = NOEMA_JOURNAL=off, `tel` =
+  off plus `--telemetry=PATH`, `on` = default journal):**
+  - one `describe` request, 10 repetitions: off 47.9 ms, tel 47.9 ms, on 49.8 ms. The journal adds about 2 ms.
+  - the store commit of the factorial script ten times over (90 requests), 7 repetitions: off 134.7 ms, tel 137.0 ms,
+    on 140.3 ms. The journal adds about 4 percent.
+  - a process that exits almost at once (no arguments), 10 repetitions: off 21.1 ms, on 30.8 ms. This is the worst
+    case: the exit waits for the background trace start, so the journal adds about 10 ms.
+- **Off:** `NOEMA_JOURNAL=off`. **Explicit file:** `--telemetry=PATH` writes that file only and creates no run folder.
 
 Commands:
 

@@ -90,6 +90,10 @@ static LARGE_INTEGER g_q0, g_freq;
 static FILE *g_file = NULL;
 static HANDLE g_thread = NULL;
 static HANDLE g_wake = NULL;       /* manual-reset event: set at stop so the drain thread wakes at once (WG-6760) */
+static HANDLE g_ready = NULL;      /* manual-reset event: set when the file is open or will never be (WG-6760) */
+static CRITICAL_SECTION g_open_cs; /* serialises the file open against stop */
+static uint64_t g_epoch = 0;       /* the wall clock (Unix ns) at t = 0, taken at arm so the timeline matches the rings */
+static uint64_t g_fin_ws = 0, g_fin_private = 0, g_fin_cpu = 0; /* the peaks and CPU time kept at stop for the owner */
 
 static uint64_t now_ns(void) {
   LARGE_INTEGER q;
@@ -295,6 +299,8 @@ static void write_gauges(int final) {
                (unsigned long long)pm.PeakWorkingSetSize, (unsigned long long)t,
                (unsigned long long)pm.PeakPagefileUsage, (unsigned long long)t);
       ob_str(line);
+      g_fin_ws = pm.PeakWorkingSetSize;
+      g_fin_private = pm.PeakPagefileUsage;
     }
   }
   FILETIME c, e, k, u;
@@ -302,12 +308,16 @@ static void write_gauges(int final) {
     snprintf(line, sizeof line, "{\"k\":\"g\",\"n\":\"proc.cpu_ns\",\"v\":%llu,\"t\":%llu}\n",
              (unsigned long long)(ft_ns(k) + ft_ns(u)), (unsigned long long)t);
     ob_str(line);
+    if (final) g_fin_cpu = ft_ns(k) + ft_ns(u);
   }
   ob_flush();
 }
 
 static DWORD WINAPI drain_main(LPVOID arg) {
   (void)arg;
+  /* WG-6760: records wait in the rings until the file is open; stop also sets g_ready, so this returns then too */
+  WaitForSingleObject(g_ready, INFINITE);
+  if (!g_file) return 0;
   ULONGLONG last = GetTickCount64();
   write_gauges(0);
   fflush(g_file);
@@ -335,15 +345,19 @@ static DWORD WINAPI drain_main(LPVOID arg) {
 static void stop_impl(void) {
   if (g_state != 1) return;
   __atomic_store_n(&g_on, 0, __ATOMIC_RELEASE);
+  EnterCriticalSection(&g_open_cs);  /* an open still running on another thread finishes first */
   __atomic_store_n(&g_stop, 1, __ATOMIC_RELEASE);
+  SetEvent(g_ready);
   SetEvent(g_wake);
+  LeaveCriticalSection(&g_open_cs);
   WaitForSingleObject(g_thread, INFINITE);
   CloseHandle(g_thread);
   g_thread = NULL;
   CloseHandle(g_wake);
   g_wake = NULL;
-  fclose(g_file);
-  g_file = NULL;
+  CloseHandle(g_ready);
+  g_ready = NULL;
+  if (g_file) { fclose(g_file); g_file = NULL; }
   g_state = 2;
 }
 
@@ -358,51 +372,117 @@ LEAN_EXPORT uint8_t noema_tel_enabled(lean_obj_arg u) {
   return __atomic_load_n(&g_on, __ATOMIC_RELAXED);
 }
 
-/* Starts recording into PATH (JSON Lines).  Returns false if it cannot start (already started, or
-   the file cannot be created). */
-LEAN_EXPORT lean_obj_res noema_tel_start(b_lean_obj_arg path) {
 #ifdef _WIN32
-  if (g_state != 0) return lean_io_result_mk_ok(lean_box(0));
-  int wn = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, lean_string_cstr(path), -1, NULL, 0);
-  if (wn <= 0) return lean_io_result_mk_ok(lean_box(0));
-  wchar_t *wp = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)wn);
-  if (!wp) return lean_io_result_mk_ok(lean_box(0));
-  MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, lean_string_cstr(path), -1, wp, wn);
-  FILE *f = _wfopen(wp, L"wb");
-  free(wp);
-  if (!f) return lean_io_result_mk_ok(lean_box(0));
-  static char fbuf[1 << 20];
-  setvbuf(f, fbuf, _IOFBF, sizeof fbuf);
+/* Arms the recorder (WG-6760): from here the records of the calling threads are kept in their rings, and the drain
+   thread waits for the file.  noema_tel_open gives it the file.  Returns 0 when it cannot arm. */
+static int arm_impl(void) {
+  if (g_state != 0) return 0;
   InitializeCriticalSection(&g_lock);
+  InitializeCriticalSection(&g_open_cs);
   QueryPerformanceFrequency(&g_freq);
   QueryPerformanceCounter(&g_q0);
-  g_file = f;
-  g_names[0] = (char *)"<overflow>"; g_name_len[0] = 10;
-  /* epoch_ns: the wall clock (Unix ns) at t = 0, so traces of several processes of one run share a timeline */
   FILETIME wall;
   GetSystemTimePreciseAsFileTime(&wall);
-  unsigned long long epoch = (unsigned long long)(ft_ns(wall) - 11644473600000000000ULL);
-  fprintf(f, "{\"schema\":\"noema-telemetry\",\"version\":1,\"unit\":\"ns\",\"clock\":\"QueryPerformanceCounter\",\"pid\":%lu,\"epoch_ns\":%llu",
-          (unsigned long)GetCurrentProcessId(), epoch);
-  if (g_run) {
-    g_olen = 0;
-    ob_str(",\"run\":"); write_json_str(g_run, strlen(g_run));
-    fwrite(g_obuf, 1, g_olen, f); g_olen = 0;
-  }
-  fputs("}\n", f);
-  fflush(f);
+  g_epoch = (uint64_t)(ft_ns(wall) - 11644473600000000000ULL);
+  g_names[0] = (char *)"<overflow>"; g_name_len[0] = 10;
   g_stop = 0;
-  g_wake = CreateEventW(NULL, TRUE, FALSE, NULL);
+  g_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
+  g_wake = g_ready ? CreateEventW(NULL, TRUE, FALSE, NULL) : NULL;
   g_thread = g_wake ? CreateThread(NULL, 0, drain_main, NULL, 0, NULL) : NULL;
-  if (!g_thread) { if (g_wake) CloseHandle(g_wake); g_wake = NULL; fclose(f); g_file = NULL; return lean_io_result_mk_ok(lean_box(0)); }
+  if (!g_thread) {
+    if (g_ready) CloseHandle(g_ready);
+    if (g_wake) CloseHandle(g_wake);
+    g_ready = NULL; g_wake = NULL;
+    return 0;
+  }
   g_state = 1;
   __atomic_store_n(&g_on, 1, __ATOMIC_RELEASE);
   atexit(stop_at_exit);
+  return 1;
+}
+
+/* Opens PATH for the armed recorder and writes its header (run id, pid, epoch).  Returns 0 when the file cannot be
+   created, or when recording has already stopped; then recording is off and the drain thread is released. */
+static int open_impl(const char *path) {
+  int wn = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+  if (wn <= 0) { SetEvent(g_ready); __atomic_store_n(&g_on, 0, __ATOMIC_RELEASE); return 0; }
+  wchar_t *wp = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)wn);
+  FILE *f = NULL;
+  if (wp) {
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wp, wn);
+    f = _wfopen(wp, L"wb");
+    free(wp);
+  }
+  int ok = 0;
+  EnterCriticalSection(&g_open_cs);
+  if (f && g_state == 1 && !g_stop) {
+    static char fbuf[1 << 20];
+    setvbuf(f, fbuf, _IOFBF, sizeof fbuf);
+    fprintf(f, "{\"schema\":\"noema-telemetry\",\"version\":1,\"unit\":\"ns\",\"clock\":\"QueryPerformanceCounter\",\"pid\":%lu,\"epoch_ns\":%llu",
+            (unsigned long)GetCurrentProcessId(), (unsigned long long)g_epoch);
+    if (g_run) {
+      g_olen = 0;
+      ob_str(",\"run\":"); write_json_str(g_run, strlen(g_run));
+      fwrite(g_obuf, 1, g_olen, f); g_olen = 0;
+    }
+    fputs("}\n", f);
+    fflush(f);
+    g_file = f;
+    f = NULL;
+    ok = 1;
+  }
+  if (f) fclose(f);
+  if (!ok) __atomic_store_n(&g_on, 0, __ATOMIC_RELEASE);
+  SetEvent(g_ready);
+  LeaveCriticalSection(&g_open_cs);
+  return ok;
+}
+#endif /* _WIN32 */
+
+/* Arms the recorder (WG-6760): records are kept in memory until noema_tel_open gives them a file, so the caller
+   does not wait for the file.  Returns false when it cannot arm. */
+LEAN_EXPORT lean_obj_res noema_tel_arm(void) {
+#ifdef _WIN32
+  return lean_io_result_mk_ok(lean_box(arm_impl()));
+#else
+  return lean_io_result_mk_ok(lean_box(0));
+#endif
+}
+
+/* Gives the armed recorder its file: PATH (JSON Lines), written from now on by the drain thread.  Returns false if the
+   file cannot be created; recording is then off. */
+LEAN_EXPORT lean_obj_res noema_tel_open(b_lean_obj_arg path) {
+#ifdef _WIN32
+  return lean_io_result_mk_ok(lean_box(open_impl(lean_string_cstr(path))));
+#else
+  (void)path;
+  return lean_io_result_mk_ok(lean_box(0));
+#endif
+}
+
+/* Starts recording into PATH at once (arm and open).  Returns false if it cannot start (already started, or the file
+   cannot be created). */
+LEAN_EXPORT lean_obj_res noema_tel_start(b_lean_obj_arg path) {
+#ifdef _WIN32
+  if (!arm_impl()) return lean_io_result_mk_ok(lean_box(0));
+  if (!open_impl(lean_string_cstr(path))) { stop_impl(); return lean_io_result_mk_ok(lean_box(0)); }
   return lean_io_result_mk_ok(lean_box(1));
 #else
   (void)path;
   return lean_io_result_mk_ok(lean_box(0));
 #endif
+}
+
+/* The peaks and CPU time of this process as written at stop (after noema_tel_stop): 0 peak working set, 1 peak
+   private bytes, 2 CPU time (ns).  Zero before stop or when not on Windows. */
+LEAN_EXPORT lean_obj_res noema_tel_final(uint8_t which) {
+  uint64_t v = 0;
+#ifdef _WIN32
+  v = which == 0 ? g_fin_ws : which == 1 ? g_fin_private : g_fin_cpu;
+#else
+  (void)which;
+#endif
+  return lean_io_result_mk_ok(lean_box_uint64(v));
 }
 
 /* Stops recording: turns the flag off, drains everything, writes the drop counts and closes the file. */

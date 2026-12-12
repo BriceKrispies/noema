@@ -183,6 +183,16 @@ fn journal_file(run: &mut Option<String>) -> Option<String> {
             if run.is_none() {
                 *run = dir.file_name().map(|n| n.to_string_lossy().into_owned());
             }
+            // the start line of this process in the run's peaks.log (its stop line is not written: the owner reads the trace)
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if let Ok(mut log) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(dir.join("peaks.log"))
+            {
+                use std::io::Write;
+                let _ = writeln!(log, "{{\"file\":\"{name}\",\"clean\":false}}");
+            }
             return Some(p.to_string_lossy().into_owned());
         }
     }

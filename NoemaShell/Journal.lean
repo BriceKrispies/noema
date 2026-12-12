@@ -9,7 +9,8 @@ disables recording).  A run is one top-level invocation.  Its folder holds:
 * `NN-<process>.jsonl`: the telemetry of each process of the run (the schema of `docs/telemetry.md`);
 * `run.json`: the command line, the working directory, the start and end times, the exit code, the peak working
   set and private bytes of each process, and whether the run was killed;
-* `lock`: the process id and identity of the top-level process while the run is live.
+* `lock`: the process id and identity of the top-level process while the run is live, then the start record;
+* `peaks.log`: one line per process (its start, then its stop with its peaks), so the exit does not read traces back.
 
 The top-level process creates the folder and exports `NOEMA_RUN_DIR`; its children (unsandboxed) join the same
 folder through that variable, each writing its own `NN-<process>.jsonl`.  Sandboxed children get
@@ -106,15 +107,30 @@ def jNat (j : J) (k : String) : Option Nat := (j.get? k).bind J.getNat?
 /-- A lock: the process id and its identity (creation time), so a reused id is not mistaken for the holder. -/
 def lockText (pid : UInt32) : String := s!"{pid} {procIdentRaw pid}"
 
+/-- The content of a run's lock: its owner on the first line, then the start record (the fields of run.json known at
+the start), so a killed run still has its command and its folder still says what it was. -/
+def lockContent (pid : UInt32) (start : J) : String := lockText pid ++ "\n" ++ start.render ++ "\n"
+
 def lockLive (f : FilePath) : IO Bool := do
   unless ← f.pathExists do return false
   let txt ← IO.FS.readFile f
-  match txt.trimAscii.toString.splitOn " " with
+  match ((txt.splitOn "\n").headD "").trimAscii.toString.splitOn " " with
   | [p, i] =>
     match p.toNat?, i.toNat? with
     | some pid, some ident => pure (ident != 0 && procIdentRaw pid.toUInt32 == ident.toUInt64)
     | _, _ => pure false
   | _ => pure false
+
+/-- The start record kept in a run's lock (its second line), when the lock is there. -/
+def lockStart (folder : FilePath) : IO (Option J) := do
+  let f := folder / "lock"
+  unless ← f.pathExists do return none
+  match ((← IO.FS.readFile f).splitOn "\n")[1]? with
+  | some l =>
+    match parse l with
+    | .ok j => pure (some j)
+    | .error _ => pure none
+  | none => pure none
 
 /-- Creates FILE with CONTENT only if it does not exist (returns whether it did). -/
 def createExclusive (f : FilePath) (content : String) : IO Bool := do
@@ -156,7 +172,7 @@ def listRuns (root : FilePath) : IO (Array (FilePath × Bool × Bool)) := do
   pure out
 
 /-- Summary of one process trace: its peak working set and private bytes, its CPU time, and whether it ended
-cleanly (a trace with the peak gauges written at stop; a killed process's trace has none). -/
+cleanly (its stop line was written). -/
 structure ProcSummary where
   file : String
   peakWs : Nat := 0
@@ -164,8 +180,8 @@ structure ProcSummary where
   cpuNs : Nat := 0
   clean : Bool := false
 
-/-- The name and value of a gauge line `{"k":"g","n":"NAME","v":N,"t":T}` (WG-6760: read as text; the writers emit this
-fixed form, and parsing every line with the JSON parser cost more than the rest of the summary). -/
+/-- The name and value of a gauge line `{"k":"g","n":"NAME","v":N,"t":T}` (read as text: the writers emit this fixed
+form, and parsing every line with the JSON parser cost more than the rest of the summary). -/
 def gaugeOf (line : String) : Option (String × Nat) := do
   let afterN ← (line.splitOn "\"n\":\"")[1]?
   let name := (afterN.splitOn "\"").head!
@@ -174,10 +190,10 @@ def gaugeOf (line : String) : Option (String × Nat) := do
   let v ← digits.toNat?
   pure (name, v)
 
+/-- Reads a whole trace for its peaks.  Only used for a process that wrote no stop line (killed, or a writer that
+keeps no peaks of its own); the owning process does not read its own trace back. -/
 def summariseTrace (f : FilePath) : IO ProcSummary := do
-  let fname := f.fileName.getD ""
-  let name := (fname.take (fname.length - 6)).toString
-  let mut s : ProcSummary := { file := name }
+  let mut s : ProcSummary := { file := f.fileName.getD "" }
   for line in ← IO.FS.lines f do
     if line.startsWith "{\"k\":\"g\"" then
       if let some (n, v) := gaugeOf line then
@@ -190,18 +206,9 @@ def summariseTrace (f : FilePath) : IO ProcSummary := do
         | _ => pure ()
   pure s
 
-def traceFiles (folder : FilePath) : IO (Array FilePath) := do
-  if !(← folder.isDir) then return #[]
-  let fs := (← folder.readDir).filter (·.fileName.endsWith ".jsonl")
-  pure ((fs.map (·.path)).qsort (fun a b => a.toString < b.toString))
-
-def summariesJ (folder : FilePath) : IO (Array J) := do
-  let mut out := #[]
-  for f in ← traceFiles folder do
-    let s ← summariseTrace f
-    out := out.push (J.obj [("file", J.str s.file), ("peak_ws_bytes", J.num s.peakWs), ("peak_private_bytes", J.num s.peakPrivate),
-      ("cpu_ns", J.num s.cpuNs), ("clean", J.bool s.clean)])
-  pure out
+def procJ (s : ProcSummary) : J :=
+  J.obj [("file", J.str s.file), ("peak_ws_bytes", J.num s.peakWs), ("peak_private_bytes", J.num s.peakPrivate),
+    ("cpu_ns", J.num s.cpuNs), ("clean", J.bool s.clean)]
 
 def readRunJson (folder : FilePath) : IO (Option J) := do
   let f := folder / "run.json"
@@ -217,17 +224,56 @@ def writeRunJson (folder : FilePath) (j : J) : IO Unit :=
 def startFields (j : J) : List (String × J) :=
   ["id", "command", "cwd", "pid", "start_ms", "start"].filterMap fun k => (j.get? k).map fun v => (k, v)
 
-/-- Marks a run folder as finished: exit code, end time, per-process peaks; its lock is removed. -/
-def finishRun (folder : FilePath) (exitCode : UInt32) : IO Unit := do
+/-- Appends one line (a JSON object) to the run's `peaks.log`: every process of a run appends its start, and a process
+that stops cleanly appends its stop with its peaks. -/
+def appendPeaks (folder : FilePath) (j : J) : IO Unit := do
+  let h ← IO.FS.Handle.mk (folder / "peaks.log") .append
+  h.putStrLn j.render
+  h.flush
+
+/-- The stop line of a process of a run: its file and its peaks and CPU time, as kept in memory at its stop. -/
+def recordStop (folder : FilePath) (file : String) (ws priv cpu : Nat) : IO Unit :=
+  appendPeaks folder (J.obj [("file", J.str file), ("clean", J.bool true), ("peak_ws_bytes", J.num ws),
+    ("peak_private_bytes", J.num priv), ("cpu_ns", J.num cpu)])
+
+/-- The processes of a run, sorted by file name.  `peaks.log` gives each process's last line; a line with peaks is used
+as it is, and a process without one (killed, or a writer that keeps no peaks) is summarised from its trace.  OWN, when
+given, is this process's own summary, taken from memory. -/
+def processesOf (folder : FilePath) (own : Option ProcSummary) : IO (Array J) := do
+  let log := folder / "peaks.log"
+  let mut last : Array (String × J) := #[]
+  if ← log.pathExists then
+    for line in ← IO.FS.lines log do
+      if let .ok j := parse line then
+        if let some f := jStr j "file" then
+          last := match last.findIdx? (·.1 == f) with
+            | some i => last.set! i (f, j)
+            | none => last.push (f, j)
+  let ownFile := own.map (·.file)
+  let mut out : Array ProcSummary := #[]
+  for (f, j) in last do
+    if ownFile == some f then continue
+    if (jNat j "peak_ws_bytes").isSome then
+      let ws : Nat := (jNat j "peak_ws_bytes").getD 0
+      let pv : Nat := (jNat j "peak_private_bytes").getD 0
+      let cpu : Nat := (jNat j "cpu_ns").getD 0
+      out := out.push ({ file := f, peakWs := ws, peakPrivate := pv, cpuNs := cpu, clean := true } : ProcSummary)
+    else if ← (folder / f).pathExists then
+      out := out.push (← summariseTrace (folder / f))
+  if let some o := own then out := out.push o
+  pure ((out.qsort (fun a b => a.file < b.file)).map procJ)
+
+/-- Marks a run folder as finished: exit code, end time, the processes' peaks (OWN is this process, from memory); its
+lock is removed.  START is the run's start record. -/
+def finishRun (folder : FilePath) (start : J) (exitCode : UInt32) (own : Option ProcSummary) : IO Unit := do
   let nowMs := wallMsRaw () |>.toNat
-  let base := (← readRunJson folder).getD (J.obj [])
-  let procs ← summariesJ folder
-  writeRunJson folder (J.obj (startFields base ++ [("status", J.str "done"), ("killed", J.bool false),
+  let procs ← processesOf folder own
+  writeRunJson folder (J.obj (startFields start ++ [("status", J.str "done"), ("killed", J.bool false),
     ("exit", J.num exitCode.toNat), ("end_ms", J.num nowMs), ("end", J.str (isoOf nowMs)), ("processes", J.arr procs.toList)]))
   try IO.FS.removeFile (folder / "lock") catch _ => pure ()
 
 /-- Retention, under the journal lock: keeps the newest KEEP run folders and every live one, deletes the rest.  A
-folder that is not live but still says "running" is a killed run: its run.json is rewritten as killed. -/
+folder that is not live but still has its lock is a killed run: its run.json is written as killed, from the lock. -/
 def prune (root : FilePath) (keep : Nat) : IO (Array String) := do
   let runs := (← listRuns root).qsort (fun a b => a.1.fileName.getD "" > b.1.fileName.getD "")
   let rootReal ← IO.FS.realPath root
@@ -237,10 +283,9 @@ def prune (root : FilePath) (keep : Nat) : IO (Array String) := do
     if live then continue
     if i < keep then
       if hasLock then
-        -- killed: record it once, then drop the stale lock
-        let base := (← readRunJson folder).getD (J.obj [])
-        let procs ← summariesJ folder
-        writeRunJson folder (J.obj (startFields base ++ [("status", J.str "killed"), ("killed", J.bool true),
+        let start := (← lockStart folder).getD (J.obj [])
+        let procs ← processesOf folder none
+        writeRunJson folder (J.obj (startFields start ++ [("status", J.str "killed"), ("killed", J.bool true),
           ("processes", J.arr procs.toList)]))
         try IO.FS.removeFile (folder / "lock") catch _ => pure ()
       continue
@@ -253,20 +298,25 @@ def prune (root : FilePath) (keep : Nat) : IO (Array String) := do
     deleted := deleted.push (folder.fileName.getD "")
   pure deleted
 
-/-- Starts a top-level run: creates its folder (and run.json, with the process that owns it), then prunes the
-journal.  OWNER is the process whose life the run follows (this process, or a driver script's). -/
-def beginRun (root : FilePath) (command : List String) (owner : UInt32) : IO (FilePath × String) := do
-  IO.FS.createDirAll root
+/-- Reserves a top-level run on the calling thread: its folder and its lock (the lock is what makes the folder a live
+run, so this is the one file the caller waits for).  OWNER is the process whose life the run follows.  Returns the
+folder, the run id and the start record. -/
+def reserveRun (root : FilePath) (command : List String) (owner : UInt32) : IO (FilePath × String × J) := do
   let ms := wallMsRaw () |>.toNat
   let id := s!"{compactOf ms}-{owner}"
   let folder := root / id
   IO.FS.createDirAll folder
   let cwd ← IO.currentDir
-  unless ← createExclusive (folder / "lock") (lockText owner) do
-    throw (IO.userError s!"journal: cannot create the lock of {folder}")
-  writeRunJson folder (J.obj [("id", J.str id), ("status", J.str "running"), ("killed", J.bool false),
+  let start := J.obj [("id", J.str id), ("status", J.str "running"), ("killed", J.bool false),
     ("command", J.arr (command.map J.str)), ("cwd", J.str cwd.toString), ("pid", J.num owner.toNat),
-    ("start_ms", J.num ms), ("start", J.str (isoOf ms))])
+    ("start_ms", J.num ms), ("start", J.str (isoOf ms))]
+  unless ← createExclusive (folder / "lock") (lockContent owner start) do
+    throw (IO.userError s!"journal: cannot create the lock of {folder}")
+  pure (folder, id, start)
+
+/-- Starts a run for a driver script (`noema runs begin`): reserves it, then prunes the journal. -/
+def beginRun (root : FilePath) (command : List String) (owner : UInt32) : IO (FilePath × String) := do
+  let (folder, id, _) ← reserveRun root command owner
   let _ ← withJournalLock root (do prune root (← keepCount))
   pure (folder, id)
 
@@ -277,6 +327,29 @@ def joinFile (folder : FilePath) (proc : String) : IO (Option FilePath) := do
     let p := folder / s!"{pad i 2}-{proc}.jsonl"
     if ← createExclusive p "" then return some p
   pure none
+
+/-- Gives a process of a run its trace: joins the folder, has OPENTRACE open the file, and writes the start line to
+`peaks.log`.  Returns the trace's name when it is open. -/
+def startTrace (folder : FilePath) (proc : String) (openTrace : FilePath → IO Bool) : IO (Option String) := do
+  let some file ← joinFile folder proc | return none
+  let ok ← try openTrace file catch _ => pure false
+  unless ok do
+    try IO.FS.removeFile file catch _ => pure ()
+    return none
+  let name := file.fileName.getD ""
+  try appendPeaks folder (J.obj [("file", J.str name), ("clean", J.bool false)]) catch _ => pure ()
+  pure (some name)
+
+/-- The start-side work of a process of a run, meant for a background task: its trace (`startTrace`), then, for a
+top-level process (KEEP given), retention under the journal lock.  Returns the trace's name when it is open. -/
+def startBackground (root : FilePath) (keep : Option Nat) (folder : FilePath) (proc : String)
+    (openTrace : FilePath → IO Bool) : IO (Option String) := do
+  let opened ← startTrace folder proc openTrace
+  if let some k := keep then
+    try
+      let _ ← withJournalLock root (prune root k)
+    catch _ => pure ()
+  pure opened
 
 /-- Resolves a run argument (an id or a folder path) to its folder under the journal. -/
 def resolveRun (root : FilePath) (arg : String) : FilePath :=
