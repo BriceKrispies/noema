@@ -8,6 +8,10 @@ Read these before any change:
 
 ## The Noema language
 
+**Read `docs/noema-lang.md` first**: the language card, at most 1,000 words, with every Tier 1 clause form and a checked example
+of each. Its tables and `docs/noema-lang-reference.md` are generated from the code (`lake exe noema-docs --write`; plain
+`lake exe noema-docs` fails on any drift), so they are never stale. The rest, in reading order, is the detail.
+
 Noema has its own small Prolog-style language, also called Noema, for writing programs and specifications
 straight into the store (owner decision, recorded in `docs/VISION.md`). Its specification, in reading order:
 
