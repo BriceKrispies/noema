@@ -17,6 +17,7 @@ There are three samples:
 * The third is the second again, with the compiler Angular declares (WG-6726).
 * The fourth checks each program Angular's workspace declares and refuses only the rejected files (WG-6725).
 * The fifth follows WG-6733 (every `tsconfig*.json` of a package), WG-6732 and WG-6731.
+* The sixth follows WG-6733 again (the project directory's configurations, tie groups), and WG-6734.
 
 ## Second sample: dependencies installed, WG-6712 and WG-6713 fixed, 2 minutes
 
@@ -88,6 +89,73 @@ the layer-1 commit would take about 95 s and end near 3.5 GiB private; any later
 whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one job would come close to the 4.5 GB
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
+
+## Sixth sample: tie groups (WG-6733) and indexed translation lookups (WG-6734)
+
+Run of `out/wg6711-angular-8`, same limits (one job, 120 s, 4.5 GB). **No heavy build was running when it started**:
+CPU load was 2%, with no rustc, cargo, lake or lean process.
+
+**Programs (WG-6733, options i and ii).** The project directory's own `tsconfig*.json` files are candidates now.
+Configurations that tie on depth and file count form a group, tried in name order. The plan has 15 programs:
+
+* 5 single programs: zone.js/test/typings 1 file, benchpress 43, service-worker 54, language-service 90, router 120;
+* 5 tie groups of two:
+  * zone.js `tsconfig-test` / `tsconfig` (220 files);
+  * core `tsconfig-build` / `tsconfig-test` (1,094);
+  * compiler-cli `tsconfig-test` / `tsconfig` (1,934);
+  * `packages/tsconfig-legacy-saucelabs` / `tsconfig` (1,012);
+  * `packages/tsconfig-build` / `tsconfig-test` (156).
+
+The benchpress specs are still refused (14, TS2593). `benchpress/tsconfig.json` is deeper than the umbrella
+`packages/tsconfig-test.json`, so it is the specs' only most specific configuration and the umbrella one is never
+tried. Making them reach it would need a fall-back past the most specific tier, which the rule does not have.
+
+**Reached.**
+
+| stage | program 0 | 1 benchpress | 2 service-worker | 3 language-service |
+|---|---|---|---|---|
+| export | 1 file, 2.0 s | 29 files (14 refused), 7.2 s | 54 files, 8.0 s | 90 files, 13.3 s, 1.0 GiB peak |
+| census | 0.5 s | 0.9 s | 10.4 s | cut at the outer limit |
+| js-census | 0.5 s | 0.9 s | 9.1 s | |
+
+Totals: **174 files exported, 14 refused** (TS2593), none waiting in a retry list. The bundle took 31.6 s of wall for
+11.4 s of CPU, in `nsyn.read` at 3.2 ms per file, with the machine idle. Reading the tree is slow on its first pass
+even without contention. The bundle code did not change, so this stays an observation; the profile is in
+`out/wg6711-angular-8/profile.txt`.
+
+**Translation coverage by construct (js-census):**
+
+| construct | zone.js/test/typings | benchpress | service-worker |
+|---|---|---|---|
+| functions | 0 of 0 | 8 of 13 | 27 of 80 |
+| classes | 0 of 0 | 18 of 28 | 19 of 56 |
+| members | 0 of 0 | 69 of 162 | 49 of 307 |
+| closures | 2 of 2 | 58 of 82 | 75 of 646 |
+| module initialisers | 2 of 9 | 5 of 7 | 1 of 28 |
+| nodes translated / refused | 15 / 39 | 1,152 / 3,386 | 1,775 / 24,032 |
+
+The largest service-worker refusals are `call-expression` (8,721 nodes), `dangling-definition` (7,775),
+`collection-iterator` (901), `closure-async` (859) and `destructure-of-nullish` (610).
+
+**WG-6734, on the compiler-cli export, census, 110 s limit, before and after:**
+
+| | before | after |
+|---|---|---|
+| constructs translated in the limit | 198 | 12,221 |
+| `js.translate.construct` median | 72 ms | 0.17 ms |
+| `js.run.consts` | 1.2 s | 0.06 s |
+| `ts.source` per file | 8.9 ms | 0.12 ms |
+
+The root was `memberNonNullish`: it scanned all 55,564 types of the program, converting each one's text, for each
+union member checked. The tree now keeps those type texts as a set. The class table is indexed once it is final; it
+was scanned per lookup.
+
+The `ts.source` figure did not come from code: the reading code is unchanged, and the before run had another agent's
+build loading the machine.
+
+The census still does not finish on compiler-cli. Each fixpoint round re-translates every construct (16 s a round),
+and the host boundary is rebuilt every round (2.9 s): WG-6735. In this sample, `js.settle.row` (the type check of each
+translated row) was 10.6 s for 2,840 rows, 3.7 ms a row, and is the largest translation cost on service-worker.
 
 ## Fifth sample: every tsconfig of a package, WG-6732 and WG-6731 fixed
 
@@ -476,7 +544,8 @@ by count not bytes, WG-6718 quadratic file list in query-l2, WG-6719 export memo
 second sample: WG-6723 SQLite transaction time in the store commit, WG-6724 kind tables launched per grammar,
 WG-6725 the export's whole-program refusal (decided and implemented on this branch). From the fourth sample: WG-6731
 module-constant translation time, WG-6732 benchpress translation untyped, WG-6733 which tsconfig checks a package's
-tests (decided: option b), WG-6734 per-construct translation cost on large programs. WG-6712, WG-6713, WG-6731,
+tests (decided: option b), WG-6734 per-construct translation cost on large programs, WG-6735 the translation fixpoint re-translating every
+construct per round. WG-6712, WG-6713, WG-6731,
 WG-6732 and WG-6733 are done on this branch.
 
 ## Refusals
