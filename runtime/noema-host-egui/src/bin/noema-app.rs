@@ -110,7 +110,7 @@ fn window(args: &[String]) -> ExitCode {
         }
         None => Host::new(cli.unwrap_or_else(default_authority)),
     };
-    // the window is the desktop: URLs go to the system's opener, and there is no file dialog backend
+    // the window is the desktop: URLs go to the system's opener, and a pick opens the system's file dialog where a backend is compiled in (`NativeIo`)
     let host = host.with_io(Box::new(NativeIo));
     match run_host("Noema", host, opts) {
         Ok(()) => ExitCode::SUCCESS,
