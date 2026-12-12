@@ -192,14 +192,40 @@ rule it needs, not do it here.
 
 ## 9. Measurement
 
-* **Before:** the monolith, from the coordinator's run (`build3.log`): one rustc, 4.83 GB peak, killed at 512 s.
-* **After:** the release build of the host with Eidovra's crates (`CARGO_BUILD_JOBS=2`, 4.5 GB job cap), with the
-  peak working set of every rustc and the total wall time from the run journal; the number of crates and their sizes
-  from `crates.txt`.
-* **Incremental:** change one definition in a copy of the store, re-emit, rebuild; record which crates Cargo
-  recompiled (`cargo build -v` lines "Compiling" / "Fresh") and the wall time.
-* **Behaviour:** `noema-rust-agree` with 0 disagreements and 0 compile failures; the demo's recorded trace replays to
-  the same transcript; emitting twice gives byte-identical trees.
+Measured 2026-12-12 on Eidovra's three app roots (`eid.impl.app.init`, `step`, `view`; store `c3.db`, base master
+d19f16c). The host was built in release with `CARGO_BUILD_JOBS=2` and a private target directory. A Windows Job Object
+capped the whole cargo tree at 4,831,838,208 bytes. A rustc wrapper recorded every rustc's wall time, peak working
+set and peak private bytes. The registry crates (egui, eframe, ...) were already built.
+
+| | Before (one module in the host crate) | After (crate graph, bound 1 MB) |
+|---|---|---|
+| Emitted Rust | 13.1 MB, 9,276 declarations, one file | 13,096,462 bytes in 27 crates (+ `nm_rt`) |
+| Largest rustc | 4.83 GB, killed by the cap after 570 s | 0.68 GiB private (0.62 GiB working set) |
+| Release build | failed | 676 s wall, exit 0 |
+| Emitting twice | | byte-identical trees (`diff -r` empty) |
+
+Per crate (peak private bytes, wall):
+
+* the 13 chunk crates (≤ 1 MB each): 0.38 to 0.68 GiB, 47 to 184 s;
+* `nm_std` (563 KB): 0.30 GiB, 69 s;
+* the 11 small `eid.impl.*` crates, `nm_eid`, `nm_rt` and `nm_app`: about 0.13 GiB, under 2 s each;
+* `noema_host_egui`: 0.62 GiB, 9 s.
+
+Bound: the 1 MB bound leaves each rustc far below the cap: two jobs at the largest observed peak use 1.4 GiB of 4.5.
+It is kept at 1 MB (owner decision, 2026-12-12).
+
+**Change one definition.** `eid.impl.theme.dark.app_background` was changed in a copy of the store (`noema-lang
+commit`), then the program was re-emitted into the host's `app/`.
+
+* One of the 56 files changed. The stable names of §6 keep every other crate's text byte for byte.
+* Cargo recompiled 5 crates and the binary: `nm_eid_impl_theme` (0.4 s), `nm_eid_cmd_cyc_13` (68 s),
+  `nm_eid_cmd_cyc_12` (280 s), `nm_app`, `noema-host-egui` and `noema-app`. The other 23 crates were fresh.
+* Wall time was 296 s against 676 s for the whole build. Peak was 0.73 GiB.
+
+**What limits it.** Eidovra's `eid.*` namespaces are almost all mutually dependent, so step 3 merges them into one
+namespace cycle, and step 5 cuts that cycle into 13 chunks in callee-first order. Each chunk depends on every earlier
+one, so the chunks form a chain: the two jobs rarely overlap, and a change low in the chain rebuilds everything above
+it. The definition-level graph is mostly acyclic; partitioning on it directly, into a wide DAG, is WG-6810.
 
 ## 10. Order of work
 
