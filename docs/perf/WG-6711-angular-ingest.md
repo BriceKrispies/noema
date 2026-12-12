@@ -90,6 +90,78 @@ whole (WG-6715). With the 1.9 GiB of the export beside it, a whole ingest in one
 limit of this sample, under the 8 GB cap. The translation, census and l2 stages remain unmeasured on Angular until
 WG-6725 is decided.
 
+## Tenth sample: whole output (WG-6742), recorded lookups in the fixpoint (WG-6741)
+
+Run of `out/wg6711-angular-12`, same limits (one job, 120 s, 4.5 GB). **A build was running when it started**: two
+`lake` processes from other work, though CPU load was only 5%.
+
+**Reached.**
+
+| program | configuration | files | time | result |
+|---|---|---|---|---|
+| | bundle | 6,733 read | 11.8 s | `nsyn.read` fast this time (no first-read scan) |
+| 0 | zone.js/test/typings | 1 | 2.1 s | exported; ranks 1 to 6 skipped |
+| 7 | benchpress/tsconfig.json | 43 | 5.4 s | 29 exported, 14 passed on (TS2304, TS2593, TS7006) |
+| 8 | tsconfig-legacy-saucelabs.json | 14 | 34.7 s, 2.3 GB peak | 14 exported; its own TS5101/TS5107 kept; ranks 9 to 11 skipped |
+| 12 | service-worker/tsconfig.json | 54 | 8.5 s | 54 exported; census 3.2 s, js-census 3.1 s; ranks 13 to 16 skipped |
+| 17 | language-service/tsconfig.json | 90 | 13.4 s, 1.2 GB peak | 90 exported; census cut at the outer limit (7 s left) |
+
+Totals: **188 files exported, none refused**.
+
+**Translation coverage by construct (js-census)**, for the record only: coverage work is a TypeScript round.
+
+| construct | benchpress (29) | benchpress specs (14) | service-worker (54) |
+|---|---|---|---|
+| functions | 8 of 13 | 9 of 26 | 27 of 80 |
+| classes | 18 of 28 | 0 of 15 | 19 of 56 |
+| members | 69 of 162 | 0 of 40 | 49 of 307 |
+| closures | 58 of 82 | 186 of 317 | 75 of 646 |
+| module initialisers | 5 of 7 | 9 of 14 | 1 of 28 |
+| nodes translated / refused | 1,152 / 3,386 | 2,650 / 3,291 | 1,775 / 24,032 |
+
+The largest refusals:
+- benchpress specs: `call-expression` (1,975 nodes), `class-extends` (489), `module-mutation` (463);
+- service-worker: `call-expression` (8,721), `dangling-definition` (7,775), `collection-iterator` (901),
+  `closure-async` (859).
+
+**WG-6742: output is never cut short.**
+- The launcher now keeps up to 256 MiB of a child's stdout and stderr.
+- A child that writes more, or whose output is not drained after its job ends, is refused by name:
+  `sandbox.output-limit`, `LAUNCH-ERROR`, exit 3. It is never an `EXIT 0` with part of the output.
+- Collecting output was quadratic: the buffer was reallocated on every 8 KiB read. 20 MiB took 14.9 s and now takes
+  0.13 s.
+- The compiler-cli census now comes back whole through the sandbox: 51.6 MB, all 296,066 refused lines.
+- `scripts/sandbox-demo.sh` checks both cases: 20 MiB kept whole, 300 MiB refused with no output.
+
+**WG-6741: recorded lookups, on compiler-cli (12,221 constructs), before and after:**
+
+| | before | after |
+|---|---|---|
+| partial rounds (constructs) | 7,615 / 4,622 / 1,532 / 304 / 231 | 6,336 / 2,929 / 546 / 192 / 8 |
+| partial rounds (time) | 38.0 s | 27.6 s |
+| fixpoint | 93.5 s | 87.0 s |
+| round 1 (all constructs) | 18.3 s | 18.4 s |
+| check round | 18.3 s, passes | 19.9 s, passes |
+
+The translation records each callee entry it reads, in a state layer under the refusal, so a refused translation still
+says what it read. Lookups made by pure analyses, which do not record, are listed statically:
+- its own nodes (the host reach of its closures and arguments);
+- the declarations its identifiers name;
+- the class, constructor and members of a class among them.
+
+The first version left out the own nodes. The check round caught it on service-worker: the miss span named two methods
+of a mock class that call a handler through the host-reach invoker.
+
+The census output is byte-identical, all 51.6 MB of compiler-cli and the five comparison exports.
+
+The remaining fixpoint is translation work, not repeated work:
+- round 1 translates everything (18.4 s);
+- round 2 must redo the 6,336 constructs whose callees' outcomes the first round settled;
+- the kept check round costs 20 s.
+
+On language-service, three constructs change every round until the round limit. This happened the same way before the
+change: the full rounds never converge there either. That is an observation for a later task.
+
 ## Ninth sample: verdicts and the census report (WG-6741)
 
 Run of `out/wg6711-angular-11`, same limits (one job, 120 s, 4.5 GB). **A heavy build was running when it started**:
@@ -762,7 +834,7 @@ WG-6725 the export's whole-program refusal (decided and implemented on this bran
 module-constant translation time, WG-6732 benchpress translation untyped, WG-6733 which tsconfig checks a package's
 tests (decided: option b), WG-6734 per-construct translation cost on large programs, WG-6735 the translation fixpoint re-translating every
 construct per round, WG-6740 the per-row settle check, WG-6741 the verdict map and report after translation, WG-6742 the launcher's silent 16 MiB output cap. WG-6712,
-WG-6713, WG-6731, WG-6732, WG-6733, WG-6735, WG-6740 and WG-6741 (verdicts and report) are done on this branch.
+WG-6713, WG-6731, WG-6732, WG-6733, WG-6735, WG-6740, WG-6741 and WG-6742 are done on this branch.
 
 ## Refusals
 
