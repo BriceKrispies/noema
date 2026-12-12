@@ -561,3 +561,69 @@ LEAN_EXPORT lean_obj_res noema_tel_count(b_lean_obj_arg name, uint64_t n) {
 #endif
   return lean_io_result_mk_ok(lean_box(0));
 }
+
+/* ---- run journal support (WG-6760): process environment, identity and clock for NoemaShell/Journal.lean ---- */
+
+/* Sets (or replaces) the environment variable NAME in this process; children started afterwards inherit it. */
+LEAN_EXPORT lean_obj_res noema_tel_setenv(b_lean_obj_arg name, b_lean_obj_arg value) {
+#ifdef _WIN32
+  int wn = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, lean_string_cstr(name), -1, NULL, 0);
+  int wv = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, lean_string_cstr(value), -1, NULL, 0);
+  if (wn > 0 && wv > 0) {
+    wchar_t *pn = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)wn);
+    wchar_t *pv = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)wv);
+    if (pn && pv) {
+      MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, lean_string_cstr(name), -1, pn, wn);
+      MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, lean_string_cstr(value), -1, pv, wv);
+      SetEnvironmentVariableW(pn, pv);
+    }
+    free(pn); free(pv);
+  }
+#else
+  (void)name; (void)value;
+#endif
+  return lean_io_result_mk_ok(lean_box(0));
+}
+
+/* This process's id. */
+LEAN_EXPORT uint32_t noema_tel_pid(lean_obj_arg u) {
+  (void)u;
+#ifdef _WIN32
+  return (uint32_t)GetCurrentProcessId();
+#else
+  return 0;
+#endif
+}
+
+/* The wall clock in Unix milliseconds. */
+LEAN_EXPORT uint64_t noema_tel_wall_ms(lean_obj_arg u) {
+  (void)u;
+#ifdef _WIN32
+  FILETIME wall;
+  GetSystemTimePreciseAsFileTime(&wall);
+  return (ft_ns(wall) - 11644473600000000000ULL) / 1000000ULL;
+#else
+  return 0;
+#endif
+}
+
+/* Identity of a running process: its creation time (FILETIME units of 100 ns, nonzero), or 0 when the process does not
+   exist or has exited. A lock that records (pid, identity) is live exactly while this gives the recorded identity. */
+LEAN_EXPORT uint64_t noema_proc_ident(uint32_t pid) {
+#ifdef _WIN32
+  if (pid == 0) return 0;
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+  if (!h) return 0;
+  DWORD code = 0;
+  uint64_t ident = 0;
+  if (GetExitCodeProcess(h, &code) && code == STILL_ACTIVE) {
+    FILETIME c, e, k, u;
+    if (GetProcessTimes(h, &c, &e, &k, &u)) ident = ft_ns(c) / 100ULL;
+  }
+  CloseHandle(h);
+  return ident;
+#else
+  (void)pid;
+  return 0;
+#endif
+}
