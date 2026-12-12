@@ -21,12 +21,14 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Text` | `Mk(text: str, size: f64, font: Font, color: Color)` |
 | `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool) \| Separator \| Sub(label: Label, items: array(MenuItem))` |
 | `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem))` |
-| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32)) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool)` |
+| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32)) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool)` |
 | `std.ui.Mask` | `Mk(w: u32, h: u32, bits: array(u8))`: `w * h` bytes, row-major from the top left, each `0` (clear) or `1` (set); a host refuses any other byte and any other length |
+| `std.ui.Glyph` | `Mk(w: u32, h: u32, cells: array(u8))`: a palette-indexed colour icon, `w * h` bytes, row-major from the top left; cell `0` is transparent, cell `k` (1 or more) is slot `k` of the icon palette (`palette[k - 1]`); a host refuses a length other than `w * h` and a cell larger than the number of slots |
+| `std.ui.IconPalette` | `Mk(rest: array(Color), hover: array(Color), pressed: array(Color), disabled: array(Color))`: the colour of each slot (slot `k` is element `k - 1`) in each button state; the four arrays have the same length, which is the number of slots (the type fixes none) |
 | `std.ui.Pressed` | `Mk(fill: Color, edge_dark: Color, edge_light: Color, edge_width: f64, offset: i32)`: the look of a `Button` or `IconButton` while the primary pointer button is held on it |
 | `std.ui.WidgetVisuals` | `Mk(bg_fill, weak_bg_fill: Color, bg_stroke_width: f64, bg_stroke: Color, corner_radius: u8, fg_stroke_width: f64, fg_stroke: Color, expansion: f64)` |
 | `std.ui.TextStyle` | `Mk(name: str, size: f64, font: Font)`; the names `Small`, `Body`, `Monospace`, `Button` and `Heading` are the host's built-in styles, any other name is a named style |
-| `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
+| `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed, icons: IconPalette)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
 | `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
 | `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
@@ -55,6 +57,16 @@ text colour of the widget state it is drawn in.  While the primary pointer butto
 `edge_light`), and the content moved `offset` points right and down; on release the button is drawn at rest again.
 Owner decisions A1 and B1 of `docs/design/std-ui-icon-pressed.md` (2026-12-12).
 
+A `Glyph` is the colour form of an icon (WG-6830).  The mask form stays as it is: a mask is the one-slot case of a glyph whose
+only slot takes the tint of the widget state, so `Icon` and `IconButton` are not migrated and keep rendering as before.  A
+`GlyphIcon` and a `GlyphButton` draw every non-zero cell in the colour the style's `icons` palette gives its slot in the
+button state; the host draws each cell as one solid block scaled to the rectangle, with no smoothing, so the pixels are exact.
+The theme is the style: a program ships one `IconPalette` per theme in the `Style` it builds.  `GlyphIcon` names its state
+(`0` rest, `1` hover, `2` pressed, `3` disabled; any other value is refused as `refused:ui.glyph`).  A `GlyphButton` is in the
+state the host knows: disabled when not enabled, else pressed while the primary pointer button is held on it or when `selected`,
+else hover while the pointer is over it, else rest.  A malformed glyph, an unequal palette or a cell outside the palette is
+refused as `refused:ui.glyph`.
+
 A `Button`, `IconButton`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
 `Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
 -/
@@ -80,6 +92,8 @@ def uiTypes : List (TypeId × TypeDecl) :=
                              c "Sub" [label, .array (ui "MenuItem")]]),
     ("std.ui.Menu", rec [label, .array (ui "MenuItem")]),
     ("std.ui.Mask", rec [.u32, .u32, .array .u8]),
+    ("std.ui.Glyph", rec [.u32, .u32, .array .u8]),
+    ("std.ui.IconPalette", rec [.array color, .array color, .array color, .array color]),
     ("std.ui.Pressed", rec [color, color, color, .f64, .i32]),
     ("std.ui.Node", sum
       [ c "Fill" [rect, color],
@@ -93,12 +107,14 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "Clip" [rect, .array (ui "Node")],
         c "MenuBar" [rect, .array (ui "Menu")],
         c "Icon" [rect, ui "Mask", color],
-        c "IconButton" [.u32, rect, label, ui "Mask", .bool, .bool] ]),
+        c "IconButton" [.u32, rect, label, ui "Mask", .bool, .bool],
+        c "GlyphIcon" [rect, ui "Glyph", .u8],
+        c "GlyphButton" [.u32, rect, label, ui "Glyph", .bool, .bool] ]),
     ("std.ui.WidgetVisuals", rec [color, color, .f64, color, .u8, .f64, color, .f64]),
     ("std.ui.TextStyle", rec [.str, .f64, font]),
     ("std.ui.Style", rec
       ([.bool, color, color, .f64] ++ List.replicate 8 color ++ [color, .f64, color, .array (ui "WidgetVisuals")] ++
-       List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64, ui "Pressed"])),
+       List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64, ui "Pressed", ui "IconPalette"])),
     ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
     ("std.app.Event", sum
       [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],

@@ -16,6 +16,8 @@ pub struct Layout {
     masks: BTreeMap<u64, egui::TextureHandle>,
     /// the pressed look of the frame being drawn
     pressed: Option<m::Pressed>,
+    /// the icon palette of the frame being drawn
+    icons: Option<m::IconPalette>,
     /// the style last applied (the model's and egui's), rebuilt only when the frame's style changes
     style: Option<(m::Style, std::sync::Arc<egui::Style>)>,
     /// the title last reported by a frame
@@ -144,6 +146,26 @@ fn mask_texture(ui: &egui::Ui, layout: &mut Layout, k: &m::Mask) -> egui::Textur
     }).id()
 }
 
+/// The glyph's texture in a state: each cell one texel in its slot's colour, nearest-sampled, so each cell is a solid
+/// block scaled to the rectangle with no smoothing.  Cached by the glyph and the colours it resolves to.
+fn glyph_texture(ui: &egui::Ui, layout: &mut Layout, g: &m::Glyph, pal: &m::IconPalette, st: m::IconState) -> egui::TextureId {
+    let px = g.pixels(pal, st);
+    let key = px.iter().fold(0xcbf29ce484222325u64 ^ ((g.w as u64) << 32) ^ g.h as u64, |h, p| {
+        p.iter().fold(h, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3))
+    });
+    layout.masks.entry(key).or_insert_with(|| {
+        let px: Vec<Color32> = px.iter().map(|p| Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3])).collect();
+        ui.ctx().load_texture(format!("noema-glyph-{key:016x}"), egui::ColorImage::new([g.w as usize, g.h as usize], px), egui::TextureOptions::NEAREST)
+    }).id()
+}
+
+fn paint_glyph(ui: &egui::Ui, layout: &mut Layout, r: egui::Rect, g: &m::Glyph, st: m::IconState) {
+    if g.w == 0 || g.h == 0 { return; }
+    let Some(pal) = layout.icons.clone() else { return };
+    let tex = glyph_texture(ui, layout, g, &pal, st);
+    ui.painter().image(tex, r, uv(), Color32::WHITE);
+}
+
 fn uv() -> egui::Rect { egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)) }
 
 /// The mask scaled to the rectangle with no smoothing: the set pixels in `tint`.
@@ -251,6 +273,42 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 }
                 if resp.clicked() { events.push(Event::Click(*id)); }
             }
+            Node::GlyphIcon(r, g, st) => paint_glyph(ui, layout, rect(*r), g, *st),
+            Node::GlyphButton { id, rect: r, label, glyph, enabled, selected } => {
+                let rr = rect(*r);
+                let resp = ui.put(rr, |ui: &mut egui::Ui| {
+                    ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
+                });
+                info(&resp, Role::Button, label);
+                layout.rects.insert(*id, resp.rect);
+                let held = *enabled && resp.is_pointer_button_down_on();
+                let pressed = layout.pressed.clone().filter(|_| held);
+                // the glyph is centred at its own size (or the rectangle's, when it is smaller)
+                let (gw, gh) = ((glyph.w as f32).min(rr.width()), (glyph.h as f32).min(rr.height()));
+                let at = |o: f32| egui::Rect::from_min_size(
+                    Pos2::new((rr.min.x + (rr.width() - gw) / 2.0).floor() + o, (rr.min.y + (rr.height() - gh) / 2.0).floor() + o),
+                    egui::vec2(gw, gh));
+                // the state: disabled, else pressed (held or selected), else hover, else rest
+                let st = if !*enabled { m::IconState::Disabled }
+                    else if held || *selected { m::IconState::Pressed }
+                    else if resp.hovered() { m::IconState::Hover }
+                    else { m::IconState::Rest };
+                match pressed {
+                    Some(p) => {
+                        paint_pressed(ui, rr, &p);
+                        paint_glyph(ui, layout, at(p.offset as f32), glyph, st);
+                    }
+                    None => {
+                        let v = if !*enabled { ui.style().visuals.widgets.noninteractive }
+                            else if *selected { ui.style().visuals.widgets.open }
+                            else { *ui.style().interact(&resp) };
+                        let fr = rr.expand(v.expansion);
+                        ui.painter().rect(fr, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+                        paint_glyph(ui, layout, at(0.0), glyph, st);
+                    }
+                }
+                if resp.clicked() { events.push(Event::Click(*id)); }
+            }
             Node::Number { id, rect: r, label, value, min, max } => {
                 let mut v = *value;
                 let resp = ui.put(rect(*r), egui::DragValue::new(&mut v).range(*min..=*max));
@@ -334,6 +392,7 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     let mut events = Vec::new();
     layout.rects.clear();
     layout.pressed = Some(frame.style.pressed.clone());
+    layout.icons = Some(frame.style.icons.clone());
     if layout.style.as_ref().map(|(k, _)| k != &frame.style).unwrap_or(true) {
         let st = std::sync::Arc::new(apply_style(&frame.style));
         ui.ctx().set_global_style(st.clone());
@@ -344,4 +403,53 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
         .frame(egui::Frame::NONE.fill(color(frame.background)))
         .show(ui, |ui| nodes(ui, &frame.nodes, &mut events, layout));
     events
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Color, Glyph, IconPalette, IconState};
+
+    fn c(r: u8, g: u8, b: u8) -> Color { Color { r, g, b, a: 255 } }
+
+    /// A 2x2 glyph over three slots (outline, metal, accent) with a clear corner, drawn in two themes and the pressed
+    /// state: the pixels are exact, one block per cell, with no blending.
+    #[test]
+    fn glyph_pixels_follow_theme_and_state() {
+        let g = Glyph { w: 2, h: 2, cells: vec![1, 2, 0, 3] };
+        let dark = IconPalette {
+            rest: vec![c(10, 10, 10), c(150, 150, 160), c(120, 170, 255)],
+            hover: vec![c(10, 10, 10), c(190, 190, 200), c(160, 200, 255)],
+            pressed: vec![c(5, 5, 5), c(110, 110, 120), c(90, 140, 230)],
+            disabled: vec![c(60, 60, 60), c(80, 80, 80), c(70, 70, 70)],
+        };
+        let light = IconPalette {
+            rest: vec![c(30, 30, 40), c(200, 200, 210), c(20, 90, 200)],
+            hover: dark.hover.clone(), pressed: vec![c(0, 0, 0), c(160, 160, 170), c(10, 60, 160)], disabled: dark.disabled.clone(),
+        };
+        assert_eq!(g.pixels(&dark, IconState::Rest),
+            vec![[10, 10, 10, 255], [150, 150, 160, 255], [0, 0, 0, 0], [120, 170, 255, 255]]);
+        assert_eq!(g.pixels(&light, IconState::Rest),
+            vec![[30, 30, 40, 255], [200, 200, 210, 255], [0, 0, 0, 0], [20, 90, 200, 255]]);
+        assert_eq!(g.pixels(&dark, IconState::Pressed),
+            vec![[5, 5, 5, 255], [110, 110, 120, 255], [0, 0, 0, 0], [90, 140, 230, 255]]);
+        // the texture the host uploads is that, texel for texel
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut l = Layout::default();
+            l.icons = Some(dark.clone());
+            let a = glyph_texture(ui, &mut l, &g, &dark, IconState::Rest);
+            let b = glyph_texture(ui, &mut l, &g, &dark, IconState::Pressed);
+            assert_ne!(a, b);
+            assert_eq!(a, glyph_texture(ui, &mut l, &g, &dark, IconState::Rest));
+        });
+    }
+
+    #[test]
+    fn refuses_a_cell_outside_the_palette() {
+        let g = Glyph { w: 1, h: 1, cells: vec![4] };
+        assert!(crate::model::check_glyph(&g, 3).is_err());
+        assert!(crate::model::check_glyph(&g, 4).is_ok());
+        assert!(crate::model::check_glyph(&Glyph { w: 2, h: 1, cells: vec![1] }, 4).is_err());
+    }
 }
