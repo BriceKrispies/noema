@@ -28,3 +28,6 @@ return (&*(t_1.clone()))(a2);
 
 /// The application's state: the type of its `init` export.
 pub type NmState = Tui_demo_State;
+
+/// The guards of a root call (WG-6874): the host sets the fuel before each call of the program.
+pub use nm_rt::{__nm_guard_begin, __nm_guard_left};

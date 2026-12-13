@@ -44,13 +44,17 @@ pub struct WindowOpts {
     pub record: bool,
     /// close the window once a platform drive has run its last frame
     pub close_after_drive: bool,
+    /// a platform drive hands each frame over no earlier than its recorded time (the recording's pace, WG-6867)
+    pub pace: bool,
+    /// a platform drive keeps a frame log (`framelog`), returned in `shim::Outcome::frame_log`
+    pub frame_log: bool,
 }
 
 impl Default for WindowOpts {
     fn default() -> Self {
         WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0),
             one_pixel_per_point: false, dithering: true, drive: Vec::new(), close_after_input: false, platform: None,
-            record: false, close_after_drive: false }
+            record: false, close_after_drive: false, pace: false, frame_log: false }
     }
 }
 
@@ -262,7 +266,7 @@ impl<P: Program> eframe::App for App<P> {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, eframe_frame: &mut eframe::Frame) {
         if self.shared.borrow().ctx.is_none() { self.shared.borrow_mut().ctx = Some(ui.ctx().clone()); }
         // the start of frame n+1 is after frame n was presented (eframe presents when `ui` returns)
         match self.frames {
@@ -285,7 +289,8 @@ impl<P: Program> eframe::App for App<P> {
             self.scale_stage += 1;
         }
         if self.platform_mode() {
-            self.platform_ui(ui);
+            let cpu_ns = eframe_frame.info().cpu_usage.map(|s| (s as f64 * 1e9) as u64).unwrap_or(0);
+            self.platform_ui(ui, cpu_ns);
             return;
         }
         if !self.opts.one_pixel_per_point || self.scale_stage >= 2 { self.settled += 1; }
@@ -354,6 +359,16 @@ impl<P: Program> eframe::App for App<P> {
             Kind::Idle => {}
             Kind::Frame { idx, now } => {
                 for e in std::mem::take(&mut self.pass_events) { self.host.dispatch(now, e); }
+                if let Some(r) = self.shared.borrow_mut().log.as_mut().and_then(|rows| rows.get_mut(idx)) {
+                    let p = self.host.prof;
+                    (r.steps, r.step_ns, r.views, r.view_ns, r.validate_ns) = (p.steps, p.step_ns, p.views, p.view_ns, p.validate_ns);
+                    for (_, ds) in &output.textures_delta.set {
+                        for d in ds.iter() {
+                            r.uploads += 1;
+                            r.upload_texels += (d.image.width() * d.image.height()) as u64;
+                        }
+                    }
+                }
                 let log = self.host.take_log();
                 if self.opts.record {
                     let frame = &mut self.shared.borrow_mut().out.recording[idx];
@@ -394,11 +409,25 @@ impl<P: Program> eframe::App for App<P> {
 impl<P: Program> App<P> {
     /// One pass of a platform frame: feed and advance the program once per frame, draw every pass, keep the last
     /// pass's typed events for `output_hook` (headless draws the same way and dispatches after the passes).
-    fn platform_ui(&mut self, ui: &mut egui::Ui) {
+    fn platform_ui(&mut self, ui: &mut egui::Ui, cpu_ns: u64) {
         let kind = self.kind;
+        let logging = self.shared.borrow().log.is_some();
         if let Kind::Frame { idx, now } = kind {
             if self.advanced != Some(idx) {
                 self.advanced = Some(idx);
+                if logging {
+                    let mut s = self.shared.borrow_mut();
+                    let t = s.now_us();
+                    if let Some(rows) = s.log.as_mut() {
+                        while rows.len() <= idx { rows.push(Default::default()); }
+                        rows[idx].idx = idx;
+                        rows[idx].start_us = t;
+                        // eframe's CPU time of the frame before this one
+                        if idx > 0 { rows[idx - 1].cpu_ns = cpu_ns; }
+                    }
+                    drop(s);
+                    self.host.prof = Default::default();
+                }
                 if self.opts.record {
                     let (t, events) = self.candidate.take().unwrap_or((0, Vec::new()));
                     self.last_t = Some(t);
@@ -421,7 +450,18 @@ impl<P: Program> App<P> {
         let area = ui.max_rect().size();
         match self.host.view_timed(area.x, area.y) {
             Ok(view) => {
+                let td = crate::telemetry::Stopwatch::start();
                 let events = draw(ui, &view, &mut self.layout);
+                if let (true, Kind::Frame { idx, .. }) = (logging, kind) {
+                    let draw_ns = td.ns();
+                    let (nodes, canvas_px) = crate::telemetry::count(&view.nodes);
+                    let rev = crate::framelog::canvas_rev(&view.nodes);
+                    if let Some(r) = self.shared.borrow_mut().log.as_mut().and_then(|rows| rows.get_mut(idx)) {
+                        r.passes += 1;
+                        r.draw_ns += draw_ns;
+                        (r.nodes, r.canvas_px, r.canvas_rev) = (nodes, canvas_px, rev);
+                    }
+                }
                 self.pass_events = if matches!(kind, Kind::Frame { .. }) { events } else { Vec::new() };
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
@@ -510,6 +550,8 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
         let mut s = shared.borrow_mut();
         s.frames = f.clone();
         s.out.header = Some(h.clone());
+        if opts.pace { s.pace = Some(None); }
+        if opts.frame_log { s.log = Some(Vec::new()); }
     }
     // `create_native` does not run `NativeOptions::event_loop_builder`: the host builds the loop
     let event_loop = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event().build().map_err(eframe::Error::WinitEventLoop)?;
@@ -531,5 +573,6 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
     r?;
     let mut s = shared.borrow_mut();
     if let Some(e) = s.error.take() { return Err(eframe::Error::AppCreation(e.into())); }
+    if let Some(rows) = s.log.take() { s.out.frame_log = rows; }
     Ok(std::mem::take(&mut s.out))
 }
