@@ -334,7 +334,7 @@ pub enum Event {
     NumberChanged(u32, i64),
     TextChanged(u32, String),
     MenuPick(u32),
-    CanvasPointer { id: u32, x: u32, y: u32, down: bool },
+    CanvasPointer { id: u32, x: u32, y: u32, down: bool, mods: u8 },
     /// the host's: an armed wake came due
     Tick,
     /// the host's: a `store.append` completed
@@ -354,6 +354,10 @@ pub enum Event {
     FieldCommitted(u32, String),
     /// the host's: a number field was committed (Enter, Tab or focus loss, not Escape) with its final value
     NumberCommitted(u32, i64),
+    /// the host's: one wheel delta at the pointer (points, floored), in thousandths of `unit` (0 points, 1 lines, 2 pages)
+    Wheel { x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8 },
+    /// the host's: one key press, repeat or release, by egui's key name (docs/design/app-wheel-key-events.md)
+    Key { key: String, pressed: bool, repeat: bool, mods: u8 },
 }
 
 impl fmt::Display for Event {
@@ -363,7 +367,7 @@ impl fmt::Display for Event {
             Event::NumberChanged(id, v) => write!(f, "number {id} {v}"),
             Event::TextChanged(id, t) => write!(f, "text {id} {}", t.escape_default()),
             Event::MenuPick(id) => write!(f, "menu {id}"),
-            Event::CanvasPointer { id, x, y, down } => write!(f, "pointer {id} {x} {y} {}", *down as u8),
+            Event::CanvasPointer { id, x, y, down, mods } => write!(f, "pointer {id} {x} {y} {} {mods}", *down as u8),
             Event::Tick => write!(f, "tick"),
             Event::StoreDone(id) => write!(f, "store_done {id}"),
             Event::FilePicked(id, p) => write!(f, "file_picked {id} {}", p.escape_default()),
@@ -373,6 +377,8 @@ impl fmt::Display for Event {
             Event::Started(e) => write!(f, "started {e}"),
             Event::FieldCommitted(id, t) => write!(f, "field_committed {id} {}", t.escape_default()),
             Event::NumberCommitted(id, v) => write!(f, "number_committed {id} {v}"),
+            Event::Wheel { x, y, w, h, dx, dy, unit, mods } => write!(f, "wheel {x} {y} {w} {h} {dx} {dy} {unit} {mods}"),
+            Event::Key { key, pressed, repeat, mods } => write!(f, "key {key} {} {} {mods}", *pressed as u8, *repeat as u8),
         }
     }
 }
