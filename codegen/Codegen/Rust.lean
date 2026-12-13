@@ -1,5 +1,6 @@
 import Codegen.Code
 import Codegen.Target
+import Std.Data.HashSet
 /-!
 # `Codegen.Rust`: the Rust target printer (WG-6501, under WG-6291)
 
@@ -216,6 +217,11 @@ structure Fc where
   /-- the function is a store definition's (its link name has `#`): every loop it runs charges the fuel of the root
   call (`__nm_tick`, WG-6874, `docs/design/app-runtime.md` 7.2) -/
   guarded : Bool := false
+  /-- the variables the statement being printed may move rather than clone: each occurs once in it and its value is
+  not read afterwards (`moveSet`, WG-6867) -/
+  mv : Std.HashSet String := {}
+  /-- whether the function's statements are structured, so the liveness of `liveSts` holds (`func`) -/
+  moves : Bool := false
 
 def copyVar (c : Fc) (x : String) : Bool :=
   match c.vars.lookup x with
@@ -376,7 +382,7 @@ def mkCloText (t : Ty) (f : String) (caps : List Text) : Text :=
 
 mutual
 def ex (c : Fc) : Ex → Text
-  | .var x => if copyVar c x then id_ x else j [id_ x, s ".clone()"]
+  | .var x => if copyVar c x || c.mv.contains x then id_ x else j [id_ x, s ".clone()"]
   | .int ty v => intLit ty v
   | .floatBits b v => j [s "f", sp b, s "::from_bits(", sp v, s "u", sp b, s ")"]
   | .bin op ty a b => binText op ty (ex c a) (ex c b)
@@ -500,8 +506,145 @@ def jumpArms (c : Fc) (ty : Ty) : List Arm → Text
   | [] => Text.nil
   | .mk v l :: rest => .cat (j [sp v, s (bitsTy ty), s " => { ", jumpTo c l, s "}\n"]) (jumpArms c ty rest)
 
+/-! ### Moves at last use (WG-6867)
+
+A variable read by a statement is cloned, since the value stays in the variable.  When nothing reads that value
+afterwards, the statement moves it instead: an array or map then has one owner and an update of it changes it in place
+(`Arc::make_mut` copies only a shared value), where a clone made every update copy the whole collection.  Whether
+anything reads the value afterwards is liveness over the structured statements: `liveSts` gives the variables whose
+current value some path from a point reads before assigning them; a loop is its fixpoint.  A variable may move in a
+statement when it occurs once in what the statement itself evaluates (so no other operand of the same statement reads
+it) and is not live after it.  Rust's own initialisation check is the same liveness, so a wrong move cannot compile
+silently.  Functions printed as a jump dispatch (`blockJumps`) clone as before. -/
+
+abbrev VS := Std.HashSet String
+
 mutual
-def st (c : Fc) : St → Text
+/-- Every variable occurrence in `e`, with repeats. -/
+def exOcc : Ex → List String
+  | .var x => [x]
+  | .int _ _ => [] | .floatBits _ _ => [] | .addr _ => [] | .funcRef _ => [] | .strLit _ => []
+  | .bin _ _ a b => exOcc a ++ exOcc b
+  | .cmp _ _ a b => exOcc a ++ exOcc b
+  | .bnot _ a => exOcc a | .conv _ _ a => exOcc a | .bitcast _ _ a => exOcc a | .sat _ _ a => exOcc a
+  | .sqrt _ a => exOcc a | .load _ a => exOcc a
+  | .offset a b => exOcc a ++ exOcc b
+  | .call _ args => exsOcc args
+  | .select a b d => exOcc a ++ exOcc b ++ exOcc d
+  | .callInd _ f args => exOcc f ++ exsOcc args
+  | .mkAgg _ fs => exsOcc fs
+  | .field e _ => exOcc e
+  | .mkSum _ _ fs => exsOcc fs
+  | .mkArr _ es => exsOcc es
+  | .arrLen a => exOcc a
+  | .arrGet _ a i => exOcc a ++ exOcc i
+  | .arrSet _ a i v => exOcc a ++ exOcc i ++ exOcc v
+  | .arrPush _ a v => exOcc a ++ exOcc v
+  | .strOp _ args => exsOcc args
+  | .bigOp _ args => exsOcc args
+  | .recUpd _ b fs => exOcc b ++ fieldsOcc fs
+  | .mkClo _ _ caps => exsOcc caps
+  | .callClo _ f args => exOcc f ++ exsOcc args
+def exsOcc : List Ex → List String
+  | [] => []
+  | e :: es => exOcc e ++ exsOcc es
+def fieldsOcc : List (String × Ex) → List String
+  | [] => []
+  | (_, e) :: fs => exOcc e ++ fieldsOcc fs
+end
+
+def addAll (v : VS) (xs : List String) : VS := xs.foldl (fun a x => a.insert x) v
+
+def unionVS (a b : VS) : VS := b.fold (fun acc x => acc.insert x) a
+
+/-- What a statement evaluates itself (not its nested statements). -/
+def headOcc : St → List String
+  | .set _ e => exOcc e
+  | .store _ a b => exOcc a ++ exOcc b
+  | .eval e => exOcc e
+  | .copyBytes a b _ => exOcc a ++ exOcc b
+  | .zeroBytes a _ => exOcc a
+  | .trap c e => exOcc c ++ exOcc e
+  | .branch c _ _ => exOcc c
+  | .switch _ e _ _ => exOcc e
+  | .ret e => exOcc e
+  | .ite c _ _ => exOcc c
+  | .sw _ e _ _ => exOcc e
+  | .cases _ e _ _ => exOcc e
+  | .fail e => exOcc e
+  | .goto _ => [] | .retVoid => [] | .unreachable => [] | .loop _ _ => [] | .brk _ => [] | .cont _ => []
+
+/-- Live sets at the exit and at the head of the enclosing loops, by label. -/
+structure LCtx where
+  brk : List (String × VS) := []
+  cont : List (String × VS) := []
+
+mutual
+/-- The variables live before `x` given those live after it. -/
+partial def liveSt (k : LCtx) (after : VS) (x : St) : VS :=
+  match x with
+  | .set y e => addAll (after.erase y) (exOcc e)
+  | .ret e => addAll {} (exOcc e)
+  | .fail e => addAll {} (exOcc e)
+  | .retVoid => {}
+  | .unreachable => {}
+  | .ite c t e => addAll (unionVS (liveSts k after t) (liveSts k after e)) (exOcc c)
+  | .sw _ e arms d => addAll (liveSw k after arms (liveSts k after d)) (exOcc e)
+  | .cases _ e arms d => addAll (liveCases k after arms (liveSts k after d)) (exOcc e)
+  | .loop l body => loopFix k after l body {}
+  | .brk l => match k.brk.lookup l with | some v => v | none => after
+  | .cont l => match k.cont.lookup l with | some v => v | none => after
+  | other => addAll after (headOcc other)
+partial def loopFix (k : LCtx) (after : VS) (l : String) (body : List St) (head : VS) : VS :=
+  let k' : LCtx := { brk := (l, after) :: k.brk, cont := (l, head) :: k.cont }
+  let next := unionVS head (liveSts k' head body)
+  if next.size == head.size then head else loopFix k after l body next
+partial def liveSts (k : LCtx) (after : VS) : List St → VS
+  | [] => after
+  | x :: xs => liveSt k (liveSts k after xs) x
+partial def liveSw (k : LCtx) (after : VS) : List (Nat × List St) → VS → VS
+  | [], acc => acc
+  | arm :: rest, acc => liveSw k after rest (unionVS acc (liveSts k after arm.2))
+partial def liveCases (k : LCtx) (after : VS) : List (String × List String × List St) → VS → VS
+  | [], acc => acc
+  | arm :: rest, acc =>
+    let inArm := arm.2.1.foldl (fun v b => v.erase b) (liveSts k after arm.2.2)
+    liveCases k after rest (unionVS acc inArm)
+end
+
+/-- The variables statement `x` may move: those occurring once in what it evaluates itself and not live after that
+evaluation (`after` for a plain statement; the start of the branches for a branching one; for `set y e`, the old value
+of `y` is dead once `e` is evaluated). -/
+def moveSet (c : Fc) (k : LCtx) (after : VS) (x : St) : Std.HashSet String :=
+  if !c.moves then {} else
+  let occ := headOcc x
+  if occ.isEmpty then {} else
+  let liveAfterHead : VS := match x with
+    | .set y _ => after.erase y
+    | .ret _ => {}
+    | .fail _ => {}
+    | .ite _ t e => unionVS (liveSts k after t) (liveSts k after e)
+    | .sw _ _ arms d => liveSw k after arms (liveSts k after d)
+    | .cases _ _ arms d => liveCases k after arms (liveSts k after d)
+    | _ => after
+  occ.foldl (fun m v => if occ.count v == 1 && !liveAfterHead.contains v then m.insert v else m) {}
+
+/-- Each statement of a list with the variables live after it. -/
+def withAfter (k : LCtx) (after : VS) : List St → List (St × VS)
+  | [] => []
+  | x :: xs =>
+    let rest := withAfter k after xs
+    let a := match rest with
+      | [] => after
+      | (y, ay) :: _ => liveSt k ay y
+    (x, a) :: rest
+
+instance : Inhabited Text := ⟨.nil⟩
+
+mutual
+partial def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
+  let c : Fc := { c0 with mv := moveSet c0 k after x }
+  match x with
   | .set x e => setText c x e
   | .store _ _ _ => s "ECG_REFUSED_STORE;\n"
   | .eval e => j [s "let _ = ", ex c e, s ";\n"]
@@ -517,27 +660,34 @@ def st (c : Fc) : St → Text
   | .ret e => j [s "return ", ex c e, s ";\n"]
   | .retVoid => s "return;\n"
   | .unreachable => s "__nm_trap();\n"
-  | .ite cnd t e => j [s "if ", condText c cnd, s " {\n", sts c t, s "} else {\n", sts c e, s "}\n"]
+  | .ite cnd t e => j [s "if ", condText c cnd, s " {\n", sts c0 k after t, s "} else {\n", sts c0 k after e, s "}\n"]
   | .sw ty e arms d =>
-      j [s "match (", paren (ex c e), s " as ", s (bitsTy ty), s ") {\n", swArms c ty arms, s "_ => {\n", sts c d,
+      j [s "match (", paren (ex c e), s " as ", s (bitsTy ty), s ") {\n", swArms c0 k after ty arms, s "_ => {\n", sts c0 k after d,
          s "}\n}\n"]
-  | .loop l body => j [loopLabel l, s ": loop {\n", (if c.guarded then j [s "__nm_tick(\"", s (rustStr c.def_), s "\");\n"] else s ""), sts c body, s "}\n"]
+  | .loop l body =>
+      let head : VS := if c0.moves then liveSt k after (.loop l body) else {}
+      let k' : LCtx := { brk := (l, after) :: k.brk, cont := (l, head) :: k.cont }
+      let tick := if c.guarded then j [s "__nm_tick(\"", s (rustStr c.def_), s "\");\n"] else s ""
+      j [loopLabel l, s ": loop {\n", tick, sts c0 k' head body, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
   | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (ex c e), s ");\n"]
   | .cases n e arms d =>
-      j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c n arms, s "_ => {\n", sts c d, s "}\n}\n}\n"]
-def sts (c : Fc) : List St → Text
+      j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n arms, s "_ => {\n", sts c0 k after d, s "}\n}\n}\n"]
+partial def sts (c : Fc) (k : LCtx) (after : VS) (xs : List St) : Text :=
+  if c.moves then stsA c k (withAfter k after xs)
+  else stsA c k (xs.map fun x => (x, {}))
+partial def stsA (c : Fc) (k : LCtx) : List (St × VS) → Text
   | [] => Text.nil
-  | x :: xs => .cat (st c x) (sts c xs)
-def swArms (c : Fc) (ty : Ty) : List (Nat × List St) → Text
+  | (x, a) :: xs => .cat (st c k a x) (stsA c k xs)
+partial def swArms (c : Fc) (k : LCtx) (after : VS) (ty : Ty) : List (Nat × List St) → Text
   | [] => Text.nil
-  | arm :: rest => .cat (j [sp arm.1, s (bitsTy ty), s " => {\n", sts c arm.2, s "}\n"]) (swArms c ty rest)
-def caseArms (c : Fc) (n : String) : List (String × List String × List St) → Text
+  | arm :: rest => .cat (j [sp arm.1, s (bitsTy ty), s " => {\n", sts c k after arm.2, s "}\n"]) (swArms c k after ty rest)
+partial def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) : List (String × List String × List St) → Text
   | [] => Text.nil
   | arm :: rest =>
-    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", binderAssign c 0 arm.2.1, sts c arm.2.2, s "}\n"])
-      (caseArms c n rest)
+    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", binderAssign c 0 arm.2.1, sts c k after arm.2.2, s "}\n"])
+      (caseArms c k after n rest)
 end
 
 mutual
@@ -573,7 +723,7 @@ def blockJumps : List Block → Bool
 
 def dispatchArms (c : Fc) : Nat → List Block → Text
   | _, [] => Text.nil
-  | k, .mk _ body :: bs => .cat (j [sp k, s " => {\n", sts c body, s "}\n"]) (dispatchArms c (k + 1) bs)
+  | k, .mk _ body :: bs => .cat (j [sp k, s " => {\n", sts c {} {} body, s "}\n"]) (dispatchArms c (k + 1) bs)
 
 def paramText : Var → Text
   | .mk x ty => j [s "mut ", id_ x, s ": ", s (tyS ty)]
@@ -632,7 +782,7 @@ def func (env : Env) : Func → Text
         if jumpsSts body then
           j [head, s "let mut __nm_bb: u32 = 0;\n'__nm_d: loop {\nmatch __nm_bb {\n", dispatchArms c 0 bs,
              s "_ => { __nm_trap(); }\n}\n}\n}\n\n"]
-        else j [head, sts c body, s "}\n\n"]
+        else j [head, sts { c with moves := true } {} {} body, s "}\n\n"]
     | _ =>
         j [head, s "let mut __nm_bb: u32 = ", sp (entryIdx entry bs), s ";\n'__nm_d: loop {\nmatch __nm_bb {\n",
            dispatchArms c 0 bs, s "_ => { __nm_trap(); }\n}\n}\n}\n\n"]
