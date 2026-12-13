@@ -2,7 +2,7 @@
 //! `draw` draws the nodes in order at their absolute rectangles and returns the typed events the user's input
 //! produced this frame.  It holds no application state and no colour of its own.
 
-use crate::model::{self as m, Align, Event, Font, Frame, Label, MenuItem, Node};
+use crate::model::{self as m, Align, Event, Font, Frame, Label, MenuItem, Node, Tip};
 use egui::{Color32, Pos2, Role, Sense, WidgetInfo};
 use std::collections::BTreeMap;
 
@@ -25,7 +25,52 @@ pub struct Layout {
     pub title: Option<String>,
     /// canvas texture uploads (whole or partial) made since `take_uploads`, and the texels they carried (`telemetry`)
     uploads: (u32, u64),
+    /// the places of this frame that have a tooltip, in drawing order (later is over earlier)
+    hints: Vec<Hint>,
+    /// what the tooltip is doing (`tooltips`)
+    pub tip: TipState,
+    /// the program clock of this frame in ms, set by the host before `draw`; the tooltip delay counts on it so a driven or
+    /// replayed run shows a tip at the same frame as a live one (`None`: egui's own input time, as in `headless`)
+    pub clock_ms: Option<i64>,
 }
+
+/// A place the pointer or the keyboard focus can rest on that has a tooltip (WG-6857).
+struct Hint {
+    key: u64,
+    /// where the pointer counts as on it: its rectangle within the clip of the ui that drew it
+    hit: egui::Rect,
+    layer: egui::LayerId,
+    label: String,
+    tip: Tip,
+    focused: bool,
+    id: Option<egui::Id>,
+}
+
+/// The tooltip's state between frames: a function of the pointer, the input clock and the keys, so a replay of a trace
+/// shows the same tooltips.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TipState {
+    /// the hint the tooltip is for
+    pub target: Option<u64>,
+    /// the input clock (ms) when the target was first rested on
+    pub since_ms: i64,
+    /// the explainer is shown instead of the tip
+    pub expanded: bool,
+    /// a press or a key hid it until the target changes
+    pub suppressed: bool,
+    /// what is drawn now: the tip or the explainer (None when nothing)
+    pub shown: Option<Shown>,
+    /// where it is drawn, in window points
+    pub rect: Option<egui::Rect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown { Tip, Explainer }
+
+fn fnv(s: &str) -> u64 { s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3)) }
+
+/// The key of a hint that has no id of its own: the hash of its label and tip, apart from every id.
+fn anon_key(label: &str, tip: &Tip) -> u64 { (1u64 << 40) | (fnv(label) ^ fnv(&tip.tip).rotate_left(13) ^ fnv(&tip.help).rotate_left(29)) & 0xff_ffff_ffff }
 
 pub const MENU_TITLE_BASE: u32 = 1_000_000;
 
@@ -38,6 +83,10 @@ impl Layout {
     /// The canvas uploads made since the last call, as (uploads, texels).
     pub fn take_uploads(&mut self) -> (u32, u64) { std::mem::take(&mut self.uploads) }
 
+    fn hint(&mut self, ui: &egui::Ui, key: u64, rect: egui::Rect, label: &Label, tip: &Tip, focused: bool, id: Option<egui::Id>) {
+        let hit = rect.intersect(ui.clip_rect());
+        self.hints.push(Hint { key, hit, layer: ui.layer_id(), label: label.as_str().to_string(), tip: tip.clone(), focused, id });
+    }
     /// The size of what the layout keeps between frames (`telemetry`): widget rectangles, canvas textures by id and
     /// mask and glyph textures by content, with their texels.
     pub fn sizes(&self) -> crate::telemetry::Sizes {
@@ -142,19 +191,21 @@ fn align(a: Align) -> egui::Align {
 fn items(ui: &mut egui::Ui, is: &[MenuItem], events: &mut Vec<Event>, layout: &mut Layout) {
     for it in is {
         match it {
-            MenuItem::Entry { id, label, shortcut, enabled, checked } => {
+            MenuItem::Entry { id, label, shortcut, enabled, checked, tip } => {
                 let b = egui::Button::new(label.as_str()).shortcut_text(shortcut.as_str()).selected(*checked);
                 let r = ui.add_enabled(*enabled, b);
                 info(&r, Role::MenuItem, label);
                 layout.rects.insert(*id, r.rect);
+                layout.hint(ui, *id as u64, r.rect, label, tip, false, Some(r.id));
                 if r.clicked() {
                     events.push(Event::MenuPick(*id));
                     ui.close();
                 }
             }
             MenuItem::Separator => { ui.separator(); }
-            MenuItem::Sub { label, items: sub } => {
-                ui.menu_button(label.as_str(), |ui| items(ui, sub, events, layout));
+            MenuItem::Sub { label, items: sub, tip } => {
+                let r = ui.menu_button(label.as_str(), |ui| items(ui, sub, events, layout));
+                layout.hint(ui, anon_key(label.as_str(), tip), r.response.rect, label, tip, false, Some(r.response.id));
             }
         }
     }
@@ -276,7 +327,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 ui.painter().text(pos, egui::Align2([align(*h), align(*v)]), text.text.as_str(),
                     font_id(text.size, text.font), color(text.color));
             }
-            Node::Button { id, rect: r, label, text, enabled, selected } => {
+            Node::Button { id, rect: r, label, text, enabled, selected, tip } => {
                 let rr = rect(*r);
                 let look = layout.pressed.clone();
                 let mut pressed = None;
@@ -298,6 +349,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 });
                 info(&resp, Role::Button, label);
                 layout.rects.insert(*id, resp.rect);
+                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
                 if let Some(p) = pressed {
                     paint_pressed(ui, rr, &p);
                     let o = egui::vec2(p.offset as f32, p.offset as f32);
@@ -308,13 +360,14 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 if resp.clicked() { events.push(Event::Click(*id)); }
             }
             Node::Icon(r, k, c) => paint_mask(ui, layout, rect(*r), k, color(*c)),
-            Node::IconButton { id, rect: r, label, mask, enabled, selected } => {
+            Node::IconButton { id, rect: r, label, mask, enabled, selected, tip } => {
                 let rr = rect(*r);
                 let resp = ui.put(rr, |ui: &mut egui::Ui| {
                     ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
                 });
                 info(&resp, Role::Button, label);
                 layout.rects.insert(*id, resp.rect);
+                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
                 let pressed = layout.pressed.clone().filter(|_| *enabled && resp.is_pointer_button_down_on());
                 // the mask is centred at its own size (or the rectangle's, when it is smaller)
                 let (mw, mh) = ((mask.w as f32).min(rr.width()), (mask.h as f32).min(rr.height()));
@@ -340,13 +393,14 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 if resp.clicked() { events.push(Event::Click(*id)); }
             }
             Node::GlyphIcon(r, g, st) => paint_glyph(ui, layout, rect(*r), g, *st),
-            Node::GlyphButton { id, rect: r, label, glyph, enabled, selected } => {
+            Node::GlyphButton { id, rect: r, label, glyph, enabled, selected, tip } => {
                 let rr = rect(*r);
                 let resp = ui.put(rr, |ui: &mut egui::Ui| {
                     ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
                 });
                 info(&resp, Role::Button, label);
                 layout.rects.insert(*id, resp.rect);
+                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
                 let held = *enabled && resp.is_pointer_button_down_on();
                 let pressed = layout.pressed.clone().filter(|_| held);
                 // the glyph is centred at its own size (or the rectangle's, when it is smaller)
@@ -375,7 +429,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 }
                 if resp.clicked() { events.push(Event::Click(*id)); }
             }
-            Node::Number { id, rect: r, label, value, min, max } => {
+            Node::Number { id, rect: r, label, value, min, max, tip } => {
                 let mut v = *value;
                 let resp = ui.put(rect(*r), egui::DragValue::new(&mut v).range(*min..=*max));
                 resp.widget_info(|| WidgetInfo {
@@ -383,10 +437,11 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     ..WidgetInfo::drag_value(true, *value as f64)
                 });
                 layout.rects.insert(*id, resp.rect);
+                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
                 if resp.changed() && v != *value { events.push(Event::NumberChanged(*id, v)); }
                 if committed(ui, &resp) { events.push(Event::NumberCommitted(*id, v)); }
             }
-            Node::Field { id, rect: r, label, value } => {
+            Node::Field { id, rect: r, label, value, tip } => {
                 let mut s = value.clone();
                 let resp = ui.put(rect(*r), egui::TextEdit::singleline(&mut s).desired_width(r.w.max(0) as f32));
                 resp.widget_info(|| WidgetInfo {
@@ -394,15 +449,17 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     ..WidgetInfo::text_edit(true, value.as_str(), value.as_str(), "")
                 });
                 layout.rects.insert(*id, resp.rect);
+                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
                 if resp.changed() && s != *value { events.push(Event::TextChanged(*id, s.clone())); }
                 if committed(ui, &resp) { events.push(Event::FieldCommitted(*id, s)); }
             }
-            Node::Canvas { id, rect: r, label, w, h, pixels, revision, damage } => {
+            Node::Canvas { id, rect: r, label, w, h, pixels, revision, damage, tip } => {
                 let tex_id = canvas_texture(ui, layout, *id, *w, *h, pixels, *revision, *damage);
                 let rr = rect(*r);
                 let resp = ui.put(rr, egui::Image::new((tex_id, rr.size())).sense(Sense::click_and_drag()));
                 info(&resp, Role::Image, label);
                 layout.rects.insert(*id, resp.rect);
+                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
                 let pixel = |pos: Pos2| {
                     let fx = ((pos.x - rr.min.x) / rr.width().max(1.0) * *w as f32).floor().max(0.0);
                     let fy = ((pos.y - rr.min.y) / rr.height().max(1.0) * *h as f32).floor().max(0.0);
@@ -420,6 +477,12 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     }
                 }
             }
+            Node::Hint { rect: r, label, tip } => {
+                let rr = rect(*r);
+                let resp = ui.interact(rr, ui.scope_id().with(("noema-hint", anon_key(label.as_str(), tip), r.x, r.y)), Sense::hover());
+                info(&resp, Role::GenericContainer, label);
+                layout.hint(ui, anon_key(label.as_str(), tip) ^ ((r.x as u64) << 8) ^ ((r.y as u64) << 24) & 0xff_ffff_ffff, rr, label, tip, false, Some(resp.id));
+            }
             Node::Clip(r, children) => {
                 let rr = rect(*r);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rr));
@@ -432,6 +495,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     for (i, mn) in menus.iter().enumerate() {
                         let resp = ui.menu_button(mn.title.as_str(), |ui| items(ui, &mn.items, events, layout));
                         resp.response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, mn.title.as_str()));
+                        layout.hint(ui, (MENU_TITLE_BASE + i as u32) as u64, resp.response.rect, &mn.title, &mn.tip, false, Some(resp.response.id));
                         layout.rects.insert(MENU_TITLE_BASE + i as u32, resp.response.rect);
                     }
                 });
@@ -445,6 +509,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
 pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event> {
     let mut events = Vec::new();
     layout.rects.clear();
+    layout.hints.clear();
     layout.pressed = Some(frame.style.pressed.clone());
     layout.icons = Some(frame.style.icons.clone());
     if layout.style.as_ref().map(|(k, _)| k != &frame.style).unwrap_or(true) {
@@ -456,7 +521,152 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(color(frame.background)))
         .show(ui, |ui| nodes(ui, &frame.nodes, &mut events, layout));
+    tooltips(ui.ctx(), layout, &frame.style.tooltips);
     events
+}
+
+/// The gap between a tooltip and its target, and the padding inside it (points; `chrome.md` section 3).
+const TIP_GAP: f32 = 6.0;
+const TIP_PAD_X: f32 = 6.0;
+const TIP_PAD_Y: f32 = 4.0;
+
+/// What the pointer or the keyboard focus rests on this frame: the topmost hint under the pointer (drawn last, on the
+/// topmost layer there), else, when keyboard focus counts, the first hint with focus.
+fn target_of<'a>(ctx: &egui::Context, hints: &'a [Hint], pos: Option<Pos2>, focus: bool) -> Option<&'a Hint> {
+    if let Some(p) = pos {
+        let top = ctx.layer_id_at(p);
+        let hit = hints.iter().rev().find(|h| {
+            h.hit.contains(p) && match top { Some(l) => l == h.layer, None => h.layer.order == egui::Order::Background }
+        });
+        if hit.is_some() { return hit; }
+    }
+    if focus { hints.iter().find(|h| h.focused) } else { None }
+}
+
+/// One tooltip layout: the text of the tip or of the explainer in a box, and where it goes.
+fn paint_tip(ctx: &egui::Context, style: &egui::Style, cfg: &m::Tooltips, h: &Hint, shown: Shown, pos: Option<Pos2>) -> egui::Rect {
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::NULL.with("noema-tooltip")));
+    let v = &style.visuals;
+    let fg = v.widgets.noninteractive.fg_stroke.color;
+    let weak = v.weak_text_color();
+    let small = egui::TextStyle::Small.resolve(style);
+    let body = egui::TextStyle::Body.resolve(style);
+    let text = if h.tip.tip.is_empty() { h.label.as_str() } else { h.tip.tip.as_str() };
+    let (head, chord) = text.split_once('\t').unwrap_or((text, ""));
+    let pad = egui::vec2(TIP_PAD_X, TIP_PAD_Y);
+    let fmt = |font: egui::FontId, color: Color32| egui::TextFormat { font_id: font, color, ..Default::default() };
+    let galleys: Vec<std::sync::Arc<egui::Galley>> = match shown {
+        Shown::Tip => {
+            let mut job = egui::text::LayoutJob::default();
+            job.wrap.max_width = (cfg.tip_max_width as f32 - 2.0 * pad.x).max(1.0);
+            job.append(head, 0.0, fmt(small, fg));
+            if !chord.is_empty() { job.append(chord, 12.0, fmt(egui::TextStyle::Small.resolve(style), weak)); }
+            vec![painter.layout_job(job)]
+        }
+        Shown::Explainer => {
+            let w = (cfg.help_max_width as f32 - 2.0 * pad.x).max(1.0);
+            let mut title = egui::text::LayoutJob::default();
+            title.wrap.max_width = w;
+            title.append(head, 0.0, fmt(body, fg));
+            if !chord.is_empty() { title.append(chord, 12.0, fmt(small.clone(), weak)); }
+            let tg = painter.layout_job(title);
+            let mut foot = egui::text::LayoutJob::default();
+            foot.wrap.max_width = w;
+            foot.append(&format!("{} or Escape closes", cfg.expand_key), 0.0, fmt(small.clone(), weak));
+            let fgal = painter.layout_job(foot);
+            let room = (cfg.help_max_height as f32 - 2.0 * pad.y - tg.size().y - fgal.size().y - 2.0 * TIP_GAP).max(0.0);
+            let rows = (room / small.size.max(1.0) / 1.2).floor().max(1.0) as usize;
+            let mut b = egui::text::LayoutJob::default();
+            b.wrap.max_width = w;
+            b.wrap.max_rows = rows;
+            b.wrap.overflow_character = Some('\u{2026}');
+            b.append(&h.tip.help, 0.0, fmt(small, fg));
+            vec![tg, painter.layout_job(b), fgal]
+        }
+    };
+    let inner_w = galleys.iter().map(|g| g.size().x).fold(0.0f32, f32::max);
+    let gap_h = if shown == Shown::Explainer { 2.0 * TIP_GAP } else { 0.0 };
+    let inner_h = galleys.iter().map(|g| g.size().y).sum::<f32>() + gap_h;
+    let size = egui::vec2(inner_w, inner_h) + 2.0 * pad;
+    // below the target, above when there is no room, clamped inside the window; a large target (a canvas) is
+    // approached from the pointer instead
+    let screen = ctx.content_rect();
+    let big = h.hit.height() > 96.0 || h.hit.width() > 480.0;
+    let anchor = match pos { Some(p) if big => egui::Rect::from_min_max(p, p + egui::vec2(0.0, 16.0)), _ => h.hit };
+    let mut at = Pos2::new(anchor.center().x - size.x / 2.0, anchor.max.y + TIP_GAP);
+    if at.y + size.y > screen.max.y { at.y = anchor.min.y - TIP_GAP - size.y; }
+    at.x = at.x.min(screen.max.x - size.x).max(screen.min.x);
+    at.y = at.y.min(screen.max.y - size.y).max(screen.min.y);
+    let r = egui::Rect::from_min_size(at, size);
+    painter.rect(r, 0.0, v.window_fill, v.window_stroke, egui::StrokeKind::Inside);
+    let mut y = r.min.y + pad.y;
+    for (i, g) in galleys.iter().enumerate() {
+        painter.galley(Pos2::new(r.min.x + pad.x, y), g.clone(), fg);
+        y += g.size().y;
+        if shown == Shown::Explainer && i < 2 { y += TIP_GAP; }
+    }
+    r
+}
+
+/// The tooltip of this frame (`std.ui.Tooltips`, WG-6857): which hint is rested on, whether its tip is due, and
+/// whether the expand key, Escape, a press or another key changed it.  The state is the pointer, the input clock and
+/// the keys: nothing the program sees.
+fn tooltips(ctx: &egui::Context, layout: &mut Layout, cfg: &m::Tooltips) {
+    let hints = std::mem::take(&mut layout.hints);
+    let st = &mut layout.tip;
+    if !cfg.enabled {
+        *st = TipState::default();
+        return;
+    }
+    let now = layout.clock_ms.unwrap_or_else(|| ctx.input(|i| (i.time * 1000.0).round() as i64));
+    let pos = ctx.input(|i| i.pointer.hover_pos());
+    let pressed = ctx.input(|i| i.pointer.any_pressed());
+    let keys: Vec<(egui::Key, egui::Modifiers)> = ctx.input(|i| i.events.iter().filter_map(|e| match e {
+        egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
+        _ => None,
+    }).collect());
+    let chord = if cfg.expand_key.is_empty() { None } else { m::parse_chord(&cfg.expand_key) };
+    let is_chord = |k: egui::Key, mods: &egui::Modifiers| chord.is_some_and(|(ck, bits)| {
+        ck == k && mods.ctrl == (bits & 1 != 0) && mods.shift == (bits & 2 != 0) && mods.alt == (bits & 4 != 0)
+    });
+    // a press or a key other than the expand key and Escape hides what is shown; if the same frame also moves the target
+    // (a Tab that moves focus), the new target starts afresh below
+    if pressed || keys.iter().any(|(k, m)| *k != egui::Key::Escape && !is_chord(*k, m)) {
+        st.suppressed = true;
+        st.expanded = false;
+    }
+    let target = target_of(ctx, &hints, pos, cfg.expand_on_focus);
+    let key = target.map(|h| h.key);
+    if key != st.target {
+        *st = TipState { target: key, since_ms: now, ..TipState::default() };
+    }
+    for (k, mods) in keys {
+        if is_chord(k, &mods) {
+            if target.is_some_and(|h| !h.tip.help.is_empty()) {
+                st.expanded = !st.expanded;
+                st.suppressed = false;
+            }
+        } else if k == egui::Key::Escape {
+            if st.expanded { st.expanded = false; } else { st.suppressed = true; }
+        }
+    }
+    st.shown = None;
+    st.rect = None;
+    let Some(h) = target else { return };
+    let due = now - st.since_ms >= cfg.delay_ms as i64;
+    if !st.suppressed && !st.expanded && !due {
+        ctx.request_repaint_after(std::time::Duration::from_millis((cfg.delay_ms as i64 - (now - st.since_ms)).max(1) as u64));
+    }
+    if st.suppressed || !(st.expanded || due) { return; }
+    let shown = if st.expanded { Shown::Explainer } else { Shown::Tip };
+    st.shown = Some(shown);
+    if let Some((_, style)) = &layout.style {
+        layout.tip.rect = Some(paint_tip(ctx, style, cfg, h, shown, pos));
+    }
+    if let Some(id) = h.id {
+        let d = if shown == Shown::Explainer && !h.tip.help.is_empty() { format!("{}\n{}", h.tip.tip, h.tip.help) } else { h.tip.tip.clone() };
+        if !d.is_empty() { ctx.accesskit_node_builder(id, |b| b.set_description(d)); }
+    }
 }
 
 #[cfg(test)]
@@ -515,6 +725,8 @@ mod tests {
             animation_time: 0.0,
             pressed: m::Pressed { fill: k(40), edge_dark: k(10), edge_light: k(80), edge_width: 1.0, offset: 1 },
             icons: IconPalette { rest: vec![], hover: vec![], pressed: vec![], disabled: vec![] },
+            tooltips: m::Tooltips { enabled: true, delay_ms: 500, expand_on_focus: true, expand_key: "F1".into(),
+                tip_max_width: 280, help_max_width: 420, help_max_height: 360 },
         }
     }
 
@@ -523,8 +735,8 @@ mod tests {
         let f = Frame {
             style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(),
             nodes: vec![
-                Node::Field { id: 1, rect: m::Rect { x: 10, y: 10, w: 200, h: 24 }, label: m::Label::new("t", "field").unwrap(), value: text.to_string() },
-                Node::Number { id: 2, rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: m::Label::new("n", "number").unwrap(), value: n, min: 0, max: 100 },
+                Node::Field { id: 1, rect: m::Rect { x: 10, y: 10, w: 200, h: 24 }, label: m::Label::new("t", "field").unwrap(), value: text.to_string(), tip: Tip::default() },
+                Node::Number { id: 2, rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: m::Label::new("n", "number").unwrap(), value: n, min: 0, max: 100, tip: Tip::default() },
             ],
         };
         let mut raw = egui::RawInput::default();
@@ -570,6 +782,174 @@ mod tests {
             let got = ended.iter().any(|e| *e == Event::FieldCommitted(1, "abc".into()));
             assert_eq!(got, commits, "{name}: {ended:?}");
         }
+    }
+
+    /// A frame of one button (id 1, at 100,100 to 148,124), a disabled one (id 2, at 200,100) and a status segment `Hint`
+    /// at the bottom right corner; `cfg` the tooltip settings.  Returns what the tooltip is doing after the frame.
+    fn tip_frame(ctx: &egui::Context, layout: &mut Layout, cfg: &m::Tooltips, n: u32, input: Vec<egui::Event>) -> Option<Shown> {
+        let mut st = style();
+        st.tooltips = cfg.clone();
+        let text = m::Text { text: "b".into(), size: 12.0, font: Font::Proportional, color: Color { r: 255, g: 255, b: 255, a: 255 } };
+        let button = |id, x, enabled, tip: Tip| Node::Button { id, rect: m::Rect { x, y: 100, w: 48, h: 24 },
+            label: m::Label::new(&format!("Button {id}"), "button").unwrap(), text: text.clone(), enabled, selected: false, tip };
+        let f = Frame {
+            style: st, background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(),
+            nodes: vec![
+                button(1, 100, true, Tip::new("Pencil\tB", "Draws single pixels.\nHold Shift for a line.")),
+                button(2, 200, false, Tip::new("Needs a selection", "")),
+                Node::Hint { rect: m::Rect { x: 340, y: 280, w: 60, h: 20 }, label: m::Label::new("Zoom", "hint").unwrap(),
+                    tip: Tip::new("", "Zoom of the canvas.") },
+            ],
+        };
+        let mut raw = egui::RawInput::default();
+        raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0)));
+        raw.time = Some(n as f64 / 60.0);
+        raw.events = input;
+        ctx.run_ui(raw, |ui| { draw(ui, &f, layout); }).drop_without_applying_deltas();
+        layout.tip.shown
+    }
+
+    fn cfg() -> m::Tooltips { style().tooltips }
+    fn mv(x: f32, y: f32) -> Vec<egui::Event> { vec![egui::Event::PointerMoved(Pos2::new(x, y))] }
+
+    /// Runs `frames` empty frames after `first`, returning the state after each.
+    fn run_tip(c: &m::Tooltips, script: Vec<Vec<egui::Event>>) -> Vec<Option<Shown>> {
+        let ctx = egui::Context::default();
+        let mut l = Layout::default();
+        script.into_iter().enumerate().map(|(n, ev)| tip_frame(&ctx, &mut l, c, n as u32, ev)).collect()
+    }
+
+    /// The tip appears after the delay (500 ms is frame 30 at 60 frames a second), not before, and not elsewhere.
+    #[test]
+    fn tip_shows_after_the_delay_and_only_on_a_target() {
+        let mut script = vec![mv(120.0, 110.0)];
+        script.extend((0..40).map(|_| vec![]));
+        let s = run_tip(&cfg(), script);
+        assert_eq!(s[29], None, "29 frames after the first is before 500 ms");
+        assert_eq!(s[30], Some(Shown::Tip));
+        let off = run_tip(&cfg(), std::iter::once(mv(10.0, 10.0)).chain((0..40).map(|_| vec![])).collect());
+        assert!(off.iter().all(|x| x.is_none()), "no target, no tip");
+    }
+
+    /// A key tapped: pressed and released in the one frame (egui reads a second press of a key still held as a repeat).
+    fn key_press(k: egui::Key) -> Vec<egui::Event> {
+        let e = |pressed| egui::Event::Key { key: k, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        vec![e(true), e(false)]
+    }
+
+    /// The expand key expands at once, again collapses; Escape collapses, then hides; leaving collapses; another key hides.
+    #[test]
+    fn expand_key_expands_collapses_and_leaving_resets() {
+        let mut script = vec![mv(120.0, 110.0), key_press(egui::Key::F1), vec![], key_press(egui::Key::F1), vec![]];
+        let s = run_tip(&cfg(), script.clone());
+        assert_eq!(s[1], Some(Shown::Explainer), "F1 expands before the delay");
+        assert_eq!(s[2], Some(Shown::Explainer));
+        assert_eq!(s[3], None, "F1 again collapses; the delay has not passed so no tip either");
+        script = vec![mv(120.0, 110.0), key_press(egui::Key::F1), key_press(egui::Key::Escape), key_press(egui::Key::Escape)];
+        script.extend((0..40).map(|_| vec![]));
+        let s = run_tip(&cfg(), script);
+        assert_eq!(s[1], Some(Shown::Explainer));
+        assert_eq!(s[2], None, "Escape collapses to the tip, which is not due yet");
+        assert!(s[10..].iter().all(|x| x.is_none()), "the second Escape hid it until the target changes");
+        let left = run_tip(&cfg(), vec![mv(120.0, 110.0), key_press(egui::Key::F1), mv(10.0, 10.0), vec![]]);
+        assert_eq!(left[2], None);
+        let other = run_tip(&cfg(), vec![mv(120.0, 110.0), key_press(egui::Key::F1), key_press(egui::Key::A), vec![]]);
+        assert_eq!(other[2], None);
+    }
+
+    /// A target with no help has no explainer; a Hint whose tip is empty shows its label; a press hides.
+    #[test]
+    fn no_help_no_explainer_empty_tip_shows_the_label_and_a_press_hides() {
+        let s = run_tip(&cfg(), vec![mv(220.0, 110.0), key_press(egui::Key::F1), vec![]]);
+        assert!(s.iter().all(|x| x.is_none()), "disabled, no help: F1 does nothing, tip not due");
+        let mut script = vec![mv(220.0, 110.0)];
+        script.extend((0..40).map(|_| vec![]));
+        assert_eq!(run_tip(&cfg(), script)[35], Some(Shown::Tip), "a disabled node still has its tip");
+        let s = run_tip(&cfg(), vec![mv(350.0, 290.0), key_press(egui::Key::F1)]);
+        assert_eq!(s[1], Some(Shown::Explainer), "a Hint region has an explainer");
+        let down = vec![egui::Event::PointerButton { pos: Pos2::new(120.0, 110.0), button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }];
+        let mut script = vec![mv(120.0, 110.0)];
+        script.extend((0..30).map(|_| vec![]));
+        script.push(down);
+        script.extend((0..5).map(|_| vec![]));
+        let s = run_tip(&cfg(), script);
+        assert_eq!(s[30], Some(Shown::Tip));
+        assert_eq!(s[31], None);
+        assert_eq!(s[35], None);
+    }
+
+    /// Keyboard focus counts as a target when the setting is on, and then the key expands without a pointer.
+    #[test]
+    fn keyboard_focus_is_a_target_when_the_setting_is_on() {
+        let mut script = vec![vec![], key_press(egui::Key::Tab), vec![]];
+        script.extend((0..40).map(|_| vec![]));
+        let on = run_tip(&cfg(), script.clone());
+        assert_eq!(on[2], None, "focus alone waits for the delay");
+        assert_eq!(on[40], Some(Shown::Tip));
+        let mut with_key = script.clone();
+        with_key[3] = key_press(egui::Key::F1);
+        assert_eq!(run_tip(&cfg(), with_key)[3], Some(Shown::Explainer));
+        let mut off = cfg();
+        off.expand_on_focus = false;
+        assert!(run_tip(&off, script).iter().all(|x| x.is_none()), "focus is not a target when the setting is off");
+    }
+
+    /// Off shows nothing and ignores the key; the delay is the setting's; a different key is the expand key.
+    #[test]
+    fn off_delay_and_rebound_key() {
+        let mut off = cfg();
+        off.enabled = false;
+        let s = run_tip(&off, vec![mv(120.0, 110.0), key_press(egui::Key::F1), vec![]]);
+        assert!(s.iter().all(|x| x.is_none()));
+        // the state is a function of the input: the same frames give the same tooltips
+        let again: Vec<Vec<egui::Event>> = vec![mv(120.0, 110.0), vec![], key_press(egui::Key::F1), vec![]];
+        assert_eq!(run_tip(&cfg(), again.clone()), run_tip(&cfg(), again));
+        let mut quick = cfg();
+        quick.delay_ms = 100;
+        let mut script = vec![mv(120.0, 110.0)];
+        script.extend((0..10).map(|_| vec![]));
+        let s = run_tip(&quick, script);
+        assert_eq!(s[5], None);
+        assert_eq!(s[6], Some(Shown::Tip));
+        let mut rebound = cfg();
+        rebound.expand_key = "H".into();
+        let s = run_tip(&rebound, vec![mv(120.0, 110.0), key_press(egui::Key::F1), key_press(egui::Key::H)]);
+        assert_eq!(s[1], None, "F1 is not the key now");
+        assert_eq!(s[2], Some(Shown::Explainer));
+        assert!(m::parse_chord("Ctrl+Shift+F1").is_some() && m::parse_chord("Ctrl+Nonsense").is_none());
+    }
+
+    /// The delay counts on the clock the host gives the layout, not on egui's own time: a driven run, whose program clock is
+    /// not the wall clock, shows the tip when its own clock says the delay has passed.
+    #[test]
+    fn delay_counts_on_the_host_clock() {
+        let ctx = egui::Context::default();
+        let mut l = Layout::default();
+        let c = cfg();
+        let shown: Vec<Option<Shown>> = (0..8u32).map(|n| {
+            l.clock_ms = Some(n as i64 * 100);
+            tip_frame(&ctx, &mut l, &c, n, if n == 0 { mv(120.0, 110.0) } else { vec![] })
+        }).collect();
+        assert_eq!(shown[4], None, "400 ms of the host clock");
+        assert_eq!(shown[5], Some(Shown::Tip), "500 ms of the host clock");
+    }
+
+    /// The tip is laid out inside the window wherever the target is: at the bottom right corner it goes above and is clamped.
+    #[test]
+    fn tip_is_clamped_inside_the_window() {
+        let ctx = egui::Context::default();
+        let mut l = Layout::default();
+        let c = cfg();
+        tip_frame(&ctx, &mut l, &c, 0, mv(399.0, 299.0));
+        let shown = (1..40).map(|n| tip_frame(&ctx, &mut l, &c, n, vec![])).last().unwrap();
+        assert_eq!(shown, Some(Shown::Tip));
+        let r = l.tip.rect.expect("drawn");
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0));
+        assert!(screen.contains_rect(r), "{r:?} not inside {screen:?}");
+        // the explainer is clamped too, and stays within its maximum size
+        tip_frame(&ctx, &mut l, &c, 41, key_press(egui::Key::F1));
+        let r = l.tip.rect.expect("drawn");
+        assert!(screen.contains_rect(r) && r.width() <= 420.0 && r.height() <= 360.0, "{r:?}");
     }
 
     #[test]
