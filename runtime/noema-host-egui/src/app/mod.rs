@@ -18,7 +18,7 @@ use crate::command::{Authority, Command};
 use crate::host::Program;
 #[allow(unused_imports)]
 use crate::model::Event;
-use crate::model::{self as m, Frame, Label, ModelError};
+use crate::model::{self as m, Frame, Label, ModelError, Tip};
 #[allow(unused_imports)]
 use std::sync::Arc;
 
@@ -31,6 +31,8 @@ fn label(l: &em::Tstd_ui_Label, what: &'static str) -> Result<Label, ModelError>
     b.extend_from_slice(l.f1.as_bytes());
     Label::new(&String::from_utf8_lossy(&b), what)
 }
+
+fn tip(tip: &str, help: &str) -> Tip { Tip::new(tip, help) }
 
 fn color(c: &em::Tstd_ui_Color) -> m::Color { m::Color { r: c.f0, g: c.f1, b: c.f2, a: c.f3 } }
 
@@ -51,15 +53,15 @@ fn text(t: &em::Tstd_ui_Text) -> m::Text { m::Text { text: t.f0.to_string(), siz
 fn item(i: &em::Tstd_ui_MenuItem) -> Result<m::MenuItem, ModelError> {
     use em::__nm_Tstd_ui_MenuItem as I;
     Ok(match &*i.v {
-        I::C0(id, l, sc, enabled, checked) => m::MenuItem::Entry {
-            id: *id, label: label(l, "menu item")?, shortcut: sc.to_string(), enabled: *enabled != 0, checked: *checked != 0 },
+        I::C0(id, l, sc, enabled, checked, t, h) => m::MenuItem::Entry {
+            id: *id, label: label(l, "menu item")?, shortcut: sc.to_string(), enabled: *enabled != 0, checked: *checked != 0, tip: tip(t, h) },
         I::C1 => m::MenuItem::Separator,
-        I::C2(l, items) => m::MenuItem::Sub { label: label(l, "submenu")?, items: items.iter().map(item).collect::<Result<_, _>>()? },
+        I::C2(l, items, t, h) => m::MenuItem::Sub { label: label(l, "submenu")?, items: items.iter().map(item).collect::<Result<_, _>>()?, tip: tip(t, h) },
     })
 }
 
 fn menu(mn: &em::Tstd_ui_Menu) -> Result<m::Menu, ModelError> {
-    Ok(m::Menu { title: label(&mn.f0, "menu")?, items: mn.f1.iter().map(item).collect::<Result<_, _>>()? })
+    Ok(m::Menu { title: label(&mn.f0, "menu")?, items: mn.f1.iter().map(item).collect::<Result<_, _>>()?, tip: tip(&mn.f2, &mn.f3) })
 }
 
 fn mask(k: &em::Tstd_ui_Mask) -> m::Mask { m::Mask { w: k.f0, h: k.f1, bits: k.f2.to_vec() } }
@@ -84,22 +86,23 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C1(r, w, c) => m::Node::Border(rect(r), *w, color(c)),
         N::C2(x0, y0, x1, y1, w, c) => m::Node::Line { x0: *x0, y0: *y0, x1: *x1, y1: *y1, width: *w, color: color(c) },
         N::C3(r, t, h, v) => m::Node::Text { rect: rect(r), text: text(t), h: align(h), v: align(v) },
-        N::C4(id, r, l, t, enabled, selected) => m::Node::Button {
-            id: *id, rect: rect(r), label: label(l, "button")?, text: text(t), enabled: *enabled != 0, selected: *selected != 0 },
-        N::C5(id, r, l, v) => m::Node::Field { id: *id, rect: rect(r), label: label(l, "text field")?, value: v.to_string() },
-        N::C6(id, r, l, v, min, max) => m::Node::Number {
-            id: *id, rect: rect(r), label: label(l, "number field")?, value: *v, min: *min, max: *max },
-        N::C7(id, r, l, w, h, px, rev, d) => m::Node::Canvas {
-            id: *id, rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec(), revision: *rev, damage: rect(d) },
+        N::C4(id, r, l, t, enabled, selected, tp, hp) => m::Node::Button {
+            id: *id, rect: rect(r), label: label(l, "button")?, text: text(t), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C5(id, r, l, v, tp, hp) => m::Node::Field { id: *id, rect: rect(r), label: label(l, "text field")?, value: v.to_string(), tip: tip(tp, hp) },
+        N::C6(id, r, l, v, min, max, tp, hp) => m::Node::Number {
+            id: *id, rect: rect(r), label: label(l, "number field")?, value: *v, min: *min, max: *max, tip: tip(tp, hp) },
+        N::C7(id, r, l, w, h, px, rev, d, tp, hp) => m::Node::Canvas {
+            id: *id, rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec(), revision: *rev, damage: rect(d), tip: tip(tp, hp) },
         N::C8(r, c) => m::Node::Clip(rect(r), c.iter().map(node).collect::<Result<_, _>>()?),
         N::C9(r, ms) => m::Node::MenuBar(rect(r), ms.iter().map(menu).collect::<Result<_, _>>()?),
         N::C10(r, mk, c) => m::Node::Icon(rect(r), mask(mk), color(c)),
-        N::C11(id, r, l, mk, enabled, selected) => m::Node::IconButton {
-            id: *id, rect: rect(r), label: label(l, "icon button")?, mask: mask(mk), enabled: *enabled != 0, selected: *selected != 0 },
+        N::C11(id, r, l, mk, enabled, selected, tp, hp) => m::Node::IconButton {
+            id: *id, rect: rect(r), label: label(l, "icon button")?, mask: mask(mk), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
         N::C12(r, g, st) => m::Node::GlyphIcon(rect(r), glyph(g),
             m::IconState::from_code(*st).ok_or(ModelError::Glyph { what: "glyph state is not 0 to 3" })?),
-        N::C13(id, r, l, g, enabled, selected) => m::Node::GlyphButton {
-            id: *id, rect: rect(r), label: label(l, "glyph button")?, glyph: glyph(g), enabled: *enabled != 0, selected: *selected != 0 },
+        N::C13(id, r, l, g, enabled, selected, tp, hp) => m::Node::GlyphButton {
+            id: *id, rect: rect(r), label: label(l, "glyph button")?, glyph: glyph(g), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C14(r, l, tp, hp) => m::Node::Hint { rect: rect(r), label: label(l, "hint")?, tip: tip(tp, hp) },
     })
 }
 
@@ -107,6 +110,13 @@ fn widget_visuals(v: &em::Tstd_ui_WidgetVisuals) -> m::WidgetVisuals {
     m::WidgetVisuals {
         bg_fill: color(&v.f0), weak_bg_fill: color(&v.f1), bg_stroke_width: v.f2, bg_stroke: color(&v.f3),
         corner_radius: v.f4, fg_stroke_width: v.f5, fg_stroke: color(&v.f6), expansion: v.f7,
+    }
+}
+
+fn tooltips(t: &em::Tstd_ui_Tooltips) -> m::Tooltips {
+    m::Tooltips {
+        enabled: t.f0 != 0, delay_ms: t.f1, expand_on_focus: t.f2 != 0, expand_key: t.f3.to_string(),
+        tip_max_width: t.f4, help_max_width: t.f5, help_max_height: t.f6,
     }
 }
 
@@ -125,6 +135,7 @@ fn style(s: &em::Tstd_ui_Style) -> m::Style {
         animation_time: s.f28,
         pressed: pressed(&s.f29),
         icons: icons(&s.f30),
+        tooltips: tooltips(&s.f31),
     }
 }
 
