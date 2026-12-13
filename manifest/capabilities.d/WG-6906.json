@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "std.str.nfd, std.str.nfc and std.str.is_nfc: canonical Unicode normalization of all text (Unicode 18.0.0)",
+    "status": "implemented",
+    "modules": ["Noema.Lib.Stdlib.Unicode", "Noema.Lib.Stdlib.UnicodeTables", "Noema.Lib.Stdlib.UnicodeSample"],
+    "limitations": [
+      "compatibility normalization (NFKC, NFKD) is not provided",
+      "the full NormalizationTest.txt run is a coordinator check (scripts/unicode-normtest.sh), not part of scripts/test.sh",
+      "the tables are fixed to Unicode 18.0.0; a new version is a regeneration with tools/unicode-normalization"
+    ]
+  }
+]
