@@ -289,12 +289,21 @@ pub struct FrameTimes {
     pub draw_ns: u64,
     pub dispatch_ns: u64,
     pub total_ns: u64,
+    /// eframe's CPU time of the previous frame (the whole frame: egui pass, tessellation, paint, surface
+    /// reconfigure and submit), 0 when unknown
+    pub cpu_prev_ns: u64,
+    /// the screen rectangle of this frame in points
+    pub screen: (f32, f32),
+    /// canvas texture uploads this frame and the texels they carried
+    pub uploads: u32,
+    pub upload_texels: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Sample {
     total: u64, interval: u64, advance: u64, view: u64, validate: u64, draw: u64, dispatch: u64, step: u64,
     steps: u32, views: u32, nodes: u64, canvas_px: u64, allocs: u64, lazy_hits: u64, lazy_misses: u64,
+    cpu_prev: u64, w: u64, h: u64, uploads: u32, upload_texels: u64,
 }
 
 /// The size of a value, for a size table: a name and a number.
@@ -309,6 +318,8 @@ pub struct Frames {
     allocs_at_start: u64,
     samples: Vec<Sample>,
     last_sizes: Sizes,
+    /// a label the loop gives the frames that follow (a run's phases, e.g. idle or resizing), written with each window
+    phase: u32,
 }
 
 impl Frames {
@@ -316,7 +327,7 @@ impl Frames {
     pub fn new() -> Option<Frames> {
         if !enabled() { return None; }
         let window = std::env::var("NOEMA_TELEMETRY_WINDOW").ok().and_then(|w| w.parse().ok()).filter(|w| *w > 0).unwrap_or(120);
-        Some(Frames { window, frame: 0, win_start: now(), last_start: None, allocs_at_start: 0, samples: Vec::with_capacity(window), last_sizes: Vec::new() })
+        Some(Frames { window, frame: 0, win_start: now(), last_start: None, allocs_at_start: 0, samples: Vec::with_capacity(window), last_sizes: Vec::new(), phase: 0 })
     }
 
     /// Mark the start of a frame (the interval is measured between starts).
@@ -336,16 +347,21 @@ impl Frames {
         if let Some(s) = self.samples.last_mut() {
             *s = Sample { total: t.total_ns, advance: t.advance_ns, view: p.view_ns, validate: p.validate_ns, draw: t.draw_ns,
                 dispatch: t.dispatch_ns, step: p.step_ns, steps: p.steps, views: p.views, nodes, canvas_px, allocs,
-                lazy_hits: p.lazy_hits, lazy_misses: p.lazy_misses, ..*s };
+                lazy_hits: p.lazy_hits, lazy_misses: p.lazy_misses,
+                cpu_prev: t.cpu_prev_ns, w: t.screen.0.round() as u64, h: t.screen.1.round() as u64, uploads: t.uploads,
+                upload_texels: t.upload_texels, ..*s };
         }
         self.frame += 1;
         if self.samples.len() >= self.window { self.last_sizes = sizes(); self.flush(); }
     }
 
+    /// End the current window of frames now and label the next ones `phase` (so a run's phases are summarised apart).
+    pub fn cut(&mut self, phase: u32) { self.flush(); self.phase = phase; }
+
     fn flush(&mut self) {
         let n = self.samples.len();
         if n == 0 { return; }
-        let mut a: Vec<(String, f64)> = vec![("frame".into(), self.frame as f64), ("frames".into(), n as f64)];
+        let mut a: Vec<(String, f64)> = vec![("frame".into(), self.frame as f64), ("frames".into(), n as f64), ("phase".into(), self.phase as f64)];
         let s = &self.samples;
         let mut phase = |name: &str, f: fn(&Sample) -> u64, s: &[Sample]| {
             if s.is_empty() { return; }
@@ -360,10 +376,16 @@ impl Frames {
         phase("total", |x| x.total, s); phase("interval", |x| x.interval, &iv); phase("advance", |x| x.advance, s);
         phase("view", |x| x.view, s); phase("validate", |x| x.validate, s); phase("draw", |x| x.draw, s);
         phase("dispatch", |x| x.dispatch, s); phase("step", |x| x.step, s);
+        // eframe's CPU time per frame (lagging one frame) and what the interval holds beyond it (present, vsync wait)
+        let cpu: Vec<Sample> = s.iter().copied().filter(|x| x.cpu_prev > 0).collect();
+        phase("cpu", |x| x.cpu_prev, &cpu);
+        phase("paint", |x| x.cpu_prev.saturating_sub(x.total), &cpu);
+        phase("upload_texels", |x| x.upload_texels, s);
         let mean = |f: fn(&Sample) -> u64| s.iter().map(f).sum::<u64>() as f64 / n as f64;
         for (k, x) in [("steps", mean(|x| x.steps as u64)), ("views", mean(|x| x.views as u64)), ("nodes", mean(|x| x.nodes)),
                        ("canvas_px", mean(|x| x.canvas_px)), ("allocs", mean(|x| x.allocs)),
-                       ("lazy_hits", mean(|x| x.lazy_hits)), ("lazy_misses", mean(|x| x.lazy_misses))] { a.push((format!("per_frame.{k}"), x)); }
+                       ("lazy_hits", mean(|x| x.lazy_hits)), ("lazy_misses", mean(|x| x.lazy_misses)),
+                       ("uploads", mean(|x| x.uploads as u64)), ("screen_w", mean(|x| x.w)), ("screen_h", mean(|x| x.h))] { a.push((format!("per_frame.{k}"), x)); }
         for (k, v) in &self.last_sizes { a.push((format!("size.{k}"), *v as f64)); }
         if let Some((live, allocs)) = heap() { a.push(("size.heap_live_bytes".into(), live as f64)); a.push(("size.heap_allocs_total".into(), allocs as f64)); }
         emit_numeric("frames", self.win_start, now(), &a);
