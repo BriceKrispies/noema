@@ -27,7 +27,7 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Face` | `Mk(pic: Pic, text: Text, show_text: bool, trail: Trail)`: what a button, tab, dropdown or option shows; `show_text` false is an icon-only face |
 | `std.ui.ChoiceItem` | `Mk(label: Label, face: Face, enabled: bool)`: one row of a dropdown's list |
 | `std.ui.Marks` | `Mk(chevron: Mask, check: Mask, spin_up: Mask, spin_down: Mask)`: the marks the host draws on a dropdown, checkbox and spin field, in the colour of the state |
-| `std.ui.Controls` | `Mk(pad_x, icon_gap, text_gap, check_size: i32, check_radius: u8, check_on, check_off_edge, check_mark: Color, slider_track_h: i32, slider_track, slider_fill: Color, slider_thumb_r: i32, slider_thumb, tab_fill, tab_text, tab_active_fill, tab_active_text, tab_underline: Color, tab_underline_w: i32, tab_radius: u8, popup_fill, popup_edge: Color, popup_edge_width: f64, popup_radius: u8, popup_hover: Color, popup_row_h: i32, marks: Marks)`: the look tokens of the nodes below |
+| `std.ui.Controls` | `Mk(pad_x, icon_gap, text_gap, check_size: i32, check_radius: u8, check_on, check_off_edge, check_mark: Color, slider_track_h: i32, slider_track, slider_fill: Color, slider_thumb_r: i32, slider_thumb, tab_fill, tab_text, tab_active_fill, tab_active_text, tab_underline: Color, tab_underline_w: i32, tab_radius: u8, popup_fill, popup_edge: Color, popup_edge_width: f64, popup_radius: u8, popup_hover: Color, popup_row_h: i32, marks: Marks, selected_fill, selected_edge: Color)`: the look tokens of the nodes below |
 | `std.ui.Mask` | `Mk(w: u32, h: u32, bits: array(u8))`: `w * h` bytes, row-major from the top left, each `0` (clear) or `1` (set); a host refuses any other byte and any other length |
 | `std.ui.Glyph` | `Mk(w: u32, h: u32, cells: array(u8))`: a palette-indexed colour icon, `w * h` bytes, row-major from the top left; cell `0` is transparent, cell `k` (1 or more) is slot `k` of the icon palette (`palette[k - 1]`); a host refuses a length other than `w * h` and a cell larger than the number of slots |
 | `std.ui.IconPalette` | `Mk(rest: array(Color), hover: array(Color), pressed: array(Color), disabled: array(Color))`: the colour of each slot (slot `k` is element `k - 1`) in each button state; the four arrays have the same length, which is the number of slots (the type fixes none) |
@@ -180,7 +180,7 @@ def uiTypes : List (TypeId × TypeDecl) :=
     ("std.ui.Marks", rec [ui "Mask", ui "Mask", ui "Mask", ui "Mask"]),
     ("std.ui.Controls", rec
       ([.i32, .i32, .i32, .i32, .u8, color, color, color, .i32, color, color, .i32, color, color, color, color, color, color, .i32, .u8,
-        color, color, .f64, .u8, color, .i32, ui "Marks"])),
+        color, color, .f64, .u8, color, .i32, ui "Marks", color, color])),
     ("std.ui.Node", sum
       [ c "Fill" [rect, color],
         c "Border" [rect, .f64, color],
