@@ -14,6 +14,9 @@ pub mod command;
 pub mod host;
 pub mod hostio;
 pub mod model;
+pub mod platform;
+pub mod human;
+pub mod intent;
 pub mod png;
 pub mod trace;
 pub mod ui;
@@ -22,6 +25,10 @@ pub mod telemetry;
 pub mod gpu;
 #[cfg(feature = "window")]
 pub mod window;
+#[cfg(feature = "window")]
+pub mod shim;
+#[cfg(all(windows, feature = "os-input", debug_assertions))]
+pub mod osinput;
 pub mod headless;
 pub mod script;
 #[cfg(all(target_arch = "wasm32", feature = "window"))]

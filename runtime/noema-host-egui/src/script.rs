@@ -26,7 +26,7 @@ use crate::host::Program;
 use crate::model::{MenuItem, Node};
 use crate::trace::Input;
 
-fn find_entry(items: &[MenuItem], id: u32) -> bool {
+pub(crate) fn find_entry(items: &[MenuItem], id: u32) -> bool {
     items.iter().any(|it| match it {
         MenuItem::Entry { id: e, .. } => *e == id,
         MenuItem::Separator => false,
@@ -66,7 +66,7 @@ fn click<P: Program>(s: &mut Session<P>, id: u32) -> Result<(), String> {
 
 /// The centres of pixels `pts` of canvas `id` in points, all from the frame the program shows now (one view for the
 /// whole action: a stroke's points are aimed before its first frame, as a person aims at what is on screen).
-fn canvas_points<P: Program>(s: &Session<P>, id: u32, pts: &[(u32, u32)]) -> Result<Vec<(f32, f32)>, String> {
+pub(crate) fn canvas_points<P: Program>(s: &Session<P>, id: u32, pts: &[(u32, u32)]) -> Result<Vec<(f32, f32)>, String> {
     let view = s.current_view().map_err(|e| e.to_string())?;
     let (r, w, h) = find_canvas(&view.nodes, id).ok_or(format!("canvas {id} is not on screen"))?;
     pts.iter().map(|&(x, y)| {
