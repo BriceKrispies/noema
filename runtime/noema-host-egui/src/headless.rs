@@ -123,7 +123,7 @@ impl<P: Program> Session<P> {
         let answered = self.host.take_log();
         if let Some(f) = self.trace.last_mut() { f.extend(answered); }
         if let (Some(t), Some(t0)) = (self.telemetry.as_mut(), t0) {
-            let times = crate::telemetry::FrameTimes { advance_ns, draw_ns, dispatch_ns, total_ns: t0.elapsed().as_nanos() as u64 };
+            let times = crate::telemetry::FrameTimes { advance_ns, draw_ns, dispatch_ns, total_ns: t0.elapsed().as_nanos() as u64, ..Default::default() };
             let (host, layout, ctx, trace) = (&self.host, &self.layout, &self.ctx, &self.trace);
             t.end_frame(times, self.host.prof, Some(&view), || {
                 let mut s = host.sizes();
