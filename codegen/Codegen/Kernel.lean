@@ -391,7 +391,18 @@ def U64 : Ty := .uint 64
 def U128 : Ty := .uint 128
 
 def ctorName (k : Nat) : String := "C" ++ toString k
-def fieldName (k : Nat) : String := "f" ++ toString k
+/-- The code name of the positional field `k` of an aggregate: `f_` and the decimal index (`f_0`, `f_32`).  The
+shape `f_<digits>` is one no target reserves: a reserved word or primitive type name (Rust `f32`/`f64`, C `int8_t`,
+...) has no `_` directly after a lone `f`, so no field count can collide (`NoemaTests.TargetTest` checks every
+target's reserved list against the shape).  The old `f<digits>` met Rust's `f32` and `f64` at fields 32 and 64
+(WG-6864). -/
+def fieldName (k : Nat) : String := "f_" ++ toString k
+
+/-- The shape of every `fieldName`: `f_` and one or more decimal digits. -/
+def isFieldNameShape (n : String) : Bool :=
+  match n.toList with
+  | 'f' :: '_' :: ds => !ds.isEmpty && ds.all Char.isDigit
+  | _ => false
 
 def isSumTy (td : Noema.TypeDecl) : Bool := td.ctors.length != 1
 
