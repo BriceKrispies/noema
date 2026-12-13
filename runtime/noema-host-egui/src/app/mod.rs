@@ -45,7 +45,7 @@ fn rect(r: &em::Tstd_ui_Rect) -> m::Rect { m::Rect { x: r.f_0, y: r.f_1, w: r.f_
 
 fn font(f: &em::Tstd_ui_Font) -> m::Font {
     use em::__nm_Tstd_ui_Font as F;
-    match &*f.v { F::C0 => m::Font::Proportional, F::C1 => m::Font::Monospace }
+    match &*f.v { F::C0 => m::Font::Proportional, F::C1 => m::Font::Monospace, F::C2 => m::Font::Strong }
 }
 
 fn align(a: &em::Tstd_ui_Align) -> m::Align {
@@ -80,6 +80,35 @@ fn icons(p: &em::Tstd_ui_IconPalette) -> m::IconPalette {
     }
 }
 
+fn pic(p: &em::Tstd_ui_Pic) -> m::Pic {
+    use em::__nm_Tstd_ui_Pic as P;
+    match &*p.v { P::C0 => m::Pic::None, P::C1(n, g) => m::Pic::Glyph(n.to_string(), glyph(g)), P::C2(n, k) => m::Pic::Mask(n.to_string(), mask(k)) }
+}
+
+fn face(f: &em::Tstd_ui_Face) -> m::Face {
+    use em::__nm_Tstd_ui_Trail as T;
+    m::Face { pic: pic(&f.f_0), text: text(&f.f_1), show_text: f.f_2 != 0,
+              trail: match &*f.f_3.v { T::C0 => m::Trail::None, T::C1 => m::Trail::Chevron } }
+}
+
+fn choice(o: &em::Tstd_ui_ChoiceItem) -> Result<m::Choice, ModelError> {
+    Ok(m::Choice { label: label(&o.f_0, "dropdown option")?, face: face(&o.f_1), enabled: o.f_2 != 0 })
+}
+
+fn controls(c: &em::Tstd_ui_Controls) -> m::Controls {
+    m::Controls {
+        pad_x: c.f_0, icon_gap: c.f_1, text_gap: c.f_2, check_size: c.f_3, check_radius: c.f_4,
+        check_on: color(&c.f_5), check_off_edge: color(&c.f_6), check_mark: color(&c.f_7),
+        slider_track_h: c.f_8, slider_track: color(&c.f_9), slider_fill: color(&c.f_10), slider_thumb_r: c.f_11, slider_thumb: color(&c.f_12),
+        tab_fill: color(&c.f_13), tab_text: color(&c.f_14), tab_active_fill: color(&c.f_15), tab_active_text: color(&c.f_16),
+        tab_underline: color(&c.f_17), tab_underline_w: c.f_18, tab_radius: c.f_19,
+        popup_fill: color(&c.f_20), popup_edge: color(&c.f_21), popup_edge_width: c.f_22, popup_radius: c.f_23,
+        popup_hover: color(&c.f_24), popup_row_h: c.f_25,
+        marks: m::Marks { chevron: mask(&c.f_26.f_0), check: mask(&c.f_26.f_1), spin_up: mask(&c.f_26.f_2), spin_down: mask(&c.f_26.f_3) },
+        selected_fill: color(&c.f_27), selected_edge: color(&c.f_28),
+    }
+}
+
 fn pressed(p: &em::Tstd_ui_Pressed) -> m::Pressed {
     m::Pressed { fill: color(&p.f_0), edge_dark: color(&p.f_1), edge_light: color(&p.f_2), edge_width: p.f_3, offset: p.f_4 }
 }
@@ -110,18 +139,42 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C14(r, l, tp, hp) => m::Node::Hint { rect: rect(r), label: label(l, "hint")?, tip: tip(tp, hp) },
         N::C15(id, r, l, v, ov, tp, hp) => m::Node::Surface {
             id: *id, rect: rect(r), label: label(l, "surface")?, view: surface_view(v), overlay: ov.iter().map(mark).collect(), tip: tip(tp, hp) },
+        N::C16(r, fill, edge, w, radius) => m::Node::Panel { rect: rect(r), fill: color(fill), edge: color(edge), edge_width: *w, radius: *radius },
+        N::C17(id, r, l, f, enabled, selected, tp, hp) => m::Node::FaceButton {
+            id: *id, rect: rect(r), label: label(l, "face button")?, face: face(f), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C18(id, r, l, f, opts, sel, enabled, tp, hp) => m::Node::Dropdown {
+            id: *id, rect: rect(r), label: label(l, "dropdown")?, face: face(f), options: opts.iter().map(choice).collect::<Result<_, _>>()?,
+            selected: *sel, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C19(id, r, l, checked, t, enabled, tp, hp) => m::Node::Checkbox {
+            id: *id, rect: rect(r), label: label(l, "checkbox")?, checked: *checked != 0, text: text(t), enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C20(id, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Spin {
+            id: *id, rect: rect(r), label: label(l, "spin field")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C21(id, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Slider {
+            id: *id, rect: rect(r), label: label(l, "slider")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C22(id, r, l, s, bd, tp, hp) => m::Node::Image {
+            id: *id, rect: rect(r), label: label(l, "image")?, surface: *s, backdrop: backdrop(bd), tip: tip(tp, hp) },
+        N::C23(id, r, l, f, selected, enabled, tp, hp) => m::Node::Tab {
+            id: *id, rect: rect(r), label: label(l, "tab")?, face: face(f), selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C24(id, r, l, selected, enabled, tp, hp, kids) => m::Node::Region {
+            id: *id, rect: rect(r), label: label(l, "region")?, selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp),
+            children: kids.iter().map(node).collect::<Result<_, _>>()? },
+        N::C25(r, l, kids) => m::Node::Group { rect: rect(r), label: label(l, "group")?, children: kids.iter().map(node).collect::<Result<_, _>>()? },
     })
+}
+
+fn backdrop(b: &em::Tstd_ui_Backdrop) -> Option<(m::Color, m::Color, u32)> {
+    use em::__nm_Tstd_ui_Backdrop as B;
+    match &*b.v { B::C0 => None, B::C1(a, c, n) => Some((color(a), color(c), *n)) }
 }
 
 fn surface_view(v: &em::Tstd_ui_SurfaceView) -> m::SurfaceView {
     use em::__nm_Tstd_ui_Zoom as Z;
     use em::__nm_Tstd_ui_Cursor as K;
-    use em::__nm_Tstd_ui_Backdrop as B;
     m::SurfaceView {
         surface: v.f_0,
         zoom: match &*v.f_1.v { Z::C0 => m::Zoom::Fit, Z::C1(s) => m::Zoom::Scale(*s) },
         cx: v.f_2, cy: v.f_3, layers: v.f_4.to_vec(),
-        backdrop: match &*v.f_5.v { B::C0 => None, B::C1(a, b, n) => Some((color(a), color(b), *n)) }, hover: v.f_6 != 0,
+        backdrop: backdrop(&v.f_5), hover: v.f_6 != 0,
         cursor: match &*v.f_7.v { K::C0 => m::Cursor::None, K::C1(mk, dx, dy) => m::Cursor::Outline(mask(mk), *dx, *dy), K::C2 => m::Cursor::Cross },
     }
 }
@@ -165,6 +218,7 @@ fn style(s: &em::Tstd_ui_Style) -> m::Style {
         pressed: pressed(&s.f_29),
         icons: icons(&s.f_30),
         tooltips: tooltips(&s.f_31),
+        controls: controls(&s.f_32),
     }
 }
 
@@ -194,6 +248,8 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::Key { key, pressed, repeat, mods } => E::C15(Arc::from(key), pressed as u8, repeat as u8, mods),
         Event::Fault { phase, job, def, message } => E::C16(phase, job, Arc::from(def), Arc::from(message)),
         Event::SurfacePointer { id, x, y, phase, buttons, mods, scale } => E::C17(id, x, y, phase, buttons, mods, scale),
+        Event::Toggled(id, on) => E::C18(id, on as u8),
+        Event::Choice(id, i) => E::C19(id, i),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }

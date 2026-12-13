@@ -16,6 +16,6 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
     let app = crate::window::App::<AppProgram>::new(host, crate::window::WindowOpts::default(),
         std::rc::Rc::new(std::cell::RefCell::new(crate::shim::Shared::new(crate::shim::Mode::Pass))));
     eframe::WebRunner::new()
-        .start(canvas, eframe::WebOptions::default(), Box::new(move |_cc| Ok(Box::new(app))))
+        .start(canvas, eframe::WebOptions::default(), Box::new(move |cc| { crate::ui::install_fonts(&cc.egui_ctx); Ok(Box::new(app)) }))
         .await
 }
