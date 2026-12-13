@@ -1,6 +1,6 @@
 # std.ui: the elements a real tool UI needs (WG-6898)
 
-Status: proposal. This note adds nodes, events and style tokens to `std.ui` and `std.app`, which are public interfaces of the
+Status: approved by the owner on 2026-12-13 (section 12); implemented in the absolute `Node` form first, the `El` leaves follow WG-6874's content tree. This note adds nodes, events and style tokens to `std.ui` and `std.app`, which are public interfaces of the
 Noema standard library (`Noema/Lib/Stdlib/Ui.lean`) used by every application. Nothing is implemented until the owner
 chooses (section 12). It is written against the layout model of `docs/design/app-runtime.md` (WG-6874, branch `wg-6874`:
 `std.ui.El`, `Row`, `Column`, `Stack`, `Grid`, `Flow`, `Overflow`, measured text, `Fit`, the `text-overflow` report); where
@@ -267,6 +267,8 @@ order of the tree. A disabled control keeps its tooltip.
   findings of section 7; the view dump of a fixed frame as a golden.
 
 ## 12. One-way choices for the owner
+
+**Decided 2026-12-13 (owner): Q1 to Q12 and Q14 as recommended (including `Font.Strong` with a bold face pinned into the host fonts, from the official source, its hash checked against the publisher's and recorded, and `sourceSha256` re-pinned); Q13 option (b), the OS title bar with `WindowSetTitle` carrying the document and the info row drawn as the first row inside the window (ADR-0984 amended); Q15 radii of 4 points for controls and 6 for panels, INV-DS-003 and the AC-DS criteria updated.  Recorded in Eidovra's ADR-1643.  The table below keeps the question and the recommendation.**
 
 Each changes a public interface of `std.ui`/`std.app` or the view-dump format. Recommendation first.
 
