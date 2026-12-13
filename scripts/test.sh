@@ -45,6 +45,8 @@ noema-replay-test B
 noema-startup-test B
 noema-nyn-render-test B
 noema-lang-test B
+noema-rust-target-test B
+noema-host-test B
 noema-docs B
 "
 
@@ -64,10 +66,12 @@ noema-docs B
 #     warm-up step's seconds are printed so a slow warm-up shows where it went.
 # The verdict cache of the Lean checker is per process, on purpose: no verdict is reused across runs.
 build_start=$(date +%s%N)
-# the lake target of an exe is its name without the hyphens (noema-gate-test -> noemagatetest)
+# the lake target of an exe is its name without the hyphens (noema-gate-test -> noemagatetest), except where the
+# lakefile names the target differently: noema-rust-target-test is the lean_exe noemaruststarget
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
-if ! lake build $(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-') noemaleanbatch noemalang Noema:static NoemaShell:static > out-test-build.log 2>&1; then
+targets=$(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
+if ! lake build $targets noemaleanbatch noemalang Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1
