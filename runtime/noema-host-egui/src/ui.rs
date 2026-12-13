@@ -801,7 +801,7 @@ pub(crate) mod tests {
         assert_eq!(layout.rects[&8].height(), 24.0);
         let names: Vec<&str> = layout.undersized.iter().map(|f| f.text.as_str()).collect();
         assert_eq!(names.len(), 3, "{names:?}");
-        for (n, k) in names.iter().zip(["Button 5 \"label\"", "Field 6 \"label\"", "Number 7 \"label\""]) {
+        for (n, k) in names.iter().zip(["Button 5 \"b\"", "Field 6 \"f\"", "Number 7 \"n\""]) {
             assert!(n.contains(k) && n.contains("80x18") && n.contains("24x24"), "{n}");
         }
     }
