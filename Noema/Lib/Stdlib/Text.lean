@@ -14,8 +14,6 @@ decoding needs no error path.
   `has_control`, `is_ascii`, `is_printable_ascii`, `trim`, `trim_start`, `trim_end` (`White_Space`, as Rust's
   `str::trim`), `lower_ascii`, `upper_ascii`, `prefix_bytes`, `prefix_chars`, `starts_with`, `ends_with`, `find`
   (the byte offset of the first occurrence, or `-1`), `contains`;
-* `std.str.is_nfc` answers only for an ASCII string (always in NFC); any other string fails with
-  `std.str.is_nfc: non-ASCII text needs the Unicode normalization tables (not provided)`, so it never answers wrongly.
 -/
 namespace Noema.Stdlib
 
@@ -162,11 +160,6 @@ def findDef : DefDecl :=
 def containsDef : DefDecl :=
   gdef 0 [.str, .str] .bool (a2 fun s p => leB (intB 0) (callT "std.str.find" [] [s, p]))
 
-def isNfcDef : DefDecl :=
-  gdef 0 [.str] .bool (a1 fun s =>
-    iteB (callT "std.str.is_ascii" [] [s]) trueB
-      (failB .bool "std.str.is_nfc: non-ASCII text needs the Unicode normalization tables (not provided)"))
-
 def textDefs : List (DefId × DefDecl) := [
   ("std.utf8.width", utf8WidthDef), ("std.str.char_at", charAtDef), ("std.str.chars_from", charsFromDef), ("std.str.chars", charsDef),
   ("std.str.all_chars", allCharsDef), ("std.str.any_chars", anyCharsDef),
@@ -184,6 +177,6 @@ def textDefs : List (DefId × DefDecl) := [
   ("std.str.char_len", charLenDef), ("std.str.prefix_bytes", prefixBytesDef),
   ("std.str.char_offset", charOffsetDef), ("std.str.prefix_chars", prefixCharsDef),
   ("std.str.match_at", matchAtDef), ("std.str.starts_with", startsWithDef), ("std.str.ends_with", endsWithDef),
-  ("std.str.find", findDef), ("std.str.contains", containsDef), ("std.str.is_nfc", isNfcDef)]
+  ("std.str.find", findDef), ("std.str.contains", containsDef)]
 
 end Noema.Stdlib
