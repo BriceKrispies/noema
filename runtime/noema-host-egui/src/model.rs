@@ -199,6 +199,8 @@ pub struct Controls {
     pub tab_underline: Color, pub tab_underline_w: i32, pub tab_radius: u8,
     pub popup_fill: Color, pub popup_edge: Color, pub popup_edge_width: f64, pub popup_radius: u8, pub popup_hover: Color, pub popup_row_h: i32,
     pub marks: Marks,
+    /// The fill and the outline of a selected `FaceButton` (a chosen tool, a toggled-on button).
+    pub selected_fill: Color, pub selected_edge: Color,
 }
 
 /// The look of a `Button` or `IconButton` while the primary pointer button is held on it.

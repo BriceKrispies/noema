@@ -237,14 +237,15 @@ std.ui.Controls = Mk(
     tab_fill: Color, tab_text: Color, tab_active_fill: Color, tab_active_text: Color,
     tab_underline: Color, tab_underline_w: i32, tab_radius: u8,
     popup_fill: Color, popup_edge: Color, popup_edge_width: f64, popup_radius: u8, popup_hover: Color, popup_row_h: i32,
-    marks: Marks)
+    marks: Marks, selected_fill: Color, selected_edge: Color)
 Style.controls  = Controls
 ```
 
 The host reads these and holds no value of its own. The marks are masks (the one-colour icons Eidovra draws through its icon
 pipeline), tinted by the state's text colour; the host draws no chevron or check geometry itself. The selected-control look
-(accent fill and accent outline of the active tool, the symmetry control "on" outline) is `Style.widgets[open]` (fill and stroke),
-which already exists, so no new token.
+(accent fill and accent outline of the active tool) is `Controls.selected_fill` and `selected_edge`, drawn by a selected, enabled
+`FaceButton`; the proposal had reused `Style.widgets[open]`, but that is the popup-owner look and cannot be the accent. A program
+draws the symmetry control "on" outline as a `Border` over the dropdown.
 
 ## 10. Accessibility and focus
 
@@ -301,3 +302,13 @@ answer covers the look.
    host test and its dump fields.
 3. The text findings for the new elements (section 7) join WG-6874's `text-overflow` report.
 4. Eidovra consumes them (WG-6898 steps 3 and 4).
+
+## 13. As implemented in the absolute form (WG-6898)
+
+- The nodes are `Node` constructors 15 to 24 (`Panel`, `FaceButton`, `Dropdown`, `Checkbox`, `Spin`, `Slider`, `Image`, `Tab`, `Region`, `Group`), the events are `Toggled` and `Choice`, and `Option` is named `ChoiceItem` (a type named `Option` would clash with the standard library's). `Font.Strong` is drawn with Ubuntu Bold, pinned in `runtime/noema-host-egui/fonts` (`FONTS.md` records its source and hashes).
+- `Controls` gains `selected_fill` and `selected_edge`, which a selected, enabled `FaceButton` draws (the active tool); section 9's reuse of `Style.widgets[open]` could not give an accent.
+- `Image` carries its pixels (`w`, `h`, row-major `u32` pixels, `cell`, two backdrop colours) and takes its texture key from `id`, because retained surfaces exist only in WG-6874's uncommitted layout work. When surfaces land, `Image` takes a surface id in place of the pixels: that change is a conflict point of the merge with `wg-6874`, together with the constructor indices of `Node` and `Event`.
+- `Tab` is a click target; Left and Right between the tabs of a strip belong to the `El` strip of WG-6874 and are not in the absolute form.
+- `Region` draws its children and sends `Click(id)`; the selected row look is the program's own `Panel` child.
+- The host text-overflow report (`layoutcheck` kind `text-overflow`) covers `FaceButton`, `Dropdown`, `Tab`, `Checkbox`, `Button`, `Spin` and `Text` against their boxes with the measurer the host draws with; `expect layout` runs it.
+- The view dump line is `KIND ID X Y W H FLAGS TEXT`, a tab, the icon name (`-` for none), a tab, and the enclosing `Group`/`Region` labels joined by `/` (`-` for none); `tools/semantic_check.py` of Eidovra reads it.

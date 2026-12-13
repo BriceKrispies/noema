@@ -100,6 +100,7 @@ fn controls(c: &em::Tstd_ui_Controls) -> m::Controls {
         popup_fill: color(&c.f_20), popup_edge: color(&c.f_21), popup_edge_width: c.f_22, popup_radius: c.f_23,
         popup_hover: color(&c.f_24), popup_row_h: c.f_25,
         marks: m::Marks { chevron: mask(&c.f_26.f_0), check: mask(&c.f_26.f_1), spin_up: mask(&c.f_26.f_2), spin_down: mask(&c.f_26.f_3) },
+        selected_fill: color(&c.f_27), selected_edge: color(&c.f_28),
     }
 }
 
