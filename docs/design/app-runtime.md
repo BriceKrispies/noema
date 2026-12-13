@@ -1,6 +1,6 @@
 # The application runtime: layout, partial view, retained surfaces, totality, containment, jobs, frame checks (WG-6874)
 
-Status: design, written before any implementation; nothing here is built.  Scope: `std.app` and `std.ui`
+Status: design, approved by the owner 2026-12-13 (section 13a); implementation in progress on branch `wg-6874`.  Scope: `std.app` and `std.ui`
 (`Noema/Lib/Stdlib/Ui.lean`), the application emission (`NoemaTests/AppEmit.lean`, `codegen/Codegen/Kernel.lean`,
 `codegen/Codegen/Rust.lean`, `codegen/Codegen/App.lean`, `codegen/Codegen/HostEgui.lean`) and the egui host
 (`runtime/noema-host-egui`).  General for every Noema application; nothing in it names Eidovra.  Section 13 lists the
@@ -706,6 +706,12 @@ Each changes a public interface, the saved or replayed trace format, or the core
 | C11 | the host's core state | (a) committed state, the H1 to H4 caches, surfaces, the job table, as section 5.2 and 8 describe, none of it in the program's state; (b) surfaces and job records inside the program's state | (a) |
 | C12 | the guard constants | fuel `2^28` per UI call and `2^36` per job step; depth cap 512; allocation cap 1 GiB; 64 MiB stacks; 256 events per frame | as listed; they are deterministic, so changing them later changes which runs fault and is itself a decision |
 | C13 | memory exhaustion by steady growth of live data | (a) not contained: the process ends after flushing the trace and telemetry (7.4); (b) a soft live-bytes limit in a counting allocator that faults the next program call at a guard point (contained, but whether and where it faults depends on host allocations, so a replay may differ) | (a), with telemetry of live bytes per window so growth is seen before it ends a run; (b) breaks byte-identical replay |
+
+## 13a. Owner decisions (2026-12-13)
+
+The owner approved every choice of section 13 as recommended: C1 (a), C2 (a), C3 (a), C4 (a), C5 (a), C6 (a), C7 (a),
+C8 (a), C9 (a), C10 (a) (format 2 traces are re-recorded from their scripts), C11 (a), C12 (the limits as listed) and
+C13 (a).  Implementation follows section 12's order.
 
 ## 14. Adversarial review
 
