@@ -232,7 +232,7 @@ let mut t_9: Arc<str> = Arc::<str>::from("");
 t_0 = __nm_blit(&*(Arc::<str>::from("0")));
 t_1 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
 if (((__nm_blt(t_0.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_ble(t_1.clone(), t_0.clone())))) != 0 {
-__nm_fail(&*(Arc::<str>::from("str.byteAt: index out of range")));
+__nm_fail("ui.demo.label.mk", &*(Arc::<str>::from("str.byteAt: index out of range")));
 } else {
 }
 t_2 = __nm_sbat(&*(a0.clone()), ((__nm_btos(t_0.clone())) as u64));
@@ -242,12 +242,12 @@ t_5 = __nm_blit(&*(Arc::<str>::from("1")));
 t_6 = __nm_bsub(t_4.clone(), t_5.clone());
 t_7 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
 if (((__nm_blt(t_3.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_6.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_7.clone(), t_3.clone())) | (__nm_blt(__nm_bsub(t_7.clone(), t_3.clone()), t_6.clone())))))))) != 0 {
-__nm_fail(&*(Arc::<str>::from("str.slice: range out of bounds")));
+__nm_fail("ui.demo.label.mk", &*(Arc::<str>::from("str.slice: range out of bounds")));
 } else {
 }
 t_8 = (((__nm_btos(t_3.clone())) as u64)).wrapping_add(((__nm_btos(t_6.clone())) as u64));
 if ((((((__nm_sbound(&*(a0.clone()), ((__nm_btos(t_3.clone())) as u64))) == (0u8)) as u8)) | ((((__nm_sbound(&*(a0.clone()), t_8)) == (0u8)) as u8)))) != 0 {
-__nm_fail(&*(Arc::<str>::from("str.slice: not on character boundaries")));
+__nm_fail("ui.demo.label.mk", &*(Arc::<str>::from("str.slice: not on character boundaries")));
 } else {
 }
 t_9 = __nm_sslice(&*(a0.clone()), ((__nm_btos(t_3.clone())) as u64), ((__nm_btos(t_6.clone())) as u64));
@@ -375,12 +375,12 @@ let mut t_4: u32 = 0u32;
 let mut t_5: u32 = 0u32;
 t_2 = __nm_blit(&*(Arc::<str>::from("8")));
 if (__nm_beq(t_2.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) != 0 {
-__nm_fail(&*(Arc::<str>::from("division by zero")));
+__nm_fail("ui.demo.pixel", &*(Arc::<str>::from("division by zero")));
 } else {
 }
 t_3 = __nm_bemod(cp_1.clone(), t_2.clone());
 if (((__nm_blt(t_3.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_blt(__nm_blit(&*(Arc::<str>::from("4294967295"))), t_3.clone())))) != 0 {
-__nm_fail(&*(Arc::<str>::from("u32 out of range")));
+__nm_fail("ui.demo.pixel", &*(Arc::<str>::from("u32 out of range")));
 } else {
 }
 t_4 = ((__nm_btos(t_3.clone())) as u32);

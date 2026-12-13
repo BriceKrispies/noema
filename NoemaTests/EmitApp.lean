@@ -6,11 +6,17 @@ import NoemaTests.AppEmit
 
 ```
 noema-emit-app --db DB --out DIR --export ID=NAME ... --command-type ID [--crate-prefix P] [--crate-bytes N]
+noema-emit-app --db DB --check --export ID=NAME ... [--command-type ID]
 ```
+
+`--check` runs steps 1, 1b and 2 only, prints every refusal (not only the first step's) and writes nothing; an
+application's landing check runs it.
 
 The definitions named by `--export` (an application's `init`, `step` and `view`) are the roots.  In this order:
 
 1. **holes**: `Noema.Lang.reachableHoles` over the roots; a reachable hole or refusal stops the emission;
+1b. **totality** (WG-6874): `Codegen.Totality.check`; an abort reachable from `init`, `step`, `view` or `done`, or a
+   recursion that is neither tail-only nor `bounded(depth(N))`, stops the emission;
 2. **host operations**: the store's command type (`--command-type`) must be the declared operations of
    `Codegen.HostEgui.runtime` (`Codegen.App.commandProblems`), so every effect the program can ask for has a
    declared authority;
@@ -39,11 +45,14 @@ structure Cfg where
   cmdTy : String := ""
   pfx : String := "nm"
   bound : Nat := NoemaTests.AppEmit.defaultCrateBytes
+  /-- `--check`: the checks before the lowering only (holes, totality, host operations); nothing is written -/
+  checkOnly : Bool := false
 
 def parseArgs : List String → Cfg → Except String Cfg
   | [], c => .ok c
   | "--db" :: v :: r, c => parseArgs r { c with db := v }
   | "--out" :: v :: r, c => parseArgs r { c with out := v }
+  | "--check" :: r, c => parseArgs r { c with checkOnly := true }
   | "--command-type" :: v :: r, c => parseArgs r { c with cmdTy := v }
   | "--crate-prefix" :: v :: r, c => parseArgs r { c with pfx := v }
   | "--crate-bytes" :: v :: r, c =>
@@ -57,10 +66,16 @@ def parseArgs : List String → Cfg → Except String Cfg
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 def run (c : Cfg) : IO UInt32 := do
-  if c.db.isEmpty || c.out.isEmpty || c.exports.isEmpty then
-    IO.eprintln "usage: noema-emit-app --db DB --out DIR --export ID=NAME ... [--command-type ID] [--crate-prefix P] [--crate-bytes N]"
+  if c.db.isEmpty || (c.out.isEmpty && !c.checkOnly) || c.exports.isEmpty then
+    IO.eprintln "usage: noema-emit-app --db DB (--out DIR | --check) --export ID=NAME ... [--command-type ID] [--crate-prefix P] [--crate-bytes N]"
     return 2
   let snap ← NoemaTests.StoreAgree.loadHead c.db
+  if c.checkOnly then
+    let (rs, info) := NoemaTests.AppEmit.checks snap c.exports c.cmdTy
+    for r in rs do IO.println r
+    for l in info do IO.println l
+    IO.println s!"{rs.length} refusals"
+    return if rs.isEmpty then 0 else 1
   match NoemaTests.AppEmit.emit snap c.exports c.cmdTy c.pfx c.bound with
   | .error rs =>
     for r in rs do IO.eprintln r

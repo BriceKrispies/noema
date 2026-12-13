@@ -306,6 +306,13 @@ structure FnSt where
   selfUsed : Bool := false
   /-- set when the body of an inlined fold function names one of its own (absent) self slots -/
   inlSelf : Bool := false
+  /-- the expression lowered next is in tail position (read and cleared at the entry of `lowerE`, WG-6874) -/
+  tailNext : Bool := false
+  /-- the innermost function of a definition's leading chain whose self tail calls become a jump: the instance name,
+  the chain's arity, the length of the environment at the function's entry, and the loop label -/
+  tail : Option (String × Nat × Nat × String) := none
+  /-- a self tail call was lowered to a jump (the body is wrapped in the loop) -/
+  looped : Bool := false
 
 structure LS where
   prog : Noema.Program
@@ -321,8 +328,18 @@ structure LS where
   fn : FnSt := {}
   /-- the name of the function being lowered: a lambda it lifts is named after it -/
   cur : String := ""
+  /-- the definition being lowered: every function lowered for it has the link name `DEF#NAME` (unique, as link names
+  are), so the printer can name the definition that holds a failure (WG-6874) -/
+  def_ : String := ""
   /-- where the declarations of the function being lowered go -/
   place : Place := {}
+  /-- the definitions whose self tail calls are lowered to loops (the tail-only components of `Codegen.Totality`) -/
+  loops : List DefId := []
+  /-- the definitions of bounded recursions (`Codegen.Totality`): the definition, its component's number and bound -/
+  bounded : List (DefId × Nat × Nat) := []
+  /-- the leading chain being lifted: the instance name, its arity, the levels left to lift, whether its self tail
+  calls jump, and its bound (component, depth) when it is a member of a bounded recursion -/
+  chain : Option (String × Nat × Nat × Bool × Option (Nat × Nat)) := none
   /-- declaration name -> where it belongs, newest first -/
   owners : List (String × Place) := []
   /-- every module-level name given so far -> the key it was given for (a collision is an error, never a rename) -/
@@ -359,7 +376,7 @@ def giveName (nm key : String) : M String := do
 /-- Start lowering the function `name`, whose declarations go to `p`: its locals, labels and lambdas are numbered from
 0, so a function's text does not depend on what was lowered before it (WG-6776). -/
 def startFn (name : String) (p : Place) : M Unit :=
-  modify fun s => { s with next := 0, cur := name, place := p }
+  modify fun s => { s with next := 0, cur := name, place := p, def_ := "" }
 
 /-- Run `m` collecting the statements it emits instead of emitting them. -/
 def withBlock {α : Type} (m : M α) : M (α × List St) := do
@@ -516,6 +533,22 @@ def newLocal (p : String) (t : Ty) : M String := do
   let x ← fresh p
   declareLocal x t
   pure x
+
+/-- Mark the expression lowered next as in tail position (when `t`). -/
+def setTail (t : Bool) : M Unit :=
+  if t then modify fun s => { s with fn := { s.fn with tailNext := true } } else pure ()
+
+/-- The head and the arguments (in order) of an application. -/
+def kspine : Nat → KE → KE × List KE
+  | 0, e => (e, [])
+  | f + 1, .app g a => let (h, as) := kspine f g; (h, as ++ [a])
+  | _, e => (e, [])
+
+/-- The number of `fn`s a body starts with. -/
+def chainArity : Nat → KE → Nat
+  | 0, _ => 0
+  | f + 1, .fn _ _ _ b => chainArity f b + 1
+  | _, _ => 0
 
 /-- End the run with the structured failure `msg` when `c` holds. -/
 def failIf (c : Ex) (msg : String) : M Unit := emit (.ite c [.fail (lit msg)] [])
@@ -899,7 +932,9 @@ mutual
 to be used once, and the kernel type of the value. -/
 def lowerE : Nat → Env → KE → M (Ex × KTy)
   | 0, _, _ => throw "lowering depth exhausted"
-  | f + 1, Γ, e =>
+  | f + 1, Γ, e => do
+    let tl := (← get).fn.tailNext
+    if tl then modify fun s => { s with fn := { s.fn with tailNext := false } }
     match e with
     | .var i => lookupVar Γ i
     | .lit l => litEx l
@@ -907,6 +942,8 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       let (fname, caps, cloTy) ← liftFn f Γ dom eff cod body none
       pure (.mkClo cloTy fname caps, .arrow dom eff cod)
     | .app g a => do
+      if tl then
+        if let some r ← selfTail f Γ e then return r
       let direct ← match g with
         | .ref d targs => do
           let (name, isFn, ty) ← getInstance d targs
@@ -929,6 +966,7 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       let (ve, vt) ← lowerE f Γ v
       let x ← newLocal "x" (← ctyM vt)
       emit (.set x ve)
+      setTail tl
       lowerE f ((vt, Slot.loc x) :: Γ) b
     | .ref d targs => do
       let (name, isFn, ty) ← getInstance d targs
@@ -961,8 +999,8 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
     | .ite c t e => do
       let (ce, ct) ← lowerE f Γ c
       let ce ← atom ct ce
-      let ((te, tt), tb) ← withBlock (lowerE f Γ t)
-      let ((ee, _), eb) ← withBlock (lowerE f Γ e)
+      let ((te, tt), tb) ← withBlock (do setTail tl; lowerE f Γ t)
+      let ((ee, _), eb) ← withBlock (do setTail tl; lowerE f Γ e)
       let r ← newLocal "r" (← ctyM tt)
       emit (.ite ce (tb ++ [.set r te]) (eb ++ [.set r ee]))
       pure (vx r, tt)
@@ -975,8 +1013,53 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       let (se, sty) ← lowerE f Γ s
       let se ← atom sty se
       match sty with
-      | .adt n targs => lowerCase f Γ se n targs alts
+      | .adt n targs => lowerCase f Γ se n targs alts tl
       | _ => throw "case on a non-algebraic type"
+
+/-- A self tail call of the definition whose leading chain's innermost function is being lowered (`FnSt.tail`): the
+definition (by its instance) or its outermost self variable applied to exactly its arity.  The arguments are evaluated
+into fresh locals (a parallel move: every argument reads the old parameters), the chain's parameters (the function's
+own argument and the captures of the outer levels) are assigned, and the body's loop is continued.  The value returned
+is never read (the jump diverges) but has the call's type.  `none`: not such a call. -/
+def selfTail : Nat → Env → KE → M (Option (Ex × KTy))
+  | 0, _, _ => pure none
+  | f + 1, Γ, e => do
+    match (← get).fn.tail with
+    | none => pure none
+    | some (inst, ar, base, lbl) => do
+      let (h, args) := kspine 4096 e
+      if args.length != ar || Γ.length < base then return none
+      let off := Γ.length - base
+      let headTy ← match h with
+        | .ref d targs => do
+          let (nm, _, ty) ← getInstance d targs
+          pure (if nm == inst then some ty else none)
+        | .var i =>
+          if i == off + 2 * (ar - 1) + 1 then pure ((Γ[i]?).map (·.1)) else pure none
+        | _ => pure none
+      match headTy with
+      | none => pure none
+      | some ty =>
+        let mut tmps : List String := []
+        for a in args do
+          let (ae, aty) ← lowerE f Γ a
+          let ae ← atom aty ae
+          let x ← newLocal "t" (← ctyM aty)
+          emit (.set x ae)
+          tmps := tmps ++ [x]
+        -- level j (1 = outermost) has its parameter at index off + 2 * (ar - j)
+        let mut j := 1
+        for x in tmps do
+          let (pe, _) ← lookupVar Γ (off + 2 * (ar - j))
+          match pe with
+          | .var n => emit (.set n (vx x))
+          | _ => throw "a tail call's parameter is not a variable"
+          j := j + 1
+        modify fun s => { s with fn := { s.fn with looped := true } }
+        emit (.cont lbl)
+        let rt := (peelParams ar ty).2
+        let r ← newLocal "r" (← ctyM rt)
+        pure (some (vx r, rt))
 
 /-- A fold whose function is a literal two-argument function is lowered as a loop with the function body inline: the
 accumulator is one local, assigned the body's result at the end of each step, so a body such as `push acc x` updates
@@ -1019,9 +1102,9 @@ def lowerFold : Nat → Env → KTy → KTy → KE → KE → KE → M (Option (
     | _ => pure none
 
 /-- `case` on the atom `se` of the algebraic type `n targs`. -/
-def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex × KTy)
-  | 0, _, _, _, _, _ => throw "lowering depth exhausted"
-  | f + 1, Γ, se, n, targs, alts => do
+def lowerCase : Nat → Env → Ex → String → List KTy → List KE → Bool → M (Ex × KTy)
+  | 0, _, _, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, se, n, targs, alts, tl => do
     let cT ← ctyM (.adt n targs)
     match cT, alts with
     | .agg nm, [alt] => do
@@ -1047,8 +1130,8 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex
               ups := ups ++ [(fieldName k, ← atom aty ae)]
             k := k + 1
           pure (.recUpd nm se ups, .adt n targs)
-        else lowerE f Γ' alt
-      | _ => lowerE f Γ' alt
+        else do setTail tl; lowerE f Γ' alt
+      | _ => do setTail tl; lowerE f Γ' alt
     | .sum nm, _ => do
       let mut arms : List (String × List String × List St) := []
       let mut results : List (Ex × KTy) := []
@@ -1061,7 +1144,7 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex
           let x ← newLocal "v" (← ctyM ft)
           names := names ++ [x]
         let Γ' : Env := ((fs.zip names).map fun (ft, x) => (ft, Slot.loc x)).reverse ++ Γ
-        let ((re, rt), body) ← withBlock (lowerE f Γ' alt)
+        let ((re, rt), body) ← withBlock (do setTail tl; lowerE f Γ' alt)
         results := results ++ [(re, rt)]
         armBodies := armBodies ++ [body]
         arms := arms ++ [(ctorName k, names, [])]
@@ -1091,16 +1174,36 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
         pure ((← get).cur ++ "_" ++ k)
     let selfTy : KTy := .arrow dom eff cod
     let Γ' : Env := (dom, Slot.loc "a0") :: (selfTy, Slot.loc "slf") :: capEnv Γ
+    -- one level of a looped definition's leading chain: the innermost level gets the tail context
+    let ch := (← get).chain
+    modify fun s => { s with chain := match ch with | some (i, a, k + 2, lp, b) => some (i, a, k + 1, lp, b) | _ => none }
+    let inner : Option (String × Nat) := match ch with | some (i, a, 1, true, _) => some (i, a) | _ => none
+    let bnd : Option (Nat × Nat) := match ch with | some (_, _, 1, _, b) => b | _ => none
+    -- a label only for a looped function, so the names of every other function stay as they were
+    let lbl ← if inner.isSome then fresh "T" else pure ""
     let ((), fs) ← withFn (do
+      if let some (i, a) := inner then
+        modify fun s => { s with fn := { s.fn with tail := some (i, a, Γ'.length, lbl), tailNext := true } }
       let (re, _) ← lowerE f Γ' body
       emit (.ret re))
     let caps := fs.caps.reverse
+    -- a captured self closure of an inner level (index 2k+1 of the outer environment, below the outermost level's)
+    -- would keep the old parameters after a jump
+    if fs.looped then
+      if let some (_, a) := inner then
+        if caps.any (fun (j, _, _) => j % 2 == 1 && j + 1 < 2 * (a - 1)) then
+          throw ("a tail-looped definition captures a partial application of itself: " ++ fname)
     let capParams ← caps.mapM fun (_, n, t) => do pure (Var.mk n (← ctyM t))
     let selfInit : List St :=
       if fs.selfUsed then [St.set "slf" (.mkClo cloTy fname (caps.map fun (_, n, _) => vx n))] else []
     let locals := fs.locals.reverse ++ (if fs.selfUsed then [Var.mk "slf" cloTy] else [])
-    pushDecl (.func (.mk fname fname ccod (capParams ++ [Var.mk "a0" cdom]) locals []
-      "entry" [Block.mk "entry" (selfInit ++ fs.stmts.reverse)]))
+    let link := match (← get).def_, bnd with
+      | "", _ => fname
+      | d, some (k, n) => d ++ "#" ++ fname ++ "#b#" ++ toString k ++ "#" ++ toString n
+      | d, none => d ++ "#" ++ fname
+    let stmts := selfInit ++ fs.stmts.reverse
+    pushDecl (.func (.mk fname link ccod (capParams ++ [Var.mk "a0" cdom]) locals []
+      "entry" [Block.mk "entry" (if fs.looped then [St.loop lbl stmts] else stmts)]))
     let capExs ← caps.mapM fun (j, _, _) => do pure (← lookupVar Γ j).1
     pure (fname, capExs, cloTy)
 end
@@ -1110,10 +1213,17 @@ end
 /-- Lower one queued definition instance. -/
 def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : M Unit := do
   startFn name { fixed := targs.isEmpty, home := nsOf d }
+  modify fun s => { s with def_ := d }
   let dd ← match (← get).prog.def? d with
     | some dd => pure dd
     | none => throw ("missing callee " ++ d)
   let body := Noema.Expr.substTy targs dd.body
+  let ar := chainArity 64 body
+  modify fun s => { s with chain :=
+    if ar == 0 then none
+    else match s.bounded.find? (·.1 == d) with
+      | some (_, k, n) => some (name, ar, ar, false, some (k, n))
+      | none => if s.loops.contains d then some (name, ar, ar, true, none) else none }
   match body with
   | .fn dom eff cod b => do
     let _ ← liftFn fuel [] dom eff cod b (some name)
@@ -1124,7 +1234,7 @@ def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : 
     let ((), fs) ← withFn (do
       let (re, _) ← lowerE fuel [] body
       emit (.ret re))
-    pushDecl (.func (.mk name name cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+    pushDecl (.func (.mk name (d ++ "#" ++ name) cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
 
 /-! ## 11. The outcome line: `show` functions -/
 
@@ -1258,6 +1368,7 @@ type; none for a value) that evaluates the definition applied to them.  The sign
 to a host: an application is `init`, `step` and `view` exported this way. -/
 def lowerExport (d : DefId) (name : String) : M Unit := do
   startFn ("nm_export_" ++ name) { root := true }
+  modify fun s => { s with def_ := d }
   let (_, _, ty) ← getInstance d []
   let (ps, res) := peelParams 64 ty
   let n := ps.length
@@ -1273,11 +1384,11 @@ def lowerExport (d : DefId) (name : String) : M Unit := do
 
 /-- Lower a set of exports (and everything they reach), with where each declaration belongs (WG-6776); the module
 has no `nm_entry`. -/
-def lowerExportsPlaced (P : Noema.Program) (exports : List (DefId × String)) :
-    Except String (Module × List (String × Place)) := do
+def lowerExportsPlaced (P : Noema.Program) (exports : List (DefId × String)) (loops : List DefId := [])
+    (bounded : List (DefId × Nat × Nat) := []) : Except String (Module × List (String × Place)) := do
   let ((), s) ← (do
     for (d, nm) in exports do lowerExport d nm
-    drain 100000).run { prog := P }
+    drain 100000).run { prog := P, loops, bounded }
   pure (.mk s.decls.reverse, s.owners.reverse)
 
 /-- Lower a set of exports (and everything they reach); the module has no `nm_entry`. -/
@@ -1312,12 +1423,13 @@ def buildExports (spec : Target.TargetSpec) (P : Noema.Program) (exports : List 
     | .ok m => .ok m
 
 /-- `buildExports` with where each declaration belongs, for a printer that splits the module (WG-6776). -/
-def buildExportsPlaced (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String)) :
+def buildExportsPlaced (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String))
+    (loops : List DefId := []) (bounded : List (DefId × Nat × Nat) := []) :
     Except (List Target.Refusal) (Module × List (String × Place)) :=
   match scan spec P (exports.map (·.1)) true with
   | r :: rs => .error (r :: rs)
   | [] =>
-    match lowerExportsPlaced P exports with
+    match lowerExportsPlaced P exports loops bounded with
     | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
     | .ok r => .ok r
 

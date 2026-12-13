@@ -24,6 +24,8 @@ Checks (milliseconds, no sandbox, no cargo):
   crate; every crate forbids unsafe code, both name the std types the bridge reads, and the full one has the declared
   operations as its commands (`--write` rewrites the committed trees);
 * **no application in the host**: no source of the crate but the emitted files names an application;
+* **totality** (WG-6874): `Codegen.Totality` admits a self tail call as a loop and a `bounded(depth(N))` recursion,
+  and refuses an unbounded recursion, a cycle through a closure kept in a record and a reachable hole, by name;
 * **pins**: the declared source and lock hashes equal the hashes of the crate's files (`--hashes` prints them).
 -/
 open Noema Codegen Codegen.Target
@@ -81,6 +83,50 @@ def lockHash : IO String := do
   pure (Noema.Hash.sha256HexBA (lf (← IO.FS.readBinFile (root / "Cargo.lock"))))
 
 def has (xs : List String) (p : String) : Bool := xs.any (fun x => x.startsWith p)
+
+/-- The totality check's fixture (WG-6874): a definition that tail-calls itself (lowered as a loop), one that recurses
+without a bound (refused), the same with `bounded(depth(64))` (admitted), a closure taken out of a record and called
+(its cycle found through the call of an unknown function), and an abort reachable from a root. -/
+def totalitySource : String := "module tot.t.
+type $Box :: Mk(f: arrow(int, [], int)).
+def $loop :: arrow(int, [], arrow(int, [], int)).
+$loop(N, A) := ( prim(intLe, [N, lit(int(0))]) -> A ; app(ref($loop), prim(intSub, [N, lit(int(1))]), prim(intAdd, [A, lit(int(1))])) ).
+def $deep :: arrow(int, [], int).
+$deep(N) := ( prim(intLe, [N, lit(int(0))]) -> lit(int(0)) ; prim(intAdd, [lit(int(1)), app(ref($deep), prim(intSub, [N, lit(int(1))]))]) ).
+def $ok :: arrow(int, [], int).
+$ok(N) := ( prim(intLe, [N, lit(int(0))]) -> lit(int(0)) ; prim(intAdd, [lit(int(1)), app(ref($ok), prim(intSub, [N, lit(int(1))]))]) ).
+note $ok :: bounded(depth(64)).
+def $viaBox :: arrow(adt($Box, []), [], arrow(int, [], int)).
+$viaBox(Mk(F), N) := app(F, N).
+def $boxed :: arrow(int, [], int).
+$boxed(N) := app(ref($viaBox), con($Box, [], 'Mk', [ref($boxed)]), N).
+def $bad :: arrow(int, [], int).
+$bad(N) := ( prim(intLe, [N, lit(int(0))]) -> hole(int, \"later\") ; N ).
+"
+
+def totalityChecks : IO Nat := do
+  let p ← match Noema.Lang.elabFile { checkSpec := false } totalitySource with
+    | .error e => throw (IO.userError s!"totality fixture: {e.render}")
+    | .ok p => pure p
+  let snap := Snapshot.ofList (Noema.Stdlib.objects ++ p.objs.toList)
+  let run (roots : List String) := NoemaTests.AppEmit.totality snap (roots.map fun r => (r, r))
+  let mut bad := 0
+  let l := run ["tot.t.loop"]
+  bad := bad + (← report (l.refusals.isEmpty && l.plan.tailOnly == [["tot.t.loop"]]) "a self tail call is admitted as a loop"
+    (toString l.refusals))
+  let d := run ["tot.t.deep"]
+  bad := bad + (← report (d.refusals.length == 1 && (d.refusals.headD "").startsWith "totality.recursion: def tot.t.deep: call of tot.t.deep")
+    "an unbounded recursion is refused by name" (toString d.refusals))
+  let o := run ["tot.t.ok"]
+  bad := bad + (← report (o.refusals.isEmpty && o.plan.bounded == [(["tot.t.ok"], 64)]) "bounded(depth(64)) admits the recursion"
+    (toString o.refusals))
+  let b := run ["tot.t.boxed"]
+  bad := bad + (← report (b.refusals.any (·.startsWith "totality.recursion: def tot.t.")) "a cycle through a closure in a record is found"
+    (toString b.refusals))
+  let h := run ["tot.t.bad"]
+  bad := bad + (← report (h.refusals == ["totality.abort: def tot.t.bad: a hole \"hole:later\" is reachable from tot.t.bad"])
+    "a reachable hole is refused with its path" (toString h.refusals))
+  pure bad
 
 def checks (write : Bool) : IO Nat := do
   let rt := Codegen.HostEgui.runtime
@@ -212,6 +258,7 @@ def checks (write : Bool) : IO Nat := do
   let lock ← lockHash
   bad := bad + (← report (rt.sourceSha256 == src) "declared source hash equals the crate's files" s!"declared {rt.sourceSha256}, files {src}")
   bad := bad + (← report (rt.lockSha256 == lock) "declared lock hash equals Cargo.lock" s!"declared {rt.lockSha256}, file {lock}")
+  bad := bad + (← totalityChecks)
   pure bad
 
 end NoemaTests.HostTest

@@ -210,6 +210,12 @@ structure Fc where
   env : Env
   vars : List (String × Ty)
   labels : List String
+  /-- the definition that holds the function printed: the part of its link name before `#` (the Kernel lowering
+  names a store definition's functions `DEF#NAME`, WG-6874) -/
+  def_ : String := ""
+  /-- the function is a store definition's (its link name has `#`): every loop it runs charges the fuel of the root
+  call (`__nm_tick`, WG-6874, `docs/design/app-runtime.md` 7.2) -/
+  guarded : Bool := false
 
 def copyVar (c : Fc) (x : String) : Bool :=
   match c.vars.lookup x with
@@ -514,10 +520,10 @@ def st (c : Fc) : St → Text
   | .sw ty e arms d =>
       j [s "match (", paren (ex c e), s " as ", s (bitsTy ty), s ") {\n", swArms c ty arms, s "_ => {\n", sts c d,
          s "}\n}\n"]
-  | .loop l body => j [loopLabel l, s ": loop {\n", sts c body, s "}\n"]
+  | .loop l body => j [loopLabel l, s ": loop {\n", (if c.guarded then j [s "__nm_tick(\"", s (rustStr c.def_), s "\");\n"] else s ""), sts c body, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
-  | .fail e => j [s "__nm_fail(", strRef (ex c e), s ");\n"]
+  | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (ex c e), s ");\n"]
   | .cases n e arms d =>
       j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c n arms, s "_ => {\n", sts c d, s "}\n}\n}\n"]
 def sts (c : Fc) : List St → Text
@@ -609,9 +615,15 @@ def retText (r : Ty) : Text :=
 def entryIdx (e : String) (bs : List Block) : Nat := labelIdx (blockLabels bs) e
 
 def func (env : Env) : Func → Text
-  | .mk name _ ret ps ls _ entry bs =>
-    let c : Fc := { env := env, vars := varEntries ps ++ varEntries ls, labels := blockLabels bs }
-    let head := j [s "pub fn ", id_ name, s "(", paramsText ps, s ")", retText ret, s " {\n", localsText env ls]
+  | .mk name link ret ps ls _ entry bs =>
+    let owner := (link.splitOn "#").headD link
+    let c : Fc := { env := env, vars := varEntries ps ++ varEntries ls, labels := blockLabels bs, def_ := owner,
+                    guarded := link.contains '#' }
+    -- a member of a bounded recursion (link `DEF#NAME#b#COMPONENT#N`): its depth and stack are checked at entry
+    let guard := match link.splitOn "#" with
+      | [_, _, "b", k, n] => j [s "let __nm_g = __nm_enter(\"", s (rustStr c.def_), s "\", ", s k, s ", ", s n, s ");\n"]
+      | _ => Text.nil
+    let head := j [s "pub fn ", id_ name, s "(", paramsText ps, s ")", retText ret, s " {\n", localsText env ls, guard]
     match bs with
     | [.mk _ body] =>
         if jumpsSts body then
@@ -666,7 +678,7 @@ def prelude : String :=
 /-- The helpers of the text, closure and failure constructs (WG-6697); printed only into a unit that uses one of
 them, so the units of the earlier constructs keep their text. -/
 def kernelPrelude : String :=
-  r#"fn __nm_cat(a: &str, b: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
+  r#"fn __nm_cat(a: &str, b: &str) -> Arc<str> { __nm_alloc(a.len() + b.len()); let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
 fn __nm_seq(a: &str, b: &str) -> u8 { (a == b) as u8 }
 fn __nm_slt(a: &str, b: &str) -> u8 { (a < b) as u8 }
 fn __nm_slen(a: &str) -> u64 { a.chars().count() as u64 }
@@ -703,7 +715,19 @@ fn __nm_bdec(a: Big) -> Arc<str> { if a.mag.is_empty() { return Arc::from("0"); 
 fn __nm_boff(x: f64) -> Big { let bits = x.to_bits(); let e = ((bits >> 52) & 0x7ff) as i64; let f = bits & ((1u64 << 52) - 1); let (m, ex) = if e == 0 { (f, -1074i64) } else { (f | (1u64 << 52), e - 1075) }; let neg = (bits >> 63) != 0; if ex >= 0 { let mut mag = vec![m as u32, (m >> 32) as u32]; let mut sh = ex as usize; while sh >= 32 { mag.insert(0, 0); sh -= 32; } if sh > 0 { let mut c = 0u32; for w in mag.iter_mut() { let nc = *w >> (32 - sh); *w = (*w << sh) | c; c = nc; } if c > 0 { mag.push(c); } } __nm_bnorm(Big { neg, mag }) } else { let sh = (-ex) as u32; let v = if sh >= 64 { 0 } else { m >> sh }; __nm_bnorm(Big { neg, mag: vec![v as u32, (v >> 32) as u32] }) } }
 fn __nm_btof64(a: Big) -> f64 { __nm_bdec(a).parse::<f64>().unwrap() }
 fn __nm_btof32(a: Big) -> f32 { __nm_bdec(a).parse::<f32>().unwrap() }
-fn __nm_fail(m: &str) -> ! { use std::io::Write; let q = __nm_squote(m); let mut o = std::io::stdout(); let _ = write!(o, "\n{{\"outcome\":\"failed\",\"message\":{}}}\n", q); let _ = o.flush(); std::process::exit(10) }
+fn __nm_fail(d: &'static str, m: &str) -> ! { std::panic::panic_any::<(&'static str, String)>((d, m.to_string())) }
+thread_local! { static __NM_FUEL: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) }; }
+#[inline(always)]
+fn __nm_tick(d: &'static str) { __NM_FUEL.with(|f| { let v = f.get(); if v == 0 { __nm_fail(d, "loop.fuel") } f.set(v - 1) }) }
+thread_local! { static __NM_ALLOC: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+fn __nm_alloc(n: usize) { if n > (1usize << 30) { __nm_fail("?", "alloc.size") } let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(n as u64); a.set(t); t }); if t > (1u64 << 32) { __nm_fail("?", "alloc.total") } }
+thread_local! { static __NM_DEPTH: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) }; static __NM_BASE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+fn __nm_guard_begin(fuel: u64) { let here = 0u8; __NM_FUEL.with(|f| f.set(fuel)); __NM_DEPTH.with(|d| d.borrow_mut().clear()); __NM_ALLOC.with(|a| a.set(0)); __NM_BASE.with(|b| b.set(std::ptr::addr_of!(here) as usize)) }
+struct __nm_Depth(usize);
+impl Drop for __nm_Depth { fn drop(&mut self) { __NM_DEPTH.with(|d| { if let Some(v) = d.borrow_mut().get_mut(self.0) { *v = v.saturating_sub(1) } }) } }
+fn __nm_enter(d: &'static str, k: usize, n: u32) -> __nm_Depth { let here = 0u8; let a = std::ptr::addr_of!(here) as usize; let base = __NM_BASE.with(|b| b.get()); if base != 0 && base.abs_diff(a) > (32usize << 20) { __nm_fail(d, "recursion.stack") } let over = __NM_DEPTH.with(|t| { let mut t = t.borrow_mut(); if t.len() <= k { t.resize(k + 1, 0) } t[k] += 1; t[k] > n }); let g = __nm_Depth(k); if over { __nm_fail(d, "recursion.depth") } g }
+fn __nm_guard_left() -> u64 { __NM_FUEL.with(|f| f.get()) }
+fn __nm_fault_line(m: &str) -> String { format!("\n{{\"outcome\":\"failed\",\"message\":{}}}\n", __nm_squote(m)) }
 
 "#
 
