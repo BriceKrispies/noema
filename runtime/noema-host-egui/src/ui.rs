@@ -23,6 +23,8 @@ pub struct Layout {
     style: Option<(m::Style, std::sync::Arc<egui::Style>)>,
     /// the title last reported by a frame
     pub title: Option<String>,
+    /// canvas texture uploads (whole or partial) made since `take_uploads`, and the texels they carried (`telemetry`)
+    uploads: (u32, u64),
 }
 
 pub const MENU_TITLE_BASE: u32 = 1_000_000;
@@ -33,6 +35,9 @@ pub const MENU_TITLE_BASE: u32 = 1_000_000;
 enum CanvasKey { Revision(u64), Hash(u64) }
 
 impl Layout {
+    /// The canvas uploads made since the last call, as (uploads, texels).
+    pub fn take_uploads(&mut self) -> (u32, u64) { std::mem::take(&mut self.uploads) }
+
     /// The size of what the layout keeps between frames (`telemetry`): widget rectangles, canvas textures by id and
     /// mask and glyph textures by content, with their texels.
     pub fn sizes(&self) -> crate::telemetry::Sizes {
@@ -178,6 +183,8 @@ fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, p
                 let mut part = Vec::with_capacity(dw * dh);
                 for row in y..y + dh { part.extend(pixels[row * size[0] + x..row * size[0] + x + dw].iter().map(|p| texel(*p))); }
                 tex.set_partial([x, y], egui::ColorImage::new([dw, dh], part), egui::TextureOptions::NEAREST);
+                layout.uploads.0 += 1;
+                layout.uploads.1 += (dw * dh) as u64;
             }
             layout.canvases.get_mut(&id).expect("held").0 = key;
         }
@@ -185,6 +192,8 @@ fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, p
             let rgba: Vec<Color32> = pixels.iter().map(|p| texel(*p)).collect();
             let tex = ui.ctx().load_texture(format!("noema-canvas-{id}"), egui::ColorImage::new(size, rgba), egui::TextureOptions::NEAREST);
             layout.canvases.insert(id, (key, tex));
+            layout.uploads.0 += 1;
+            layout.uploads.1 += (w as u64) * (h as u64);
         }
     }
     layout.canvases[&id].1.id()
