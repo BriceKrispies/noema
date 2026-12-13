@@ -6,27 +6,27 @@ use nm_std::*;
 
 #[derive(Clone)]
 pub struct Tui_demo_Out {
-pub f0: Tui_demo_State,
-pub f1: Arc<Vec<Tstd_app_Command>>,
+pub f_0: Tui_demo_State,
+pub f_1: Arc<Vec<Tstd_app_Command>>,
 }
 
 impl Tui_demo_Out {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tui_demo_Out { f0: Tui_demo_State { f0: Big::default(), f1: 0i64, f2: Arc::<str>::from(""), f3: Big::default(), f4: Big::default() }, f1: Arc::new(Vec::new()) } }
+pub fn __nm_zero() -> Self { Tui_demo_Out { f_0: Tui_demo_State { f_0: Big::default(), f_1: 0i64, f_2: Arc::<str>::from(""), f_3: Big::default(), f_4: Big::default() }, f_1: Arc::new(Vec::new()) } }
 }
 
 #[derive(Clone)]
 pub struct Tui_demo_State {
-pub f0: Big,
-pub f1: i64,
-pub f2: Arc<str>,
-pub f3: Big,
-pub f4: Big,
+pub f_0: Big,
+pub f_1: i64,
+pub f_2: Arc<str>,
+pub f_3: Big,
+pub f_4: Big,
 }
 
 impl Tui_demo_State {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tui_demo_State { f0: Big::default(), f1: 0i64, f2: Arc::<str>::from(""), f3: Big::default(), f4: Big::default() } }
+pub fn __nm_zero() -> Self { Tui_demo_State { f_0: Big::default(), f_1: 0i64, f_2: Arc::<str>::from(""), f_3: Big::default(), f_4: Big::default() } }
 }
 
 pub fn k_ui_demo_btn_f9d8f3ec(mut a0: u32) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(Arc<str>) -> Tstd_ui_Node>> {
@@ -59,7 +59,7 @@ t_10 = k_ui_demo_col_f526d72f(240u8);
 t_11 = (&*(t_10.clone()))(244u8);
 t_12 = (&*(t_11.clone()))(250u8);
 t_13 = (&*(t_12.clone()))(255u8);
-t_14 = Tstd_ui_Text { f0: a0.clone(), f1: f64::from_bits(4624633867356078080u64), f2: t_9.clone(), f3: t_13.clone() };
+t_14 = Tstd_ui_Text { f_0: a0.clone(), f_1: f64::from_bits(4624633867356078080u64), f_2: t_9.clone(), f_3: t_13.clone() };
 return Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(cp_2, t_7.clone(), t_8.clone(), t_14.clone(), 1u8, 0u8)) };
 }
 
@@ -84,7 +84,7 @@ return { let __c0 = cp_6; let __c1 = cp_7; let __c2 = a0; (Arc::new(move |_a0: u
 }
 
 pub fn k_ui_demo_col_f526d72f_l_2(mut cp_3: u8, mut cp_4: u8, mut cp_5: u8, mut a0: u8) -> Tstd_ui_Color {
-return Tstd_ui_Color { f0: cp_3, f1: cp_4, f2: cp_5, f3: a0 };
+return Tstd_ui_Color { f_0: cp_3, f_1: cp_4, f_2: cp_5, f_3: a0 };
 }
 
 pub fn k_ui_demo_icons_3046e272() -> Tstd_ui_IconPalette {
@@ -216,7 +216,7 @@ t_60 = (&*(t_59.clone()))(74u8);
 t_61 = (&*(t_60.clone()))(84u8);
 t_62 = (&*(t_61.clone()))(255u8);
 t_63 = { let mut __t = t_58.clone(); let __v = t_62.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-return Tstd_ui_IconPalette { f0: t_15.clone(), f1: t_31.clone(), f2: t_47.clone(), f3: t_63.clone() };
+return Tstd_ui_IconPalette { f_0: t_15.clone(), f_1: t_31.clone(), f_2: t_47.clone(), f_3: t_63.clone() };
 }
 
 pub fn k_ui_demo_init_fb104201() -> Tui_demo_State {
@@ -226,7 +226,7 @@ let mut t_2: Big = Big::default();
 t_0 = __nm_blit(&*(Arc::<str>::from("0")));
 t_1 = __nm_blit(&*(Arc::<str>::from("0")));
 t_2 = __nm_blit(&*(Arc::<str>::from("0")));
-return Tui_demo_State { f0: t_0.clone(), f1: (7u64 as i64), f2: Arc::<str>::from("Noema"), f3: t_1.clone(), f4: t_2.clone() };
+return Tui_demo_State { f_0: t_0.clone(), f_1: (7u64 as i64), f_2: Arc::<str>::from("Noema"), f_3: t_1.clone(), f_4: t_2.clone() };
 }
 
 pub fn k_ui_demo_label_mk_47dd91ec(mut a0: Arc<str>) -> Tstd_ui_Label {
@@ -262,7 +262,7 @@ __nm_fail(&*(Arc::<str>::from("str.slice: not on character boundaries")));
 } else {
 }
 t_9 = __nm_sslice(&*(a0.clone()), ((__nm_btos(t_3.clone())) as u64), ((__nm_btos(t_6.clone())) as u64));
-return Tstd_ui_Label { f0: t_2, f1: t_9.clone() };
+return Tstd_ui_Label { f_0: t_2, f_1: t_9.clone() };
 }
 
 pub fn k_ui_demo_mask_88ac862e() -> Tstd_ui_Mask {
@@ -300,7 +300,7 @@ t_13 = { let mut __t = t_12.clone(); let __v = 0u8; Arc::make_mut(&mut __t).push
 t_14 = { let mut __t = t_13.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
 t_15 = { let mut __t = t_14.clone(); let __v = 1u8; Arc::make_mut(&mut __t).push(__v); __t };
 t_16 = { let mut __t = t_15.clone(); let __v = 0u8; Arc::make_mut(&mut __t).push(__v); __t };
-return Tstd_ui_Mask { f0: 4u32, f1: 4u32, f2: t_16.clone() };
+return Tstd_ui_Mask { f_0: 4u32, f_1: 4u32, f_2: t_16.clone() };
 }
 
 pub fn k_ui_demo_menus_b183e2f6() -> Arc<Vec<Tstd_ui_Menu>> {
@@ -357,7 +357,7 @@ t_17 = { let mut __t = t_15.clone(); let __v = t_16.clone(); Arc::make_mut(&mut 
 t_18 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Quit"));
 t_19 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(13u32, t_18.clone(), Arc::<str>::from("Ctrl+Q"), 1u8, 0u8)) };
 t_20 = { let mut __t = t_17.clone(); let __v = t_19.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_21 = Tstd_ui_Menu { f0: t_1.clone(), f1: t_20.clone() };
+t_21 = Tstd_ui_Menu { f_0: t_1.clone(), f_1: t_20.clone() };
 t_22 = { let mut __t = t_0.clone(); let __v = t_21.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_23 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("View"));
 t_24 = Arc::new(Vec::<Tstd_ui_MenuItem>::new());
@@ -367,7 +367,7 @@ t_27 = { let mut __t = t_24.clone(); let __v = t_26.clone(); Arc::make_mut(&mut 
 t_28 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Zoom out"));
 t_29 = Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(21u32, t_28.clone(), Arc::<str>::from("Ctrl+-"), 1u8, 0u8)) };
 t_30 = { let mut __t = t_27.clone(); let __v = t_29.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-t_31 = Tstd_ui_Menu { f0: t_23.clone(), f1: t_30.clone() };
+t_31 = Tstd_ui_Menu { f_0: t_23.clone(), f_1: t_30.clone() };
 return { let mut __t = t_22.clone(); let __v = t_31.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 }
 
@@ -378,7 +378,7 @@ return __nm_bdec(a0.clone());
 pub fn k_ui_demo_out_of_8b8360b5(mut a0: Tui_demo_State) -> Tui_demo_Out {
 let mut t_0: Arc<Vec<Tstd_app_Command>> = Arc::new(Vec::new());
 t_0 = Arc::new(Vec::<Tstd_app_Command>::new());
-return Tui_demo_Out { f0: a0.clone(), f1: t_0.clone() };
+return Tui_demo_Out { f_0: a0.clone(), f_1: t_0.clone() };
 }
 
 pub fn k_ui_demo_pixel_3ddec324(mut a0: Big) -> Arc<dyn Fn(u32) -> u32> {
@@ -418,7 +418,7 @@ return { let __c0 = cp_6; let __c1 = cp_7; let __c2 = a0; (Arc::new(move |_a0: i
 }
 
 pub fn k_ui_demo_rc_e68d1485_l_2(mut cp_3: i32, mut cp_4: i32, mut cp_5: i32, mut a0: i32) -> Tstd_ui_Rect {
-return Tstd_ui_Rect { f0: cp_3, f1: cp_4, f2: cp_5, f3: a0 };
+return Tstd_ui_Rect { f_0: cp_3, f_1: cp_4, f_2: cp_5, f_3: a0 };
 }
 
 pub fn k_ui_demo_step_39e7000f(mut a0: Tui_demo_State) -> Arc<dyn Fn(u64) -> Arc<dyn Fn(Tstd_app_Event) -> Tui_demo_Out>> {
@@ -598,35 +598,35 @@ let mut r_150: Tui_demo_Out = Tui_demo_Out::__nm_zero();
 match &*__nm_s.v {
 __nm_Tstd_app_Event::C0(__f0) => {
 v_3 = __f0.clone();
-t_4 = cp_2.f0.clone();
+t_4 = cp_2.f_0.clone();
 t_5 = __nm_blit(&*(Arc::<str>::from("1")));
 t_6 = __nm_badd(t_4.clone(), t_5.clone());
-t_7 = cp_2.f1.clone();
-t_8 = cp_2.f2.clone();
-t_9 = cp_2.f3.clone();
-t_10 = cp_2.f4.clone();
-x_11 = Tui_demo_State { f0: t_6.clone(), f1: t_7, f2: t_8.clone(), f3: t_9.clone(), f4: t_10.clone() };
+t_7 = cp_2.f_1.clone();
+t_8 = cp_2.f_2.clone();
+t_9 = cp_2.f_3.clone();
+t_10 = cp_2.f_4.clone();
+x_11 = Tui_demo_State { f_0: t_6.clone(), f_1: t_7, f_2: t_8.clone(), f_3: t_9.clone(), f_4: t_10.clone() };
 t_12 = (((v_3) == (6u32)) as u8);
 if (t_12) != 0 {
 t_13 = Arc::new(Vec::<Tstd_app_Command>::new());
 t_14 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C8(Arc::<str>::from("https://example.org/noema"))) };
 t_15 = { let mut __t = t_13.clone(); let __v = t_14.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-r_27 = Tui_demo_Out { f0: x_11.clone(), f1: t_15.clone() };
+r_27 = Tui_demo_Out { f_0: x_11.clone(), f_1: t_15.clone() };
 } else {
 t_16 = (((v_3) == (7u32)) as u8);
 if (t_16) != 0 {
 t_17 = Arc::new(Vec::<Tstd_app_Command>::new());
 t_18 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C9(1u64, Arc::<str>::from("*.txt"))) };
 t_19 = { let mut __t = t_17.clone(); let __v = t_18.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-r_26 = Tui_demo_Out { f0: x_11.clone(), f1: t_19.clone() };
+r_26 = Tui_demo_Out { f_0: x_11.clone(), f_1: t_19.clone() };
 } else {
 t_20 = (((v_3) == (8u32)) as u8);
 if (t_20) != 0 {
 t_21 = Arc::new(Vec::<Tstd_app_Command>::new());
-t_22 = cp_2.f2.clone();
+t_22 = cp_2.f_2.clone();
 t_23 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C10(2u64, Arc::<str>::from("app-files/note.txt"), t_22.clone())) };
 t_24 = { let mut __t = t_21.clone(); let __v = t_23.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-r_25 = Tui_demo_Out { f0: x_11.clone(), f1: t_24.clone() };
+r_25 = Tui_demo_Out { f_0: x_11.clone(), f_1: t_24.clone() };
 } else {
 r_25 = k_ui_demo_out_of_8b8360b5(x_11.clone());
 }
@@ -639,46 +639,46 @@ r_150 = r_27.clone();
 __nm_Tstd_app_Event::C1(__f0, __f1) => {
 v_28 = __f0.clone();
 v_29 = __f1.clone();
-t_30 = cp_2.f0.clone();
-t_31 = cp_2.f2.clone();
-t_32 = cp_2.f3.clone();
-t_33 = cp_2.f4.clone();
-t_34 = Tui_demo_State { f0: t_30.clone(), f1: v_29, f2: t_31.clone(), f3: t_32.clone(), f4: t_33.clone() };
+t_30 = cp_2.f_0.clone();
+t_31 = cp_2.f_2.clone();
+t_32 = cp_2.f_3.clone();
+t_33 = cp_2.f_4.clone();
+t_34 = Tui_demo_State { f_0: t_30.clone(), f_1: v_29, f_2: t_31.clone(), f_3: t_32.clone(), f_4: t_33.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_34.clone());
 }
 __nm_Tstd_app_Event::C2(__f0, __f1) => {
 v_35 = __f0.clone();
 v_36 = __f1.clone();
-t_37 = cp_2.f0.clone();
-t_38 = cp_2.f1.clone();
-t_39 = cp_2.f3.clone();
-t_40 = cp_2.f4.clone();
-t_41 = Tui_demo_State { f0: t_37.clone(), f1: t_38, f2: v_36.clone(), f3: t_39.clone(), f4: t_40.clone() };
+t_37 = cp_2.f_0.clone();
+t_38 = cp_2.f_1.clone();
+t_39 = cp_2.f_3.clone();
+t_40 = cp_2.f_4.clone();
+t_41 = Tui_demo_State { f_0: t_37.clone(), f_1: t_38, f_2: v_36.clone(), f_3: t_39.clone(), f_4: t_40.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_41.clone());
 }
 __nm_Tstd_app_Event::C3(__f0) => {
 v_42 = __f0.clone();
-t_43 = cp_2.f0.clone();
-t_44 = cp_2.f1.clone();
-t_45 = cp_2.f2.clone();
-t_46 = cp_2.f3.clone();
+t_43 = cp_2.f_0.clone();
+t_44 = cp_2.f_1.clone();
+t_45 = cp_2.f_2.clone();
+t_46 = cp_2.f_3.clone();
 t_47 = __nm_blit(&*(Arc::<str>::from("1")));
 t_48 = __nm_badd(t_46.clone(), t_47.clone());
-t_49 = cp_2.f4.clone();
-x_50 = Tui_demo_State { f0: t_43.clone(), f1: t_44, f2: t_45.clone(), f3: t_48.clone(), f4: t_49.clone() };
+t_49 = cp_2.f_4.clone();
+x_50 = Tui_demo_State { f_0: t_43.clone(), f_1: t_44, f_2: t_45.clone(), f_3: t_48.clone(), f_4: t_49.clone() };
 t_51 = (((v_42) == (13u32)) as u8);
 if (t_51) != 0 {
 t_52 = Arc::new(Vec::<Tstd_app_Command>::new());
 t_53 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C7) };
 t_54 = { let mut __t = t_52.clone(); let __v = t_53.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-r_60 = Tui_demo_Out { f0: x_50.clone(), f1: t_54.clone() };
+r_60 = Tui_demo_Out { f_0: x_50.clone(), f_1: t_54.clone() };
 } else {
 t_55 = (((v_42) == (10u32)) as u8);
 if (t_55) != 0 {
 t_56 = Arc::new(Vec::<Tstd_app_Command>::new());
 t_57 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C2(Arc::<str>::from("menu: count"))) };
 t_58 = { let mut __t = t_56.clone(); let __v = t_57.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-r_59 = Tui_demo_Out { f0: x_50.clone(), f1: t_58.clone() };
+r_59 = Tui_demo_Out { f_0: x_50.clone(), f_1: t_58.clone() };
 } else {
 r_59 = k_ui_demo_out_of_8b8360b5(x_50.clone());
 }
@@ -692,121 +692,121 @@ v_62 = __f1.clone();
 v_63 = __f2.clone();
 v_64 = __f3.clone();
 if (v_64) != 0 {
-t_65 = cp_2.f0.clone();
-t_66 = cp_2.f1.clone();
-t_67 = cp_2.f2.clone();
-t_68 = cp_2.f3.clone();
-t_69 = cp_2.f4.clone();
+t_65 = cp_2.f_0.clone();
+t_66 = cp_2.f_1.clone();
+t_67 = cp_2.f_2.clone();
+t_68 = cp_2.f_3.clone();
+t_69 = cp_2.f_4.clone();
 t_70 = __nm_blit(&*(Arc::<str>::from("1")));
 t_71 = __nm_badd(t_69.clone(), t_70.clone());
-t_72 = Tui_demo_State { f0: t_65.clone(), f1: t_66, f2: t_67.clone(), f3: t_68.clone(), f4: t_71.clone() };
+t_72 = Tui_demo_State { f_0: t_65.clone(), f_1: t_66, f_2: t_67.clone(), f_3: t_68.clone(), f_4: t_71.clone() };
 r_79 = k_ui_demo_out_of_8b8360b5(t_72.clone());
 } else {
-t_73 = cp_2.f0.clone();
-t_74 = cp_2.f1.clone();
-t_75 = cp_2.f2.clone();
-t_76 = cp_2.f3.clone();
-t_77 = cp_2.f4.clone();
-t_78 = Tui_demo_State { f0: t_73.clone(), f1: t_74, f2: t_75.clone(), f3: t_76.clone(), f4: t_77.clone() };
+t_73 = cp_2.f_0.clone();
+t_74 = cp_2.f_1.clone();
+t_75 = cp_2.f_2.clone();
+t_76 = cp_2.f_3.clone();
+t_77 = cp_2.f_4.clone();
+t_78 = Tui_demo_State { f_0: t_73.clone(), f_1: t_74, f_2: t_75.clone(), f_3: t_76.clone(), f_4: t_77.clone() };
 r_79 = k_ui_demo_out_of_8b8360b5(t_78.clone());
 }
 r_150 = r_79.clone();
 }
 __nm_Tstd_app_Event::C5 => {
-t_80 = cp_2.f0.clone();
-t_81 = cp_2.f1.clone();
-t_82 = cp_2.f2.clone();
-t_83 = cp_2.f3.clone();
-t_84 = cp_2.f4.clone();
-t_85 = Tui_demo_State { f0: t_80.clone(), f1: t_81, f2: t_82.clone(), f3: t_83.clone(), f4: t_84.clone() };
+t_80 = cp_2.f_0.clone();
+t_81 = cp_2.f_1.clone();
+t_82 = cp_2.f_2.clone();
+t_83 = cp_2.f_3.clone();
+t_84 = cp_2.f_4.clone();
+t_85 = Tui_demo_State { f_0: t_80.clone(), f_1: t_81, f_2: t_82.clone(), f_3: t_83.clone(), f_4: t_84.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_85.clone());
 }
 __nm_Tstd_app_Event::C6(__f0) => {
 v_86 = __f0.clone();
-t_87 = cp_2.f0.clone();
-t_88 = cp_2.f1.clone();
-t_89 = cp_2.f2.clone();
-t_90 = cp_2.f3.clone();
-t_91 = cp_2.f4.clone();
-t_92 = Tui_demo_State { f0: t_87.clone(), f1: t_88, f2: t_89.clone(), f3: t_90.clone(), f4: t_91.clone() };
+t_87 = cp_2.f_0.clone();
+t_88 = cp_2.f_1.clone();
+t_89 = cp_2.f_2.clone();
+t_90 = cp_2.f_3.clone();
+t_91 = cp_2.f_4.clone();
+t_92 = Tui_demo_State { f_0: t_87.clone(), f_1: t_88, f_2: t_89.clone(), f_3: t_90.clone(), f_4: t_91.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_92.clone());
 }
 __nm_Tstd_app_Event::C7(__f0, __f1) => {
 v_93 = __f0.clone();
 v_94 = __f1.clone();
-t_95 = cp_2.f0.clone();
-t_96 = cp_2.f1.clone();
-t_97 = cp_2.f2.clone();
-t_98 = cp_2.f3.clone();
-t_99 = cp_2.f4.clone();
-t_100 = Tui_demo_State { f0: t_95.clone(), f1: t_96, f2: t_97.clone(), f3: t_98.clone(), f4: t_99.clone() };
+t_95 = cp_2.f_0.clone();
+t_96 = cp_2.f_1.clone();
+t_97 = cp_2.f_2.clone();
+t_98 = cp_2.f_3.clone();
+t_99 = cp_2.f_4.clone();
+t_100 = Tui_demo_State { f_0: t_95.clone(), f_1: t_96, f_2: t_97.clone(), f_3: t_98.clone(), f_4: t_99.clone() };
 t_101 = Arc::new(Vec::<Tstd_app_Command>::new());
-t_102 = cp_2.f2.clone();
+t_102 = cp_2.f_2.clone();
 t_103 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C10(3u64, v_94.clone(), t_102.clone())) };
 t_104 = { let mut __t = t_101.clone(); let __v = t_103.clone(); Arc::make_mut(&mut __t).push(__v); __t };
-r_150 = Tui_demo_Out { f0: t_100.clone(), f1: t_104.clone() };
+r_150 = Tui_demo_Out { f_0: t_100.clone(), f_1: t_104.clone() };
 }
 __nm_Tstd_app_Event::C8(__f0) => {
 v_105 = __f0.clone();
-t_106 = cp_2.f0.clone();
-t_107 = cp_2.f1.clone();
-t_108 = cp_2.f2.clone();
-t_109 = cp_2.f3.clone();
-t_110 = cp_2.f4.clone();
-t_111 = Tui_demo_State { f0: t_106.clone(), f1: t_107, f2: t_108.clone(), f3: t_109.clone(), f4: t_110.clone() };
+t_106 = cp_2.f_0.clone();
+t_107 = cp_2.f_1.clone();
+t_108 = cp_2.f_2.clone();
+t_109 = cp_2.f_3.clone();
+t_110 = cp_2.f_4.clone();
+t_111 = Tui_demo_State { f_0: t_106.clone(), f_1: t_107, f_2: t_108.clone(), f_3: t_109.clone(), f_4: t_110.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_111.clone());
 }
 __nm_Tstd_app_Event::C9(__f0) => {
 v_112 = __f0.clone();
-t_113 = cp_2.f0.clone();
-t_114 = cp_2.f1.clone();
-t_115 = cp_2.f2.clone();
-t_116 = cp_2.f3.clone();
-t_117 = cp_2.f4.clone();
-t_118 = Tui_demo_State { f0: t_113.clone(), f1: t_114, f2: t_115.clone(), f3: t_116.clone(), f4: t_117.clone() };
+t_113 = cp_2.f_0.clone();
+t_114 = cp_2.f_1.clone();
+t_115 = cp_2.f_2.clone();
+t_116 = cp_2.f_3.clone();
+t_117 = cp_2.f_4.clone();
+t_118 = Tui_demo_State { f_0: t_113.clone(), f_1: t_114, f_2: t_115.clone(), f_3: t_116.clone(), f_4: t_117.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_118.clone());
 }
 __nm_Tstd_app_Event::C10(__f0, __f1) => {
 v_119 = __f0.clone();
 v_120 = __f1.clone();
-t_121 = cp_2.f0.clone();
-t_122 = cp_2.f1.clone();
-t_123 = cp_2.f2.clone();
-t_124 = cp_2.f3.clone();
-t_125 = cp_2.f4.clone();
-t_126 = Tui_demo_State { f0: t_121.clone(), f1: t_122, f2: t_123.clone(), f3: t_124.clone(), f4: t_125.clone() };
+t_121 = cp_2.f_0.clone();
+t_122 = cp_2.f_1.clone();
+t_123 = cp_2.f_2.clone();
+t_124 = cp_2.f_3.clone();
+t_125 = cp_2.f_4.clone();
+t_126 = Tui_demo_State { f_0: t_121.clone(), f_1: t_122, f_2: t_123.clone(), f_3: t_124.clone(), f_4: t_125.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_126.clone());
 }
 __nm_Tstd_app_Event::C11(__f0) => {
 v_127 = __f0.clone();
-t_128 = cp_2.f0.clone();
-t_129 = cp_2.f1.clone();
-t_130 = cp_2.f2.clone();
-t_131 = cp_2.f3.clone();
-t_132 = cp_2.f4.clone();
-t_133 = Tui_demo_State { f0: t_128.clone(), f1: t_129, f2: t_130.clone(), f3: t_131.clone(), f4: t_132.clone() };
+t_128 = cp_2.f_0.clone();
+t_129 = cp_2.f_1.clone();
+t_130 = cp_2.f_2.clone();
+t_131 = cp_2.f_3.clone();
+t_132 = cp_2.f_4.clone();
+t_133 = Tui_demo_State { f_0: t_128.clone(), f_1: t_129, f_2: t_130.clone(), f_3: t_131.clone(), f_4: t_132.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_133.clone());
 }
 __nm_Tstd_app_Event::C12(__f0, __f1) => {
 v_134 = __f0.clone();
 v_135 = __f1.clone();
-t_136 = cp_2.f0.clone();
-t_137 = cp_2.f1.clone();
-t_138 = cp_2.f2.clone();
-t_139 = cp_2.f3.clone();
-t_140 = cp_2.f4.clone();
-t_141 = Tui_demo_State { f0: t_136.clone(), f1: t_137, f2: t_138.clone(), f3: t_139.clone(), f4: t_140.clone() };
+t_136 = cp_2.f_0.clone();
+t_137 = cp_2.f_1.clone();
+t_138 = cp_2.f_2.clone();
+t_139 = cp_2.f_3.clone();
+t_140 = cp_2.f_4.clone();
+t_141 = Tui_demo_State { f_0: t_136.clone(), f_1: t_137, f_2: t_138.clone(), f_3: t_139.clone(), f_4: t_140.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_141.clone());
 }
 __nm_Tstd_app_Event::C13(__f0, __f1) => {
 v_142 = __f0.clone();
 v_143 = __f1.clone();
-t_144 = cp_2.f0.clone();
-t_145 = cp_2.f1.clone();
-t_146 = cp_2.f2.clone();
-t_147 = cp_2.f3.clone();
-t_148 = cp_2.f4.clone();
-t_149 = Tui_demo_State { f0: t_144.clone(), f1: t_145, f2: t_146.clone(), f3: t_147.clone(), f4: t_148.clone() };
+t_144 = cp_2.f_0.clone();
+t_145 = cp_2.f_1.clone();
+t_146 = cp_2.f_2.clone();
+t_147 = cp_2.f_3.clone();
+t_148 = cp_2.f_4.clone();
+t_149 = Tui_demo_State { f_0: t_144.clone(), f_1: t_145, f_2: t_146.clone(), f_3: t_147.clone(), f_4: t_148.clone() };
 r_150 = k_ui_demo_out_of_8b8360b5(t_149.clone());
 }
 _ => {
@@ -1055,7 +1055,7 @@ t_61 = k_ui_demo_col_f526d72f(190u8);
 t_62 = (&*(t_61.clone()))(196u8);
 t_63 = (&*(t_62.clone()))(208u8);
 t_64 = (&*(t_63.clone()))(255u8);
-t_65 = Tstd_ui_WidgetVisuals { f0: t_52.clone(), f1: t_56.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_60.clone(), f4: 2u8, f5: f64::from_bits(4607182418800017408u64), f6: t_64.clone(), f7: f64::from_bits(0u64) };
+t_65 = Tstd_ui_WidgetVisuals { f_0: t_52.clone(), f_1: t_56.clone(), f_2: f64::from_bits(4607182418800017408u64), f_3: t_60.clone(), f_4: 2u8, f_5: f64::from_bits(4607182418800017408u64), f_6: t_64.clone(), f_7: f64::from_bits(0u64) };
 t_66 = { let mut __t = t_48.clone(); let __v = t_65.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_67 = k_ui_demo_col_f526d72f(52u8);
 t_68 = (&*(t_67.clone()))(58u8);
@@ -1073,7 +1073,7 @@ t_79 = k_ui_demo_col_f526d72f(220u8);
 t_80 = (&*(t_79.clone()))(224u8);
 t_81 = (&*(t_80.clone()))(230u8);
 t_82 = (&*(t_81.clone()))(255u8);
-t_83 = Tstd_ui_WidgetVisuals { f0: t_70.clone(), f1: t_74.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_78.clone(), f4: 3u8, f5: f64::from_bits(4607182418800017408u64), f6: t_82.clone(), f7: f64::from_bits(0u64) };
+t_83 = Tstd_ui_WidgetVisuals { f_0: t_70.clone(), f_1: t_74.clone(), f_2: f64::from_bits(4607182418800017408u64), f_3: t_78.clone(), f_4: 3u8, f_5: f64::from_bits(4607182418800017408u64), f_6: t_82.clone(), f_7: f64::from_bits(0u64) };
 t_84 = { let mut __t = t_66.clone(); let __v = t_83.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_85 = k_ui_demo_col_f526d72f(66u8);
 t_86 = (&*(t_85.clone()))(76u8);
@@ -1091,7 +1091,7 @@ t_97 = k_ui_demo_col_f526d72f(255u8);
 t_98 = (&*(t_97.clone()))(255u8);
 t_99 = (&*(t_98.clone()))(255u8);
 t_100 = (&*(t_99.clone()))(255u8);
-t_101 = Tstd_ui_WidgetVisuals { f0: t_88.clone(), f1: t_92.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_96.clone(), f4: 3u8, f5: f64::from_bits(4609434218613702656u64), f6: t_100.clone(), f7: f64::from_bits(4607182418800017408u64) };
+t_101 = Tstd_ui_WidgetVisuals { f_0: t_88.clone(), f_1: t_92.clone(), f_2: f64::from_bits(4607182418800017408u64), f_3: t_96.clone(), f_4: 3u8, f_5: f64::from_bits(4609434218613702656u64), f_6: t_100.clone(), f_7: f64::from_bits(4607182418800017408u64) };
 t_102 = { let mut __t = t_84.clone(); let __v = t_101.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_103 = k_ui_demo_col_f526d72f(40u8);
 t_104 = (&*(t_103.clone()))(84u8);
@@ -1109,7 +1109,7 @@ t_115 = k_ui_demo_col_f526d72f(255u8);
 t_116 = (&*(t_115.clone()))(255u8);
 t_117 = (&*(t_116.clone()))(255u8);
 t_118 = (&*(t_117.clone()))(255u8);
-t_119 = Tstd_ui_WidgetVisuals { f0: t_106.clone(), f1: t_110.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_114.clone(), f4: 3u8, f5: f64::from_bits(4611686018427387904u64), f6: t_118.clone(), f7: f64::from_bits(4607182418800017408u64) };
+t_119 = Tstd_ui_WidgetVisuals { f_0: t_106.clone(), f_1: t_110.clone(), f_2: f64::from_bits(4607182418800017408u64), f_3: t_114.clone(), f_4: 3u8, f_5: f64::from_bits(4611686018427387904u64), f_6: t_118.clone(), f_7: f64::from_bits(4607182418800017408u64) };
 t_120 = { let mut __t = t_102.clone(); let __v = t_119.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_121 = k_ui_demo_col_f526d72f(48u8);
 t_122 = (&*(t_121.clone()))(56u8);
@@ -1127,26 +1127,26 @@ t_133 = k_ui_demo_col_f526d72f(220u8);
 t_134 = (&*(t_133.clone()))(224u8);
 t_135 = (&*(t_134.clone()))(230u8);
 t_136 = (&*(t_135.clone()))(255u8);
-t_137 = Tstd_ui_WidgetVisuals { f0: t_124.clone(), f1: t_128.clone(), f2: f64::from_bits(4607182418800017408u64), f3: t_132.clone(), f4: 3u8, f5: f64::from_bits(4607182418800017408u64), f6: t_136.clone(), f7: f64::from_bits(0u64) };
+t_137 = Tstd_ui_WidgetVisuals { f_0: t_124.clone(), f_1: t_128.clone(), f_2: f64::from_bits(4607182418800017408u64), f_3: t_132.clone(), f_4: 3u8, f_5: f64::from_bits(4607182418800017408u64), f_6: t_136.clone(), f_7: f64::from_bits(0u64) };
 t_138 = { let mut __t = t_120.clone(); let __v = t_137.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_139 = Arc::new(Vec::<Tstd_ui_TextStyle>::new());
 t_140 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_141 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Small"), f1: f64::from_bits(4622382067542392832u64), f2: t_140.clone() };
+t_141 = Tstd_ui_TextStyle { f_0: Arc::<str>::from("Small"), f_1: f64::from_bits(4622382067542392832u64), f_2: t_140.clone() };
 t_142 = { let mut __t = t_139.clone(); let __v = t_141.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_143 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_144 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Body"), f1: f64::from_bits(4624633867356078080u64), f2: t_143.clone() };
+t_144 = Tstd_ui_TextStyle { f_0: Arc::<str>::from("Body"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_143.clone() };
 t_145 = { let mut __t = t_142.clone(); let __v = t_144.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_146 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C1) };
-t_147 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Monospace"), f1: f64::from_bits(4624070917402656768u64), f2: t_146.clone() };
+t_147 = Tstd_ui_TextStyle { f_0: Arc::<str>::from("Monospace"), f_1: f64::from_bits(4624070917402656768u64), f_2: t_146.clone() };
 t_148 = { let mut __t = t_145.clone(); let __v = t_147.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_149 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_150 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Button"), f1: f64::from_bits(4624633867356078080u64), f2: t_149.clone() };
+t_150 = Tstd_ui_TextStyle { f_0: Arc::<str>::from("Button"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_149.clone() };
 t_151 = { let mut __t = t_148.clone(); let __v = t_150.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_152 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_153 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Heading"), f1: f64::from_bits(4627448617123184640u64), f2: t_152.clone() };
+t_153 = Tstd_ui_TextStyle { f_0: Arc::<str>::from("Heading"), f_1: f64::from_bits(4627448617123184640u64), f_2: t_152.clone() };
 t_154 = { let mut __t = t_151.clone(); let __v = t_153.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_155 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
-t_156 = Tstd_ui_TextStyle { f0: Arc::<str>::from("Caption"), f1: f64::from_bits(4622945017495814144u64), f2: t_155.clone() };
+t_156 = Tstd_ui_TextStyle { f_0: Arc::<str>::from("Caption"), f_1: f64::from_bits(4622945017495814144u64), f_2: t_155.clone() };
 t_157 = { let mut __t = t_154.clone(); let __v = t_156.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_158 = k_ui_demo_col_f526d72f(34u8);
 t_159 = (&*(t_158.clone()))(38u8);
@@ -1160,9 +1160,9 @@ t_166 = k_ui_demo_col_f526d72f(70u8);
 t_167 = (&*(t_166.clone()))(78u8);
 t_168 = (&*(t_167.clone()))(92u8);
 t_169 = (&*(t_168.clone()))(255u8);
-t_170 = Tstd_ui_Pressed { f0: t_161.clone(), f1: t_165.clone(), f2: t_169.clone(), f3: f64::from_bits(4607182418800017408u64), f4: (1u32 as i32) };
+t_170 = Tstd_ui_Pressed { f_0: t_161.clone(), f_1: t_165.clone(), f_2: t_169.clone(), f_3: f64::from_bits(4607182418800017408u64), f_4: (1u32 as i32) };
 t_171 = k_ui_demo_icons_3046e272();
-return Tstd_ui_Style { f0: 1u8, f1: t_3.clone(), f2: t_7.clone(), f3: f64::from_bits(4607182418800017408u64), f4: t_11.clone(), f5: t_15.clone(), f6: t_19.clone(), f7: t_23.clone(), f8: t_27.clone(), f9: t_31.clone(), f10: t_35.clone(), f11: t_39.clone(), f12: t_43.clone(), f13: f64::from_bits(4607182418800017408u64), f14: t_47.clone(), f15: t_138.clone(), f16: f64::from_bits(4620693217682128896u64), f17: f64::from_bits(4618441417868443648u64), f18: f64::from_bits(4621819117588971520u64), f19: f64::from_bits(4617315517961601024u64), f20: f64::from_bits(4618441417868443648u64), f21: f64::from_bits(4621819117588971520u64), f22: f64::from_bits(4630826316843712512u64), f23: f64::from_bits(4627448617123184640u64), f24: f64::from_bits(4624070917402656768u64), f25: f64::from_bits(4616189618054758400u64), f26: f64::from_bits(4621819117588971520u64), f27: t_157.clone(), f28: f64::from_bits(4591870180066957722u64), f29: t_170.clone(), f30: t_171.clone() };
+return Tstd_ui_Style { f_0: 1u8, f_1: t_3.clone(), f_2: t_7.clone(), f_3: f64::from_bits(4607182418800017408u64), f_4: t_11.clone(), f_5: t_15.clone(), f_6: t_19.clone(), f_7: t_23.clone(), f_8: t_27.clone(), f_9: t_31.clone(), f_10: t_35.clone(), f_11: t_39.clone(), f_12: t_43.clone(), f_13: f64::from_bits(4607182418800017408u64), f_14: t_47.clone(), f_15: t_138.clone(), f_16: f64::from_bits(4620693217682128896u64), f_17: f64::from_bits(4618441417868443648u64), f_18: f64::from_bits(4621819117588971520u64), f_19: f64::from_bits(4617315517961601024u64), f_20: f64::from_bits(4618441417868443648u64), f_21: f64::from_bits(4621819117588971520u64), f_22: f64::from_bits(4630826316843712512u64), f_23: f64::from_bits(4627448617123184640u64), f_24: f64::from_bits(4624070917402656768u64), f_25: f64::from_bits(4616189618054758400u64), f_26: f64::from_bits(4621819117588971520u64), f_27: t_157.clone(), f_28: f64::from_bits(4591870180066957722u64), f_29: t_170.clone(), f_30: t_171.clone() };
 }
 
 pub fn k_ui_demo_view_e51d142d(mut a0: Tui_demo_State) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame>> {
@@ -1543,7 +1543,7 @@ t_27 = k_ui_demo_col_f526d72f(240u8);
 t_28 = (&*(t_27.clone()))(244u8);
 t_29 = (&*(t_28.clone()))(250u8);
 t_30 = (&*(t_29.clone()))(255u8);
-t_31 = Tstd_ui_Text { f0: Arc::<str>::from("Noema UI demo"), f1: f64::from_bits(4627448617123184640u64), f2: t_26.clone(), f3: t_30.clone() };
+t_31 = Tstd_ui_Text { f_0: Arc::<str>::from("Noema UI demo"), f_1: f64::from_bits(4627448617123184640u64), f_2: t_26.clone(), f_3: t_30.clone() };
 t_32 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) };
 t_33 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C1) };
 t_34 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_25.clone(), t_31.clone(), t_32.clone(), t_33.clone())) };
@@ -1553,13 +1553,13 @@ t_37 = (&*(t_36.clone()))((84u32 as i32));
 t_38 = (&*(t_37.clone()))((640u32 as i32));
 t_39 = (&*(t_38.clone()))((24u32 as i32));
 t_40 = k_ui_demo_cat_67cf33ca(Arc::<str>::from("Clicks "));
-t_41 = cp_2.f0.clone();
+t_41 = cp_2.f_0.clone();
 t_42 = k_ui_demo_num_text_a6c99f3d(t_41.clone());
 t_43 = (&*(t_40.clone()))(t_42.clone());
 t_44 = k_ui_demo_cat_67cf33ca(t_43.clone());
 t_45 = (&*(t_44.clone()))(Arc::<str>::from(", menu picks "));
 t_46 = k_ui_demo_cat_67cf33ca(t_45.clone());
-t_47 = cp_2.f3.clone();
+t_47 = cp_2.f_3.clone();
 t_48 = k_ui_demo_num_text_a6c99f3d(t_47.clone());
 t_49 = k_ui_demo_cat_67cf33ca(t_48.clone());
 t_50 = k_ui_demo_cat_67cf33ca(Arc::<str>::from(", window "));
@@ -1579,7 +1579,7 @@ t_63 = k_ui_demo_col_f526d72f(170u8);
 t_64 = (&*(t_63.clone()))(180u8);
 t_65 = (&*(t_64.clone()))(196u8);
 t_66 = (&*(t_65.clone()))(255u8);
-t_67 = Tstd_ui_Text { f0: t_61.clone(), f1: f64::from_bits(4624070917402656768u64), f2: t_62.clone(), f3: t_66.clone() };
+t_67 = Tstd_ui_Text { f_0: t_61.clone(), f_1: f64::from_bits(4624070917402656768u64), f_2: t_62.clone(), f_3: t_66.clone() };
 t_68 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) };
 t_69 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C1) };
 t_70 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_39.clone(), t_67.clone(), t_68.clone(), t_69.clone())) };
@@ -1594,9 +1594,9 @@ t_78 = k_ui_demo_col_f526d72f(240u8);
 t_79 = (&*(t_78.clone()))(244u8);
 t_80 = (&*(t_79.clone()))(250u8);
 t_81 = (&*(t_80.clone()))(255u8);
-t_82 = Tstd_ui_Text { f0: Arc::<str>::from("Click me"), f1: f64::from_bits(4624633867356078080u64), f2: t_77.clone(), f3: t_81.clone() };
+t_82 = Tstd_ui_Text { f_0: Arc::<str>::from("Click me"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_77.clone(), f_3: t_81.clone() };
 t_83 = __nm_blit(&*(Arc::<str>::from("0")));
-t_84 = cp_2.f0.clone();
+t_84 = cp_2.f_0.clone();
 t_85 = __nm_blt(t_83.clone(), t_84.clone());
 t_86 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(1u32, t_75.clone(), t_76.clone(), t_82.clone(), 1u8, t_85)) };
 t_87 = { let mut __t = t_71.clone(); let __v = t_86.clone(); Arc::make_mut(&mut __t).push(__v); __t };
@@ -1610,7 +1610,7 @@ t_94 = k_ui_demo_col_f526d72f(240u8);
 t_95 = (&*(t_94.clone()))(244u8);
 t_96 = (&*(t_95.clone()))(250u8);
 t_97 = (&*(t_96.clone()))(255u8);
-t_98 = Tstd_ui_Text { f0: Arc::<str>::from("Disabled"), f1: f64::from_bits(4624633867356078080u64), f2: t_93.clone(), f3: t_97.clone() };
+t_98 = Tstd_ui_Text { f_0: Arc::<str>::from("Disabled"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_93.clone(), f_3: t_97.clone() };
 t_99 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(2u32, t_91.clone(), t_92.clone(), t_98.clone(), 0u8, 0u8)) };
 t_100 = { let mut __t = t_87.clone(); let __v = t_99.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_101 = k_ui_demo_rc_e68d1485((16u32 as i32));
@@ -1618,7 +1618,7 @@ t_102 = (&*(t_101.clone()))((170u32 as i32));
 t_103 = (&*(t_102.clone()))((310u32 as i32));
 t_104 = (&*(t_103.clone()))((30u32 as i32));
 t_105 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Name"));
-t_106 = cp_2.f2.clone();
+t_106 = cp_2.f_2.clone();
 t_107 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C5(3u32, t_104.clone(), t_105.clone(), t_106.clone())) };
 t_108 = { let mut __t = t_100.clone(); let __v = t_107.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_109 = k_ui_demo_rc_e68d1485((16u32 as i32));
@@ -1626,7 +1626,7 @@ t_110 = (&*(t_109.clone()))((210u32 as i32));
 t_111 = (&*(t_110.clone()))((150u32 as i32));
 t_112 = (&*(t_111.clone()))((30u32 as i32));
 t_113 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Amount"));
-t_114 = cp_2.f1.clone();
+t_114 = cp_2.f_1.clone();
 t_115 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C6(4u32, t_112.clone(), t_113.clone(), t_114, (0u64 as i64), (100u64 as i64))) };
 t_116 = { let mut __t = t_108.clone(); let __v = t_115.clone(); Arc::make_mut(&mut __t).push(__v); __t };
 t_117 = k_ui_demo_rc_e68d1485((360u32 as i32));
@@ -1635,67 +1635,67 @@ t_119 = (&*(t_118.clone()))((128u32 as i32));
 t_120 = (&*(t_119.clone()))((128u32 as i32));
 t_121 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Pixels"));
 t_122 = Arc::new(Vec::<u32>::new());
-t_123 = cp_2.f4.clone();
+t_123 = cp_2.f_4.clone();
 t_124 = k_ui_demo_pixel_3ddec324(t_123.clone());
 t_125 = (&*(t_124.clone()))(4280827080u32);
 t_126 = { let mut __t = t_122.clone(); let __v = t_125; Arc::make_mut(&mut __t).push(__v); __t };
-t_127 = cp_2.f4.clone();
+t_127 = cp_2.f_4.clone();
 t_128 = k_ui_demo_pixel_3ddec324(t_127.clone());
 t_129 = (&*(t_128.clone()))(4280837290u32);
 t_130 = { let mut __t = t_126.clone(); let __v = t_129; Arc::make_mut(&mut __t).push(__v); __t };
-t_131 = cp_2.f4.clone();
+t_131 = cp_2.f_4.clone();
 t_132 = k_ui_demo_pixel_3ddec324(t_131.clone());
 t_133 = (&*(t_132.clone()))(4280847500u32);
 t_134 = { let mut __t = t_130.clone(); let __v = t_133; Arc::make_mut(&mut __t).push(__v); __t };
-t_135 = cp_2.f4.clone();
+t_135 = cp_2.f_4.clone();
 t_136 = k_ui_demo_pixel_3ddec324(t_135.clone());
 t_137 = (&*(t_136.clone()))(4280857710u32);
 t_138 = { let mut __t = t_134.clone(); let __v = t_137; Arc::make_mut(&mut __t).push(__v); __t };
-t_139 = cp_2.f4.clone();
+t_139 = cp_2.f_4.clone();
 t_140 = k_ui_demo_pixel_3ddec324(t_139.clone());
 t_141 = (&*(t_140.clone()))(4284103880u32);
 t_142 = { let mut __t = t_138.clone(); let __v = t_141; Arc::make_mut(&mut __t).push(__v); __t };
-t_143 = cp_2.f4.clone();
+t_143 = cp_2.f_4.clone();
 t_144 = k_ui_demo_pixel_3ddec324(t_143.clone());
 t_145 = (&*(t_144.clone()))(4284114090u32);
 t_146 = { let mut __t = t_142.clone(); let __v = t_145; Arc::make_mut(&mut __t).push(__v); __t };
-t_147 = cp_2.f4.clone();
+t_147 = cp_2.f_4.clone();
 t_148 = k_ui_demo_pixel_3ddec324(t_147.clone());
 t_149 = (&*(t_148.clone()))(4284124300u32);
 t_150 = { let mut __t = t_146.clone(); let __v = t_149; Arc::make_mut(&mut __t).push(__v); __t };
-t_151 = cp_2.f4.clone();
+t_151 = cp_2.f_4.clone();
 t_152 = k_ui_demo_pixel_3ddec324(t_151.clone());
 t_153 = (&*(t_152.clone()))(4284134510u32);
 t_154 = { let mut __t = t_150.clone(); let __v = t_153; Arc::make_mut(&mut __t).push(__v); __t };
-t_155 = cp_2.f4.clone();
+t_155 = cp_2.f_4.clone();
 t_156 = k_ui_demo_pixel_3ddec324(t_155.clone());
 t_157 = (&*(t_156.clone()))(4287380680u32);
 t_158 = { let mut __t = t_154.clone(); let __v = t_157; Arc::make_mut(&mut __t).push(__v); __t };
-t_159 = cp_2.f4.clone();
+t_159 = cp_2.f_4.clone();
 t_160 = k_ui_demo_pixel_3ddec324(t_159.clone());
 t_161 = (&*(t_160.clone()))(4287390890u32);
 t_162 = { let mut __t = t_158.clone(); let __v = t_161; Arc::make_mut(&mut __t).push(__v); __t };
-t_163 = cp_2.f4.clone();
+t_163 = cp_2.f_4.clone();
 t_164 = k_ui_demo_pixel_3ddec324(t_163.clone());
 t_165 = (&*(t_164.clone()))(4287401100u32);
 t_166 = { let mut __t = t_162.clone(); let __v = t_165; Arc::make_mut(&mut __t).push(__v); __t };
-t_167 = cp_2.f4.clone();
+t_167 = cp_2.f_4.clone();
 t_168 = k_ui_demo_pixel_3ddec324(t_167.clone());
 t_169 = (&*(t_168.clone()))(4287411310u32);
 t_170 = { let mut __t = t_166.clone(); let __v = t_169; Arc::make_mut(&mut __t).push(__v); __t };
-t_171 = cp_2.f4.clone();
+t_171 = cp_2.f_4.clone();
 t_172 = k_ui_demo_pixel_3ddec324(t_171.clone());
 t_173 = (&*(t_172.clone()))(4290657480u32);
 t_174 = { let mut __t = t_170.clone(); let __v = t_173; Arc::make_mut(&mut __t).push(__v); __t };
-t_175 = cp_2.f4.clone();
+t_175 = cp_2.f_4.clone();
 t_176 = k_ui_demo_pixel_3ddec324(t_175.clone());
 t_177 = (&*(t_176.clone()))(4290667690u32);
 t_178 = { let mut __t = t_174.clone(); let __v = t_177; Arc::make_mut(&mut __t).push(__v); __t };
-t_179 = cp_2.f4.clone();
+t_179 = cp_2.f_4.clone();
 t_180 = k_ui_demo_pixel_3ddec324(t_179.clone());
 t_181 = (&*(t_180.clone()))(4290677900u32);
 t_182 = { let mut __t = t_178.clone(); let __v = t_181; Arc::make_mut(&mut __t).push(__v); __t };
-t_183 = cp_2.f4.clone();
+t_183 = cp_2.f_4.clone();
 t_184 = k_ui_demo_pixel_3ddec324(t_183.clone());
 t_185 = (&*(t_184.clone()))(4290688110u32);
 t_186 = { let mut __t = t_182.clone(); let __v = t_185; Arc::make_mut(&mut __t).push(__v); __t };
@@ -1745,7 +1745,7 @@ t_229 = k_ui_demo_col_f526d72f(255u8);
 t_230 = (&*(t_229.clone()))(220u8);
 t_231 = (&*(t_230.clone()))(140u8);
 t_232 = (&*(t_231.clone()))(255u8);
-t_233 = Tstd_ui_Text { f0: Arc::<str>::from("This text is wider than its clip rectangle and is cut at the edge"), f1: f64::from_bits(4624633867356078080u64), f2: t_228.clone(), f3: t_232.clone() };
+t_233 = Tstd_ui_Text { f_0: Arc::<str>::from("This text is wider than its clip rectangle and is cut at the edge"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_228.clone(), f_3: t_232.clone() };
 t_234 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) };
 t_235 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C1) };
 t_236 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_227.clone(), t_233.clone(), t_234.clone(), t_235.clone())) };
@@ -1771,7 +1771,7 @@ t_255 = k_ui_demo_col_f526d72f(200u8);
 t_256 = (&*(t_255.clone()))(255u8);
 t_257 = (&*(t_256.clone()))(200u8);
 t_258 = (&*(t_257.clone()))(255u8);
-t_259 = Tstd_ui_Text { f0: Arc::<str>::from("Centered text"), f1: f64::from_bits(4624633867356078080u64), f2: t_254.clone(), f3: t_258.clone() };
+t_259 = Tstd_ui_Text { f_0: Arc::<str>::from("Centered text"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_254.clone(), f_3: t_258.clone() };
 t_260 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C1) };
 t_261 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C1) };
 t_262 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_253.clone(), t_259.clone(), t_260.clone(), t_261.clone())) };
@@ -1785,7 +1785,7 @@ t_269 = k_ui_demo_col_f526d72f(140u8);
 t_270 = (&*(t_269.clone()))(148u8);
 t_271 = (&*(t_270.clone()))(162u8);
 t_272 = (&*(t_271.clone()))(255u8);
-t_273 = Tstd_ui_Text { f0: Arc::<str>::from("Right aligned caption"), f1: f64::from_bits(4622945017495814144u64), f2: t_268.clone(), f3: t_272.clone() };
+t_273 = Tstd_ui_Text { f_0: Arc::<str>::from("Right aligned caption"), f_1: f64::from_bits(4622945017495814144u64), f_2: t_268.clone(), f_3: t_272.clone() };
 t_274 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C2) };
 t_275 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) };
 t_276 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_267.clone(), t_273.clone(), t_274.clone(), t_275.clone())) };
@@ -1807,14 +1807,14 @@ t_291 = (&*(t_289.clone()))(t_290);
 t_292 = (&*(t_291.clone()))(cp_6);
 t_293 = (&*(t_292.clone()))((26u32 as i32));
 t_294 = k_ui_demo_cat_67cf33ca(Arc::<str>::from("Name: "));
-t_295 = cp_2.f2.clone();
+t_295 = cp_2.f_2.clone();
 t_296 = (&*(t_294.clone()))(t_295.clone());
 t_297 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
 t_298 = k_ui_demo_col_f526d72f(170u8);
 t_299 = (&*(t_298.clone()))(180u8);
 t_300 = (&*(t_299.clone()))(196u8);
 t_301 = (&*(t_300.clone()))(255u8);
-t_302 = Tstd_ui_Text { f0: t_296.clone(), f1: f64::from_bits(4622945017495814144u64), f2: t_297.clone(), f3: t_301.clone() };
+t_302 = Tstd_ui_Text { f_0: t_296.clone(), f_1: f64::from_bits(4622945017495814144u64), f_2: t_297.clone(), f_3: t_301.clone() };
 t_303 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) };
 t_304 = Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C1) };
 t_305 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_293.clone(), t_302.clone(), t_303.clone(), t_304.clone())) };
@@ -1837,7 +1837,7 @@ t_321 = (&*(t_320.clone()))((24u32 as i32));
 t_322 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Icon button"));
 t_323 = k_ui_demo_mask_88ac862e();
 t_324 = __nm_blit(&*(Arc::<str>::from("1")));
-t_325 = cp_2.f0.clone();
+t_325 = cp_2.f_0.clone();
 t_326 = __nm_blt(t_324.clone(), t_325.clone());
 t_327 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C11(9u32, t_321.clone(), t_322.clone(), t_323.clone(), 1u8, t_326)) };
 x_328 = { let mut __t = t_317.clone(); let __v = t_327.clone(); Arc::make_mut(&mut __t).push(__v); __t };
@@ -1858,6 +1858,6 @@ t_342 = k_ui_demo_col_f526d72f(26u8);
 t_343 = (&*(t_342.clone()))(29u8);
 t_344 = (&*(t_343.clone()))(36u8);
 t_345 = (&*(t_344.clone()))(255u8);
-return Tstd_ui_Frame { f0: t_341.clone(), f1: t_345.clone(), f2: x_340.clone(), f3: Arc::<str>::from("Noema UI demo") };
+return Tstd_ui_Frame { f_0: t_341.clone(), f_1: t_345.clone(), f_2: x_340.clone(), f_3: Arc::<str>::from("Noema UI demo") };
 }
 
