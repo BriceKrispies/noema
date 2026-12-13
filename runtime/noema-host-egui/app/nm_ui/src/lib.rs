@@ -55,6 +55,57 @@ pub fn k_ui_demo_col_f526d72f_u(mut a0: u8, mut a1: u8, mut a2: u8, mut a3: u8) 
 return Tstd_ui_Color { f_0: a0, f_1: a1, f_2: a2, f_3: a3 };
 }
 
+fn k_ui_demo_controls_9217cce0__nm_init() -> Tstd_ui_Controls {
+let mut t_0: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_1: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_2: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_3: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_4: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_5: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_6: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_7: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_8: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_9: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_10: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_11: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_12: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_13: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_14: Tstd_ui_Mask = Tstd_ui_Mask::__nm_zero();
+let mut t_15: Tstd_ui_Mask = Tstd_ui_Mask::__nm_zero();
+let mut t_16: Tstd_ui_Mask = Tstd_ui_Mask::__nm_zero();
+let mut t_17: Tstd_ui_Mask = Tstd_ui_Mask::__nm_zero();
+let mut t_18: Tstd_ui_Marks = Tstd_ui_Marks::__nm_zero();
+let mut t_19: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_20: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+t_0 = k_ui_demo_col_f526d72f_u(61u8, 139u8, 217u8, 255u8);
+t_1 = k_ui_demo_col_f526d72f_u(90u8, 96u8, 106u8, 255u8);
+t_2 = k_ui_demo_col_f526d72f_u(255u8, 255u8, 255u8, 255u8);
+t_3 = k_ui_demo_col_f526d72f_u(60u8, 66u8, 76u8, 255u8);
+t_4 = k_ui_demo_col_f526d72f_u(61u8, 139u8, 217u8, 255u8);
+t_5 = k_ui_demo_col_f526d72f_u(235u8, 238u8, 242u8, 255u8);
+t_6 = k_ui_demo_col_f526d72f_u(34u8, 38u8, 46u8, 255u8);
+t_7 = k_ui_demo_col_f526d72f_u(150u8, 158u8, 170u8, 255u8);
+t_8 = k_ui_demo_col_f526d72f_u(30u8, 66u8, 110u8, 255u8);
+t_9 = k_ui_demo_col_f526d72f_u(240u8, 244u8, 250u8, 255u8);
+t_10 = k_ui_demo_col_f526d72f_u(61u8, 139u8, 217u8, 255u8);
+t_11 = k_ui_demo_col_f526d72f_u(30u8, 34u8, 42u8, 255u8);
+t_12 = k_ui_demo_col_f526d72f_u(70u8, 78u8, 90u8, 255u8);
+t_13 = k_ui_demo_col_f526d72f_u(44u8, 52u8, 64u8, 255u8);
+t_14 = k_ui_demo_mask_88ac862e();
+t_15 = k_ui_demo_mask_88ac862e();
+t_16 = k_ui_demo_mask_88ac862e();
+t_17 = k_ui_demo_mask_88ac862e();
+t_18 = Tstd_ui_Marks { f_0: t_14, f_1: t_15, f_2: t_16, f_3: t_17 };
+t_19 = k_ui_demo_col_f526d72f_u(30u8, 66u8, 110u8, 255u8);
+t_20 = k_ui_demo_col_f526d72f_u(61u8, 139u8, 217u8, 255u8);
+return Tstd_ui_Controls { f_0: (8u32 as i32), f_1: (6u32 as i32), f_2: (6u32 as i32), f_3: (16u32 as i32), f_4: 4u8, f_5: t_0, f_6: t_1, f_7: t_2, f_8: (4u32 as i32), f_9: t_3, f_10: t_4, f_11: (7u32 as i32), f_12: t_5, f_13: t_6, f_14: t_7, f_15: t_8, f_16: t_9, f_17: t_10, f_18: (2u32 as i32), f_19: 4u8, f_20: t_11, f_21: t_12, f_22: f64::from_bits(4607182418800017408u64), f_23: 6u8, f_24: t_13, f_25: (24u32 as i32), f_26: t_18, f_27: t_19, f_28: t_20 };
+}
+
+pub fn k_ui_demo_controls_9217cce0() -> Tstd_ui_Controls {
+thread_local! { static __NM_C: Tstd_ui_Controls = k_ui_demo_controls_9217cce0__nm_init(); }
+__NM_C.with(|c| c.clone())
+}
+
 fn k_ui_demo_icons_3046e272__nm_init() -> Tstd_ui_IconPalette {
 let mut t_0: Arc<Vec<Tstd_ui_Color>> = Arc::new(Vec::new());
 let mut t_1: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
@@ -124,9 +175,9 @@ fn k_ui_demo_init_fb104201__nm_init() -> Tui_demo_State {
 let mut t_0: Big = Big::default();
 let mut t_1: Big = Big::default();
 let mut t_2: Big = Big::default();
-t_0 = __nm_blit(&*(Arc::<str>::from("0")));
-t_1 = __nm_blit(&*(Arc::<str>::from("0")));
-t_2 = __nm_blit(&*(Arc::<str>::from("0")));
+t_0 = Big::S(0i64);
+t_1 = Big::S(0i64);
+t_2 = Big::S(0i64);
 return Tui_demo_State { f_0: t_0, f_1: (7u64 as i64), f_2: Arc::<str>::from("Noema"), f_3: t_1, f_4: t_2 };
 }
 
@@ -146,19 +197,19 @@ let mut t_6: Big = Big::default();
 let mut t_7: Big = Big::default();
 let mut t_8: u64 = 0u64;
 let mut t_9: Arc<str> = Arc::<str>::from("");
-t_0 = __nm_blit(&*(Arc::<str>::from("0")));
+t_0 = Big::S(0i64);
 t_1 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
-if (((__nm_blt(t_0.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_ble(t_1, t_0.clone())))) != 0 {
+if (((__nm_blt(t_0.clone(), Big::S(0i64))) | (__nm_ble(t_1, t_0.clone())))) != 0 {
 __nm_fail("ui.demo.label.mk", &*(Arc::<str>::from("str.byteAt: index out of range")));
 } else {
 }
 t_2 = __nm_sbat(&*(a0.clone()), ((__nm_btos(t_0)) as u64));
-t_3 = __nm_blit(&*(Arc::<str>::from("1")));
+t_3 = Big::S(1i64);
 t_4 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
-t_5 = __nm_blit(&*(Arc::<str>::from("1")));
+t_5 = Big::S(1i64);
 t_6 = __nm_bsub(t_4, t_5);
 t_7 = __nm_bofu(((__nm_sblen(&*(a0.clone()))) as u128));
-if (((__nm_blt(t_3.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_6.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (((__nm_blt(t_7.clone(), t_3.clone())) | (__nm_blt(__nm_bsub(t_7.clone(), t_3.clone()), t_6.clone())))))))) != 0 {
+if (((__nm_blt(t_3.clone(), Big::S(0i64))) | (((__nm_blt(t_6.clone(), Big::S(0i64))) | (((__nm_blt(t_7.clone(), t_3.clone())) | (__nm_blt(__nm_bsub(t_7.clone(), t_3.clone()), t_6.clone())))))))) != 0 {
 __nm_fail("ui.demo.label.mk", &*(Arc::<str>::from("str.slice: range out of bounds")));
 } else {
 }
@@ -302,13 +353,13 @@ let mut t_0: Big = Big::default();
 let mut t_1: Big = Big::default();
 let mut t_2: u32 = 0u32;
 let mut t_3: u32 = 0u32;
-t_0 = __nm_blit(&*(Arc::<str>::from("8")));
-if (__nm_beq(t_0.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) != 0 {
+t_0 = Big::S(8i64);
+if (__nm_beq(t_0.clone(), Big::S(0i64))) != 0 {
 __nm_fail("ui.demo.pixel", &*(Arc::<str>::from("division by zero")));
 } else {
 }
 t_1 = __nm_bemod(a0, t_0);
-if (((__nm_blt(t_1.clone(), __nm_blit(&*(Arc::<str>::from("0"))))) | (__nm_blt(__nm_blit(&*(Arc::<str>::from("4294967295"))), t_1.clone())))) != 0 {
+if (((__nm_blt(t_1.clone(), Big::S(0i64))) | (__nm_blt(Big::S(4294967295i64), t_1.clone())))) != 0 {
 __nm_fail("ui.demo.pixel", &*(Arc::<str>::from("u32 out of range")));
 } else {
 }
@@ -533,13 +584,29 @@ let mut t_191: Arc<str> = Arc::<str>::from("");
 let mut t_192: Big = Big::default();
 let mut t_193: Big = Big::default();
 let mut t_194: Tui_demo_State = Tui_demo_State::__nm_zero();
-let mut r_195: Tui_demo_Out = Tui_demo_Out::__nm_zero();
+let mut v_195: u32 = 0u32;
+let mut v_196: u8 = 0u8;
+let mut t_197: Big = Big::default();
+let mut t_198: i64 = 0i64;
+let mut t_199: Arc<str> = Arc::<str>::from("");
+let mut t_200: Big = Big::default();
+let mut t_201: Big = Big::default();
+let mut t_202: Tui_demo_State = Tui_demo_State::__nm_zero();
+let mut v_203: u32 = 0u32;
+let mut v_204: u32 = 0u32;
+let mut t_205: Big = Big::default();
+let mut t_206: i64 = 0i64;
+let mut t_207: Arc<str> = Arc::<str>::from("");
+let mut t_208: Big = Big::default();
+let mut t_209: Big = Big::default();
+let mut t_210: Tui_demo_State = Tui_demo_State::__nm_zero();
+let mut r_211: Tui_demo_Out = Tui_demo_Out::__nm_zero();
 { let __nm_s = a2;
 match &*__nm_s.v {
 __nm_Tstd_app_Event::C0(__f0) => {
 v_0 = __f0.clone();
 t_1 = a0.f_0.clone();
-t_2 = __nm_blit(&*(Arc::<str>::from("1")));
+t_2 = Big::S(1i64);
 t_3 = __nm_badd(t_1, t_2);
 t_4 = a0.f_1.clone();
 t_5 = a0.f_2.clone();
@@ -574,7 +641,7 @@ r_23 = r_22;
 }
 r_24 = r_23;
 }
-r_195 = r_24;
+r_211 = r_24;
 }
 __nm_Tstd_app_Event::C1(__f0, __f1) => {
 v_25 = __f0.clone();
@@ -584,7 +651,7 @@ t_28 = a0.f_2.clone();
 t_29 = a0.f_3.clone();
 t_30 = a0.f_4.clone();
 t_31 = Tui_demo_State { f_0: t_27, f_1: v_26, f_2: t_28, f_3: t_29, f_4: t_30 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_31);
+r_211 = k_ui_demo_out_of_8b8360b5(t_31);
 }
 __nm_Tstd_app_Event::C2(__f0, __f1) => {
 v_32 = __f0.clone();
@@ -594,7 +661,7 @@ t_35 = a0.f_1.clone();
 t_36 = a0.f_3.clone();
 t_37 = a0.f_4.clone();
 t_38 = Tui_demo_State { f_0: t_34, f_1: t_35, f_2: v_33, f_3: t_36, f_4: t_37 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_38);
+r_211 = k_ui_demo_out_of_8b8360b5(t_38);
 }
 __nm_Tstd_app_Event::C3(__f0) => {
 v_39 = __f0.clone();
@@ -602,7 +669,7 @@ t_40 = a0.f_0.clone();
 t_41 = a0.f_1.clone();
 t_42 = a0.f_2.clone();
 t_43 = a0.f_3.clone();
-t_44 = __nm_blit(&*(Arc::<str>::from("1")));
+t_44 = Big::S(1i64);
 t_45 = __nm_badd(t_43, t_44);
 t_46 = a0.f_4.clone();
 x_47 = Tui_demo_State { f_0: t_40, f_1: t_41, f_2: t_42, f_3: t_45, f_4: t_46 };
@@ -624,7 +691,7 @@ r_56 = k_ui_demo_out_of_8b8360b5(x_47);
 }
 r_57 = r_56;
 }
-r_195 = r_57;
+r_211 = r_57;
 }
 __nm_Tstd_app_Event::C4(__f0, __f1, __f2, __f3, __f4) => {
 v_58 = __f0.clone();
@@ -638,7 +705,7 @@ t_64 = a0.f_1.clone();
 t_65 = a0.f_2.clone();
 t_66 = a0.f_3.clone();
 t_67 = a0.f_4.clone();
-t_68 = __nm_blit(&*(Arc::<str>::from("1")));
+t_68 = Big::S(1i64);
 t_69 = __nm_badd(t_67, t_68);
 t_70 = Tui_demo_State { f_0: t_63, f_1: t_64, f_2: t_65, f_3: t_66, f_4: t_69 };
 r_77 = k_ui_demo_out_of_8b8360b5(t_70);
@@ -651,7 +718,7 @@ t_75 = a0.f_4.clone();
 t_76 = Tui_demo_State { f_0: t_71, f_1: t_72, f_2: t_73, f_3: t_74, f_4: t_75 };
 r_77 = k_ui_demo_out_of_8b8360b5(t_76);
 }
-r_195 = r_77;
+r_211 = r_77;
 }
 __nm_Tstd_app_Event::C5 => {
 t_78 = a0.f_0.clone();
@@ -660,7 +727,7 @@ t_80 = a0.f_2.clone();
 t_81 = a0.f_3.clone();
 t_82 = a0.f_4.clone();
 t_83 = Tui_demo_State { f_0: t_78, f_1: t_79, f_2: t_80, f_3: t_81, f_4: t_82 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_83);
+r_211 = k_ui_demo_out_of_8b8360b5(t_83);
 }
 __nm_Tstd_app_Event::C6(__f0) => {
 v_84 = __f0.clone();
@@ -670,7 +737,7 @@ t_87 = a0.f_2.clone();
 t_88 = a0.f_3.clone();
 t_89 = a0.f_4.clone();
 t_90 = Tui_demo_State { f_0: t_85, f_1: t_86, f_2: t_87, f_3: t_88, f_4: t_89 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_90);
+r_211 = k_ui_demo_out_of_8b8360b5(t_90);
 }
 __nm_Tstd_app_Event::C7(__f0, __f1) => {
 v_91 = __f0.clone();
@@ -685,7 +752,7 @@ t_99 = Arc::new(Vec::<Tstd_app_Command>::new());
 t_100 = a0.f_2.clone();
 t_101 = Tstd_app_Command { v: Arc::new(__nm_Tstd_app_Command::C10(3u64, v_92, t_100)) };
 t_102 = { let mut __t = t_99; let __v = t_101; __nm_push("ui.demo.step.on", &mut __t, __v); __t };
-r_195 = Tui_demo_Out { f_0: t_98, f_1: t_102 };
+r_211 = Tui_demo_Out { f_0: t_98, f_1: t_102 };
 }
 __nm_Tstd_app_Event::C8(__f0) => {
 v_103 = __f0.clone();
@@ -695,7 +762,7 @@ t_106 = a0.f_2.clone();
 t_107 = a0.f_3.clone();
 t_108 = a0.f_4.clone();
 t_109 = Tui_demo_State { f_0: t_104, f_1: t_105, f_2: t_106, f_3: t_107, f_4: t_108 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_109);
+r_211 = k_ui_demo_out_of_8b8360b5(t_109);
 }
 __nm_Tstd_app_Event::C9(__f0) => {
 v_110 = __f0.clone();
@@ -705,7 +772,7 @@ t_113 = a0.f_2.clone();
 t_114 = a0.f_3.clone();
 t_115 = a0.f_4.clone();
 t_116 = Tui_demo_State { f_0: t_111, f_1: t_112, f_2: t_113, f_3: t_114, f_4: t_115 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_116);
+r_211 = k_ui_demo_out_of_8b8360b5(t_116);
 }
 __nm_Tstd_app_Event::C10(__f0, __f1) => {
 v_117 = __f0.clone();
@@ -716,7 +783,7 @@ t_121 = a0.f_2.clone();
 t_122 = a0.f_3.clone();
 t_123 = a0.f_4.clone();
 t_124 = Tui_demo_State { f_0: t_119, f_1: t_120, f_2: t_121, f_3: t_122, f_4: t_123 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_124);
+r_211 = k_ui_demo_out_of_8b8360b5(t_124);
 }
 __nm_Tstd_app_Event::C11(__f0) => {
 v_125 = __f0.clone();
@@ -726,7 +793,7 @@ t_128 = a0.f_2.clone();
 t_129 = a0.f_3.clone();
 t_130 = a0.f_4.clone();
 t_131 = Tui_demo_State { f_0: t_126, f_1: t_127, f_2: t_128, f_3: t_129, f_4: t_130 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_131);
+r_211 = k_ui_demo_out_of_8b8360b5(t_131);
 }
 __nm_Tstd_app_Event::C12(__f0, __f1) => {
 v_132 = __f0.clone();
@@ -737,7 +804,7 @@ t_136 = a0.f_2.clone();
 t_137 = a0.f_3.clone();
 t_138 = a0.f_4.clone();
 t_139 = Tui_demo_State { f_0: t_134, f_1: t_135, f_2: t_136, f_3: t_137, f_4: t_138 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_139);
+r_211 = k_ui_demo_out_of_8b8360b5(t_139);
 }
 __nm_Tstd_app_Event::C13(__f0, __f1) => {
 v_140 = __f0.clone();
@@ -748,7 +815,7 @@ t_144 = a0.f_2.clone();
 t_145 = a0.f_3.clone();
 t_146 = a0.f_4.clone();
 t_147 = Tui_demo_State { f_0: t_142, f_1: t_143, f_2: t_144, f_3: t_145, f_4: t_146 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_147);
+r_211 = k_ui_demo_out_of_8b8360b5(t_147);
 }
 __nm_Tstd_app_Event::C14(__f0, __f1, __f2, __f3, __f4, __f5, __f6, __f7) => {
 v_148 = __f0.clone();
@@ -765,7 +832,7 @@ t_158 = a0.f_2.clone();
 t_159 = a0.f_3.clone();
 t_160 = a0.f_4.clone();
 t_161 = Tui_demo_State { f_0: t_156, f_1: t_157, f_2: t_158, f_3: t_159, f_4: t_160 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_161);
+r_211 = k_ui_demo_out_of_8b8360b5(t_161);
 }
 __nm_Tstd_app_Event::C15(__f0, __f1, __f2, __f3) => {
 v_162 = __f0.clone();
@@ -778,7 +845,7 @@ t_168 = a0.f_2.clone();
 t_169 = a0.f_3.clone();
 t_170 = a0.f_4.clone();
 t_171 = Tui_demo_State { f_0: t_166, f_1: t_167, f_2: t_168, f_3: t_169, f_4: t_170 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_171);
+r_211 = k_ui_demo_out_of_8b8360b5(t_171);
 }
 __nm_Tstd_app_Event::C16(__f0, __f1, __f2, __f3) => {
 v_172 = __f0.clone();
@@ -791,7 +858,7 @@ t_178 = a0.f_2.clone();
 t_179 = a0.f_3.clone();
 t_180 = a0.f_4.clone();
 t_181 = Tui_demo_State { f_0: t_176, f_1: t_177, f_2: t_178, f_3: t_179, f_4: t_180 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_181);
+r_211 = k_ui_demo_out_of_8b8360b5(t_181);
 }
 __nm_Tstd_app_Event::C17(__f0, __f1, __f2, __f3, __f4, __f5, __f6) => {
 v_182 = __f0.clone();
@@ -807,14 +874,36 @@ t_191 = a0.f_2.clone();
 t_192 = a0.f_3.clone();
 t_193 = a0.f_4.clone();
 t_194 = Tui_demo_State { f_0: t_189, f_1: t_190, f_2: t_191, f_3: t_192, f_4: t_193 };
-r_195 = k_ui_demo_out_of_8b8360b5(t_194);
+r_211 = k_ui_demo_out_of_8b8360b5(t_194);
+}
+__nm_Tstd_app_Event::C18(__f0, __f1) => {
+v_195 = __f0.clone();
+v_196 = __f1.clone();
+t_197 = a0.f_0.clone();
+t_198 = a0.f_1.clone();
+t_199 = a0.f_2.clone();
+t_200 = a0.f_3.clone();
+t_201 = a0.f_4.clone();
+t_202 = Tui_demo_State { f_0: t_197, f_1: t_198, f_2: t_199, f_3: t_200, f_4: t_201 };
+r_211 = k_ui_demo_out_of_8b8360b5(t_202);
+}
+__nm_Tstd_app_Event::C19(__f0, __f1) => {
+v_203 = __f0.clone();
+v_204 = __f1.clone();
+t_205 = a0.f_0.clone();
+t_206 = a0.f_1.clone();
+t_207 = a0.f_2.clone();
+t_208 = a0.f_3.clone();
+t_209 = a0.f_4.clone();
+t_210 = Tui_demo_State { f_0: t_205, f_1: t_206, f_2: t_207, f_3: t_208, f_4: t_209 };
+r_211 = k_ui_demo_out_of_8b8360b5(t_210);
 }
 _ => {
 __nm_trap();
 }
 }
 }
-return r_195;
+return r_211;
 }
 
 fn k_ui_demo_style_daaa816d__nm_init() -> Tstd_ui_Style {
@@ -886,6 +975,7 @@ let mut t_64: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
 let mut t_65: Tstd_ui_Pressed = Tstd_ui_Pressed::__nm_zero();
 let mut t_66: Tstd_ui_IconPalette = Tstd_ui_IconPalette::__nm_zero();
 let mut t_67: Tstd_ui_Tooltips = Tstd_ui_Tooltips::__nm_zero();
+let mut t_68: Tstd_ui_Controls = Tstd_ui_Controls::__nm_zero();
 t_0 = k_ui_demo_col_f526d72f_u(26u8, 29u8, 36u8, 255u8);
 t_1 = k_ui_demo_col_f526d72f_u(30u8, 34u8, 42u8, 255u8);
 t_2 = k_ui_demo_col_f526d72f_u(70u8, 78u8, 92u8, 255u8);
@@ -954,7 +1044,8 @@ t_64 = k_ui_demo_col_f526d72f_u(70u8, 78u8, 92u8, 255u8);
 t_65 = Tstd_ui_Pressed { f_0: t_62, f_1: t_63, f_2: t_64, f_3: f64::from_bits(4607182418800017408u64), f_4: (1u32 as i32) };
 t_66 = k_ui_demo_icons_3046e272();
 t_67 = Tstd_ui_Tooltips { f_0: 1u8, f_1: 500u32, f_2: 1u8, f_3: Arc::<str>::from("F1"), f_4: 280u32, f_5: 420u32, f_6: 360u32 };
-return Tstd_ui_Style { f_0: 1u8, f_1: t_0, f_2: t_1, f_3: f64::from_bits(4607182418800017408u64), f_4: t_2, f_5: t_3, f_6: t_4, f_7: t_5, f_8: t_6, f_9: t_7, f_10: t_8, f_11: t_9, f_12: t_10, f_13: f64::from_bits(4607182418800017408u64), f_14: t_11, f_15: t_42, f_16: f64::from_bits(4620693217682128896u64), f_17: f64::from_bits(4618441417868443648u64), f_18: f64::from_bits(4621819117588971520u64), f_19: f64::from_bits(4617315517961601024u64), f_20: f64::from_bits(4618441417868443648u64), f_21: f64::from_bits(4621819117588971520u64), f_22: f64::from_bits(4630826316843712512u64), f_23: f64::from_bits(4627448617123184640u64), f_24: f64::from_bits(4624070917402656768u64), f_25: f64::from_bits(4616189618054758400u64), f_26: f64::from_bits(4621819117588971520u64), f_27: t_61, f_28: f64::from_bits(4591870180066957722u64), f_29: t_65, f_30: t_66, f_31: t_67 };
+t_68 = k_ui_demo_controls_9217cce0();
+return Tstd_ui_Style { f_0: 1u8, f_1: t_0, f_2: t_1, f_3: f64::from_bits(4607182418800017408u64), f_4: t_2, f_5: t_3, f_6: t_4, f_7: t_5, f_8: t_6, f_9: t_7, f_10: t_8, f_11: t_9, f_12: t_10, f_13: f64::from_bits(4607182418800017408u64), f_14: t_11, f_15: t_42, f_16: f64::from_bits(4620693217682128896u64), f_17: f64::from_bits(4618441417868443648u64), f_18: f64::from_bits(4621819117588971520u64), f_19: f64::from_bits(4617315517961601024u64), f_20: f64::from_bits(4618441417868443648u64), f_21: f64::from_bits(4621819117588971520u64), f_22: f64::from_bits(4630826316843712512u64), f_23: f64::from_bits(4627448617123184640u64), f_24: f64::from_bits(4624070917402656768u64), f_25: f64::from_bits(4616189618054758400u64), f_26: f64::from_bits(4621819117588971520u64), f_27: t_61, f_28: f64::from_bits(4591870180066957722u64), f_29: t_65, f_30: t_66, f_31: t_67, f_32: t_68 };
 }
 
 pub fn k_ui_demo_style_daaa816d() -> Tstd_ui_Style {
@@ -1217,7 +1308,7 @@ t_45 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Count clicks"));
 t_46 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
 t_47 = k_ui_demo_col_f526d72f_u(240u8, 244u8, 250u8, 255u8);
 t_48 = Tstd_ui_Text { f_0: Arc::<str>::from("Click me"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_46, f_3: t_47 };
-t_49 = __nm_blit(&*(Arc::<str>::from("0")));
+t_49 = Big::S(0i64);
 t_50 = cp_2.f_0.clone();
 t_51 = __nm_blt(t_49, t_50);
 t_52 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(1u32, t_44, t_45, t_48, 1u8, t_51, Arc::<str>::from(""), Arc::<str>::from(""))) };
@@ -1360,7 +1451,7 @@ t_188 = { let mut __t = t_183; let __v = t_187; __nm_push("ui.demo.view", &mut _
 t_189 = k_ui_demo_rc_e68d1485_u((500u32 as i32), (150u32 as i32), (24u32 as i32), (24u32 as i32));
 t_190 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Icon button"));
 t_191 = k_ui_demo_mask_88ac862e();
-t_192 = __nm_blit(&*(Arc::<str>::from("1")));
+t_192 = Big::S(1i64);
 t_193 = cp_2.f_0.clone();
 t_194 = __nm_blt(t_192, t_193);
 t_195 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C11(9u32, t_189, t_190, t_191, 1u8, t_194, Arc::<str>::from(""), Arc::<str>::from(""))) };
@@ -1623,7 +1714,7 @@ t_41 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Count clicks"));
 t_42 = Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) };
 t_43 = k_ui_demo_col_f526d72f_u(240u8, 244u8, 250u8, 255u8);
 t_44 = Tstd_ui_Text { f_0: Arc::<str>::from("Click me"), f_1: f64::from_bits(4624633867356078080u64), f_2: t_42, f_3: t_43 };
-t_45 = __nm_blit(&*(Arc::<str>::from("0")));
+t_45 = Big::S(0i64);
 t_46 = a0.f_0.clone();
 t_47 = __nm_blt(t_45, t_46);
 t_48 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(1u32, t_40, t_41, t_44, 1u8, t_47, Arc::<str>::from(""), Arc::<str>::from(""))) };
@@ -1766,7 +1857,7 @@ t_184 = { let mut __t = t_179; let __v = t_183; __nm_push("ui.demo.view", &mut _
 t_185 = k_ui_demo_rc_e68d1485_u((500u32 as i32), (150u32 as i32), (24u32 as i32), (24u32 as i32));
 t_186 = k_ui_demo_label_mk_47dd91ec(Arc::<str>::from("Icon button"));
 t_187 = k_ui_demo_mask_88ac862e();
-t_188 = __nm_blit(&*(Arc::<str>::from("1")));
+t_188 = Big::S(1i64);
 t_189 = a0.f_0.clone();
 t_190 = __nm_blt(t_188, t_189);
 t_191 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C11(9u32, t_185, t_186, t_187, 1u8, t_190, Arc::<str>::from(""), Arc::<str>::from(""))) };
