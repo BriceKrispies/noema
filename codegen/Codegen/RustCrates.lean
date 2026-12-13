@@ -44,7 +44,7 @@ def rtBody : String :=
   let step (acc : List String × String) (l : String) : List String × String :=
     let (out, prev) := acc
     let l' := if l.startsWith "fn __nm_" then "pub " ++ l
-      else if l.startsWith "struct Big" then "pub " ++ l else l
+      else if l.startsWith "struct Big" || l.startsWith "struct __nm_" then "pub " ++ l else l
     let out := if l.startsWith "fn __nm_" && !prev.startsWith "#[" then out ++ ["#[inline]", l'] else out ++ [l']
     (out, l)
   "\n".intercalate (lines.foldl step ([], "")).1
@@ -99,7 +99,9 @@ def crates (pfx : String) (bound : Nat) (m : Module) (places : List (String × P
   let all := r.units.map fun u => crateName u.name
   files := files ++ [(app ++ "/Cargo.toml", cargoToml app (rt :: all)),
     (app ++ "/src/lib.rs", header ++ usesText [rt] ++ String.join (all.map fun d => "pub use " ++ d ++ "::*;\n") ++ "\n" ++
-      String.join notes ++ body r.root.members ++ rootExtra)]
+      String.join notes ++ body r.root.members ++ rootExtra ++
+      "\n/// The guards of a root call (WG-6874): the host sets the fuel before each call of the program.\n" ++
+      "pub use " ++ rt ++ "::{__nm_guard_begin, __nm_guard_left};\n")]
   (((files.toArray.qsort (fun a b => a.1 < b.1)).toList), report pfx bound r)
 
 end Codegen.RustCrates

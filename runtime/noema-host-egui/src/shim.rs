@@ -42,6 +42,11 @@ pub struct Shared {
     pub error: Option<String>,
     /// what the run leaves behind: the egui log, the transcript, the recording, conformance differences
     pub out: Outcome,
+    /// driving at the recording's pace (`--pace`): frame k is handed to eframe no earlier than its recorded time after
+    /// the first frame's, on the wall clock; the instant of the first injection once it has happened
+    pub pace: Option<Option<std::time::Instant>>,
+    /// driving with a frame log (`--frame-log`): one row per recorded frame, filled by the shim and the application
+    pub log: Option<Vec<crate::framelog::Row>>,
 }
 
 #[derive(Default)]
@@ -54,12 +59,15 @@ pub struct Outcome {
     pub mismatches: Vec<String>,
     /// recorded frames the drive consumed
     pub driven: usize,
+    /// the frame log of the drive (`--frame-log`)
+    pub frame_log: Vec<crate::framelog::Row>,
 }
 
 impl Shared {
     pub fn new(mode: Mode) -> Self {
         Shared { mode, window: None, ctx: None, start: std::time::Instant::now(), mirror: platform::Translator::default(),
-            pending: Vec::new(), frames: Vec::new(), want: 0, injected: 0, splices: Vec::new(), predicted: Vec::new(), error: None, out: Outcome::default() }
+            pending: Vec::new(), frames: Vec::new(), want: 0, injected: 0, splices: Vec::new(), predicted: Vec::new(), error: None, out: Outcome::default(),
+            pace: None, log: None }
     }
 
     /// Microseconds since the session start.
@@ -274,6 +282,30 @@ impl<A: ApplicationHandler<UserEvent>> Shim<A> {
                 let Some(window) = s.window.map(WindowId::from) else { return };
                 let ppp = s.ctx.as_ref().map(|c| c.pixels_per_point()).unwrap_or(1.0);
                 let idx = s.injected;
+                // paced: wait for the frame's time on the wall clock, waking then (or earlier, if eframe asked to)
+                if let Some(origin) = s.pace {
+                    let at = |k: usize| s.frames.get(k).and_then(|f| f.first()).map(|i| if let Input::At(t) = i { *t } else { 0 }).unwrap_or(0);
+                    if let Some(o) = origin {
+                        let due = o + std::time::Duration::from_micros(at(idx).saturating_sub(at(0)));
+                        if std::time::Instant::now() < due {
+                            let wake = match el.control_flow() {
+                                winit::event_loop::ControlFlow::WaitUntil(t) if t < due => t,
+                                winit::event_loop::ControlFlow::Poll => return,
+                                _ => due,
+                            };
+                            el.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(wake));
+                            return;
+                        }
+                    } else {
+                        s.pace = Some(Some(std::time::Instant::now()));
+                    }
+                }
+                let now_us = s.now_us();
+                if let Some(rows) = s.log.as_mut() {
+                    while rows.len() <= idx { rows.push(Default::default()); }
+                    rows[idx].idx = idx;
+                    rows[idx].inject_us = now_us;
+                }
                 let inj = match s.frame_injections(idx, ppp) {
                     Ok(v) => v,
                     Err(e) => { s.error = Some(e); return; }
@@ -312,7 +344,19 @@ impl<A: ApplicationHandler<UserEvent>> ApplicationHandler<UserEvent> for Shim<A>
             s.mode
         };
         if mode == Mode::Drive && is_person(&event) { self.pump(el); return; }
+        // the frame log: a redraw that completed a recorded frame has painted and presented it when eframe returns
+        let redraw = matches!(event, WindowEvent::RedrawRequested);
+        let before = self.shared.borrow().out.driven;
         self.inner.window_event(el, window_id, event);
+        if redraw {
+            let mut s = self.shared.borrow_mut();
+            let (after, now_us) = (s.out.driven, s.now_us());
+            if after > before {
+                if let Some(rows) = s.log.as_mut() {
+                    if let Some(r) = rows.get_mut(after - 1) { r.presented_us = now_us; }
+                }
+            }
+        }
         self.pump(el);
     }
 
