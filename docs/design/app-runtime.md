@@ -3,7 +3,7 @@
 Status: design, written before any implementation; nothing here is built.  Scope: `std.app` and `std.ui`
 (`Noema/Lib/Stdlib/Ui.lean`), the application emission (`NoemaTests/AppEmit.lean`, `codegen/Codegen/Kernel.lean`,
 `codegen/Codegen/Rust.lean`, `codegen/Codegen/App.lean`, `codegen/Codegen/HostEgui.lean`) and the egui host
-(`runtime/noema-host-egui`).  General for every Noema application; nothing in it names Eidovra.  Section 12 lists the
+(`runtime/noema-host-egui`).  General for every Noema application; nothing in it names Eidovra.  Section 13 lists the
 one-way choices that need the owner's decision before implementation.
 
 Inputs: WG-6865 (live resize: `view` took 58-129 ms per size step, 90 % of it constants recomputed and allocating
@@ -87,7 +87,7 @@ std.ui.Frame          = Mk(style: Style, background: Color, root: El, title: str
 | `Wheel(x, y, w, h, dx, dy, unit, mods)` | becomes `Wheel(id: u32, x: i64, y: i64, dx: i32, dy: i32, unit: u8, mods: u8, scale: u32)`: `id` is the innermost node with an id under the pointer (`0` when none), `x, y` the pointer in that node's own coordinates in thousandths (points from the node's top left; for a `Surface`, surface pixels).  `w, h` go: a program zooms about the pointer from surface coordinates alone (section 6.4), so `step` is never told a size |
 | new, appended: `SurfacePointer(id: u32, x: i64, y: i64, phase: u8, buttons: u8, mods: u8, scale: u32)` | one per pointer sample on a `Surface`: `x, y` in surface pixels, thousandths, floor; `phase` `0` press, `1` move while pressed, `2` release, `3` hover (only when the node asks for hover, section 6.3); `buttons` primary 1, secondary 2, middle 4; `scale` the zoom in use (section 6.4) |
 | new, appended: `JobProgress(id: u64, done: u64, total: u64)` | section 8.4 |
-| new, appended: `Fault(phase: u8, def: str, message: str)` | section 7.3: `phase` `0` step, `1` view, `2` done |
+| new, appended: `Fault(phase: u8, job: u64, def: str, message: str)` | section 7.3: `phase` `0` step, `1` view, `2` done, `3` command; `job` is the id of the job whose `done` faulted (`2`), else `0`, so the program can clear its pending-job record.  Job ids are nonzero (a `Start` with id `0` is refused `job.duplicate-id`) |
 
 `std.app.Command` gains, at the end, the surface operations of section 6 (`SurfaceAlloc`, `SurfacePatch`,
 `SurfaceFill`, `SurfaceFree`); they are host operations of `Codegen.HostEgui.runtime` with the authority `ui.surface`,
@@ -141,13 +141,28 @@ unchanged.  The algorithm, in integer points, one pass, constraints down and siz
    own size is `Fill`, else its intrinsic size clamped to the box, placed at the start, centre or end as `cross` says
    (the centre rounded down).
 3. `Stack`: each `Placed` is laid out inside the box at its own size and aligned, then moved by `dx, dy`.
-4. `Scroll`: the child is laid out with an unbounded main axis; the offset is host state keyed by `id`, clamped.
+4. `Scroll`: the child is laid out with an unbounded main axis; the offset is host state keyed by `id`, clamped.  Scroll
+   offsets decide which node is under the pointer, so they are replay state: they change only through recorded input
+   (wheel, scrollbar drags, keys), with egui's scroll animation and smooth scrolling off (`animation_time` 0 and
+   `scroll.animated = false`; an animation would depend on frame times, which a replay does not share), and are clamped
+   by the layout result.  Host state kept by `Keyed` and `Scroll` ids (offsets, focus) is dropped when its key is absent
+   from the tree of a new view evaluation; it is aged by view evaluations, never by painted frames, because a live run
+   paints more frames than a replay.
 5. `Responsive`: the first `Choice` with `min_w <= width` and `min_h <= height`; the last if none fits.
 6. `Absolute`: each node's rectangle is moved by the box origin and clipped to the box (a `Clip` node).
 
 Every quantity is an `i32`; the only float input is the galley size of a text, which is a function of the pinned egui
 fonts (`Codegen.HostEgui.runtime.pins`) and rounded up once.  So the layout is a function of (tree, size, pixels per
 point, pinned build), and a replay of the same input on the same build gives the same positions (section 5.3).
+
+Three rules close the remaining ways layout could differ between a live run and its replay.  (a) The drawing-area size and
+the pixels per point are inputs of the trace, recorded at every frame where either changed, and the replay sets them
+before the layout of that frame; layout never runs before the pixels per point is known (egui's first pass can use a
+provisional value, so the host skips layout and drawing until it has the real one).  (b) Pointer positions are turned into
+integers once, at the host edge: the platform's float position is floored to thousandths of a point, and every
+later computation (hit tests against the laid-out rectangles, node coordinates, surface coordinates, the `Fit` scale
+`floor(min(w * 1000 / sw, h * 1000 / sh))`) is integer arithmetic.  (c) Hit tests respect the clip rectangles and scroll
+offsets of the laid-out list: a point outside a `Scroll`'s viewport or an `Absolute` box hits nothing inside it.
 
 ### 4.3 Window size reaches only the layout
 
@@ -174,7 +189,7 @@ few fields it shows), as with Elm's `lazy` and React's `memo`.  Several argument
 | Kept | Key | Reused when | Dropped |
 |---|---|---|---|
 | H1. the view of the current state (`Host::view_timed`, exists) | the state revision | no step ran since it was computed | every step |
-| H2. `lazy` results | the closure (its code and captures) and the argument | the key is *same* as an entry's | after a view evaluation, every entry that evaluation did not use (one generation) |
+| H2. `lazy` results | the closure (its emitted function index and captures) and the argument | the key is *same* as an entry's | after a view evaluation, every entry that evaluation did not use, where a hit marks the entry's children used too (one generation); at most 65,536 entries, the least recently used dropped beyond that |
 | H3. the host model of an emitted `El` subtree (bridge conversion and validation) | the address of the emitted node, the node held | the frame's subtree is that node (a `lazy` hit returns the same `Arc`) | as H2, by generation |
 | H4. a subtree's layout | (H3 entry, incoming constraint) | both equal | as H2; every entry on a change of pixels per point or style |
 | H5. text galleys | egui's own galley cache | egui's rule | egui's rule |
@@ -192,15 +207,19 @@ state, the view dumps and screenshots.  Telemetry (times, allocation counts, cac
    host effects in program code (`Rust.memoryWhy`, `Kernel.scan`); floats follow the reference's NaN policy as bit
    operations and the compiler flags forbid fast-math and fused multiply-add (`docs/design/rust-target.md`).  So `f(a)`
    is the same value at every evaluation of the same build, or the same fault.
-2. ***same* implies equal.**  `same(x, y)` is: two scalars with the same bits (so `-0.0` and `0.0` differ, and a NaN is
-   *same* as a NaN with its bits: both are allowed, a miss is only a lost reuse); two shared values (`Arc`: sums,
-   arrays, strings, closures) that are the same pointer, else (not for closures) the same constructor or length and
-   every field or element *same*; two records field by field.  Values are immutable once shared (`Arc::make_mut`
+2. ***same* implies equal.**  `same(x, y)` is: two scalars with the same bits (so `-0.0` and `0.0` differ, and two
+   NaNs are *same* exactly when their bits are equal; a miss is only a lost reuse); two shared values (`Arc`: sums,
+   arrays, strings) that are the same pointer, else the same constructor or length and every field or element *same*;
+   two records field by field; two closures when they have the same emitted function index and *same* captures.  The
+   comparison is iterative, with an explicit work list and no recursion (a deep cons list must not overflow the host
+   stack), and visits at most 65,536 nodes per key: beyond that the answer is "not same", a miss, which is always
+   sound.  Values are immutable once shared (`Arc::make_mut`
    copies a shared value before writing), so the same pointer is the same value.  A cache entry holds its key alive,
    so an address cannot be freed and reused while its entry exists (no ABA).  A hash of the key picks the bucket; the
    comparison is always *same*, so a collision is a miss.
-3. **A closure's key is its code and its captures.**  The code is the lambda-lifted function's identity; the captures
-   are compared with *same*.  So `lazy(fn x. g(s, x), a)` misses when `s` changes.
+3. **A closure's key is its code and its captures.**  The code is the emitted index of the lambda-lifted function of one
+   monomorphic instance (never a code address: the linker may merge identical functions, and two instances of a
+   generic definition are different indices); the captures are compared with *same*.  So `lazy(fn x. g(s, x), a)` misses when `s` changes.
 4. **A hit returns the value a miss would compute** (1, 2, 3).  The `El` tree, and so the layout (4.2), the nodes
    drawn, the hit tests and the events of the frame, are those of an evaluation without the cache.  The transcript
    follows from the events and the program.
@@ -208,13 +227,27 @@ state, the view dumps and screenshots.  Telemetry (times, allocation counts, cac
    a held node under a constraint, with the fonts and pixels per point fixed or the cache dropped), so a hit equals a
    recomputation for the same reason.
 6. **A fault is cached like a value** (section 7.3: a `lazy` boundary turns a fault of its subtree into a fault node),
-   which is what re-evaluation would give.
-7. **Sharing changes cost, never value.**  An entry that holds a value raises its reference count, so a later
+   which is what re-evaluation would give.  Whether the program is told (`Fault(1, ..)`) is decided from the tree, not
+   the cache (7.3), so a hit and a miss report the same.
+7. **A hit charges what the miss would have used.**  The run-time guards of 7.2 (fuel, stack, depth, allocation) are
+   part of what a call computes, so an entry records its profile: fuel used, peak stack relative to its entry, peak
+   depth per bounded component, bytes requested at allocation sites.  A hit adds the profile to the running counters
+   and faults exactly where the miss would have (peak stack added to the current relative position).  A fault of kind
+   `recursion.stack` is never cached (it depends on the position of the call), the others are.  Without this, a
+   view that faults for fuel with an empty cache would not fault on a replay with a warm one.  The caches are not
+   borrowed while `f(a)` runs (a nested `lazy` uses them), so a fault cannot leave one locked.
+8. **Constants charge nothing to a caller.**  A `thread_local` constant (H6) is evaluated at first use, so who pays for it
+   would depend on history.  A constant is evaluated with its own fresh counters (fuel `2^28`), charges nothing to the
+   caller, and the totality check refuses bounded recursion reachable from a constant (7.1), so its stack use is bounded
+   by the program's size.  A fault in a constant leaves the cell empty and is reported at every use.
+9. **Sharing changes cost, never value.**  An entry that holds a value raises its reference count, so a later
    `make_mut` in `step` may copy where it would have written in place.  That is a cost (measured by section 10's
    allocation counters), and it is the same in live and replayed runs only up to cache contents; it never changes a
    value.
 
-The cost of a key comparison is bounded by the argument's unshared part plus one pointer comparison per shared value
+A cache entry holds its key and result alive, so a key that is a whole document pins an old version of it (and makes a
+later `make_mut` copy).  The entry cap and the generation rule bound this; a program passes a view model, not the
+state.  The cost of a key comparison is bounded by the argument's unshared part plus one pointer comparison per shared value
 that did not change.  An argument that is a large array rebuilt with the same contents is compared element by element
 until the first difference; view models are small by design, and section 10 reports the time of key comparisons.
 
@@ -242,7 +275,8 @@ written only by commands of `step` and `done`:
 | `SurfaceFree(id: u32)` | drop it |
 
 A rectangle outside the surface, a wrong pixel count or an unknown id is refused (`refused:runtime.host-egui:surface.*`)
-and answered with `HostRefused(id, reason)` like the other host operations.  Commands run in order after the step that
+and answered with `HostRefused(id, reason)` like the other host operations.  All the commands of a step are validated before the first one runs (a refused one answers `HostRefused` and the
+others still run).  Commands run in order, right after the step that
 returned them succeeds (section 7.3: a failed step's commands are dropped), so the surfaces are always those of the
 committed state's history.
 
@@ -328,27 +362,47 @@ lowering makes).  Edges:
 - an application of a value that is not a `ref` (a parameter, a field, a captured variable) has an edge to every node
   of the same function type that is referenced as a value or created as a `fn` anywhere in the reachable program
   (class-hierarchy analysis on types: sound for closures stored in the state and taken out later);
-- a primitive with a function argument (`arrFold`, `arrMap`, `arrFoldK`, `arrMapK`, tabulate) calls that argument,
-  which is already an edge by the rules above.
+- a primitive with a function argument (`arrFold`, `arrMap`, `arrFoldK`, `arrMapK`, tabulate, `std.ui.lazy`) calls that
+  argument, which is already an edge by the rules above;
+- a partial application or a `ref d` used as a value is a synthetic lambda node with an edge to `d`;
+- the match on function type is on the type after any prefix of parameters (a closure of type `A -> B -> C` is a
+  candidate for a call that applies it to one argument or two);
+- edges are kept per monomorphic instance; the emitter's instance expansion has a depth limit and refuses polymorphic
+  recursion that does not close (`totality.instances`).
+
+The walk takes every branch of every `case` and `if`: it prunes nothing by a condition, so a `fail` or hole in a branch
+that happens to be unreachable is still refused (the check does not rely on `Gate.reachableHoles` for this).
 
 **Aborts.**  From the roots `init`, `step`, `view` and `done`, every reachable node that holds a `fail` (any message:
 `fail`, `unreachable`, `hole:`, `refused:`, a non-exhaustive `case`'s default) is refused as `totality.abort`, with the
-shortest path from a root.  The root `job` may fail: a failure is a `JobFailed` (section 8).  What the check does not
+shortest path from a root.  The root `job` may fail: a failure is a `JobFailed` (section 8); it is still checked for recursion.  A cycle through
+the round trip `step` -> job -> `done` -> `step` is not recursion (each is a separate root call with its own fuel);
+it is an application-level loop the runtime does not stop, except that job ends count toward the per-frame event cap
+(9.1), so it cannot starve the frame.  What the check does not
 refuse, the partial primitives (an index out of range, a division by zero, a conversion out of range), fails at run
 time and is contained (7.3); choice C7 is whether to refuse those too.
 
 **Recursion.**  The strongly connected components of the graph (Tarjan).  For each component with a cycle:
 
 - *Tail-only*: every edge inside the component is a saturated direct call `app(ref d, args)` in tail position (through
-  `let`, `case` and `if` branches), and no member is referenced inside the component as a value.  It is admitted and
+  `let`, `case` and `if` branches), no member is referenced inside the component as a value, no edge is a class-hierarchy
+  edge, a `fn` creation edge or a primitive's function argument, and no member is a constant (a definition without
+  parameters: a cycle through a constant is an infinite recursion on its cell).  A call in an argument or under a
+  constructor is not a tail position.  So recursion through a fold, a closure kept in data or a lambda is never
+  tail-only; it needs `bounded`, and an unknown call that makes a cycle pulls every same-typed function into the
+  component, each of which then needs the note (sound, and a reason to avoid closures in data on recursive paths).  It is admitted and
   lowered to one loop: one function, the member index and the parameters as loop variables, a `match` on the member
   (the Rust printer's labelled-block form, `docs/design/rust-target.md`).  No stack grows.  Each back edge counts one
-  unit of fuel (7.2).
+  unit of fuel (7.2).  The loop lowering evaluates all new arguments into temporaries before assigning any loop
+  variable (a parallel move), so a call `f(b, a)` inside `f(a, b)` swaps.
 - *Bounded*: every member carries a `bounded(depth(N))` note with `N <= 512` (the note kind joins `satisfies`,
-  `verifies`, ... in `Noema/Lang/Gate.lean`).  It is admitted; the lowering adds a depth counter (7.2).
+  `verifies`, ... in `Noema/Lang/Gate.lean`); the component's bound is the least `N` of its members.  It is admitted;
+  the lowering adds a depth counter (7.2).  The note is a claim the run-time guard enforces, so a wrong or too large
+  note costs a fault, never soundness.  A note on a definition in no cycle is ignored.
 - otherwise it is refused as `totality.recursion`, naming the non-tail edge.
 
-A fold over an array is not recursion: the primitive is a loop over the array's length, which is finite.  So the
+A fold over an array is not recursion: the primitive is a loop over the array's length, which is finite and, being
+charged fuel per element (7.2), cannot run unbounded in work.  So the
 admitted shapes are: loops (folds, maps, tabulate), tail recursion, and recursion with a declared depth (a tree whose
 nesting the application limits, reached through a map of ids, as a layer tree is).  Recursion over a cons list or a
 counter that is not in tail position is refused: it is data-proportional.
@@ -365,16 +419,20 @@ REFUSED (totality.bound): def eid.impl.layer.walk: bounded(depth(4096)) is above
 
 | Guard | Where | Check | On failure |
 |---|---|---|---|
-| fuel | each back edge of a tail-only component | a per-root-call counter, `2^28` for `step`, `view`, `done`, `init`; `2^36` per `job` step | fault `loop.fuel` (7.3) |
-| depth | entry of a bounded member | a per-component counter against `N` | fault `recursion.depth` |
-| stack | entry of a bounded member | the address of a local against the thread's recorded stack base, 1 MiB left | fault `recursion.stack` (a defect: `N` was too large for the frames; logged) |
+| fuel | each back edge of a tail-only component, each element of a fold, map or tabulate, each entry of a bounded member; bulk primitives (concatenation, array copy, `make_mut` copy) charge one unit per 64 bytes touched | a per-root-call counter, `2^28` for `step`, `view`, `done`, `init`; `2^36` per `job` step | fault `loop.fuel` (7.3) |
+| depth | entry of a bounded member | a per-component counter against `N`, incremented at entry and decremented at exit by a guard whose drop cannot fail, reset at each root call | fault `recursion.depth` |
+| stack | entry of a bounded member | the address of a local against the address recorded at the entry of the root call (relative use, not the thread's base, so the host's own frames below the call, which differ between the windowed and the headless host, do not matter): budget 32 MiB | fault `recursion.stack` (a defect: `N` was too large for the frames; logged) |
 | allocation size | array and string creation (`arrMake`, tabulate, concatenation, `strAppend`, repeat) | requested length times element size `<= 1 GiB` before allocating | fault `alloc.size` |
+| allocation total | the same sites, and every growing append | bytes requested in one root call, `<= 4 GiB` (gross, summed at the emitted sites, so deterministic) | fault `alloc.total` |
 
-All four counts are deterministic for a given build (the stack one for a given build and thread stack size, which are
-fixed: the UI thread's stack is set by the host binary's link arguments, the workers' by `thread::Builder::stack_size`,
-both 64 MiB), so a replay faults at the same place.  Fuel bounds a tail loop that does not end (the UI thread cannot be
-interrupted otherwise).  What remains uncontained: the process running out of memory through many allocations each under
-the cap, and defects in the host itself; section 7.4.
+All five counts are deterministic for a given build (the stack one is relative to the root call, so independent of the
+thread and the host above it; the real stacks, set by the host binary's link arguments for the UI thread and by
+`thread::Builder::stack_size` for workers, are 64 MiB, which leaves the host's own use below the 32 MiB budget), so a
+replay faults at the same place, and a `lazy` hit charges the same (5.3, item 7).  Fuel is per root call and a `lazy`
+boundary does not refill it: once it is spent, every later evaluation in that call faults the same way.  Fuel bounds
+every loop, including a fold over a huge array, nested folds, and a bounded recursion with a branching factor (depth
+`N` does not bound the number of calls; the entry tick does).  The UI thread cannot be interrupted otherwise.  What
+remains uncontained: section 7.4.
 
 ### 7.3 Containment
 
@@ -383,27 +441,51 @@ payload `NmFault { def, message }` instead of printing and calling `exit(10)`; t
 definition that holds the `fail` (it knows it at every `st.fail` site).  The panic hook prints nothing for that
 payload.  `-Cpanic=unwind` is already required.  The kernel driver of the agreement corpus catches the same payload at
 `nm_entry` and prints the same outcome line and exits 10, so the corpus output does not change.  A Rust panic in emitted
-code (an index the lowering did not check) is a fault with `def` from the panic location.
+code (an index the lowering did not check) is a fault with `def` from the panic location, through a table the emitter
+writes (location to definition; an unknown location gives def `?` and the file and line in the message); a payload
+that is not `NmFault` (a `&str` or `String`) becomes the message.  The panic hook never calls `process::exit` or
+`abort` and does only what cannot panic.  The emitted code has no `Drop` that runs program code, so unwinding cannot
+panic a second time; the only `Drop` implementations are the iterative ones of 7.4, which cannot fail.  A build check
+of the application crate graph requires `panic=unwind`, no `extern "C"` boundary between emitted code and its
+catcher (unwinding across one aborts), and no `process::exit` or `abort` in `app/nm_rt`, the emitted code or the host
+outside the two places that end the process on purpose (`Quit`, and the init fault below).
 
 **A step is all or nothing.**  The host keeps the committed state.  For each event:
 
 ```text
 prev  := state                               (an O(1) clone: the fields are shared)
 r     := catch_unwind(step(prev.clone(), now, event))
-ok    => state := r.state; run r.commands; start r.jobs
+ok    => state := r.state; run r.commands in order; then apply r.jobs in order
 fault => state stays prev; nothing of r runs; transcript "X step <def> <message>"; telemetry app.fault;
-         the event Fault(0, def, message) is queued for the next advance
+         the event Fault(0, 0, def, message) is queued for the next advance
 ```
 
-`done` is treated the same way (`phase` 2).  A fault while handling a `Fault` event is recorded and not reported to
+`done` is treated the same way (`phase` 2, with the job id).  What is atomic is the step's result: the commands of
+an earlier step of the same frame have already run when a later step faults, and they stay (each step's commands belong
+to the state that step committed, and the later fault leaves that state as it is).  A fault after the state is
+committed, in the execution of a step's own commands (a host defect, since the validation of 6.1 refuses a bad
+command before any runs), drops that step's remaining commands and jobs, keeps the committed state, writes
+`X command <op> <message>` and queues `Fault(3, 0, ..)`; the host cannot roll back commands that already ran.  So the
+guarded entries are: `step`, `done`, the command runner, `init`, the view, the conversion and layout, and the worker's
+`job` call.  A job `Start` of a step that faults is never made (`r` is dropped with its jobs); a `Cancel` of such a step
+does not apply.  The id of a job is free again once its end has been delivered to the program; a `Cancel` and a
+`Start` of the same id in one step is the duplicate refusal.
+
+**Init and first-frame faults.**  `init` has no previous state, so a fault there cannot be contained by keeping one.
+The host prints the outcome line (the headless host exits 10 with it; this is one of the two places that end the
+process on purpose), the windowed host shows a host-drawn fault screen with the definition and message until the window
+is closed.  A view fault before any frame was drawn shows the same screen for the root; later it keeps the last frame.  A fault while handling a `Fault` event is recorded and not reported to
 the program again, so a program whose fault handler faults cannot loop.
 
 **A view is contained per `lazy` boundary.**  Each `lazy` call is also an error boundary (React's): a fault in `f(a)`
 becomes the node `Fault(def, message)` in its place, which the host draws as a box in the style's `error_fg` with the
-definition's name, and the rest of the view is drawn.  The result is cached like a value (5.3, item 6) and reported
-once per (def, message) as `Fault(1, ..)` and in telemetry.  A fault outside every boundary keeps the last frame drawn
+definition's name, and the rest of the view is drawn.  The result is cached like a value (5.3, item 6).  The program is told from the
+tree, not from evaluation: after a view evaluation, each (def, message) of a fault node in the new tree that was not in
+the previous view's tree is reported as `Fault(1, 0, ..)` and to telemetry, at most one per frame (the rest wait), and
+none when the view follows a `Fault` event's own step (the same no-loop rule as for steps).  A fault outside every boundary keeps the last frame drawn
 and is reported the same way; the next state change retries.  A frame the host refuses (`Frame::validate`) is a view
-fault of the root.
+fault of the root; validation runs iteratively and refuses a tree deeper than 256 or with more than 1,000,000 nodes, so
+the host's own conversion, layout and drawing recursion is bounded by data the program cannot enlarge.
 
 **Undo and replay.**  A faulted step changes nothing, so the application's history is untouched: an undo that faults
 leaves the history as it was, and undo after a fault undoes the last committed change.  Faults are deterministic
@@ -415,9 +497,16 @@ the frame).  The process does not end.
 
 ### 7.4 What is not contained
 
-The process ends on: memory exhaustion (allocation under the per-allocation cap, many times); a host defect (a panic in
-`noema-host-egui` outside the guarded calls, which the host's own tests own); a stack overflow outside bounded
-components (non-recursive call chains are bounded by the program's size and the 64 MiB stack).  A run that ends this
+Recursive values need care on the host side of the stack: the `Drop` of an emitted recursive type (a cons list, a tree)
+is iterative (an explicit work list), as are `same` (5.3) and every emitted traversal the emitter generates (hash,
+fingerprint, dump); a default recursive `Drop` would overflow the stack on a long list however well the program is
+bounded.
+
+The process ends on: memory exhaustion (a state that grows step after step with every allocation under the caps, or
+the sum of live allocations of jobs and caches; the gross per-call cap does not bound live memory, and the allocator
+aborts rather than unwinds); a host defect (a panic in `noema-host-egui` outside the guarded calls, which the host's own
+tests own); a stack overflow in a non-recursive call chain (bounded by the program's size and the 64 MiB stack, the
+budget of 7.2 being 32 MiB); the failure of the panic hook itself.  A run that ends this
 way writes its telemetry window and the trace from a panic hook and a Windows unhandled-exception filter before it ends
 (the flush-first rule the store load already follows), so it can be replayed.
 
@@ -435,23 +524,29 @@ the state does not touch it.  This is Eidovra's `JobDef` (rules P1 to P3) as the
 A job's output is a function of its input; *when* it is delivered depends on the machine.  So the delivery point is an
 input of the trace, like a file pick:
 
-- **Live.**  At the start of each frame (`advance`, after the timer and before platform answers) the host delivers, in
-  job id order, every job that ended before the frame began: `done(state, now, Finished(id, o))`, `JobFailed` or
+- **Live.**  At the start of each frame (`advance`) the host takes, once, the set of jobs that ended before the frame began and
+  delivers it in job id order.  The total order of one frame's inputs is: queued `Fault` events, timer, job ends, I/O
+  answers, platform answers, input events; every one is recorded, so a replay uses the recorded order.  Each delivery is: `done(state, now, Finished(id, o))`, `JobFailed` or
   `Cancelled`, and records `job ID finished|failed|cancelled [FP]` in the frame's inputs, `FP` an emitted structural
   fingerprint of the output where the type has one.
 - **Replay.**  At a frame with `job ID ...`, the host waits for job `ID` (started when the replayed step started it) and
   delivers it; a different outcome, or a different fingerprint, is the determinism failure
-  `refused:replay.job-mismatch`.  Waiting is allowed: a replay is not real time.
+  `refused:replay.job-mismatch`; a job that the replay never started is `refused:replay.job-missing`, not a wait.
+  The kind delivered (`Finished` or `Cancelled`) is the recorded one and is checked against the cancel flag.  Waiting is
+  allowed: a replay is not real time, and workers run independently of the waiting thread.
 - **Progress.**  `JobProgress(id, done, total)` events are delivered at most once per job per frame, when the value
   changed and at least 100 ms of program time after the last for that job, and recorded as `jobp ID DONE TOTAL`; a
-  replay delivers the recorded values and ignores its workers' progress.  Progress never reaches the job's output.
+  replay delivers the recorded values and ignores its workers' progress.  Progress is never delivered for a job after
+  `Cancel` or in the frame its end is delivered, and never reaches the job's output.  Progress, job ends and I/O answers
+  count toward the 256 events of a frame (9.1).
 
 ### 8.3 Cancellation
 
 `Cancel(id)` returned by a step sets the job's flag.  From then on `Finished(id, ..)` is never delivered; `Cancelled(id)`
 is delivered exactly once at the next frame (recorded like any end).  The worker stops before its next `job` call, and
 inside a long call at the next fuel point (7.2: a job's back edges poll the flag every 4096 iterations and unwind with
-a cancellation payload).  Cancelling an ended or unknown id is a no-op.  So the program's view of cancellation is
+a cancellation payload).  Cancelling an ended or unknown id is a no-op; a job that ended but whose end was not yet delivered is cancelled
+all the same (`Cancelled`, not `Finished`).  So the program's view of cancellation is
 immediate and deterministic; the worker's stopping is only a cost.
 
 ### 8.4 Undo, staleness and the state
@@ -461,13 +556,17 @@ from (a revision, the base of Eidovra's R6), and `done` compares it with the cur
 or rebased by the application.  The result is applied by one `done` call, so it is one history entry of the
 application's, undone like any other.  An undo while a job runs changes the state, not the job; the job's result
 arrives stale and is dropped (or the application cancels the job on undo).  A `done` that faults is contained (7.3) and
-the result is lost; the application shows the `Fault`.
+the result is lost; the `Fault(2, id, ..)` carries the job's id so the application can clear its record of it and show the
+error.  A job holds its input `K` (a snapshot, so a large shared document stays alive while it runs or waits in the
+queue); a job is started only if the step that returned it succeeded.
 
 ### 8.5 Saving and other effects that wait on the machine
 
 Serialising a document is a job (`K` the document, `O` the text or bytes).  Writing it is `WriteFile`, which today runs
 synchronously inside `dispatch`; it moves to an I/O thread, and its answer (`FileWritten`, `HostRefused`) is delivered
-at a recorded frame (`io ID ...`) exactly as a job's end.  The same holds for any future host operation that can block.
+at a recorded frame (`io ID ...`) exactly as a job's end.  There is one I/O thread and it is FIFO, so two writes of one
+path land in command order; on `Quit` and at the end of a headless run the host cancels jobs and waits (bounded) for the
+pending writes before it ends, so a save is never cut off.  The same holds for any future host operation that can block.
 
 ### 8.6 Limits
 
@@ -481,9 +580,13 @@ with `job.table-full`.  A job's fault is `JobFailed(id, def, message)`; a job ne
 
 1. input: platform events to egui (unchanged);
 2. `advance`: timer, job and I/O ends, platform answers (recorded points);
-3. the frame's program events from the last drawn frame's hit tests, one `step` each, at most 256 per frame (the rest
-   wait for the next frame, counted, so a replay splits them the same way);
-4. surface commands applied to the CPU copies;
+3. the frame's program events (everything of that order which calls the program, counted together), one `step` each, at
+   most 256 per frame (the rest wait for the next frame, counted, so a replay splits them the same way).  A pointer
+   event is resolved to its program event (its node, its coordinates) when it is received, against the most recently
+   drawn frame, and keeps that resolution while it waits: it is not hit-tested again against a later layout.  The
+   transcript records the resolved event, and a replay checks its own resolution against it;
+4. (the surface commands of each step were already applied to the CPU copies, in order, right after that step, 6.1;
+   the tile uploads wait for 7);
 5. `view` if a step ran (H1), with `lazy` (H2);
 6. conversion (H3) and layout (H4) of what changed;
 7. egui pass and tile uploads.
@@ -537,7 +640,7 @@ same machine, numbers recorded in Workgraph as the round's scoreboard.  A budget
 
 **Noema host and standard library, in one change of interface:** `view(state)` and `Frame.root`; `El` and the layout
 pass; `Wheel` in node coordinates; `SurfacePointer`, `JobProgress`, `Fault`; the surface commands and the `Surface`
-node; `Out(S, K)`; the `job` and `done` exports; trace format 3 (section 12, C10).  `Absolute(array(Node))` and the
+node; `Out(S, K)`; the `job` and `done` exports; trace format 3 (section 13, C10).  `Absolute(array(Node))` and the
 `Canvas` node remain for the migration and are removed once no application uses them.
 
 **The demos.**  `examples/noema-lang/ui-demo`: the view becomes a `Column` of the menu bar, a `Row` of buttons and the
@@ -593,11 +696,50 @@ Each changes a public interface, the saved or replayed trace format, or the core
 | C2 | the layout model | (a) the small flex, stack, scroll, responsive set of section 4.2, integer points, specified here; (b) CSS flexbox and grid through the `taffy` crate; (c) a constraint solver (Cassowary) | (a): small enough to specify exactly and to keep deterministic; (b) brings a large third-party algorithm into the replay contract |
 | C3 | partial recomputation | (a) explicit `std.ui.lazy(f, a)` with *same* keys and one-generation eviction; (b) every definition returning `El` memoised automatically; (c) tracking which state fields a subtree reads (Salsa, Adapton style) | (a): sound by construction, cost visible where it is written; (b) pays key comparisons on tiny helpers; (c) needs instrumented reads in emitted code |
 | C4 | canvas pixels | (a) retained surfaces written by commands, referred to by the view; (b) keep `Canvas` with revision and damage (WG-6837) and share the array through the bridge | (a): no pixels through `view`, tiles, several views of one surface |
-| C5 | pointer and wheel events | (a) `Wheel(id, x, y, dx, dy, unit, mods)` in node coordinates and `SurfacePointer` with phase, buttons, hover; (b) keep `Wheel` with the area size and `CanvasPointer` with integer pixels | (a) |
-| C6 | reporting a fault to the program | (a) the `Fault(phase, def, message)` event plus telemetry; (b) telemetry and the log only | (a): the application can tell the person |
+| C5 | pointer and wheel events | (a) `Wheel(id, x, y, dx, dy, unit, mods, scale)` in node coordinates and `SurfacePointer` with phase, buttons, hover; (b) keep `Wheel` with the area size and `CanvasPointer` with integer pixels | (a) |
+| C6 | reporting a fault to the program | (a) the `Fault(phase, job, def, message)` event plus telemetry; (b) telemetry and the log only | (a): the application can tell the person |
 | C7 | what the totality check refuses as an abort | (a) every `fail` (and `unreachable`, holes, non-exhaustive cases) reachable from `init`, `step`, `view`, `done`; partial primitives contained at run time; (b) also every partial primitive not dominated by a guard | (a): (b) needs a guard analysis and refuses ordinary indexing |
 | C8 | recursion | (a) tail recursion as loops; other recursion only with `bounded(depth(N))`, `N <= 512`, guarded at run time; (b) refuse all non-tail recursion; (c) no build-time rule, run-time guards only | (a) |
 | C9 | the job interface | (a) the `job` stepper and `done` exports with `Out(S, K)`; (b) jobs as `std.app.Command`s carrying bytes the application encodes; (c) a plain function per job, no progress, cancellation only at the end | (a): typed, progress, cancellation between steps; it is Eidovra's own job protocol |
 | C10 | the trace format | (a) format 3: format 2 plus `job`, `jobp` and `io` lines; a format 2 trace is refused by a format 3 host, since layout moves every widget; (b) format 3 with a converter from format 2 that re-aims recorded pointers by widget | (a): old traces are re-recorded from their scripts, which name widgets, not positions |
 | C11 | the host's core state | (a) committed state, the H1 to H4 caches, surfaces, the job table, as section 5.2 and 8 describe, none of it in the program's state; (b) surfaces and job records inside the program's state | (a) |
 | C12 | the guard constants | fuel `2^28` per UI call and `2^36` per job step; depth cap 512; allocation cap 1 GiB; 64 MiB stacks; 256 events per frame | as listed; they are deterministic, so changing them later changes which runs fault and is itself a decision |
+
+## 14. Adversarial review
+
+Fixed in the document:
+
+| Finding | Handling |
+|---|---|
+| Fuel, stack and depth are consumed only on a cache miss, so a view could fault with an empty cache and not with a warm one | 5.3 item 7: an entry records its profile and a hit charges it; `recursion.stack` is never cached |
+| Constants (H6) are paid for by whoever uses them first, so fuel depends on history | 5.3 item 8: own counters, charged to no caller; no bounded recursion from a constant |
+| Stack guard measured against the thread base differs between the windowed and the headless host | 7.2: relative to the entry of the root call, 32 MiB budget |
+| Fuel only on tail loops: nested folds, huge tabulate, branching bounded recursion and bulk copies were unbounded in work | 7.2: fuel per element, per bounded entry and per 64 bytes of bulk copy |
+| Fault report from a view depended on cache hits | 7.3: reported from the tree difference, at most one per frame |
+| `Fault` could not name the failed job, so state could not clear it | `Fault` gains `job`; ids nonzero (3.2, 7.3) |
+| Faults in commands, init, first frame, workers had no rule; "all or nothing" ignored commands of earlier steps | 7.3: atomicity stated precisely, `Fault` phase 3, init fault screen, guarded entries listed |
+| Recursive `Drop`, `same`, conversion and layout can overflow the host stack on deep data | 5.3 item 2 (iterative, capped `same`), 7.3 (depth and node limits in `validate`), 7.4 (iterative `Drop`) |
+| Allocation aborts under many allocations; panic hook, `extern "C"`, `process::exit` | 7.2 `alloc.total`; 7.3 build check and hook rule; the rest is OPEN 1 |
+| Scroll offsets and keyed state depend on painted frames and animation | 4.2 item 4: animation off, aging by view evaluations only |
+| Layout inputs and pointer floats | 4.2 rules (a) to (c): size and pixels per point recorded, integer arithmetic from the host edge, clip-aware hit tests |
+| Events deferred past the 256 cap could be hit-tested against a different layout | 9.1: resolved on receipt |
+| Order of fault, timer, job, I/O and platform inputs within a frame was open | 8.2: one total, recorded order; progress rules; replay `job-missing` |
+| Cancel versus an ended but undelivered job; duplicate ids; progress after cancel | 8.3, 8.6, 7.3 (id free after delivery) |
+| Save cut off at exit; two writes racing | 8.5: one FIFO I/O thread, drain at `Quit` |
+| `same` on closures, floats, NaN, `-0.0`, code addresses merged by the linker, generic instances | 5.3 items 2 and 3 |
+| Entries pin documents; children of a hit were evicted | 5.2 H2 (children marked used, entry cap), 5.3 note |
+| Closures in data, partial application, higher-order primitives, `lazy`, mutual recursion through lambda nodes, constants in cycles | 7.1 call graph and the stricter tail-only rule |
+| Dead-branch `fail` or hole, polymorphic recursion, parallel move in loop lowering, `bounded` bounds | 7.1 (no pruning, `totality.instances`, parallel move, least `N`) |
+| Section numbers pointed at 12 for the owner choices, `Wheel` of C5 lacked `scale` | corrected |
+
+OPEN:
+
+1. Memory exhaustion by steady growth of live data (a state or a job input that grows with every step, each allocation
+   under the caps) still ends the process, because the allocator aborts and a count of live bytes cannot be made
+   deterministic across caches.  A soft live-bytes check in a counting allocator that refuses a program call at its next
+   guard point would contain most of it but would make the fault depend on host allocations; the owner decides
+   whether to add it (a new choice, not recorded in section 13).
+2. A stack overflow in a non-recursive chain is excluded only by the program's size; no check enforces it.
+3. Layout, fonts and egui's text shaping are deterministic for one build on one platform; a trace is not promised to
+   replay across operating systems, font versions or pixels-per-point rounding of different GPUs.
+4. A fault in the host itself (7.4) and the failure of the panic hook still end the process.
