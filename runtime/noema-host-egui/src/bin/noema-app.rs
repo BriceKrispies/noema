@@ -90,6 +90,7 @@ fn window(args: &[String]) -> ExitCode {
     let args = &args[..];
     let mut opts = WindowOpts::default();
     let mut preload: Option<(String, Option<usize>)> = None;
+    let mut frame_log: Option<String> = None;
     let (mut record, mut transcript_out, mut egui_log, mut strict, mut drive_text) = (None::<String>, None::<String>, None::<String>, false, None::<String>);
     #[allow(unused_mut)]
     let mut os_drive: Option<trace::Frames> = None;
@@ -133,6 +134,9 @@ fn window(args: &[String]) -> ExitCode {
                 None => { eprintln!("--os-drive takes a trace"); return ExitCode::from(2); }
             },
             "--close-after-drive" => opts.close_after_drive = true,
+            // the frame log of a drive (`framelog`), and driving at the recording's pace (WG-6867)
+            "--frame-log" => frame_log = it.next().cloned(),
+            "--pace" => opts.pace = true,
             "--shot" => {
                 if let Some((p, n)) = it.next().map(|v| split(v)) { opts.screenshot = Some((p.into(), n.unwrap_or(30) as u64)); }
             }
@@ -194,11 +198,13 @@ fn window(args: &[String]) -> ExitCode {
     if os_drive.is_some() && !opts.record { eprintln!("--os-drive needs --record: the window records what the OS delivered"); return ExitCode::from(2); }
     #[cfg(all(windows, feature = "os-input", debug_assertions))]
     let driver = os_drive.take().map(noema_host_egui::osinput::spawn);
+    opts.frame_log = frame_log.is_some();
     let out = match run_host_with("Noema", host, opts, gpu) {
         Ok(o) => o,
         Err(e) => { eprintln!("window: {e}"); return ExitCode::FAILURE; }
     };
     if let Some(p) = &transcript_out { std::fs::write(p, out.transcript.join("\n") + "\n").expect("write transcript"); }
+    if let Some(p) = &frame_log { std::fs::write(p, noema_host_egui::framelog::encode(&out.frame_log)).expect("write frame log"); }
     if let Some(p) = &egui_log { std::fs::write(p, out.egui_log.join("\n") + "\n").expect("write egui log"); }
     if let (Some(f), Some(h)) = (rec_file.as_mut(), &out.header) {
         use std::io::Write;
