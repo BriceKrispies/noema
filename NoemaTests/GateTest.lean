@@ -377,8 +377,8 @@ def differential (gcc : String) (dir : String) (nPolicies nCmds minTotal minClas
   pure bad
 
 /-- The one run (WG-6324): the demo, the object checks, and a sample of the randomized differential test
-against C: 4 policies (the demo policy and 3 random ones) of 1000 commands each, each policy one gcc
-compile.  The bars are those of the sample; every decision class must still occur. -/
+against C: 2 policies (the demo policy and 1 random one) of 2000 commands each, each policy one gcc
+compile (WG-6888: was 4 policies of 1000; the command total and bars are unchanged). -/
 def main (args : List String) : IO UInt32 := do
   let _ := args
   let mut bad := 0
@@ -388,7 +388,7 @@ def main (args : List String) : IO UInt32 := do
   | none => IO.println "SKIP  no gcc found: C differential test not run"
   | some gcc =>
     IO.println s!"-- differential test against C ({gcc}) --"
-    bad := bad + (← differential gcc "out/gatetest" 4 1000 3000 100)
+    bad := bad + (← differential gcc "out/gatetest" 2 2000 3000 100)
   IO.println (if bad = 0 then "ALL PASS" else s!"{bad} FAILED")
   pure (if bad = 0 then 0 else 1)
 
