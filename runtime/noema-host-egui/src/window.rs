@@ -515,7 +515,9 @@ impl<P: Program> App<P> {
                 if let (true, Kind::Frame { idx, .. }) = (logging, kind) {
                     let draw_ns = td.ns();
                     let (nodes, canvas_px) = crate::telemetry::count(&view.nodes);
-                    let rev = crate::framelog::canvas_rev(&view.nodes);
+                    // a canvas's revision, or the surface writes drawn so far (the frame shows every write before it)
+                    let rev = crate::framelog::canvas_rev(&view.nodes)
+                        .max(self.layout.surfaces.as_ref().map(|s| s.borrow().writes).unwrap_or(0));
                     if let Some(r) = self.shared.borrow_mut().log.as_mut().and_then(|rows| rows.get_mut(idx)) {
                         r.passes += 1;
                         r.draw_ns += draw_ns;
