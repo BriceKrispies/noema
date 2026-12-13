@@ -422,6 +422,7 @@ REFUSED (totality.bound): def eid.impl.layer.walk: bounded(depth(4096)) is above
 | fuel | each back edge of a tail-only component, each element of a fold, map or tabulate, each entry of a bounded member; bulk primitives (concatenation, array copy, `make_mut` copy) charge one unit per 64 bytes touched | a per-root-call counter, `2^28` for `step`, `view`, `done`, `init`; `2^36` per `job` step | fault `loop.fuel` (7.3) |
 | depth | entry of a bounded member | a per-component counter against `N`, incremented at entry and decremented at exit by a guard whose drop cannot fail, reset at each root call | fault `recursion.depth` |
 | stack | entry of a bounded member | the address of a local against the address recorded at the entry of the root call (relative use, not the thread's base, so the host's own frames below the call, which differ between the windowed and the headless host, do not matter): budget 32 MiB | fault `recursion.stack` (a defect: `N` was too large for the frames; logged) |
+| stack (deep chains) | entry of every definition whose longest call depth from a root, in the call graph with the admitted cycles contracted, is above 256 (the emitter computes it from the graph of 7.1) | as the row above | fault `call.stack` (closes the gap of a long non-recursive chain; logged as a defect of the program's shape) |
 | allocation size | array and string creation (`arrMake`, tabulate, concatenation, `strAppend`, repeat) | requested length times element size `<= 1 GiB` before allocating | fault `alloc.size` |
 | allocation total | the same sites, and every growing append | bytes requested in one root call, `<= 4 GiB` (gross, summed at the emitted sites, so deterministic) | fault `alloc.total` |
 
@@ -701,9 +702,10 @@ Each changes a public interface, the saved or replayed trace format, or the core
 | C7 | what the totality check refuses as an abort | (a) every `fail` (and `unreachable`, holes, non-exhaustive cases) reachable from `init`, `step`, `view`, `done`; partial primitives contained at run time; (b) also every partial primitive not dominated by a guard | (a): (b) needs a guard analysis and refuses ordinary indexing |
 | C8 | recursion | (a) tail recursion as loops; other recursion only with `bounded(depth(N))`, `N <= 512`, guarded at run time; (b) refuse all non-tail recursion; (c) no build-time rule, run-time guards only | (a) |
 | C9 | the job interface | (a) the `job` stepper and `done` exports with `Out(S, K)`; (b) jobs as `std.app.Command`s carrying bytes the application encodes; (c) a plain function per job, no progress, cancellation only at the end | (a): typed, progress, cancellation between steps; it is Eidovra's own job protocol |
-| C10 | the trace format | (a) format 3: format 2 plus `job`, `jobp` and `io` lines; a format 2 trace is refused by a format 3 host, since layout moves every widget; (b) format 3 with a converter from format 2 that re-aims recorded pointers by widget | (a): old traces are re-recorded from their scripts, which name widgets, not positions |
+| C10 | the trace format | (a) format 3: format 2 plus `job`, `jobp` and `io` lines and the host's `sourceSha256` in the header (a replay on another operating system, pixels per point or host source is refused as `refused:replay.platform`); a format 2 trace is refused by a format 3 host, since layout moves every widget; (b) format 3 with a converter from format 2 that re-aims recorded pointers by widget | (a): old traces are re-recorded from their scripts, which name widgets, not positions |
 | C11 | the host's core state | (a) committed state, the H1 to H4 caches, surfaces, the job table, as section 5.2 and 8 describe, none of it in the program's state; (b) surfaces and job records inside the program's state | (a) |
 | C12 | the guard constants | fuel `2^28` per UI call and `2^36` per job step; depth cap 512; allocation cap 1 GiB; 64 MiB stacks; 256 events per frame | as listed; they are deterministic, so changing them later changes which runs fault and is itself a decision |
+| C13 | memory exhaustion by steady growth of live data | (a) not contained: the process ends after flushing the trace and telemetry (7.4); (b) a soft live-bytes limit in a counting allocator that faults the next program call at a guard point (contained, but whether and where it faults depends on host allocations, so a replay may differ) | (a), with telemetry of live bytes per window so growth is seen before it ends a run; (b) breaks byte-identical replay |
 
 ## 14. Adversarial review
 
@@ -732,14 +734,13 @@ Fixed in the document:
 | Dead-branch `fail` or hole, polymorphic recursion, parallel move in loop lowering, `bounded` bounds | 7.1 (no pruning, `totality.instances`, parallel move, least `N`) |
 | Section numbers pointed at 12 for the owner choices, `Wheel` of C5 lacked `scale` | corrected |
 
-OPEN:
+Resolved after the review (by the design's author):
 
-1. Memory exhaustion by steady growth of live data (a state or a job input that grows with every step, each allocation
-   under the caps) still ends the process, because the allocator aborts and a count of live bytes cannot be made
-   deterministic across caches.  A soft live-bytes check in a counting allocator that refuses a program call at its next
-   guard point would contain most of it but would make the fault depend on host allocations; the owner decides
-   whether to add it (a new choice, not recorded in section 13).
-2. A stack overflow in a non-recursive chain is excluded only by the program's size; no check enforces it.
-3. Layout, fonts and egui's text shaping are deterministic for one build on one platform; a trace is not promised to
-   replay across operating systems, font versions or pixels-per-point rounding of different GPUs.
-4. A fault in the host itself (7.4) and the failure of the panic hook still end the process.
+| Open item | Handling |
+|---|---|
+| Live-memory exhaustion by steady growth | stated as not contained (7.4) and made an owner choice, C13 in section 13, recommendation (a) |
+| Stack overflow in a long non-recursive chain | 7.2: the stack guard also at every definition deeper than 256 calls from a root (`call.stack`) |
+| Replay across operating systems, fonts and pixels per point | a stated limit: format 3's header records the operating system, the pixels per point and the host's `sourceSha256` (which pins the fonts); a replay under another value of any of them is refused (`refused:replay.platform`), never silently different |
+| A host defect or a failed panic hook ends the process | a stated limit (7.4): host defects are the host's tests' to find, not the program's; the crash flush runs first |
+
+Nothing is left open in the design apart from the owner's choices of section 13.
