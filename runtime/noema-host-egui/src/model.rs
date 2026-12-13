@@ -12,6 +12,7 @@ pub enum ModelError {
     CanvasSize { id: u32 },
     /// a canvas whose damaged rectangle does not lie inside its `w` x `h` pixels
     CanvasDamage { id: u32 },
+    Surface { id: u32, what: &'static str },
     WidgetStates(usize),
     BadNumber(&'static str),
     EmptyTextStyleName,
@@ -32,6 +33,7 @@ impl fmt::Display for ModelError {
             ModelError::DuplicateId(id) => write!(f, "refused:ui.id: id {id} is used twice"),
             ModelError::CanvasSize { id } => write!(f, "refused:ui.canvas: canvas {id} pixel count is not width x height"),
             ModelError::CanvasDamage { id } => write!(f, "refused:ui.canvas: canvas {id} damage rectangle is not inside the canvas"),
+            ModelError::Surface { id, what } => write!(f, "refused:ui.surface: surface node {id}: {what}"),
             ModelError::WidgetStates(n) => write!(f, "refused:ui.style.widgets: {n} widget states, expected 5"),
             ModelError::BadNumber(w) => write!(f, "refused:ui.number: {w} is not a finite non-negative number"),
             ModelError::EmptyTextStyleName => write!(f, "refused:ui.style.text_styles: a text style has no name"),
@@ -183,7 +185,32 @@ pub enum Node {
     GlyphButton { id: u32, rect: Rect, label: Label, glyph: Glyph, enabled: bool, selected: bool, tip: Tip },
     /// a region that is not a control but has a tooltip and an explainer (a status-bar segment, a list row, an overlay)
     Hint { rect: Rect, label: Label, tip: Tip },
+    /// a host surface shown in the rectangle (WG-6874, docs/design/app-runtime.md 6.3): its pixels are the host's,
+    /// written by the surface commands; the node says only how to show it
+    Surface { id: u32, rect: Rect, label: Label, view: SurfaceView, overlay: Vec<Mark>, tip: Tip },
 }
+
+/// How a surface is shown (`std.ui.Zoom`): fitted to the node, or a scale in thousandths of a point per pixel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Zoom { Fit, Scale(u32) }
+
+/// An overlay in surface coordinates (`std.ui.Mark`): `Line` and `Rect` in thousandths of a pixel, `Cells` whole pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mark {
+    Line { x0: i64, y0: i64, x1: i64, y1: i64, width: f64, color: Color },
+    Rect { x: i64, y: i64, w: i64, h: i64, width: f64, color: Color },
+    Cells { x: i32, y: i32, w: u32, h: u32, bits: Vec<u8>, color: Color },
+}
+
+/// What the host draws at the pointer over a surface (`std.ui.Cursor`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cursor { None, Outline(Mask, i32, i32), Cross }
+
+/// `std.ui.SurfaceView`: the surface, its zoom, the surface point (thousandths) at the node's centre, the surfaces
+/// drawn over it, the backdrop (`std.ui.Backdrop`: none, or a checkerboard of two colours and a cell size in points,
+/// the first colour at the surface's top left), whether hover is reported, the cursor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SurfaceView { pub surface: u32, pub zoom: Zoom, pub cx: i64, pub cy: i64, pub layers: Vec<u32>, pub backdrop: Option<(Color, Color, u32)>, pub hover: bool, pub cursor: Cursor }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetVisuals {
@@ -316,6 +343,22 @@ impl Frame {
                     Node::GlyphButton { id, glyph, .. } => {
                         glyph.validate(slots, "glyph is not w x h cells within the palette")?; ids.push(*id)
                     }
+                    Node::Surface { id, view, overlay, .. } => {
+                        if let Zoom::Scale(0) = view.zoom { return Err(ModelError::Surface { id: *id, what: "zoom scale is 0" }); }
+                        if let Some((_, _, 0)) = view.backdrop { return Err(ModelError::Surface { id: *id, what: "checker cell is 0" }); }
+                        if let Cursor::Outline(m, ..) = &view.cursor { m.validate("surface cursor")?; }
+                        for k in overlay {
+                            match k {
+                                Mark::Line { width, .. } | Mark::Rect { width, .. } => finite(*width, "mark width")?,
+                                Mark::Cells { w, h, bits, .. } => {
+                                    if bits.len() as u64 != (*w as u64) * (*h as u64) || bits.iter().any(|b| *b > 1) {
+                                        return Err(ModelError::Surface { id: *id, what: "cells mark is not w x h bytes 0 or 1" });
+                                    }
+                                }
+                            }
+                        }
+                        ids.push(*id)
+                    }
                 }
             }
             Ok(())
@@ -358,6 +401,13 @@ pub enum Event {
     Wheel { x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8 },
     /// the host's: one key press, repeat or release, by egui's key name (docs/design/app-wheel-key-events.md)
     Key { key: String, pressed: bool, repeat: bool, mods: u8 },
+    /// the host's: the program's own code failed and was contained (WG-6874, docs/design/app-runtime.md 7.3): the
+    /// phase (0 step, 1 view, 2 done, 3 command), the job (phase 2, else 0), the definition and the message
+    Fault { phase: u8, job: u64, def: String, message: String },
+    /// the host's: a pointer sample on a `Surface` node (WG-6874): the position in thousandths of a surface pixel
+    /// (floor), the phase (0 press, 1 move while pressed, 2 release, 3 hover), the buttons held (primary 1, secondary 2,
+    /// middle 4), the modifiers and the scale in use (thousandths of a point per pixel)
+    SurfacePointer { id: u32, x: i64, y: i64, phase: u8, buttons: u8, mods: u8, scale: u32 },
 }
 
 impl fmt::Display for Event {
@@ -379,6 +429,8 @@ impl fmt::Display for Event {
             Event::NumberCommitted(id, v) => write!(f, "number_committed {id} {v}"),
             Event::Wheel { x, y, w, h, dx, dy, unit, mods } => write!(f, "wheel {x} {y} {w} {h} {dx} {dy} {unit} {mods}"),
             Event::Key { key, pressed, repeat, mods } => write!(f, "key {key} {} {} {mods}", *pressed as u8, *repeat as u8),
+            Event::Fault { phase, job, def, message } => write!(f, "fault {phase} {job} {def} {}", message.escape_default()),
+            Event::SurfacePointer { id, x, y, phase, buttons, mods, scale } => write!(f, "surface_pointer {id} {x} {y} {phase} {buttons} {mods} {scale}"),
         }
     }
 }

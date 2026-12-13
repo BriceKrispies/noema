@@ -25,6 +25,11 @@ use std::sync::Arc;
 /// The application's state type: the result of its `init` export.
 pub type State = em::NmState;
 
+thread_local! {
+    /// the `std.ui.lazy` hits and misses of the last view (WG-6874)
+    static LAZY: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
 fn label(l: &em::Tstd_ui_Label, what: &'static str) -> Result<Label, ModelError> {
     // the first byte and the rest: a label cannot be empty by construction
     let mut b = vec![l.f_0];
@@ -103,7 +108,31 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C13(id, r, l, g, enabled, selected, tp, hp) => m::Node::GlyphButton {
             id: *id, rect: rect(r), label: label(l, "glyph button")?, glyph: glyph(g), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
         N::C14(r, l, tp, hp) => m::Node::Hint { rect: rect(r), label: label(l, "hint")?, tip: tip(tp, hp) },
+        N::C15(id, r, l, v, ov, tp, hp) => m::Node::Surface {
+            id: *id, rect: rect(r), label: label(l, "surface")?, view: surface_view(v), overlay: ov.iter().map(mark).collect(), tip: tip(tp, hp) },
     })
+}
+
+fn surface_view(v: &em::Tstd_ui_SurfaceView) -> m::SurfaceView {
+    use em::__nm_Tstd_ui_Zoom as Z;
+    use em::__nm_Tstd_ui_Cursor as K;
+    use em::__nm_Tstd_ui_Backdrop as B;
+    m::SurfaceView {
+        surface: v.f_0,
+        zoom: match &*v.f_1.v { Z::C0 => m::Zoom::Fit, Z::C1(s) => m::Zoom::Scale(*s) },
+        cx: v.f_2, cy: v.f_3, layers: v.f_4.to_vec(),
+        backdrop: match &*v.f_5.v { B::C0 => None, B::C1(a, b, n) => Some((color(a), color(b), *n)) }, hover: v.f_6 != 0,
+        cursor: match &*v.f_7.v { K::C0 => m::Cursor::None, K::C1(mk, dx, dy) => m::Cursor::Outline(mask(mk), *dx, *dy), K::C2 => m::Cursor::Cross },
+    }
+}
+
+fn mark(k: &em::Tstd_ui_Mark) -> m::Mark {
+    use em::__nm_Tstd_ui_Mark as M;
+    match &*k.v {
+        M::C0(x0, y0, x1, y1, w, c) => m::Mark::Line { x0: *x0, y0: *y0, x1: *x1, y1: *y1, width: *w, color: color(c) },
+        M::C1(x, y, w, h, sw, c) => m::Mark::Rect { x: *x, y: *y, w: *w, h: *h, width: *sw, color: color(c) },
+        M::C2(x, y, w, h, bits, c) => m::Mark::Cells { x: *x, y: *y, w: *w, h: *h, bits: bits.to_vec(), color: color(c) },
+    }
 }
 
 fn widget_visuals(v: &em::Tstd_ui_WidgetVisuals) -> m::WidgetVisuals {
@@ -163,6 +192,8 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::NumberCommitted(id, v) => E::C13(id, v),
         Event::Wheel { x, y, w, h, dx, dy, unit, mods } => E::C14(x, y, w, h, dx, dy, unit, mods),
         Event::Key { key, pressed, repeat, mods } => E::C15(Arc::from(key), pressed as u8, repeat as u8, mods),
+        Event::Fault { phase, job, def, message } => E::C16(phase, job, Arc::from(def), Arc::from(message)),
+        Event::SurfacePointer { id, x, y, phase, buttons, mods, scale } => E::C17(id, x, y, phase, buttons, mods, scale),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }
@@ -183,6 +214,10 @@ fn command(c: &em::Tstd_app_Command) -> Command {
         C::C8(u) => Command::OpenUrl(u.to_string()),
         C::C9(id, t) => Command::PickFile { id: *id, title: t.to_string() },
         C::C10(id, p, c) => Command::WriteFile { id: *id, path: p.to_string(), contents: c.to_string() },
+        C::C11(id, w, h, fill) => Command::SurfaceAlloc { id: *id, w: *w, h: *h, fill: *fill },
+        C::C12(id, x, y, w, h, px) => Command::SurfacePatch { id: *id, x: *x, y: *y, w: *w, h: *h, pixels: px.clone() },
+        C::C13(id, x, y, w, h, c) => Command::SurfaceFill { id: *id, x: *x, y: *y, w: *w, h: *h, color: *c },
+        C::C14(id) => Command::SurfaceFree(*id),
     }
 }
 
@@ -199,8 +234,13 @@ impl Program for AppProgram {
     fn init() -> State { em::__nm_guard_begin(ROOT_FUEL); em::nm_export_init() }
     fn view(s: &State, w: i32, h: i32) -> Result<Frame, ModelError> {
         em::__nm_guard_begin(ROOT_FUEL);
-        frame(&em::nm_export_view(s.clone(), w, h))
+        let f = em::nm_export_view(s.clone(), w, h);
+        // the `std.ui.lazy` entries this view did not use are dropped (WG-6874, docs/design/app-runtime.md 5.2)
+        let (hits, misses, _) = em::__nm_lazy_sweep();
+        LAZY.with(|l| l.set((hits, misses)));
+        frame(&f)
     }
+    fn lazy_stats() -> (u64, u64) { LAZY.with(|l| l.get()) }
     #[cfg(not(feature = "view-only"))]
     fn step(s: State, now: u64, e: Event) -> (State, Vec<Command>) {
         em::__nm_guard_begin(ROOT_FUEL);
@@ -212,11 +252,11 @@ impl Program for AppProgram {
     fn step(s: State, _now: u64, _e: Event) -> (State, Vec<Command>) { (s, Vec::new()) }
 }
 
-/// The authorities the host grants by default: the window title and close, the log, storage and the timer.  The
+/// The authorities the host grants by default: the window title and close, the log, storage, the timer and surfaces.  The
 /// clipboard and the application operations (`app.open_url`, `app.pick_file`, `app.write_file`) are not granted; a
 /// run grants them explicitly (`noema-app --grant app.open_url`, `--grant-write DIR`).
 pub fn default_authority() -> Authority {
-    Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer")
+    Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer").grant("ui.surface")
 }
 
 #[cfg(all(test, not(feature = "view-only")))]
@@ -234,6 +274,7 @@ mod tests {
             mk(C::C0(t.clone())), mk(C::C1(t.clone())), mk(C::C2(t.clone())), mk(C::C3(t.clone(), t.clone())),
             mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7), mk(C::C8(t.clone())), mk(C::C9(2, t.clone())),
             mk(C::C10(3, t.clone(), t.clone())),
+            mk(C::C11(1, 4, 4, 0)), mk(C::C12(1, 0, 0, 1, 1, Arc::new(vec![0u32]))), mk(C::C13(1, 0, 0, 1, 1, 0)), mk(C::C14(1)),
         ];
         assert_eq!(all.len(), OPS.len());
         for (i, c) in all.iter().enumerate() { assert_eq!(command(c).op(), OPS[i].0, "constructor C{i}"); }

@@ -36,19 +36,26 @@ pub(crate) fn find_entry(items: &[MenuItem], id: u32) -> bool {
     })
 }
 
-/// The canvas node `id` of a frame, searched through clips: its rectangle and pixel size.
-fn find_canvas(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32)> {
-    canvas_node(ns, id).map(|(r, w, h, _)| (r, w, h))
-}
+/// Where a frame shows the pixels of its canvas or surface node `id` (WG-6874): the top left and the size in points
+/// of the whole image (a surface may be larger than its node, or panned), its size in pixels and its pixels.
+pub struct CanvasAt { pub x: f64, pub y: f64, pub pw: f64, pub ph: f64, pub w: u32, pub h: u32, pub pixels: Vec<u32> }
 
-/// The canvas node `id` of a frame, searched through clips: its rectangle, pixel size and pixels.
-pub fn canvas_node(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32, &[u32])> {
+/// The canvas or surface node `id` of a frame, searched through clips (a surface's pixels are the host's, `surfaces`).
+pub fn canvas_at(ns: &[Node], id: u32, surfaces: Option<&crate::command::Surfaces>) -> Option<CanvasAt> {
     ns.iter().find_map(|n| match n {
-        Node::Canvas { id: c, rect, w, h, pixels, .. } if *c == id => Some((*rect, *w, *h, pixels.as_slice())),
-        Node::Clip(_, children) => canvas_node(children, id),
+        Node::Canvas { id: c, rect, w, h, pixels, .. } if *c == id => Some(CanvasAt {
+            x: rect.x as f64, y: rect.y as f64, pw: rect.w as f64, ph: rect.h as f64, w: *w, h: *h, pixels: pixels.clone() }),
+        Node::Surface { id: c, rect, view, .. } if *c == id => {
+            let st = surfaces?.borrow();
+            let s = st.map.get(&view.surface)?;
+            let (ox, oy, scale) = crate::ui::surface_geometry(*rect, view, s.w, s.h);
+            Some(CanvasAt { x: ox, y: oy, pw: s.w as f64 * scale, ph: s.h as f64 * scale, w: s.w, h: s.h, pixels: s.px.clone() })
+        }
+        Node::Clip(_, children) => canvas_at(children, id, surfaces),
         _ => None,
     })
 }
+
 
 /// The `(enabled, selected)` state of the button `id` of a frame, searched through clips.
 fn button_state(ns: &[Node], id: u32) -> Option<(bool, bool)> {
@@ -106,6 +113,7 @@ pub fn dump_view(nodes: &[crate::model::Node]) -> String {
                 Node::GlyphIcon(r, ..) => line(out, d, "glyph_icon", None, *r, "", ""),
                 Node::GlyphButton { id, rect, label, enabled, selected, .. } => line(out, d, "glyph_button", Some(*id), *rect, &fl(*enabled, *selected), label.as_str()),
                 Node::Hint { rect, label, .. } => line(out, d, "hint", None, *rect, "", label.as_str()),
+                Node::Surface { id, rect, label, view, .. } => line(out, d, "surface", Some(*id), *rect, "", &format!("{}\t{}", label.as_str(), view.surface)),
             }
         }
     }
@@ -116,10 +124,10 @@ pub fn dump_view(nodes: &[crate::model::Node]) -> String {
 
 pub(crate) fn canvas_points<P: Program>(s: &Session<P>, id: u32, pts: &[(u32, u32)]) -> Result<Vec<(f32, f32)>, String> {
     let view = s.current_view().map_err(|e| e.to_string())?;
-    let (r, w, h) = find_canvas(&view.nodes, id).ok_or(format!("canvas {id} is not on screen"))?;
+    let c = canvas_at(&view.nodes, id, s.layout.surfaces.as_ref()).ok_or(format!("canvas {id} is not on screen"))?;
     pts.iter().map(|&(x, y)| {
-        if x >= w || y >= h { return Err(format!("pixel ({x}, {y}) is outside canvas {id} of {w} x {h}")); }
-        Ok((r.x as f32 + (x as f32 + 0.5) * r.w as f32 / w as f32, r.y as f32 + (y as f32 + 0.5) * r.h as f32 / h as f32))
+        if x >= c.w || y >= c.h { return Err(format!("pixel ({x}, {y}) is outside canvas {id} of {} x {}", c.w, c.h)); }
+        Ok(((c.x + (x as f64 + 0.5) * c.pw / c.w as f64) as f32, (c.y + (y as f64 + 0.5) * c.ph / c.h as f64) as f32))
     }).collect()
 }
 

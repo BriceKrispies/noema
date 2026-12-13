@@ -277,6 +277,9 @@ pub struct Prof {
     pub views: u32,
     pub view_ns: u64,
     pub validate_ns: u64,
+    /// `std.ui.lazy` results reused and computed by the views (WG-6874)
+    pub lazy_hits: u64,
+    pub lazy_misses: u64,
 }
 
 /// The phases of one frame, measured by the loop that runs it (window or headless).
@@ -291,7 +294,7 @@ pub struct FrameTimes {
 #[derive(Clone, Copy, Debug, Default)]
 struct Sample {
     total: u64, interval: u64, advance: u64, view: u64, validate: u64, draw: u64, dispatch: u64, step: u64,
-    steps: u32, views: u32, nodes: u64, canvas_px: u64, allocs: u64,
+    steps: u32, views: u32, nodes: u64, canvas_px: u64, allocs: u64, lazy_hits: u64, lazy_misses: u64,
 }
 
 /// The size of a value, for a size table: a name and a number.
@@ -332,7 +335,8 @@ impl Frames {
         let allocs = heap().map(|h| h.1.saturating_sub(self.allocs_at_start)).unwrap_or(0);
         if let Some(s) = self.samples.last_mut() {
             *s = Sample { total: t.total_ns, advance: t.advance_ns, view: p.view_ns, validate: p.validate_ns, draw: t.draw_ns,
-                dispatch: t.dispatch_ns, step: p.step_ns, steps: p.steps, views: p.views, nodes, canvas_px, allocs, ..*s };
+                dispatch: t.dispatch_ns, step: p.step_ns, steps: p.steps, views: p.views, nodes, canvas_px, allocs,
+                lazy_hits: p.lazy_hits, lazy_misses: p.lazy_misses, ..*s };
         }
         self.frame += 1;
         if self.samples.len() >= self.window { self.last_sizes = sizes(); self.flush(); }
@@ -358,7 +362,8 @@ impl Frames {
         phase("dispatch", |x| x.dispatch, s); phase("step", |x| x.step, s);
         let mean = |f: fn(&Sample) -> u64| s.iter().map(f).sum::<u64>() as f64 / n as f64;
         for (k, x) in [("steps", mean(|x| x.steps as u64)), ("views", mean(|x| x.views as u64)), ("nodes", mean(|x| x.nodes)),
-                       ("canvas_px", mean(|x| x.canvas_px)), ("allocs", mean(|x| x.allocs))] { a.push((format!("per_frame.{k}"), x)); }
+                       ("canvas_px", mean(|x| x.canvas_px)), ("allocs", mean(|x| x.allocs)),
+                       ("lazy_hits", mean(|x| x.lazy_hits)), ("lazy_misses", mean(|x| x.lazy_misses))] { a.push((format!("per_frame.{k}"), x)); }
         for (k, v) in &self.last_sizes { a.push((format!("size.{k}"), *v as f64)); }
         if let Some((live, allocs)) = heap() { a.push(("size.heap_live_bytes".into(), live as f64)); a.push(("size.heap_allocs_total".into(), allocs as f64)); }
         emit_numeric("frames", self.win_start, now(), &a);

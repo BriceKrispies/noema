@@ -18,7 +18,57 @@ pub const OPS: &[(&str, &str)] = &[
     ("open_url", "app.open_url"),
     ("pick_file", "app.pick_file"),
     ("write_file", "app.write_file"),
+    ("surface.alloc", "ui.surface"),
+    ("surface.patch", "ui.surface"),
+    ("surface.fill", "ui.surface"),
+    ("surface.free", "ui.surface"),
 ];
+
+/// The side of a surface tile in pixels: each tile is one texture of the window, uploaded only where it changed.
+pub const TILE: u32 = 256;
+/// The most pixels one surface may hold (a 8192 x 8192 image).
+pub const SURFACE_MAX_PIXELS: u64 = 1 << 26;
+
+/// One surface (WG-6874, docs/design/app-runtime.md 6.1): its pixels and, per tile, the rectangle `(x0, y0, x1, y1)`
+/// (end exclusive) changed since the window last uploaded that tile.
+#[derive(Clone, Debug, Default)]
+pub struct Surf {
+    pub w: u32,
+    pub h: u32,
+    pub px: Vec<u32>,
+    pub dirty: Vec<Option<(u32, u32, u32, u32)>>,
+    /// raised by every allocation: the window drops its textures of an older one
+    pub gen: u64,
+}
+
+impl Surf {
+    pub fn tiles_x(&self) -> u32 { self.w.div_ceil(TILE) }
+    pub fn tiles_y(&self) -> u32 { self.h.div_ceil(TILE) }
+    /// Mark the rectangle changed in every tile it touches.
+    pub fn mark(&mut self, x: u32, y: u32, w: u32, h: u32) {
+        if w == 0 || h == 0 { return; }
+        let tx = self.tiles_x();
+        for ty in y / TILE..=(y + h - 1) / TILE {
+            for txi in x / TILE..=(x + w - 1) / TILE {
+                let (bx, by) = (txi * TILE, ty * TILE);
+                let r = (x.max(bx) - bx, y.max(by) - by, (x + w).min(bx + TILE) - bx, (y + h).min(by + TILE) - by);
+                let d = &mut self.dirty[(ty * tx + txi) as usize];
+                *d = Some(match *d { None => r, Some(o) => (o.0.min(r.0), o.1.min(r.1), o.2.max(r.2), o.3.max(r.3)) });
+            }
+        }
+    }
+}
+
+/// The surfaces of a run, shared by the executor (which writes them) and the window (which uploads what changed).
+#[derive(Debug, Default)]
+pub struct SurfaceStore { pub map: BTreeMap<u32, Surf>, pub gen: u64 }
+
+pub type Surfaces = std::rc::Rc<std::cell::RefCell<SurfaceStore>>;
+
+/// FNV-1a over the pixels: what a transcript line shows of a patch instead of its pixels.
+pub fn pixels_hash(px: &[u32]) -> u64 {
+    px.iter().fold(0xcbf29ce484222325u64, |h, p| p.to_le_bytes().iter().fold(h, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3)))
+}
 
 /// How long after `store.append` executes the host reports `Event::StoreDone` for it (the platform's write
 /// returning), in milliseconds of the program's clock.
@@ -47,6 +97,14 @@ pub enum Command {
     /// write `contents` to `path`, which must lie in a directory the grant of `app.write_file` names; the host
     /// answers with `Event::FileWritten(id)` or `Event::HostRefused(id, reason)`
     WriteFile { id: u64, path: String, contents: String },
+    /// create or replace surface `id` of `w` x `h` pixels, every pixel `fill`
+    SurfaceAlloc { id: u32, w: u32, h: u32, fill: u32 },
+    /// replace a rectangle of surface `id` with `w * h` pixels, row major
+    SurfacePatch { id: u32, x: u32, y: u32, w: u32, h: u32, pixels: std::sync::Arc<Vec<u32>> },
+    /// fill a rectangle of surface `id`
+    SurfaceFill { id: u32, x: u32, y: u32, w: u32, h: u32, color: u32 },
+    /// drop surface `id`
+    SurfaceFree(u32),
 }
 
 impl Command {
@@ -63,12 +121,17 @@ impl Command {
             Command::OpenUrl(_) => "open_url",
             Command::PickFile { .. } => "pick_file",
             Command::WriteFile { .. } => "write_file",
+            Command::SurfaceAlloc { .. } => "surface.alloc",
+            Command::SurfacePatch { .. } => "surface.patch",
+            Command::SurfaceFill { .. } => "surface.fill",
+            Command::SurfaceFree(_) => "surface.free",
         }
     }
     /// the request id the host's answer carries (`0` for an operation with no id)
     pub fn request_id(&self) -> u64 {
         match self {
             Command::PickFile { id, .. } | Command::WriteFile { id, .. } => *id,
+            Command::SurfaceAlloc { id, .. } | Command::SurfacePatch { id, .. } | Command::SurfaceFill { id, .. } | Command::SurfaceFree(id) => *id as u64,
             _ => 0,
         }
     }
@@ -94,6 +157,10 @@ impl fmt::Display for Command {
             Command::WriteFile { id, path, contents } => {
                 write!(f, "{} {} {} {}", self.op(), id, path.escape_default(), contents.escape_default())
             }
+            Command::SurfaceAlloc { id, w, h, fill } => write!(f, "{} {id} {w} {h} {fill:08x}", self.op()),
+            Command::SurfacePatch { id, x, y, w, h, pixels } => write!(f, "{} {id} {x} {y} {w} {h} #{:016x}", self.op(), pixels_hash(pixels)),
+            Command::SurfaceFill { id, x, y, w, h, color } => write!(f, "{} {id} {x} {y} {w} {h} {color:08x}", self.op()),
+            Command::SurfaceFree(id) => write!(f, "{} {id}", self.op()),
         }
     }
 }
@@ -227,6 +294,8 @@ pub struct Effects {
     pub dirty_window: bool,
     /// requests the host still has to perform (`open_url`, `pick_file`, `write_file`), in order
     pub requests: Vec<Command>,
+    /// the surfaces the surface commands write (shared with the window, which uploads their changed tiles)
+    pub surfaces: Surfaces,
 }
 
 /// Execute one command at program time `now` (ms): only if its authority is granted.
@@ -254,8 +323,51 @@ pub fn execute(c: &Command, auth: &Authority, fx: &mut Effects, now: u64) -> Out
         Command::TimerCancel => fx.wake = None,
         Command::WindowClose => { fx.close = true; fx.dirty_window = true; }
         Command::OpenUrl(_) | Command::PickFile { .. } | Command::WriteFile { .. } => fx.requests.push(c.clone()),
+        Command::SurfaceAlloc { .. } | Command::SurfacePatch { .. } | Command::SurfaceFill { .. } | Command::SurfaceFree(_) => {
+            if let Err(reason) = surface(c, &mut fx.surfaces.borrow_mut()) { return Outcome::Denied { op: c.op(), reason }; }
+        }
     }
     Outcome::Done(c.op())
+}
+
+/// Run one surface command on the store, or the reason it is refused (nothing changes then).
+fn surface(c: &Command, st: &mut SurfaceStore) -> Result<(), &'static str> {
+    let inside = |s: &Surf, x: u32, y: u32, w: u32, h: u32| (x as u64) + (w as u64) <= s.w as u64 && (y as u64) + (h as u64) <= s.h as u64;
+    match c {
+        Command::SurfaceAlloc { id, w, h, fill } => {
+            if *w == 0 || *h == 0 { return Err("zero-size"); }
+            if (*w as u64) * (*h as u64) > SURFACE_MAX_PIXELS { return Err("too-large"); }
+            st.gen += 1;
+            let mut s = Surf { w: *w, h: *h, px: vec![*fill; (*w as usize) * (*h as usize)], dirty: Vec::new(), gen: st.gen };
+            s.dirty = vec![None; (s.tiles_x() * s.tiles_y()) as usize];
+            s.mark(0, 0, *w, *h);
+            st.map.insert(*id, s);
+        }
+        Command::SurfacePatch { id, x, y, w, h, pixels } => {
+            let s = st.map.get_mut(id).ok_or("unknown-id")?;
+            if !inside(s, *x, *y, *w, *h) { return Err("outside"); }
+            if pixels.len() as u64 != (*w as u64) * (*h as u64) { return Err("pixel-count"); }
+            let sw = s.w as usize;
+            for row in 0..*h as usize {
+                let o = (*y as usize + row) * sw + *x as usize;
+                s.px[o..o + *w as usize].copy_from_slice(&pixels[row * *w as usize..(row + 1) * *w as usize]);
+            }
+            s.mark(*x, *y, *w, *h);
+        }
+        Command::SurfaceFill { id, x, y, w, h, color } => {
+            let s = st.map.get_mut(id).ok_or("unknown-id")?;
+            if !inside(s, *x, *y, *w, *h) { return Err("outside"); }
+            let sw = s.w as usize;
+            for row in 0..*h as usize {
+                let o = (*y as usize + row) * sw + *x as usize;
+                s.px[o..o + *w as usize].fill(*color);
+            }
+            s.mark(*x, *y, *w, *h);
+        }
+        Command::SurfaceFree(id) => { st.map.remove(id).ok_or("unknown-id")?; }
+        _ => {}
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -268,8 +380,44 @@ mod tests {
         let lean = [("window.set_title", "ui.window"), ("clipboard.write", "ui.clipboard"), ("log.write", "log.write"),
                     ("storage.write", "storage.write"), ("store.append", "storage.write"), ("timer.wake_at", "timer"),
                     ("timer.cancel", "timer"), ("window.close", "ui.window"), ("open_url", "app.open_url"),
-                    ("pick_file", "app.pick_file"), ("write_file", "app.write_file")];
+                    ("pick_file", "app.pick_file"), ("write_file", "app.write_file"), ("surface.alloc", "ui.surface"),
+                    ("surface.patch", "ui.surface"), ("surface.fill", "ui.surface"), ("surface.free", "ui.surface")];
         assert_eq!(OPS, &lean);
+    }
+
+    #[test]
+    fn surfaces_patch_fill_and_refuse() {
+        let auth = Authority::none().grant("ui.surface");
+        let mut fx = Effects::default();
+        let run = |c: Command, fx: &mut Effects| execute(&c, &auth, fx, 0);
+        assert_eq!(run(Command::SurfaceAlloc { id: 1, w: 300, h: 2, fill: 7 }, &mut fx), Outcome::Done("surface.alloc"));
+        {
+            let st = fx.surfaces.borrow();
+            let s = &st.map[&1];
+            assert_eq!((s.tiles_x(), s.tiles_y(), s.px.len()), (2, 1, 600));
+            assert_eq!(s.dirty, vec![Some((0, 0, 256, 2)), Some((0, 0, 44, 2))]);
+        }
+        fx.surfaces.borrow_mut().map.get_mut(&1).unwrap().dirty = vec![None, None];
+        let px = std::sync::Arc::new(vec![1, 2, 3, 4]);
+        assert_eq!(run(Command::SurfacePatch { id: 1, x: 255, y: 0, w: 2, h: 2, pixels: px }, &mut fx), Outcome::Done("surface.patch"));
+        {
+            let st = fx.surfaces.borrow();
+            let s = &st.map[&1];
+            assert_eq!((s.px[255], s.px[256], s.px[555], s.px[556]), (1, 2, 3, 4));
+            assert_eq!(s.dirty, vec![Some((255, 0, 256, 2)), Some((0, 0, 1, 2))]);
+        }
+        assert_eq!(run(Command::SurfaceFill { id: 1, x: 299, y: 1, w: 1, h: 1, color: 9 }, &mut fx), Outcome::Done("surface.fill"));
+        assert_eq!(fx.surfaces.borrow().map[&1].px[599], 9);
+        let bad = |c: Command, fx: &mut Effects| run(c, fx).refusal().unwrap();
+        assert_eq!(bad(Command::SurfaceFill { id: 1, x: 299, y: 1, w: 2, h: 1, color: 0 }, &mut fx), "surface.fill.outside");
+        assert_eq!(bad(Command::SurfacePatch { id: 1, x: 0, y: 0, w: 2, h: 1, pixels: std::sync::Arc::new(vec![0]) }, &mut fx), "surface.patch.pixel-count");
+        assert_eq!(bad(Command::SurfacePatch { id: 2, x: 0, y: 0, w: 0, h: 0, pixels: std::sync::Arc::new(vec![]) }, &mut fx), "surface.patch.unknown-id");
+        assert_eq!(bad(Command::SurfaceAlloc { id: 2, w: 0, h: 1, fill: 0 }, &mut fx), "surface.alloc.zero-size");
+        assert_eq!(run(Command::SurfaceFree(1), &mut fx), Outcome::Done("surface.free"));
+        assert!(fx.surfaces.borrow().map.is_empty());
+        assert_eq!(execute(&Command::SurfaceFree(1), &Authority::none(), &mut fx, 0).refusal().unwrap(), "surface.free.authority-not-granted");
+        let line = format!("{}", Command::SurfacePatch { id: 1, x: 0, y: 0, w: 1, h: 1, pixels: std::sync::Arc::new(vec![0]) });
+        assert!(line.starts_with("surface.patch 1 0 0 1 1 #"), "{line}");
     }
 
     #[test]

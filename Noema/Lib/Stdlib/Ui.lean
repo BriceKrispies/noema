@@ -21,7 +21,12 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Text` | `Mk(text: str, size: f64, font: Font, color: Color)` |
 | `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool, tip: str, help: str) \| Separator \| Sub(label: Label, items: array(MenuItem), tip: str, help: str)` |
 | `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem), tip: str, help: str)` |
-| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool, tip: str, help: str) \| Field(id: u32, Rect, Label, value: str, tip: str, help: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64, tip: str, help: str) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect, tip: str, help: str) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool, tip: str, help: str) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool, tip: str, help: str) \| Hint(Rect, Label, tip: str, help: str)` |
+| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool, tip: str, help: str) \| Field(id: u32, Rect, Label, value: str, tip: str, help: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64, tip: str, help: str) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect, tip: str, help: str) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool, tip: str, help: str) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool, tip: str, help: str) \| Hint(Rect, Label, tip: str, help: str) \| Surface(id: u32, Rect, Label, view: SurfaceView, overlay: array(Mark), tip: str, help: str)` |
+| `std.ui.Zoom` | `ZoomFit \| ZoomScale(milli: u32)`: the points one surface pixel covers, in thousandths, or the largest scale at which the surface fits the node |
+| `std.ui.Mark` | `MarkLine(x0, y0, x1, y1: i64, width: f64, Color) \| MarkRect(x, y, w, h: i64, width: f64, Color) \| MarkCells(x, y: i32, w, h: u32, bits: array(u8), Color)`: an overlay in surface coordinates (thousandths of a pixel for `MarkLine` and `MarkRect`, whole pixels for `MarkCells`, whose `bits` are `w * h` bytes `0` or `1`) |
+| `std.ui.Cursor` | `NoCursor \| OutlineCursor(Mask, dx: i32, dy: i32) \| CrossCursor`: what the host draws at the pointer over a surface (`OutlineCursor`: the mask's set cells in surface pixels, its top left at the pointer's pixel plus `dx, dy`) |
+| `std.ui.Backdrop` | `NoBackdrop \| Checker(a: Color, b: Color, cell: u32)`: what is drawn under the surface: nothing, or a checkerboard of `cell`-point squares, `a` at the surface's top left |
+| `std.ui.SurfaceView` | `Mk(surface: u32, zoom: Zoom, cx: i64, cy: i64, layers: array(u32), backdrop: Backdrop, hover: bool, cursor: Cursor)`: `cx, cy` the surface point (thousandths of a pixel) at the centre of the node; `layers` other surfaces drawn over it |
 | `std.ui.Mask` | `Mk(w: u32, h: u32, bits: array(u8))`: `w * h` bytes, row-major from the top left, each `0` (clear) or `1` (set); a host refuses any other byte and any other length |
 | `std.ui.Glyph` | `Mk(w: u32, h: u32, cells: array(u8))`: a palette-indexed colour icon, `w * h` bytes, row-major from the top left; cell `0` is transparent, cell `k` (1 or more) is slot `k` of the icon palette (`palette[k - 1]`); a host refuses a length other than `w * h` and a cell larger than the number of slots |
 | `std.ui.IconPalette` | `Mk(rest: array(Color), hover: array(Color), pressed: array(Color), disabled: array(Color))`: the colour of each slot (slot `k` is element `k - 1`) in each button state; the four arrays have the same length, which is the number of slots (the type fixes none) |
@@ -31,7 +36,7 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Tooltips` | `Mk(enabled: bool, delay_ms: u32, expand_on_focus: bool, expand_key: str, tip_max_width: u32, help_max_width: u32, help_max_height: u32)` |
 | `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed, icons: IconPalette, tooltips: Tooltips)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
 | `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool, mods: u8) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)`, then `Wheel(x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8) \| Key(key: str, pressed: bool, repeat: bool, mods: u8)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool, mods: u8) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)`, then `Wheel(x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8) \| Key(key: str, pressed: bool, repeat: bool, mods: u8)`, then `Fault(phase: u8, job: u64, def: str, message: str)`, then `SurfacePointer(id: u32, x: i64, y: i64, phase: u8, buttons: u8, mods: u8, scale: u32)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
 
 The three host operations at the end of `std.app.Command`, each performed only under its granted authority (default deny):
@@ -82,6 +87,32 @@ pages), positive `dy` up; `Key(key, pressed, repeat, mods)` is one press, repeat
 egui, not reported while a `Field` or `Number` has keyboard focus.  The clipboard shortcuts arrive as `Key("C" | "X" | "V",
 true, false, command)`.
 
+`Fault(phase, job, def, message)` (WG-6874, `docs/design/app-runtime.md` 7.3) tells the program that its own code
+failed and was contained: `phase` `0` a step (the state stayed as it was before the event and none of the step's
+commands ran), `1` a view (the last frame stays on screen), `2` a job's `done`, `3` a command; `job` is the id of the job
+for phase `2`, else `0`; `def` is the definition that failed and `message` the failure.  It is queued for the next
+advance.  A fault while the program handles a `Fault` event is recorded and not reported again, so a handler that fails
+cannot loop.
+
+`std.ui.lazy(f, a)` (WG-6874) is `f(a)`; the Rust target keeps its results, so a view that wraps a subtree in
+`lazy(view_of_panel, panel_model)` recomputes the subtree only when the model is not *same* as at an earlier call
+there (equal scalars bit for bit, shared values the same pointer or equal part by part).  `f` is a definition, given
+with any leading arguments (`lazy(view.panel(Theme), Model)`); the leading arguments are part of the key.
+
+Surfaces (WG-6874, `docs/design/app-runtime.md` section 6).  A surface is an RGBA image the host keeps (pixels packed
+`0xAABBGGRR` as for `Canvas`), identified by a `u32` and written only by the commands `SurfaceAlloc(id, w, h, fill)`
+(create or replace it, every pixel `fill`), `SurfacePatch(id, x, y, w, h, pixels)` (replace the rectangle; `w * h`
+pixels, row major), `SurfaceFill(id, x, y, w, h, color)` and `SurfaceFree(id)`, under the authority `ui.surface`.  A
+rectangle outside the surface, a wrong pixel count, an unknown id or a size of `0` is refused and answered with
+`HostRefused(id, "surface.<op>.<reason>")`.  So no pixel passes through `view`: the program patches what changed, the host
+uploads only the patched tiles (256 by 256 pixels), and the node `Surface(id, Rect, Label, view, overlay, tip, help)` shows
+the surface `view.surface` in its rectangle at `view.zoom` with the surface point `view.cx, view.cy` at the node's centre,
+then `view.layers` over it, then the `overlay` marks, then the cursor.  A press on a `Surface`, every pointer sample while
+it is held, and the release arrive as `SurfacePointer(id, x, y, phase, buttons, mods, scale)`: `x, y` in thousandths of a
+surface pixel (floor), `phase` `0` press, `1` move while pressed, `2` release, `3` hover (only with `view.hover`),
+`buttons` primary 1, secondary 2, middle 4, `scale` the zoom in use in thousandths (so a program that shows `ZoomFit` can
+zoom from it).
+
 A `Canvas` carries a `revision` and a `damage` rectangle so that a host re-uploads only what changed (WG-6837, owner
 decision Q5 of WG-6834, 2026-12-12).  `revision` `0` means unversioned: the host compares the pixels with what it holds for
 the canvas `id` and uploads them all when they differ.  A revision other than `0` is the program's promise that every
@@ -116,7 +147,7 @@ A `Button`, `IconButton`, `Field`, `Number` or `Canvas` reports its events with 
 -/
 namespace Noema.Stdlib
 
-open Noema
+open Noema Noema.Regex.Dsl
 
 private def ui (n : String) : Ty := .adt ("std.ui." ++ n) []
 private def c (n : String) (fs : List Ty) : CtorDecl := ⟨n, fs⟩
@@ -154,7 +185,15 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "IconButton" [.u32, rect, label, ui "Mask", .bool, .bool, .str, .str],
         c "GlyphIcon" [rect, ui "Glyph", .u8],
         c "GlyphButton" [.u32, rect, label, ui "Glyph", .bool, .bool, .str, .str],
-        c "Hint" [rect, label, .str, .str] ]),
+        c "Hint" [rect, label, .str, .str],
+        c "Surface" [.u32, rect, label, ui "SurfaceView", .array (ui "Mark"), .str, .str] ]),
+    ("std.ui.Zoom", sum [c "ZoomFit" [], c "ZoomScale" [.u32]]),
+    ("std.ui.Mark", sum
+      [ c "MarkLine" [.i64, .i64, .i64, .i64, .f64, color], c "MarkRect" [.i64, .i64, .i64, .i64, .f64, color],
+        c "MarkCells" [.i32, .i32, .u32, .u32, .array .u8, color] ]),
+    ("std.ui.Cursor", sum [c "NoCursor" [], c "OutlineCursor" [ui "Mask", .i32, .i32], c "CrossCursor" []]),
+    ("std.ui.Backdrop", sum [c "NoBackdrop" [], c "Checker" [color, color, .u32]]),
+    ("std.ui.SurfaceView", rec [.u32, ui "Zoom", .i64, .i64, .array .u32, ui "Backdrop", .bool, ui "Cursor"]),
     ("std.ui.Tooltips", rec [.bool, .u32, .bool, .str, .u32, .u32, .u32]),
     ("std.ui.WidgetVisuals", rec [color, color, .f64, color, .u8, .f64, color, .f64]),
     ("std.ui.TextStyle", rec [.str, .f64, font]),
@@ -167,12 +206,22 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "CanvasPointer" [.u32, .u32, .u32, .bool, .u8], c "Tick" [], c "StoreDone" [.u64],
         c "FilePicked" [.u64, .str], c "FilePickCancelled" [.u64], c "FileWritten" [.u64], c "HostRefused" [.u64, .str],
         c "Started" [.u64], c "FieldCommitted" [.u32, .str], c "NumberCommitted" [.u32, .i64],
-        c "Wheel" [.i32, .i32, .i32, .i32, .i32, .i32, .u8, .u8], c "Key" [.str, .bool, .bool, .u8] ]),
+        c "Wheel" [.i32, .i32, .i32, .i32, .i32, .i32, .u8, .u8], c "Key" [.str, .bool, .bool, .u8],
+        c "Fault" [.u8, .u64, .str, .str],
+        c "SurfacePointer" [.u32, .i64, .i64, .u8, .u8, .u8, .u32] ]),
     ("std.app.Command", sum
       [ c "WindowSetTitle" [.str], c "ClipboardWrite" [.str], c "LogWrite" [.str], c "StorageWrite" [.str, .str],
         c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [],
-        c "OpenUrl" [.str], c "PickFile" [.u64, .str], c "WriteFile" [.u64, .str, .str] ]) ]
+        c "OpenUrl" [.str], c "PickFile" [.u64, .str], c "WriteFile" [.u64, .str, .str],
+        c "SurfaceAlloc" [.u32, .u32, .u32, .u32], c "SurfacePatch" [.u32, .u32, .u32, .u32, .u32, .array .u32],
+        c "SurfaceFill" [.u32, .u32, .u32, .u32, .u32, .u32], c "SurfaceFree" [.u32] ]) ]
 
-def uiObjects : Objs := uiTypes.map fun (n, d) => (n, SemObject.type d)
+/-- `std.ui.lazy(f, a)` is `f(a)` (WG-6874, `docs/design/app-runtime.md` section 5.1).  The Rust target keeps the
+results of its calls: a call at the same place whose function is the same definition with *same* leading arguments,
+and whose argument is *same*, returns the kept result.  Every other target, the reference machine and the build-time
+checks read it as the definition it is. -/
+def lazyDef : DefDecl := gdef 2 [.arrow (tv 0) [] (tv 1), tv 0] (tv 1) (a2 fun f a => appB f a)
+
+def uiObjects : Objs := uiTypes.map (fun (n, d) => (n, SemObject.type d)) ++ defs [("std.ui.lazy", lazyDef)]
 
 end Noema.Stdlib
