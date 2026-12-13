@@ -79,13 +79,17 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
   if !cmdProblems.isEmpty then .error (cmdProblems.map fun p => s!"REFUSED (host operation): {p}") else
   let info2 := if cmdTy.isEmpty then [] else
     [s!"{cmdTy} is the {Codegen.HostEgui.runtime.ops.length} operations of {Codegen.HostEgui.runtime.id}"]
-  -- a definition that calls only itself in tail position is lowered as a loop (a mutual tail cycle is not yet)
+  -- a tail-only cycle is lowered as a loop: of one definition in place, of several as one merged loop
   let defOf (n : String) : String := (((n.splitOn "{").headD n).splitOn "|").headD n
-  let loops := ((tot.plan.tailOnly.filter (·.length == 1)).flatten.map defOf).eraseDups
+  let cycles := tot.plan.tailOnly.map fun ms => (ms.map defOf).eraseDups
+  let loops := ((cycles.filter (·.length == 1)).flatten).eraseDups
+  let mloops := cycles.filter (·.length > 1)
+  -- a definition deep in the call graph checks the stack at entry (a long chain that is not a recursion)
+  let deep := (tot.plan.deep.map defOf).eraseDups
   -- a member of a bounded recursion checks its component's depth and the stack at entry
   let bounded := ((tot.plan.bounded.zip (List.range tot.plan.bounded.length)).flatMap fun ((ms, n), k) =>
     ((ms.filter (!Codegen.Totality.isLambda ·)).map defOf).eraseDups.map fun d => (d, k, n))
-  match Codegen.Kernel.buildExportsPlaced Codegen.Rust.spec P exports loops bounded with
+  match Codegen.Kernel.buildExportsPlaced Codegen.Rust.spec P exports loops bounded mloops deep with
   | .error rs => .error (rs.map fun r => s!"REFUSED ({r.construct}): {r.site}: {r.reason}")
   | .ok (m, places) =>
     match Codegen.Rust.check m with
