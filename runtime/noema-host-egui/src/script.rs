@@ -64,8 +64,9 @@ pub fn canvas_at(ns: &[Node], id: u32, surfaces: Option<&crate::command::Surface
 fn button_state(ns: &[Node], id: u32) -> Option<(bool, bool)> {
     ns.iter().find_map(|n| match n {
         Node::Button { id: b, enabled, selected, .. } | Node::IconButton { id: b, enabled, selected, .. }
-        | Node::GlyphButton { id: b, enabled, selected, .. } if *b == id => Some((*enabled, *selected)),
-        Node::Clip(_, children) => button_state(children, id),
+        | Node::GlyphButton { id: b, enabled, selected, .. } | Node::FaceButton { id: b, enabled, selected, .. }
+        | Node::Tab { id: b, enabled, selected, .. } if *b == id => Some((*enabled, *selected)),
+        Node::Clip(_, children) | Node::Region { children, .. } | Node::Group { children, .. } => button_state(children, id),
         _ => None,
     })
 }
@@ -93,35 +94,62 @@ fn click<P: Program>(s: &mut Session<P>, id: u32) -> Result<(), String> {
 /// (`noema-app record --view-dump FILE`, which adds a last line `pointer X Y`, the pointer in points); it holds nothing the program did not draw.
 pub fn dump_view(nodes: &[crate::model::Node]) -> String {
     use crate::model::Node;
-    fn line(out: &mut String, d: usize, kind: &str, id: Option<u32>, r: crate::model::Rect, flags: &str, text: &str) {
-        out.push_str(&format!("{}{kind} {} {} {} {} {} {} {}\n", "  ".repeat(d), id.map(|i| i.to_string()).unwrap_or("-".into()),
-            r.x, r.y, r.w, r.h, if flags.is_empty() { "-" } else { flags }, text.escape_default()));
+    // `icon` is the picture's name (`-` for none); `group` the labels of the enclosing `Group`s and `Region`s joined by `/`
+    // (`-` for none).  Both follow the text after a real tab, so a reader of the first columns is unaffected (WG-6898).
+    fn line(out: &mut String, d: usize, group: &str, kind: &str, id: Option<u32>, r: crate::model::Rect, flags: &str, text: &str, icon: &str) {
+        out.push_str(&format!("{}{kind} {} {} {} {} {} {} {}\t{icon}\t{}\n", "  ".repeat(d), id.map(|i| i.to_string()).unwrap_or("-".into()),
+            r.x, r.y, r.w, r.h, if flags.is_empty() { "-" } else { flags }, text.escape_default(), if group.is_empty() { "-" } else { group }));
     }
-    fn go(out: &mut String, d: usize, ns: &[Node]) {
+    fn go(out: &mut String, d: usize, group: &str, ns: &[Node]) {
         let fl = |e: bool, s: bool| format!("{}{}", if e { "e" } else { "" }, if s { "s" } else { "" });
+        let join = |g: &str, l: &str| if g.is_empty() { l.to_string() } else { format!("{g}/{l}") };
+        let ln = |out: &mut String, kind: &str, id: Option<u32>, r: crate::model::Rect, flags: &str, text: &str, icon: &str| line(out, d, group, kind, id, r, flags, text, icon);
         for n in ns {
             match n {
-                Node::Fill(r, _) => line(out, d, "fill", None, *r, "", ""),
-                Node::Border(r, ..) => line(out, d, "border", None, *r, "", ""),
-                Node::Line { x0, y0, x1, y1, .. } => line(out, d, "line", None, crate::model::Rect { x: *x0, y: *y0, w: x1 - x0, h: y1 - y0 }, "", ""),
-                Node::Text { rect, text, .. } => line(out, d, "text", None, *rect, "", text.text.as_str()),
-                Node::Button { id, rect, label, text, enabled, selected, .. } => line(out, d, "button", Some(*id), *rect, &fl(*enabled, *selected), &format!("{}\t{}", label.as_str(), text.text)),
-                Node::Field { id, rect, label, value, .. } => line(out, d, "field", Some(*id), *rect, "", &format!("{}\t{value}", label.as_str())),
-                Node::Number { id, rect, label, value, .. } => line(out, d, "number", Some(*id), *rect, "", &format!("{}\t{value}", label.as_str())),
-                Node::Canvas { id, rect, label, w, h, .. } => line(out, d, "canvas", Some(*id), *rect, "", &format!("{}\t{w}x{h}", label.as_str())),
-                Node::Clip(r, kids) => { line(out, d, "clip", None, *r, "", ""); go(out, d + 1, kids); }
-                Node::MenuBar(r, menus) => line(out, d, "menubar", None, *r, "", &menus.iter().map(|m| m.title.as_str()).collect::<Vec<_>>().join("\t")),
-                Node::Icon(r, ..) => line(out, d, "icon", None, *r, "", ""),
-                Node::IconButton { id, rect, label, enabled, selected, .. } => line(out, d, "icon_button", Some(*id), *rect, &fl(*enabled, *selected), label.as_str()),
-                Node::GlyphIcon(r, ..) => line(out, d, "glyph_icon", None, *r, "", ""),
-                Node::GlyphButton { id, rect, label, enabled, selected, .. } => line(out, d, "glyph_button", Some(*id), *rect, &fl(*enabled, *selected), label.as_str()),
-                Node::Hint { rect, label, .. } => line(out, d, "hint", None, *rect, "", label.as_str()),
-                Node::Surface { id, rect, label, view, .. } => line(out, d, "surface", Some(*id), *rect, "", &format!("{}\t{}", label.as_str(), view.surface)),
+                Node::Fill(r, _) => ln(out, "fill", None, *r, "", "", "-"),
+                Node::Border(r, ..) => ln(out, "border", None, *r, "", "", "-"),
+                Node::Line { x0, y0, x1, y1, .. } => ln(out, "line", None, crate::model::Rect { x: *x0, y: *y0, w: x1 - x0, h: y1 - y0 }, "", "", "-"),
+                Node::Text { rect, text, .. } => ln(out, "text", None, *rect, "", text.text.as_str(), "-"),
+                Node::Button { id, rect, label, text, enabled, selected, .. } => ln(out, "button", Some(*id), *rect, &fl(*enabled, *selected), &format!("{}\t{}", label.as_str(), text.text), "-"),
+                Node::Field { id, rect, label, value, .. } => ln(out, "field", Some(*id), *rect, "", &format!("{}\t{value}", label.as_str()), "-"),
+                Node::Number { id, rect, label, value, .. } => ln(out, "number", Some(*id), *rect, "", &format!("{}\t{value}", label.as_str()), "-"),
+                Node::Canvas { id, rect, label, w, h, .. } => ln(out, "canvas", Some(*id), *rect, "", &format!("{}\t{w}x{h}", label.as_str()), "-"),
+                Node::Clip(r, kids) => { ln(out, "clip", None, *r, "", "", "-"); go(out, d + 1, group, kids); }
+                Node::MenuBar(r, menus) => ln(out, "menubar", None, *r, "", &menus.iter().map(|m| m.title.as_str()).collect::<Vec<_>>().join("\t"), "-"),
+                Node::Icon(r, ..) => ln(out, "icon", None, *r, "", "", "-"),
+                Node::IconButton { id, rect, label, enabled, selected, .. } => ln(out, "icon_button", Some(*id), *rect, &fl(*enabled, *selected), label.as_str(), "-"),
+                Node::GlyphIcon(r, ..) => ln(out, "glyph_icon", None, *r, "", "", "-"),
+                Node::GlyphButton { id, rect, label, enabled, selected, .. } => ln(out, "glyph_button", Some(*id), *rect, &fl(*enabled, *selected), label.as_str(), "-"),
+                Node::Hint { rect, label, .. } => ln(out, "hint", None, *rect, "", label.as_str(), "-"),
+                Node::Panel { rect, .. } => ln(out, "panel", None, *rect, "", "", "-"),
+                Node::FaceButton { id, rect, label, face, enabled, selected, .. } => ln(out, "face_button", Some(*id), *rect, &fl(*enabled, *selected),
+                    &format!("{}\t{}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" }), face.pic.name()),
+                Node::Tab { id, rect, label, face, selected, enabled, .. } => ln(out, "tab", Some(*id), *rect, &fl(*enabled, *selected),
+                    &format!("{}\t{}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" }), face.pic.name()),
+                Node::Dropdown { id, rect, label, face, options, selected, enabled, .. } => ln(out, "dropdown", Some(*id), *rect, &fl(*enabled, false),
+                    &format!("{}\t{}\t{}\t{selected}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" },
+                        options.iter().map(|o| format!("{}={}", o.label.as_str(), o.face.pic.name())).collect::<Vec<_>>().join("|")), face.pic.name()),
+                Node::Checkbox { id, rect, label, checked, text, enabled, .. } => ln(out, "checkbox", Some(*id), *rect,
+                    &format!("{}{}", if *enabled { "e" } else { "" }, if *checked { "c" } else { "" }), &format!("{}\t{}", label.as_str(), text.text), "-"),
+                Node::Spin { id, rect, label, value, min, max, enabled, .. } => ln(out, "spin", Some(*id), *rect, &fl(*enabled, false),
+                    &format!("{}\t{value} {min} {max}", label.as_str()), "-"),
+                Node::Slider { id, rect, label, value, min, max, enabled, .. } => ln(out, "slider", Some(*id), *rect, &fl(*enabled, false),
+                    &format!("{}\t{value} {min} {max}", label.as_str()), "-"),
+                Node::Image { rect, label, surface, .. } => ln(out, "image", None, *rect, "", &format!("{}\t{surface}", label.as_str()), "-"),
+                Node::Region { id, rect, label, selected, enabled, children, .. } => {
+                    ln(out, "region", Some(*id), *rect, &fl(*enabled, *selected), label.as_str(), "-");
+                    go(out, d + 1, &join(group, label.as_str()), children);
+                }
+                Node::Group { rect, label, children } => {
+                    ln(out, "group", None, *rect, "", label.as_str(), "-");
+                    go(out, d + 1, &join(group, label.as_str()), children);
+                }
+                Node::Surface { id, rect, label, view, .. } => ln(out, "surface", Some(*id), *rect, "", &format!("{}\t{}", label.as_str(), view.surface), "-"),
             }
         }
     }
     let mut out = String::new();
-    go(&mut out, 0, nodes);
+    go(&mut out, 0, "", nodes);
     out
 }
 
@@ -222,7 +250,8 @@ fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
             let what = it.next().ok_or("expect needs selected, unselected, enabled, disabled or layout")?;
             if what == "layout" {
                 let view = s.current_view().map_err(|e| e.to_string())?;
-                let found = crate::layoutcheck::check(&view, s.screen());
+                let mut found = crate::layoutcheck::check(&view, s.screen());
+                found.extend(s.text_findings(&view));
                 if found.is_empty() { return Ok(()); }
                 let (w, h) = s.screen();
                 return Err(format!("the frame at {w}x{h} has {} layout findings:\n  {}", found.len(),
