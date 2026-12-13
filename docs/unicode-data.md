@@ -21,8 +21,8 @@ that they match a published checksum.
 | `CompositionExclusions.txt` | `https://www.unicode.org/Public/18.0.0/ucd/CompositionExclusions.txt` | 9007 | `c759b100e9ae8960ae6b50fc5765950a7581fd9f30d4ef95f68f25a6d97e818e` | `# CompositionExclusions-18.0.0.txt` (Date: 2026-02-03) |
 | `NormalizationTest.txt` | `https://www.unicode.org/Public/18.0.0/ucd/NormalizationTest.txt` | 2863708 | `25a50d816764b04abfb4a646d3eb2b2a803284c3873d9a06757b94fe4513dde3` | `# NormalizationTest-18.0.0.txt` (Date: 2026-06-24) |
 
-The three files are in their own folders under the scratchpad download directory
-`C:/Users/Brice/AppData/Local/Temp/claude/s/315110824485/scratchpad/wg6906/dl/`:
+The three files are kept outside the repository, each in its own folder under one download directory
+(passed to `scripts/unicode-normtest.sh` and the generator as `<dl dir>`):
 `UnicodeData-18.0.0/`, `CompositionExclusions-18.0.0/`, `NormalizationTest-18.0.0/`.
 
 ## Scan
