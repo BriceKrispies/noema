@@ -114,7 +114,10 @@ std.ui.El =
   | Keyed(key: u64, El)                                   identity of host state (scroll, focus) across reorders
   | Absolute(array(std.ui.Node))                          today's nodes, positioned relative to the box (migration, section 11)
   | Paint(array(Mark))                                    lines, rectangles, text at positions relative to the box (curves, rulers)
-  | Text(Text, h: Align, v: Align) | Fill(Color) | Spacer
+  | Grid(Box, cols: array(Size), cells: array(El))       columns shared by every row, row-major (section 4.4)
+  | Flow(Box, array(Item))                                a row that continues on the next line when full (4.4)
+  | Overflow(Box, more: Label, array(Item))               a row whose items that do not fit go into a "more" menu (4.4)
+  | Text(Text, h: Align, v: Align, fit: Fit) | Fill(Color) | Spacer
   | Button(..) | Field(..) | Number(..) | IconButton(..) | GlyphButton(..) | Icon(..) | GlyphIcon(..) | Hint(..)
   | MenuBar(array(Menu))
   | Surface(id: u32, label: Label, view: SurfaceView, overlay: array(Mark), tip: str, help: str)
@@ -171,6 +174,72 @@ cached `El` (section 5.2: a subtree whose constraint did not change keeps its re
 no view.  What used to need the size is expressed in the tree: proportions (`Part`, `Fill`), breakpoints
 (`Responsive`), centring (`Stack` alignment), and a surface's fit-to-box zoom (`SurfaceView.zoom = Fit`, section 6.3).
 
+### 4.4 Text that fits (WG-6898)
+
+The owner's screenshot review of 2026-12-13 found text that does not fit its box: "Symmetry X" wraps inside its chip,
+the layer row reads "Layer 1100%Normal", and the context bar is clipped at the window's left edge.  The cause is one
+flaw: the view places text at fixed coordinates and nothing measures it, so nothing knows that a label does not fit,
+and egui quietly wraps or clips it.  The rule, as for undersized controls (WG-6861): the host never repairs a text that
+does not fit; it lays out by measured size where the tree asks for it, applies the policy the node declares, and
+otherwise reports the node by kind, id and label.
+
+**Measurement.**  The host measures every text-bearing node with the pinned fonts (`Codegen.HostEgui.runtime.pins`):
+the galley of the text laid out on one line (egui's `TextWrapMode::Extend`), its size rounded up to whole points once.
+For a widget (`Button`, `Field`, `Number`, a tab, a menu title, a chip) the intrinsic size is that galley plus the
+style's `button_padding` on each side, and at least `Style.interact_size` (the minimum of WG-6861).  Measurement is a
+function of (text, font, size, pixels per point, pinned build), so the same trace measures the same on replay and the
+measurements are part of the layout's determinism argument of section 4.2; they never reach the program.
+
+**Fit policy.**  `std.ui.Fit = OneLine | Ellipsis | Wrap(max_lines: u8)`, on `El.Text` (and on `Paint` text marks):
+
+- `OneLine` (the default; every widget label is `OneLine` and has no other policy): drawn on one line, never wrapped.
+  If the galley is wider or taller than the node's content box, the host draws it clipped at the box and reports
+  `text-overflow`.  A widget label that egui would have wrapped is this case: wrapping is off for labels, so "Symmetry X"
+  in a narrow chip is a finding, not a two-line chip.
+- `Ellipsis`: one line, cut to the longest prefix (on a character boundary) that fits with "…" appended; the full text
+  becomes the node's tooltip when the node has none.  Not a finding: the program declared that the text may be cut.
+  A box too short for one line is still `text-overflow`.
+- `Wrap(n)`: wrapped at the content box's width (egui's `TextWrapMode::Wrap`); `text-overflow` when it needs more than
+  `n` lines or more height than the box.
+
+**The report.**  `layoutcheck` (WG-6861) gains a fourth kind, `text-overflow`, with the same naming and the same
+channels as `undersized`: stderr once per node and per view evaluation, `Layout.findings` for the window and the headless
+session, `expect layout` in scripts, and `tools/layout_check.py`, which fails on any finding.  The sentence names what
+is needed and what was given:
+
+```text
+text-overflow: Button 21040 "Symmetry X" needs 86x24 on one line, has 70x24
+text-overflow: Text "Layer 1" in a Fill column needs 52x16, has 40x16 (Wrap(1))
+overflow: Button 21001 "l..." is 60x24 at (-14, 30), outside the window 1920x1080 at (0, 0)
+```
+
+The check runs on every frame the host lays out, so it covers both the laid-out `El` tree and today's absolute nodes
+(`Absolute` and the current `Node` frames): for an absolute text node the content box is its rectangle, and the
+policy is `OneLine`.  This is why the check can land before the content tree (section 12, step 3a).
+
+**What the layout gives WG-6898.**  The cases of the review, in the vocabulary of 4.1:
+
+- *Columns in a row* (the layer row): `Row(Box(gap: 4), [Item(Fixed(16), eye IconButton), Item(Fixed(16), lock
+  IconButton), Item(Fill(1), Text(name, Start, Center, Ellipsis)), Item(Hug, Text(opacity, End, Center, OneLine)),
+  Item(Hug, Text(blend, Start, Center, OneLine))])`.  Columns that line up across rows are a `Grid`: its column sizes
+  are `Size` values and a `Hug` column is as wide as its widest cell (measured), so every row's opacity starts at the
+  same x.  Text is never concatenated into one string to fake columns.
+- *A chip sized to its label*: `Item(Hug, Button(...))` is the measured label plus padding, at least
+  `interact_size`.  Chips of different labels have different widths; a row of chips that must be equal is a `Grid`
+  with one `Hug` size for all of them (the widest).
+- *A toolbar that never clips*: `Flow` continues on the next line when the next item does not fit (the context bar at
+  a narrow width; WG-6861's palette swatches are the same container), and the bar's height is the lines it used;
+  `Overflow` keeps one line and moves the items that do not fit, from the end, into a host-drawn "more" menu (`more`
+  is its label), whose entries send the same `Click(id)` the hidden button would, so the program cannot tell where it
+  was pressed.  Both are functions of measured sizes and the constraint, so they replay identically.  Nothing the
+  layout places starts left of or above its box, so "clipped at the window's left edge" can only come from an
+  `Absolute` node, and the `overflow` finding names it.
+
+**Determinism.**  Fit, `Grid`, `Flow` and `Overflow` read only measured sizes and integer constraints; the ellipsis
+cut is computed from the same galley widths; the "more" menu is host state keyed by the container's position in the
+tree, like a `Scroll` offset (4.2 rule 4), and opens only by recorded input.  Findings are reports, never inputs of the
+program, so they cannot change a replay.
+
 ## 5. Partial view recomputation
 
 ### 5.1 `std.ui.lazy`
@@ -183,6 +252,13 @@ std.ui.lazy :: (A -> std.ui.El) -> A -> std.ui.El          (a kernel primitive; 
 function and argument are *same* (section 5.3) as an entry's returns that entry's result, else it evaluates `f(a)` and
 stores it.  `A` is any type; a program passes the slice of its state the subtree reads (a view model, a record of the
 few fields it shows), as with Elm's `lazy` and React's `memo`.  Several arguments are a tuple.
+
+As built (WG-6874): `std.ui.lazy` is an ordinary standard definition (`lazy(f, a) := f(a)`), so the reference machine,
+the C target and the totality check read it as the call it is; only the Rust lowering (`Codegen.Kernel.lowerLazy`)
+gives it a cache.  The cached form is `lazy(g(P...), A)` with `g` a definition whose body takes `P...` and `A` at once
+(at most six): the key is `P...` and `A`, the code is `g`'s worker, and each call site is its own table (a site
+number from the enclosing function's name), so the closure's identity is never compared.  Any other `f` (a lambda,
+a variable) is lowered as the plain call `f(a)`, which is always sound.
 
 ### 5.2 What is kept between frames, and what ends it
 
@@ -235,7 +311,9 @@ state, the view dumps and screenshots.  Telemetry (times, allocation counts, cac
    and faults exactly where the miss would have (peak stack added to the current relative position).  A fault of kind
    `recursion.stack` is never cached (it depends on the position of the call), the others are.  Without this, a
    view that faults for fuel with an empty cache would not fault on a replay with a warm one.  The caches are not
-   borrowed while `f(a)` runs (a nested `lazy` uses them), so a fault cannot leave one locked.
+   borrowed while `f(a)` runs (a nested `lazy` uses them), so a fault cannot leave one locked.  As built (WG-6874) an
+   entry records the fuel and the bytes its miss used and a hit charges both; the peak stack and depth are not recorded
+   yet, so a view that faults only for stack or depth can fault cold and not warm.
 8. **Constants charge nothing to a caller.**  A `thread_local` constant (H6) is evaluated at first use, so who pays for it
    would depend on history.  A constant is evaluated with its own fresh counters (fuel `2^28`), charges nothing to the
    caller, and the totality check refuses bounded recursion reachable from a constant (7.1), so its stack use is bounded
@@ -298,15 +376,17 @@ pixels of a sample are the segment's, once, in a command.
 ### 6.3 The `Surface` node
 
 ```text
-std.ui.SurfaceView = Mk(surface: u32, zoom: Zoom, cx: i64, cy: i64, layers: array(u32), backdrop: u8, hover: bool, cursor: Cursor)
-std.ui.Zoom        = Fit | Scale(milli: u32)
-std.ui.Mark        = Line(x0, y0, x1, y1: i64, width: f64, Color) | Rect(x, y, w, h: i64, width: f64, Color) | Cells(x, y: i32, w, h: u32, bits: array(u8), Color)
-std.ui.Cursor      = None | Outline(Mask, dx: i32, dy: i32) | Cross
+std.ui.SurfaceView = Mk(surface: u32, zoom: Zoom, cx: i64, cy: i64, layers: array(u32), backdrop: Backdrop, hover: bool, cursor: Cursor)
+std.ui.Zoom        = ZoomFit | ZoomScale(milli: u32)
+std.ui.Backdrop    = NoBackdrop | Checker(a: Color, b: Color, cell: u32)
+std.ui.Mark        = MarkLine(x0, y0, x1, y1: i64, width: f64, Color) | MarkRect(x, y, w, h: i64, width: f64, Color) | MarkCells(x, y: i32, w, h: u32, bits: array(u8), Color)
+std.ui.Cursor      = NoCursor | OutlineCursor(Mask, dx: i32, dy: i32) | CrossCursor
 ```
 
-`cx, cy` is the surface point (thousandths of a pixel) at the centre of the node; `zoom` is `Fit` (the largest scale
+`cx, cy` is the surface point (thousandths of a pixel) at the centre of the node; `zoom` is `ZoomFit` (the largest scale
 at which the surface fits the node, computed by the host from the laid-out rectangle) or a scale in thousandths.  The
-host draws the backdrop (`0` none, `1` the style's checkerboard), the surface's tiles with nearest sampling, then
+host draws the backdrop (nothing, or a checkerboard of two colours in `cell`-point squares from the surface's top left; the
+constructor names are prefixed so that they do not collide with an application's own `Fit`, `Line` or `None`), the surface's tiles with nearest sampling, then
 `layers` (other surfaces, straight alpha over, display only: onion skins, a selection mask), then `overlay` marks in
 surface coordinates (a selection outline, a shape preview, guides), then the cursor at the pointer.  The UI drawn later
 in the frame (menus, modals, tooltips) is over all of it.  The same surface may be shown by several nodes (the
@@ -320,11 +400,11 @@ host draws the cursor itself and reports nothing, so a brush outline follows the
 A press, every pointer sample while pressed (the per-sample delivery of WG-6867, `src/ui.rs` `canvas_pointer`, kept)
 and the release arrive as `SurfacePointer` in surface pixels.  A wheel over a surface arrives with the pointer in
 surface pixels, so a program zooms about the pointer with `c' = p + (c - p) * z / z'` and needs no size.  With
-`Zoom.Fit` the program does not hold the fitted scale `z`, so every event of a surface carries the scale in use:
+`ZoomFit` the program does not hold the fitted scale `z`, so every event of a surface carries the scale in use:
 `Wheel` and `SurfacePointer` have a last field `scale: u32` (thousandths; `1000` for a node that is not a surface).
-A program that zooms from `Fit` takes `z` from the event and stores `Scale(z')`.  The scale in the event is a
+A program that zooms from `ZoomFit` takes `z` from the event and stores `ZoomScale(z')`.  The scale in the event is a
 function of the layout of the frame the event was hit-tested in, so it is replayed like the position.  A zoom key
-(no pointer) zooms about the centre; from `Fit` it uses the last scale an event of that surface reported, and with
+(no pointer) zooms about the centre; from `ZoomFit` it uses the last scale an event of that surface reported, and with
 none it sets the application's default scale.
 
 A stroke in progress, drawn incrementally, costs per sample what the new segment covers:
@@ -679,6 +759,9 @@ the layout result with the committed node list.
    serialisation, bakes) become `Start` with the job kinds of `effects-jobs.md` section 3.2, `done` applies their
    results with the base-revision rule R6; the off-frame turn of `runtime.md` section 2.1 maps onto a job.
 6. The scenarios of section 10 as scripts in `tools/`, and the landing step.
+7. Text (WG-6898): every row of fields becomes a `Row` or `Grid` of measured columns (the layer row first), chips are
+   `Hug` buttons, the context bar is a `Flow` (or `Overflow`), long names are `Ellipsis`; `tools/layout_check.py` runs at
+   1920x1080, 1366x768 and 1024x640 and fails on any `text-overflow`, `undersized`, `overlap` or `overflow`.
 
 ## 12. Order of work, by dependency
 
@@ -689,6 +772,9 @@ the layout result with the committed node list.
    b. the totality check and its lowering (7.1, 7.2: `Codegen.Totality`, tail components as loops, the guards,
       `noema-emit-app --check`).
 3. The content tree and the layout pass (section 4), with `Absolute` so existing views port mechanically.  Needs 1.
+   a. Before it, and needing nothing else: text measurement and the `text-overflow` finding (4.4) on today's absolute
+      frames, joined to WG-6861's `layoutcheck`, so Eidovra's text defects are reported now.  WG-6898 starts its spec
+      fixes on this, and moves its rows, chips and bars to `Row`, `Grid`, `Flow` and `Overflow` once 3 lands.
 4. `std.ui.lazy` and the host caches H2 to H4 (section 5).  Needs 3 (the `El` type and the bridge).
 5. Surfaces (section 6).  Needs 3 (the `Surface` node) and 2a (commands dropped on a fault).
 6. Jobs and asynchronous I/O (section 8), with trace format 3.  Needs 2a (contained workers) and 1.
@@ -716,6 +802,7 @@ Each changes a public interface, the saved or replayed trace format, or the core
 | C11 | the host's core state | (a) committed state, the H1 to H4 caches, surfaces, the job table, as section 5.2 and 8 describe, none of it in the program's state; (b) surfaces and job records inside the program's state | (a) |
 | C12 | the guard constants | fuel `2^28` per UI call and `2^36` per job step; depth cap 512; allocation cap 1 GiB; 64 MiB stacks; 256 events per frame | as listed; they are deterministic, so changing them later changes which runs fault and is itself a decision |
 | C13 | memory exhaustion by steady growth of live data | (a) not contained: the process ends after flushing the trace and telemetry (7.4); (b) a soft live-bytes limit in a counting allocator that faults the next program call at a guard point (contained, but whether and where it faults depends on host allocations, so a replay may differ) | (a), with telemetry of live bytes per window so growth is seen before it ends a run; (b) breaks byte-identical replay |
+| C14 | text that does not fit (4.4, WG-6898; added after 13a, not yet decided) | (a) `Fit = OneLine \| Ellipsis \| Wrap(n)` on text, `OneLine` the default and the only policy of widget labels, anything else that does not fit reported as `text-overflow`; `Grid`, `Flow` and `Overflow` containers; (b) the host shrinks the font or ellipsises every text that does not fit, silently; (c) report only, no policy and no new containers | (a): the program says where text may be cut, every other misfit is a named finding, and the containers are what the review's rows, chips and toolbar need |
 
 ## 13a. Owner decisions (2026-12-13)
 
