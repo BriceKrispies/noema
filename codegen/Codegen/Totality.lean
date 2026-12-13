@@ -634,10 +634,15 @@ def sccs (nodes : Array String) (adj : Std.HashMap String (Array String)) : Arra
 
 /-! ## The check -/
 
+/-- The call depth above which a definition checks the stack at entry (`call.stack`, `docs/design/app-runtime.md` 7.2). -/
+def stackDepth : Nat := 256
+
 /-- What the lowering needs from the check: the tail-only components and the bounded ones with their bound. -/
 structure Plan where
   tailOnly : List (List String) := []
   bounded : List (List String × Nat) := []
+  /-- the definitions whose longest call depth from a root (cycles contracted) is above `stackDepth` -/
+  deep : List String := []
 
 /-- The result: refusals (one line each, in `noema-emit-app`'s form) and the plan. -/
 structure Result where
@@ -718,10 +723,28 @@ def check (P : Program) (exports : List (DefId × String)) (boundOf : DefId → 
   for k in [0:comps.size] do
     for m in comps[k]?.getD #[] do compOf := compOf.insert m k
   let mut intraOf : Array (Array Edge) := Array.replicate comps.size #[]
+  let mut crossOf : Array (Array Nat) := Array.replicate comps.size #[]
   for e in es do
     match compOf.get? e.src, compOf.get? e.dst with
-    | some a, some b => if a == b then intraOf := intraOf.modify a (·.push e)
+    | some a, some b => if a == b then intraOf := intraOf.modify a (·.push e) else crossOf := crossOf.modify a (·.push b)
     | _, _ => pure ()
+  -- the longest call depth of each component from a root: Tarjan gives the components callees first, so the callers
+  -- come first in reverse
+  let mut depth : Array (Option Nat) := Array.replicate comps.size none
+  for r in roots do
+    if let some k := compOf.get? r then depth := depth.set! k (some 0)
+  for k' in [0:comps.size] do
+    let k := comps.size - 1 - k'
+    let some dk := depth[k]?.getD none | continue
+    for c in crossOf[k]?.getD #[] do
+      let cur := depth[c]?.getD none
+      if cur.getD 0 < dk + 1 || cur.isNone then depth := depth.set! c (some (max (cur.getD 0) (dk + 1)))
+  let mut deep : Array String := #[]
+  for k in [0:comps.size] do
+    if (depth[k]?.getD none).getD 0 > stackDepth then
+      for m in comps[k]?.getD #[] do
+        if !isLambda m then deep := deep.push (owner.getD m m)
+  plan := { plan with deep := deep.toList.eraseDups }
   -- the instances of one definition (at other types or arguments) repeat its cycle: one refusal per set of definitions
   let mut reportedC : Std.HashSet String := {}
   for k in [0:comps.size] do
@@ -732,10 +755,12 @@ def check (P : Program) (exports : List (DefId × String)) (boundOf : DefId → 
     let defs := (members.map fun m => owner.getD m m).eraseDups
     let cycleKey := "\x00".intercalate (defs.toArray.qsort (· < ·)).toList
     let isConst (m : String) : Bool := !isLambda m && (st.arity.getD m 0) == 0
-    -- the lowering turns a definition that tail-calls only itself into a loop; a cycle of several definitions or
-    -- through a local function is not lowered to a loop yet, so it needs a declared bound
+    -- the lowering turns a cycle of saturated tail calls into a loop; a cycle through a local function, a value or a
+    -- non-tail call needs a declared bound
+    -- a cycle of several definitions is lowered to one merged loop (`Kernel.mergedBody`) when its members are
+    -- monomorphic (one instance each)
     let tailOnly := intra.all (fun e => e.kind == .call true) && !members.any isConst &&
-      members.length == 1 && members.all (!isLambda ·)
+      members.all (!isLambda ·) && (defs.length == 1 || members.all (fun m => !m.contains '|'))
     if tailOnly then
       plan := { plan with tailOnly := plan.tailOnly ++ [members] }
       continue

@@ -102,6 +102,10 @@ def $boxed :: arrow(int, [], int).
 $boxed(N) := app(ref($viaBox), con($Box, [], 'Mk', [ref($boxed)]), N).
 def $bad :: arrow(int, [], int).
 $bad(N) := ( prim(intLe, [N, lit(int(0))]) -> hole(int, \"later\") ; N ).
+def $even :: arrow(int, [], arrow(bool, [], bool)).
+$even(N, B) := ( prim(intLe, [N, lit(int(0))]) -> B ; app(ref($odd), prim(intSub, [N, lit(int(1))]), B) ).
+def $odd :: arrow(int, [], arrow(bool, [], bool)).
+$odd(N, B) := ( prim(intLe, [N, lit(int(0))]) -> lit(bool(false)) ; app(ref($even), prim(intSub, [N, lit(int(1))]), B) ).
 "
 
 def totalityChecks : IO Nat := do
@@ -126,6 +130,25 @@ def totalityChecks : IO Nat := do
   let h := run ["tot.t.bad"]
   bad := bad + (← report (h.refusals == ["totality.abort: def tot.t.bad: a hole \"hole:later\" is reachable from tot.t.bad"])
     "a reachable hole is refused with its path" (toString h.refusals))
+  -- a mutual tail cycle is admitted and lowered to one loop per member: a loop over the member tag
+  let m := run ["tot.t.even"]
+  let cyc := m.plan.tailOnly.find? (·.length == 2)
+  let isMerged : Codegen.St → Bool
+    | .loop _ [.sw _ _ arms _] => arms.length == 2
+    | _ => false
+  let lowered := match Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.even", "even")] []  []
+      [["tot.t.even", "tot.t.odd"]] with
+    | .ok (.mk ds, _) => ds.any fun
+      | .func (.mk _ _ _ _ _ _ _ bs) => bs.any fun (.mk _ sts) => sts.any isMerged
+      | _ => false
+    | .error _ => false
+  bad := bad + (← report (m.refusals.isEmpty && cyc.isSome && lowered) "a mutual tail cycle is admitted and lowered to one loop"
+    (toString m.refusals ++ " " ++ toString m.plan.tailOnly))
+  -- its Rust, for a compile by hand (`rustc --crate-type lib out/wg6874-merged/lib.rs`)
+  if let .ok (md, _) := Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.even", "even")] [] [] [["tot.t.even", "tot.t.odd"]] then
+    if let .ok t := Codegen.Rust.emit md then
+      IO.FS.createDirAll "out/wg6874-merged"
+      IO.FS.writeFile "out/wg6874-merged/lib.rs" (Text.render t)
   pure bad
 
 def checks (write : Bool) : IO Nat := do
