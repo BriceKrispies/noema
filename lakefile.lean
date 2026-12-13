@@ -95,6 +95,12 @@ lean_exe noemalang where
   root := `NoemaShell.LangMain
   moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
 
+/-- The NormalizationTest.txt conformance run (WG-6906): reads the file named by its argument at run time and checks every
+row through `std.str.nfc`, `std.str.nfd` and `std.str.is_nfc` (native code). -/
+lean_exe noemanormtest where
+  exeName := "noema-normtest"
+  root := `NoemaShell.NormTest
+
 /-- The generated reference documents and their drift check (WG-6771): regenerates the marked sections of `docs/`,
 checks the language card's size and runs its examples through `noema-lang check`.  Run from the repository root. -/
 lean_exe noemadocs where
