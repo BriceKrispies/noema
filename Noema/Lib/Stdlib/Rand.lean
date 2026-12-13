@@ -166,9 +166,12 @@ def chunkDef : DefDecl :=
     | _ => failB .unit "std.arity")
 
 /-- The largest power of two below `n` (`n >= 2`): the chunks of the left subtree. -/
+def leftLenGoDef : DefDecl :=
+  gdef 0 [.int, .int] .int (a2 fun n p =>
+    iteB (ltB (mulB p (intB 2)) n) (callT "std.blake3.left_len_go" [] [n, mulB p (intB 2)]) p)
+
 def leftLenDef : DefDecl :=
-  gdef 0 [.int] .int (a1 fun n =>
-    appB (recB .int .int fun self p => iteB (ltB (mulB p (intB 2)) n) (appB self (mulB p (intB 2))) p) (intB 1))
+  gdef 0 [.int] .int (a1 fun n => callT "std.blake3.left_len_go" [] [n, intB 1])
 
 /-- `std.blake3.node key input flags lo hi root oc`: the output words of the subtree of chunks `lo .. hi-1` (`oc` is the
 output block counter of the root compression). -/
@@ -277,7 +280,7 @@ def randDefs : List (DefId × DefDecl) :=
   [ ("std.rand.draw_u64", drawDef), ("std.rand.unit_f64", unitDef), ("std.rand.range", rangeRDef),
     ("std.rand.pick", pickDef), ("std.rand.derive", deriveDef), ("std.rand.derive_indexed", deriveIndexedDef),
     ("std.blake3.compress", compressDef), ("std.blake3.words", wordsDef), ("std.blake3.chunk", chunkDef),
-    ("std.blake3.left_len", leftLenDef), ("std.blake3.node", nodeDef), ("std.blake3.root", rootDef),
+    ("std.blake3.left_len_go", leftLenGoDef), ("std.blake3.left_len", leftLenDef), ("std.blake3.node", nodeDef), ("std.blake3.root", rootDef),
     ("std.blake3.root_at", rootAtDef), ("std.blake3.xof", xofDef), ("std.blake3.out", outDef),
     ("std.hash.blake3", hashDef), ("std.hash.blake3_keyed", keyedDef), ("std.hash.blake3_derive_key", deriveKeyDef),
     ("std.hash.blake3_xof", hashXofDef), ("std.hash.blake3_keyed_xof", keyedXofDef),
