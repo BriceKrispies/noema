@@ -146,8 +146,8 @@ def checks (write : Bool) : IO Nat := do
        "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)"])
     "std.app.Event lists the host's results with their types, then Started and the commits" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
-      ["Icon", "IconButton", "GlyphIcon", "GlyphButton"])
-    "std.ui.Node ends with Icon, IconButton, GlyphIcon and GlyphButton (owner decision A1, WG-6830)" (toString (tyShape "std.ui.Node")))
+      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint"])
+    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton and Hint (owner decisions A1 WG-6830, WG-6857)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
