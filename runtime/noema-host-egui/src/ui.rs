@@ -27,6 +27,9 @@ pub struct Layout {
     hints: Vec<Hint>,
     /// what the tooltip is doing (`tooltips`)
     pub tip: TipState,
+    /// the program clock of this frame in ms, set by the host before `draw`; the tooltip delay counts on it so a driven or
+    /// replayed run shows a tip at the same frame as a live one (`None`: egui's own input time, as in `headless`)
+    pub clock_ms: Option<i64>,
 }
 
 /// A place the pointer or the keyboard focus can rest on that has a tooltip (WG-6857).
@@ -606,7 +609,7 @@ fn tooltips(ctx: &egui::Context, layout: &mut Layout, cfg: &m::Tooltips) {
         *st = TipState::default();
         return;
     }
-    let now = ctx.input(|i| (i.time * 1000.0).round() as i64);
+    let now = layout.clock_ms.unwrap_or_else(|| ctx.input(|i| (i.time * 1000.0).round() as i64));
     let pos = ctx.input(|i| i.pointer.hover_pos());
     let pressed = ctx.input(|i| i.pointer.any_pressed());
     let keys: Vec<(egui::Key, egui::Modifiers)> = ctx.input(|i| i.events.iter().filter_map(|e| match e {
@@ -905,6 +908,21 @@ mod tests {
         assert_eq!(s[1], None, "F1 is not the key now");
         assert_eq!(s[2], Some(Shown::Explainer));
         assert!(m::parse_chord("Ctrl+Shift+F1").is_some() && m::parse_chord("Ctrl+Nonsense").is_none());
+    }
+
+    /// The delay counts on the clock the host gives the layout, not on egui's own time: a driven run, whose program clock is
+    /// not the wall clock, shows the tip when its own clock says the delay has passed.
+    #[test]
+    fn delay_counts_on_the_host_clock() {
+        let ctx = egui::Context::default();
+        let mut l = Layout::default();
+        let c = cfg();
+        let shown: Vec<Option<Shown>> = (0..8u32).map(|n| {
+            l.clock_ms = Some(n as i64 * 100);
+            tip_frame(&ctx, &mut l, &c, n, if n == 0 { mv(120.0, 110.0) } else { vec![] })
+        }).collect();
+        assert_eq!(shown[4], None, "400 ms of the host clock");
+        assert_eq!(shown[5], Some(Shown::Tip), "500 ms of the host clock");
     }
 
     /// The tip is laid out inside the window wherever the target is: at the bottom right corner it goes above and is clamped.

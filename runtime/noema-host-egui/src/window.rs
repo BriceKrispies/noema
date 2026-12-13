@@ -120,6 +120,7 @@ impl<P: Program> eframe::App for App<P> {
         match &viewed {
             Ok(view) => {
                 let td = crate::telemetry::Stopwatch::start();
+                self.layout.clock_ms = Some(now as i64);
                 let events = draw(ui, &**view, &mut self.layout);
                 times.draw_ns = td.ns();
                 // the first event a driven input raised: the program handles it in this frame
