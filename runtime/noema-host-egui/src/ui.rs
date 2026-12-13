@@ -309,7 +309,7 @@ fn canvas_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id:
     let mut last = held;
     // the modifiers held this frame (Shift for a line, and so on), as one sample of a frame reports them
     let mods = mods_of(ui.input(|i| i.modifiers));
-    let mut out = |p: (u32, u32), down: bool, events: &mut Vec<Event>| events.push(Event::CanvasPointer { id, x: p.0, y: p.1, down, mods });
+    let out = |p: (u32, u32), down: bool, events: &mut Vec<Event>| events.push(Event::CanvasPointer { id, x: p.0, y: p.1, down, mods });
     let mut released = false;
     ui.input(|i| {
         for e in &i.events {
@@ -573,7 +573,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     let fy = ((pos.y - rr.min.y) / rr.height().max(1.0) * *h as f32).floor().max(0.0);
                     (fx.min(w.saturating_sub(1) as f32) as u32, fy.min(h.saturating_sub(1) as f32) as u32)
                 };
-                canvas_pointer(ui, layout, &resp, *id, pixel, &mut events);
+                canvas_pointer(ui, layout, &resp, *id, pixel, events);
             }
             Node::Hint { rect: r, label, tip } => {
                 let rr = rect(*r);
@@ -876,7 +876,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn mask(w: u32, h: u32) -> m::Mask { m::Mask { w, h, bits: vec![255; (w * h) as usize] } }
+    fn mask(w: u32, h: u32) -> m::Mask { m::Mask { w, h, bits: vec![1; (w * h) as usize] } }
 
     /// The look tokens of the new elements, in plain values: a 14-point check box, a 4-point track, 24-point popup rows.
     pub(crate) fn controls_style() -> m::Controls {
@@ -894,7 +894,7 @@ pub(crate) mod tests {
     fn text(t: &str) -> m::Text { m::Text { text: t.into(), size: 12.0, font: Font::Proportional, color: k255() } }
     fn k255() -> Color { Color { r: 255, g: 255, b: 255, a: 255 } }
     fn face(t: &str) -> m::Face { m::Face { pic: m::Pic::None, text: text(t), show_text: true, trail: m::Trail::None } }
-    fn lab(s: &str) -> m::Label { m::Label::new(&s[..1], &s[1..]).unwrap() }
+    fn lab(s: &str) -> m::Label { m::Label::new(s, "label").unwrap() }
 
     /// Draws `nodes` in a 400 x 300 window for each input in turn on one layout and returns the events of each frame.
     fn run_frames(nodes: Vec<Node>, frames: Vec<Vec<egui::Event>>) -> Vec<Vec<Event>> {
@@ -988,7 +988,7 @@ pub(crate) mod tests {
         let nodes = vec![Node::Group { rect: m::Rect { x: 0, y: 0, w: 100, h: 24 }, label: lab("Viewport toolbar"), children: vec![
             Node::FaceButton { id: 7, rect: m::Rect { x: 0, y: 0, w: 28, h: 24 }, label: lab("Zoom in"), face: f, enabled: true, selected: false, tip: Tip::default() }] }];
         let d = crate::script::dump_view(&nodes);
-        assert_eq!(d, "group - 0 0 100 24 - Viewport toolbar\t-\t-\n  face_button 7 0 0 28 24 e Zoom in\tZoom in\tui:glyph.plus\tViewport toolbar\n");
+        assert_eq!(d, "group - 0 0 100 24 - Viewport toolbar\t-\t-\n  face_button 7 0 0 28 24 e Zoom in\\tZoom in\tui:glyph.plus\tViewport toolbar\n");
     }
 
     /// One frame of a text field (id 1) and a number field (id 2); `raw` is the input of the frame.
