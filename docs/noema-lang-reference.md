@@ -265,6 +265,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.array.all` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
 | `std.array.any` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
 | `std.array.bsearch` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], int))))` |
+| `std.array.bsearch_go` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], arrow(int, [], arrow(int, [], int))))))` |
 | `std.array.concat` | `arrow(array(A), [], arrow(array(A), [], array(A)))` |
 | `std.array.filter` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], array(A)))` |
 | `std.array.insert_at` | `arrow(array(A), [], arrow(int, [], arrow(A, [], array(A))))` |
@@ -274,6 +275,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.blake3.chunk` | `arrow(array(u32), [], arrow(array(u8), [], arrow(int, [], arrow(u32, [], arrow(bool, [], arrow(u64, [], array(u32)))))))` |
 | `std.blake3.compress` | `arrow(array(u32), [], arrow(array(u32), [], arrow(u64, [], arrow(u32, [], arrow(u32, [], array(u32))))))` |
 | `std.blake3.left_len` | `arrow(int, [], int)` |
+| `std.blake3.left_len_go` | `arrow(int, [], arrow(int, [], int))` |
 | `std.blake3.node` | `arrow(array(u32), [], arrow(array(u8), [], arrow(u32, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(u64, [], array(u32))))))))` |
 | `std.blake3.out` | `arrow(array(u32), [], arrow(int, [], array(u8)))` |
 | `std.blake3.root` | `arrow(array(u32), [], arrow(u32, [], arrow(array(u8), [], array(u32))))` |
@@ -348,6 +350,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.f64.powi` | `arrow(f64, [], arrow(int, [], f64))` |
 | `std.f64.powi_step` | `arrow(f64, [], arrow(f64, [], arrow(int, [], f64)))` |
 | `std.f64.rem_pio2` | `arrow(f64, [], tuple(int, f64, f64))` |
+| `std.f64.rem_pio2_large` | `arrow(f64, [], tuple(int, f64, f64))` |
 | `std.f64.rem_pio2_medium` | `arrow(f64, [], arrow(int, [], tuple(int, f64, f64)))` |
 | `std.f64.round` | `arrow(f64, [], f64)` |
 | `std.f64.round_half_even` | `arrow(f64, [], f64)` |
@@ -363,7 +366,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.hash.blake3_keyed_xof` | `arrow(array(u8), [], arrow(array(u8), [], arrow(int, [], array(u8))))` |
 | `std.hash.blake3_xof` | `arrow(array(u8), [], arrow(int, [], array(u8)))` |
 | `std.int.abs` | `arrow(int, [], int)` |
+| `std.int.bit_length` | `arrow(int, [], int)` |
+| `std.int.bit_length_go` | `arrow(int, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.int.and` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.and_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.int.clamp` | `arrow(int, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.int.div_euclid` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.div_floor` | `arrow(int, [], arrow(int, [], int))` |
@@ -374,13 +380,16 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.int.mod_floor` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.not` | `arrow(int, [], int)` |
 | `std.int.or` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.or_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.int.pow` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.pow_go` | `arrow(int, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.int.pow2` | `arrow(int, [], int)` |
 | `std.int.rem_euclid` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.rem_trunc` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.shl` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.shr` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.xor` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.xor_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.map.empty` | `map(A, B)` |
 | `std.map.entries` | `arrow(map(A, B), [], array(tuple(A, B)))` |
 | `std.map.get` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], option(B))))` |
@@ -414,7 +423,9 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.set.union` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], set(A))))` |
 | `std.snd` | `arrow(tuple(A, B), [], B)` |
 | `std.str.all_chars` | `arrow(str, [], arrow(arrow(char, [], bool), [], bool))` |
+| `std.str.all_chars_go` | `arrow(str, [], arrow(arrow(char, [], bool), [], arrow(int, [], bool)))` |
 | `std.str.any_chars` | `arrow(str, [], arrow(arrow(char, [], bool), [], bool))` |
+| `std.str.any_chars_go` | `arrow(str, [], arrow(arrow(char, [], bool), [], arrow(int, [], bool)))` |
 | `std.str.bytes` | `arrow(str, [], array(u8))` |
 | `std.str.char_at` | `arrow(str, [], arrow(int, [], char))` |
 | `std.str.char_len` | `arrow(str, [], int)` |

@@ -68,7 +68,9 @@ def f64Of (d : String) (args : List B) : Option UInt64 :=
 -- 0.1^4 by the left-to-right product is ...432F; libm pow gives ...432E and squaring gives ...4330
 #guard f64Of "std.f64.powi" [fB 0x3FB999999999999A, intB 4] == some 0x3F1A36E2EB1C432F
 #guard failed? (run (callT "std.f64.powi" [] [fB 0x3FF8000000000000, intB (-1)])) == some "std.f64.powi: negative exponent"
-#guard failed? (run (callT "std.f64.sin" [] [fB 0x7E37E43C8800759C])) == some "std.f64.rem_pio2: |x| >= 2^20*pi/2 needs Payne-Hanek reduction (not provided)"
+-- 1e300: the Payne-Hanek reduction (values from a correctly rounded reference)
+#guard f64Of "std.f64.sin" [fB 0x7E37E43C8800759C] == some 0xBFEA2C16B010E385
+#guard f64Of "std.f64.cos" [fB 0x7E37E43C8800759C] == some 0xBFE2699022ADC4C1
 
 /-! ## Maps iterate in key order -/
 
