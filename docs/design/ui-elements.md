@@ -37,7 +37,7 @@ application, and the host could neither measure nor check them. Measured by the 
 std.ui.Pic    = NoPic | PicGlyph(name: str, Glyph) | PicMask(name: str, Mask)
 std.ui.Trail  = NoTrail | Chevron
 std.ui.Face   = Mk(pic: Pic, text: Text, show_text: bool, trail: Trail)
-std.ui.Option = Mk(label: Label, face: Face, enabled: bool)
+std.ui.ChoiceItem = Mk(label: Label, face: Face, enabled: bool)
 ```
 
 - `Pic` carries the icon's **name** (for example `ui:icon.layer.visible`). The host draws the glyph or mask as it does for
@@ -70,13 +70,13 @@ content box. Theme tokens: `Style.widgets`, `Style.pressed`, `Style.controls` (s
 ### 4.2 `Dropdown`: combobox with an option list
 
 ```text
-El.Dropdown(id: u32, Label, face: Face, options: array(Option), selected: u32, enabled: bool, tip: str, help: str)
+El.Dropdown(id: u32, Label, face: Face, options: array(ChoiceItem), selected: u32, enabled: bool, tip: str, help: str)
 ```
 
 The closed control is `face` (the program writes the face of the current choice: icon, text, `Trail.Chevron`). Hug size is the
 **widest** option face plus the trailing mark, so the control does not change width when the choice changes. Opening (click,
 Enter or Space, Alt+Down) shows the option list as a popup below the control (above when there is no room, clamped inside the
-window), each row an `Option.face` at the control's height; the choice under the pointer or keyboard is highlighted and
+window), each row an `ChoiceItem.face` at the control's height; the choice under the pointer or keyboard is highlighted and
 `selected` is drawn checked. Up, Down, Home, End, Enter, Escape, and a click outside work as in any combobox. The popup is
 host state, never part of the program's tree; it lies over everything, like the tooltip.
 
@@ -257,7 +257,7 @@ order of the tree. A disabled control keeps its tooltip.
 
 - The absolute `Node` forms (with `Rect`) exist for each element so a program can migrate one panel at a time, as
   `Absolute` allows (app-runtime.md section 11); they are removed with `Absolute`.
-- Existing nodes and events keep their meaning and index; the new `El` constructors, `Pic`, `Trail`, `Face`, `Option`, `Marks`,
+- Existing nodes and events keep their meaning and index; the new `El` constructors, `Pic`, `Trail`, `Face`, `ChoiceItem`, `Marks`,
   `Controls`, `Box.radius`, `Font.Strong` and the two events are appended. `Style` gains `controls` at its end. Codegen's
   `Codegen.App.commandProblems`/event checks and the trace format 3 header (`sourceSha256`) change with the host source, so old
   traces are re-recorded, which format 3 already requires.
