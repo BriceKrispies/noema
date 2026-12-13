@@ -133,6 +133,24 @@ fn window(args: &[String]) -> ExitCode {
                 None => { eprintln!("--os-drive takes a trace"); return ExitCode::from(2); }
             },
             "--close-after-drive" => opts.close_after_drive = true,
+            // a scripted live resize through the given sizes (`WxH,WxH,...[:FRAMES_PER_LEG[:IDLE_FRAMES]]`), measured with
+            // `--telemetry`: the window starts at the first size, idles, is dragged through the sizes, idles, closes
+            "--resize-drag" => {
+                let spec = it.next().map(String::as_str).unwrap_or("");
+                let mut parts = spec.split(':');
+                let sizes: Option<Vec<(f32, f32)>> = parts.next().unwrap_or("").split(',')
+                    .map(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))).collect();
+                let leg = parts.next().map(|v| v.parse::<u32>().ok()).unwrap_or(Some(90));
+                let idle = parts.next().map(|v| v.parse::<u32>().ok()).unwrap_or(Some(120));
+                match (sizes, leg, idle) {
+                    (Some(s), Some(leg), Some(idle)) if s.len() >= 2 && leg > 0 => {
+                        opts.size = s[0];
+                        opts.one_pixel_per_point = true;
+                        opts.resize_drag = Some(noema_host_egui::window::ResizeDrag::through(&s, leg, idle));
+                    }
+                    _ => { eprintln!("--resize-drag takes WxH,WxH[,WxH...][:FRAMES[:IDLE]]"); return ExitCode::from(2); }
+                }
+            }
             "--shot" => {
                 if let Some((p, n)) = it.next().map(|v| split(v)) { opts.screenshot = Some((p.into(), n.unwrap_or(30) as u64)); }
             }
@@ -328,7 +346,7 @@ fn run(args: Vec<String>) -> ExitCode {
         #[cfg(feature = "window")]
         Some("window") => window(&args[2..]),
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
+            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--resize-drag WxH,WxH[:FRAMES[:IDLE]]] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
             ExitCode::from(2)
         }
     }
