@@ -27,6 +27,8 @@ pub trait Program {
     /// `w` and `h` are the logical size in points of the area the frame is drawn in
     fn view(state: &Self::State, w: i32, h: i32) -> Result<Frame, ModelError>;
     fn step(state: Self::State, now: u64, event: Event) -> (Self::State, Vec<Command>);
+    /// the `std.ui.lazy` hits and misses of the last `view` (WG-6874), for telemetry
+    fn lazy_stats() -> (u64, u64) { (0, 0) }
 }
 
 /// A failure of the program's code, caught where the host called it (WG-6874, `docs/design/app-runtime.md` 7.3): the
@@ -94,6 +96,8 @@ pub struct Host<P: Program> {
     view_fault: Option<(u64, i32, i32)>,
     /// faults of this run, in order, as `(phase, definition, message)` (phase 0 a step, 1 a view)
     pub faults: Vec<(u8, Fault)>,
+    /// the last step handled a `Fault` event: a fault now (its step's or the view after it) is not reported again
+    in_fault: bool,
 }
 
 /// 64 bits from the operating system: the keys of a fresh `RandomState`, which std seeds from the system's random
@@ -129,16 +133,20 @@ impl<P: Program> Host<P> {
             state, authority, effects: Effects::default(), transcript: Vec::new(), io: Box::new(HeadlessIo::default()),
             inbox: VecDeque::new(), log: Vec::new(), replaying: false, recorded: VecDeque::new(),
             started: false, replay_entropy: None, entropy: os_entropy, prof: Default::default(), revision: 0, view_cache: None,
-            view_fault: None, faults: Vec::new(),
+            view_fault: None, faults: Vec::new(), in_fault: false,
         })
     }
 
     /// Record a fault: the transcript line (steps only: a view's fault is a function of the state and the size, not
-    /// an event), telemetry, and the run's list.
+    /// an event), telemetry, the run's list, and the `Fault` event queued for the next advance, unless the fault came
+    /// while the program handled a `Fault` (a failing handler cannot loop).
     fn fault(&mut self, phase: u8, f: Fault, event: &str) {
         let what = if phase == 0 { "step" } else { "view" };
         if phase == 0 { self.transcript.push(format!("X {what} {} {}", f.def, f.message.escape_default())); }
         crate::telemetry::event("app.fault", vec![("phase", what.into()), ("def", f.def.clone()), ("message", f.message.clone()), ("event", event.to_string())]);
+        if !self.in_fault {
+            self.answer(Event::Fault { phase, job: 0, def: f.def.clone(), message: f.message.clone() });
+        }
         self.faults.push((phase, f));
     }
 
@@ -227,6 +235,7 @@ impl<P: Program> Host<P> {
         self.transcript.push(format!("E @{now} {ev}"));
         let t = crate::telemetry::Stopwatch::start();
         let text = ev.to_string();
+        self.in_fault = matches!(ev, Event::Fault { .. });
         // a step is all or nothing: a fault keeps the committed state and runs none of the step's commands
         let r = contained(|| P::step(self.state.clone(), now, ev));
         self.prof.step_ns += t.ns();
@@ -289,6 +298,9 @@ impl<P: Program> Host<P> {
         let r = contained(|| P::view(&self.state, wi, hi));
         self.prof.view_ns += t.ns();
         self.prof.views += 1;
+        let (hits, misses) = P::lazy_stats();
+        self.prof.lazy_hits += hits;
+        self.prof.lazy_misses += misses;
         let v = match r {
             Ok(v) => v?,
             Err(f) => {
@@ -398,6 +410,7 @@ mod tests {
         fn step(s: u32, _now: u64, e: Event) -> (u32, Vec<Command>) {
             let cmds = vec![Command::LogWrite(format!("click at {s}"))];
             if let Event::Click(13) = e { std::panic::panic_any::<(&'static str, String)>(("app.step", "unreachable".into())) }
+            if let Event::Fault { message, .. } = &e { if message == "loop" { std::panic::panic_any::<(&'static str, String)>(("app.on_fault", "again".into())) } }
             (if matches!(e, Event::Click(_)) { s + 1 } else { s }, cmds)
         }
     }
@@ -407,16 +420,37 @@ mod tests {
         let mut h = Host::<Faulty>::new(Authority::none().grant("log.write"));
         h.dispatch(1, Event::Click(1));
         assert_eq!(h.state, 1);
+        // `Started` and the click each asked for a log line
+        let ran = |h: &Host<Faulty>| h.transcript.iter().filter(|l| l.starts_with("C ")).count();
+        let before = ran(&h);
         h.dispatch(2, Event::Click(13));
         // the state is the committed one and none of the failing step's commands ran
         assert_eq!(h.state, 1);
-        assert_eq!(h.transcript.iter().filter(|l| l.starts_with("C ")).count(), 1);
+        assert_eq!(ran(&h), before);
         assert_eq!(h.transcript.last().map(String::as_str), Some("X step app.step unreachable"));
         assert_eq!(h.faults, vec![(0, Fault { def: "app.step".into(), message: "unreachable".into() })]);
         // the next event is handled as usual
         h.dispatch(3, Event::Click(1));
         assert_eq!(h.state, 2);
-        assert_eq!(h.transcript.iter().filter(|l| l.starts_with("C ")).count(), 2);
+        assert_eq!(ran(&h), before + 1);
+        // the program is told on the next advance
+        h.advance(4);
+        assert!(h.transcript.iter().any(|l| l == "E @4 fault 0 0 app.step unreachable"), "{:?}", h.transcript);
+        assert_eq!(h.state, 2);
+    }
+
+    #[test]
+    fn a_fault_while_handling_a_fault_is_not_reported_again() {
+        let mut h = Host::<Faulty>::new(Authority::none().grant("log.write"));
+        h.dispatch(1, Event::Click(13));
+        h.advance(2);
+        assert!(h.transcript.iter().any(|l| l == "E @2 fault 0 0 app.step unreachable"));
+        // Faulty fails on a Fault whose message is "loop": recorded, not queued again
+        h.dispatch(3, Event::Fault { phase: 0, job: 0, def: "x".into(), message: "loop".into() });
+        let before = h.transcript.len();
+        h.advance(4);
+        assert_eq!(h.transcript.len(), before, "no Fault event follows a failing Fault handler");
+        assert_eq!(h.faults.len(), 2);
     }
 
     #[test]

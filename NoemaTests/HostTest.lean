@@ -209,15 +209,17 @@ def checks (write : Bool) : IO Nat := do
     match stdProgram.type? n with
     | none => ["missing"]
     | some td => td.ctors.map fun c => c.name ++ "(" ++ String.intercalate "," (c.fields.map (·.fmt)) ++ ")"
-  bad := bad + (← report ((tyShape "std.app.Command").drop 8 == ["OpenUrl(str)", "PickFile(u64,str)", "WriteFile(u64,str,str)"])
-    "std.app.Command lists OpenUrl, PickFile and WriteFile with their types" (toString (tyShape "std.app.Command")))
+  bad := bad + (← report ((tyShape "std.app.Command").drop 8 == ["OpenUrl(str)", "PickFile(u64,str)", "WriteFile(u64,str,str)",
+      "SurfaceAlloc(u32,u32,u32,u32)", "SurfacePatch(u32,u32,u32,u32,u32,array[u32])", "SurfaceFill(u32,u32,u32,u32,u32,u32)", "SurfaceFree(u32)"])
+    "std.app.Command lists OpenUrl, PickFile, WriteFile and the surface commands with their types" (toString (tyShape "std.app.Command")))
   bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
       ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)",
-       "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)", "Wheel(i32,i32,i32,i32,i32,i32,u8,u8)", "Key(str,bool,bool,u8)"])
-    "std.app.Event lists the host's results with their types, then Started, the commits, Wheel and Key" (toString (tyShape "std.app.Event")))
+       "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)", "Wheel(i32,i32,i32,i32,i32,i32,u8,u8)", "Key(str,bool,bool,u8)", "Fault(u8,u64,str,str)",
+       "SurfacePointer(u32,i64,i64,u8,u8,u8,u32)"])
+    "std.app.Event lists the host's results with their types, then Started, the commits, Wheel, Key, Fault and SurfacePointer" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
-      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint"])
-    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton and Hint (owner decisions A1 WG-6830, WG-6857)" (toString (tyShape "std.ui.Node")))
+      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface"])
+    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton, Hint and Surface (owner decisions A1 WG-6830, WG-6857, WG-6874)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
@@ -257,6 +259,9 @@ def checks (write : Bool) : IO Nat := do
         bad := bad + (← report (ctorLines.length == rt.ops.length) "demo has the declared operations as its commands"
           s!"{ctorLines.length} constructors, {rt.ops.length} operations")
         bad := bad + (← report ((src.splitOn "pub enum __nm_Tstd_app_Event {").length == 2) "demo declares std.app.Event")
+        -- `std.ui.lazy` (WG-6874): the demo's lazy button is a call of the cache, and its types are comparable
+        bad := bad + (← report ((src.splitOn "__nm_lazy3(").length >= 2 && (src.splitOn "impl NmSame for Tstd_ui_Node ").length == 2)
+          "demo calls the std.ui.lazy cache (one site per function that holds the call) and its types implement NmSame")
   -- no application in the host
   let hostFiles := (← listFiles root "").filter fun f =>
     f.endsWith ".rs" && !f.startsWith "app/" && !f.startsWith "app-view/"

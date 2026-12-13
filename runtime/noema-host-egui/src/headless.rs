@@ -50,7 +50,8 @@ impl<P: Program> Session<P> {
         ctx.set_pixels_per_point(1.0);
         let mut translator = crate::platform::Translator::default();
         translator.mac = ctx.os().is_mac();
-        Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
+        let layout = Layout::for_surfaces(host.effects.surfaces.clone());
+        Session { host, layout, ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
             telemetry: crate::telemetry::Frames::new(), translator, ppp: 1.0, platform: false, egui_log: None }
     }
 
