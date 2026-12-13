@@ -19,6 +19,9 @@
 //! wait 500                  # let 500 ms of program time pass (empty frames)
 //! expect selected 107       # check the frame: widget 107 is a button (Button, IconButton or GlyphButton) that is selected;
 //!                           # also `unselected`, `enabled` and `disabled`; a failed check stops the script with its line
+//! expect layout            # check the frame's layout, whatever the application: an undersized Button, Number or Field
+//!                           # (below Style.interact_size), two nodes that take space sharing area, a control outside its
+//!                           # Clip or the window; each finding names the node, and any finding stops the script (WG-6861)
 //! frames 3                  # run 3 empty frames
 //! ```
 //! A line that names a widget the current frame does not show stops the script with its line number.
@@ -216,7 +219,15 @@ fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
             s.wait_until(until).map_err(|e| e.to_string())
         }
         "expect" => {
-            let what = it.next().ok_or("expect needs selected, unselected, enabled or disabled")?;
+            let what = it.next().ok_or("expect needs selected, unselected, enabled, disabled or layout")?;
+            if what == "layout" {
+                let view = s.current_view().map_err(|e| e.to_string())?;
+                let found = crate::layoutcheck::check(&view, s.screen());
+                if found.is_empty() { return Ok(()); }
+                let (w, h) = s.screen();
+                return Err(format!("the frame at {w}x{h} has {} layout findings:\n  {}", found.len(),
+                    found.iter().map(|f| f.to_string()).collect::<Vec<_>>().join("\n  ")));
+            }
             let id: u32 = num(it.next(), "id")?;
             let view = s.current_view().map_err(|e| e.to_string())?;
             let (enabled, selected) = button_state(&view.nodes, id).ok_or(format!("widget {id} is not a button on screen"))?;

@@ -63,6 +63,14 @@ text colour of the widget state it is drawn in.  While the primary pointer butto
 `edge_light`), and the content moved `offset` points right and down; on release the button is drawn at rest again.
 Owner decisions A1 and B1 of `docs/design/std-ui-icon-pressed.md` (2026-12-12).
 
+The minimum control size (WG-6861) is the style metric `Style.interact_size_x` by `interact_size_y`, which the program reads when
+it lays out a frame.  A `Button`, a `Number` and a `Field` whose rectangle is smaller than it is a defect of the program: the host
+draws the node in exactly its own rectangle (it never grows a node, so a neighbour is never overlapped by a control the program
+did not place there) and reports the node by kind, id and label as undersized (stderr once, and `Layout.undersized` of the
+host).  An `IconButton`, a `GlyphButton` and a `Canvas` are exactly their rectangle and have no minimum.  The same finding, and
+the findings of two nodes that take space sharing area and of a control outside its `Clip` or the window, are what the input
+script's `expect layout` checks over a whole frame; it names every node and stops the script, whatever the application.
+
 A `Glyph` is the colour form of an icon (WG-6830).  The mask form stays as it is: a mask is the one-slot case of a glyph whose
 only slot takes the tint of the widget state, so `Icon` and `IconButton` are not migrated and keep rendering as before.  A
 `GlyphIcon` and a `GlyphButton` draw every non-zero cell in the colour the style's `icons` palette gives its slot in the
