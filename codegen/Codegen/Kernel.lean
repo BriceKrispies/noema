@@ -314,6 +314,10 @@ structure LS where
   /-- definition instance key -> (function name, takes the function's argument, its kernel type) -/
   insts : List (String × (String × Bool × KTy)) := []
   queue : List (DefId × List KTy × String) := []
+  /-- the n-ary worker of a definition instance whose body takes n ≥ 2 arguments at once (WG-6867): instance key ->
+  worker name, and the workers still to lower (definition, type arguments, worker name, curried name, n) -/
+  workers : List (String × String) := []
+  wqueue : List (DefId × List KTy × String × String × Nat) := []
   /-- algebraic type instance key -> (code name, is a record) -/
   adts : List (String × (String × Bool)) := []
   shows : List (String × String) := []
@@ -579,6 +583,29 @@ def getInstance (d : DefId) (targs : List KTy) : M (String × Bool × KTy) := do
     let name ← giveName ("k_" ++ sanLong d ++ "_" ++ h8 key) key
     modify fun s => { s with insts := (key, (name, isFn, ty)) :: s.insts, queue := s.queue ++ [(d, targs, name)] }
     pure (name, isFn, ty)
+
+/-- The number of arguments a definition's body takes at once: its leading `fn`s. -/
+def fnArity : KE → Nat
+  | .fn _ _ _ b => fnArity b + 1
+  | _ => 0
+
+/-- The head of an application and its arguments in order: `f a b c` is `(f, [a, b, c])`. -/
+def appSpine : KE → KE × List KE
+  | .app g a => let (h, xs) := appSpine g; (h, xs ++ [a])
+  | e => (e, [])
+
+/-- The worker of the instance of `d` at `targs` that takes its first `n` arguments together (`lowerWorker`); queued
+for lowering the first time it is asked for. -/
+def getWorker (d : DefId) (targs : List KTy) (n : Nat) : M String := do
+  let ikey := d ++ "|" ++ Noema.Ty.fmtList targs
+  let key := "u|" ++ ikey
+  match (← get).workers.lookup key with
+  | some w => pure w
+  | none =>
+    -- named after the curried instance, which is lowered only if something uses it as a value
+    let w ← giveName ("k_" ++ sanLong d ++ "_" ++ h8 ikey ++ "_u") key
+    modify fun s => { s with workers := (key, w) :: s.workers, wqueue := s.wqueue ++ [(d, targs, w, "", n)] }
+    pure w
 
 def showName (t : KTy) : M String := do
   let key := t.fmt
@@ -891,6 +918,62 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
   | .strOfBytes | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat
   | .arrFoldK _ _ | .arrMapK _ _ | .callForeign _ _ _ => throw ("primitive without lowering: " ++ primId p)
 
+/-! ### Self tail calls (WG-6867)
+
+A definition that calls itself in tail position (`f(X, I) := ( I >= N -> X ; f(g(X), I + 1) )`) ran one Rust frame per
+step, so a recursion over the elements of an array overflowed the stack for a long array.  After a definition's body
+is lowered, `tailLoop` finds the calls of the function itself whose result is the function's result: the last
+statement of a path that ends in `ret r`, through `ite`, `sw` and `cases` arms, and through the copies
+`set r (var r2)` that carry a branch's result out.  Such a call becomes the assignment of its arguments to the
+parameters (through fresh locals, so an argument that reads another parameter reads the old value) and `cont` of a
+loop around the body.  Every other path still ends in `ret`, so the run is the same and the depth is one frame. -/
+
+/-- The tail calls of `self` in `xs`, whose result is assigned to one of `rs` at the end of the path (`tailEnd`). -/
+partial def tailEnd (self : String) (params tmps : List String) (l : String) (rs : List String) (xs : List St) :
+    List St × Bool :=
+  match xs.reverse with
+  | [] => (xs, false)
+  | last :: before =>
+    let ys := before.reverse
+    match last with
+    | .set r (.call g args) =>
+      if rs.contains r && g == self && args.length == params.length then
+        (ys ++ (tmps.zip args).map (fun (t, a) => St.set t a) ++ (params.zip tmps).map (fun (p, t) => St.set p (.var t))
+          ++ [.cont l], true)
+      else (xs, false)
+    | .set r (.var r2) =>
+      if rs.contains r then
+        let (ys', ch) := tailEnd self params tmps l [r2] ys
+        (ys' ++ [last], ch)
+      else (xs, false)
+    | .ite c t e =>
+      let (t', a) := tailEnd self params tmps l rs t
+      let (e', b) := tailEnd self params tmps l rs e
+      (ys ++ [.ite c t' e'], a || b)
+    | .sw ty e arms d =>
+      let arms' := arms.map fun (k, b) => (k, tailEnd self params tmps l rs b)
+      let (d', b) := tailEnd self params tmps l rs d
+      (ys ++ [.sw ty e (arms'.map fun (k, (b', _)) => (k, b')) d'], b || arms'.any (fun (_, (_, c)) => c))
+    | .cases n e arms d =>
+      let arms' := arms.map fun (k, bs, b) => (k, bs, tailEnd self params tmps l rs b)
+      let (d', b) := tailEnd self params tmps l rs d
+      (ys ++ [.cases n e (arms'.map fun (k, bs, (b', _)) => (k, bs, b')) d'], b || arms'.any (fun (_, _, (_, c)) => c))
+    | _ => (xs, false)
+
+/-- The body `stmts` of the function `self` with parameters `params` (name, type), its self tail calls made a loop;
+the extra locals it needs. -/
+def tailLoop (self : String) (params : List Var) (stmts : List St) : List St × List Var :=
+  match stmts.reverse with
+  | (.ret (.var r)) :: before =>
+    let names := params.map fun (Var.mk x _) => x
+    let tmps := names.map fun x => "tcp_" ++ x
+    let l := "tail"
+    let (body, changed) := tailEnd self names tmps l [r] before.reverse
+    if changed then
+      ([.loop l (body ++ [.ret (.var r)])], params.map fun (Var.mk x t) => Var.mk ("tcp_" ++ x) t)
+    else (stmts, [])
+  | _ => (stmts, [])
+
 /-! ## 9. Expressions -/
 
 
@@ -907,24 +990,60 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       let (fname, caps, cloTy) ← liftFn f Γ dom eff cod body none
       pure (.mkClo cloTy fname caps, .arrow dom eff cod)
     | .app g a => do
-      let direct ← match g with
+      -- a definition applied to at least as many arguments as its body takes at once is a call of its n-ary worker
+      -- (WG-6867): no closure is built per argument, and no closure keeps a second reference to an argument.  The
+      -- curried form evaluates `d a1` before `a2`, but that application only builds a closure, which cannot fail, so
+      -- evaluating every argument first is the same run.
+      let (hd, args) := appSpine (.app g a)
+      let spine ← match hd with
         | .ref d targs => do
-          let (name, isFn, ty) ← getInstance d targs
-          pure (if isFn then some (name, ty) else none)
+          match (← get).prog.def? d with
+          | some dd =>
+            let n := fnArity dd.body
+            pure (if n ≥ 2 && args.length ≥ n then some (d, targs, n) else none)
+          | none => pure none
         | _ => pure none
-      match direct with
-      | some (name, .arrow _ _ cod) => do
-        let (ae, aty) ← lowerE f Γ a
-        let ae ← atom aty ae
-        pure (.call name [ae], cod)
-      | _ => do
-        let (ge, gt) ← lowerE f Γ g
-        let ge ← atom gt ge
-        let (ae, aty) ← lowerE f Γ a
-        let ae ← atom aty ae
-        match gt with
-        | .arrow _ _ cod => pure (.callClo (← ctyM gt) ge [ae], cod)
-        | _ => throw "application of a non-function"
+      match spine with
+      | some (d, targs, n) => do
+        let ty ← match (← get).prog.def? d with
+          | some dd => pure (Noema.Ty.subst targs dd.ty)
+          | none => throw ("missing callee " ++ d)
+        let w ← getWorker d targs n
+        let mut xs : List Ex := []
+        for x in args.take n do
+          let (xe, xt) ← lowerE f Γ x
+          xs := xs ++ [← atom xt xe]
+        let mut cur : Ex := .call w xs
+        let mut ct : KTy := (peelParams n ty).2
+        for x in args.drop n do
+          let ce ← atom ct cur
+          let (xe, xt) ← lowerE f Γ x
+          let xe ← atom xt xe
+          let cod ← match ct with
+            | .arrow _ _ cod => pure cod
+            | _ => throw "application of a non-function"
+          cur := .callClo (← ctyM ct) ce [xe]
+          ct := cod
+        pure (cur, ct)
+      | none => do
+        let direct ← match g with
+          | .ref d targs => do
+            let (name, isFn, ty) ← getInstance d targs
+            pure (if isFn then some (name, ty) else none)
+          | _ => pure none
+        match direct with
+        | some (name, .arrow _ _ cod) => do
+          let (ae, aty) ← lowerE f Γ a
+          let ae ← atom aty ae
+          pure (.call name [ae], cod)
+        | _ => do
+          let (ge, gt) ← lowerE f Γ g
+          let ge ← atom gt ge
+          let (ae, aty) ← lowerE f Γ a
+          let ae ← atom aty ae
+          match gt with
+          | .arrow _ _ cod => pure (.callClo (← ctyM gt) ge [ae], cod)
+          | _ => throw "application of a non-function"
     | .letE v b => do
       let (ve, vt) ← lowerE f Γ v
       let x ← newLocal "x" (← ctyM vt)
@@ -949,6 +1068,7 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
     | .prim p args => do
       let inl ← match p, args with
         | .arrFold t s, [a, ini, lamE@(.fn _ _ _ (.fn _ _ _ _))] => lowerFold f Γ t s a ini lamE
+        | .arrFold t s, [a, ini, fE] => lowerFoldCall f Γ t s a ini fE
         | _, _ => pure none
       match inl with
       | some r => pure r
@@ -1017,6 +1137,49 @@ def lowerFold : Nat → Env → KTy → KTy → KE → KE → KE → M (Option (
           [.set acc re, .set i (.bin .add U64 (vx i) (k64 1))]))
         pure (some (vx acc, s))
     | _ => pure none
+
+/-- A fold whose function is a definition applied to all but its last two arguments (`array.fold(f(A), Init, Xs)`) is a
+loop that calls the definition's worker (`getWorker`) with those arguments, the accumulator and the element (WG-6867):
+no closure is built per element, and the accumulator has one owner, so an update of it (`push`, `concat`) is in place
+instead of copying it at every element as the general fold does through the closure that holds it. -/
+def lowerFoldCall : Nat → Env → KTy → KTy → KE → KE → KE → M (Option (Ex × KTy))
+  | 0, _, _, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, t, s, a, ini, fE => do
+    let (hd, pre) := appSpine fE
+    let target ← match hd with
+      | .ref d targs => do
+        match (← get).prog.def? d with
+        | some dd =>
+          let n := fnArity dd.body
+          pure (if n ≥ 2 && n == pre.length + 2 then some (d, targs, n) else none)
+        | none => pure none
+      | _ => pure none
+    match target with
+    | none => pure none
+    | some (d, targs, n) => do
+      -- the operands in the order the general fold evaluates them: the array, the start, then the function's arguments
+      let (ae, aty) ← lowerE f Γ a
+      let ae ← atom aty ae
+      let (ie, ity) ← lowerE f Γ ini
+      let ie ← atom ity ie
+      let mut xs : List Ex := []
+      for x in pre do
+        let (xe, xt) ← lowerE f Γ x
+        xs := xs ++ [← atom xt xe]
+      let w ← getWorker d targs n
+      let ct ← ctyM t
+      let cs ← ctyM s
+      let acc ← newLocal "t" cs
+      let i ← newLocal "t" U64
+      let m ← newLocal "t" U64
+      emit (.set acc ie)
+      emit (.set i (k64 0))
+      emit (.set m (.arrLen ae))
+      let l ← fresh "L"
+      emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx m)) [.brk l] [],
+                     .set acc (.call w (xs ++ [vx acc, .arrGet ct ae (vx i)])),
+                     .set i (.bin .add U64 (vx i) (k64 1))])
+      pure (some (vx acc, s))
 
 /-- `case` on the atom `se` of the algebraic type `n targs`. -/
 def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex × KTy)
@@ -1099,8 +1262,11 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
     let selfInit : List St :=
       if fs.selfUsed then [St.set "slf" (.mkClo cloTy fname (caps.map fun (_, n, _) => vx n))] else []
     let locals := fs.locals.reverse ++ (if fs.selfUsed then [Var.mk "slf" cloTy] else [])
-    pushDecl (.func (.mk fname fname ccod (capParams ++ [Var.mk "a0" cdom]) locals []
-      "entry" [Block.mk "entry" (selfInit ++ fs.stmts.reverse)]))
+    -- a definition's own instance (named) with no captured values: its self tail calls are a loop
+    let (body, extra) := if name.isSome && caps.isEmpty then tailLoop fname [Var.mk "a0" cdom] fs.stmts.reverse
+      else (fs.stmts.reverse, [])
+    pushDecl (.func (.mk fname fname ccod (capParams ++ [Var.mk "a0" cdom]) (locals ++ extra) []
+      "entry" [Block.mk "entry" (selfInit ++ body)]))
     let capExs ← caps.mapM fun (j, _, _) => do pure (← lookupVar Γ j).1
     pure (fname, capExs, cloTy)
 end
@@ -1125,6 +1291,57 @@ def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : 
       let (re, _) ← lowerE fuel [] body
       emit (.ret re))
     pushDecl (.func (.mk name name cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+
+/-- The leading `n` functions of a body (argument type, effects, result type of each) and what is under them. -/
+def peelFns : Nat → KE → List (KTy × List String × KTy) × KE
+  | 0, e => ([], e)
+  | n + 1, .fn dom eff cod b => let (ps, r) := peelFns n b; ((dom, eff, cod) :: ps, r)
+  | _, e => ([], e)
+
+/-- Lower the worker `name` of an instance of `d` whose body takes `n` arguments at once (`getWorker`, WG-6867): a
+function of the `n` arguments whose body is what lies under the `n` functions, so a call applies all of them without
+building the intermediate closures.  The first function's own name (its recursion) is the curried instance `cname`
+as a value; when the body names one of the inner functions itself, which only the curried form has, the worker is the
+curried applications instead. -/
+def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : String) (n : Nat) : M Unit := do
+  startFn name { fixed := targs.isEmpty, home := nsOf d }
+  let dd ← match (← get).prog.def? d with
+    | some dd => pure dd
+    | none => throw ("missing callee " ++ d)
+  let ty := Noema.Ty.subst targs dd.ty
+  let (ps, b) := peelFns n (Noema.Expr.substTy targs dd.body)
+  let (doms, res) := peelParams n ty
+  let params ← (doms.zip (List.range n)).mapM fun (t, i) => do pure (Var.mk ("a" ++ toString i) (← ctyM t))
+  let cres ← ctyM res
+  let cloTy ← ctyM ty
+  -- innermost first: each function binds its argument, then itself; the first function is the definition
+  let Γ : Env := ((ps.zip (List.range n)).map fun ((dom, eff, cod), i) =>
+      [(dom, Slot.loc ("a" ++ toString i)), (Noema.Ty.arrow dom eff cod, Slot.loc (if i == 0 then "slf" else "inl_slf"))]).reverse.flatten
+  let ((), fs) ← withFn (do
+    let (re, _) ← lowerE fuel Γ b
+    emit (.ret re))
+  if fs.inlSelf then
+    let (cname, _, _) ← getInstance d targs
+    let ((), fb) ← withFn (do
+      let mut cur : Ex := .call cname [vx "a0"]
+      let mut ct : KTy := (peelParams 1 ty).2
+      for i in (List.range n).drop 1 do
+        let ce ← atom ct cur
+        let cod ← match ct with
+          | .arrow _ _ cod => pure cod
+          | _ => throw "application of a non-function"
+        cur := .callClo (← ctyM ct) ce [vx ("a" ++ toString i)]
+        ct := cod
+      emit (.ret cur))
+    pushDecl (.func (.mk name name cres params fb.locals.reverse [] "entry" [Block.mk "entry" fb.stmts.reverse]))
+  else
+    let selfInit : List St ← if fs.selfUsed then do
+        let (cname, _, _) ← getInstance d targs
+        pure [St.set "slf" (.mkClo cloTy cname [])]
+      else pure []
+    let locals := fs.locals.reverse ++ (if fs.selfUsed then [Var.mk "slf" cloTy] else [])
+    let (body, extra) := tailLoop name params fs.stmts.reverse
+    pushDecl (.func (.mk name name cres params (locals ++ extra) [] "entry" [Block.mk "entry" (selfInit ++ body)]))
 
 /-! ## 11. The outcome line: `show` functions -/
 
@@ -1221,16 +1438,24 @@ def drain : Nat → M Unit
   | 0 => throw "too many definition instances"
   | f + 1 => do
     let s ← get
-    match s.queue, s.showQueue with
-    | (d, targs, name) :: rest, _ =>
+    match s.queue with
+    | (d, targs, name) :: rest =>
       set { s with queue := rest }
       lowerInstance 100000 d targs name
       drain f
-    | [], (t, name) :: rest =>
+    | [] =>
+    match s.wqueue with
+    | (d, targs, name, cname, n) :: rest =>
+      set { s with wqueue := rest }
+      lowerWorker 100000 d targs name cname n
+      drain f
+    | [] =>
+    match s.showQueue with
+    | (t, name) :: rest =>
       set { s with showQueue := rest }
       lowerShow t name
       drain f
-    | [], [] => pure ()
+    | [] => pure ()
 
 /-- Names the module has to be run through: the entry function, which returns the outcome line of the root. -/
 def entryName : String := "nm_entry"
