@@ -20,8 +20,8 @@ as the source of its transcendental functions, so these definitions return the b
   `std.f64.powi: negative exponent` rather than return a value (the specification defines no negative power);
 * `std.f64.exp`, `ln`, `sin`, `cos`, `tan`, `atan`, `atan2`, `acos`, `asin`, `pow`, `hypot` is not provided;
 * `sin`, `cos` and `tan` reduce their argument with `libm`'s `rem_pio2` for `|x| < 2^20 * pi/2`; a larger finite
-  argument needs the Payne-Hanek reduction (`rem_pio2_large`), which the library does not provide: the call fails
-  with `std.f64.rem_pio2: |x| >= 2^20*pi/2 needs Payne-Hanek reduction (not provided)` rather than return other bits.
+  argument takes the Payne-Hanek reduction (`std.f64.rem_pio2_large`), done in exact integer arithmetic on a 1280-bit
+  `2/pi`: the quadrant is `n mod 8` and `y0 + y1` is the remainder rounded to a float pair.
 
 The definitions are written with a small typed layer over the builder (`FE` floats, `IE` integers, `PE` booleans), so
 that each line reads like the `libm` source it transcribes. Bit fields are read through the unbounded `int`: the high
@@ -295,6 +295,48 @@ def remMediumDef : DefDecl :=
          (fin r w y0))
       (fin r w y0)).b)
 
+/-- `2/pi` as a fixed-point integer with 1280 fractional bits (`floor(2^1280 * 2 / pi)`). -/
+def twoOverPiBits : Int := 13251790849168942109612193564237285510574518571617059678496723384145870806859859435686276441620781402849332694742024761255273538807538682593506644434241105882616071464297529494277474383182443908304918445910366742700125653237641914110187843538649843155020586987044906594964439354304862046326799620084390378707649808410401539323558882109796595731766708511136152951336230699275587719280157
+/-- `pi/2` as a fixed-point integer with 160 fractional bits (`floor(2^160 * pi / 2)`). -/
+def piOver2Bits : Int := 2295721403524109460692402599871655564227077512209
+
+def ie (n : Int) : IE := ⟨intB n⟩
+def idiv (a b : IE) : IE := ⟨divB a.b b.b⟩
+def imod (a b : IE) : IE := ⟨modB a.b b.b⟩
+def iabs (a : IE) : IE := sel (a.lt 0) (-a) a
+def bitLen (a : IE) : IE := ⟨callT "std.int.bit_length" [] [a.b]⟩
+/-- `2^p` as a float, for `p` in the normal range. -/
+def pow2F (p : IE) : FE := ofBitsI ((p + ie 1023) * ie 4503599627370496)
+
+/-- `v >= 0` as `m * 2^s` with `m` at most 53 bits, rounded to nearest, ties to even (`s = 0`, `m = v` when `v` is short). -/
+def rne53 {α : Type} [Wr α] (v : IE) (k : IE → IE → α) : α :=
+  lv (bitLen v) fun l => lv (sel (l.gt 53) (l - 53) 0) fun s => lv (ipow2 s) fun p =>
+  lv (idiv v p) fun q => lv (imod v p) fun r => lv (idiv p 2) fun h =>
+  lv (sel ((s.gt 0).and ((r.gt h).or ((r.eq h).and ((imod q 2).eq 1)))) (q + 1) q) fun m => k m s
+
+/-- The Payne-Hanek reduction of a finite `|x| >= 2^20 * pi/2`: `x * 2/pi` is formed exactly from the 1280-bit `2/pi`,
+which gives the quadrant and the remainder to `2^-250` of a turn; the remainder times `pi/2` (160 bits) is rounded to the
+pair `y0 + y1` (`y0` the nearest float, `y1` the nearest float to what is left), and `n` is kept modulo 8 as `libm` does. -/
+def remLargeDef : DefDecl :=
+  gdef 0 [.f64] triT (a1 fun x0 =>
+    let x : FE := ⟨x0⟩
+    (lv (fbitsI x.abs) fun bits => lv (bits.dv 4503599627370496) fun e =>
+    lv (bits.md 4503599627370496 + ie 4503599627370496) fun mant =>
+    lv (ie 1280 - (e - ie 1075)) fun shift => lv (mant * ie twoOverPiBits) fun t =>
+    lv (ipow2 shift) fun pw => lv (idiv t pw) fun q => lv (imod t pw) fun f =>
+    lv (sel ((f * ie 2).ge pw) (ie 1) (ie 0)) fun up => lv (q + up) fun n =>
+    lv (sel (up.eq 1) (f - pw) f) fun d => lv (d * ie piOver2Bits) fun r =>
+    lv (shift + ie 160) fun tot =>
+    rne53 (iabs r) fun m s => lv (iabs r - m * ipow2 s) fun r2 =>
+    rne53 (iabs r2) fun m2 s2 =>
+    lv (sel (m.eq 0) f0 (toF m * pow2F (s - tot))) fun y0a =>
+    lv (sel (m2.eq 0) f0 (toF m2 * pow2F (s2 - tot))) fun y1a =>
+    lv (sel (r2.lt 0) (-y1a) y1a) fun y1b =>
+    lv ((r.lt 0).or (signBit x)) fun flip0 => lv ((r.lt 0).and (signBit x)) fun both =>
+    lv (sel (flip0.and (PE.not both)) (ie 1) (ie 0)) fun flip =>
+    lv (sel (signBit x) (-(n.md 8)) (n.md 8)) fun nn =>
+    sel (flip.eq 1) (⟨tri nn (-y0a) (-y1b)⟩ : XE) (⟨tri nn y0a y1b⟩ : XE) : XE).b)
+
 def remPio2Def : DefDecl :=
   gdef 0 [.f64] triT (a1 fun x0 =>
     let x : FE := ⟨x0⟩
@@ -312,7 +354,7 @@ def remPio2Def : DefDecl :=
         (sel (ix.le 0x4015fdbc) (sel (ix.eq 0x4012d97c) medium (step 3)) (sel (ix.eq 0x401921fb) medium (step 4)))
         (sel (ix.lt 0x413921fb) medium
           (sel (ix.ge 0x7ff00000) (lv (x - x) fun y => (⟨tri 0 y y⟩ : XE))
-            (⟨failB triT "std.f64.rem_pio2: |x| >= 2^20*pi/2 needs Payne-Hanek reduction (not provided)"⟩ : XE))))) : XE).b)
+            (⟨callT "std.f64.rem_pio2_large" [] [x.b]⟩ : XE))))) : XE).b)
 
 /-- Case on the reduced argument `(n, y0, y1)`. -/
 def withRem (x : FE) (k : IE → FE → FE → FE) : FE :=
@@ -553,7 +595,7 @@ def floatDefs : List (DefId × DefDecl) := [
   ("std.f64.is_finite", isFiniteDef), ("std.f64.scalbn", scalbnDef), ("std.f64.pow2", pow2Fdef),
   ("std.f64.exp", expDef), ("std.f64.ln_core", lnCoreDef), ("std.f64.ln", lnDef),
   ("std.f64.k_sin", kSinDef), ("std.f64.k_cos", kCosDef), ("std.f64.k_tan", kTanDef),
-  ("std.f64.rem_pio2_medium", remMediumDef), ("std.f64.rem_pio2", remPio2Def),
+  ("std.f64.rem_pio2_medium", remMediumDef), ("std.f64.rem_pio2_large", remLargeDef), ("std.f64.rem_pio2", remPio2Def),
   ("std.f64.sin", sinDef), ("std.f64.cos", cosDef), ("std.f64.tan", tanDef),
   ("std.f64.atan_poly", atanPolyDef), ("std.f64.atan", atanDef), ("std.f64.atan2", atan2Def),
   ("std.f64.acos", acosDef), ("std.f64.pow_tail", powTailDef), ("std.f64.pow", powDefF),
