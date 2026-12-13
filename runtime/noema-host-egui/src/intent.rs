@@ -16,6 +16,7 @@
 //! type #FF8800                 # the rest of the line, typed on a US layout
 //! key ctrl+A                   # a key or chord (`key Enter`)
 //! scroll ui:400 0 -3           # wheel notches over a widget
+//! wheel canvas:60000 10,12 0 3 ctrl   # wheel notches over a canvas pixel with modifiers held (`wheel ui:ID DX DY [MODS]`)
 //! wait 400                     # let 400 ms pass
 //! ```
 //! The header of the recording (size, scale, warm-up frames) comes from the caller (`trace::Header`).
@@ -160,6 +161,26 @@ impl<'a, P: Program> Runner<'a, P> {
                 let dwell = self.h.rng.ms(80.0, 200.0);
                 self.h.t += dwell;
                 self.h.scroll(dx, dy);
+            }
+            "wheel" => {
+                // wheel ui:ID DX DY [MODS]   or   wheel canvas:ID X,Y DX DY [MODS]
+                let t = it.next().ok_or("wheel needs a target")?;
+                let (r, cell) = if let Some(id) = t.strip_prefix("canvas:") {
+                    let id: u32 = num(Some(id), "canvas id")?;
+                    let p = it.next().ok_or("wheel over a canvas needs a pixel X,Y")?;
+                    let (x, y) = p.split_once(',').ok_or(format!("bad pixel {p}"))?;
+                    let (pts, cell) = self.canvas(id, &[(num(Some(x), "x")?, num(Some(y), "y")?)])?;
+                    (pts[0], cell)
+                } else {
+                    let r = self.target(t)?;
+                    (r.center(), (r.x1 - r.x0).min(r.y1 - r.y0))
+                };
+                let (dx, dy): (i32, i32) = (num(it.next(), "dx")?, num(it.next(), "dy")?);
+                let mods = match it.next() { Some(m) => Human::parse_mods(m)?, None => Vec::new() };
+                self.h.move_to_point(r, cell, 1.0);
+                let dwell = self.h.rng.ms(80.0, 200.0);
+                self.h.t += dwell;
+                self.h.wheel(dx, dy, &mods);
             }
             "wait" => self.h.wait_ms(num(it.next(), "ms")?),
             v => return Err(format!("unknown intent {v}")),
