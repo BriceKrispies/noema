@@ -68,15 +68,15 @@ pub fn __nm_zero() -> Self { Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0)
 
 #[derive(Clone)]
 pub struct Tstd_ui_Color {
-pub f0: u8,
-pub f1: u8,
-pub f2: u8,
-pub f3: u8,
+pub f_0: u8,
+pub f_1: u8,
+pub f_2: u8,
+pub f_3: u8,
 }
 
 impl Tstd_ui_Color {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 } }
+pub fn __nm_zero() -> Self { Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 } }
 }
 
 #[derive(Clone)]
@@ -94,76 +94,76 @@ pub fn __nm_zero() -> Self { Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Frame {
-pub f0: Tstd_ui_Style,
-pub f1: Tstd_ui_Color,
-pub f2: Arc<Vec<Tstd_ui_Node>>,
-pub f3: Arc<str>,
+pub f_0: Tstd_ui_Style,
+pub f_1: Tstd_ui_Color,
+pub f_2: Arc<Vec<Tstd_ui_Node>>,
+pub f_3: Arc<str>,
 }
 
 impl Tstd_ui_Frame {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Frame { f0: Tstd_ui_Style { f0: 0u8, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f5: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f6: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f7: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f8: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f9: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f10: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f11: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f12: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f13: 0.0f64, f14: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f15: Arc::new(Vec::new()), f16: 0.0f64, f17: 0.0f64, f18: 0.0f64, f19: 0.0f64, f20: 0.0f64, f21: 0.0f64, f22: 0.0f64, f23: 0.0f64, f24: 0.0f64, f25: 0.0f64, f26: 0.0f64, f27: Arc::new(Vec::new()), f28: 0.0f64, f29: Tstd_ui_Pressed { f0: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: 0i32 }, f30: Tstd_ui_IconPalette { f0: Arc::new(Vec::new()), f1: Arc::new(Vec::new()), f2: Arc::new(Vec::new()), f3: Arc::new(Vec::new()) }, f31: Tstd_ui_Tooltips { f0: 0u8, f1: 0u32, f2: 0u8, f3: Arc::<str>::from(""), f4: 0u32, f5: 0u32, f6: 0u32 } }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Arc::new(Vec::new()), f3: Arc::<str>::from("") } }
+pub fn __nm_zero() -> Self { Tstd_ui_Frame { f_0: Tstd_ui_Style { f_0: 0u8, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_5: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_6: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_7: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_8: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_9: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_10: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_11: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_12: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_13: 0.0f64, f_14: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_15: Arc::new(Vec::new()), f_16: 0.0f64, f_17: 0.0f64, f_18: 0.0f64, f_19: 0.0f64, f_20: 0.0f64, f_21: 0.0f64, f_22: 0.0f64, f_23: 0.0f64, f_24: 0.0f64, f_25: 0.0f64, f_26: 0.0f64, f_27: Arc::new(Vec::new()), f_28: 0.0f64, f_29: Tstd_ui_Pressed { f_0: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: 0i32 }, f_30: Tstd_ui_IconPalette { f_0: Arc::new(Vec::new()), f_1: Arc::new(Vec::new()), f_2: Arc::new(Vec::new()), f_3: Arc::new(Vec::new()) }, f_31: Tstd_ui_Tooltips { f_0: 0u8, f_1: 0u32, f_2: 0u8, f_3: Arc::<str>::from(""), f_4: 0u32, f_5: 0u32, f_6: 0u32 } }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Arc::new(Vec::new()), f_3: Arc::<str>::from("") } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Glyph {
-pub f0: u32,
-pub f1: u32,
-pub f2: Arc<Vec<u8>>,
+pub f_0: u32,
+pub f_1: u32,
+pub f_2: Arc<Vec<u8>>,
 }
 
 impl Tstd_ui_Glyph {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Glyph { f0: 0u32, f1: 0u32, f2: Arc::new(Vec::new()) } }
+pub fn __nm_zero() -> Self { Tstd_ui_Glyph { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_IconPalette {
-pub f0: Arc<Vec<Tstd_ui_Color>>,
-pub f1: Arc<Vec<Tstd_ui_Color>>,
-pub f2: Arc<Vec<Tstd_ui_Color>>,
-pub f3: Arc<Vec<Tstd_ui_Color>>,
+pub f_0: Arc<Vec<Tstd_ui_Color>>,
+pub f_1: Arc<Vec<Tstd_ui_Color>>,
+pub f_2: Arc<Vec<Tstd_ui_Color>>,
+pub f_3: Arc<Vec<Tstd_ui_Color>>,
 }
 
 impl Tstd_ui_IconPalette {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_IconPalette { f0: Arc::new(Vec::new()), f1: Arc::new(Vec::new()), f2: Arc::new(Vec::new()), f3: Arc::new(Vec::new()) } }
+pub fn __nm_zero() -> Self { Tstd_ui_IconPalette { f_0: Arc::new(Vec::new()), f_1: Arc::new(Vec::new()), f_2: Arc::new(Vec::new()), f_3: Arc::new(Vec::new()) } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Label {
-pub f0: u8,
-pub f1: Arc<str>,
+pub f_0: u8,
+pub f_1: Arc<str>,
 }
 
 impl Tstd_ui_Label {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Label { f0: 0u8, f1: Arc::<str>::from("") } }
+pub fn __nm_zero() -> Self { Tstd_ui_Label { f_0: 0u8, f_1: Arc::<str>::from("") } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Mask {
-pub f0: u32,
-pub f1: u32,
-pub f2: Arc<Vec<u8>>,
+pub f_0: u32,
+pub f_1: u32,
+pub f_2: Arc<Vec<u8>>,
 }
 
 impl Tstd_ui_Mask {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Mask { f0: 0u32, f1: 0u32, f2: Arc::new(Vec::new()) } }
+pub fn __nm_zero() -> Self { Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Menu {
-pub f0: Tstd_ui_Label,
-pub f1: Arc<Vec<Tstd_ui_MenuItem>>,
-pub f2: Arc<str>,
-pub f3: Arc<str>,
+pub f_0: Tstd_ui_Label,
+pub f_1: Arc<Vec<Tstd_ui_MenuItem>>,
+pub f_2: Arc<str>,
+pub f_3: Arc<str>,
 }
 
 impl Tstd_ui_Menu {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Menu { f0: Tstd_ui_Label { f0: 0u8, f1: Arc::<str>::from("") }, f1: Arc::new(Vec::new()), f2: Arc::<str>::from(""), f3: Arc::<str>::from("") } }
+pub fn __nm_zero() -> Self { Tstd_ui_Menu { f_0: Tstd_ui_Label { f_0: 0u8, f_1: Arc::<str>::from("") }, f_1: Arc::new(Vec::new()), f_2: Arc::<str>::from(""), f_3: Arc::<str>::from("") } }
 }
 
 #[derive(Clone)]
@@ -177,7 +177,7 @@ pub struct Tstd_ui_MenuItem { pub v: Arc<__nm_Tstd_ui_MenuItem> }
 
 impl Tstd_ui_MenuItem {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(0u32, Tstd_ui_Label { f0: 0u8, f1: Arc::<str>::from("") }, Arc::<str>::from(""), 0u8, 0u8, Arc::<str>::from(""), Arc::<str>::from(""))) } }
+pub fn __nm_zero() -> Self { Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(0u32, Tstd_ui_Label { f_0: 0u8, f_1: Arc::<str>::from("") }, Arc::<str>::from(""), 0u8, 0u8, Arc::<str>::from(""), Arc::<str>::from(""))) } }
 }
 
 #[derive(Clone)]
@@ -203,132 +203,132 @@ pub struct Tstd_ui_Node { pub v: Arc<__nm_Tstd_ui_Node> }
 
 impl Tstd_ui_Node {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C0(Tstd_ui_Rect { f0: 0i32, f1: 0i32, f2: 0i32, f3: 0i32 }, Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 })) } }
+pub fn __nm_zero() -> Self { Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C0(Tstd_ui_Rect { f_0: 0i32, f_1: 0i32, f_2: 0i32, f_3: 0i32 }, Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 })) } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Pressed {
-pub f0: Tstd_ui_Color,
-pub f1: Tstd_ui_Color,
-pub f2: Tstd_ui_Color,
-pub f3: f64,
-pub f4: i32,
+pub f_0: Tstd_ui_Color,
+pub f_1: Tstd_ui_Color,
+pub f_2: Tstd_ui_Color,
+pub f_3: f64,
+pub f_4: i32,
 }
 
 impl Tstd_ui_Pressed {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Pressed { f0: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: 0i32 } }
+pub fn __nm_zero() -> Self { Tstd_ui_Pressed { f_0: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: 0i32 } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Rect {
-pub f0: i32,
-pub f1: i32,
-pub f2: i32,
-pub f3: i32,
+pub f_0: i32,
+pub f_1: i32,
+pub f_2: i32,
+pub f_3: i32,
 }
 
 impl Tstd_ui_Rect {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Rect { f0: 0i32, f1: 0i32, f2: 0i32, f3: 0i32 } }
+pub fn __nm_zero() -> Self { Tstd_ui_Rect { f_0: 0i32, f_1: 0i32, f_2: 0i32, f_3: 0i32 } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Style {
-pub f0: u8,
-pub f1: Tstd_ui_Color,
-pub f2: Tstd_ui_Color,
-pub f3: f64,
-pub f4: Tstd_ui_Color,
-pub f5: Tstd_ui_Color,
-pub f6: Tstd_ui_Color,
-pub f7: Tstd_ui_Color,
-pub f8: Tstd_ui_Color,
-pub f9: Tstd_ui_Color,
-pub f10: Tstd_ui_Color,
-pub f11: Tstd_ui_Color,
-pub f12: Tstd_ui_Color,
-pub f13: f64,
-pub f14: Tstd_ui_Color,
-pub f15: Arc<Vec<Tstd_ui_WidgetVisuals>>,
-pub f16: f64,
-pub f17: f64,
-pub f18: f64,
-pub f19: f64,
-pub f20: f64,
-pub f21: f64,
-pub f22: f64,
-pub f23: f64,
-pub f24: f64,
-pub f25: f64,
-pub f26: f64,
-pub f27: Arc<Vec<Tstd_ui_TextStyle>>,
-pub f28: f64,
-pub f29: Tstd_ui_Pressed,
-pub f30: Tstd_ui_IconPalette,
-pub f31: Tstd_ui_Tooltips,
+pub f_0: u8,
+pub f_1: Tstd_ui_Color,
+pub f_2: Tstd_ui_Color,
+pub f_3: f64,
+pub f_4: Tstd_ui_Color,
+pub f_5: Tstd_ui_Color,
+pub f_6: Tstd_ui_Color,
+pub f_7: Tstd_ui_Color,
+pub f_8: Tstd_ui_Color,
+pub f_9: Tstd_ui_Color,
+pub f_10: Tstd_ui_Color,
+pub f_11: Tstd_ui_Color,
+pub f_12: Tstd_ui_Color,
+pub f_13: f64,
+pub f_14: Tstd_ui_Color,
+pub f_15: Arc<Vec<Tstd_ui_WidgetVisuals>>,
+pub f_16: f64,
+pub f_17: f64,
+pub f_18: f64,
+pub f_19: f64,
+pub f_20: f64,
+pub f_21: f64,
+pub f_22: f64,
+pub f_23: f64,
+pub f_24: f64,
+pub f_25: f64,
+pub f_26: f64,
+pub f_27: Arc<Vec<Tstd_ui_TextStyle>>,
+pub f_28: f64,
+pub f_29: Tstd_ui_Pressed,
+pub f_30: Tstd_ui_IconPalette,
+pub f_31: Tstd_ui_Tooltips,
 }
 
 impl Tstd_ui_Style {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Style { f0: 0u8, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f5: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f6: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f7: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f8: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f9: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f10: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f11: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f12: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f13: 0.0f64, f14: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f15: Arc::new(Vec::new()), f16: 0.0f64, f17: 0.0f64, f18: 0.0f64, f19: 0.0f64, f20: 0.0f64, f21: 0.0f64, f22: 0.0f64, f23: 0.0f64, f24: 0.0f64, f25: 0.0f64, f26: 0.0f64, f27: Arc::new(Vec::new()), f28: 0.0f64, f29: Tstd_ui_Pressed { f0: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f3: 0.0f64, f4: 0i32 }, f30: Tstd_ui_IconPalette { f0: Arc::new(Vec::new()), f1: Arc::new(Vec::new()), f2: Arc::new(Vec::new()), f3: Arc::new(Vec::new()) }, f31: Tstd_ui_Tooltips { f0: 0u8, f1: 0u32, f2: 0u8, f3: Arc::<str>::from(""), f4: 0u32, f5: 0u32, f6: 0u32 } } }
+pub fn __nm_zero() -> Self { Tstd_ui_Style { f_0: 0u8, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_5: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_6: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_7: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_8: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_9: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_10: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_11: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_12: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_13: 0.0f64, f_14: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_15: Arc::new(Vec::new()), f_16: 0.0f64, f_17: 0.0f64, f_18: 0.0f64, f_19: 0.0f64, f_20: 0.0f64, f_21: 0.0f64, f_22: 0.0f64, f_23: 0.0f64, f_24: 0.0f64, f_25: 0.0f64, f_26: 0.0f64, f_27: Arc::new(Vec::new()), f_28: 0.0f64, f_29: Tstd_ui_Pressed { f_0: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: 0i32 }, f_30: Tstd_ui_IconPalette { f_0: Arc::new(Vec::new()), f_1: Arc::new(Vec::new()), f_2: Arc::new(Vec::new()), f_3: Arc::new(Vec::new()) }, f_31: Tstd_ui_Tooltips { f_0: 0u8, f_1: 0u32, f_2: 0u8, f_3: Arc::<str>::from(""), f_4: 0u32, f_5: 0u32, f_6: 0u32 } } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Text {
-pub f0: Arc<str>,
-pub f1: f64,
-pub f2: Tstd_ui_Font,
-pub f3: Tstd_ui_Color,
+pub f_0: Arc<str>,
+pub f_1: f64,
+pub f_2: Tstd_ui_Font,
+pub f_3: Tstd_ui_Color,
 }
 
 impl Tstd_ui_Text {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Text { f0: Arc::<str>::from(""), f1: 0.0f64, f2: Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) }, f3: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 } } }
+pub fn __nm_zero() -> Self { Tstd_ui_Text { f_0: Arc::<str>::from(""), f_1: 0.0f64, f_2: Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) }, f_3: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 } } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_TextStyle {
-pub f0: Arc<str>,
-pub f1: f64,
-pub f2: Tstd_ui_Font,
+pub f_0: Arc<str>,
+pub f_1: f64,
+pub f_2: Tstd_ui_Font,
 }
 
 impl Tstd_ui_TextStyle {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_TextStyle { f0: Arc::<str>::from(""), f1: 0.0f64, f2: Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) } } }
+pub fn __nm_zero() -> Self { Tstd_ui_TextStyle { f_0: Arc::<str>::from(""), f_1: 0.0f64, f_2: Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) } } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Tooltips {
-pub f0: u8,
-pub f1: u32,
-pub f2: u8,
-pub f3: Arc<str>,
-pub f4: u32,
-pub f5: u32,
-pub f6: u32,
+pub f_0: u8,
+pub f_1: u32,
+pub f_2: u8,
+pub f_3: Arc<str>,
+pub f_4: u32,
+pub f_5: u32,
+pub f_6: u32,
 }
 
 impl Tstd_ui_Tooltips {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Tooltips { f0: 0u8, f1: 0u32, f2: 0u8, f3: Arc::<str>::from(""), f4: 0u32, f5: 0u32, f6: 0u32 } }
+pub fn __nm_zero() -> Self { Tstd_ui_Tooltips { f_0: 0u8, f_1: 0u32, f_2: 0u8, f_3: Arc::<str>::from(""), f_4: 0u32, f_5: 0u32, f_6: 0u32 } }
 }
 
 #[derive(Clone)]
 pub struct Tstd_ui_WidgetVisuals {
-pub f0: Tstd_ui_Color,
-pub f1: Tstd_ui_Color,
-pub f2: f64,
-pub f3: Tstd_ui_Color,
-pub f4: u8,
-pub f5: f64,
-pub f6: Tstd_ui_Color,
-pub f7: f64,
+pub f_0: Tstd_ui_Color,
+pub f_1: Tstd_ui_Color,
+pub f_2: f64,
+pub f_3: Tstd_ui_Color,
+pub f_4: u8,
+pub f_5: f64,
+pub f_6: Tstd_ui_Color,
+pub f_7: f64,
 }
 
 impl Tstd_ui_WidgetVisuals {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_WidgetVisuals { f0: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f1: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f2: 0.0f64, f3: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f4: 0u8, f5: 0.0f64, f6: Tstd_ui_Color { f0: 0u8, f1: 0u8, f2: 0u8, f3: 0u8 }, f7: 0.0f64 } }
+pub fn __nm_zero() -> Self { Tstd_ui_WidgetVisuals { f_0: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: 0.0f64, f_3: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_4: 0u8, f_5: 0.0f64, f_6: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_7: 0.0f64 } }
 }
 

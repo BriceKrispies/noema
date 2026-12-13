@@ -27,16 +27,16 @@ pub type State = em::NmState;
 
 fn label(l: &em::Tstd_ui_Label, what: &'static str) -> Result<Label, ModelError> {
     // the first byte and the rest: a label cannot be empty by construction
-    let mut b = vec![l.f0];
-    b.extend_from_slice(l.f1.as_bytes());
+    let mut b = vec![l.f_0];
+    b.extend_from_slice(l.f_1.as_bytes());
     Label::new(&String::from_utf8_lossy(&b), what)
 }
 
 fn tip(tip: &str, help: &str) -> Tip { Tip::new(tip, help) }
 
-fn color(c: &em::Tstd_ui_Color) -> m::Color { m::Color { r: c.f0, g: c.f1, b: c.f2, a: c.f3 } }
+fn color(c: &em::Tstd_ui_Color) -> m::Color { m::Color { r: c.f_0, g: c.f_1, b: c.f_2, a: c.f_3 } }
 
-fn rect(r: &em::Tstd_ui_Rect) -> m::Rect { m::Rect { x: r.f0, y: r.f1, w: r.f2, h: r.f3 } }
+fn rect(r: &em::Tstd_ui_Rect) -> m::Rect { m::Rect { x: r.f_0, y: r.f_1, w: r.f_2, h: r.f_3 } }
 
 fn font(f: &em::Tstd_ui_Font) -> m::Font {
     use em::__nm_Tstd_ui_Font as F;
@@ -48,7 +48,7 @@ fn align(a: &em::Tstd_ui_Align) -> m::Align {
     match &*a.v { A::C0 => m::Align::Start, A::C1 => m::Align::Center, A::C2 => m::Align::End }
 }
 
-fn text(t: &em::Tstd_ui_Text) -> m::Text { m::Text { text: t.f0.to_string(), size: t.f1, font: font(&t.f2), color: color(&t.f3) } }
+fn text(t: &em::Tstd_ui_Text) -> m::Text { m::Text { text: t.f_0.to_string(), size: t.f_1, font: font(&t.f_2), color: color(&t.f_3) } }
 
 fn item(i: &em::Tstd_ui_MenuItem) -> Result<m::MenuItem, ModelError> {
     use em::__nm_Tstd_ui_MenuItem as I;
@@ -61,22 +61,22 @@ fn item(i: &em::Tstd_ui_MenuItem) -> Result<m::MenuItem, ModelError> {
 }
 
 fn menu(mn: &em::Tstd_ui_Menu) -> Result<m::Menu, ModelError> {
-    Ok(m::Menu { title: label(&mn.f0, "menu")?, items: mn.f1.iter().map(item).collect::<Result<_, _>>()?, tip: tip(&mn.f2, &mn.f3) })
+    Ok(m::Menu { title: label(&mn.f_0, "menu")?, items: mn.f_1.iter().map(item).collect::<Result<_, _>>()?, tip: tip(&mn.f_2, &mn.f_3) })
 }
 
-fn mask(k: &em::Tstd_ui_Mask) -> m::Mask { m::Mask { w: k.f0, h: k.f1, bits: k.f2.to_vec() } }
+fn mask(k: &em::Tstd_ui_Mask) -> m::Mask { m::Mask { w: k.f_0, h: k.f_1, bits: k.f_2.to_vec() } }
 
-fn glyph(k: &em::Tstd_ui_Glyph) -> m::Glyph { m::Glyph { w: k.f0, h: k.f1, cells: k.f2.to_vec() } }
+fn glyph(k: &em::Tstd_ui_Glyph) -> m::Glyph { m::Glyph { w: k.f_0, h: k.f_1, cells: k.f_2.to_vec() } }
 
 fn icons(p: &em::Tstd_ui_IconPalette) -> m::IconPalette {
     m::IconPalette {
-        rest: p.f0.iter().map(color).collect(), hover: p.f1.iter().map(color).collect(),
-        pressed: p.f2.iter().map(color).collect(), disabled: p.f3.iter().map(color).collect(),
+        rest: p.f_0.iter().map(color).collect(), hover: p.f_1.iter().map(color).collect(),
+        pressed: p.f_2.iter().map(color).collect(), disabled: p.f_3.iter().map(color).collect(),
     }
 }
 
 fn pressed(p: &em::Tstd_ui_Pressed) -> m::Pressed {
-    m::Pressed { fill: color(&p.f0), edge_dark: color(&p.f1), edge_light: color(&p.f2), edge_width: p.f3, offset: p.f4 }
+    m::Pressed { fill: color(&p.f_0), edge_dark: color(&p.f_1), edge_light: color(&p.f_2), edge_width: p.f_3, offset: p.f_4 }
 }
 
 fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
@@ -108,39 +108,39 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
 
 fn widget_visuals(v: &em::Tstd_ui_WidgetVisuals) -> m::WidgetVisuals {
     m::WidgetVisuals {
-        bg_fill: color(&v.f0), weak_bg_fill: color(&v.f1), bg_stroke_width: v.f2, bg_stroke: color(&v.f3),
-        corner_radius: v.f4, fg_stroke_width: v.f5, fg_stroke: color(&v.f6), expansion: v.f7,
+        bg_fill: color(&v.f_0), weak_bg_fill: color(&v.f_1), bg_stroke_width: v.f_2, bg_stroke: color(&v.f_3),
+        corner_radius: v.f_4, fg_stroke_width: v.f_5, fg_stroke: color(&v.f_6), expansion: v.f_7,
     }
 }
 
 fn tooltips(t: &em::Tstd_ui_Tooltips) -> m::Tooltips {
     m::Tooltips {
-        enabled: t.f0 != 0, delay_ms: t.f1, expand_on_focus: t.f2 != 0, expand_key: t.f3.to_string(),
-        tip_max_width: t.f4, help_max_width: t.f5, help_max_height: t.f6,
+        enabled: t.f_0 != 0, delay_ms: t.f_1, expand_on_focus: t.f_2 != 0, expand_key: t.f_3.to_string(),
+        tip_max_width: t.f_4, help_max_width: t.f_5, help_max_height: t.f_6,
     }
 }
 
 fn style(s: &em::Tstd_ui_Style) -> m::Style {
     m::Style {
-        dark_mode: s.f0 != 0,
-        panel_fill: color(&s.f1), window_fill: color(&s.f2), window_stroke_width: s.f3, window_stroke: color(&s.f4),
-        faint_bg: color(&s.f5), extreme_bg: color(&s.f6), text_edit_bg: color(&s.f7), warn_fg: color(&s.f8),
-        error_fg: color(&s.f9), hyperlink: color(&s.f10), weak_text: color(&s.f11), selection_bg: color(&s.f12),
-        selection_stroke_width: s.f13, selection_stroke: color(&s.f14),
-        widgets: s.f15.iter().map(widget_visuals).collect(),
-        item_spacing_x: s.f16, item_spacing_y: s.f17, button_padding_x: s.f18, button_padding_y: s.f19,
-        menu_margin: s.f20, window_margin: s.f21, interact_size_x: s.f22, interact_size_y: s.f23,
-        icon_width: s.f24, icon_spacing: s.f25, scroll_bar_width: s.f26,
-        text_styles: s.f27.iter().map(|t| m::TextStyle { name: t.f0.to_string(), size: t.f1, font: font(&t.f2) }).collect(),
-        animation_time: s.f28,
-        pressed: pressed(&s.f29),
-        icons: icons(&s.f30),
-        tooltips: tooltips(&s.f31),
+        dark_mode: s.f_0 != 0,
+        panel_fill: color(&s.f_1), window_fill: color(&s.f_2), window_stroke_width: s.f_3, window_stroke: color(&s.f_4),
+        faint_bg: color(&s.f_5), extreme_bg: color(&s.f_6), text_edit_bg: color(&s.f_7), warn_fg: color(&s.f_8),
+        error_fg: color(&s.f_9), hyperlink: color(&s.f_10), weak_text: color(&s.f_11), selection_bg: color(&s.f_12),
+        selection_stroke_width: s.f_13, selection_stroke: color(&s.f_14),
+        widgets: s.f_15.iter().map(widget_visuals).collect(),
+        item_spacing_x: s.f_16, item_spacing_y: s.f_17, button_padding_x: s.f_18, button_padding_y: s.f_19,
+        menu_margin: s.f_20, window_margin: s.f_21, interact_size_x: s.f_22, interact_size_y: s.f_23,
+        icon_width: s.f_24, icon_spacing: s.f_25, scroll_bar_width: s.f_26,
+        text_styles: s.f_27.iter().map(|t| m::TextStyle { name: t.f_0.to_string(), size: t.f_1, font: font(&t.f_2) }).collect(),
+        animation_time: s.f_28,
+        pressed: pressed(&s.f_29),
+        icons: icons(&s.f_30),
+        tooltips: tooltips(&s.f_31),
     }
 }
 
 fn frame(f: &em::Tstd_ui_Frame) -> Result<Frame, ModelError> {
-    Ok(Frame { style: style(&f.f0), background: color(&f.f1), nodes: f.f2.iter().map(node).collect::<Result<_, _>>()?, title: f.f3.to_string() })
+    Ok(Frame { style: style(&f.f_0), background: color(&f.f_1), nodes: f.f_2.iter().map(node).collect::<Result<_, _>>()?, title: f.f_3.to_string() })
 }
 
 #[cfg(not(feature = "view-only"))]
@@ -197,8 +197,8 @@ impl Program for AppProgram {
     #[cfg(not(feature = "view-only"))]
     fn step(s: State, now: u64, e: Event) -> (State, Vec<Command>) {
         let out = em::nm_export_step(s, now, event(e));
-        let cmds = out.f1.iter().map(command).collect();
-        (out.f0, cmds)
+        let cmds = out.f_1.iter().map(command).collect();
+        (out.f_0, cmds)
     }
     #[cfg(feature = "view-only")]
     fn step(s: State, _now: u64, _e: Event) -> (State, Vec<Command>) { (s, Vec::new()) }
