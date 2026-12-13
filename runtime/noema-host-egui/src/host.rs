@@ -50,6 +50,13 @@ pub struct Host<P: Program> {
     replay_entropy: Option<u64>,
     /// where a live run's entropy comes from (the operating system; a test may fix it)
     pub entropy: fn() -> u64,
+    /// time spent in the program this frame (`telemetry`; taken by the loop at the end of each frame)
+    pub prof: crate::telemetry::Prof,
+    /// counts the steps that ran: the state changes only in `dispatch`, which bumps it, so a frame computed at a
+    /// revision and size is the frame of the current state for as long as both are unchanged
+    revision: u64,
+    /// the last checked frame with the revision and (rounded) size it was computed for
+    view_cache: Option<(u64, i32, i32, std::rc::Rc<Frame>)>,
 }
 
 /// 64 bits from the operating system: the keys of a fresh `RandomState`, which std seeds from the system's random
@@ -64,7 +71,7 @@ impl<P: Program> Host<P> {
         Host {
             state: P::init(), authority, effects: Effects::default(), transcript: Vec::new(), io: Box::new(HeadlessIo::default()),
             inbox: VecDeque::new(), log: Vec::new(), replaying: false, recorded: VecDeque::new(),
-            started: false, replay_entropy: None, entropy: os_entropy,
+            started: false, replay_entropy: None, entropy: os_entropy, prof: Default::default(), revision: 0, view_cache: None,
         }
     }
 
@@ -151,8 +158,12 @@ impl<P: Program> Host<P> {
         if !P::INPUT { return; }
         if !self.started { self.ensure_started(now); }
         self.transcript.push(format!("E @{now} {ev}"));
+        let t = crate::telemetry::Stopwatch::start();
         let (next, cmds) = P::step(self.state.clone(), now, ev);
         self.state = next;
+        self.revision += 1;
+        self.prof.step_ns += t.ns();
+        self.prof.steps += 1;
         for c in cmds {
             self.transcript.push(format!("C {c}"));
             let out = execute(&c, &self.authority, &mut self.effects, now);
@@ -192,6 +203,47 @@ impl<P: Program> Host<P> {
         let v = P::view(&self.state, w.round() as i32, h.round() as i32)?;
         v.validate()?;
         Ok(v)
+    }
+
+    /// The checked frame of the current state, from the cache when no step has run and the size is unchanged since it
+    /// was computed (`view` is a pure function of state and size, and every step bumps the revision), else computed
+    /// and cached.  Its time and count go to `prof` only when it is computed.  An error is not cached.
+    pub fn view_timed(&mut self, w: f32, h: f32) -> Result<std::rc::Rc<Frame>, ModelError> {
+        let (wi, hi) = (w.round() as i32, h.round() as i32);
+        if let Some((r, cw, ch, f)) = &self.view_cache {
+            if *r == self.revision && *cw == wi && *ch == hi { return Ok(f.clone()); }
+        }
+        let t = crate::telemetry::Stopwatch::start();
+        let v = P::view(&self.state, wi, hi)?;
+        self.prof.view_ns += t.ns();
+        self.prof.views += 1;
+        let t1 = crate::telemetry::Stopwatch::start();
+        v.validate()?;
+        self.prof.validate_ns += t1.ns();
+        let v = std::rc::Rc::new(v);
+        self.view_cache = Some((self.revision, wi, hi, v.clone()));
+        Ok(v)
+    }
+
+    /// The size of every structure the host keeps that grows with use (`telemetry`): the transcript, the effects'
+    /// log, storage, store journal and pending completions, and the platform queues.
+    pub fn sizes(&self) -> crate::telemetry::Sizes {
+        let fx = &self.effects;
+        vec![
+            ("host_transcript_lines", self.transcript.len() as u64),
+            ("host_transcript_bytes", self.transcript.iter().map(|l| l.len() as u64).sum()),
+            ("fx_log_entries", fx.log.len() as u64),
+            ("fx_log_bytes", fx.log.iter().map(|l| l.len() as u64).sum()),
+            ("fx_storage_keys", fx.storage.len() as u64),
+            ("fx_storage_bytes", fx.storage.iter().map(|(k, v)| (k.len() + v.len()) as u64).sum()),
+            ("fx_journal_entries", fx.journal.len() as u64),
+            ("fx_journal_bytes", fx.journal.iter().map(|(_, e)| e.len() as u64).sum()),
+            ("fx_pending", fx.pending.len() as u64),
+            ("fx_requests", fx.requests.len() as u64),
+            ("host_inbox", self.inbox.len() as u64),
+            ("host_platform_log", self.log.len() as u64),
+            ("host_recorded", self.recorded.len() as u64),
+        ]
     }
 }
 

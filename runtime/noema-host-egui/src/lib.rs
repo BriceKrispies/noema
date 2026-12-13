@@ -17,6 +17,9 @@ pub mod model;
 pub mod png;
 pub mod trace;
 pub mod ui;
+pub mod telemetry;
+#[cfg(all(feature = "window", not(target_arch = "wasm32")))]
+pub mod gpu;
 #[cfg(feature = "window")]
 pub mod window;
 pub mod headless;
