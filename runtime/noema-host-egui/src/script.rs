@@ -96,7 +96,7 @@ pub fn dump_view(nodes: &[crate::model::Node]) -> String {
     fn go(out: &mut String, d: usize, group: &str, ns: &[Node]) {
         let fl = |e: bool, s: bool| format!("{}{}", if e { "e" } else { "" }, if s { "s" } else { "" });
         let join = |g: &str, l: &str| if g.is_empty() { l.to_string() } else { format!("{g}/{l}") };
-        let mut ln = |out: &mut String, kind: &str, id: Option<u32>, r: crate::model::Rect, flags: &str, text: &str, icon: &str| line(out, d, group, kind, id, r, flags, text, icon);
+        let ln = |out: &mut String, kind: &str, id: Option<u32>, r: crate::model::Rect, flags: &str, text: &str, icon: &str| line(out, d, group, kind, id, r, flags, text, icon);
         for n in ns {
             match n {
                 Node::Fill(r, _) => ln(out, "fill", None, *r, "", "", "-"),

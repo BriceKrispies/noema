@@ -291,7 +291,7 @@ fn spin(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, node: (u32, &m::Re
     let mut s = layout.drafts.get(&id).cloned().unwrap_or_else(|| value.to_string());
     let resp = ui.put(text_r, |ui: &mut egui::Ui| {
         ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-        ui.add_enabled(enabled, egui::TextEdit::singleline(&mut s).desired_width(text_r.width()).horizontal_align(egui::Align::Max))
+        ui.add_enabled(enabled, egui::TextEdit::singleline(&mut s).desired_width(text_r.width()).align(egui::Align2::RIGHT_CENTER))
     });
     resp.widget_info(|| WidgetInfo { label: Some(label.as_str().to_string()), ..WidgetInfo::drag_value(enabled, value as f64) });
     layout.rects.insert(id, rr);
@@ -366,13 +366,13 @@ fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, ctrl: eg
     if end { layout.drop.hover = step(0, -1); }
     let mut pick = if enter && layout.drop.hover < n && enabled_at(layout.drop.hover) { Some(layout.drop.hover) } else { None };
     let mut close = esc;
-    egui::Area::new(egui::Id::new(("noema-dropdown", id))).order(egui::Order::Foreground).fixed_pos(area.min).show(ui.ctx(), |ui| {
+    egui::Area::new(egui::Id::NULL.with(("noema-dropdown", id))).order(egui::Order::Foreground).fixed_pos(area.min).show(ui.ctx(), |ui| {
         let (_, _) = ui.allocate_exact_size(area.size(), Sense::hover());
         ui.painter().rect(area, corner(c.popup_radius), color(c.popup_fill), stroke(c.popup_edge_width, c.popup_edge), egui::StrokeKind::Inside);
         let inset = c.popup_edge_width as f32;
         for (i, o) in options.iter().enumerate() {
             let rr = egui::Rect::from_min_size(Pos2::new(area.min.x + inset, area.min.y + inset + i as f32 * row_h), egui::vec2(area.width() - 2.0 * inset, row_h));
-            let resp = ui.interact(rr, ui.id().with(("row", i)), if o.enabled { Sense::click() } else { Sense::hover() });
+            let resp = ui.interact(rr, ui.scope_id().with(("row", i)), if o.enabled { Sense::click() } else { Sense::hover() });
             resp.widget_info(|| WidgetInfo::selected(Role::ListItem, o.enabled, i == selected, o.label.as_str()));
             if o.enabled && resp.hovered() && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO) { layout.drop.hover = i; }
             if i == layout.drop.hover { ui.painter().rect_filled(rr, corner(c.popup_radius), color(c.popup_hover)); }
