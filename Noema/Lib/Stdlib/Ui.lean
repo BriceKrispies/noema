@@ -31,7 +31,7 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Tooltips` | `Mk(enabled: bool, delay_ms: u32, expand_on_focus: bool, expand_key: str, tip_max_width: u32, help_max_width: u32, help_max_height: u32)` |
 | `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed, icons: IconPalette, tooltips: Tooltips)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
 | `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool, mods: u8) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)`, then `Wheel(x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8) \| Key(key: str, pressed: bool, repeat: bool, mods: u8)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
 
 The three host operations at the end of `std.app.Command`, each performed only under its granted authority (default deny):
@@ -73,6 +73,14 @@ it committed: the field loses focus by Enter, by Tab or by a click elsewhere, an
 come after the `TextChanged` or `NumberChanged` of the same frame, so a program that keeps a draft takes the value from
 `...Changed` and applies it on the commit, and restores its stored value when focus is lost without one.  A trace records
 the input (keys, pointer), not the event, so a replay produces the commit again.
+
+`CanvasPointer` carries `mods`, the modifier bits held (shift 1, ctrl 2, alt 4, logo 8).  `Wheel` and `Key` (WG-6866,
+`docs/design/app-wheel-key-events.md`) report the mouse wheel and the keyboard: `Wheel(x, y, w, h, dx, dy, unit, mods)` is one
+wheel delta at the pointer position `x, y` (points, floor) in a drawing area of `w` by `h` points (the size `view` is
+called with), `dx, dy` in thousandths of `unit` (`0` points, `1` lines, `2`
+pages), positive `dy` up; `Key(key, pressed, repeat, mods)` is one press, repeat or release of the key `Key::name()` names in
+egui, not reported while a `Field` or `Number` has keyboard focus.  The clipboard shortcuts arrive as `Key("C" | "X" | "V",
+true, false, command)`.
 
 A `Canvas` carries a `revision` and a `damage` rectangle so that a host re-uploads only what changed (WG-6837, owner
 decision Q5 of WG-6834, 2026-12-12).  `revision` `0` means unversioned: the host compares the pixels with what it holds for
@@ -156,9 +164,10 @@ def uiTypes : List (TypeId × TypeDecl) :=
     ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
     ("std.app.Event", sum
       [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
-        c "CanvasPointer" [.u32, .u32, .u32, .bool], c "Tick" [], c "StoreDone" [.u64],
+        c "CanvasPointer" [.u32, .u32, .u32, .bool, .u8], c "Tick" [], c "StoreDone" [.u64],
         c "FilePicked" [.u64, .str], c "FilePickCancelled" [.u64], c "FileWritten" [.u64], c "HostRefused" [.u64, .str],
-        c "Started" [.u64], c "FieldCommitted" [.u32, .str], c "NumberCommitted" [.u32, .i64] ]),
+        c "Started" [.u64], c "FieldCommitted" [.u32, .str], c "NumberCommitted" [.u32, .i64],
+        c "Wheel" [.i32, .i32, .i32, .i32, .i32, .i32, .u8, .u8], c "Key" [.str, .bool, .bool, .u8] ]),
     ("std.app.Command", sum
       [ c "WindowSetTitle" [.str], c "ClipboardWrite" [.str], c "LogWrite" [.str], c "StorageWrite" [.str, .str],
         c "StoreAppend" [.u64, .str], c "TimerWakeAt" [.u64], c "TimerCancel" [], c "WindowClose" [],
