@@ -19,16 +19,17 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Align` | `Start \| Center \| End` |
 | `std.ui.Label` | `Mk(first: u8, rest: str)`: an accessibility label, not empty by construction |
 | `std.ui.Text` | `Mk(text: str, size: f64, font: Font, color: Color)` |
-| `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool) \| Separator \| Sub(label: Label, items: array(MenuItem))` |
-| `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem))` |
-| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool) \| Field(id: u32, Rect, Label, value: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool)` |
+| `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool, tip: str, help: str) \| Separator \| Sub(label: Label, items: array(MenuItem), tip: str, help: str)` |
+| `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem), tip: str, help: str)` |
+| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool, tip: str, help: str) \| Field(id: u32, Rect, Label, value: str, tip: str, help: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64, tip: str, help: str) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect, tip: str, help: str) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool, tip: str, help: str) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool, tip: str, help: str) \| Hint(Rect, Label, tip: str, help: str)` |
 | `std.ui.Mask` | `Mk(w: u32, h: u32, bits: array(u8))`: `w * h` bytes, row-major from the top left, each `0` (clear) or `1` (set); a host refuses any other byte and any other length |
 | `std.ui.Glyph` | `Mk(w: u32, h: u32, cells: array(u8))`: a palette-indexed colour icon, `w * h` bytes, row-major from the top left; cell `0` is transparent, cell `k` (1 or more) is slot `k` of the icon palette (`palette[k - 1]`); a host refuses a length other than `w * h` and a cell larger than the number of slots |
 | `std.ui.IconPalette` | `Mk(rest: array(Color), hover: array(Color), pressed: array(Color), disabled: array(Color))`: the colour of each slot (slot `k` is element `k - 1`) in each button state; the four arrays have the same length, which is the number of slots (the type fixes none) |
 | `std.ui.Pressed` | `Mk(fill: Color, edge_dark: Color, edge_light: Color, edge_width: f64, offset: i32)`: the look of a `Button` or `IconButton` while the primary pointer button is held on it |
 | `std.ui.WidgetVisuals` | `Mk(bg_fill, weak_bg_fill: Color, bg_stroke_width: f64, bg_stroke: Color, corner_radius: u8, fg_stroke_width: f64, fg_stroke: Color, expansion: f64)` |
 | `std.ui.TextStyle` | `Mk(name: str, size: f64, font: Font)`; the names `Small`, `Body`, `Monospace`, `Button` and `Heading` are the host's built-in styles, any other name is a named style |
-| `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed, icons: IconPalette)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
+| `std.ui.Tooltips` | `Mk(enabled: bool, delay_ms: u32, expand_on_focus: bool, expand_key: str, tip_max_width: u32, help_max_width: u32, help_max_height: u32)` |
+| `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed, icons: IconPalette, tooltips: Tooltips)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
 | `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
 | `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
@@ -86,6 +87,22 @@ uses a new revision with the whole canvas as its damage.  A damage rectangle tha
 component, or its right edge past the canvas width or its bottom edge past the canvas height) is refused as
 `refused:ui.canvas`.
 
+Tooltips and the explainer (WG-6857, owner decision of 2026-12-13; `docs/design/std-ui-tooltips.md`).  Every interactive
+node (`Button`, `IconButton`, `GlyphButton`, `Field`, `Number`, `Canvas`, a menu title, a menu `Entry` and a `Sub`) carries a short
+`tip` and a long `help`, both `""` when the program has nothing to say; `Hint(Rect, Label, tip, help)` gives the same to a
+region that is not a control (a status-bar segment, a list row, a canvas overlay).  The host shows a tooltip for whatever the
+pointer rests on (or, with `expand_on_focus`, the keyboard focus rests on) after `delay_ms` milliseconds: the `tip` text, or the
+node's `Label` when the `tip` is empty, so nothing on screen is without one.  A `tip` may end with a tab and a shortcut, which the
+host draws after the text in the style's `weak_text` colour.  While a tooltip target is hovered or focused the key named by
+`expand_key` (an egui key name such as `F1`, with optional `Ctrl+`, `Shift+` and `Alt+` prefixes) expands the tooltip in place
+into the explainer, at once and without waiting for the delay: the `tip` as a heading and the `help` below it, wrapped at
+`help_max_width` points and cut at `help_max_height` points.  The key again, `Escape`, a press, any other key, or the pointer
+leaving the target collapses it; `Escape` on a tooltip that is not expanded hides it.  A target with an empty `help` has no
+explainer and the key does nothing.  `enabled` false shows no tooltip and ignores the key.  The tooltip is placed below the
+target (6 points gap), above it when there is no room below, and clamped inside the window.  A disabled node still shows
+its tooltip: the program puts the reason in the `tip`.  The state is the host's (pointer position, the input clock and the
+keys of a trace), no event reports it, so a replay shows the same tooltips.
+
 A `Button`, `IconButton`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
 `Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
 -/
@@ -107,9 +124,9 @@ def uiTypes : List (TypeId × TypeDecl) :=
     ("std.ui.Align", sum [c "Start" [], c "Center" [], c "End" []]),
     ("std.ui.Label", rec [.u8, .str]),
     ("std.ui.Text", rec [.str, .f64, font, color]),
-    ("std.ui.MenuItem", sum [c "Entry" [.u32, label, .str, .bool, .bool], c "Separator" [],
-                             c "Sub" [label, .array (ui "MenuItem")]]),
-    ("std.ui.Menu", rec [label, .array (ui "MenuItem")]),
+    ("std.ui.MenuItem", sum [c "Entry" [.u32, label, .str, .bool, .bool, .str, .str], c "Separator" [],
+                             c "Sub" [label, .array (ui "MenuItem"), .str, .str]]),
+    ("std.ui.Menu", rec [label, .array (ui "MenuItem"), .str, .str]),
     ("std.ui.Mask", rec [.u32, .u32, .array .u8]),
     ("std.ui.Glyph", rec [.u32, .u32, .array .u8]),
     ("std.ui.IconPalette", rec [.array color, .array color, .array color, .array color]),
@@ -119,21 +136,23 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "Border" [rect, .f64, color],
         c "Line" [.i32, .i32, .i32, .i32, .f64, color],
         c "Text" [rect, text, align, align],
-        c "Button" [.u32, rect, label, text, .bool, .bool],
-        c "Field" [.u32, rect, label, .str],
-        c "Number" [.u32, rect, label, .i64, .i64, .i64],
-        c "Canvas" [.u32, rect, label, .u32, .u32, .array .u32, .u64, rect],
+        c "Button" [.u32, rect, label, text, .bool, .bool, .str, .str],
+        c "Field" [.u32, rect, label, .str, .str, .str],
+        c "Number" [.u32, rect, label, .i64, .i64, .i64, .str, .str],
+        c "Canvas" [.u32, rect, label, .u32, .u32, .array .u32, .u64, rect, .str, .str],
         c "Clip" [rect, .array (ui "Node")],
         c "MenuBar" [rect, .array (ui "Menu")],
         c "Icon" [rect, ui "Mask", color],
-        c "IconButton" [.u32, rect, label, ui "Mask", .bool, .bool],
+        c "IconButton" [.u32, rect, label, ui "Mask", .bool, .bool, .str, .str],
         c "GlyphIcon" [rect, ui "Glyph", .u8],
-        c "GlyphButton" [.u32, rect, label, ui "Glyph", .bool, .bool] ]),
+        c "GlyphButton" [.u32, rect, label, ui "Glyph", .bool, .bool, .str, .str],
+        c "Hint" [rect, label, .str, .str] ]),
+    ("std.ui.Tooltips", rec [.bool, .u32, .bool, .str, .u32, .u32, .u32]),
     ("std.ui.WidgetVisuals", rec [color, color, .f64, color, .u8, .f64, color, .f64]),
     ("std.ui.TextStyle", rec [.str, .f64, font]),
     ("std.ui.Style", rec
       ([.bool, color, color, .f64] ++ List.replicate 8 color ++ [color, .f64, color, .array (ui "WidgetVisuals")] ++
-       List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64, ui "Pressed", ui "IconPalette"])),
+       List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64, ui "Pressed", ui "IconPalette", ui "Tooltips"])),
     ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
     ("std.app.Event", sum
       [ c "Click" [.u32], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
