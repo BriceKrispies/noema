@@ -20,6 +20,7 @@ pub mod intent;
 pub mod png;
 pub mod trace;
 pub mod ui;
+pub mod layoutcheck;
 pub mod telemetry;
 #[cfg(all(feature = "window", not(target_arch = "wasm32")))]
 pub mod gpu;
