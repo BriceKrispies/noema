@@ -116,7 +116,11 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
                 }
                 None => {
                     let v = visuals_of(ui, &resp, *enabled, *selected);
-                    ui.painter().rect(rr.expand(v.expansion), v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+                    if *selected && *enabled {
+                        ui.painter().rect(rr, v.corner_radius, color(c.selected_fill), stroke(1.0, c.selected_edge), egui::StrokeKind::Inside);
+                    } else {
+                        ui.painter().rect(rr.expand(v.expansion), v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+                    }
                     let txt = if *enabled { color(face.text.color) } else { v.text_color() };
                     paint_face(ui, layout, rr, face, &c, v.text_color(), txt, st, false, 0.0);
                 }
@@ -371,7 +375,7 @@ fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, ctrl: eg
             let resp = ui.interact(rr, ui.id().with(("row", i)), if o.enabled { Sense::click() } else { Sense::hover() });
             resp.widget_info(|| WidgetInfo::selected(Role::ListItem, o.enabled, i == selected, o.label.as_str()));
             if o.enabled && resp.hovered() && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO) { layout.drop.hover = i; }
-            if i == layout.drop.hover { ui.painter().rect_filled(rr, corner(c.popup_radius.min(2)), color(c.popup_hover)); }
+            if i == layout.drop.hover { ui.painter().rect_filled(rr, corner(c.popup_radius), color(c.popup_hover)); }
             let fg = ui.style().visuals.widgets.inactive.text_color();
             let txt = if o.enabled { color(o.face.text.color) } else { ui.style().visuals.widgets.noninteractive.text_color() };
             let st = if o.enabled { m::IconState::Rest } else { m::IconState::Disabled };
