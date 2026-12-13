@@ -80,6 +80,9 @@ def ins (m : B) (k : String) (v : Int) : B := callT "std.map.insert" mStr [refT 
 /-! ## Text -/
 
 #guard lit? (run (callT "std.str.trim" [] [strB " \t héllo 　\n"])) == some (.str "héllo")
-#guard failed? (run (callT "std.str.is_nfc" [] [strB "é"])) == some "std.str.is_nfc: non-ASCII text needs the Unicode normalization tables (not provided)"
+#guard lit? (run (callT "std.str.nfd" [] [strB "é"])) == some (.str "e\u0301")
+#guard lit? (run (callT "std.str.nfc" [] [strB "e\u0301"])) == some (.str "é")
+#guard lit? (run (callT "std.str.is_nfc" [] [strB "é"])) == some (.bool true)
+#guard lit? (run (callT "std.str.is_nfc" [] [strB "e\u0301"])) == some (.bool false)
 
 end Noema.Stdlib.Vectors
