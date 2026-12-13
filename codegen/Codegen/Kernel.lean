@@ -313,6 +313,10 @@ structure FnSt where
   tail : Option (String × Nat × Nat × String) := none
   /-- a self tail call was lowered to a jump (the body is wrapped in the loop) -/
   looped : Bool := false
+  /-- the merged loop of a tail-only cycle of several definitions (WG-6874): each member's definition, arity, result
+  type and parameter variables (level 1 first); the member whose body is being lowered; the length of the environment
+  at that body's entry; the loop label; the member tag variable -/
+  mtail : Option (List (DefId × Nat × KTy × List String) × Nat × Nat × String × String) := none
 
 structure LS where
   prog : Noema.Program
@@ -335,6 +339,13 @@ structure LS where
   place : Place := {}
   /-- the definitions whose self tail calls are lowered to loops (the tail-only components of `Codegen.Totality`) -/
   loops : List DefId := []
+  /-- the definitions deeper than `Codegen.Totality.stackDepth` calls from a root: their functions check the stack at
+  entry (`call.stack`, WG-6874) -/
+  deep : List DefId := []
+  /-- the tail-only cycles of several definitions, each lowered to one loop per member's instance (WG-6874) -/
+  mloops : List (List DefId) := []
+  /-- the cycle the definition being lowered belongs to, consumed by its innermost function -/
+  mcomp : Option (List DefId) := none
   /-- the definitions of bounded recursions (`Codegen.Totality`): the definition, its component's number and bound -/
   bounded : List (DefId × Nat × Nat) := []
   /-- the leading chain being lifted: the instance name, its arity, the levels left to lift, whether its self tail
@@ -1024,6 +1035,30 @@ is never read (the jump diverges) but has the call's type.  `none`: not such a c
 def selfTail : Nat → Env → KE → M (Option (Ex × KTy))
   | 0, _, _ => pure none
   | f + 1, Γ, e => do
+    if let some (ms, cur, base, lbl, tag) := (← get).fn.mtail then
+      let (h, args) := kspine 4096 e
+      if Γ.length < base then return none
+      let off := Γ.length - base
+      let curAr := ((ms[cur]?).map (·.2.1)).getD 0
+      let target : Option Nat := match h with
+        | .ref d _ => ms.findIdx? (·.1 == d)
+        | .var i => if i == off + 2 * (curAr - 1) + 1 then some cur else none
+        | _ => none
+      let some m := target | return none
+      let some (_, ar, rt, names) := ms[m]? | return none
+      if args.length != ar then return none
+      let mut tmps : List String := []
+      for a in args do
+        let (ae, aty) ← lowerE f Γ a
+        let ae ← atom aty ae
+        let x ← newLocal "t" (← ctyM aty)
+        emit (.set x ae)
+        tmps := tmps ++ [x]
+      for (n, x) in names.zip tmps do emit (.set n (vx x))
+      emit (.set tag (.int (.uint 32) m))
+      emit (.cont lbl)
+      let r ← newLocal "r" (← ctyM rt)
+      return some (vx r, rt)
     match (← get).fn.tail with
     | none => pure none
     | some (inst, ar, base, lbl) => do
@@ -1159,6 +1194,59 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → Bool 
         pure (vx r, rt)
     | _, _ => throw "case on a type of the wrong shape"
 
+/-- The body of the innermost function of a member of a tail-only cycle of several definitions (WG-6874,
+`docs/design/app-runtime.md` 6): one loop over a member tag, an arm per member with that member's body; a tail call of
+a member assigns its parameters (the entry member's are this function's own, the others' are locals) and the tag, and
+continues the loop, so no stack grows.  The members are monomorphic (`Codegen.Totality` admits only such cycles). -/
+def mergedBody : Nat → Env → Nat → KE → List DefId → String → M Unit
+  | 0, _, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ', ar, body, comp, lbl => do
+    let me := (← get).def_
+    let some i := comp.findIdx? (· == me) | throw ("a merged loop without its definition: " ++ me)
+    -- each member: its parameters' variables, environment and body
+    let mut ms : List (DefId × Nat × KTy × List String) := []
+    let mut envs : List (Env × KE) := []
+    for g in comp do
+      let some dd := (← get).prog.def? g | throw ("missing callee " ++ g)
+      let a := chainArity 64 dd.body
+      let rt := (peelParams a dd.ty).2
+      if g == me then
+        let mut names : List String := []
+        for j in [1:ar + 1] do
+          match (← lookupVar Γ' (2 * (ar - j))) with
+          | (.var n, _) => names := names ++ [n]
+          | _ => throw "a merged loop's parameter is not a variable"
+        ms := ms ++ [(g, ar, rt, names)]
+        envs := envs ++ [(Γ', body)]
+      else
+        -- peel the chain: the levels' types and the innermost body
+        let mut e := dd.body
+        let mut Γ : Env := []
+        let mut names : List String := []
+        for _ in [0:a] do
+          match e with
+          | .fn dom eff cod b => do
+            let x ← newLocal "p" (← ctyM dom)
+            names := names ++ [x]
+            -- a member's self slot is only ever the head of a tail call (a tail-only cycle uses no member as a value)
+            Γ := (dom, Slot.loc x) :: (.arrow dom eff cod, Slot.loc "nm_no_self") :: Γ
+            e := b
+          | _ => throw ("a merged loop member is not a function: " ++ g)
+        ms := ms ++ [(g, a, rt, names)]
+        envs := envs ++ [(Γ, e)]
+    let tag ← newLocal "tg" (.uint 32)
+    emit (.set tag (.int (.uint 32) i))
+    let mut arms : List (Nat × List St) := []
+    for k in [0:comp.length] do
+      let some (Γk, bk) := envs[k]? | continue
+      let ((), st) ← withBlock (do
+        modify fun s => { s with fn := { s.fn with mtail := some (ms, k, Γk.length, lbl, tag), tailNext := true } }
+        let (re, _) ← lowerE f Γk bk
+        emit (.ret re))
+      arms := arms ++ [(k, st)]
+    modify fun s => { s with fn := { s.fn with mtail := none } }
+    emit (.loop lbl [.sw (.uint 32) (vx tag) arms [.unreachable]])
+
 /-- Lambda-lift `fn dom eff cod body` in `Γ`: the module function (named, or `name` when given), the values it
 captures (read in `Γ`) and its closure type. -/
 def liftFn : Nat → Env → KTy → List String → KTy → KE → Option String → M (String × List Ex × Ty)
@@ -1181,11 +1269,19 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
     let bnd : Option (Nat × Nat) := match ch with | some (_, _, 1, _, b) => b | _ => none
     -- a label only for a looped function, so the names of every other function stay as they were
     let lbl ← if inner.isSome then fresh "T" else pure ""
+    let pending := (← get).mcomp
+    let mcomp := if inner.isSome then pending else none
+    if inner.isSome then modify fun s => { s with mcomp := none }
     let ((), fs) ← withFn (do
-      if let some (i, a) := inner then
+      match inner, mcomp with
+      | some (_, a), some comp => mergedBody f Γ' a body comp lbl
+      | some (i, a), none =>
         modify fun s => { s with fn := { s.fn with tail := some (i, a, Γ'.length, lbl), tailNext := true } }
-      let (re, _) ← lowerE f Γ' body
-      emit (.ret re))
+        let (re, _) ← lowerE f Γ' body
+        emit (.ret re)
+      | none, _ =>
+        let (re, _) ← lowerE f Γ' body
+        emit (.ret re))
     let caps := fs.caps.reverse
     -- a captured self closure of an inner level (index 2k+1 of the outer environment, below the outermost level's)
     -- would keep the old parameters after a jump
@@ -1197,10 +1293,11 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
     let selfInit : List St :=
       if fs.selfUsed then [St.set "slf" (.mkClo cloTy fname (caps.map fun (_, n, _) => vx n))] else []
     let locals := fs.locals.reverse ++ (if fs.selfUsed then [Var.mk "slf" cloTy] else [])
+    let deepDefs := (← get).deep
     let link := match (← get).def_, bnd with
       | "", _ => fname
       | d, some (k, n) => d ++ "#" ++ fname ++ "#b#" ++ toString k ++ "#" ++ toString n
-      | d, none => d ++ "#" ++ fname
+      | d, none => if deepDefs.contains d then d ++ "#" ++ fname ++ "#s" else d ++ "#" ++ fname
     let stmts := selfInit ++ fs.stmts.reverse
     pushDecl (.func (.mk fname link ccod (capParams ++ [Var.mk "a0" cdom]) locals []
       "entry" [Block.mk "entry" (if fs.looped then [St.loop lbl stmts] else stmts)]))
@@ -1219,11 +1316,13 @@ def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : 
     | none => throw ("missing callee " ++ d)
   let body := Noema.Expr.substTy targs dd.body
   let ar := chainArity 64 body
-  modify fun s => { s with chain :=
+  let mls := (← get).mloops
+  let comp := if targs.isEmpty then mls.find? (·.contains d) else none
+  modify fun s => { s with mcomp := comp, chain :=
     if ar == 0 then none
     else match s.bounded.find? (·.1 == d) with
       | some (_, k, n) => some (name, ar, ar, false, some (k, n))
-      | none => if s.loops.contains d then some (name, ar, ar, true, none) else none }
+      | none => if s.loops.contains d || comp.isSome then some (name, ar, ar, true, none) else none }
   match body with
   | .fn dom eff cod b => do
     let _ ← liftFn fuel [] dom eff cod b (some name)
@@ -1385,10 +1484,11 @@ def lowerExport (d : DefId) (name : String) : M Unit := do
 /-- Lower a set of exports (and everything they reach), with where each declaration belongs (WG-6776); the module
 has no `nm_entry`. -/
 def lowerExportsPlaced (P : Noema.Program) (exports : List (DefId × String)) (loops : List DefId := [])
-    (bounded : List (DefId × Nat × Nat) := []) : Except String (Module × List (String × Place)) := do
+    (bounded : List (DefId × Nat × Nat) := []) (mloops : List (List DefId) := []) (deep : List DefId := []) :
+    Except String (Module × List (String × Place)) := do
   let ((), s) ← (do
     for (d, nm) in exports do lowerExport d nm
-    drain 100000).run { prog := P, loops, bounded }
+    drain 100000).run { prog := P, loops, bounded, mloops, deep }
   pure (.mk s.decls.reverse, s.owners.reverse)
 
 /-- Lower a set of exports (and everything they reach); the module has no `nm_entry`. -/
@@ -1424,12 +1524,13 @@ def buildExports (spec : Target.TargetSpec) (P : Noema.Program) (exports : List 
 
 /-- `buildExports` with where each declaration belongs, for a printer that splits the module (WG-6776). -/
 def buildExportsPlaced (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String))
-    (loops : List DefId := []) (bounded : List (DefId × Nat × Nat) := []) :
+    (loops : List DefId := []) (bounded : List (DefId × Nat × Nat) := []) (mloops : List (List DefId) := [])
+    (deep : List DefId := []) :
     Except (List Target.Refusal) (Module × List (String × Place)) :=
   match scan spec P (exports.map (·.1)) true with
   | r :: rs => .error (r :: rs)
   | [] =>
-    match lowerExportsPlaced P exports loops bounded with
+    match lowerExportsPlaced P exports loops bounded mloops deep with
     | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
     | .ok r => .ok r
 

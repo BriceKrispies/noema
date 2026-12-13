@@ -413,9 +413,9 @@ def ex (c : Fc) : Ex → Text
       j [(match a with | .var x => id_ x | _ => paren (ex c a)), s "[__nm_ix(", ex c i, s ")].clone()"]
   | .arrSet _ a i v =>
       j [s "{ let mut __t = ", ex c a, s "; let __i = __nm_ix(", ex c i, s "); let __v = ", ex c v,
-         s "; Arc::make_mut(&mut __t)[__i] = __v; __t }"]
+         s "; __nm_set(\"", s (rustStr c.def_), s "\", &mut __t, __i, __v); __t }"]
   | .arrPush _ a v =>
-      j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; Arc::make_mut(&mut __t).push(__v); __t }"]
+      j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; __nm_push(\"", s (rustStr c.def_), s "\", &mut __t, __v); __t }"]
   | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
   | .strOp op args => strOpText op (exTexts c args)
   | .bigOp op args => bigOpText op (exTexts c args)
@@ -468,11 +468,12 @@ def setText (c : Fc) (x : String) (e : Ex) : Text :=
   match e with
   | .arrSet _ (.var y) i v =>
       if y == x then
-        j [s "{ let __i = __nm_ix(", ex c i, s "); let __v = ", ex c v, s "; Arc::make_mut(&mut ", id_ x,
-           s ")[__i] = __v; }\n"]
+        j [s "{ let __i = __nm_ix(", ex c i, s "); let __v = ", ex c v, s "; __nm_set(\"", s (rustStr c.def_),
+           s "\", &mut ", id_ x, s ", __i, __v); }\n"]
       else plain
   | .arrPush _ (.var y) v =>
-      if y == x then j [s "{ let __v = ", ex c v, s "; Arc::make_mut(&mut ", id_ x, s ").push(__v); }\n"]
+      if y == x then j [s "{ let __v = ", ex c v, s "; __nm_push(\"", s (rustStr c.def_), s "\", &mut ", id_ x,
+        s ", __v); }\n"]
       else plain
   | _ => plain
 
@@ -622,6 +623,8 @@ def func (env : Env) : Func → Text
     -- a member of a bounded recursion (link `DEF#NAME#b#COMPONENT#N`): its depth and stack are checked at entry
     let guard := match link.splitOn "#" with
       | [_, _, "b", k, n] => j [s "let __nm_g = __nm_enter(\"", s (rustStr c.def_), s "\", ", s k, s ", ", s n, s ");\n"]
+      -- a definition deep in the call graph (link `DEF#NAME#s`): the stack is checked at entry
+      | [_, _, "s"] => j [s "__nm_stack(\"", s (rustStr c.def_), s "\");\n"]
       | _ => Text.nil
     let head := j [s "pub fn ", id_ name, s "(", paramsText ps, s ")", retText ret, s " {\n", localsText env ls, guard]
     match bs with
@@ -720,13 +723,17 @@ thread_local! { static __NM_FUEL: std::cell::Cell<u64> = const { std::cell::Cell
 #[inline(always)]
 fn __nm_tick(d: &'static str) { __NM_FUEL.with(|f| { let v = f.get(); if v == 0 { __nm_fail(d, "loop.fuel") } f.set(v - 1) }) }
 thread_local! { static __NM_ALLOC: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
-fn __nm_alloc(n: usize) { if n > (1usize << 30) { __nm_fail("?", "alloc.size") } let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(n as u64); a.set(t); t }); if t > (1u64 << 32) { __nm_fail("?", "alloc.total") } }
+fn __nm_alloc(n: usize) { __nm_grow("?", n) }
 thread_local! { static __NM_DEPTH: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) }; static __NM_BASE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 fn __nm_guard_begin(fuel: u64) { let here = 0u8; __NM_FUEL.with(|f| f.set(fuel)); __NM_DEPTH.with(|d| d.borrow_mut().clear()); __NM_ALLOC.with(|a| a.set(0)); __NM_BASE.with(|b| b.set(std::ptr::addr_of!(here) as usize)) }
 struct __nm_Depth(usize);
 impl Drop for __nm_Depth { fn drop(&mut self) { __NM_DEPTH.with(|d| { if let Some(v) = d.borrow_mut().get_mut(self.0) { *v = v.saturating_sub(1) } }) } }
 fn __nm_enter(d: &'static str, k: usize, n: u32) -> __nm_Depth { let here = 0u8; let a = std::ptr::addr_of!(here) as usize; let base = __NM_BASE.with(|b| b.get()); if base != 0 && base.abs_diff(a) > (32usize << 20) { __nm_fail(d, "recursion.stack") } let over = __NM_DEPTH.with(|t| { let mut t = t.borrow_mut(); if t.len() <= k { t.resize(k + 1, 0) } t[k] += 1; t[k] > n }); let g = __nm_Depth(k); if over { __nm_fail(d, "recursion.depth") } g }
 fn __nm_guard_left() -> u64 { __NM_FUEL.with(|f| f.get()) }
+fn __nm_stack(d: &'static str) { let here = 0u8; let a = std::ptr::addr_of!(here) as usize; let base = __NM_BASE.with(|b| b.get()); if base != 0 && base.abs_diff(a) > (32usize << 20) { __nm_fail(d, "call.stack") } }
+fn __nm_grow(d: &'static str, n: usize) { if n > (1usize << 30) { __nm_fail(d, "alloc.size") } let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(n as u64); a.set(t); t }); if t > (1u64 << 32) { __nm_fail(d, "alloc.total") } let u = (n as u64) / 64; if u > 0 { __NM_FUEL.with(|f| { let v = f.get(); if v < u { __nm_fail(d, "loop.fuel") } f.set(v - u) }) } }
+fn __nm_push<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, v: T) { let sz = std::mem::size_of::<T>().max(1); if (a.len() + 1).saturating_mul(sz) > (1usize << 30) { __nm_fail(d, "alloc.size") } __nm_grow(d, if Arc::strong_count(a) > 1 { (a.len() + 1) * sz } else { sz }); Arc::make_mut(a).push(v) }
+fn __nm_set<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, i: usize, v: T) { if Arc::strong_count(a) > 1 { __nm_grow(d, a.len() * std::mem::size_of::<T>().max(1)) } Arc::make_mut(a)[i] = v }
 fn __nm_fault_line(m: &str) -> String { format!("\n{{\"outcome\":\"failed\",\"message\":{}}}\n", __nm_squote(m)) }
 
 "#
