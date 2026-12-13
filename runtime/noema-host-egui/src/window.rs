@@ -625,6 +625,7 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
             let i = rs.adapter.get_info();
             vec![("backend", format!("{:?}", i.backend)), ("adapter", i.name), ("format", format!("{:?}", rs.target_format))]
         }).unwrap_or_default());
+        crate::ui::install_fonts(&cc.egui_ctx);
         app_shared.borrow_mut().ctx = Some(cc.egui_ctx.clone());
         Ok(Box::new(App::<P>::new(host, opts, app_shared)))
     }), &event_loop);
