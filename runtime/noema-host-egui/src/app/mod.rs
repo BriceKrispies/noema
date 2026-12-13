@@ -151,7 +151,7 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::NumberChanged(id, v) => E::C1(id, v),
         Event::TextChanged(id, t) => E::C2(id, Arc::from(t)),
         Event::MenuPick(id) => E::C3(id),
-        Event::CanvasPointer { id, x, y, down } => E::C4(id, x, y, down as u8),
+        Event::CanvasPointer { id, x, y, down, mods } => E::C4(id, x, y, down as u8, mods),
         Event::Tick => E::C5,
         Event::StoreDone(id) => E::C6(id),
         Event::FilePicked(id, p) => E::C7(id, Arc::from(p)),
@@ -161,6 +161,8 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::Started(e) => E::C11(e),
         Event::FieldCommitted(id, t) => E::C12(id, Arc::from(t)),
         Event::NumberCommitted(id, v) => E::C13(id, v),
+        Event::Wheel { x, y, w, h, dx, dy, unit, mods } => E::C14(x, y, w, h, dx, dy, unit, mods),
+        Event::Key { key, pressed, repeat, mods } => E::C15(Arc::from(key), pressed as u8, repeat as u8, mods),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }

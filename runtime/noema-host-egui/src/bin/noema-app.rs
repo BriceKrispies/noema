@@ -237,6 +237,7 @@ fn run(args: Vec<String>) -> ExitCode {
             let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
             let (mut script_text, mut canvases) = (None, Vec::new());
             let (mut intent_text, mut egui_log, mut screen) = (None, None, noema_host_egui::headless::SCREEN);
+            let mut view_dump: Option<String> = None;
             let mut rest = extra.iter();
             while let Some(a) = rest.next() {
                 match (a.as_str(), rest.next()) {
@@ -249,6 +250,7 @@ fn run(args: Vec<String>) -> ExitCode {
                         Err(e) => { eprintln!("--intent {path}: {e}"); return ExitCode::from(2); }
                     },
                     ("--egui-log", Some(path)) => egui_log = Some(path.clone()),
+                    ("--view-dump", Some(path)) => view_dump = Some(path.clone()),
                     ("--screen", Some(v)) => match v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
                         Some(wh) => screen = wh,
                         None => { eprintln!("--screen takes WxH"); return ExitCode::from(2); }
@@ -286,6 +288,12 @@ fn run(args: Vec<String>) -> ExitCode {
                     std::fs::write(path, noema_host_egui::png::encode_rgba(w, h, &rgba)).expect("write canvas png");
                     println!("canvas {id} {w} x {h} -> {path}");
                 }
+            }
+            if let Some(path) = &view_dump {
+                let view = match s.current_view() { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; } };
+                let mut text = noema_host_egui::script::dump_view(&view.nodes);
+                if let Some((x, y)) = s.pointer() { text.push_str(&format!("pointer {x} {y}\n")); }
+                std::fs::write(path, text).expect("write view dump");
             }
             std::fs::write(&args[2], header + &trace::encode(&s.trace)).expect("write trace");
             if let (Some(p), Some(l)) = (&egui_log, &s.egui_log) { std::fs::write(p, l.join("\n") + "\n").expect("write egui log"); }
