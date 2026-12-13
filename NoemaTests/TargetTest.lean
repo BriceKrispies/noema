@@ -4,6 +4,8 @@ import Codegen.Tail
 import NoemaTests.TargetFixture
 import NoemaTests.CBackend
 import NoemaTests.PinnedGcc
+import Codegen.Kernel
+import Codegen.Rust
 /-!
 # The target contract and C's conformance to it (`noema-target-test`, WG-6497)
 
@@ -102,6 +104,11 @@ def checks : IO Nat := do
     (toString (namesOf badCallInd)))
   bad := bad + (← report (namesOf badMarker == ["lowering.refused.ECG_REFUSED_OPCODE_7"]) "a producer's refusal marker is refused by name"
     (toString (namesOf badMarker)))
+  -- WG-6864: positional field names have a shape no target reserves, for any field count
+  let fieldOk := (List.range 4096).all fun k => Codegen.Kernel.isFieldNameShape (Codegen.Kernel.fieldName k)
+  let allReserved := Codegen.Rust.reservedWords ++ Codegen.C.reservedWords
+  bad := bad + (← report (fieldOk && allReserved.all fun w => !Codegen.Kernel.isFieldNameShape w)
+    "positional field names (f_<n>, 4096 of them) match no reserved word of Rust or C")
   bad := bad + (← report (namesOf badName == ["name.reserved"]) "a reserved name is refused" (toString (namesOf badName)))
   bad := bad + (← report ((Codegen.C.check badWidth).all fun r => r.site == "func wide" && r.target == "c")
     "a refusal carries the target and the place")

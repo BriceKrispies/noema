@@ -3,6 +3,7 @@ import NoemaShell.Sandbox
 import NoemaTests.TargetFixture
 import NoemaTests.RustCorpus
 import NoemaTests.PinnedRustc
+import Codegen.Kernel
 /-!
 # The Rust target (`noema-rust-test`, WG-6501)
 
@@ -69,6 +70,12 @@ def rawModule : Module :=
         .func (.mk "match" "match" u64 [.mk "loop" (.agg "pair")] [] [] "entry"
           [.mk "entry" [.ret (.bin .add u64 (.field (v "loop") "type") (.field (v "loop") "fn"))]]) ]
 
+/-- WG-6864: an aggregate of 70 positional fields, named as the kernel lowering names them (`f_0` .. `f_69`). -/
+def wideModule : Module :=
+  .mk [ .aggregate "wide" ((List.range 70).map fun i => (Codegen.Kernel.fieldName i, u64)),
+        .func (.mk "pick" "pick" u64 [.mk "w" (.agg "wide")] [] [] "entry"
+          [.mk "entry" [.ret (.bin .add u64 (.field (v "w") (Codegen.Kernel.fieldName 32)) (.field (v "w") (Codegen.Kernel.fieldName 64)))]]) ]
+
 def has (hay needle : String) : Bool := (hay.splitOn needle).length > 1
 
 /-- SHA-256 of the Rust text of each small fixture, recorded when the printer was written. -/
@@ -110,6 +117,8 @@ def checks : IO Nat := do
     (toString (names (Codegen.Rust.check badFloat))))
   bad := bad + (← report (names (Codegen.Rust.check badMarker) == ["lowering.refused.ECG_REFUSED_OPCODE_7"])
     "a producer's refusal marker is refused by name")
+  bad := bad + (← report (names (Codegen.Rust.check wideModule) == []) "a 70-field aggregate is printed: no positional field name is reserved"
+    (toString (names (Codegen.Rust.check wideModule))))
   bad := bad + (← report (names (Codegen.Rust.check badKeyword) == ["name.reserved"]) "self is refused: no raw identifier spells it")
   bad := bad + (← report (names (Codegen.Rust.check badMain) == ["name.reserved"]) "the entry name main is refused")
   bad := bad + (← report (names (Codegen.Rust.check badPrefix) == ["name.printer-prefix"]) "a name with the printer's prefix is refused"
