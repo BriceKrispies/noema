@@ -52,6 +52,15 @@ def f64Of (d : String) (args : List B) : Option UInt64 :=
 #guard lit? (run (callT "std.int.and" [] [intB (-12345678901234567890123), intB 98765432109876543210])) == some (.int 1729664867975313952)
 #guard lit? (run (callT "std.int.div_round_half_even" [] [intB (-5), intB 2])) == some (.int (-2))
 #guard failed? (run (callT "std.int.div_floor" [] [intB 1, intB 0])) == some "division by zero"
+-- total on a negative count or exponent (WG-6877): the shift goes the other way, a negative power is 0
+#guard lit? (run (callT "std.int.shr" [] [intB 5, intB (-2)])) == some (.int 20)
+#guard lit? (run (callT "std.int.shl" [] [intB 20, intB (-2)])) == some (.int 5)
+#guard lit? (run (callT "std.int.pow2" [] [intB (-3)])) == some (.int 0)
+#guard lit? (run (callT "std.int.pow2" [] [intB 100])) == some (.int 1267650600228229401496703205376)
+#guard lit? (run (callT "std.int.pow" [] [intB 3, intB 40])) == some (.int 12157665459056928801)
+#guard lit? (run (callT "std.int.xor" [] [intB (-5), intB 3])) == some (.int (-8))
+#guard lit? (run (callT "std.int.bit_length" [] [intB 1000])) == some (.int 10)
+#guard lit? (run (callT "std.int.bit_length" [] [intB 0])) == some (.int 0)
 
 /-! ## f64 (libm 0.2.16 bits) -/
 
@@ -68,7 +77,9 @@ def f64Of (d : String) (args : List B) : Option UInt64 :=
 -- 0.1^4 by the left-to-right product is ...432F; libm pow gives ...432E and squaring gives ...4330
 #guard f64Of "std.f64.powi" [fB 0x3FB999999999999A, intB 4] == some 0x3F1A36E2EB1C432F
 #guard failed? (run (callT "std.f64.powi" [] [fB 0x3FF8000000000000, intB (-1)])) == some "std.f64.powi: negative exponent"
-#guard failed? (run (callT "std.f64.sin" [] [fB 0x7E37E43C8800759C])) == some "std.f64.rem_pio2: |x| >= 2^20*pi/2 needs Payne-Hanek reduction (not provided)"
+-- 1e300: the Payne-Hanek reduction (values from a correctly rounded reference)
+#guard f64Of "std.f64.sin" [fB 0x7E37E43C8800759C] == some 0xBFEA2C16B010E385
+#guard f64Of "std.f64.cos" [fB 0x7E37E43C8800759C] == some 0xBFE2699022ADC4C1
 
 /-! ## Maps iterate in key order -/
 
