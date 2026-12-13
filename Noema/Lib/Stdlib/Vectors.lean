@@ -52,6 +52,15 @@ def f64Of (d : String) (args : List B) : Option UInt64 :=
 #guard lit? (run (callT "std.int.and" [] [intB (-12345678901234567890123), intB 98765432109876543210])) == some (.int 1729664867975313952)
 #guard lit? (run (callT "std.int.div_round_half_even" [] [intB (-5), intB 2])) == some (.int (-2))
 #guard failed? (run (callT "std.int.div_floor" [] [intB 1, intB 0])) == some "division by zero"
+-- total on a negative count or exponent (WG-6877): the shift goes the other way, a negative power is 0
+#guard lit? (run (callT "std.int.shr" [] [intB 5, intB (-2)])) == some (.int 20)
+#guard lit? (run (callT "std.int.shl" [] [intB 20, intB (-2)])) == some (.int 5)
+#guard lit? (run (callT "std.int.pow2" [] [intB (-3)])) == some (.int 0)
+#guard lit? (run (callT "std.int.pow2" [] [intB 100])) == some (.int 1267650600228229401496703205376)
+#guard lit? (run (callT "std.int.pow" [] [intB 3, intB 40])) == some (.int 12157665459056928801)
+#guard lit? (run (callT "std.int.xor" [] [intB (-5), intB 3])) == some (.int (-8))
+#guard lit? (run (callT "std.int.bit_length" [] [intB 1000])) == some (.int 10)
+#guard lit? (run (callT "std.int.bit_length" [] [intB 0])) == some (.int 0)
 
 /-! ## f64 (libm 0.2.16 bits) -/
 
