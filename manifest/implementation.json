@@ -2204,13 +2204,15 @@
     "Noema.Lib.Stdlib.Rand",
     "Noema.Lib.Stdlib.Float",
     "Noema.Lib.Stdlib.Text",
+    "Noema.Lib.Stdlib.Unicode",
+    "Noema.Lib.Stdlib.UnicodeTables",
     "Noema.Lib.Stdlib.Vectors",
     "Noema.Lang.Elab",
     "Noema.Lang.Print"],
    "limitations":
    ["sin, cos and tan of |x| >= 2^20*pi/2 fail by name: Payne-Hanek argument reduction is not provided",
     "cbrt and hypot are not provided (the libm cbrt uses fma, which the kernel has no operation for)",
-    "str.is_nfc answers for ASCII text and fails by name otherwise (no Unicode normalization tables)",
+    "str.nfd, str.nfc and str.is_nfc are canonical normalization (Unicode 18.0.0); compatibility forms NFKC and NFKD are not provided",
     "The C target refuses the standard library cases by name (unbounded int, fixed-width conversions, float bit casts)",
     "Library definitions whose bodies are case-bodies print as Tier 0 clauses, for lack of #names notes"],
    "capability":
