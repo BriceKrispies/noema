@@ -80,7 +80,7 @@ fn click<P: Program>(s: &mut Session<P>, id: u32) -> Result<(), String> {
 /// whole action: a stroke's points are aimed before its first frame, as a person aims at what is on screen).
 /// The final frame as a node tree, one line per node, depth by two spaces: `KIND ID X Y W H FLAGS TEXT` (`-` for no id;
 /// FLAGS are `e` enabled and `s` selected, `-` for none; TEXT is escaped).  The evidence of an end-to-end `view` check
-/// (`noema-app record --view-dump FILE`); it holds nothing the program did not draw.
+/// (`noema-app record --view-dump FILE`, which adds a last line `pointer X Y`, the pointer in points); it holds nothing the program did not draw.
 pub fn dump_view(nodes: &[crate::model::Node]) -> String {
     use crate::model::Node;
     fn line(out: &mut String, d: usize, kind: &str, id: Option<u32>, r: crate::model::Rect, flags: &str, text: &str) {
