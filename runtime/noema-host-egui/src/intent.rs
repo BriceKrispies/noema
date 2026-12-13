@@ -86,9 +86,9 @@ impl<'a, P: Program> Runner<'a, P> {
     /// The centres of canvas pixels in physical pixels, and the size of one canvas pixel.
     fn canvas(&self, id: u32, pts: &[(u32, u32)]) -> Result<(Vec<(f64, f64)>, f64), String> {
         let view = self.s.current_view().map_err(|e| e.to_string())?;
-        let (r, w, _) = canvas_rect(&view.nodes, id).ok_or(format!("canvas {id} is not on screen"))?;
+        let c = crate::script::canvas_at(&view.nodes, id, self.s.layout.surfaces.as_ref()).ok_or(format!("canvas {id} is not on screen"))?;
         let p = self.s.ppp() as f64;
-        let cell = r.w as f64 / w as f64 * p;
+        let cell = c.pw / c.w as f64 * p;
         let centres = crate::script::canvas_points(self.s, id, pts)?;
         Ok((centres.into_iter().map(|(x, y)| (x as f64 * p, y as f64 * p)).collect(), cell))
     }
@@ -189,9 +189,6 @@ impl<'a, P: Program> Runner<'a, P> {
     }
 }
 
-fn canvas_rect(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32)> {
-    crate::script::canvas_node(ns, id).map(|(r, w, h, _)| (r, w, h))
-}
 
 /// Run an intent script on a session that has run `begin_platform`.  An error names the line it stopped on.
 pub fn run<P: Program>(s: &mut Session<P>, script: &str) -> Result<(), String> {

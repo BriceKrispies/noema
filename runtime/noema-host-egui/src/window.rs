@@ -105,7 +105,8 @@ pub struct App<P: Program> {
 impl<P: Program> App<P> {
     pub fn new(host: Host<P>, opts: WindowOpts, shared: Rc<RefCell<crate::shim::Shared>>) -> Self {
         let warm_left = opts.platform.as_ref().map(|(h, _)| h.warm).unwrap_or(0);
-        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,
+        let layout = Layout::for_surfaces(host.effects.surfaces.clone());
+        App { host, layout, opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,
             telemetry: crate::telemetry::Frames::new(), shared, kind: Kind::Pre, warm_left, advanced: None, pass_events: Vec::new(),
             staged: None, next: 0, candidate: None, last_t: None }
     }

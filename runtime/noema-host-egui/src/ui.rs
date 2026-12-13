@@ -32,6 +32,16 @@ pub struct Layout {
     pub clock_ms: Option<i64>,
     /// the canvas a pointer press is held on, and the pixel last reported for it (`CanvasPointer` per sample, WG-6867)
     canvas_drag: Option<(u32, (u32, u32))>,
+    /// the host's surfaces (WG-6874), shared with the executor that writes them; `None` draws a surface node empty
+    pub surfaces: Option<crate::command::Surfaces>,
+    /// the tile textures of each surface shown, with the generation of the surface they hold
+    surf_tex: BTreeMap<u32, (u64, Vec<Option<egui::TextureHandle>>)>,
+    /// the checkerboard backdrop texture (2 x 2, repeated) and its two colours
+    checker: Option<((Color32, Color32), egui::TextureHandle)>,
+    /// the surface node a press is held on, the point last reported (thousandths of a pixel) and the buttons
+    surface_drag: Option<(u32, (i64, i64), u8)>,
+    /// the surface node and point of the last hover report
+    surface_hover: Option<(u32, (i64, i64))>,
 }
 
 /// A place the pointer or the keyboard focus can rest on that has a tooltip (WG-6857).
@@ -80,6 +90,9 @@ pub const MENU_TITLE_BASE: u32 = 1_000_000;
 enum CanvasKey { Revision(u64), Hash(u64) }
 
 impl Layout {
+    /// A layout that draws the surfaces of this store (the host's `effects.surfaces`).
+    pub fn for_surfaces(s: crate::command::Surfaces) -> Layout { Layout { surfaces: Some(s), ..Layout::default() } }
+
     fn hint(&mut self, ui: &egui::Ui, key: u64, rect: egui::Rect, label: &Label, tip: &Tip, focused: bool, id: Option<egui::Id>) {
         let hit = rect.intersect(ui.clip_rect());
         self.hints.push(Hint { key, hit, layer: ui.layer_id(), label: label.as_str().to_string(), tip: tip.clone(), focused, id });
@@ -291,6 +304,191 @@ fn canvas_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id:
         last = None;
     }
     layout.canvas_drag = last.map(|l| (id, l));
+}
+
+/// Upload what changed of surface `sid` since the last frame (only the damaged rectangle of each tile, WG-6874,
+/// docs/design/app-runtime.md 6.2) and return its size and its tiles as (texture, x, y, w, h) in surface pixels.
+fn surface_tiles(ui: &egui::Ui, layout: &mut Layout, sid: u32) -> Option<(u32, u32, Vec<(egui::TextureId, u32, u32, u32, u32)>)> {
+    use crate::command::TILE;
+    let store = layout.surfaces.clone()?;
+    let mut st = store.borrow_mut();
+    let s = st.map.get_mut(&sid)?;
+    let (tx, n) = (s.tiles_x(), (s.tiles_x() * s.tiles_y()) as usize);
+    let held = layout.surf_tex.entry(sid).or_insert((0, Vec::new()));
+    if held.0 != s.gen || held.1.len() != n { *held = (s.gen, vec![None; n]); }
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let (bx, by) = ((i as u32 % tx) * TILE, (i as u32 / tx) * TILE);
+        let (tw, th) = (TILE.min(s.w - bx), TILE.min(s.h - by));
+        let part = |x0: u32, y0: u32, x1: u32, y1: u32| {
+            let mut px = Vec::with_capacity(((x1 - x0) * (y1 - y0)) as usize);
+            for y in by + y0..by + y1 {
+                let o = (y * s.w + bx) as usize;
+                px.extend(s.px[o + x0 as usize..o + x1 as usize].iter().map(|p| texel(*p)));
+            }
+            egui::ColorImage::new([(x1 - x0) as usize, (y1 - y0) as usize], px)
+        };
+        match (&mut held.1[i], s.dirty[i]) {
+            (None, _) => {
+                held.1[i] = Some(ui.ctx().load_texture(format!("noema-surface-{sid}-{i}"), part(0, 0, tw, th), egui::TextureOptions::NEAREST));
+            }
+            (Some(t), Some((x0, y0, x1, y1))) => t.set_partial([x0 as usize, y0 as usize], part(x0, y0, x1, y1), egui::TextureOptions::NEAREST),
+            (Some(_), None) => {}
+        }
+        s.dirty[i] = None;
+        out.push((held.1[i].as_ref().expect("uploaded").id(), bx, by, tw, th));
+    }
+    Some((s.w, s.h, out))
+}
+
+fn button_bit(b: egui::PointerButton) -> u8 {
+    match b { egui::PointerButton::Primary => 1, egui::PointerButton::Secondary => 2, egui::PointerButton::Middle => 4, _ => 8 }
+}
+
+/// The pointer events of a surface node this frame (WG-6874, docs/design/app-runtime.md 6.4): as `canvas_pointer`,
+/// every sample of a held press, in thousandths of a surface pixel, with the phase, the buttons and the scale; and,
+/// with `hover`, one phase-3 report a frame when the pointer moved over the node without a press.
+fn surface_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id: u32, at: impl Fn(Pos2) -> (i64, i64),
+                   scale: u32, hover: bool, events: &mut Vec<Event>) {
+    let held = layout.surface_drag.filter(|(s, ..)| *s == id).map(|(_, p, b)| (p, b));
+    let pressed_here = resp.is_pointer_button_down_on();
+    let mods = mods_of(ui.input(|i| i.modifiers));
+    let out = |p: (i64, i64), phase: u8, buttons: u8, events: &mut Vec<Event>| {
+        events.push(Event::SurfacePointer { id, x: p.0, y: p.1, phase, buttons, mods, scale })
+    };
+    let mut last = held;
+    let mut released = false;
+    if held.is_some() || pressed_here || resp.drag_stopped() || resp.clicked() {
+        ui.input(|i| {
+            for e in &i.events {
+                match e {
+                    egui::Event::PointerButton { pos, button, pressed: true, .. } if last.is_none() && pressed_here => {
+                        let (p, b) = (at(*pos), button_bit(*button));
+                        out(p, 0, b, events);
+                        last = Some((p, b));
+                    }
+                    egui::Event::PointerMoved(pos) if last.is_some() => {
+                        let (p, (lp, b)) = (at(*pos), last.expect("held"));
+                        if p != lp { out(p, 1, b, events); last = Some((p, b)); }
+                    }
+                    egui::Event::PointerButton { pos, pressed: false, .. } if last.is_some() => {
+                        out(at(*pos), 2, last.expect("held").1, events);
+                        last = None;
+                        released = true;
+                    }
+                    _ => {}
+                }
+            }
+        });
+        if last.is_none() && !released && pressed_here {
+            if let Some(pos) = resp.interact_pointer_pos() { let p = at(pos); out(p, 0, 1, events); last = Some((p, 1)); }
+        }
+        if last.is_some() && !pressed_here && (resp.drag_stopped() || resp.clicked() || !ui.input(|i| i.pointer.any_down())) {
+            let (lp, b) = last.expect("held");
+            out(resp.interact_pointer_pos().map(&at).unwrap_or(lp), 2, b, events);
+            last = None;
+        }
+    }
+    layout.surface_drag = last.map(|(p, b)| (id, p, b));
+    if hover && last.is_none() && !released && resp.hovered() {
+        if let Some(pos) = ui.input(|i| i.pointer.hover_pos()) {
+            let p = at(pos);
+            if layout.surface_hover != Some((id, p)) { out(p, 3, 0, events); layout.surface_hover = Some((id, p)); }
+        }
+    }
+}
+
+/// Where a surface node shows surface pixel (0, 0), in points, and the points one pixel covers: the zoom (`ZoomFit`:
+/// the largest scale at which the `sw` x `sh` surface fits the node) with the surface point `cx, cy` (thousandths)
+/// at the centre of the node.  The window and the scripts that aim at surface pixels use this one function.
+pub fn surface_geometry(r: m::Rect, view: &m::SurfaceView, sw: u32, sh: u32) -> (f64, f64, f64) {
+    let scale = match view.zoom {
+        m::Zoom::Fit => (r.w as f64 / sw.max(1) as f64).min(r.h as f64 / sh.max(1) as f64),
+        m::Zoom::Scale(k) => k as f64 / 1000.0,
+    };
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let (mx, my) = (r.x as f64 + r.w as f64 / 2.0, r.y as f64 + r.h as f64 / 2.0);
+    (mx - view.cx as f64 / 1000.0 * scale, my - view.cy as f64 / 1000.0 * scale, scale)
+}
+
+/// Draw a `Surface` node (WG-6874, docs/design/app-runtime.md 6.3) and report its pointer events.
+fn surface_node(ui: &mut egui::Ui, layout: &mut Layout, id: u32, r: m::Rect, label: &m::Label, view: &m::SurfaceView,
+                overlay: &[m::Mark], tip: &m::Tip, events: &mut Vec<Event>) {
+    let rr = rect(r);
+    let resp = ui.interact(rr, ui.id().with(("noema-surface", id)), Sense::click_and_drag());
+    info(&resp, Role::Image, label);
+    layout.rects.insert(id, rr);
+    layout.hint(ui, id as u64, rr, label, tip, resp.has_focus(), Some(resp.id));
+    let base = surface_tiles(ui, layout, view.surface);
+    let (sw, sh) = base.as_ref().map(|b| (b.0, b.1)).unwrap_or((1, 1));
+    let (ox, oy, scale) = surface_geometry(r, view, sw, sh);
+    let milli = (scale * 1000.0).round().clamp(1.0, u32::MAX as f64) as u32;
+    let pt = |x: f64, y: f64| Pos2::new((ox + x * scale) as f32, (oy + y * scale) as f32);
+    let painter = ui.painter_at(rr);
+    let full = egui::Rect::from_min_max(pt(0.0, 0.0), pt(sw as f64, sh as f64));
+    let uv = egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    if let (Some((a, b, cell)), true) = (view.backdrop, base.is_some()) {
+        // a 2 x 2 texture repeated: one texel per cell, the first colour at the surface's top left
+        let (a, b) = (color(a), color(b));
+        let tex = match &layout.checker {
+            Some((k, t)) if *k == (a, b) => t.id(),
+            _ => {
+                let t = ui.ctx().load_texture("noema-checker", egui::ColorImage::new([2, 2], vec![a, b, b, a]), egui::TextureOptions::NEAREST_REPEAT);
+                let id = t.id();
+                layout.checker = Some(((a, b), t));
+                id
+            }
+        };
+        let n = 2.0 * cell as f32;
+        painter.image(tex, full, egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(full.width() / n, full.height() / n)), Color32::WHITE);
+    }
+    let clip = painter.clip_rect();
+    let mut layers = vec![base];
+    for l in &view.layers { layers.push(surface_tiles(ui, layout, *l)); }
+    for (_, _, tiles) in layers.iter().flatten() {
+        for (tex, x, y, w, h) in tiles {
+            let tr = egui::Rect::from_min_max(pt(*x as f64, *y as f64), pt((*x + *w) as f64, (*y + *h) as f64));
+            if tr.intersects(clip) { painter.image(*tex, tr, uv, Color32::WHITE); }
+        }
+    }
+    let mut cells = |x: i64, y: i64, w: u32, h: u32, bits: &[u8], c: Color32| {
+        for (k, b) in bits.iter().enumerate() {
+            if *b != 1 { continue; }
+            let (cx, cy) = (x + (k as u32 % w) as i64, y + (k as u32 / w) as i64);
+            painter.rect_filled(egui::Rect::from_min_max(pt(cx as f64, cy as f64), pt((cx + 1) as f64, (cy + 1) as f64)), 0.0, c);
+        }
+        let _ = h;
+    };
+    for mk in overlay {
+        match mk {
+            m::Mark::Line { x0, y0, x1, y1, width, color: c } => {
+                painter.line_segment([pt(*x0 as f64 / 1000.0, *y0 as f64 / 1000.0), pt(*x1 as f64 / 1000.0, *y1 as f64 / 1000.0)], stroke(*width, *c));
+            }
+            m::Mark::Rect { x, y, w, h, width, color: c } => {
+                let rr2 = egui::Rect::from_min_max(pt(*x as f64 / 1000.0, *y as f64 / 1000.0), pt((*x + *w) as f64 / 1000.0, (*y + *h) as f64 / 1000.0));
+                painter.rect_stroke(rr2, 0.0, stroke(*width, *c), egui::StrokeKind::Outside);
+            }
+            m::Mark::Cells { x, y, w, h, bits, color: c } => cells(*x as i64, *y as i64, *w, *h, bits, color(*c)),
+        }
+    }
+    let at = |p: Pos2| (((p.x as f64 - ox) / scale * 1000.0).floor() as i64, ((p.y as f64 - oy) / scale * 1000.0).floor() as i64);
+    if resp.hovered() {
+        if let Some(p) = ui.input(|i| i.pointer.hover_pos()) {
+            match &view.cursor {
+                m::Cursor::None => {}
+                m::Cursor::Cross => {
+                    let s = egui::Stroke::new(1.0, Color32::WHITE);
+                    painter.line_segment([p - egui::vec2(6.0, 0.0), p + egui::vec2(6.0, 0.0)], s);
+                    painter.line_segment([p - egui::vec2(0.0, 6.0), p + egui::vec2(0.0, 6.0)], s);
+                }
+                m::Cursor::Outline(mask, dx, dy) => {
+                    let (px, py) = at(p);
+                    cells(px.div_euclid(1000) + *dx as i64, py.div_euclid(1000) + *dy as i64, mask.w, mask.h, &mask.bits, Color32::from_rgba_unmultiplied(255, 255, 255, 160));
+                }
+            }
+        }
+    }
+    surface_pointer(ui, layout, &resp, id, at, milli, view.hover, events);
 }
 
 fn mask_texture(ui: &egui::Ui, layout: &mut Layout, k: &m::Mask) -> egui::TextureId {
@@ -508,8 +706,9 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     let fy = ((pos.y - rr.min.y) / rr.height().max(1.0) * *h as f32).floor().max(0.0);
                     (fx.min(w.saturating_sub(1) as f32) as u32, fy.min(h.saturating_sub(1) as f32) as u32)
                 };
-                canvas_pointer(ui, layout, &resp, *id, pixel, &mut events);
+                canvas_pointer(ui, layout, &resp, *id, pixel, events);
             }
+            Node::Surface { id, rect: r, label, view, overlay, tip } => surface_node(ui, layout, *id, *r, label, view, overlay, tip, events),
             Node::Hint { rect: r, label, tip } => {
                 let rr = rect(*r);
                 let resp = ui.interact(rr, ui.scope_id().with(("noema-hint", anon_key(label.as_str(), tip), r.x, r.y)), Sense::hover());

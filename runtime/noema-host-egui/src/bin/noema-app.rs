@@ -287,9 +287,10 @@ fn run(args: Vec<String>) -> ExitCode {
             if !canvases.is_empty() {
                 let view = match s.current_view() { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; } };
                 for (id, path) in &canvases {
-                    let Some((_, w, h, px)) = noema_host_egui::script::canvas_node(&view.nodes, *id) else {
+                    let Some(c) = noema_host_egui::script::canvas_at(&view.nodes, *id, s.layout.surfaces.as_ref()) else {
                         eprintln!("--canvas: canvas {id} is not on screen at the end of the run"); return ExitCode::FAILURE;
                     };
+                    let (w, h, px) = (c.w, c.h, c.pixels);
                     let rgba: Vec<u8> = px.iter().flat_map(|p| p.to_le_bytes()).collect();
                     std::fs::write(path, noema_host_egui::png::encode_rgba(w, h, &rgba)).expect("write canvas png");
                     println!("canvas {id} {w} x {h} -> {path}");

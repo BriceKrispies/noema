@@ -10,11 +10,7 @@ return k_ui_demo_init_fb104201();
 }
 
 pub fn nm_export_view(mut a0: Tui_demo_State, mut a1: i32, mut a2: i32) -> Tstd_ui_Frame {
-let mut t_0: Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame>> = (Arc::new(|_p0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Frame> { __nm_trap() }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame>>);
-let mut t_1: Arc<dyn Fn(i32) -> Tstd_ui_Frame> = (Arc::new(|_p0: i32| -> Tstd_ui_Frame { __nm_trap() }) as Arc<dyn Fn(i32) -> Tstd_ui_Frame>);
-t_0 = k_ui_demo_view_e51d142d(a0.clone());
-t_1 = (&*(t_0.clone()))(a1);
-return (&*(t_1.clone()))(a2);
+return k_ui_demo_view_e51d142d_u(a0, a1, a2);
 }
 
 
@@ -22,4 +18,4 @@ return (&*(t_1.clone()))(a2);
 pub type NmState = Tui_demo_State;
 
 /// The guards of a root call (WG-6874): the host sets the fuel before each call of the program.
-pub use nmv_rt::{__nm_guard_begin, __nm_guard_left};
+pub use nmv_rt::{__nm_guard_begin, __nm_guard_left, __nm_lazy_sweep};
