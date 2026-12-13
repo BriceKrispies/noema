@@ -3,6 +3,7 @@ import NoemaTests.AppEmit
 import Noema.Lang.File
 import Noema.Lib.Stdlib
 import Codegen.Rust
+import Codegen.Kernel
 import Codegen.App
 import Noema.Graph.Hash
 /-!
@@ -195,6 +196,17 @@ def checks (write : Bool) : IO Nat := do
     let t := (← IO.FS.readFile (root / f)).toLower
     if (t.splitOn "eidovra").length > 1 then named := named ++ [f]
   bad := bad + (← report named.isEmpty "no source of the host names an application" (toString named))
+  -- the bridge reads emitted fields by the kernel's own naming rule (WG-6864): every `.f<digits>` or
+  -- `.f_<digits>` access in it is `Codegen.Kernel.fieldName n`, so a change of the rule fails here
+  let bridge ← IO.FS.readFile (root / "src/app/mod.rs")
+  let accesses := (bridge.splitOn ".f").tail.map fun rest =>
+    let tok := String.ofList (rest.toList.takeWhile fun c => c.isDigit || c == '_')
+    "f" ++ tok
+  let accesses := accesses.filter fun t => match t.toList with | _ :: c :: _ => c.isDigit || c == '_' | _ => false
+  let drifted := accesses.filter fun t =>
+    !(Codegen.Kernel.isFieldNameShape t && (Codegen.Kernel.fieldName ((String.ofList (t.toList.drop 2)).toNat?.getD 0) == t))
+  bad := bad + (← report (!accesses.isEmpty && drifted.isEmpty)
+    "the bridge's field accesses are the kernel's positional field names" (toString drifted.eraseDups))
   -- pins
   let src := sha (← sourceListing)
   let lock ← lockHash
