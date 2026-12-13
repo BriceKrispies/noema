@@ -395,6 +395,15 @@ canvas and a navigator), each with its own zoom.
 `hover: true` asks for `SurfacePointer` phase `3` on every pointer move over the node without a press; without it the
 host draws the cursor itself and reports nothing, so a brush outline follows the pointer with no step.
 
+`std.ui.Node.Image(id: u32, Rect, Label, surface: u32, backdrop: Backdrop, tip, help)` (WG-6898) is the small form of the
+same thing: a surface shown whole, fitted into the rectangle and centred, over its backdrop, with no zoom, pan, overlay,
+cursor or event.  It is what a layer or frame thumbnail, a palette swatch strip or a preview pane uses.  It takes a
+surface id, not a pixel array, for the reason this section gives for the canvas: an image carried in the view is paid
+for (built, hashed, compared, copied over the bridge) on every view that shows it, even when it has not changed, while a
+surface is written once by `SurfacePatch` when it changes and costs nothing in a view that does not.  A static image
+(an icon, a logo) is a surface written once at `Started`; masks and glyphs stay as they are, since they are a few hundred
+bytes and the host caches their textures by content.
+
 ### 6.4 Events in surface coordinates, and an incremental stroke
 
 A press, every pointer sample while pressed (the per-sample delivery of WG-6867, `src/ui.rs` `canvas_pointer`, kept)

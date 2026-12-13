@@ -6,6 +6,8 @@ use crate::model::{self as m, Align, Event, Font, Frame, Label, MenuItem, Node, 
 use egui::{Color32, Pos2, Role, Sense, WidgetInfo};
 use std::collections::BTreeMap;
 
+pub mod controls;
+
 /// Where interactive widgets were drawn last frame, by id (a scripted user or a test aims at these), and the
 /// canvas textures kept between frames.  Menu titles are keyed `MENU_TITLE_BASE + index`.
 #[derive(Default)]
@@ -19,6 +21,14 @@ pub struct Layout {
     pressed: Option<m::Pressed>,
     /// the icon palette of the frame being drawn
     icons: Option<m::IconPalette>,
+    /// the look tokens of the elements of WG-6898 for the frame being drawn
+    controls: Option<m::Controls>,
+    /// the style's button padding (x, y) for the frame being drawn
+    pad: Option<(f32, f32)>,
+    /// the open dropdown (host state, changed only by input)
+    drop: controls::DropState,
+    /// the text a spin field being edited holds, by id
+    drafts: BTreeMap<u32, String>,
     /// the style last applied (the model's and egui's), rebuilt only when the frame's style changes
     style: Option<(m::Style, std::sync::Arc<egui::Style>)>,
     /// the title last reported by a frame
@@ -115,6 +125,15 @@ impl Layout {
             self.undersized.push(f);
         }
     }
+    /// A text that does not fit its node on one line is reported by name, never wrapped or repaired (`layoutcheck`, WG-6898).
+    fn text_floor(&mut self, ui: &egui::Ui, n: &Node) {
+        let (Some(c), Some(pad)) = (self.controls.as_ref(), self.pad) else { return };
+        let ctx = ui.ctx().clone();
+        if let Some(f) = crate::layoutcheck::text_overflow(n, c, pad, &|t| controls::measure_with(&ctx, t)) {
+            if self.said.insert(f.text.clone()) { eprintln!("noema-host: {f}"); }
+            self.undersized.push(f);
+        }
+    }
     pub fn sizes(&self) -> crate::telemetry::Sizes {
         let texels = |t: &egui::TextureHandle| { let s = t.resolution(); (s[0] * s[1]) as u64 };
         vec![
@@ -135,8 +154,29 @@ fn rect(r: m::Rect) -> egui::Rect {
 
 fn stroke(width: f64, c: m::Color) -> egui::Stroke { egui::Stroke::new(width as f32, color(c)) }
 
+/// The name of the bold family `Font::Strong` draws in (`install_fonts`).
+pub const STRONG_FAMILY: &str = "Strong";
+
+/// The bold face of the proportional family, pinned in the host: Ubuntu Bold 0.83 from Canonical's official family
+/// archive (`fonts/FONTS.md` records the source, the hashes and the licence).
+static UBUNTU_BOLD: &[u8] = include_bytes!("../fonts/Ubuntu-B.ttf");
+
+/// Adds the `Strong` family to a context's fonts: the bold face first, then the proportional list for glyphs it lacks.
+/// Every host calls it once when it creates its context, before the first frame.
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut defs = egui::FontDefinitions::default();
+    defs.font_data.insert("Ubuntu-B".into(), std::sync::Arc::new(egui::FontData::from_static(UBUNTU_BOLD)));
+    let mut fam = vec!["Ubuntu-B".to_string()];
+    fam.extend(defs.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default());
+    defs.families.insert(egui::FontFamily::Name(STRONG_FAMILY.into()), fam);
+    ctx.set_fonts(defs);
+}
+
 fn family(f: Font) -> egui::FontFamily {
-    match f { Font::Proportional => egui::FontFamily::Proportional, Font::Monospace => egui::FontFamily::Monospace }
+    match f {
+        Font::Proportional => egui::FontFamily::Proportional, Font::Monospace => egui::FontFamily::Monospace,
+        Font::Strong => egui::FontFamily::Name(STRONG_FAMILY.into()),
+    }
 }
 
 fn font_id(size: f64, f: Font) -> egui::FontId { egui::FontId::new(size as f32, family(f)) }
@@ -290,7 +330,7 @@ fn canvas_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id:
     let mut last = held;
     // the modifiers held this frame (Shift for a line, and so on), as one sample of a frame reports them
     let mods = mods_of(ui.input(|i| i.modifiers));
-    let mut out = |p: (u32, u32), down: bool, events: &mut Vec<Event>| events.push(Event::CanvasPointer { id, x: p.0, y: p.1, down, mods });
+    let out = |p: (u32, u32), down: bool, events: &mut Vec<Event>| events.push(Event::CanvasPointer { id, x: p.0, y: p.1, down, mods });
     let mut released = false;
     ui.input(|i| {
         for e in &i.events {
@@ -570,6 +610,8 @@ fn committed(ui: &egui::Ui, resp: &egui::Response) -> bool {
 
 fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut Layout) {
     for n in ns {
+        layout.text_floor(ui, n);
+        if controls::draw(ui, n, events, layout) { continue; }
         match n {
             Node::Fill(r, c) => { ui.painter().rect_filled(rect(*r), 0.0, color(*c)); }
             Node::Border(r, w, c) => {
@@ -752,6 +794,8 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 child.set_clip_rect(rr.intersect(ui.clip_rect()));
                 nodes(&mut child, children, events, layout);
             }
+            Node::Panel { .. } | Node::FaceButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
+            | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. } => {}
             Node::MenuBar(r, menus) => {
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
                 egui::MenuBar::new().ui(&mut child, |ui| {
@@ -808,6 +852,9 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     layout.undersized.clear();
     layout.pressed = Some(frame.style.pressed.clone());
     layout.icons = Some(frame.style.icons.clone());
+    layout.controls = Some(frame.style.controls.clone());
+    layout.pad = Some((frame.style.button_padding_x as f32, frame.style.button_padding_y as f32));
+    layout.drop.drawn = false;
     if layout.style.as_ref().map(|(k, _)| k != &frame.style).unwrap_or(true) {
         let st = std::sync::Arc::new(apply_style(&frame.style));
         ui.ctx().set_global_style(st.clone());
@@ -816,11 +863,13 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     if let Some((_, st)) = &layout.style { ui.set_style(st.clone()); }
     // the keyboard is the program's: egui's own Ctrl+Plus/Minus/0 interface zoom would take those keys
     ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
-    let typing = ui.ctx().egui_wants_keyboard_input();
+    let typing = ui.ctx().egui_wants_keyboard_input() || layout.drop.open.is_some();
     let area = ui.max_rect().size();
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(color(frame.background)))
         .show(ui, |ui| nodes(ui, &frame.nodes, &mut events, layout));
+    // an open dropdown whose node is no longer in the frame closes
+    if layout.drop.open.is_some() && !layout.drop.drawn { layout.drop.open = None; }
     let (raw, pointer, mac) = ui.input(|i| (i.events.clone(), i.pointer.latest_pos(), cfg!(target_os = "macos")));
     events.extend(input_events(&raw, pointer, area, typing, mac));
     tooltips(ui.ctx(), layout, &frame.style.tooltips);
@@ -1030,7 +1079,123 @@ pub(crate) mod tests {
             icons: IconPalette { rest: vec![], hover: vec![], pressed: vec![], disabled: vec![] },
             tooltips: m::Tooltips { enabled: true, delay_ms: 500, expand_on_focus: true, expand_key: "F1".into(),
                 tip_max_width: 280, help_max_width: 420, help_max_height: 360 },
+            controls: controls_style(),
         }
+    }
+
+    fn mask(w: u32, h: u32) -> m::Mask { m::Mask { w, h, bits: vec![1; (w * h) as usize] } }
+
+    /// The look tokens of the new elements, in plain values: a 14-point check box, a 4-point track, 24-point popup rows.
+    pub(crate) fn controls_style() -> m::Controls {
+        let k = |v: u8| Color { r: v, g: v, b: v, a: 255 };
+        m::Controls {
+            pad_x: 8, icon_gap: 6, text_gap: 4, check_size: 14, check_radius: 3, check_on: k(120), check_off_edge: k(90), check_mark: k(255),
+            slider_track_h: 4, slider_track: k(60), slider_fill: k(120), slider_thumb_r: 6, slider_thumb: k(230),
+            tab_fill: k(30), tab_text: k(150), tab_active_fill: k(70), tab_active_text: k(240), tab_underline: k(120), tab_underline_w: 2, tab_radius: 4,
+            popup_fill: k(40), popup_edge: k(70), popup_edge_width: 1.0, popup_radius: 4, popup_hover: k(55), popup_row_h: 24,
+            marks: m::Marks { chevron: mask(7, 4), check: mask(9, 7), spin_up: mask(7, 4), spin_down: mask(7, 4) },
+            selected_fill: k(60), selected_edge: k(120),
+        }
+    }
+
+    fn text(t: &str) -> m::Text { m::Text { text: t.into(), size: 12.0, font: Font::Proportional, color: k255() } }
+    fn k255() -> Color { Color { r: 255, g: 255, b: 255, a: 255 } }
+    fn face(t: &str) -> m::Face { m::Face { pic: m::Pic::None, text: text(t), show_text: true, trail: m::Trail::None } }
+    fn lab(s: &str) -> m::Label { m::Label::new(s, "label").unwrap() }
+
+    /// Draws `nodes` in a 400 x 300 window for each input in turn on one layout and returns the events of each frame.
+    fn run_frames(nodes: Vec<Node>, frames: Vec<Vec<egui::Event>>) -> Vec<Vec<Event>> {
+        let f = Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), nodes };
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        frames.into_iter().enumerate().map(|(i, input)| {
+            let mut raw = egui::RawInput::default();
+            raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0)));
+            raw.time = Some(i as f64 / 60.0);
+            raw.events = input;
+            let mut ev = Vec::new();
+            ctx.run_ui(raw, |ui| { ev = draw(ui, &f, &mut layout); }).drop_without_applying_deltas();
+            ev
+        }).collect()
+    }
+
+    fn nothing() -> Vec<egui::Event> { vec![] }
+
+    /// A checkbox sends the value it would take; a dropdown opens, then sends the index of the row clicked; a disabled one
+    /// sends nothing (WG-6898).
+    #[test]
+    fn checkbox_and_dropdown_send_their_choice_and_disabled_sends_nothing() {
+        let tip = Tip::default;
+        let boxn = |enabled| Node::Checkbox { id: 3, rect: m::Rect { x: 10, y: 10, w: 120, h: 24 }, label: lab("Pixel-Perfect"), checked: false,
+            text: text("Pixel-Perfect"), enabled, tip: tip() };
+        let ev = run_frames(vec![boxn(true)], vec![nothing(), click(Pos2::new(20.0, 22.0)), nothing()]);
+        assert!(ev.concat().contains(&Event::Toggled(3, true)), "{ev:?}");
+        let ev = run_frames(vec![boxn(false)], vec![nothing(), click(Pos2::new(20.0, 22.0)), nothing()]);
+        assert!(ev.concat().is_empty(), "{ev:?}");
+        let opts = || (0..3).map(|i| m::Choice { label: lab(&format!("Opt{i}")), face: face(&format!("Opt{i}")), enabled: true }).collect::<Vec<_>>();
+        let dd = Node::Dropdown { id: 4, rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: lab("Zoom"), face: face("Opt0"), options: opts(),
+            selected: 0, enabled: true, tip: tip() };
+        // frame 1 opens the list, frame 2 draws it, frame 3 clicks the third row (24-point rows from the control's bottom edge, y 74)
+        let ev = run_frames(vec![dd], vec![nothing(), click(Pos2::new(30.0, 62.0)), nothing(), click(Pos2::new(30.0, 74.0 + 24.0 * 2.0 + 12.0)), nothing()]);
+        assert!(ev.concat().contains(&Event::Choice(4, 2)), "{ev:?}");
+    }
+
+    /// A spin arrow steps by `step` and commits; a slider click maps its x to the value, rounded to the step (WG-6898).
+    #[test]
+    fn spin_arrow_and_slider_click_send_numbers() {
+        let spin = Node::Spin { id: 5, rect: m::Rect { x: 10, y: 10, w: 56, h: 24 }, label: lab("Brush size"), value: 5, min: 1, max: 9, step: 2,
+            enabled: true, tip: Tip::default() };
+        // the up arrow is the top half of the right 13 points
+        let ev = run_frames(vec![spin], vec![nothing(), click(Pos2::new(60.0, 16.0)), nothing()]).concat();
+        assert!(ev.contains(&Event::NumberChanged(5, 7)) && ev.contains(&Event::NumberCommitted(5, 7)), "{ev:?}");
+        let sl = || Node::Slider { id: 6, rect: m::Rect { x: 10, y: 50, w: 112, h: 24 }, label: lab("Zoom level"), value: 0, min: 0, max: 100, step: 10,
+            enabled: true, tip: Tip::default() };
+        // track from x = 16 to 116 (thumb radius 6): the middle, 66, is 50
+        let ev = run_frames(vec![sl()], vec![nothing(), click(Pos2::new(66.0, 62.0)), nothing()]).concat();
+        assert!(ev.contains(&Event::NumberChanged(6, 50)), "{ev:?}");
+    }
+
+    /// The model refuses what no host can draw: a dropdown with no options or a selection past them, a stepped control whose
+    /// range or step is empty, an image whose pixels are not its size (WG-6898).
+    #[test]
+    fn new_nodes_are_refused_when_they_cannot_be_drawn() {
+        let frame = |n| Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), nodes: vec![n] };
+        let r = m::Rect { x: 0, y: 0, w: 100, h: 24 };
+        let dd = |options: Vec<m::Choice>, selected| Node::Dropdown { id: 1, rect: r, label: lab("Zoom"), face: face("x"), options, selected, enabled: true, tip: Tip::default() };
+        let one = || vec![m::Choice { label: lab("One"), face: face("One"), enabled: true }];
+        assert!(frame(dd(vec![], 0)).validate().is_err());
+        assert!(frame(dd(one(), 1)).validate().is_err());
+        assert!(frame(dd(one(), 0)).validate().is_ok());
+        let st = |min, max, step| Node::Spin { id: 2, rect: r, label: lab("Size"), value: 1, min, max, step, enabled: true, tip: Tip::default() };
+        assert!(frame(st(5, 1, 1)).validate().is_err());
+        assert!(frame(st(0, 9, 0)).validate().is_err());
+        assert!(frame(st(0, 9, 1)).validate().is_ok());
+        let im = |cell: u32| Node::Image { id: 3, rect: r, label: lab("Thumbnail"), surface: 7, backdrop: Some((k255(), k255(), cell)), tip: Tip::default() };
+        assert!(frame(im(0)).validate().is_err());
+        assert!(frame(im(4)).validate().is_ok());
+    }
+
+    /// A face wider than its box is reported as `text-overflow`, by kind, id and label; one that fits is not (WG-6898).
+    #[test]
+    fn text_that_does_not_fit_is_reported() {
+        let btn = |w, t: &str| Node::FaceButton { id: 9, rect: m::Rect { x: 0, y: 0, w, h: 24 }, label: lab("Go"), face: face(t), enabled: true, selected: false, tip: Tip::default() };
+        let measure = |t: &m::Text| (t.text.len() as f32 * 7.0, 14.0);
+        let fits = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), nodes: vec![btn(80, "Ink")] }, &measure);
+        assert!(fits.is_empty(), "{fits:?}");
+        let over = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), nodes: vec![btn(40, "A long label")] }, &measure);
+        assert_eq!(over.len(), 1);
+        assert_eq!(over[0].kind, crate::layoutcheck::Kind::TextOverflow);
+    }
+
+    /// The view dump carries the icon name and the enclosing groups after the text, each after a tab (WG-6898).
+    #[test]
+    fn view_dump_names_the_icon_and_the_group() {
+        let g = m::Glyph { w: 1, h: 1, cells: vec![1] };
+        let mut f = face("Zoom in"); f.pic = m::Pic::Glyph("ui:glyph.plus".into(), g);
+        let nodes = vec![Node::Group { rect: m::Rect { x: 0, y: 0, w: 100, h: 24 }, label: lab("Viewport toolbar"), children: vec![
+            Node::FaceButton { id: 7, rect: m::Rect { x: 0, y: 0, w: 28, h: 24 }, label: lab("Zoom in"), face: f, enabled: true, selected: false, tip: Tip::default() }] }];
+        let d = crate::script::dump_view(&nodes);
+        assert_eq!(d, "group - 0 0 100 24 - Viewport toolbar\t-\t-\n  face_button 7 0 0 28 24 e Zoom in\\tZoom in\tui:glyph.plus\tViewport toolbar\n");
     }
 
     /// One frame of a text field (id 1) and a number field (id 2); `raw` is the input of the frame.
