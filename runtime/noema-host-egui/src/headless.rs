@@ -25,6 +25,8 @@ pub struct Session<P: Program> {
     pointer: Option<(f32, f32)>,
     /// the inputs fed so far, per frame: the trace being recorded
     pub trace: Frames,
+    /// per-frame times and sizes, when telemetry is on (`telemetry`)
+    pub telemetry: Option<crate::telemetry::Frames>,
 }
 
 impl<P: Program> Session<P> {
@@ -34,11 +36,13 @@ impl<P: Program> Session<P> {
     pub fn with_host(host: Host<P>) -> Self {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.0);
-        Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new() }
+        Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
+            telemetry: crate::telemetry::Frames::new() }
     }
 
     /// One frame: feed `inputs`, report the size, draw the current frame, dispatch the typed events it produced.
     pub fn frame(&mut self, inputs: Vec<Input>) -> Result<usize, ModelError> {
+        let t0 = self.telemetry.as_mut().map(|t| t.begin_frame());
         let now = clock_ms(self.frame);
         for i in &inputs {
             match i {
@@ -57,23 +61,42 @@ impl<P: Program> Session<P> {
             let drawn = self.host.take_log();
             inputs.splice(0..0, drawn);
         }
+        let ta = crate::telemetry::Stopwatch::start();
         self.host.advance(now);
-        let view = self.host.view(self.screen.0, self.screen.1)?;
+        let advance_ns = ta.ns();
+        let view = self.host.view_timed(self.screen.0, self.screen.1)?;
         let mut raw = egui::RawInput::default();
         raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.screen.0, self.screen.1)));
         raw.time = Some(self.frame as f64 * FRAME_DT);
         raw.events = inputs.iter().filter_map(Input::to_egui).collect();
         let mut events = Vec::new();
         let layout = &mut self.layout;
-        let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &view, layout); });
+        let td = crate::telemetry::Stopwatch::start();
+        let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &*view, layout); });
         out.drop_without_applying_deltas();
+        let draw_ns = td.ns();
         self.frame += 1;
         self.trace.push(inputs);
         let n = events.len();
+        let tx = crate::telemetry::Stopwatch::start();
         for e in events { self.host.dispatch(now, e); }
+        let dispatch_ns = tx.ns();
         // the platform's answers of this frame are part of its input: replay feeds them back
         let answered = self.host.take_log();
         if let Some(f) = self.trace.last_mut() { f.extend(answered); }
+        if let (Some(t), Some(t0)) = (self.telemetry.as_mut(), t0) {
+            let times = crate::telemetry::FrameTimes { advance_ns, draw_ns, dispatch_ns, total_ns: t0.elapsed().as_nanos() as u64 };
+            let (host, layout, ctx, trace) = (&self.host, &self.layout, &self.ctx, &self.trace);
+            t.end_frame(times, self.host.prof, Some(&view), || {
+                let mut s = host.sizes();
+                s.extend(layout.sizes());
+                s.extend(crate::telemetry::egui_sizes(ctx));
+                s.push(("session_trace_frames", trace.len() as u64));
+                s.push(("session_trace_inputs", trace.iter().map(|f| f.len() as u64).sum()));
+                s
+            });
+        }
+        self.host.prof = Default::default();
         Ok(n)
     }
 
