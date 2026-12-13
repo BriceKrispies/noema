@@ -1,5 +1,5 @@
 # crate graph (WG-6776): bound 1000000 bytes, 4 crates
 nm_rt (prelude)
 nm_std decls=25 bytes=30241 deps= namespaces=std.app,std.ui
-nm_ui decls=24 bytes=97031 deps=nm_std namespaces=ui.demo,ui.demo.label,ui.demo.num,ui.demo.out,ui.demo.step
-nm_app decls=3 bytes=371 deps= namespaces=
+nm_ui decls=24 bytes=97927 deps=nm_std namespaces=ui.demo,ui.demo.label,ui.demo.num,ui.demo.out,ui.demo.step
+nm_app decls=3 bytes=527 deps= namespaces=

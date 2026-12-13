@@ -42,7 +42,7 @@ pub fn k_ui_demo_col_f526d72f_u(mut a0: u8, mut a1: u8, mut a2: u8, mut a3: u8) 
 return Tstd_ui_Color { f_0: a0, f_1: a1, f_2: a2, f_3: a3 };
 }
 
-pub fn k_ui_demo_icons_3046e272() -> Tstd_ui_IconPalette {
+fn k_ui_demo_icons_3046e272__nm_init() -> Tstd_ui_IconPalette {
 let mut t_0: Arc<Vec<Tstd_ui_Color>> = Arc::new(Vec::new());
 let mut t_1: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
 let mut t_2: Arc<Vec<Tstd_ui_Color>> = Arc::new(Vec::new());
@@ -102,7 +102,12 @@ t_27 = { let mut __t = t_25; let __v = t_26; __nm_push("ui.demo.icons", &mut __t
 return Tstd_ui_IconPalette { f_0: t_6, f_1: t_13, f_2: t_20, f_3: t_27 };
 }
 
-pub fn k_ui_demo_init_fb104201() -> Tui_demo_State {
+pub fn k_ui_demo_icons_3046e272() -> Tstd_ui_IconPalette {
+thread_local! { static __NM_C: Tstd_ui_IconPalette = k_ui_demo_icons_3046e272__nm_init(); }
+__NM_C.with(|c| c.clone())
+}
+
+fn k_ui_demo_init_fb104201__nm_init() -> Tui_demo_State {
 let mut t_0: Big = Big::default();
 let mut t_1: Big = Big::default();
 let mut t_2: Big = Big::default();
@@ -110,6 +115,11 @@ t_0 = __nm_blit(&*(Arc::<str>::from("0")));
 t_1 = __nm_blit(&*(Arc::<str>::from("0")));
 t_2 = __nm_blit(&*(Arc::<str>::from("0")));
 return Tui_demo_State { f_0: t_0, f_1: (7u64 as i64), f_2: Arc::<str>::from("Noema"), f_3: t_1, f_4: t_2 };
+}
+
+pub fn k_ui_demo_init_fb104201() -> Tui_demo_State {
+thread_local! { static __NM_C: Tui_demo_State = k_ui_demo_init_fb104201__nm_init(); }
+__NM_C.with(|c| c.clone())
 }
 
 pub fn k_ui_demo_label_mk_47dd91ec(mut a0: Arc<str>) -> Tstd_ui_Label {
@@ -148,7 +158,7 @@ t_9 = __nm_sslice(&*(a0), ((__nm_btos(t_3)) as u64), ((__nm_btos(t_6)) as u64));
 return Tstd_ui_Label { f_0: t_2, f_1: t_9 };
 }
 
-pub fn k_ui_demo_mask_88ac862e() -> Tstd_ui_Mask {
+fn k_ui_demo_mask_88ac862e__nm_init() -> Tstd_ui_Mask {
 let mut t_0: Arc<Vec<u8>> = Arc::new(Vec::new());
 let mut t_1: Arc<Vec<u8>> = Arc::new(Vec::new());
 let mut t_2: Arc<Vec<u8>> = Arc::new(Vec::new());
@@ -186,7 +196,12 @@ t_16 = { let mut __t = t_15; let __v = 0u8; __nm_push("ui.demo.mask", &mut __t, 
 return Tstd_ui_Mask { f_0: 4u32, f_1: 4u32, f_2: t_16 };
 }
 
-pub fn k_ui_demo_menus_b183e2f6() -> Arc<Vec<Tstd_ui_Menu>> {
+pub fn k_ui_demo_mask_88ac862e() -> Tstd_ui_Mask {
+thread_local! { static __NM_C: Tstd_ui_Mask = k_ui_demo_mask_88ac862e__nm_init(); }
+__NM_C.with(|c| c.clone())
+}
+
+fn k_ui_demo_menus_b183e2f6__nm_init() -> Arc<Vec<Tstd_ui_Menu>> {
 let mut t_0: Arc<Vec<Tstd_ui_Menu>> = Arc::new(Vec::new());
 let mut t_1: Tstd_ui_Label = Tstd_ui_Label::__nm_zero();
 let mut t_2: Arc<Vec<Tstd_ui_MenuItem>> = Arc::new(Vec::new());
@@ -254,6 +269,11 @@ t_31 = Tstd_ui_Menu { f_0: t_23, f_1: t_30, f_2: Arc::<str>::from(""), f_3: Arc:
 return { let mut __t = t_22; let __v = t_31; __nm_push("ui.demo.menus", &mut __t, __v); __t };
 }
 
+pub fn k_ui_demo_menus_b183e2f6() -> Arc<Vec<Tstd_ui_Menu>> {
+thread_local! { static __NM_C: Arc<Vec<Tstd_ui_Menu>> = k_ui_demo_menus_b183e2f6__nm_init(); }
+__NM_C.with(|c| c.clone())
+}
+
 pub fn k_ui_demo_num_text_a6c99f3d(mut a0: Big) -> Arc<str> {
 return __nm_bdec(a0);
 }
@@ -282,7 +302,7 @@ pub fn k_ui_demo_rc_e68d1485_u(mut a0: i32, mut a1: i32, mut a2: i32, mut a3: i3
 return Tstd_ui_Rect { f_0: a0, f_1: a1, f_2: a2, f_3: a3 };
 }
 
-pub fn k_ui_demo_style_daaa816d() -> Tstd_ui_Style {
+fn k_ui_demo_style_daaa816d__nm_init() -> Tstd_ui_Style {
 let mut t_0: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
 let mut t_1: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
 let mut t_2: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
@@ -420,6 +440,11 @@ t_65 = Tstd_ui_Pressed { f_0: t_62, f_1: t_63, f_2: t_64, f_3: f64::from_bits(46
 t_66 = k_ui_demo_icons_3046e272();
 t_67 = Tstd_ui_Tooltips { f_0: 1u8, f_1: 500u32, f_2: 1u8, f_3: Arc::<str>::from("F1"), f_4: 280u32, f_5: 420u32, f_6: 360u32 };
 return Tstd_ui_Style { f_0: 1u8, f_1: t_0, f_2: t_1, f_3: f64::from_bits(4607182418800017408u64), f_4: t_2, f_5: t_3, f_6: t_4, f_7: t_5, f_8: t_6, f_9: t_7, f_10: t_8, f_11: t_9, f_12: t_10, f_13: f64::from_bits(4607182418800017408u64), f_14: t_11, f_15: t_42, f_16: f64::from_bits(4620693217682128896u64), f_17: f64::from_bits(4618441417868443648u64), f_18: f64::from_bits(4621819117588971520u64), f_19: f64::from_bits(4617315517961601024u64), f_20: f64::from_bits(4618441417868443648u64), f_21: f64::from_bits(4621819117588971520u64), f_22: f64::from_bits(4630826316843712512u64), f_23: f64::from_bits(4627448617123184640u64), f_24: f64::from_bits(4624070917402656768u64), f_25: f64::from_bits(4616189618054758400u64), f_26: f64::from_bits(4621819117588971520u64), f_27: t_61, f_28: f64::from_bits(4591870180066957722u64), f_29: t_65, f_30: t_66, f_31: t_67 };
+}
+
+pub fn k_ui_demo_style_daaa816d() -> Tstd_ui_Style {
+thread_local! { static __NM_C: Tstd_ui_Style = k_ui_demo_style_daaa816d__nm_init(); }
+__NM_C.with(|c| c.clone())
 }
 
 pub fn k_ui_demo_view_e51d142d(mut a0: Tui_demo_State) -> Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame>> {
