@@ -19,6 +19,12 @@ pub enum ModelError {
     /// a mask whose byte count is not `w * h` or that holds a byte other than 0 and 1
     Mask { what: &'static str },
     Glyph { what: &'static str },
+    /// a dropdown with no options, or whose `selected` is not one of them (WG-6898)
+    Dropdown { id: u32 },
+    /// a spin field or slider with `min` above `max` or a `step` that is not above 0
+    Stepped { id: u32 },
+    /// an image whose pixel count is not `w * h`
+    Image { id: u32 },
     /// an expand key that is not an egui key name with optional `Ctrl+`, `Shift+` and `Alt+` prefixes
     ExpandKey(String),
     /// the program's `view` failed and there is no earlier frame to keep (WG-6874)
@@ -39,6 +45,9 @@ impl fmt::Display for ModelError {
             ModelError::Glyph { what } => write!(f, "refused:ui.glyph: {what}"),
             ModelError::ExpandKey(k) => write!(f, "refused:ui.tooltips: expand key `{k}` is not a key name with optional Ctrl+, Shift+ and Alt+ prefixes"),
             ModelError::Fault { def, message } => write!(f, "fault:view: {def}: {message}"),
+            ModelError::Dropdown { id } => write!(f, "refused:ui.dropdown: dropdown {id} has no options or its selected index is not one of them"),
+            ModelError::Stepped { id } => write!(f, "refused:ui.number: control {id} has min above max or a step that is not above 0"),
+            ModelError::Image { id } => write!(f, "refused:ui.image: image {id} pixel count is not width x height"),
             ModelError::Mask { what } => write!(f, "refused:ui.mask: {what} mask is not w x h bytes of 0 and 1"),
         }
     }
@@ -51,7 +60,7 @@ pub struct Color { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }
 pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Font { Proportional, Monospace }
+pub enum Font { Proportional, Monospace, Strong }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Align { Start, Center, End }
@@ -154,6 +163,44 @@ impl Glyph {
 /// Whether a glyph is well formed for a palette of `slots` slots (the host's check, public for tests).
 pub fn check_glyph(g: &Glyph, slots: usize) -> Result<(), ModelError> { g.validate(slots, "glyph is not w x h cells within the palette") }
 
+/// The picture of a face: nothing, a colour glyph or a mask, each with the icon's name (for the view dump and the checks,
+/// never for drawing).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pic { None, Glyph(String, Glyph), Mask(String, Mask) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trail { None, Chevron }
+
+/// What a button, tab, dropdown or option shows: an optional picture, a text drawn on one line (`show_text`), a trailing mark.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Face { pub pic: Pic, pub text: Text, pub show_text: bool, pub trail: Trail }
+
+/// One row of a dropdown's list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice { pub label: Label, pub face: Face, pub enabled: bool }
+
+impl Pic {
+    pub fn name(&self) -> &str { match self { Pic::None => "-", Pic::Glyph(n, _) | Pic::Mask(n, _) => n } }
+    /// the picture's size in points (one point per cell), `(0, 0)` for none
+    pub fn size(&self) -> (u32, u32) { match self { Pic::None => (0, 0), Pic::Glyph(_, g) => (g.w, g.h), Pic::Mask(_, k) => (k.w, k.h) } }
+}
+
+/// The marks the host draws on a dropdown, a checkbox and a spin field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Marks { pub chevron: Mask, pub check: Mask, pub spin_up: Mask, pub spin_down: Mask }
+
+/// The look tokens of the elements of WG-6898 (`std.ui.Controls`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Controls {
+    pub pad_x: i32, pub icon_gap: i32, pub text_gap: i32,
+    pub check_size: i32, pub check_radius: u8, pub check_on: Color, pub check_off_edge: Color, pub check_mark: Color,
+    pub slider_track_h: i32, pub slider_track: Color, pub slider_fill: Color, pub slider_thumb_r: i32, pub slider_thumb: Color,
+    pub tab_fill: Color, pub tab_text: Color, pub tab_active_fill: Color, pub tab_active_text: Color,
+    pub tab_underline: Color, pub tab_underline_w: i32, pub tab_radius: u8,
+    pub popup_fill: Color, pub popup_edge: Color, pub popup_edge_width: f64, pub popup_radius: u8, pub popup_hover: Color, pub popup_row_h: i32,
+    pub marks: Marks,
+}
+
 /// The look of a `Button` or `IconButton` while the primary pointer button is held on it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pressed { pub fill: Color, pub edge_dark: Color, pub edge_light: Color, pub edge_width: f64, pub offset: i32 }
@@ -183,6 +230,27 @@ pub enum Node {
     GlyphButton { id: u32, rect: Rect, label: Label, glyph: Glyph, enabled: bool, selected: bool, tip: Tip },
     /// a region that is not a control but has a tooltip and an explainer (a status-bar segment, a list row, an overlay)
     Hint { rect: Rect, label: Label, tip: Tip },
+    /// a filled, bordered rectangle with rounded corners
+    Panel { rect: Rect, fill: Color, edge: Color, edge_width: f64, radius: u8 },
+    /// a button whose content is a face
+    FaceButton { id: u32, rect: Rect, label: Label, face: Face, enabled: bool, selected: bool, tip: Tip },
+    /// the closed face and a host-drawn popup of options; `Choice(id, index)` when one is picked
+    Dropdown { id: u32, rect: Rect, label: Label, face: Face, options: Vec<Choice>, selected: u32, enabled: bool, tip: Tip },
+    /// a box and a text; `Toggled(id, on)` with the value the click would give
+    Checkbox { id: u32, rect: Rect, label: Label, checked: bool, text: Text, enabled: bool, tip: Tip },
+    /// a number field with up and down arrows
+    Spin { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: Tip },
+    /// a track filled to the value, with a round thumb
+    Slider { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: Tip },
+    /// `w * h` pixels fitted into the rectangle over a checkerboard of `cell`-point squares `a` and `b`; `id` is only the
+    /// texture's cache key
+    Image { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32>, cell: u32, a: Color, b: Color, tip: Tip },
+    /// a tab: a face drawn as a tab of a strip
+    Tab { id: u32, rect: Rect, label: Label, face: Face, selected: bool, enabled: bool, tip: Tip },
+    /// a clickable area around `children`: `Click(id)` for a press that no control inside took
+    Region { id: u32, rect: Rect, label: Label, selected: bool, enabled: bool, tip: Tip, children: Vec<Node> },
+    /// a named region: draws its children, sends nothing
+    Group { rect: Rect, label: Label, children: Vec<Node> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -219,6 +287,7 @@ pub struct Style {
     pub pressed: Pressed,
     pub icons: IconPalette,
     pub tooltips: Tooltips,
+    pub controls: Controls,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -261,6 +330,14 @@ impl Style {
             (self.pressed.edge_width, "pressed edge_width"),
         ] { finite(v, n)?; }
         self.icons.validate()?;
+        let c = &self.controls;
+        for (k, n) in [(&c.marks.chevron, "chevron"), (&c.marks.check, "check"), (&c.marks.spin_up, "spin_up"), (&c.marks.spin_down, "spin_down")] {
+            k.validate(n)?;
+        }
+        finite(c.popup_edge_width, "popup_edge_width")?;
+        for (v, n) in [(c.pad_x, "pad_x"), (c.icon_gap, "icon_gap"), (c.text_gap, "text_gap"), (c.check_size, "check_size"),
+            (c.slider_track_h, "slider_track_h"), (c.slider_thumb_r, "slider_thumb_r"), (c.tab_underline_w, "tab_underline_w"),
+            (c.popup_row_h, "popup_row_h")] { if v < 0 { return Err(ModelError::BadNumber(n)); } }
         if !self.tooltips.expand_key.is_empty() && parse_chord(&self.tooltips.expand_key).is_none() {
             return Err(ModelError::ExpandKey(self.tooltips.expand_key.clone()));
         }
@@ -288,9 +365,35 @@ impl Frame {
                 }
             }
         }
+        fn face(f: &Face, slots: usize) -> Result<(), ModelError> {
+            text(&f.text)?;
+            match &f.pic {
+                Pic::None => Ok(()),
+                Pic::Glyph(_, g) => g.validate(slots, "face glyph is not w x h cells within the palette"),
+                Pic::Mask(_, k) => k.validate("face"),
+            }
+        }
         fn walk(ns: &[Node], ids: &mut Vec<u32>, slots: usize) -> Result<(), ModelError> {
             for n in ns {
                 match n {
+                    Node::Panel { edge_width, .. } => finite(*edge_width, "panel edge width")?,
+                    Node::FaceButton { id, face: f, .. } | Node::Tab { id, face: f, .. } => { face(f, slots)?; ids.push(*id) }
+                    Node::Dropdown { id, face: f, options, selected, .. } => {
+                        face(f, slots)?;
+                        if options.is_empty() || *selected as usize >= options.len() { return Err(ModelError::Dropdown { id: *id }); }
+                        for o in options { face(&o.face, slots)?; }
+                        ids.push(*id)
+                    }
+                    Node::Checkbox { id, text: t, .. } => { text(t)?; ids.push(*id) }
+                    Node::Spin { id, min, max, step, .. } | Node::Slider { id, min, max, step, .. } => {
+                        if min > max || *step <= 0 { return Err(ModelError::Stepped { id: *id }); }
+                        ids.push(*id)
+                    }
+                    Node::Image { id, w, h, pixels, .. } => {
+                        if pixels.len() as u64 != (*w as u64) * (*h as u64) { return Err(ModelError::Image { id: *id }); }
+                    }
+                    Node::Region { id, children, .. } => { ids.push(*id); walk(children, ids, slots)? }
+                    Node::Group { children, .. } => walk(children, ids, slots)?,
                     Node::Fill(..) => {}
                     Node::Border(_, w, _) => finite(*w, "border width")?,
                     Node::Line { width, .. } => finite(*width, "line width")?,
@@ -358,6 +461,10 @@ pub enum Event {
     Wheel { x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8 },
     /// the host's: one key press, repeat or release, by egui's key name (docs/design/app-wheel-key-events.md)
     Key { key: String, pressed: bool, repeat: bool, mods: u8 },
+    /// a checkbox was clicked: the value it would have
+    Toggled(u32, bool),
+    /// a dropdown option was picked
+    Choice(u32, u32),
 }
 
 impl fmt::Display for Event {
@@ -379,6 +486,8 @@ impl fmt::Display for Event {
             Event::NumberCommitted(id, v) => write!(f, "number_committed {id} {v}"),
             Event::Wheel { x, y, w, h, dx, dy, unit, mods } => write!(f, "wheel {x} {y} {w} {h} {dx} {dy} {unit} {mods}"),
             Event::Key { key, pressed, repeat, mods } => write!(f, "key {key} {} {} {mods}", *pressed as u8, *repeat as u8),
+            Event::Toggled(id, on) => write!(f, "toggled {id} {}", *on as u8),
+            Event::Choice(id, i) => write!(f, "choice {id} {i}"),
         }
     }
 }
