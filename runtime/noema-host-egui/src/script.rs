@@ -17,6 +17,8 @@
 //! release                   # release the primary button where the pointer is
 //! key Enter                 # press and release a key (egui names); modifiers before it: key ctrl shift S
 //! wait 500                  # let 500 ms of program time pass (empty frames)
+//! expect selected 107       # check the frame: widget 107 is a button (Button, IconButton or GlyphButton) that is selected;
+//!                           # also `unselected`, `enabled` and `disabled`; a failed check stops the script with its line
 //! frames 3                  # run 3 empty frames
 //! ```
 //! A line that names a widget the current frame does not show stops the script with its line number.
@@ -44,6 +46,16 @@ pub fn canvas_node(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32
     ns.iter().find_map(|n| match n {
         Node::Canvas { id: c, rect, w, h, pixels, .. } if *c == id => Some((*rect, *w, *h, pixels.as_slice())),
         Node::Clip(_, children) => canvas_node(children, id),
+        _ => None,
+    })
+}
+
+/// The `(enabled, selected)` state of the button `id` of a frame, searched through clips.
+fn button_state(ns: &[Node], id: u32) -> Option<(bool, bool)> {
+    ns.iter().find_map(|n| match n {
+        Node::Button { id: b, enabled, selected, .. } | Node::IconButton { id: b, enabled, selected, .. }
+        | Node::GlyphButton { id: b, enabled, selected, .. } if *b == id => Some((*enabled, *selected)),
+        Node::Clip(_, children) => button_state(children, id),
         _ => None,
     })
 }
@@ -158,6 +170,20 @@ fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
             let ms: u64 = num(it.next(), "ms")?;
             let until = s.now() + ms;
             s.wait_until(until).map_err(|e| e.to_string())
+        }
+        "expect" => {
+            let what = it.next().ok_or("expect needs selected, unselected, enabled or disabled")?;
+            let id: u32 = num(it.next(), "id")?;
+            let view = s.current_view().map_err(|e| e.to_string())?;
+            let (enabled, selected) = button_state(&view.nodes, id).ok_or(format!("widget {id} is not a button on screen"))?;
+            let holds = match what {
+                "selected" => selected, "unselected" => !selected, "enabled" => enabled, "disabled" => !enabled,
+                w => return Err(format!("unknown expectation {w}")),
+            };
+            if holds { Ok(()) } else {
+                Err(format!("expected button {id} to be {what}, but it is {} and {}",
+                            if enabled { "enabled" } else { "disabled" }, if selected { "selected" } else { "unselected" }))
+            }
         }
         "frames" => {
             for _ in 0..num::<u32>(it.next(), "count")? { frame(s, vec![])?; }
