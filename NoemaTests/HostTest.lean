@@ -213,16 +213,16 @@ def checks (write : Bool) : IO Nat := do
     "std.app.Command lists OpenUrl, PickFile and WriteFile with their types" (toString (tyShape "std.app.Command")))
   bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
       ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)",
-       "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)", "Wheel(i32,i32,i32,i32,i32,i32,u8,u8)", "Key(str,bool,bool,u8)"])
-    "std.app.Event lists the host's results with their types, then Started, the commits, Wheel and Key" (toString (tyShape "std.app.Event")))
+       "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)", "Wheel(i32,i32,i32,i32,i32,i32,u8,u8)", "Key(str,bool,bool,u8)", "Toggled(u32,bool)", "Choice(u32,u32)"])
+    "std.app.Event lists the host's results with their types, then Started, the commits, Wheel, Key, Toggled and Choice" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
-      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint"])
-    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton and Hint (owner decisions A1 WG-6830, WG-6857)" (toString (tyShape "std.ui.Node")))
+      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group"])
+    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton, Hint and the elements of WG-6898 (owner decisions A1 WG-6830, WG-6857, 2026-12-13)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
     "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align",
-    "Tstd_ui_Mask", "Tstd_ui_Pressed", "Tstd_ui_Glyph", "Tstd_ui_IconPalette"]
+    "Tstd_ui_Mask", "Tstd_ui_Pressed", "Tstd_ui_Glyph", "Tstd_ui_IconPalette", "Tstd_ui_Pic", "Tstd_ui_Face", "Tstd_ui_ChoiceItem", "Tstd_ui_Controls", "Tstd_ui_Marks"]
   for (dir, exports, cmdTy, pfx, what) in
       [(appEmittedDir, demoExports, "std.app.Command", "nm", "demo"), (viewEmittedDir, demoViewExports, "", "nmv", "view-only demo")] do
     match NoemaTests.AppEmit.emit snap exports cmdTy pfx with

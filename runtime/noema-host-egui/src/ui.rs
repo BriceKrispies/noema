@@ -6,6 +6,8 @@ use crate::model::{self as m, Align, Event, Font, Frame, Label, MenuItem, Node, 
 use egui::{Color32, Pos2, Role, Sense, WidgetInfo};
 use std::collections::BTreeMap;
 
+pub mod controls;
+
 /// Where interactive widgets were drawn last frame, by id (a scripted user or a test aims at these), and the
 /// canvas textures kept between frames.  Menu titles are keyed `MENU_TITLE_BASE + index`.
 #[derive(Default)]
@@ -19,6 +21,14 @@ pub struct Layout {
     pressed: Option<m::Pressed>,
     /// the icon palette of the frame being drawn
     icons: Option<m::IconPalette>,
+    /// the look tokens of the elements of WG-6898 for the frame being drawn
+    controls: Option<m::Controls>,
+    /// the style's button padding (x, y) for the frame being drawn
+    pad: Option<(f32, f32)>,
+    /// the open dropdown (host state, changed only by input)
+    drop: controls::DropState,
+    /// the text a spin field being edited holds, by id
+    drafts: BTreeMap<u32, String>,
     /// the style last applied (the model's and egui's), rebuilt only when the frame's style changes
     style: Option<(m::Style, std::sync::Arc<egui::Style>)>,
     /// the title last reported by a frame
@@ -98,6 +108,15 @@ impl Layout {
             self.undersized.push(f);
         }
     }
+    /// A text that does not fit its node on one line is reported by name, never wrapped or repaired (`layoutcheck`, WG-6898).
+    fn text_floor(&mut self, ui: &egui::Ui, n: &Node) {
+        let (Some(c), Some(pad)) = (self.controls.as_ref(), self.pad) else { return };
+        let ctx = ui.ctx().clone();
+        if let Some(f) = crate::layoutcheck::text_overflow(n, c, pad, &|t| controls::measure_with(&ctx, t)) {
+            if self.said.insert(f.text.clone()) { eprintln!("noema-host: {f}"); }
+            self.undersized.push(f);
+        }
+    }
     pub fn sizes(&self) -> crate::telemetry::Sizes {
         let texels = |t: &egui::TextureHandle| { let s = t.resolution(); (s[0] * s[1]) as u64 };
         vec![
@@ -118,8 +137,29 @@ fn rect(r: m::Rect) -> egui::Rect {
 
 fn stroke(width: f64, c: m::Color) -> egui::Stroke { egui::Stroke::new(width as f32, color(c)) }
 
+/// The name of the bold family `Font::Strong` draws in (`install_fonts`).
+pub const STRONG_FAMILY: &str = "Strong";
+
+/// The bold face of the proportional family, pinned in the host: Ubuntu Bold 0.83 from Canonical's official family
+/// archive (`fonts/FONTS.md` records the source, the hashes and the licence).
+static UBUNTU_BOLD: &[u8] = include_bytes!("../fonts/Ubuntu-B.ttf");
+
+/// Adds the `Strong` family to a context's fonts: the bold face first, then the proportional list for glyphs it lacks.
+/// Every host calls it once when it creates its context, before the first frame.
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut defs = egui::FontDefinitions::default();
+    defs.font_data.insert("Ubuntu-B".into(), std::sync::Arc::new(egui::FontData::from_static(UBUNTU_BOLD)));
+    let mut fam = vec!["Ubuntu-B".to_string()];
+    fam.extend(defs.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default());
+    defs.families.insert(egui::FontFamily::Name(STRONG_FAMILY.into()), fam);
+    ctx.set_fonts(defs);
+}
+
 fn family(f: Font) -> egui::FontFamily {
-    match f { Font::Proportional => egui::FontFamily::Proportional, Font::Monospace => egui::FontFamily::Monospace }
+    match f {
+        Font::Proportional => egui::FontFamily::Proportional, Font::Monospace => egui::FontFamily::Monospace,
+        Font::Strong => egui::FontFamily::Name(STRONG_FAMILY.into()),
+    }
 }
 
 fn font_id(size: f64, f: Font) -> egui::FontId { egui::FontId::new(size as f32, family(f)) }
@@ -364,6 +404,8 @@ fn committed(ui: &egui::Ui, resp: &egui::Response) -> bool {
 
 fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut Layout) {
     for n in ns {
+        layout.text_floor(ui, n);
+        if controls::draw(ui, n, events, layout) { continue; }
         match n {
             Node::Fill(r, c) => { ui.painter().rect_filled(rect(*r), 0.0, color(*c)); }
             Node::Border(r, w, c) => {
@@ -545,6 +587,8 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 child.set_clip_rect(rr.intersect(ui.clip_rect()));
                 nodes(&mut child, children, events, layout);
             }
+            Node::Panel { .. } | Node::FaceButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
+            | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. } => {}
             Node::MenuBar(r, menus) => {
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
                 egui::MenuBar::new().ui(&mut child, |ui| {
@@ -601,6 +645,9 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     layout.undersized.clear();
     layout.pressed = Some(frame.style.pressed.clone());
     layout.icons = Some(frame.style.icons.clone());
+    layout.controls = Some(frame.style.controls.clone());
+    layout.pad = Some((frame.style.button_padding_x as f32, frame.style.button_padding_y as f32));
+    layout.drop.drawn = false;
     if layout.style.as_ref().map(|(k, _)| k != &frame.style).unwrap_or(true) {
         let st = std::sync::Arc::new(apply_style(&frame.style));
         ui.ctx().set_global_style(st.clone());
@@ -609,11 +656,13 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     if let Some((_, st)) = &layout.style { ui.set_style(st.clone()); }
     // the keyboard is the program's: egui's own Ctrl+Plus/Minus/0 interface zoom would take those keys
     ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
-    let typing = ui.ctx().egui_wants_keyboard_input();
+    let typing = ui.ctx().egui_wants_keyboard_input() || layout.drop.open.is_some();
     let area = ui.max_rect().size();
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(color(frame.background)))
         .show(ui, |ui| nodes(ui, &frame.nodes, &mut events, layout));
+    // an open dropdown whose node is no longer in the frame closes
+    if layout.drop.open.is_some() && !layout.drop.drawn { layout.drop.open = None; }
     let (raw, pointer, mac) = ui.input(|i| (i.events.clone(), i.pointer.latest_pos(), cfg!(target_os = "macos")));
     events.extend(input_events(&raw, pointer, area, typing, mac));
     tooltips(ui.ctx(), layout, &frame.style.tooltips);
