@@ -202,7 +202,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-31 types and 202 definitions.
+31 types and 217 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -431,6 +431,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.lower_ascii` | `arrow(str, [], str)` |
 | `std.str.lower_ascii_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
 | `std.str.match_at` | `arrow(str, [], arrow(str, [], arrow(int, [], bool)))` |
+| `std.str.nfc` | `arrow(str, [], str)` |
+| `std.str.nfd` | `arrow(str, [], str)` |
 | `std.str.prefix_bytes` | `arrow(str, [], arrow(int, [], str))` |
 | `std.str.prefix_chars` | `arrow(str, [], arrow(int, [], str))` |
 | `std.str.starts_with` | `arrow(str, [], arrow(str, [], bool))` |
@@ -441,5 +443,18 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.upper_ascii_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
 | `std.str.ws_end` | `arrow(str, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.str.ws_start` | `arrow(str, [], arrow(int, [], int))` |
+| `std.unicode.bytes_of` | `arrow(array(u8), [], bytes)` |
+| `std.unicode.ccc_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.compose_all` | `arrow(array(int), [], array(int))` |
+| `std.unicode.compose_step` | `arrow(tuple(array(int), tuple(int, int)), [], arrow(int, [], tuple(array(int), tuple(int, int))))` |
+| `std.unicode.decomp_at` | `arrow(int, [], array(int))` |
+| `std.unicode.decomp_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.decomp_record` | `arrow(int, [], arrow(int, [], array(int)))` |
+| `std.unicode.decompose` | `arrow(array(int), [], array(int))` |
+| `std.unicode.encode` | `arrow(array(int), [], str)` |
+| `std.unicode.pair_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.reorder` | `arrow(array(int), [], array(int))` |
+| `std.unicode.reorder_step` | `arrow(tuple(array(int), array(int)), [], arrow(int, [], tuple(array(int), array(int))))` |
+| `std.unicode.utf8_all` | `arrow(array(int), [], array(u8))` |
 | `std.utf8.width` | `arrow(str, [], arrow(int, [], int))` |
 <!-- end generated -->
