@@ -36,6 +36,12 @@ open Noema
 /-- The largest depth bound a `bounded(depth(N))` note may declare. -/
 def maxDepth : Nat := 512
 
+/-- The depth bounds of the standard library's own non-tail recursion (the library's definitions carry no notes): the
+BLAKE3 tree splits its chunks in halves, so its depth is the logarithm of the chunk count, and an input is at most
+`2^30` bytes (the allocation limit), which is `2^20` chunks of 1024 bytes: 21 levels, declared as 32. -/
+def stdBound (d : String) : Option Nat :=
+  if d == "std.blake3.node" then some 32 else none
+
 /-- The most nodes walked at their own type arguments; later ones are walked generically (polymorphic recursion). -/
 def maxInstances : Nat := 200000
 
@@ -764,7 +770,7 @@ def check (P : Program) (exports : List (DefId × String)) (boundOf : DefId → 
     if tailOnly then
       plan := { plan with tailOnly := plan.tailOnly ++ [members] }
       continue
-    let bounds := defs.map fun d => (d, boundOf d)
+    let bounds := defs.map fun d => (d, (boundOf d).orElse fun _ => stdBound d)
     let missing := bounds.filter fun (_, b) => b.isNone
     let tooBig := bounds.filterMap fun (d, b) => match b with
       | some n => if n > maxDepth then some (d, n) else none
