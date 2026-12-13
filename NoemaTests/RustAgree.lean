@@ -28,10 +28,16 @@ open Noema Codegen NativeTest NoemaTests.Agreement
 
 namespace NoemaTests.RustAgree
 
+/-- The program's `main`: `nm_entry` on a large stack; a store failure (`__nm_fail` unwinds with the payload
+`(definition, message)`, WG-6874) prints the `failed` outcome line and exits 10, any other panic exits 101 (a trap). -/
 def driver : String :=
   "fn main() {\n" ++
+  "    let prev = std::panic::take_hook();\n" ++
+  "    std::panic::set_hook(Box::new(move |i| { if i.payload().downcast_ref::<(&'static str, String)>().is_none() { prev(i) } }));\n" ++
   "    let h = std::thread::Builder::new().stack_size(1usize << 30).spawn(|| { let l = nm_entry(); println!(\"\n{}\", l); });\n" ++
-  "    match h { Ok(h) => { if h.join().is_err() { std::process::exit(101) } }, Err(_) => std::process::exit(101) }\n" ++
+  "    match h { Ok(h) => match h.join() { Ok(()) => {}, Err(p) => match p.downcast_ref::<(&'static str, String)>() {\n" ++
+  "        Some((_, m)) => { use std::io::Write; let mut o = std::io::stdout(); let _ = o.write_all(__nm_fault_line(m).as_bytes()); let _ = o.flush(); std::process::exit(10) }\n" ++
+  "        None => std::process::exit(101) } }, Err(_) => std::process::exit(101) }\n" ++
   "}\n"
 
 def dirName (s : String) : String := String.ofList (s.toList.map fun ch => if ch.isAlphanum then ch else '-')

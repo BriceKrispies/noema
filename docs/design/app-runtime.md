@@ -359,9 +359,18 @@ lowering makes).  Edges:
 
 - a `ref d` anywhere (applied or passed as a value) is an edge to `d`;
 - a `fn` is an edge from its enclosing node to the lambda node;
-- an application of a value that is not a `ref` (a parameter, a field, a captured variable) has an edge to every node
-  of the same function type that is referenced as a value or created as a `fn` anywhere in the reachable program
-  (class-hierarchy analysis on types: sound for closures stored in the state and taken out later);
+- an application of a value that is not a `ref` has an edge to the values that can reach it:
+  - a parameter of the definition's leading chain (or a `let` bound to a known function value) is followed to its
+    sources: a call `g(f)` that gives a known function (a `ref`, a partial application, a `fn`) to a function parameter
+    makes a separate node of `g` with that parameter bound (`g{0=f}`), so `any(p1, xs)` and `any(p2, ys)` do not share a
+    node; a parameter that is only passed on to another parameter takes that parameter's values (a fixed point);
+    bindings are one level deep (a node that is already bound does not bind again), so the nodes stay finite;
+  - any other value (a field, a call's result, a parameter of a lambda, or a parameter of a root or of a function
+    that is itself called through a value) gets an edge to every node of the same function type that is referenced
+    as a value or created as a `fn` anywhere in the reachable program (class-hierarchy analysis on types: sound for
+    closures stored in the state and taken out later);
+  - a function value applied to more arguments than its node's own parameters returns a function value, which is
+    called too (an unknown call of the remaining type);
 - a primitive with a function argument (`arrFold`, `arrMap`, `arrFoldK`, `arrMapK`, tabulate, `std.ui.lazy`) calls that
   argument, which is already an edge by the rules above;
 - a partial application or a `ref d` used as a value is a synthetic lambda node with an edge to `d`;
@@ -438,13 +447,14 @@ remains uncontained: section 7.4.
 ### 7.3 Containment
 
 **Failures unwind.**  In an application crate graph the prelude's `__nm_fail(def, message)` (`app/nm_rt`) panics with a
-payload `NmFault { def, message }` instead of printing and calling `exit(10)`; the emitter passes the name of the
+payload `(def, message)` of type `(&'static str, String)` (a standard type, so the host and the drivers name it
+without depending on the emitted runtime crate) instead of printing and calling `exit(10)`; the emitter passes the name of the
 definition that holds the `fail` (it knows it at every `st.fail` site).  The panic hook prints nothing for that
 payload.  `-Cpanic=unwind` is already required.  The kernel driver of the agreement corpus catches the same payload at
 `nm_entry` and prints the same outcome line and exits 10, so the corpus output does not change.  A Rust panic in emitted
 code (an index the lowering did not check) is a fault with `def` from the panic location, through a table the emitter
 writes (location to definition; an unknown location gives def `?` and the file and line in the message); a payload
-that is not `NmFault` (a `&str` or `String`) becomes the message.  The panic hook never calls `process::exit` or
+that is not that pair (a `&str` or `String`) becomes the message.  The panic hook never calls `process::exit` or
 `abort` and does only what cannot panic.  The emitted code has no `Drop` that runs program code, so unwinding cannot
 panic a second time; the only `Drop` implementations are the iterative ones of 7.4, which cannot fail.  A build check
 of the application crate graph requires `panic=unwind`, no `extern "C"` boundary between emitted code and its

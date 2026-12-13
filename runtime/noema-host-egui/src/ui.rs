@@ -661,7 +661,7 @@ fn tooltips(ctx: &egui::Context, layout: &mut Layout, cfg: &m::Tooltips) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::model::{Color, Glyph, IconPalette, IconState};
 
@@ -700,7 +700,8 @@ mod tests {
         }).drop_without_applying_deltas();
     }
 
-    fn style() -> m::Style {
+    /// A valid style for tests (the host's tests use it too).
+    pub(crate) fn style() -> m::Style {
         let k = |v: u8| Color { r: v, g: v, b: v, a: 255 };
         let wv = || m::WidgetVisuals { bg_fill: k(60), weak_bg_fill: k(50), bg_stroke_width: 1.0, bg_stroke: k(90), corner_radius: 2,
             fg_stroke_width: 1.0, fg_stroke: k(200), expansion: 0.0 };

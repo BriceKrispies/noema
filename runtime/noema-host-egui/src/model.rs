@@ -21,6 +21,8 @@ pub enum ModelError {
     Glyph { what: &'static str },
     /// an expand key that is not an egui key name with optional `Ctrl+`, `Shift+` and `Alt+` prefixes
     ExpandKey(String),
+    /// the program's `view` failed and there is no earlier frame to keep (WG-6874)
+    Fault { def: String, message: String },
 }
 
 impl fmt::Display for ModelError {
@@ -36,6 +38,7 @@ impl fmt::Display for ModelError {
             ModelError::NumberRange { id } => write!(f, "refused:ui.number: number field {id} has min above max"),
             ModelError::Glyph { what } => write!(f, "refused:ui.glyph: {what}"),
             ModelError::ExpandKey(k) => write!(f, "refused:ui.tooltips: expand key `{k}` is not a key name with optional Ctrl+, Shift+ and Alt+ prefixes"),
+            ModelError::Fault { def, message } => write!(f, "fault:view: {def}: {message}"),
             ModelError::Mask { what } => write!(f, "refused:ui.mask: {what} mask is not w x h bytes of 0 and 1"),
         }
     }
