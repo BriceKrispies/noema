@@ -61,7 +61,12 @@ impl Surf {
 
 /// The surfaces of a run, shared by the executor (which writes them) and the window (which uploads what changed).
 #[derive(Debug, Default)]
-pub struct SurfaceStore { pub map: BTreeMap<u32, Surf>, pub gen: u64 }
+pub struct SurfaceStore {
+    pub map: BTreeMap<u32, Surf>,
+    pub gen: u64,
+    /// surface writes so far (alloc, patch, fill): the frame log's canvas revision of a frame that shows surfaces
+    pub writes: u64,
+}
 
 pub type Surfaces = std::rc::Rc<std::cell::RefCell<SurfaceStore>>;
 
@@ -365,8 +370,9 @@ fn surface(c: &Command, st: &mut SurfaceStore) -> Result<(), &'static str> {
             s.mark(*x, *y, *w, *h);
         }
         Command::SurfaceFree(id) => { st.map.remove(id).ok_or("unknown-id")?; }
-        _ => {}
+        _ => return Ok(()),
     }
+    st.writes += 1;
     Ok(())
 }
 
