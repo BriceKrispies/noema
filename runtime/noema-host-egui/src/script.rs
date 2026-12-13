@@ -78,6 +78,42 @@ fn click<P: Program>(s: &mut Session<P>, id: u32) -> Result<(), String> {
 
 /// The centres of pixels `pts` of canvas `id` in points, all from the frame the program shows now (one view for the
 /// whole action: a stroke's points are aimed before its first frame, as a person aims at what is on screen).
+/// The final frame as a node tree, one line per node, depth by two spaces: `KIND ID X Y W H FLAGS TEXT` (`-` for no id;
+/// FLAGS are `e` enabled and `s` selected, `-` for none; TEXT is escaped).  The evidence of an end-to-end `view` check
+/// (`noema-app record --view-dump FILE`, which adds a last line `pointer X Y`, the pointer in points); it holds nothing the program did not draw.
+pub fn dump_view(nodes: &[crate::model::Node]) -> String {
+    use crate::model::Node;
+    fn line(out: &mut String, d: usize, kind: &str, id: Option<u32>, r: crate::model::Rect, flags: &str, text: &str) {
+        out.push_str(&format!("{}{kind} {} {} {} {} {} {} {}\n", "  ".repeat(d), id.map(|i| i.to_string()).unwrap_or("-".into()),
+            r.x, r.y, r.w, r.h, if flags.is_empty() { "-" } else { flags }, text.escape_default()));
+    }
+    fn go(out: &mut String, d: usize, ns: &[Node]) {
+        let fl = |e: bool, s: bool| format!("{}{}", if e { "e" } else { "" }, if s { "s" } else { "" });
+        for n in ns {
+            match n {
+                Node::Fill(r, _) => line(out, d, "fill", None, *r, "", ""),
+                Node::Border(r, ..) => line(out, d, "border", None, *r, "", ""),
+                Node::Line { x0, y0, x1, y1, .. } => line(out, d, "line", None, crate::model::Rect { x: *x0, y: *y0, w: x1 - x0, h: y1 - y0 }, "", ""),
+                Node::Text { rect, text, .. } => line(out, d, "text", None, *rect, "", text.text.as_str()),
+                Node::Button { id, rect, label, text, enabled, selected, .. } => line(out, d, "button", Some(*id), *rect, &fl(*enabled, *selected), &format!("{}\t{}", label.as_str(), text.text)),
+                Node::Field { id, rect, label, value, .. } => line(out, d, "field", Some(*id), *rect, "", &format!("{}\t{value}", label.as_str())),
+                Node::Number { id, rect, label, value, .. } => line(out, d, "number", Some(*id), *rect, "", &format!("{}\t{value}", label.as_str())),
+                Node::Canvas { id, rect, label, w, h, .. } => line(out, d, "canvas", Some(*id), *rect, "", &format!("{}\t{w}x{h}", label.as_str())),
+                Node::Clip(r, kids) => { line(out, d, "clip", None, *r, "", ""); go(out, d + 1, kids); }
+                Node::MenuBar(r, menus) => line(out, d, "menubar", None, *r, "", &menus.iter().map(|m| m.title.as_str()).collect::<Vec<_>>().join("\t")),
+                Node::Icon(r, ..) => line(out, d, "icon", None, *r, "", ""),
+                Node::IconButton { id, rect, label, enabled, selected, .. } => line(out, d, "icon_button", Some(*id), *rect, &fl(*enabled, *selected), label.as_str()),
+                Node::GlyphIcon(r, ..) => line(out, d, "glyph_icon", None, *r, "", ""),
+                Node::GlyphButton { id, rect, label, enabled, selected, .. } => line(out, d, "glyph_button", Some(*id), *rect, &fl(*enabled, *selected), label.as_str()),
+                Node::Hint { rect, label, .. } => line(out, d, "hint", None, *rect, "", label.as_str()),
+            }
+        }
+    }
+    let mut out = String::new();
+    go(&mut out, 0, nodes);
+    out
+}
+
 pub(crate) fn canvas_points<P: Program>(s: &Session<P>, id: u32, pts: &[(u32, u32)]) -> Result<Vec<(f32, f32)>, String> {
     let view = s.current_view().map_err(|e| e.to_string())?;
     let (r, w, h) = find_canvas(&view.nodes, id).ok_or(format!("canvas {id} is not on screen"))?;

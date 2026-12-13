@@ -225,6 +225,29 @@ impl Human {
         }
     }
 
+    /// Wheel notches with modifier keys held: the modifiers go down first and up last, as `key` does.  `mods` are
+    /// `platform` bits.
+    pub fn wheel(&mut self, dx: i32, dy: i32, mods: &[u8]) {
+        for b in mods {
+            self.modifier_key(*b, true);
+            let lead = self.rng.ms(40.0, 100.0);
+            self.t += lead;
+        }
+        self.scroll(dx, dy);
+        for b in mods.iter().rev() {
+            let lag = self.rng.ms(30.0, 80.0);
+            self.t += lag;
+            self.modifier_key(*b, false);
+        }
+    }
+
+    /// The modifier bits of a chord prefix such as `ctrl+shift` (`platform` bits, in the order written).
+    pub fn parse_mods(s: &str) -> Result<Vec<u8>, String> {
+        s.split('+').map(|m| match m.to_ascii_lowercase().as_str() {
+            "ctrl" => Ok(CTRL), "shift" => Ok(SHIFT), "alt" => Ok(ALT), "logo" | "super" | "cmd" => Ok(LOGO),
+            o => Err(format!("unknown modifier {o}")) }).collect()
+    }
+
     fn set_mods(&mut self, m: u8) {
         if m != self.mods {
             self.mods = m;
@@ -371,6 +394,20 @@ pub fn us_key(c: char) -> Option<(&'static str, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wheel_holds_its_modifiers_around_the_notches() {
+        let mut h = Human::new(3, (10.0, 10.0));
+        h.wheel(0, 2, &Human::parse_mods("ctrl").unwrap());
+        let kinds: Vec<String> = h.events.iter().map(|(_, e)| e.to_string().split(' ').next().unwrap_or("").to_string()).collect();
+        let first_wheel = kinds.iter().position(|k| k == "wheel").unwrap();
+        let mods_at: Vec<usize> = kinds.iter().enumerate().filter(|(_, k)| *k == "mods").map(|(i, _)| i).collect();
+        assert_eq!(kinds.iter().filter(|k| *k == "wheel").count(), 2);
+        assert_eq!(mods_at.len(), 2, "one change down, one up: {kinds:?}");
+        assert!(mods_at[0] < first_wheel && first_wheel < mods_at[1], "{kinds:?}");
+        assert!(h.events.windows(2).all(|w| w[0].0 <= w[1].0));
+        assert!(Human::parse_mods("hyper").is_err());
+    }
+
     #[test]
     fn same_seed_same_session() {
         let run = |seed| {
