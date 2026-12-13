@@ -30,6 +30,8 @@ pub struct Layout {
     /// the program clock of this frame in ms, set by the host before `draw`; the tooltip delay counts on it so a driven or
     /// replayed run shows a tip at the same frame as a live one (`None`: egui's own input time, as in `headless`)
     pub clock_ms: Option<i64>,
+    /// the canvas a pointer press is held on, and the pixel last reported for it (`CanvasPointer` per sample, WG-6867)
+    canvas_drag: Option<(u32, (u32, u32))>,
 }
 
 /// A place the pointer or the keyboard focus can rest on that has a tooltip (WG-6857).
@@ -239,6 +241,56 @@ fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, p
         }
     }
     layout.canvases[&id].1.id()
+}
+
+/// The pointer events of a canvas this frame (WG-6867): every pointer sample the frame received while a press that
+/// began on the canvas is held, not only the frame's last position, as `CanvasPointer` with `down` (the press and
+/// each move to another pixel), then the release with `down` false.  A frame holds the samples the mouse reported
+/// since the last one (several at a mouse's report rate); a program that draws a stroke joins consecutive samples, so
+/// a slow frame no longer turns a curve into straight segments between frame positions.  Whether the press is on
+/// the canvas is egui's hit test (`is_pointer_button_down_on`); the samples are the frame's own pointer events.
+fn canvas_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id: u32, pixel: impl Fn(Pos2) -> (u32, u32),
+                  events: &mut Vec<Event>) {
+    let held = layout.canvas_drag.filter(|(c, _)| *c == id).map(|(_, last)| last);
+    let pressed_here = resp.is_pointer_button_down_on();
+    if held.is_none() && !pressed_here && !resp.drag_stopped() && !resp.clicked() { return; }
+    let mut last = held;
+    // the modifiers held this frame (Shift for a line, and so on), as one sample of a frame reports them
+    let mods = mods_of(ui.input(|i| i.modifiers));
+    let mut out = |p: (u32, u32), down: bool, events: &mut Vec<Event>| events.push(Event::CanvasPointer { id, x: p.0, y: p.1, down, mods });
+    let mut released = false;
+    ui.input(|i| {
+        for e in &i.events {
+            match e {
+                egui::Event::PointerButton { pos, pressed: true, .. } if last.is_none() && pressed_here => {
+                    let p = pixel(*pos);
+                    out(p, true, events);
+                    last = Some(p);
+                }
+                egui::Event::PointerMoved(pos) if last.is_some() => {
+                    let p = pixel(*pos);
+                    if last != Some(p) { out(p, true, events); last = Some(p); }
+                }
+                egui::Event::PointerButton { pos, pressed: false, .. } if last.is_some() => {
+                    out(pixel(*pos), false, events);
+                    last = None;
+                    released = true;
+                }
+                _ => {}
+            }
+        }
+    });
+    // a press egui saw without its event in this frame's input (held from before, or a click): report it where egui puts it
+    if last.is_none() && !released && pressed_here {
+        if let Some(pos) = resp.interact_pointer_pos() { let p = pixel(pos); out(p, true, events); last = Some(p); }
+    }
+    // a drag egui ended without a release event (the pointer left the window, focus was lost)
+    if last.is_some() && !pressed_here && (resp.drag_stopped() || resp.clicked() || !ui.input(|i| i.pointer.any_down())) {
+        let p = resp.interact_pointer_pos().map(&pixel).or(last).unwrap_or((0, 0));
+        out(p, false, events);
+        last = None;
+    }
+    layout.canvas_drag = last.map(|l| (id, l));
 }
 
 fn mask_texture(ui: &egui::Ui, layout: &mut Layout, k: &m::Mask) -> egui::TextureId {
@@ -456,17 +508,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     let fy = ((pos.y - rr.min.y) / rr.height().max(1.0) * *h as f32).floor().max(0.0);
                     (fx.min(w.saturating_sub(1) as f32) as u32, fy.min(h.saturating_sub(1) as f32) as u32)
                 };
-                if resp.is_pointer_button_down_on() {
-                    if let Some(pos) = resp.interact_pointer_pos() {
-                        let (x, y) = pixel(pos);
-                        events.push(Event::CanvasPointer { id: *id, x, y, down: true, mods: mods_of(ui.input(|i| i.modifiers)) });
-                    }
-                } else if resp.drag_stopped() || resp.clicked() {
-                    if let Some(pos) = resp.interact_pointer_pos() {
-                        let (x, y) = pixel(pos);
-                        events.push(Event::CanvasPointer { id: *id, x, y, down: false, mods: mods_of(ui.input(|i| i.modifiers)) });
-                    }
-                }
+                canvas_pointer(ui, layout, &resp, *id, pixel, &mut events);
             }
             Node::Hint { rect: r, label, tip } => {
                 let rr = rect(*r);
@@ -699,7 +741,7 @@ fn tooltips(ctx: &egui::Context, layout: &mut Layout, cfg: &m::Tooltips) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::model::{Color, Glyph, IconPalette, IconState};
 
@@ -738,7 +780,8 @@ mod tests {
         }).drop_without_applying_deltas();
     }
 
-    fn style() -> m::Style {
+    /// A valid style for tests (the host's tests use it too).
+    pub(crate) fn style() -> m::Style {
         let k = |v: u8| Color { r: v, g: v, b: v, a: 255 };
         let wv = || m::WidgetVisuals { bg_fill: k(60), weak_bg_fill: k(50), bg_stroke_width: 1.0, bg_stroke: k(90), corner_radius: 2,
             fg_stroke_width: 1.0, fg_stroke: k(200), expansion: 0.0 };

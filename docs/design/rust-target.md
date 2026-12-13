@@ -71,6 +71,23 @@ exit 101 and no output. `noema-rust-target-test --run` compiles each in the rele
   is lambda-lifted (a function over its captured values and its argument, `mkClo` at the site, its own recursion
   rebuilt from the captured values). A `case` that rebuilds a one-constructor value with some fields unchanged is a
   record update (`recUpd`, Rust's `S { f: x, ..base }`).
+* **Calls of several arguments** (WG-6867). A definition whose body takes `n ≥ 2` arguments at once (`fn a. fn b. ..`)
+  gets a worker, `<instance>_u`, a function of the `n` arguments whose body is what lies under the `n` functions. A
+  call that applies the definition to at least `n` arguments calls the worker; the curried instance is lowered only
+  when something uses the definition as a value. The curried form allocated one closure per argument, and each closure
+  held a second reference to the arguments before it, so an array passed down a call chain was shared at every level
+  and every update of it copied it. Evaluating every argument before the call is the curried run: applying a
+  definition to fewer than `n` arguments only builds a closure, which cannot fail. A fold whose function is such a
+  definition applied to all but its last two arguments (`array.fold(f(A), Init, Xs)`) is a loop that calls the worker
+  with the accumulator and the element, for the same reason (`lowerFoldCall`).
+* **Moves at last use** (WG-6867). A variable read by a statement is printed `x.clone()`, since the value stays in the
+  variable; when nothing reads that value afterwards the statement moves it (`x`). Arrays (`Arc<Vec>`) and sums are
+  updated with `Arc::make_mut`, which copies only a shared value, so a clone made at every use turned every update of an
+  array, a map (an association array) or a record holding one into a copy of the whole collection. Whether anything
+  reads the value afterwards is liveness over the structured statements (`liveSts`; a loop is its fixpoint): a
+  variable moves in a statement when it occurs once in what the statement evaluates itself and is not live after it.
+  Rust's own check of moved values is the same liveness, so a wrong move is a compile error, never a silent change. A
+  function printed as a jump dispatch clones as before.
 * **Failures** (`fail`, division by zero, checked overflow, out of range) are `st.fail` with the reference's message;
   the generated program prints the same `failed` outcome line and exits 10. `nm_entry` returns the outcome line of
   the root and the driver prints it.

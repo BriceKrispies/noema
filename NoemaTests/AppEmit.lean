@@ -4,6 +4,7 @@ import Codegen.Rust
 import Codegen.RustCrates
 import Codegen.App
 import Codegen.HostEgui
+import Codegen.Totality
 /-!
 # Emit an application from a snapshot as Rust (WG-6703, WG-6728)
 
@@ -11,6 +12,9 @@ The shared core of `noema-emit-app` (`NoemaTests.EmitApp`) and `noema-host-test`
 application from its sources and compares it with the host crate's committed file).  In this order:
 
 1. **holes**: `Noema.Lang.reachableHoles` over the exported roots; a reachable hole or refusal stops the emission;
+1b. **totality** (WG-6874, `docs/design/app-runtime.md` section 7.1): `Codegen.Totality.check` over the exports; an
+   abort reachable from `init`, `step`, `view` or `done`, or a recursion that is neither tail-only nor declared
+   `bounded(depth(N))`, stops the emission, each refusal naming the definition and the path from a root;
 2. **host operations**: when a command type is given, it must be the declared operations of
    `Codegen.HostEgui.runtime` (`Codegen.App.commandProblems`), so every effect the program can ask for has a
    declared authority;
@@ -35,6 +39,30 @@ structure Emitted where
   iface : String
   info : List String
 
+/-- The depth a definition's `bounded(depth(N))` note declares (`D#bounded`). -/
+def boundOf (snap : Snapshot) (d : String) : Option Nat :=
+  match snap.get? (d ++ "#bounded") with
+  | some (.note _ text) => Codegen.Totality.parseBound text
+  | _ => none
+
+/-- The totality check of an application's exports: the refusals (one line each) and the lowering's plan. -/
+def totality (snap : Snapshot) (exports : List (String × String)) : Codegen.Totality.Result :=
+  Codegen.Totality.check snap.toProgram exports (boundOf snap)
+
+/-- Every refusal of the checks before the lowering: holes, totality, host operations. -/
+def checks (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) : List String × List String :=
+  let roots := exports.map (·.1)
+  let holes := Noema.Lang.reachableHoles snap roots
+  let hs := holes.map fun (d, ms) => s!"REFUSED (hole): {d} {ms}"
+  let t := totality snap exports
+  let ts := t.refusals.map fun r =>
+    let c := (r.splitOn ":").headD "totality"
+    s!"REFUSED ({c}): {String.ofList (r.toList.drop (c.length + 2))}"
+  let P := snap.toProgram
+  let cs := if cmdTy.isEmpty then [] else
+    (Codegen.App.commandProblems P Codegen.HostEgui.runtime cmdTy).map fun p => s!"REFUSED (host operation): {p}"
+  (hs ++ ts ++ cs, [s!"totality: {t.nodes} nodes, {t.edges} edges, {t.plan.tailOnly.length} tail-only and {t.plan.bounded.length} bounded components"])
+
 /-- The emitted crate graph (crate names `pfx_*`, at most `bound` bytes of declarations per crate); or every
 refusal. -/
 def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) (pfx : String := "nm")
@@ -43,12 +71,25 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
   let holes := Noema.Lang.reachableHoles snap roots
   if !holes.isEmpty then .error (holes.map fun (d, ms) => s!"REFUSED (hole): {d} {ms}") else
   let info1 := s!"no hole or refusal is reachable from {roots}"
+  let tot := totality snap exports
+  if !tot.refusals.isEmpty then .error ((checks snap exports "").1) else
+  let info1 := info1 ++ s!"; totality: {tot.nodes} nodes, {tot.plan.tailOnly.length} tail-only and {tot.plan.bounded.length} bounded components"
   let P := snap.toProgram
   let cmdProblems := if cmdTy.isEmpty then [] else Codegen.App.commandProblems P Codegen.HostEgui.runtime cmdTy
   if !cmdProblems.isEmpty then .error (cmdProblems.map fun p => s!"REFUSED (host operation): {p}") else
   let info2 := if cmdTy.isEmpty then [] else
     [s!"{cmdTy} is the {Codegen.HostEgui.runtime.ops.length} operations of {Codegen.HostEgui.runtime.id}"]
-  match Codegen.Kernel.buildExportsPlaced Codegen.Rust.spec P exports with
+  -- a tail-only cycle is lowered as a loop: of one definition in place, of several as one merged loop
+  let defOf (n : String) : String := (((n.splitOn "{").headD n).splitOn "|").headD n
+  let cycles := tot.plan.tailOnly.map fun ms => (ms.map defOf).eraseDups
+  let loops := ((cycles.filter (·.length == 1)).flatten).eraseDups
+  let mloops := cycles.filter (·.length > 1)
+  -- a definition deep in the call graph checks the stack at entry (a long chain that is not a recursion)
+  let deep := (tot.plan.deep.map defOf).eraseDups
+  -- a member of a bounded recursion checks its component's depth and the stack at entry
+  let bounded := ((tot.plan.bounded.zip (List.range tot.plan.bounded.length)).flatMap fun ((ms, n), k) =>
+    ((ms.filter (!Codegen.Totality.isLambda ·)).map defOf).eraseDups.map fun d => (d, k, n))
+  match Codegen.Kernel.buildExportsPlaced Codegen.Rust.spec P exports loops bounded mloops deep with
   | .error rs => .error (rs.map fun r => s!"REFUSED ({r.construct}): {r.site}: {r.reason}")
   | .ok (m, places) =>
     match Codegen.Rust.check m with
