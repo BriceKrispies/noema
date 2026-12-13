@@ -5,8 +5,13 @@ use nmv_rt::*;
 pub use nmv_std::*;
 pub use nmv_ui::*;
 
-pub fn nm_export_init() -> Tui_demo_State {
+fn nm_export_init__nm_init() -> Tui_demo_State {
 return k_ui_demo_init_fb104201();
+}
+
+pub fn nm_export_init() -> Tui_demo_State {
+thread_local! { static __NM_C: Tui_demo_State = nm_export_init__nm_init(); }
+__NM_C.with(|c| c.clone())
 }
 
 pub fn nm_export_view(mut a0: Tui_demo_State, mut a1: i32, mut a2: i32) -> Tstd_ui_Frame {
