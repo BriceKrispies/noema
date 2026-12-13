@@ -9,7 +9,11 @@
 //!   `--grant-write DIR` (repeatable; `app.write_file` confined to DIR), added to the default authority, on `record`,
 //!   `replay` and `window`.  A trace's first line records the grants it ran under; replay uses them, and refuses by
 //!   name if the command line names different ones.
-//! `noema-app replay <trace> <transcript>`: replay a trace into a fresh host and compare transcripts.
+//!   `--intent FILE` runs an intent script instead (`intent.rs`: a seeded human-input model clicking, dragging and
+//!   typing at widget ids as platform events) and writes a platform trace (`format 2`, docs/design/input-injection.md);
+//!   `--screen WxH` sets its drawing area (default 1280x720).
+//! `noema-app replay <trace> <transcript>`: replay a trace into a fresh host and compare transcripts.  On `record` and
+//!   `replay`, `--egui-log FILE` writes what egui was given each frame (`platform::log_line`).
 //! `noema-app window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:FRAMES]] [--drive TRACE] [--shot PNG[:FRAME]] [--frames N]`: the app in an
 //!   eframe/wgpu window (default 1920x1080); with `--preload` it starts from the state a replayed trace reached; with
 //!   `--drive` the window's own input is the trace's, frame by frame, once the window has its size (a pointer still
@@ -17,6 +21,12 @@
 //!   `--one-pixel-per-point` makes the window and a `--shot` capture exactly `--size` pixels whatever the display's
 //!   scale (a 1920x1080 view is a 1920x1080 PNG on a 1.25-scale display); `--no-dither` turns the renderer's
 //!   dithering off, so flat colours are drawn exactly (both are `WindowOpts` settings of the host).
+//!   A platform trace given to `--drive` is handed to the window as winit events through the input shim, in place of
+//!   the person's input (which is dropped); the window takes the trace's size and scale.  `--close-after-drive` closes
+//!   it after the last frame, `--transcript FILE` and `--egui-log FILE` write what it did, `--strict` fails the run
+//!   when egui-winit's translation of a frame differs from the mirror's.  `--record FILE` writes the person's input,
+//!   as the shim saw it, to a new platform trace FILE (an existing file is not overwritten); it holds everything
+//!   typed and pasted into the window.
 
 use noema_host_egui::app::{default_authority, AppProgram};
 use noema_host_egui::command::{replay_authority, Authority};
@@ -80,6 +90,9 @@ fn window(args: &[String]) -> ExitCode {
     let args = &args[..];
     let mut opts = WindowOpts::default();
     let mut preload: Option<(String, Option<usize>)> = None;
+    let (mut record, mut transcript_out, mut egui_log, mut strict, mut drive_text) = (None::<String>, None::<String>, None::<String>, false, None::<String>);
+    #[allow(unused_mut)]
+    let mut os_drive: Option<trace::Frames> = None;
     let mut it = args.iter();
     let split = |v: &str| match v.rsplit_once(':') {
         Some((a, n)) if n.parse::<usize>().is_ok() && !a.ends_with('\\') && a.len() > 1 => (a.to_string(), n.parse::<usize>().ok()),
@@ -88,11 +101,38 @@ fn window(args: &[String]) -> ExitCode {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--preload" => { preload = it.next().map(|v| split(v)); }
-            "--drive" => match it.next().map(|p| std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| trace::decode(&t))) {
-                Some(Ok(f)) => opts.drive = f,
+            "--drive" => match it.next().map(|p| std::fs::read_to_string(p).map_err(|e| e.to_string())
+                    .and_then(|t| Ok((trace::decode(&t)?, trace::header_of(&t)?, t)))) {
+                Some(Ok((f, Some(h), t))) => {
+                    opts.size = h.screen;
+                    if h.ppp == 1.0 { opts.one_pixel_per_point = true; }
+                    opts.clock_base_ms = h.clock_base;
+                    opts.platform = Some((h, f));
+                    drive_text = Some(t);
+                }
+                Some(Ok((f, None, _))) => opts.drive = f,
                 Some(Err(e)) => { eprintln!("--drive: {e}"); return ExitCode::from(2); }
                 None => { eprintln!("--drive takes a trace"); return ExitCode::from(2); }
             },
+            "--record" => { record = it.next().cloned(); opts.record = true; }
+            "--transcript" => transcript_out = it.next().cloned(),
+            "--egui-log" => egui_log = it.next().cloned(),
+            "--strict" => strict = true,
+            // the OS-level driver: only in a debug build with the `os-input` feature (a smoke test that moves the real
+            // cursor; docs/design/input-injection.md section 9)
+            #[cfg(all(windows, feature = "os-input", debug_assertions))]
+            "--os-drive" => match it.next().map(|p| std::fs::read_to_string(p).map_err(|e| e.to_string())
+                .and_then(|t| Ok((trace::header_of(&t)?.ok_or("not a platform (format 2) trace")?, trace::decode(&t)?)))) {
+                // the window opens at the trace's size and scale, so the trace's pixels land where they were aimed
+                Some(Ok((h, f))) => {
+                    opts.size = h.screen;
+                    if h.ppp == 1.0 { opts.one_pixel_per_point = true; }
+                    os_drive = Some(f);
+                }
+                Some(Err(e)) => { eprintln!("--os-drive: {e}"); return ExitCode::from(2); }
+                None => { eprintln!("--os-drive takes a trace"); return ExitCode::from(2); }
+            },
+            "--close-after-drive" => opts.close_after_drive = true,
             "--shot" => {
                 if let Some((p, n)) = it.next().map(|v| split(v)) { opts.screenshot = Some((p.into(), n.unwrap_or(30) as u64)); }
             }
@@ -124,19 +164,61 @@ fn window(args: &[String]) -> ExitCode {
             println!("preloaded {} frames, program clock {now} ms", fs.len());
             host
         }
+        None if drive_text.is_some() => {
+            // a platform drive runs under the grants it recorded, from the program's initial state
+            match authority_for(drive_text.as_deref().unwrap_or(""), cli.as_ref()) {
+                Ok(a) => Host::new(a),
+                Err(e) => { eprintln!("{e}"); return ExitCode::from(2); }
+            }
+        }
         None => {
             noema_host_egui::telemetry::mark("init_start");
-            let h = Host::new(cli.unwrap_or_else(default_authority));
+            let h = Host::new(cli.clone().unwrap_or_else(default_authority));
             noema_host_egui::telemetry::mark("init_done");
             h
         }
     };
     // the window is the desktop: URLs go to the system's opener, and a pick opens the system's file dialog where a backend is compiled in (`NativeIo`)
     let host = host.with_io(Box::new(NativeIo));
-    match run_host_with("Noema", host, opts, gpu) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => { eprintln!("window: {e}"); ExitCode::FAILURE }
+    if opts.platform.is_some() && opts.record { eprintln!("--record and a platform --drive cannot be combined"); return ExitCode::from(2); }
+    let tokens = cli.clone().unwrap_or_else(default_authority).tokens();
+    let total = opts.platform.as_ref().map(|(_, f)| f.len());
+    // the recording is created before the window opens, exclusively: an existing file is never overwritten
+    let mut rec_file = match &record {
+        Some(p) => match std::fs::OpenOptions::new().write(true).create_new(true).open(p) {
+            Ok(f) => Some(f),
+            Err(e) => { eprintln!("--record {p}: {e}"); return ExitCode::from(2); }
+        },
+        None => None,
+    };
+    if os_drive.is_some() && !opts.record { eprintln!("--os-drive needs --record: the window records what the OS delivered"); return ExitCode::from(2); }
+    #[cfg(all(windows, feature = "os-input", debug_assertions))]
+    let driver = os_drive.take().map(noema_host_egui::osinput::spawn);
+    let out = match run_host_with("Noema", host, opts, gpu) {
+        Ok(o) => o,
+        Err(e) => { eprintln!("window: {e}"); return ExitCode::FAILURE; }
+    };
+    if let Some(p) = &transcript_out { std::fs::write(p, out.transcript.join("\n") + "\n").expect("write transcript"); }
+    if let Some(p) = &egui_log { std::fs::write(p, out.egui_log.join("\n") + "\n").expect("write egui log"); }
+    if let (Some(f), Some(h)) = (rec_file.as_mut(), &out.header) {
+        use std::io::Write;
+        f.write_all((trace::encode_header(h, &tokens) + &trace::encode(&out.recording)).as_bytes()).expect("write recording");
+        println!("recorded {} frames", out.recording.len());
     }
+    #[cfg(all(windows, feature = "os-input", debug_assertions))]
+    if let Some(d) = driver {
+        match d.join() {
+            Ok(Ok(m)) => println!("os-drive: {m}"),
+            Ok(Err(e)) => { println!("os-drive: {e}"); return ExitCode::FAILURE; }
+            Err(_) => { println!("os-drive: the driver thread panicked"); return ExitCode::FAILURE; }
+        }
+    }
+    if let Some(total) = total {
+        println!("drove {} of {total} frames; {} frames differ from the mirror", out.driven, out.mismatches.len());
+        for m in out.mismatches.iter().take(5) { println!("  {m}"); }
+        if out.driven < total || (strict && !out.mismatches.is_empty()) { return ExitCode::FAILURE; }
+    }
+    ExitCode::SUCCESS
 }
 
 fn main() -> ExitCode {
@@ -154,12 +236,22 @@ fn run(args: Vec<String>) -> ExitCode {
             note_view_only();
             let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
             let (mut script_text, mut canvases) = (None, Vec::new());
+            let (mut intent_text, mut egui_log, mut screen) = (None, None, noema_host_egui::headless::SCREEN);
             let mut rest = extra.iter();
             while let Some(a) = rest.next() {
                 match (a.as_str(), rest.next()) {
                     ("--script", Some(path)) => match std::fs::read_to_string(path) {
                         Ok(t) => script_text = Some(t),
                         Err(e) => { eprintln!("--script {path}: {e}"); return ExitCode::from(2); }
+                    },
+                    ("--intent", Some(path)) => match std::fs::read_to_string(path) {
+                        Ok(t) => intent_text = Some(t),
+                        Err(e) => { eprintln!("--intent {path}: {e}"); return ExitCode::from(2); }
+                    },
+                    ("--egui-log", Some(path)) => egui_log = Some(path.clone()),
+                    ("--screen", Some(v)) => match v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
+                        Some(wh) => screen = wh,
+                        None => { eprintln!("--screen takes WxH"); return ExitCode::from(2); }
                     },
                     ("--canvas", Some(spec)) => match spec.split_once(':').and_then(|(id, p)| Some((id.parse::<u32>().ok()?, p.to_string()))) {
                         Some(c) => canvases.push(c),
@@ -169,12 +261,18 @@ fn run(args: Vec<String>) -> ExitCode {
                 }
             }
             let auth = cli.unwrap_or_else(default_authority);
-            let header = trace::encode_grants(&auth.tokens());
+            let mut header = trace::encode_grants(&auth.tokens());
             let io = ScriptedIo::new([PickResult::Picked(PICKED.to_string())]);
-            let mut s = S::with_host(Host::new(auth).with_io(Box::new(io)));
-            let ran = match &script_text {
-                Some(t) => noema_host_egui::script::run(&mut s, t),
-                None => script(&mut s).map_err(|e| e.to_string()),
+            let mut s = S::with_host(Host::new(auth.clone()).with_io(Box::new(io)));
+            if egui_log.is_some() { s.egui_log = Some(Vec::new()); }
+            let ran = match (&intent_text, &script_text) {
+                (Some(t), _) => {
+                    let h = trace::Header { screen, ..Default::default() };
+                    header = trace::encode_header(&h, &auth.tokens());
+                    s.begin_platform(&h, 0).and_then(|_| noema_host_egui::intent::run(&mut s, t))
+                }
+                (None, Some(t)) => noema_host_egui::script::run(&mut s, t),
+                (None, None) => script(&mut s).map_err(|e| e.to_string()),
             };
             if let Err(e) = ran { eprintln!("{e}"); return ExitCode::FAILURE; }
             // the pixels of a canvas the last frame shows, as the program gave them (1 pixel per canvas pixel)
@@ -190,6 +288,7 @@ fn run(args: Vec<String>) -> ExitCode {
                 }
             }
             std::fs::write(&args[2], header + &trace::encode(&s.trace)).expect("write trace");
+            if let (Some(p), Some(l)) = (&egui_log, &s.egui_log) { std::fs::write(p, l.join("\n") + "\n").expect("write egui log"); }
             std::fs::write(&args[3], transcript(&s)).expect("write transcript");
             println!("recorded {} frames, {} transcript lines", s.trace.len(), s.host.transcript.len());
             ExitCode::SUCCESS
@@ -198,11 +297,25 @@ fn run(args: Vec<String>) -> ExitCode {
             let text = std::fs::read_to_string(&args[2]).expect("read trace");
             let frames = trace::decode(&text).expect("decode trace");
             let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
-            if !extra.is_empty() { eprintln!("unknown argument {}", extra[0]); return ExitCode::from(2); }
+            let egui_log = match extra.as_slice() {
+                [] => None,
+                [f, p] if f == "--egui-log" => Some(p.clone()),
+                _ => { eprintln!("unknown argument {}", extra[0]); return ExitCode::from(2); }
+            };
             let auth = match authority_for(&text, cli.as_ref()) { Ok(a) => a, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
             let expected = std::fs::read_to_string(&args[3]).expect("read transcript");
             let mut s = S::new(auth);
+            if egui_log.is_some() { s.egui_log = Some(Vec::new()); }
+            match trace::header_of(&text) {
+                Ok(Some(h)) => {
+                    let t0 = match frames.first().and_then(|f| f.first()) { Some(trace::Input::At(t)) => *t, _ => 0 };
+                    if let Err(e) = s.begin_platform(&h, t0) { eprintln!("{e}"); return ExitCode::FAILURE; }
+                }
+                Ok(None) => {}
+                Err(e) => { eprintln!("{e}"); return ExitCode::from(2); }
+            }
             if let Err(e) = s.replay(&frames) { eprintln!("{e}"); return ExitCode::FAILURE; }
+            if let (Some(p), Some(l)) = (&egui_log, &s.egui_log) { std::fs::write(p, l.join("\n") + "\n").expect("write egui log"); }
             let got = transcript(&s);
             if got == expected && s.host.unused_recorded() == 0 {
                 println!("replay identical: {} frames, {} transcript lines", frames.len(), s.host.transcript.len());
