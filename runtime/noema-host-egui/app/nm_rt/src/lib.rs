@@ -8,7 +8,7 @@ pub fn __nm_ix(i: u64) -> usize { usize::try_from(i).unwrap_or(usize::MAX) }
 pub fn __nm_trap() -> ! { panic!("trap") }
 
 #[inline]
-pub fn __nm_cat(a: &str, b: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
+pub fn __nm_cat(a: &str, b: &str) -> Arc<str> { __nm_alloc(a.len() + b.len()); let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
 #[inline]
 pub fn __nm_seq(a: &str, b: &str) -> u8 { (a == b) as u8 }
 #[inline]
@@ -80,5 +80,22 @@ pub fn __nm_btof64(a: Big) -> f64 { __nm_bdec(a).parse::<f64>().unwrap() }
 #[inline]
 pub fn __nm_btof32(a: Big) -> f32 { __nm_bdec(a).parse::<f32>().unwrap() }
 #[inline]
-pub fn __nm_fail(m: &str) -> ! { use std::io::Write; let q = __nm_squote(m); let mut o = std::io::stdout(); let _ = write!(o, "\n{{\"outcome\":\"failed\",\"message\":{}}}\n", q); let _ = o.flush(); std::process::exit(10) }
+pub fn __nm_fail(d: &'static str, m: &str) -> ! { std::panic::panic_any::<(&'static str, String)>((d, m.to_string())) }
+thread_local! { static __NM_FUEL: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) }; }
+#[inline(always)]
+pub fn __nm_tick(d: &'static str) { __NM_FUEL.with(|f| { let v = f.get(); if v == 0 { __nm_fail(d, "loop.fuel") } f.set(v - 1) }) }
+thread_local! { static __NM_ALLOC: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+#[inline]
+pub fn __nm_alloc(n: usize) { if n > (1usize << 30) { __nm_fail("?", "alloc.size") } let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(n as u64); a.set(t); t }); if t > (1u64 << 32) { __nm_fail("?", "alloc.total") } }
+thread_local! { static __NM_DEPTH: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) }; static __NM_BASE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+#[inline]
+pub fn __nm_guard_begin(fuel: u64) { let here = 0u8; __NM_FUEL.with(|f| f.set(fuel)); __NM_DEPTH.with(|d| d.borrow_mut().clear()); __NM_ALLOC.with(|a| a.set(0)); __NM_BASE.with(|b| b.set(std::ptr::addr_of!(here) as usize)) }
+pub struct __nm_Depth(usize);
+impl Drop for __nm_Depth { fn drop(&mut self) { __NM_DEPTH.with(|d| { if let Some(v) = d.borrow_mut().get_mut(self.0) { *v = v.saturating_sub(1) } }) } }
+#[inline]
+pub fn __nm_enter(d: &'static str, k: usize, n: u32) -> __nm_Depth { let here = 0u8; let a = std::ptr::addr_of!(here) as usize; let base = __NM_BASE.with(|b| b.get()); if base != 0 && base.abs_diff(a) > (32usize << 20) { __nm_fail(d, "recursion.stack") } let over = __NM_DEPTH.with(|t| { let mut t = t.borrow_mut(); if t.len() <= k { t.resize(k + 1, 0) } t[k] += 1; t[k] > n }); let g = __nm_Depth(k); if over { __nm_fail(d, "recursion.depth") } g }
+#[inline]
+pub fn __nm_guard_left() -> u64 { __NM_FUEL.with(|f| f.get()) }
+#[inline]
+pub fn __nm_fault_line(m: &str) -> String { format!("\n{{\"outcome\":\"failed\",\"message\":{}}}\n", __nm_squote(m)) }
 

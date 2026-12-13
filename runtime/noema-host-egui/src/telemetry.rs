@@ -38,7 +38,8 @@ static ON: AtomicBool = AtomicBool::new(false);
 static TEL: Mutex<Option<Tel>> = Mutex::new(None);
 static T0: OnceLock<Instant> = OnceLock::new();
 
-fn esc(s: &str) -> String {
+/// `s` as a JSON string literal.
+pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 2);
     o.push('"');
     for c in s.chars() {
@@ -141,6 +142,22 @@ pub fn span<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
 /// Record the instant `name` with attributes (computed only when telemetry is on), the first time only.
 pub fn note(name: &'static str, attrs: impl FnOnce() -> Vec<(&'static str, String)>) {
     if enabled() { let t = now(); record(name, t, t, &attrs()); }
+}
+
+/// Record the instant `name` with attributes every time it happens (a fault, not a first-time mark), and write the
+/// trace out so a later crash does not lose it.
+pub fn event(name: &'static str, attrs: Vec<(&'static str, String)>) {
+    if !enabled() { return; }
+    let t = now();
+    let tid = tid();
+    let mut g = TEL.lock().unwrap();
+    let Some(tel) = g.as_mut() else { return };
+    let id = tel.next;
+    tel.next += 1;
+    tel.buf += &format!("{{\"k\":\"b\",\"id\":{id},\"p\":0,\"n\":{},\"t\":{t},\"tid\":{tid}}}\n", esc(name));
+    for (k, v) in &attrs { tel.buf += &format!("{{\"k\":\"a\",\"id\":{id},\"n\":{},\"s\":{}}}\n", esc(k), esc(v)); }
+    tel.buf += &format!("{{\"k\":\"e\",\"id\":{id},\"t\":{t},\"tid\":{tid}}}\n");
+    tel.flush();
 }
 
 /// Whether the span `name` was recorded (never, when telemetry is off).

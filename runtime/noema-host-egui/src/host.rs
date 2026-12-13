@@ -29,6 +29,39 @@ pub trait Program {
     fn step(state: Self::State, now: u64, event: Event) -> (Self::State, Vec<Command>);
 }
 
+/// A failure of the program's code, caught where the host called it (WG-6874, `docs/design/app-runtime.md` 7.3): the
+/// definition that failed and the message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault { pub def: String, pub message: String }
+
+impl Fault {
+    /// The fault a panic payload stands for: the emitted `__nm_fail` unwinds with `(definition, message)`; any other
+    /// panic of the program's code (a `&str` or `String` message, or something else) is a fault of definition `?`.
+    pub fn of_payload(p: &(dyn std::any::Any + Send)) -> Fault {
+        if let Some((d, m)) = p.downcast_ref::<(&'static str, String)>() { return Fault { def: d.to_string(), message: m.clone() }; }
+        let message = if let Some(m) = p.downcast_ref::<&'static str>() { m.to_string() }
+            else if let Some(m) = p.downcast_ref::<String>() { m.clone() } else { "panic".to_string() };
+        Fault { def: "?".into(), message }
+    }
+}
+
+/// Install, once per process, a panic hook that prints nothing for the program's own failures (the host reports
+/// them) and leaves every other panic to the previous hook.
+pub fn install_fault_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |i| {
+            if i.payload().downcast_ref::<(&'static str, String)>().is_none() { prev(i) }
+        }));
+    });
+}
+
+/// Call the program's code `f`, containing a failure: its result, or the fault.
+pub fn contained<T>(f: impl FnOnce() -> T) -> Result<T, Fault> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| Fault::of_payload(&*p))
+}
+
 pub struct Host<P: Program> {
     pub state: P::State,
     pub authority: Authority,
@@ -57,6 +90,10 @@ pub struct Host<P: Program> {
     revision: u64,
     /// the last checked frame with the revision and (rounded) size it was computed for
     view_cache: Option<(u64, i32, i32, std::rc::Rc<Frame>)>,
+    /// the revision and size of the last view that faulted, so a fault is reported once, not every frame
+    view_fault: Option<(u64, i32, i32)>,
+    /// faults of this run, in order, as `(phase, definition, message)` (phase 0 a step, 1 a view)
+    pub faults: Vec<(u8, Fault)>,
 }
 
 /// 64 bits from the operating system: the keys of a fresh `RandomState`, which std seeds from the system's random
@@ -67,12 +104,42 @@ pub fn os_entropy() -> u64 {
 }
 
 impl<P: Program> Host<P> {
+    /// A host for the program's initial state.  A failure of `init` cannot be contained (there is no state to keep):
+    /// the process prints the outcome line and exits 10 (`try_new` returns it instead).
     pub fn new(authority: Authority) -> Self {
-        Host {
-            state: P::init(), authority, effects: Effects::default(), transcript: Vec::new(), io: Box::new(HeadlessIo::default()),
+        match Self::try_new(authority) {
+            Ok(h) => h,
+            Err(f) => {
+                use std::io::Write;
+                let mut o = std::io::stdout();
+                let _ = write!(o, "\n{{\"outcome\":\"failed\",\"def\":{},\"message\":{}}}\n", crate::telemetry::esc(&f.def), crate::telemetry::esc(&f.message));
+                let _ = o.flush();
+                crate::telemetry::event("app.fault", vec![("phase", "init".into()), ("def", f.def.clone()), ("message", f.message.clone())]);
+                crate::telemetry::finish();
+                std::process::exit(10)
+            }
+        }
+    }
+
+    /// A host for the program's initial state, or the fault of `init`.
+    pub fn try_new(authority: Authority) -> Result<Self, Fault> {
+        install_fault_hook();
+        let state = contained(P::init)?;
+        Ok(Host {
+            state, authority, effects: Effects::default(), transcript: Vec::new(), io: Box::new(HeadlessIo::default()),
             inbox: VecDeque::new(), log: Vec::new(), replaying: false, recorded: VecDeque::new(),
             started: false, replay_entropy: None, entropy: os_entropy, prof: Default::default(), revision: 0, view_cache: None,
-        }
+            view_fault: None, faults: Vec::new(),
+        })
+    }
+
+    /// Record a fault: the transcript line (steps only: a view's fault is a function of the state and the size, not
+    /// an event), telemetry, and the run's list.
+    fn fault(&mut self, phase: u8, f: Fault, event: &str) {
+        let what = if phase == 0 { "step" } else { "view" };
+        if phase == 0 { self.transcript.push(format!("X {what} {} {}", f.def, f.message.escape_default())); }
+        crate::telemetry::event("app.fault", vec![("phase", what.into()), ("def", f.def.clone()), ("message", f.message.clone()), ("event", event.to_string())]);
+        self.faults.push((phase, f));
     }
 
     /// The entropy a replay delivers as `Started` (the trace's first input).
@@ -159,11 +226,15 @@ impl<P: Program> Host<P> {
         if !self.started { self.ensure_started(now); }
         self.transcript.push(format!("E @{now} {ev}"));
         let t = crate::telemetry::Stopwatch::start();
-        let (next, cmds) = P::step(self.state.clone(), now, ev);
-        self.state = next;
-        self.revision += 1;
+        let text = ev.to_string();
+        // a step is all or nothing: a fault keeps the committed state and runs none of the step's commands
+        let r = contained(|| P::step(self.state.clone(), now, ev));
         self.prof.step_ns += t.ns();
         self.prof.steps += 1;
+        let cmds = match r {
+            Ok((next, cmds)) => { self.state = next; self.revision += 1; cmds }
+            Err(f) => { self.fault(0, f, &text); return; }
+        };
         for c in cmds {
             self.transcript.push(format!("C {c}"));
             let out = execute(&c, &self.authority, &mut self.effects, now);
@@ -200,7 +271,8 @@ impl<P: Program> Host<P> {
 
     /// The frame of the current state, checked: a frame the runtime cannot draw faithfully is refused.
     pub fn view(&self, w: f32, h: f32) -> Result<Frame, ModelError> {
-        let v = P::view(&self.state, w.round() as i32, h.round() as i32)?;
+        let v = contained(|| P::view(&self.state, w.round() as i32, h.round() as i32))
+            .map_err(|f| ModelError::Fault { def: f.def, message: f.message })??;
         v.validate()?;
         Ok(v)
     }
@@ -214,9 +286,23 @@ impl<P: Program> Host<P> {
             if *r == self.revision && *cw == wi && *ch == hi { return Ok(f.clone()); }
         }
         let t = crate::telemetry::Stopwatch::start();
-        let v = P::view(&self.state, wi, hi)?;
+        let r = contained(|| P::view(&self.state, wi, hi));
         self.prof.view_ns += t.ns();
         self.prof.views += 1;
+        let v = match r {
+            Ok(v) => v?,
+            Err(f) => {
+                // a view that faults keeps the last frame drawn; the fault is reported once per state and size
+                if self.view_fault != Some((self.revision, wi, hi)) {
+                    self.view_fault = Some((self.revision, wi, hi));
+                    self.fault(1, f.clone(), "");
+                }
+                return match &self.view_cache {
+                    Some((_, _, _, last)) => Ok(last.clone()),
+                    None => Err(ModelError::Fault { def: f.def, message: f.message }),
+                };
+            }
+        };
         let t1 = crate::telemetry::Stopwatch::start();
         v.validate()?;
         self.prof.validate_ns += t1.ns();
@@ -298,6 +384,71 @@ mod tests {
         d
     }
     fn p(d: &Path, rel: &str) -> String { format!("{}/{rel}", d.to_string_lossy().replace('\\', "/")) }
+
+    /// A program that counts clicks, asks for the log on each, and fails (as the emitted `__nm_fail` does) on a click
+    /// of id 13, after asking for a command; its view fails when the count is 2.
+    struct Faulty;
+    impl Program for Faulty {
+        type State = u32;
+        fn init() -> u32 { 0 }
+        fn view(s: &u32, _: i32, _: i32) -> Result<Frame, ModelError> {
+            if *s == 2 { std::panic::panic_any::<(&'static str, String)>(("app.view", "view of two".into())) }
+            Ok(Frame { style: crate::ui::tests::style(), background: crate::model::Color { r: 0, g: 0, b: 0, a: 255 }, nodes: Vec::new(), title: format!("n{s}") })
+        }
+        fn step(s: u32, _now: u64, e: Event) -> (u32, Vec<Command>) {
+            let cmds = vec![Command::LogWrite(format!("click at {s}"))];
+            if let Event::Click(13) = e { std::panic::panic_any::<(&'static str, String)>(("app.step", "unreachable".into())) }
+            (if matches!(e, Event::Click(_)) { s + 1 } else { s }, cmds)
+        }
+    }
+
+    #[test]
+    fn a_failing_step_is_contained_and_the_app_keeps_running() {
+        let mut h = Host::<Faulty>::new(Authority::none().grant("log.write"));
+        h.dispatch(1, Event::Click(1));
+        assert_eq!(h.state, 1);
+        h.dispatch(2, Event::Click(13));
+        // the state is the committed one and none of the failing step's commands ran
+        assert_eq!(h.state, 1);
+        assert_eq!(h.transcript.iter().filter(|l| l.starts_with("C ")).count(), 1);
+        assert_eq!(h.transcript.last().map(String::as_str), Some("X step app.step unreachable"));
+        assert_eq!(h.faults, vec![(0, Fault { def: "app.step".into(), message: "unreachable".into() })]);
+        // the next event is handled as usual
+        h.dispatch(3, Event::Click(1));
+        assert_eq!(h.state, 2);
+        assert_eq!(h.transcript.iter().filter(|l| l.starts_with("C ")).count(), 2);
+    }
+
+    #[test]
+    fn a_failing_view_keeps_the_last_frame_and_is_reported_once() {
+        let mut h = Host::<Faulty>::new(Authority::none().grant("log.write"));
+        h.dispatch(1, Event::Click(1));
+        assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n1");
+        h.dispatch(2, Event::Click(1));
+        assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n1");
+        assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n1");
+        assert_eq!(h.faults.len(), 1);
+        assert!(!h.transcript.iter().any(|l| l.starts_with("X ")), "a view fault is not an event of the transcript");
+        h.dispatch(3, Event::Click(1));
+        assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n3");
+        // with no earlier frame the fault is the view's error
+        let mut h2 = Host::<Faulty>::new(Authority::none());
+        h2.state = 2;
+        assert!(matches!(h2.view_timed(10.0, 10.0), Err(ModelError::Fault { .. })));
+    }
+
+    #[test]
+    fn a_failing_init_is_returned_by_try_new() {
+        struct BadInit;
+        impl Program for BadInit {
+            type State = ();
+            fn init() { std::panic::panic_any::<(&'static str, String)>(("app.init", "hole".into())) }
+            fn view(_: &(), _: i32, _: i32) -> Result<Frame, ModelError> { unreachable!() }
+            fn step(_: (), _: u64, _: Event) -> ((), Vec<Command>) { ((), Vec::new()) }
+        }
+        assert_eq!(Host::<BadInit>::try_new(Authority::none()).err(), Some(Fault { def: "app.init".into(), message: "hole".into() }));
+        assert_eq!(contained(|| -> u8 { panic!("plain") }).err().map(|f| f.def), Some("?".to_string()));
+    }
 
     #[test]
     fn all_three_are_refused_without_a_grant_and_answered_on_the_next_step() {

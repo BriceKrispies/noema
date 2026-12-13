@@ -186,14 +186,22 @@ fn command(c: &em::Tstd_app_Command) -> Command {
 
 pub struct AppProgram;
 
+/// The fuel of one call of the program (`init`, `step`, `view`): every loop of the emitted code charges one unit per
+/// iteration and a call that spends it faults with `loop.fuel` (WG-6874, `docs/design/app-runtime.md` 7.2).
+pub const ROOT_FUEL: u64 = 1 << 28;
+
 impl Program for AppProgram {
     type State = State;
     #[cfg(feature = "view-only")]
     const INPUT: bool = false;
-    fn init() -> State { em::nm_export_init() }
-    fn view(s: &State, w: i32, h: i32) -> Result<Frame, ModelError> { frame(&em::nm_export_view(s.clone(), w, h)) }
+    fn init() -> State { em::__nm_guard_begin(ROOT_FUEL); em::nm_export_init() }
+    fn view(s: &State, w: i32, h: i32) -> Result<Frame, ModelError> {
+        em::__nm_guard_begin(ROOT_FUEL);
+        frame(&em::nm_export_view(s.clone(), w, h))
+    }
     #[cfg(not(feature = "view-only"))]
     fn step(s: State, now: u64, e: Event) -> (State, Vec<Command>) {
+        em::__nm_guard_begin(ROOT_FUEL);
         let out = em::nm_export_step(s, now, event(e));
         let cmds = out.f_1.iter().map(command).collect();
         (out.f_0, cmds)
