@@ -356,7 +356,7 @@ impl Drop for Frames {
 }
 
 /// Nodes in a frame (clips and menus counted as one) and the canvas pixels it carries.
-fn count(ns: &[crate::model::Node]) -> (u64, u64) {
+pub fn count(ns: &[crate::model::Node]) -> (u64, u64) {
     use crate::model::Node;
     ns.iter().fold((0, 0), |(n, px), node| match node {
         Node::Clip(_, children) => { let (a, b) = count(children); (n + 1 + a, px + b) }
