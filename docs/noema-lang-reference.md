@@ -202,7 +202,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-30 types and 202 definitions.
+31 types and 202 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -227,14 +227,15 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.ui.IconPalette` | `Mk(array(adt(std.ui.Color, [])), array(adt(std.ui.Color, [])), array(adt(std.ui.Color, [])), array(adt(std.ui.Color, [])))` |
 | `std.ui.Label` | `Mk(u8, str)` |
 | `std.ui.Mask` | `Mk(u32, u32, array(u8))` |
-| `std.ui.Menu` | `Mk(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])))` |
-| `std.ui.MenuItem` | `Entry(u32, adt(std.ui.Label, []), str, bool, bool) \| Separator() \| Sub(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])))` |
-| `std.ui.Node` | `Fill(adt(std.ui.Rect, []), adt(std.ui.Color, [])) \| Border(adt(std.ui.Rect, []), f64, adt(std.ui.Color, [])) \| Line(i32, i32, i32, i32, f64, adt(std.ui.Color, [])) \| Text(adt(std.ui.Rect, []), adt(std.ui.Text, []), adt(std.ui.Align, []), adt(std.ui.Align, [])) \| Button(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Text, []), bool, bool) \| Field(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), str) \| Number(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), i64, i64, i64) \| Canvas(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), u32, u32, array(u32), u64, adt(std.ui.Rect, [])) \| Clip(adt(std.ui.Rect, []), array(adt(std.ui.Node, []))) \| MenuBar(adt(std.ui.Rect, []), array(adt(std.ui.Menu, []))) \| Icon(adt(std.ui.Rect, []), adt(std.ui.Mask, []), adt(std.ui.Color, [])) \| IconButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Mask, []), bool, bool) \| GlyphIcon(adt(std.ui.Rect, []), adt(std.ui.Glyph, []), u8) \| GlyphButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Glyph, []), bool, bool)` |
+| `std.ui.Menu` | `Mk(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])), str, str)` |
+| `std.ui.MenuItem` | `Entry(u32, adt(std.ui.Label, []), str, bool, bool, str, str) \| Separator() \| Sub(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])), str, str)` |
+| `std.ui.Node` | `Fill(adt(std.ui.Rect, []), adt(std.ui.Color, [])) \| Border(adt(std.ui.Rect, []), f64, adt(std.ui.Color, [])) \| Line(i32, i32, i32, i32, f64, adt(std.ui.Color, [])) \| Text(adt(std.ui.Rect, []), adt(std.ui.Text, []), adt(std.ui.Align, []), adt(std.ui.Align, [])) \| Button(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Text, []), bool, bool, str, str) \| Field(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), str, str, str) \| Number(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), i64, i64, i64, str, str) \| Canvas(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), u32, u32, array(u32), u64, adt(std.ui.Rect, []), str, str) \| Clip(adt(std.ui.Rect, []), array(adt(std.ui.Node, []))) \| MenuBar(adt(std.ui.Rect, []), array(adt(std.ui.Menu, []))) \| Icon(adt(std.ui.Rect, []), adt(std.ui.Mask, []), adt(std.ui.Color, [])) \| IconButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Mask, []), bool, bool, str, str) \| GlyphIcon(adt(std.ui.Rect, []), adt(std.ui.Glyph, []), u8) \| GlyphButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Glyph, []), bool, bool, str, str) \| Hint(adt(std.ui.Rect, []), adt(std.ui.Label, []), str, str)` |
 | `std.ui.Pressed` | `Mk(adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, i32)` |
 | `std.ui.Rect` | `Mk(i32, i32, i32, i32)` |
-| `std.ui.Style` | `Mk(bool, adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), array(adt(std.ui.WidgetVisuals, [])), f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, array(adt(std.ui.TextStyle, [])), f64, adt(std.ui.Pressed, []), adt(std.ui.IconPalette, []))` |
+| `std.ui.Style` | `Mk(bool, adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), array(adt(std.ui.WidgetVisuals, [])), f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, array(adt(std.ui.TextStyle, [])), f64, adt(std.ui.Pressed, []), adt(std.ui.IconPalette, []), adt(std.ui.Tooltips, []))` |
 | `std.ui.Text` | `Mk(str, f64, adt(std.ui.Font, []), adt(std.ui.Color, []))` |
 | `std.ui.TextStyle` | `Mk(str, f64, adt(std.ui.Font, []))` |
+| `std.ui.Tooltips` | `Mk(bool, u32, bool, str, u32, u32, u32)` |
 | `std.ui.WidgetVisuals` | `Mk(adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), u8, f64, adt(std.ui.Color, []), f64)` |
 
 | definition | type |
