@@ -47,6 +47,7 @@ impl<P: Program> Session<P> {
     /// A session around a host the caller built (for instance one with a scripted platform).
     pub fn with_host(host: Host<P>) -> Self {
         let ctx = egui::Context::default();
+        crate::ui::install_fonts(&ctx);
         ctx.set_pixels_per_point(1.0);
         let mut translator = crate::platform::Translator::default();
         translator.mac = ctx.os().is_mac();
@@ -189,6 +190,11 @@ impl<P: Program> Session<P> {
     pub fn screen(&self) -> (f32, f32) { self.screen }
 
     /// The frame the program shows now, at the session's size (what the next frame will draw before its input).
+    /// The text-overflow findings of a frame, measured with this session's fonts (WG-6898).
+    pub fn text_findings(&self, view: &crate::model::Frame) -> Vec<crate::layoutcheck::Finding> {
+        crate::layoutcheck::text_findings(view, &|t| crate::ui::controls::measure_with(&self.ctx, t))
+    }
+
     pub fn current_view(&self) -> Result<crate::model::Frame, ModelError> { self.host.view(self.screen.0, self.screen.1) }
 
     /// Run empty frames until the program clock has reached `ms` (a user who waits).
