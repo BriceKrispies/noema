@@ -12,7 +12,7 @@ import Noema.Lib.Stdlib.UnicodeTables
 * `std.unicode.reorder` puts every run of non-starters in canonical order (a stable fold over the combining classes);
 * `std.unicode.compose_all` composes the reordered sequence: a starter absorbs the following characters it can
   combine with (Hangul by the algorithm; other pairs by the composition table), blocked as the standard defines;
-* `std.str.is_nfc s` is `nfc s = s`.
+* `std.str.is_nfc s` is `nfc s = s`, decided on the code points (no string is built).
 
 Totality (the rules of `Codegen.Totality`): no call can abort; every recursion is a tail call (the binary searches over
 the tables, `std.unicode.*_find`); every other repetition is a fold (`arrFoldB`) or a `tabulate`. Tables are read with
@@ -218,8 +218,16 @@ def nfdDef : DefDecl :=
 def nfcDef : DefDecl :=
   gdef 0 [.str] .str (a1 fun s => callT "std.unicode.encode" [] [callT "std.unicode.compose_all" [] [nfdCps s]])
 
+/-- `is_nfc s`: the code points of `s` are those of its NFC.  The same answer as `nfc s = s` (UTF-8 is one-to-one),
+compared without building the string, so it needs no byte buffer and every target that has arrays emits it (WG-6874:
+the Rust code model has none, and Eidovra's names reach `is_nfc` from the view and the step). -/
 def isNfcDef : DefDecl :=
-  gdef 0 [.str] .bool (a1 fun s => primB .strEq [callT "std.str.nfc" [] [s], s])
+  gdef 0 [.str] .bool (a1 fun s =>
+    letB (callT "std.unicode.compose_all" [] [nfdCps s]) fun n =>
+    letB (cpsOf s) fun c =>
+      andB (eqB (arrLenB .int n) (arrLenB .int c))
+        (callT "std.array.all" [.int] [fnB .int .bool (fun i => eqB (arrGetB .int n i) (arrGetB .int c i)),
+                                        callT "std.array.range" [] [intB 0, arrLenB .int c]]))
 
 def unicodeDefs : List (DefId × DefDecl) := [
   (decompFind, tblFindDef decompFind 6 UnicodeTables.decompWidth),
