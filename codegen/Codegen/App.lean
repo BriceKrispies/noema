@@ -25,6 +25,7 @@ def kernelTy : Codegen.Ty → Option Noema.Ty
   | .sint 32 => some .i32
   | .sint 64 => some .i64
   | .array (.uint 8) => some .str
+  | .array (.uint 32) => some (.array .u32)
   | _ => none
 
 def opProblems (o : HostOp) (c : Noema.CtorDecl) : List String :=

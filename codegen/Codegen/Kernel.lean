@@ -1063,6 +1063,12 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       -- curried form evaluates `d a1` before `a2`, but that application only builds a closure, which cannot fail, so
       -- evaluating every argument first is the same run.
       let (hd, args) := appSpine (.app g a)
+      -- `std.ui.lazy(f(P...), A)` (WG-6874, docs/design/app-runtime.md section 5): a call of `f`'s worker through the
+      -- run-time cache, keyed by the arguments `P...` and `A`; any other form is the plain call it means
+      let lazyR ← match hd, args with
+        | .ref "std.ui.lazy" [_, rt], [fE, aE] => lowerLazy f Γ rt fE aE
+        | _, _ => pure none
+      if let some r := lazyR then return r
       let spine ← match hd with
         | .ref d targs => do
           match (← get).prog.def? d with
@@ -1248,6 +1254,41 @@ def lowerFoldCall : Nat → Env → KTy → KTy → KE → KE → KE → M (Opti
                      .set acc (.call w (xs ++ [vx acc, .arrGet ct ae (vx i)])),
                      .set i (.bin .add U64 (vx i) (k64 1))])
       pure (some (vx acc, s))
+
+/-- `std.ui.lazy(f(P...), A)` where `f` is a definition whose body takes exactly `P...` and `A` at once (WG-6874,
+docs/design/app-runtime.md section 5.1): the call `__nm_lazyN(site, P..., A, worker)` of the run-time cache, which
+returns the result of an earlier call at the same site whose arguments are *same* (section 5.3), else calls the
+worker.  The site is a number of this lowering, so two call sites never share entries.  Any other function (a
+lambda, a variable) is `none`, and the caller lowers the plain application. -/
+def lowerLazy : Nat → Env → KTy → KE → KE → M (Option (Ex × KTy))
+  | 0, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, rt, fE, aE => do
+    let (hd, pre) := appSpine fE
+    let target ← match hd with
+      | .ref d targs => do
+        match (← get).prog.def? d with
+        | some dd =>
+          let n := fnArity dd.body
+          pure (if n ≥ 1 && n == pre.length + 1 && n ≤ 6 then some (d, targs, n, Noema.Ty.subst targs dd.ty) else none)
+        | none => pure none
+      | _ => pure none
+    match target with
+    | none => pure none
+    | some (d, targs, n, ty) => do
+      let mut xs : List Ex := []
+      let mut ts : List Ty := []
+      for x in pre ++ [aE] do
+        let (xe, xt) ← lowerE f Γ x
+        xs := xs ++ [← atom xt xe]
+        ts := ts ++ [← ctyM xt]
+      let w ← if n == 1 then do let (nm, _, _) ← getInstance d targs; pure nm else getWorker d targs n
+      let rTy := (peelParams n ty).2
+      let cr ← ctyM rTy
+      let site ← fresh "lazy"
+      let siteN := Noema.Hash.sha256HexBA ((← get).cur ++ "#" ++ site).toUTF8
+      let siteK := (String.ofList (siteN.toList.take 15)).foldl (fun acc c => acc * 16 + (if c.isDigit then c.toNat - 48 else c.toNat - 87)) 0
+      let _ := rt
+      pure (some (.call ("__nm_lazy" ++ toString n) ([.int U64 siteK] ++ xs ++ [.mkClo (.clo ts cr) w []]), rTy))
 
 /-- `case` on the atom `se` of the algebraic type `n targs`. -/
 def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex × KTy)

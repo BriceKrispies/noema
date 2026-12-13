@@ -107,3 +107,33 @@ pub fn __nm_set<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, i: usize, v: T) 
 #[inline]
 pub fn __nm_fault_line(m: &str) -> String { format!("\n{{\"outcome\":\"failed\",\"message\":{}}}\n", __nm_squote(m)) }
 
+pub struct __nm_SameB { pub n: u32, pub d: u32 }
+pub trait NmSame { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool; }
+macro_rules! __nm_same_eq { ($($t:ty),*) => { $(impl NmSame for $t { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { *self == *o } })* } }
+__nm_same_eq!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, (), Big);
+impl NmSame for f32 { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { self.to_bits() == o.to_bits() } }
+impl NmSame for f64 { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { self.to_bits() == o.to_bits() } }
+impl NmSame for Arc<str> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) || **self == **o } }
+impl<T: NmSame> NmSame for Arc<Vec<T>> { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(self, o) { return true } if self.len() != o.len() || b.d == 0 || (b.n as usize) < self.len() { return false } b.n -= self.len() as u32; b.d -= 1; let r = self.iter().zip(o.iter()).all(|(x, y)| x.same(y, b)); b.d += 1; r } }
+macro_rules! __nm_same_clo { ($($a:ident),*) => { impl<$($a,)* R> NmSame for Arc<dyn Fn($($a),*) -> R> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) } } } }
+__nm_same_clo!(); __nm_same_clo!(A0); __nm_same_clo!(A0, A1); __nm_same_clo!(A0, A1, A2); __nm_same_clo!(A0, A1, A2, A3); __nm_same_clo!(A0, A1, A2, A3, A4); __nm_same_clo!(A0, A1, A2, A3, A4, A5);
+macro_rules! __nm_same_tup { ($($a:ident $i:tt),*) => { impl<$($a: NmSame),*> NmSame for ($($a,)*) { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { true $(&& self.$i.same(&o.$i, b))* } } } }
+__nm_same_tup!(A 0); __nm_same_tup!(A 0, B 1); __nm_same_tup!(A 0, B 1, C 2); __nm_same_tup!(A 0, B 1, C 2, D 3); __nm_same_tup!(A 0, B 1, C 2, D 3, E 4); __nm_same_tup!(A 0, B 1, C 2, D 3, E 4, F 5);
+pub struct __nm_LazyE { site: u64, key: Box<dyn std::any::Any>, val: Box<dyn std::any::Any>, fuel: u64, alloc: u64, kids: Vec<u64>, used: u64 }
+#[derive(Default)]
+pub struct __nm_Lazy { gen: u64, next: u64, map: std::collections::HashMap<u64, __nm_LazyE>, by_site: std::collections::HashMap<u64, Vec<u64>>, open: Vec<Vec<u64>>, hits: u64, misses: u64 }
+thread_local! { static __NM_LAZY: std::cell::RefCell<__nm_Lazy> = std::cell::RefCell::new(__nm_Lazy::default()); }
+#[inline]
+pub fn __nm_lazy_mark(l: &mut __nm_Lazy, id: u64) { let g = l.gen; let mut st = vec![id]; while let Some(i) = st.pop() { if let Some(e) = l.map.get_mut(&i) { if e.used != g { e.used = g; st.extend(e.kids.iter().copied()); } } } }
+#[inline]
+pub fn __nm_lazy_get<K: NmSame + 'static, R: Clone + 'static>(site: u64, key: &K) -> Option<R> { let hit = __NM_LAZY.with(|c| { let mut l = c.borrow_mut(); let ids = l.by_site.get(&site).cloned().unwrap_or_default(); let mut found = None; for id in ids { if let Some(e) = l.map.get(&id) { if let (Some(k), Some(v)) = (e.key.downcast_ref::<K>(), e.val.downcast_ref::<R>()) { let mut b = __nm_SameB { n: 65536, d: 256 }; if k.same(key, &mut b) { found = Some((id, v.clone(), e.fuel, e.alloc)); break; } } } } if let Some((id, _, _, _)) = &found { let id = *id; __nm_lazy_mark(&mut l, id); if let Some(p) = l.open.last_mut() { p.push(id) } l.hits += 1; } found }); let (_, r, fuel, alloc) = hit?; __NM_FUEL.with(|f| { let v = f.get(); if v < fuel { __nm_fail("std.ui.lazy", "loop.fuel") } f.set(v - fuel) }); let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(alloc); a.set(t); t }); if t > (1u64 << 32) { __nm_fail("std.ui.lazy", "alloc.total") } Some(r) }
+pub struct __nm_LazyOpen;
+impl Drop for __nm_LazyOpen { fn drop(&mut self) { __NM_LAZY.with(|c| { c.borrow_mut().open.pop(); }) } }
+#[inline]
+pub fn __nm_lazy_run<K: NmSame + 'static, R: Clone + 'static>(site: u64, key: K, f: impl FnOnce(&K) -> R) -> R { if let Some(r) = __nm_lazy_get::<K, R>(site, &key) { return r } let f0 = __NM_FUEL.with(|f| f.get()); let a0 = __NM_ALLOC.with(|a| a.get()); __NM_LAZY.with(|c| c.borrow_mut().open.push(Vec::new())); let g = __nm_LazyOpen; let r = f(&key); let kids = __NM_LAZY.with(|c| c.borrow_mut().open.last_mut().map(std::mem::take).unwrap_or_default()); drop(g); let fuel = f0.saturating_sub(__NM_FUEL.with(|f| f.get())); let alloc = __NM_ALLOC.with(|a| a.get()).saturating_sub(a0); let v = r.clone(); __NM_LAZY.with(|c| { let mut l = c.borrow_mut(); l.next += 1; let id = l.next; let used = l.gen; l.map.insert(id, __nm_LazyE { site, key: Box::new(key), val: Box::new(v), fuel, alloc, kids, used }); l.by_site.entry(site).or_default().push(id); if let Some(p) = l.open.last_mut() { p.push(id) } l.misses += 1; }); r }
+#[inline]
+pub fn __nm_lazy_sweep() -> (u64, u64, usize) { __NM_LAZY.with(|c| { let mut l = c.borrow_mut(); let g = l.gen; l.map.retain(|_, e| e.used == g); if l.map.len() > 65536 { let mut ids: Vec<u64> = l.map.keys().copied().collect(); ids.sort_unstable(); for id in ids.iter().take(l.map.len() - 65536) { l.map.remove(id); } } let keep: std::collections::HashSet<u64> = l.map.keys().copied().collect(); l.by_site.retain(|_, v| { v.retain(|i| keep.contains(i)); !v.is_empty() }); l.gen += 1; let r = (l.hits, l.misses, l.map.len()); l.hits = 0; l.misses = 0; r }) }
+macro_rules! __nm_lazy_n { ($name:ident; $($a:ident $x:ident $i:tt),*) => { pub fn $name<$($a: NmSame + Clone + 'static,)* R: Clone + 'static>(site: u64, $($x: $a,)* f: Arc<dyn Fn($($a),*) -> R>) -> R { __nm_lazy_run(site, ($($x,)*), |k| f($(k.$i.clone()),*)) } } }
+__nm_lazy_n!(__nm_lazy1; A a 0); __nm_lazy_n!(__nm_lazy2; A a 0, B b 1); __nm_lazy_n!(__nm_lazy3; A a 0, B b 1, C c 2);
+__nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A a 0, B b 1, C c 2, D d 3, E e 4); __nm_lazy_n!(__nm_lazy6; A a 0, B b 1, C c 2, D d 3, E e 4, F f5 5);
+
