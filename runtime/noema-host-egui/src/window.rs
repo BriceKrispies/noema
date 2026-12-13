@@ -48,13 +48,42 @@ pub struct WindowOpts {
     pub pace: bool,
     /// a platform drive keeps a frame log (`framelog`), returned in `shim::Outcome::frame_log`
     pub frame_log: bool,
+    /// a scripted live resize of the window (a drag of its edge), measured per phase; see [`ResizeDrag`]
+    pub resize_drag: Option<ResizeDrag>,
+}
+
+/// A scripted live resize, as a person drags a window edge: each frame the window is asked for the next inner size of
+/// the path, so the OS resizes the real window and sends the host the `Resized` events it sends a drag, and the surface
+/// is reconfigured, drawn and presented at each size.  The run has three telemetry phases: 1 idle at the first size,
+/// 2 the drag, 3 idle at the last size, then the window closes.  Needs `one_pixel_per_point` (sizes are pixels).
+#[derive(Clone, Debug)]
+pub struct ResizeDrag {
+    /// the inner size asked for at each frame of the drag, in points
+    pub path: Vec<(f32, f32)>,
+    /// frames of idle (the window repainting at its own pace) measured before the drag and after it
+    pub idle_frames: u32,
+}
+
+impl ResizeDrag {
+    /// A drag through `waypoints`: each leg takes `frames` frames, eased like a hand (slow start, fast middle, slow end).
+    pub fn through(waypoints: &[(f32, f32)], frames: u32, idle_frames: u32) -> ResizeDrag {
+        let mut path = Vec::new();
+        for w in waypoints.windows(2) {
+            for i in 1..=frames {
+                let t = i as f32 / frames as f32;
+                let e = t * t * t * (t * (6.0 * t - 15.0) + 10.0);
+                path.push(((w[0].0 + (w[1].0 - w[0].0) * e).round(), (w[0].1 + (w[1].1 - w[0].1) * e).round()));
+            }
+        }
+        ResizeDrag { path, idle_frames }
+    }
 }
 
 impl Default for WindowOpts {
     fn default() -> Self {
         WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0),
             one_pixel_per_point: false, dithering: true, drive: Vec::new(), close_after_input: false, platform: None,
-            record: false, close_after_drive: false, pace: false, frame_log: false }
+            record: false, close_after_drive: false, pace: false, frame_log: false, resize_drag: None }
     }
 }
 
@@ -100,6 +129,8 @@ pub struct App<P: Program> {
     /// recording: the frame time and events gathered since the last recorded frame
     candidate: Option<(u64, Vec<(u64, crate::platform::PEvent)>)>,
     last_t: Option<u64>,
+    /// the scripted resize: frames run since the window settled (idle, drag, idle)
+    rz_frame: u32,
 }
 
 impl<P: Program> App<P> {
@@ -108,7 +139,7 @@ impl<P: Program> App<P> {
         let layout = Layout::for_surfaces(host.effects.surfaces.clone());
         App { host, layout, opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,
             telemetry: crate::telemetry::Frames::new(), shared, kind: Kind::Pre, warm_left, advanced: None, pass_events: Vec::new(),
-            staged: None, next: 0, candidate: None, last_t: None }
+            staged: None, next: 0, candidate: None, last_t: None, rz_frame: 0 }
     }
 
     /// Driving starts two frames after the window was asked for its size (or at once without a size request).
@@ -302,6 +333,8 @@ impl<P: Program> eframe::App for App<P> {
         };
         let t0 = self.telemetry.as_mut().map(|t| t.begin_frame());
         let mut times = crate::telemetry::FrameTimes::default();
+        times.cpu_prev_ns = eframe_frame.info().cpu_usage.map(|s| (s * 1e9) as u64).unwrap_or(0);
+        self.scripted_resize(ui.ctx());
         let ta = crate::telemetry::Stopwatch::start();
         self.host.advance(now);
         times.advance_ns = ta.ns();
@@ -328,6 +361,8 @@ impl<P: Program> eframe::App for App<P> {
         let ctx = ui.ctx().clone();
         if let (Some(t), Some(t0)) = (self.telemetry.as_mut(), t0) {
             times.total_ns = t0.elapsed().as_nanos() as u64;
+            times.screen = (area.x, area.y);
+            (times.uploads, times.upload_texels) = self.layout.take_uploads();
             let (host, layout) = (&self.host, &self.layout);
             t.end_frame(times, host.prof, viewed.as_ref().ok().map(|v| &**v), || {
                 let mut s = host.sizes();
@@ -408,6 +443,30 @@ impl<P: Program> eframe::App for App<P> {
 }
 
 impl<P: Program> App<P> {
+    /// The scripted live resize (`WindowOpts::resize_drag`), advanced once per frame once the window has settled: idle
+    /// frames, then one requested size per frame, then idle frames, then close.  The telemetry window is cut at each
+    /// change of phase.  The drag repaints at once every frame, as the OS's resize loop does; idle frames repaint at the
+    /// window's usual pace.
+    fn scripted_resize(&mut self, ctx: &egui::Context) {
+        let Some(rz) = self.opts.resize_drag.clone() else { return };
+        if !self.settled_now() { return; }
+        let (warm, n) = (rz.idle_frames, rz.path.len() as u32);
+        let f = self.rz_frame;
+        self.rz_frame += 1;
+        let cut = |s: &mut Self, phase: u32| if let Some(t) = s.telemetry.as_mut() { t.cut(phase) };
+        // frames before `warm` settle the window and the caches; the first idle phase is the `warm` frames after them
+        let settle = 30;
+        if f == settle { cut(self, 1); }
+        if f == settle + warm { cut(self, 2); }
+        if f >= settle + warm && f < settle + warm + n {
+            let (w, h) = rz.path[(f - settle - warm) as usize];
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+            ctx.request_repaint();
+        }
+        if f == settle + warm + n + 5 { cut(self, 3); }
+        if f >= settle + warm + n + 5 + warm { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+    }
+
     /// One pass of a platform frame: feed and advance the program once per frame, draw every pass, keep the last
     /// pass's typed events for `output_hook` (headless draws the same way and dispatches after the passes).
     fn platform_ui(&mut self, ui: &mut egui::Ui, cpu_ns: u64) {
@@ -576,4 +635,22 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
     if let Some(e) = s.error.take() { return Err(eframe::Error::AppCreation(e.into())); }
     if let Some(rows) = s.log.take() { s.out.frame_log = rows; }
     Ok(std::mem::take(&mut s.out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ResizeDrag;
+
+    /// A drag ends on each waypoint after its leg's frames, steps by whole pixels, and eases (slow ends, fast middle).
+    #[test]
+    fn resize_drag_path_reaches_each_waypoint_and_eases() {
+        let d = ResizeDrag::through(&[(1920.0, 1080.0), (1024.0, 640.0), (1920.0, 1080.0)], 90, 120);
+        assert_eq!(d.path.len(), 180);
+        assert_eq!(d.path[89], (1024.0, 640.0));
+        assert_eq!(d.path[179], (1920.0, 1080.0));
+        let w: Vec<f32> = d.path[..90].iter().map(|p| p.0).collect();
+        assert!(w.windows(2).all(|p| p[1] <= p[0]), "shrinking leg never grows");
+        let step = |i: usize| (w[i] - w[i + 1]).abs();
+        assert!(step(0) < step(44) && step(88) < step(44));
+    }
 }

@@ -503,6 +503,9 @@ with numeric attributes (`"v"`):
 | `frame`, `frames` | frames run so far; frames in this window |
 | `ms.PHASE.p50`, `.p95`, `.p99`, `.max`, `.mean` | milliseconds per frame; `PHASE` is `total` (the host's work in a frame), `interval` (start of the previous frame to the start of this one: what the user sees, presentation included), `advance` (due timers and platform answers), `view` (the program's view and its conversion), `validate`, `draw` (egui layout and painting), `dispatch` (the program's steps for this frame's input), `step` (all program steps of the frame) |
 | `per_frame.steps`, `.views`, `.nodes`, `.canvas_px`, `.allocs` | window means: steps run, calls of the program's `view` (a frame served from the host's view cache, because no step ran and the size is unchanged, is not one: an idle frame has 0), nodes in the frame, canvas pixels it carries, heap allocations |
+| `phase` | the label a run's loop gave the window (`Frames::cut`): a scripted live resize (`noema-app window --resize-drag`, `docs/design/input-injection.md` section 6.1) labels 1 idle at the first size, 2 the drag, 3 idle at the last size; 0 otherwise |
+| `ms.cpu.*`, `ms.paint.*` | eframe's CPU time of the previous frame (egui pass, tessellation, paint, surface reconfigure, submit), and that minus `total` (what the host does after `ui` returns) |
+| `ms.upload_texels.*`, `per_frame.uploads`, `.screen_w`, `.screen_h` | canvas texels uploaded per frame, canvas texture uploads per frame, and the mean screen size in points |
 | `size.NAME` | the size at the window's end of every structure the host keeps that grows with use (`Host::sizes`, `Layout::sizes`, egui textures and memory entries, the headless session's trace), and `size.heap_live_bytes` and `size.heap_allocs_total` |
 
 Unlike the startup spans these are recorded every time, and the trace file is appended to at each window (the

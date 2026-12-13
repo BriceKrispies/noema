@@ -44,7 +44,7 @@ def rtBody : String :=
   let step (acc : List String × String) (l : String) : List String × String :=
     let (out, prev) := acc
     let l' := if l.startsWith "fn __nm_" then "pub " ++ l
-      else if l.startsWith "struct Big" || l.startsWith "struct __nm_" then "pub " ++ l else l
+      else if l.startsWith "struct Lg" || l.startsWith "enum Big" || l.startsWith "struct __nm_" then "pub " ++ l else l
     let out := if l.startsWith "fn __nm_" && !prev.startsWith "#[" then out ++ ["#[inline]", l'] else out ++ [l']
     (out, l)
   "\n".intercalate (lines.foldl step ([], "")).1
