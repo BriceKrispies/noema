@@ -459,12 +459,12 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 if resp.is_pointer_button_down_on() {
                     if let Some(pos) = resp.interact_pointer_pos() {
                         let (x, y) = pixel(pos);
-                        events.push(Event::CanvasPointer { id: *id, x, y, down: true });
+                        events.push(Event::CanvasPointer { id: *id, x, y, down: true, mods: mods_of(ui.input(|i| i.modifiers)) });
                     }
                 } else if resp.drag_stopped() || resp.clicked() {
                     if let Some(pos) = resp.interact_pointer_pos() {
                         let (x, y) = pixel(pos);
-                        events.push(Event::CanvasPointer { id: *id, x, y, down: false });
+                        events.push(Event::CanvasPointer { id: *id, x, y, down: false, mods: mods_of(ui.input(|i| i.modifiers)) });
                     }
                 }
             }
@@ -495,6 +495,38 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
     }
 }
 
+/// The modifier bits of `std.app.Event` (shift 1, ctrl 2, alt 4, logo 8; the logo bit is the Command key on macOS).
+pub fn mods_of(m: egui::Modifiers) -> u8 { m.shift as u8 | (m.ctrl as u8) << 1 | (m.alt as u8) << 2 | (m.mac_cmd as u8) << 3 }
+
+/// The wheel and key events of a frame's raw egui input, in arrival order (docs/design/app-wheel-key-events.md).  A wheel
+/// needs a known pointer position; keys are not reported while a field had keyboard focus when the frame began
+/// (`typing`).  The clipboard shortcuts egui-winit turns into `Copy`, `Cut` and `Paste` are reported as their key with
+/// the command modifier.
+pub fn input_events(events: &[egui::Event], pointer: Option<Pos2>, area: egui::Vec2, typing: bool, mac: bool) -> Vec<Event> {
+    let milli = |v: f32| (v as f64 * 1000.0).round().clamp(i32::MIN as f64, i32::MAX as f64) as i32;
+    let command = if mac { 8 } else { 2 };
+    let mut out = Vec::new();
+    for e in events {
+        match e {
+            egui::Event::MouseWheel { unit, delta, modifiers, .. } => {
+                if let Some(p) = pointer {
+                    let unit = match unit { egui::MouseWheelUnit::Point => 0, egui::MouseWheelUnit::Line => 1, egui::MouseWheelUnit::Page => 2 };
+                    out.push(Event::Wheel { x: p.x.floor() as i32, y: p.y.floor() as i32, w: area.x.round() as i32, h: area.y.round() as i32, dx: milli(delta.x), dy: milli(delta.y),
+                        unit, mods: mods_of(*modifiers) });
+                }
+            }
+            egui::Event::Key { key, pressed, repeat, modifiers, .. } if !typing => {
+                out.push(Event::Key { key: key.name().to_string(), pressed: *pressed, repeat: *repeat, mods: mods_of(*modifiers) });
+            }
+            egui::Event::Copy if !typing => out.push(Event::Key { key: "C".into(), pressed: true, repeat: false, mods: command }),
+            egui::Event::Cut if !typing => out.push(Event::Key { key: "X".into(), pressed: true, repeat: false, mods: command }),
+            egui::Event::Paste(_) if !typing => out.push(Event::Key { key: "V".into(), pressed: true, repeat: false, mods: command }),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Draw the frame over its background; return the events of this frame in node order.  The style is the caller's
 /// (`apply_style`, set on the context when it changes).
 pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event> {
@@ -509,9 +541,15 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
         layout.style = Some((frame.style.clone(), st));
     }
     if let Some((_, st)) = &layout.style { ui.set_style(st.clone()); }
+    // the keyboard is the program's: egui's own Ctrl+Plus/Minus/0 interface zoom would take those keys
+    ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
+    let typing = ui.ctx().egui_wants_keyboard_input();
+    let area = ui.max_rect().size();
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(color(frame.background)))
         .show(ui, |ui| nodes(ui, &frame.nodes, &mut events, layout));
+    let (raw, pointer, mac) = ui.input(|i| (i.events.clone(), i.pointer.latest_pos(), cfg!(target_os = "macos")));
+    events.extend(input_events(&raw, pointer, area, typing, mac));
     tooltips(ui.ctx(), layout, &frame.style.tooltips);
     events
 }
@@ -745,6 +783,43 @@ mod tests {
     }
     fn key(k: egui::Key) -> Vec<egui::Event> {
         vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]
+    }
+
+    /// A wheel reaches the program with the pointer position, the delta in thousandths of its unit and the modifiers;
+    /// keys reach it unless a field has the keyboard; a clipboard shortcut is its key with the command modifier.
+    #[test]
+    fn wheel_and_key_events_reach_the_program() {
+        let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        let wheel = |unit, d: egui::Vec2, modifiers| egui::Event::MouseWheel { unit, delta: d, phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel, modifiers };
+        let at = Pos2::new(120.75, 99.5);
+        let raw = vec![egui::Event::PointerMoved(at), wheel(egui::MouseWheelUnit::Line, egui::vec2(0.0, 1.0), ctrl),
+            wheel(egui::MouseWheelUnit::Point, egui::vec2(-2.5, 0.0004), egui::Modifiers::NONE)];
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        let ev = frame_of(&ctx, &mut layout, "", 0, 1, raw);
+        assert_eq!(ev, vec![Event::Wheel { x: 120, y: 99, w: 400, h: 300, dx: 0, dy: 1000, unit: 1, mods: 2 },
+            Event::Wheel { x: 120, y: 99, w: 400, h: 300, dx: -2500, dy: 0, unit: 0, mods: 0 }]);
+        // no pointer position, no wheel
+        let ctx = egui::Context::default();
+        assert!(frame_of(&ctx, &mut Layout::default(), "", 0, 1, vec![wheel(egui::MouseWheelUnit::Line, egui::vec2(0.0, 1.0), ctrl)]).is_empty());
+        // keys, with their modifiers and repeat, and the clipboard shortcuts
+        let kev = |k, pressed, repeat, modifiers| egui::Event::Key { key: k, physical_key: None, pressed, repeat, modifiers };
+        let ctx = egui::Context::default();
+        let ev = frame_of(&ctx, &mut Layout::default(), "", 0, 1, vec![kev(egui::Key::Num1, true, false, ctrl),
+            kev(egui::Key::Num1, true, true, ctrl), kev(egui::Key::Num1, false, false, egui::Modifiers::NONE), egui::Event::Copy]);
+        assert_eq!(ev, vec![
+            Event::Key { key: "1".into(), pressed: true, repeat: false, mods: 2 },
+            Event::Key { key: "1".into(), pressed: true, repeat: true, mods: 2 },
+            Event::Key { key: "1".into(), pressed: false, repeat: false, mods: 0 },
+            Event::Key { key: "C".into(), pressed: true, repeat: false, mods: if cfg!(target_os = "macos") { 8 } else { 2 } }]);
+        // a focused field owns the keyboard: its letters are not shortcuts
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        frame_of(&ctx, &mut layout, "", 0, 1, vec![]);
+        frame_of(&ctx, &mut layout, "", 0, 2, click(Pos2::new(50.0, 22.0)));
+        let ev = frame_of(&ctx, &mut layout, "", 0, 3, vec![kev(egui::Key::A, true, false, egui::Modifiers::NONE)]);
+        assert!(!ev.iter().any(|e| matches!(e, Event::Key { .. })), "{ev:?}");
     }
 
     /// A text field commits on Enter, on Tab and on focus loss, with its final text, and not on Escape.
