@@ -29,7 +29,8 @@ pub struct Row {
     /// nodes of the last view, and the canvas pixels it carries
     pub nodes: u64,
     pub canvas_px: u64,
-    /// the largest canvas revision of the last view drawn (what the presented frame shows)
+    /// the largest canvas revision of the last view drawn (what the presented frame shows), or the host's surface
+    /// writes drawn so far when it shows surfaces (WG-6874)
     pub canvas_rev: u64,
     /// texture uploads egui asked of the renderer for the frame: whole textures and patches, and their texels
     pub uploads: u32,
