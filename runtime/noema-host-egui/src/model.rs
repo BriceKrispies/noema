@@ -19,6 +19,8 @@ pub enum ModelError {
     /// a mask whose byte count is not `w * h` or that holds a byte other than 0 and 1
     Mask { what: &'static str },
     Glyph { what: &'static str },
+    /// an expand key that is not an egui key name with optional `Ctrl+`, `Shift+` and `Alt+` prefixes
+    ExpandKey(String),
 }
 
 impl fmt::Display for ModelError {
@@ -33,6 +35,7 @@ impl fmt::Display for ModelError {
             ModelError::EmptyTextStyleName => write!(f, "refused:ui.style.text_styles: a text style has no name"),
             ModelError::NumberRange { id } => write!(f, "refused:ui.number: number field {id} has min above max"),
             ModelError::Glyph { what } => write!(f, "refused:ui.glyph: {what}"),
+            ModelError::ExpandKey(k) => write!(f, "refused:ui.tooltips: expand key `{k}` is not a key name with optional Ctrl+, Shift+ and Alt+ prefixes"),
             ModelError::Mask { what } => write!(f, "refused:ui.mask: {what} mask is not w x h bytes of 0 and 1"),
         }
     }
@@ -64,15 +67,23 @@ impl Label {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Text { pub text: String, pub size: f64, pub font: Font, pub color: Color }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum MenuItem {
-    Entry { id: u32, label: Label, shortcut: String, enabled: bool, checked: bool },
-    Separator,
-    Sub { label: Label, items: Vec<MenuItem> },
+/// The short and the long help of a node (`std.ui`, WG-6857): both empty when the program has nothing to say.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tip { pub tip: String, pub help: String }
+
+impl Tip {
+    pub fn new(tip: &str, help: &str) -> Tip { Tip { tip: tip.to_string(), help: help.to_string() } }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Menu { pub title: Label, pub items: Vec<MenuItem> }
+pub enum MenuItem {
+    Entry { id: u32, label: Label, shortcut: String, enabled: bool, checked: bool, tip: Tip },
+    Separator,
+    Sub { label: Label, items: Vec<MenuItem>, tip: Tip },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Menu { pub title: Label, pub items: Vec<MenuItem>, pub tip: Tip }
 
 /// A single-colour mask: `w * h` bytes, row-major from the top left, each 0 (clear) or 1 (set).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,23 +161,25 @@ pub enum Node {
     Border(Rect, f64, Color),
     Line { x0: i32, y0: i32, x1: i32, y1: i32, width: f64, color: Color },
     Text { rect: Rect, text: Text, h: Align, v: Align },
-    Button { id: u32, rect: Rect, label: Label, text: Text, enabled: bool, selected: bool },
-    Field { id: u32, rect: Rect, label: Label, value: String },
-    Number { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64 },
+    Button { id: u32, rect: Rect, label: Label, text: Text, enabled: bool, selected: bool, tip: Tip },
+    Field { id: u32, rect: Rect, label: Label, value: String, tip: Tip },
+    Number { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64, tip: Tip },
     /// `pixels` are packed `0xAABBGGRR` words, row-major, `w * h` of them.  `revision` 0 is unversioned (the host
     /// compares the pixels); another revision promises the same pixels for the same `id` and revision, and `damage`
     /// (canvas pixels) is the only part that differs from revision `revision - 1` of the same `id`.
-    Canvas { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32>, revision: u64, damage: Rect },
+    Canvas { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32>, revision: u64, damage: Rect, tip: Tip },
     Clip(Rect, Vec<Node>),
     MenuBar(Rect, Vec<Menu>),
     /// the set pixels of the mask in the colour, scaled to the rectangle with no smoothing
     Icon(Rect, Mask, Color),
     /// a button whose content is the mask, tinted with the text colour of the state it is drawn in
-    IconButton { id: u32, rect: Rect, label: Label, mask: Mask, enabled: bool, selected: bool },
+    IconButton { id: u32, rect: Rect, label: Label, mask: Mask, enabled: bool, selected: bool, tip: Tip },
     /// a colour icon in a named state, each cell scaled to the rectangle with no smoothing
     GlyphIcon(Rect, Glyph, IconState),
     /// a button whose content is a colour icon in the state the host knows (disabled, pressed or selected, hover, rest)
-    GlyphButton { id: u32, rect: Rect, label: Label, glyph: Glyph, enabled: bool, selected: bool },
+    GlyphButton { id: u32, rect: Rect, label: Label, glyph: Glyph, enabled: bool, selected: bool, tip: Tip },
+    /// a region that is not a control but has a tooltip and an explainer (a status-bar segment, a list row, an overlay)
+    Hint { rect: Rect, label: Label, tip: Tip },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -177,6 +190,14 @@ pub struct WidgetVisuals {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextStyle { pub name: String, pub size: f64, pub font: Font }
+
+/// Tooltip settings (`std.ui.Tooltips`): on or off, the delay, whether keyboard focus counts like hover, the key that
+/// expands a tooltip to the explainer, and the sizes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tooltips {
+    pub enabled: bool, pub delay_ms: u32, pub expand_on_focus: bool, pub expand_key: String,
+    pub tip_max_width: u32, pub help_max_width: u32, pub help_max_height: u32,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
@@ -194,10 +215,25 @@ pub struct Style {
     pub animation_time: f64,
     pub pressed: Pressed,
     pub icons: IconPalette,
+    pub tooltips: Tooltips,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame { pub style: Style, pub background: Color, pub nodes: Vec<Node>, pub title: String }
+
+/// A key chord: `[Ctrl+][Shift+][Alt+]Key` with an egui key name (`F1`, `Escape`, `A`, ...) as the key.  The result is
+/// the key and the modifier bits of `trace::modifiers` (bit 0 Ctrl, bit 1 Shift, bit 2 Alt).
+pub fn parse_chord(s: &str) -> Option<(egui::Key, u8)> {
+    let mut bits = 0u8;
+    let mut rest = s;
+    loop {
+        if let Some(r) = rest.strip_prefix("Ctrl+") { bits |= 1; rest = r; }
+        else if let Some(r) = rest.strip_prefix("Shift+") { bits |= 2; rest = r; }
+        else if let Some(r) = rest.strip_prefix("Alt+") { bits |= 4; rest = r; }
+        else { break; }
+    }
+    egui::Key::from_name(rest).map(|k| (k, bits))
+}
 
 fn finite(x: f64, what: &'static str) -> Result<(), ModelError> {
     if x.is_finite() && x >= 0.0 { Ok(()) } else { Err(ModelError::BadNumber(what)) }
@@ -222,6 +258,9 @@ impl Style {
             (self.pressed.edge_width, "pressed edge_width"),
         ] { finite(v, n)?; }
         self.icons.validate()?;
+        if !self.tooltips.expand_key.is_empty() && parse_chord(&self.tooltips.expand_key).is_none() {
+            return Err(ModelError::ExpandKey(self.tooltips.expand_key.clone()));
+        }
         for t in &self.text_styles {
             if t.name.is_empty() { return Err(ModelError::EmptyTextStyleName); }
             finite(t.size, "text style size")?;
@@ -254,6 +293,7 @@ impl Frame {
                     Node::Line { width, .. } => finite(*width, "line width")?,
                     Node::Text { text: t, .. } => text(t)?,
                     Node::Button { id, text: t, .. } => { text(t)?; ids.push(*id) }
+                    Node::Hint { .. } => {}
                     Node::Field { id, .. } => ids.push(*id),
                     Node::Number { id, min, max, .. } => {
                         if min > max { return Err(ModelError::NumberRange { id: *id }); }
