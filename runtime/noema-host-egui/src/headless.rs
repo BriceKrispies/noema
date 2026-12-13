@@ -15,6 +15,10 @@ pub const FRAME_DT: f64 = 1.0 / 60.0;
 /// The program clock (ms) of a frame: 60 frames a second, in integers.
 pub fn clock_ms(frame: u64) -> u64 { frame * 50 / 3 }
 
+/// The time (us) of frame `k` on the virtual 60 Hz clock of a synthesised session: `floor(k * 50000 / 3)`, so
+/// `frame_us(k) / 1000 == clock_ms(k)` (docs/design/input-injection.md section 5).
+pub fn frame_us(k: u64) -> u64 { k * 50_000 / 3 }
+
 pub struct Session<P: Program> {
     pub host: Host<P>,
     pub layout: Layout,
@@ -27,6 +31,14 @@ pub struct Session<P: Program> {
     pub trace: Frames,
     /// per-frame times and sizes, when telemetry is on (`telemetry`)
     pub telemetry: Option<crate::telemetry::Frames>,
+    /// egui-winit's translation of platform events, mirrored (`platform::Translator`)
+    pub translator: crate::platform::Translator,
+    /// pixels per point (`ppp` inputs)
+    ppp: f32,
+    /// whether the session has seen a platform event: its `RawInput.focused` then follows the platform's focus
+    platform: bool,
+    /// one `platform::log_line` per frame, when on: what egui was given
+    pub egui_log: Option<Vec<String>>,
 }
 
 impl<P: Program> Session<P> {
@@ -36,17 +48,22 @@ impl<P: Program> Session<P> {
     pub fn with_host(host: Host<P>) -> Self {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.0);
+        let mut translator = crate::platform::Translator::default();
+        translator.mac = ctx.os().is_mac();
         Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
-            telemetry: crate::telemetry::Frames::new() }
+            telemetry: crate::telemetry::Frames::new(), translator, ppp: 1.0, platform: false, egui_log: None }
     }
 
     /// One frame: feed `inputs`, report the size, draw the current frame, dispatch the typed events it produced.
     pub fn frame(&mut self, inputs: Vec<Input>) -> Result<usize, ModelError> {
         let t0 = self.telemetry.as_mut().map(|t| t.begin_frame());
-        let now = clock_ms(self.frame);
+        let at = match inputs.first() { Some(Input::At(t)) => Some(*t), _ => None };
+        let now = at.map(|t| t / 1000).unwrap_or_else(|| clock_ms(self.frame));
         for i in &inputs {
             match i {
                 Input::Screen(w, h) => self.screen = (*w, *h),
+                Input::Ppp(p) => { self.ppp = *p; self.ctx.set_pixels_per_point(*p); }
+                Input::Platform(..) => self.platform = true,
                 Input::Host(r) => self.host.feed_recorded(r.clone()),
                 Input::Started(e) => self.host.feed_started(*e),
                 Input::Move(x, y) | Input::Down(x, y) | Input::Up(x, y) => self.pointer = Some((*x, *y)),
@@ -59,7 +76,8 @@ impl<P: Program> Session<P> {
         if !self.host.started() {
             self.host.ensure_started(now);
             let drawn = self.host.take_log();
-            inputs.splice(0..0, drawn);
+            let at_first = usize::from(at.is_some());
+            inputs.splice(at_first..at_first, drawn);
         }
         let ta = crate::telemetry::Stopwatch::start();
         self.host.advance(now);
@@ -67,12 +85,31 @@ impl<P: Program> Session<P> {
         let view = self.host.view_timed(self.screen.0, self.screen.1)?;
         let mut raw = egui::RawInput::default();
         raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.screen.0, self.screen.1)));
-        raw.time = Some(self.frame as f64 * FRAME_DT);
-        raw.events = inputs.iter().filter_map(Input::to_egui).collect();
+        raw.time = Some(match at { Some(t) => t as f64 / 1e6, None => self.frame as f64 * FRAME_DT });
+        // platform events are translated as egui-winit would, legacy egui-level inputs pass as they are, in order
+        for i in &inputs {
+            match i {
+                Input::Platform(_, e) => {
+                    self.translator.translate(e, self.ppp, &mut raw);
+                    if let crate::platform::PEvent::Cursor(..) = e {
+                        if let Some(egui::Event::PointerMoved(p)) = raw.events.last() { self.pointer = Some((p.x, p.y)); }
+                    }
+                }
+                other => if let Some(e) = other.to_egui() { raw.events.push(e) },
+            }
+        }
+        if self.platform {
+            raw.focused = self.translator.focused;
+            raw.system_theme = self.translator.theme.map(|d| if d { egui::Theme::Dark } else { egui::Theme::Light });
+            raw.hovered_files = self.translator.hovered.iter().map(|p| egui::HoveredFile { path: Some(p.into()), ..Default::default() }).collect();
+        }
+        if let Some(l) = self.egui_log.as_mut() { l.push(crate::platform::log_line(&raw, self.ctx.pixels_per_point())); }
+
         let mut events = Vec::new();
         let layout = &mut self.layout;
         let td = crate::telemetry::Stopwatch::start();
         let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &*view, layout); });
+        self.translator.observe_output(&out.platform_output);
         out.drop_without_applying_deltas();
         let draw_ns = td.ns();
         self.frame += 1;
@@ -108,6 +145,42 @@ impl<P: Program> Session<P> {
 
     /// The program clock of the next frame (ms).
     pub fn now(&self) -> u64 { clock_ms(self.frame) }
+
+    /// Set up a platform trace's header (scale, size, OS) and run its warm-up frames: empty frames at time 0 that draw
+    /// the program's initial view and do not start it, the same frames a window runs before frame 0.
+    pub fn begin_platform(&mut self, h: &crate::trace::Header, t0: u64) -> Result<(), String> {
+        if h.os != crate::platform::this_os() {
+            return Err(format!("refused:replay.os-mismatch: the recording's translation is {}'s, this is {}", h.os, crate::platform::this_os()));
+        }
+        self.platform = true;
+        self.ppp = h.ppp;
+        self.ctx.set_pixels_per_point(h.ppp);
+        self.screen = h.screen;
+        for _ in 0..h.warm { self.warm_frame(t0).map_err(|e| e.to_string())?; }
+        Ok(())
+    }
+
+    /// One warm-up frame (`begin_platform`).
+    fn warm_frame(&mut self, t0: u64) -> Result<(), ModelError> {
+        let view = self.host.view_timed(self.screen.0, self.screen.1)?;
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.screen.0, self.screen.1))),
+            time: Some(t0 as f64 / 1e6),
+            focused: self.translator.focused,
+            ..Default::default()
+        };
+        let layout = &mut self.layout;
+        let out = self.ctx.run_ui(raw, |ui| { let _ = draw(ui, &view, layout); });
+        self.translator.observe_output(&out.platform_output);
+        out.drop_without_applying_deltas();
+        Ok(())
+    }
+
+    /// The number of frames run so far (the index of the next frame).
+    pub fn frames_run(&self) -> u64 { self.frame }
+
+    /// Pixels per point.
+    pub fn ppp(&self) -> f32 { self.ppp }
 
     /// Where the pointer was last moved, pressed or released.
     pub fn pointer(&self) -> Option<(f32, f32)> { self.pointer }
