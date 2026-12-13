@@ -42,6 +42,11 @@ pub struct Layout {
     surface_drag: Option<(u32, (i64, i64), u8)>,
     /// the surface node and point of the last hover report
     surface_hover: Option<(u32, (i64, i64))>,
+    /// the interactive nodes of the frame last drawn that are below the minimum control size, by name (`layoutcheck`,
+    /// WG-6861): the host draws each in its own rectangle and reports it here and once on stderr, it does not grow it
+    pub undersized: Vec<crate::layoutcheck::Finding>,
+    /// the findings already written to stderr, so a node that stays undersized is reported once
+    said: std::collections::BTreeSet<String>,
 }
 
 /// A place the pointer or the keyboard focus can rest on that has a tooltip (WG-6857).
@@ -99,6 +104,13 @@ impl Layout {
     }
     /// The size of what the layout keeps between frames (`telemetry`): widget rectangles, canvas textures by id and
     /// mask and glyph textures by content, with their texels.
+    /// A `Button`, `Number` or `Field` below the minimum control size is reported by name, not enlarged.
+    fn floor(&mut self, n: &Node, min: (f64, f64)) {
+        if let Some(f) = crate::layoutcheck::undersized(n, min) {
+            if self.said.insert(f.text.clone()) { eprintln!("noema-host: {f}"); }
+            self.undersized.push(f);
+        }
+    }
     pub fn sizes(&self) -> crate::telemetry::Sizes {
         let texels = |t: &egui::TextureHandle| { let s = t.resolution(); (s[0] * s[1]) as u64 };
         vec![
@@ -569,6 +581,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     font_id(text.size, text.font), color(text.color));
             }
             Node::Button { id, rect: r, label, text, enabled, selected, tip } => {
+                layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
                 let rr = rect(*r);
                 let look = layout.pressed.clone();
                 let mut pressed = None;
@@ -576,6 +589,8 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     // egui settles a press at the start of the pass, so whether the button is held now is known before
                     // it is drawn: held, it is drawn in the pressed look (owner decision B1) under the id the button
                     // has at rest, so the press still becomes a click on release
+                    // the node's rectangle is its size: egui's own minimum control size does not apply (`layoutcheck`)
+                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
                     let wid = ui.next_auto_id();
                     let held = *enabled && ui.is_enabled()
                         && ui.ctx().read_response(wid).is_some_and(|r| r.is_pointer_button_down_on());
@@ -671,8 +686,12 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 if resp.clicked() { events.push(Event::Click(*id)); }
             }
             Node::Number { id, rect: r, label, value, min, max, tip } => {
+                layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
                 let mut v = *value;
-                let resp = ui.put(rect(*r), egui::DragValue::new(&mut v).range(*min..=*max));
+                let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
+                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
+                    ui.add(egui::DragValue::new(&mut v).range(*min..=*max))
+                });
                 resp.widget_info(|| WidgetInfo {
                     label: Some(label.as_str().to_string()),
                     ..WidgetInfo::drag_value(true, *value as f64)
@@ -683,8 +702,12 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 if committed(ui, &resp) { events.push(Event::NumberCommitted(*id, v)); }
             }
             Node::Field { id, rect: r, label, value, tip } => {
+                layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
                 let mut s = value.clone();
-                let resp = ui.put(rect(*r), egui::TextEdit::singleline(&mut s).desired_width(r.w.max(0) as f32));
+                let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
+                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
+                    ui.add(egui::TextEdit::singleline(&mut s).desired_width(r.w.max(0) as f32))
+                });
                 resp.widget_info(|| WidgetInfo {
                     label: Some(label.as_str().to_string()),
                     ..WidgetInfo::text_edit(true, value.as_str(), value.as_str(), "")
@@ -774,6 +797,7 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     let mut events = Vec::new();
     layout.rects.clear();
     layout.hints.clear();
+    layout.undersized.clear();
     layout.pressed = Some(frame.style.pressed.clone());
     layout.icons = Some(frame.style.icons.clone());
     if layout.style.as_ref().map(|(k, _)| k != &frame.style).unwrap_or(true) {
@@ -1025,6 +1049,41 @@ pub(crate) mod tests {
     }
     fn key(k: egui::Key) -> Vec<egui::Event> {
         vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]
+    }
+
+    /// A `Button`, `Number` and `Field` shorter than `Style.interact_size` are drawn in their own rectangles, not grown
+    /// to the minimum, and each is reported by name (WG-6861).
+    #[test]
+    fn undersized_controls_are_reported_by_name_and_not_enlarged() {
+        let r = |y| m::Rect { x: 10, y, w: 80, h: 18 };
+        let f = Frame {
+            style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(),
+            nodes: vec![
+                Node::Button { id: 5, rect: r(10), label: m::Label::new("b", "label").unwrap(),
+                    text: m::Text { text: "Go".into(), size: 12.0, font: Font::Proportional, color: Color { r: 255, g: 255, b: 255, a: 255 } },
+                    enabled: true, selected: false, tip: Tip::default() },
+                Node::Field { id: 6, rect: r(50), label: m::Label::new("f", "label").unwrap(), value: "x".into(), tip: Tip::default() },
+                Node::Number { id: 7, rect: r(90), label: m::Label::new("n", "label").unwrap(), value: 1, min: 0, max: 9, tip: Tip::default() },
+                Node::Button { id: 8, rect: m::Rect { x: 10, y: 130, w: 80, h: 24 }, label: m::Label::new("o", "label").unwrap(),
+                    text: m::Text { text: "Ok".into(), size: 12.0, font: Font::Proportional, color: Color { r: 255, g: 255, b: 255, a: 255 } },
+                    enabled: true, selected: false, tip: Tip::default() },
+            ],
+        };
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        let mut raw = egui::RawInput::default();
+        raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0)));
+        ctx.run_ui(raw, |ui| { draw(ui, &f, &mut layout); }).drop_without_applying_deltas();
+        for id in [5u32, 6, 7] {
+            let got = layout.rects[&id];
+            assert_eq!((got.width(), got.height()), (80.0, 18.0), "node {id} keeps its rectangle");
+        }
+        assert_eq!(layout.rects[&8].height(), 24.0);
+        let names: Vec<&str> = layout.undersized.iter().map(|f| f.text.as_str()).collect();
+        assert_eq!(names.len(), 3, "{names:?}");
+        for (n, k) in names.iter().zip(["Button 5 \"b\"", "Field 6 \"f\"", "Number 7 \"n\""]) {
+            assert!(n.contains(k) && n.contains("80x18") && n.contains("24x24"), "{n}");
+        }
     }
 
     /// A wheel reaches the program with the pointer position, the delta in thousandths of its unit and the modifiers;

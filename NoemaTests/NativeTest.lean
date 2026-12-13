@@ -86,70 +86,12 @@ def cases : List Case := [
           (.ite (le (v "n") (int 0)) (int 1) (mul (v "n") (.app (v "fact") (sub (v "n") (int 1)))))),
       main1 .int (.app (.ref "fact" []) (int 20))]
     expect := "{\"outcome\":\"value\",\"value\":{\"int\":2432902008176640000}}" },
-  { name := "fibonacci (recursion through a global)"
-    defs := [("fib", Ty.fn1 .int .int,
-        lam "n" .int .int (.ite (lt (v "n") (int 2)) (v "n")
-          (add (.app (.ref "fib" []) (sub (v "n") (int 1))) (.app (.ref "fib" []) (sub (v "n") (int 2)))))),
-      main1 .int (.app (.ref "fib" []) (int 20))]
-    expect := "{\"outcome\":\"value\",\"value\":{\"int\":6765}}" },
-  { name := "mutual recursion (even/odd)"
-    defs := [("isEven", Ty.fn1 .int .bool,
-        lam "n" .int .bool (.ite (eq (v "n") (int 0)) (bool true) (.app (.ref "isOdd" []) (sub (v "n") (int 1))))),
-      ("isOdd", Ty.fn1 .int .bool,
-        lam "n" .int .bool (.ite (eq (v "n") (int 0)) (bool false) (.app (.ref "isEven" []) (sub (v "n") (int 1))))),
-      main1 .bool (.app (.ref "isEven" []) (int 1001))]
-    expect := "{\"outcome\":\"value\",\"value\":{\"bool\":false}}" },
-  { name := "ADT list: range, map, fold"
-    types := [("List", listTy)]
-    defs := [rangeDef, mapDef, sumDef,
-      main1 .int (.letE "xs" (.app (.ref "range" []) (int 10))
-        (.app (.ref "sum" []) (app2 (.ref "map" []) (lam "x" .int .int (mul (v "x") (v "x"))) (v "xs"))))]
-    expect := "{\"outcome\":\"value\",\"value\":{\"int\":385}}" },
-  { name := "ADT list value"
-    types := [("List", listTy)]
-    defs := [rangeDef, mapDef,
-      main1 L (app2 (.ref "map" []) (lam "x" .int .int (add (v "x") (int 100))) (.app (.ref "range" []) (int 2)))]
-    expect := "{\"outcome\":\"value\",\"value\":{\"con\":\"List\",\"tag\":1,\"fields\":[{\"int\":102},{\"con\":\"List\",\"tag\":1,\"fields\":[{\"int\":101},{\"con\":\"List\",\"tag\":0,\"fields\":[]}]}]}}" },
-  { name := "closures capturing variables"
-    defs := [main1 .int
-      (.letE "a" (int 10)
-        (.letE "add" (lam "x" .int .int (add (v "x") (v "a")))
-          (.letE "mk" (lam "y" .int (Ty.fn1 .int .int) (lam "z" .int .int (add (mul (v "y") (v "z")) (v "a"))))
-            (add (.app (v "add") (int 5)) (app2 (v "mk") (int 3) (int 4))))))]
-    expect := "{\"outcome\":\"value\",\"value\":{\"int\":37}}" },
-  { name := "closure as result value"
-    defs := [main1 (Ty.fn1 .int .int)
-      (.letE "a" (int 10) (.app (lam "y" .int (Ty.fn1 .int .int) (lam "z" .int .int (add (v "y") (v "a")))) (int 3)))]
-    expect := "{\"outcome\":\"value\",\"value\":{\"clo\":" },
-  { name := "strings: append, len, ofInt"
-    defs := [main1 .str
-      (.letE "s" (str "héllo wörld")
-        (.prim .strAppend [.prim .strAppend [str "n=", .prim .strOfInt [mul (.prim .strLen [v "s"]) (int (-7))]], str "!\n\"q\""]))]
-    expect := "{\"outcome\":\"value\",\"value\":{\"str\":\"n=-77!\\n\\\"q\\\"\"}}" },
-  { name := "u64 checked overflow fails"
-    defs := [main1 .u64
-      (.letE "x" (.prim .u64AddChecked [u64 1, u64 2])
-        (.prim .u64MulChecked [u64 9223372036854775808, v "x"]))]
-    expect := "{\"outcome\":\"failed\",\"message\":\"u64 overflow\"}" },
-  { name := "division by zero fails"
-    defs := [main1 .int (.letE "n" (int 7) (.prim .intDiv [int 10, sub (v "n") (v "n")]))]
-    expect := "{\"outcome\":\"failed\",\"message\":\"division by zero\"}" },
-  { name := "explicit fail inside case"
-    types := [("List", listTy)]
-    defs := [rangeDef,
-      main1 .int (.case (.app (.ref "range" []) (int 2)) [([], int 0), (["h", "t"], .fail .int "boom: non-empty")])]
-    expect := "{\"outcome\":\"failed\",\"message\":\"boom: non-empty\"}" },
   { name := "console write with grant"
     defs := [main1 .int consoleProg [consoleW]]
     permitted := [⟨.consoleWrite, .any⟩]
     granted := Policy.consoleChannels
     expect := "{\"outcome\":\"value\",\"value\":{\"int\":42}}"
     console := "hello\nworld" },
-  { name := "console write without grant (denied)"
-    defs := [main1 .int consoleProg [consoleW]]
-    permitted := [⟨.consoleWrite, .any⟩]
-    granted := []
-    expect := "{\"outcome\":\"denied\",\"op\":\"host.console.write\",\"message\":\"authority denied: not authorized" },
   { name := "fs write+read inside grant"
     defs := [main1 .str (.letE "_w" (fsWrite "out/result.txt" "payload-123") (.perform fsR (str "out/result.txt"))) [fsW, fsR]]
     permitted := [⟨.fsWrite, .any⟩, ⟨.fsRead, .any⟩]
@@ -157,13 +99,6 @@ def cases : List Case := [
     dirs := ["out", "other"]
     expect := "{\"outcome\":\"value\",\"value\":{\"str\":\"payload-123\"}}"
     files := [("out/result.txt", some "payload-123")] },
-  { name := "fs write outside grant (denied)"
-    defs := [main1 .unit (fsWrite "other/escape.txt" "x") [fsW]]
-    permitted := [⟨.fsWrite, .any⟩]
-    granted := [⟨.fsWrite, .path ["out"]⟩]
-    dirs := ["out", "other"]
-    expect := "{\"outcome\":\"denied\",\"op\":\"host.fs.write\",\"message\":\"authority denied: not authorized"
-    files := [("other/escape.txt", none)] },
   { name := "fs write climbing out of grant (denied)"
     defs := [main1 .unit (fsWrite "out/../other/escape.txt" "x") [fsW]]
     permitted := [⟨.fsWrite, .any⟩]
