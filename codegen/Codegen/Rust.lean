@@ -360,6 +360,15 @@ def bigOpText (op : BigOp) (ts : List Text) : Text :=
   | .eq => call "__nm_beq" | .ofS => call "__nm_bofs" | .ofU => call "__nm_bofu" | .toS => call "__nm_btos"
   | .dec => call "__nm_bdec" | .ofFloat => call "__nm_boff" | .toF32 => call "__nm_btof32" | .toF64 => call "__nm_btof64"
 
+/-- A literal integer: `Big::S` directly when it fits in an `i64` (WG-6874: the range checks of every narrowing
+conversion compare with two literals, and parsing them from text on each call was most of the cost of a small
+function), the parse of `__nm_blit` otherwise.  The same value either way. -/
+def bigLitText (x : String) : Text :=
+  match x.toInt? with
+  | some v => if -9223372036854775808 ≤ v ∧ v ≤ 9223372036854775807 then j [s "Big::S(", s (toString v), s "i64)"]
+              else j [s "__nm_blit(\"", s (rustStr x), s "\")"]
+  | none => j [s "__nm_blit(\"", s (rustStr x), s "\")"]
+
 /-- `let __c0 = ..; let __c1 = ..;` for the captured values. -/
 def capLets : Nat → List Text → Text
   | _, [] => Text.nil
@@ -431,6 +440,7 @@ def ex (c : Fc) : Ex → Text
       j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; __nm_push(\"", s (rustStr c.def_), s "\", &mut __t, __v); __t }"]
   | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
   | .strOp op args => strOpText op (exTexts c args)
+  | .bigOp .lit [.strLit x] => bigLitText x
   | .bigOp op args => bigOpText op (exTexts c args)
   | .recUpd n b fs => j [id_ n, s " { ", exFields c fs, s "..", ex c b, s " }"]
   | .mkClo t fn caps => mkCloText t fn (exTexts c caps)
