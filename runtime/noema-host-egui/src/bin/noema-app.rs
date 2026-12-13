@@ -291,7 +291,9 @@ fn run(args: Vec<String>) -> ExitCode {
             }
             if let Some(path) = &view_dump {
                 let view = match s.current_view() { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; } };
-                std::fs::write(path, noema_host_egui::script::dump_view(&view.nodes)).expect("write view dump");
+                let mut text = noema_host_egui::script::dump_view(&view.nodes);
+                if let Some((x, y)) = s.pointer() { text.push_str(&format!("pointer {x} {y}\n")); }
+                std::fs::write(path, text).expect("write view dump");
             }
             std::fs::write(&args[2], header + &trace::encode(&s.trace)).expect("write trace");
             if let (Some(p), Some(l)) = (&egui_log, &s.egui_log) { std::fs::write(p, l.join("\n") + "\n").expect("write egui log"); }
