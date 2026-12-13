@@ -14,8 +14,8 @@ def text : Ty := .array (.uint 8)
 
 def runtime : TrustedRuntime :=
   { id := "runtime.host-egui", crate := "noema-host-egui", version := "0.1.0",
-    sourceSha256 := "40f82e8800f1b0e827511114d723c311bde14ed83a16b2044546c5009d476777",
-    lockSha256 := "9707f9f789463ae43247fc2c10dd341eb69ccc350b230e4581f6095a270ac9f0",
+    sourceSha256 := "db2318812d5e0872ec4d05c73c55fd8fa4b4040191104b32cf9e27ab96529adf",
+    lockSha256 := "9758388cc19ebbb0cec36cc74e962be559dd605ab7a163cde86d6984449db2f2",
     pins :=
       [ { name := "eframe", version := "0.38.0", sha256 := "3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278" },
         { name := "egui", version := "0.38.0", sha256 := "e31ec8afef9124ff0d878187fc02023e61af8823e328bbefd4a4c2b112ca438b" },
