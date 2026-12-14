@@ -9,3 +9,13 @@ c008	src/host.ts:setTitle	hostfn:0065006c	str:0074	host:undef|str:00740032
 c009	src/host.ts:clicks	hostfn:0065006c	host:hostfn:00610065006c|cb:1()|undef|undef
 c010	src/host.ts:clicks	hostfn:0065006c	host:hostfn:00610065006c|undef
 c011	src/host.ts:callOrder	str:0061	str:0062	host:num:4008000000000000
+c012	src/ctors.ts:blobSize	host:hostfn:00620031|num:4008000000000000
+c013	src/ctors.ts:searchId	str:00690064003d00340032	host:hostfn:00750031|hostfn:00670031|str:00340032
+c014	src/ctors.ts:hostOf	str:00680074007400700073003a002f002f006500780061006d0070006c0065002e0074006500730074002f0070	host:hostfn:00750072006c0031|str:006500780061006d0070006c0065002e0074006500730074
+c015	src/ctors.ts:sheetRules	host:hostfn:00730068006500650074|hostfn:00720075006c00650073|num:4000000000000000
+c016	src/ctors.ts:decoderLen	host:hostfn:006400650063|str:007500740066002d0038
+c017	src/ctors.ts:formGet	host:hostfn:00660064|hostfn:00660067|str:0076
+c018	src/ctors.ts:workerPost	host:hostfn:0077|hostfn:00770070|undef
+c019	src/ctors.ts:wasmInstance	arr:[num:3ff0000000000000,num:4000000000000000]	host:hostfn:0069006e007300740066006e|prom:rec:{0069006e007300740061006e00630065=hostfn:00690031}
+c020	src/host.ts:fetchThen	str:006b	host:prom:num:4008000000000000|num:4010000000000000
+c021	src/host.ts:readyThen	host:num:4014000000000000

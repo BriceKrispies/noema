@@ -1,8 +1,8 @@
-# Census of this project (plugins/typescript/fixtures/modules), the js-census TRANSLATED/REFUSED lines sorted.
+# Census of this project (plugins/typescript/fixtures/modules), the js-census TRANSLATED/REFUSED/HOST-RELATIVE lines sorted.
 # Recorded from a run (scripts/ts-coverage.sh with PROJECT=this directory), WG-6619 on master 4901e20; a default export is keyed 'default'.
+# loadLater (dynamic import, WG-6979) and useExternal (host-module binding, WG-6643) re-recorded.
+HOST-RELATIVE src/neg-dynamic.ts:loadLater
 REFUSED src/neg-dynamic.ts:here js.refused.import-meta at src/neg-dynamic.ts:7:10
-REFUSED src/neg-dynamic.ts:loadLater js.refused.dynamic-import at src/neg-dynamic.ts:3:10
-REFUSED src/neg-external.ts:useExternal js.refused.external-module at src/neg-external.ts:5:10
 REFUSED src/neg-namespace-value.ts:asValue js.refused.namespace-object at src/neg-namespace-value.ts:5:10
 TRANSLATED src/chain-use.ts:viaBarrel
 TRANSLATED src/chain-use.ts:viaNamespaceReexport
@@ -12,4 +12,5 @@ TRANSLATED src/cycle-b.ts:scaled
 TRANSLATED src/impl.ts:default
 TRANSLATED src/impl.ts:f
 TRANSLATED src/more.ts:h
+TRANSLATED src/neg-external.ts:useExternal
 TRANSLATED src/ns-use.ts:viaNamespace
