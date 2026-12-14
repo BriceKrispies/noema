@@ -244,7 +244,7 @@ impl<P: Program> App<P> {
         if s.out.header.is_none() {
             let screen = raw.screen_rect.map(|r| (r.width(), r.height())).unwrap_or(crate::headless::SCREEN);
             s.out.header = Some(Header { os: crate::platform::this_os().into(), ppp: ctx.pixels_per_point(), screen, warm: 2,
-                clock_base: self.opts.clock_base_ms });
+                clock_base: self.opts.clock_base_ms, mute: vec![] });
             // the state egui-winit holds when the recording starts, as the first frame's prelude
             s.pending.clear();
             let ppp = ctx.pixels_per_point() as f64;

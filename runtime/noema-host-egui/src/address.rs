@@ -225,6 +225,27 @@ pub fn parse_canonical(s: &str) -> Result<Vec<Seg>, ParseError> {
     }
 }
 
+/// Split a line that starts with a canonical address: the address (parsed with the grammar, so a text key may hold
+/// spaces and `/`) and the rest of the line after one space (empty at the end of the line).
+pub fn split_canonical(s: &str) -> Result<(&str, &str), ParseError> {
+    let mut c = Cur { s, i: 0 };
+    loop {
+        read_name(&mut c)?;
+        if c.eat('#') {
+            read_key(&mut c)?;
+        }
+        if c.done() {
+            return Ok((s, ""));
+        }
+        if c.eat(' ') {
+            return Ok((&s[..c.i - 1], &s[c.i..]));
+        }
+        if !c.eat('/') || c.done() {
+            return err(c.i, "`/`, a space or the end is expected after a segment");
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Roles and states
 
@@ -1384,6 +1405,9 @@ mod tests {
 
     #[test]
     fn canonical_round_trips_and_text_keys_hold_slashes() {
+        assert_eq!(split_canonical("file#'a b/c' left ctrl").unwrap(), ("file#'a b/c'", "left ctrl"));
+        assert_eq!(split_canonical("canvas").unwrap(), ("canvas", ""));
+        assert!(split_canonical("a/ b").is_err());
         for a in [
             "canvas",
             "layers/layer#12/visibility",

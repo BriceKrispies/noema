@@ -217,7 +217,7 @@ pub fn to_winit(e: &PEvent) -> Option<Injection> {
         PEvent::Pinch(d, p) => WindowEvent::PinchGesture { device_id, delta: *d, phase: phase_to(*p) },
         PEvent::Rotate(d, p) => WindowEvent::RotationGesture { device_id, delta: *d, phase: phase_to(*p) },
         PEvent::Pan(x, y, p) => WindowEvent::PanGesture { device_id, delta: PhysicalPosition::new(*x, *y), phase: phase_to(*p) },
-        PEvent::Key(_) | PEvent::Resize(..) | PEvent::Scale(_) | PEvent::Clip(_) => return None,
+        PEvent::Key(_) | PEvent::Resize(..) | PEvent::Scale(_) | PEvent::Clip(_) | PEvent::Access { .. } => return None,
     }))
 }
 
