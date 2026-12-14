@@ -4,6 +4,38 @@ use std::sync::Arc;
 use nm_rt::*;
 
 #[derive(Clone)]
+pub struct Tstd_app_ClickInfo {
+pub f_0: Tstd_app_MouseButton,
+pub f_1: u8,
+pub f_2: Tstd_app_Mods,
+pub f_3: Tstd_app_ClickSource,
+}
+
+impl Tstd_app_ClickInfo {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_app_ClickInfo { f_0: Tstd_app_MouseButton { v: Arc::new(__nm_Tstd_app_MouseButton::C0) }, f_1: 0u8, f_2: Tstd_app_Mods { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) } } }
+}
+
+impl NmSame for Tstd_app_ClickInfo { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
+
+#[derive(Clone)]
+pub enum __nm_Tstd_app_ClickSource {
+C0,
+C1,
+C2,
+C3,
+}
+#[derive(Clone)]
+pub struct Tstd_app_ClickSource { pub v: Arc<__nm_Tstd_app_ClickSource> }
+
+impl Tstd_app_ClickSource {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) } }
+}
+
+impl NmSame for Tstd_app_ClickSource { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_app_ClickSource::C0, __nm_Tstd_app_ClickSource::C0) => true, (__nm_Tstd_app_ClickSource::C1, __nm_Tstd_app_ClickSource::C1) => true, (__nm_Tstd_app_ClickSource::C2, __nm_Tstd_app_ClickSource::C2) => true, (__nm_Tstd_app_ClickSource::C3, __nm_Tstd_app_ClickSource::C3) => true, _ => false }; b.d += 1; r } }
+
+#[derive(Clone)]
 pub enum __nm_Tstd_app_Command {
 C0(Arc<str>),
 C1(Arc<str>),
@@ -33,7 +65,7 @@ impl NmSame for Tstd_app_Command { fn same(&self, o: &Self, b: &mut __nm_SameB) 
 
 #[derive(Clone)]
 pub enum __nm_Tstd_app_Event {
-C0(u32),
+C0(u32, Tstd_app_ClickInfo),
 C1(u32, i64),
 C2(u32, Arc<str>),
 C3(u32),
@@ -59,10 +91,43 @@ pub struct Tstd_app_Event { pub v: Arc<__nm_Tstd_app_Event> }
 
 impl Tstd_app_Event {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_app_Event { v: Arc::new(__nm_Tstd_app_Event::C0(0u32)) } }
+pub fn __nm_zero() -> Self { Tstd_app_Event { v: Arc::new(__nm_Tstd_app_Event::C0(0u32, Tstd_app_ClickInfo { f_0: Tstd_app_MouseButton { v: Arc::new(__nm_Tstd_app_MouseButton::C0) }, f_1: 0u8, f_2: Tstd_app_Mods { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) } })) } }
 }
 
-impl NmSame for Tstd_app_Event { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_app_Event::C0(x0), __nm_Tstd_app_Event::C0(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C1(x0, x1), __nm_Tstd_app_Event::C1(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C2(x0, x1), __nm_Tstd_app_Event::C2(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C3(x0), __nm_Tstd_app_Event::C3(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C4(x0, x1, x2, x3, x4), __nm_Tstd_app_Event::C4(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), (__nm_Tstd_app_Event::C5, __nm_Tstd_app_Event::C5) => true, (__nm_Tstd_app_Event::C6(x0), __nm_Tstd_app_Event::C6(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C7(x0, x1), __nm_Tstd_app_Event::C7(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C8(x0), __nm_Tstd_app_Event::C8(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C9(x0), __nm_Tstd_app_Event::C9(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C10(x0, x1), __nm_Tstd_app_Event::C10(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C11(x0), __nm_Tstd_app_Event::C11(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C12(x0, x1), __nm_Tstd_app_Event::C12(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C13(x0, x1), __nm_Tstd_app_Event::C13(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C14(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_app_Event::C14(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_app_Event::C15(x0, x1, x2, x3), __nm_Tstd_app_Event::C15(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_app_Event::C16(x0, x1, x2, x3), __nm_Tstd_app_Event::C16(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_app_Event::C17(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_app_Event::C17(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_app_Event::C18(x0, x1), __nm_Tstd_app_Event::C18(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C19(x0, x1), __nm_Tstd_app_Event::C19(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), _ => false }; b.d += 1; r } }
+impl NmSame for Tstd_app_Event { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_app_Event::C0(x0, x1), __nm_Tstd_app_Event::C0(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C1(x0, x1), __nm_Tstd_app_Event::C1(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C2(x0, x1), __nm_Tstd_app_Event::C2(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C3(x0), __nm_Tstd_app_Event::C3(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C4(x0, x1, x2, x3, x4), __nm_Tstd_app_Event::C4(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), (__nm_Tstd_app_Event::C5, __nm_Tstd_app_Event::C5) => true, (__nm_Tstd_app_Event::C6(x0), __nm_Tstd_app_Event::C6(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C7(x0, x1), __nm_Tstd_app_Event::C7(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C8(x0), __nm_Tstd_app_Event::C8(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C9(x0), __nm_Tstd_app_Event::C9(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C10(x0, x1), __nm_Tstd_app_Event::C10(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C11(x0), __nm_Tstd_app_Event::C11(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C12(x0, x1), __nm_Tstd_app_Event::C12(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C13(x0, x1), __nm_Tstd_app_Event::C13(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C14(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_app_Event::C14(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_app_Event::C15(x0, x1, x2, x3), __nm_Tstd_app_Event::C15(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_app_Event::C16(x0, x1, x2, x3), __nm_Tstd_app_Event::C16(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_app_Event::C17(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_app_Event::C17(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_app_Event::C18(x0, x1), __nm_Tstd_app_Event::C18(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C19(x0, x1), __nm_Tstd_app_Event::C19(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), _ => false }; b.d += 1; r } }
+
+#[derive(Clone)]
+pub struct Tstd_app_Mods {
+pub f_0: u8,
+pub f_1: u8,
+pub f_2: u8,
+pub f_3: u8,
+}
+
+impl Tstd_app_Mods {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_app_Mods { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 } }
+}
+
+impl NmSame for Tstd_app_Mods { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
+
+#[derive(Clone)]
+pub enum __nm_Tstd_app_MouseButton {
+C0,
+C1,
+C2,
+C3,
+C4,
+}
+#[derive(Clone)]
+pub struct Tstd_app_MouseButton { pub v: Arc<__nm_Tstd_app_MouseButton> }
+
+impl Tstd_app_MouseButton {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_app_MouseButton { v: Arc::new(__nm_Tstd_app_MouseButton::C0) } }
+}
+
+impl NmSame for Tstd_app_MouseButton { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_app_MouseButton::C0, __nm_Tstd_app_MouseButton::C0) => true, (__nm_Tstd_app_MouseButton::C1, __nm_Tstd_app_MouseButton::C1) => true, (__nm_Tstd_app_MouseButton::C2, __nm_Tstd_app_MouseButton::C2) => true, (__nm_Tstd_app_MouseButton::C3, __nm_Tstd_app_MouseButton::C3) => true, (__nm_Tstd_app_MouseButton::C4, __nm_Tstd_app_MouseButton::C4) => true, _ => false }; b.d += 1; r } }
 
 #[derive(Clone)]
 pub enum __nm_Tstd_ui_Align {
