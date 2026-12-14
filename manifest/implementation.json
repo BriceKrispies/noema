@@ -2537,6 +2537,6 @@
    "Regenerate tracked decoder expectations during repository ingestion from the corresponding Git input through the JSON, TOML, YAML, INI, XML or solution decoder. Store typed keys, values and diagnostics and write the canonical expected output from them."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 411,
+  "modules_audited": 412,
   "exported_theorems": 2233,
-  "constants_audited": 62840}}
+  "constants_audited": 62889}}
