@@ -1884,6 +1884,7 @@ mod tests {
                 entry("file/save", Role::Item, en.with(States::HIDDEN, true), "Save", ""),
                 entry("file/export", Role::Menu, en.with(States::HIDDEN, true), "Export", ""),
                 entry("file/export/png", Role::Item, en.with(States::HIDDEN, true), "PNG", ""),
+                entry("recent", Role::Menu, en, "Recent", ""),
                 entry("recent/file#'notes/it''s.png'", Role::Item, en, "it's.png", ""),
                 entry("layers/~text", Role::Text, States::default(), "2 layers", ""),
             ],
