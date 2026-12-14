@@ -85,7 +85,8 @@ fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
 
 /// The state an open dropdown keeps between frames (host state, changed only by input).
 #[derive(Default)]
-pub struct DropState { pub open: Option<u32>, pub hover: usize, pub drawn: bool }
+/// `open` is the host-state key of the open dropdown (its address, `Layout::skey`).
+pub struct DropState { pub open: Option<String>, pub hover: usize, pub drawn: bool }
 
 fn sense_only(ui: &mut egui::Ui, rr: egui::Rect, enabled: bool, sense: Sense) -> egui::Response {
     ui.put(rr, |ui: &mut egui::Ui| ui.add_enabled_ui(enabled, |ui| ui.allocate_exact_size(rr.size(), sense).1).inner)
@@ -100,12 +101,12 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
         Node::Panel { rect: r, fill, edge, edge_width, radius } => {
             ui.painter().rect(rect(*r), corner(*radius), color(*fill), stroke(*edge_width, *edge), egui::StrokeKind::Inside);
         }
-        Node::FaceButton { id, rect: r, label, face, enabled, selected, tip } => {
+        Node::FaceButton { id, rect: r, label, face, enabled, selected, tip, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click());
             info(&resp, Role::Button, label);
-            layout.rects.insert(*id, resp.rect);
-            layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
             let held = layout.pressed.clone().filter(|_| *enabled && resp.is_pointer_button_down_on());
             let st = icon_state(*enabled, *selected, &resp);
             match held {
@@ -125,14 +126,14 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
                     paint_face(ui, layout, rr, face, &c, v.text_color(), txt, st, false, 0.0);
                 }
             }
-            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
         }
-        Node::Tab { id, rect: r, label, face, selected, enabled, tip } => {
+        Node::Tab { id, rect: r, label, face, selected, enabled, tip, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click());
             info(&resp, Role::Tab, label);
-            layout.rects.insert(*id, resp.rect);
-            layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
             let (base, fg) = if *selected { (color(c.tab_active_fill), color(c.tab_active_text)) } else { (color(c.tab_fill), color(c.tab_text)) };
             let fill = if !*selected && *enabled && resp.hovered() { lerp(base, color(c.tab_active_fill), 0.4) } else { base };
             let top = egui::CornerRadius { nw: c.tab_radius, ne: c.tab_radius, sw: 0, se: 0 };
@@ -142,36 +143,38 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
                 let u = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.max.y - c.tab_underline_w as f32), rr.max);
                 ui.painter().rect_filled(u, 0.0, color(c.tab_underline));
             }
-            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
         }
-        Node::Dropdown { id, rect: r, label, face, options, selected, enabled, tip } => {
+        Node::Dropdown { id, rect: r, label, face, options, selected, enabled, tip, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click());
             info(&resp, Role::ComboBox, label);
-            layout.rects.insert(*id, resp.rect);
-            layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-            let is_open = layout.drop.open == Some(*id);
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            let key = layout.skey(*id);
+            let is_open = layout.drop.open.as_ref() == Some(&key);
             let v = visuals_of(ui, &resp, *enabled, is_open);
             ui.painter().rect(rr.expand(v.expansion), v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
             let txt = if *enabled { color(face.text.color) } else { v.text_color() };
             paint_face(ui, layout, rr, face, &c, v.text_color(), txt, icon_state(*enabled, false, &resp), true, 0.0);
             let alt_down = resp.has_focus() && ui.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::ArrowDown));
             if *enabled && (resp.clicked() || alt_down) && !is_open {
-                layout.drop = DropState { open: Some(*id), hover: *selected as usize, drawn: true };
+                layout.drop = DropState { open: Some(key.clone()), hover: *selected as usize, drawn: true };
             } else if resp.clicked() && is_open {
                 layout.drop.open = None;
             }
-            if layout.drop.open == Some(*id) {
+            if layout.drop.open.as_ref() == Some(&key) {
                 layout.drop.drawn = true;
-                popup(ui, layout, &c, *id, rr, options, *selected as usize, events);
+                let base = layout.live().map(str::to_string);
+                popup(ui, layout, &c, *id, base, rr, options, *selected as usize, events);
             }
         }
-        Node::Checkbox { id, rect: r, label, checked, text, enabled, tip } => {
+        Node::Checkbox { id, rect: r, label, checked, text, enabled, tip, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click());
             resp.widget_info(|| WidgetInfo::selected(Role::CheckBox, *enabled, *checked, label.as_str()));
-            layout.rects.insert(*id, resp.rect);
-            layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
             let size = c.check_size as f32;
             let bx = egui::Rect::from_min_size(Pos2::new(rr.min.x, (rr.center().y - size / 2.0).floor()), egui::vec2(size, size));
             let hot = *enabled && resp.hovered();
@@ -190,13 +193,13 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
                 egui::Align2::LEFT_CENTER, text.text.as_str(), font_id(text.size, text.font), fg);
             if resp.clicked() { events.push(Event::Toggled(*id, !*checked)); }
         }
-        Node::Spin { id, rect: r, label, value, min, max, step, enabled, tip } => spin(ui, layout, &c, (*id, r, label, tip), (*value, *min, *max, *step, *enabled), events),
-        Node::Slider { id, rect: r, label, value, min, max, step, enabled, tip } => {
+        Node::Spin { id, rect: r, label, value, min, max, step, enabled, tip, .. } => spin(ui, layout, &c, (*id, r, label, tip), (*value, *min, *max, *step, *enabled), events),
+        Node::Slider { id, rect: r, label, value, min, max, step, enabled, tip, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click_and_drag());
             resp.widget_info(|| WidgetInfo::slider(*enabled, *value as f64, label.as_str()));
-            layout.rects.insert(*id, resp.rect);
-            layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
             let tr = c.slider_thumb_r as f32;
             let (x0, x1) = (rr.min.x + tr, (rr.max.x - tr).max(rr.min.x + tr));
             let span = (*max - *min).max(1) as f64;
@@ -234,7 +237,7 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
             ui.painter().rect_filled(egui::Rect::from_min_max(track.min, Pos2::new(tx, track.max.y)), rad, dim(color(c.slider_fill), *enabled));
             ui.painter().circle_filled(Pos2::new(tx, cy), tr, dim(color(c.slider_thumb), *enabled));
         }
-        Node::Image { id, rect: r, label, surface, backdrop, tip } => {
+        Node::Image { id, rect: r, label, surface, backdrop, tip, .. } => {
             // the pixels are the host surface's (WG-6874): the view names the surface, the surface commands write it
             let rr = rect(*r);
             let resp = ui.interact(rr, ui.scope_id().with(("noema-image", *id)), Sense::hover());
@@ -259,20 +262,31 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
                 cl.image(tex, tr, uv(), Color32::WHITE);
             }
         }
-        Node::Region { id, rect: r, label, selected, enabled, tip, children } => {
+        Node::Region { id, rect: r, label, selected, enabled, tip, children, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click());
             resp.widget_info(|| WidgetInfo::selected(Role::ListItem, *enabled, *selected, label.as_str()));
-            layout.rects.insert(*id, resp.rect);
-            layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
+            let entered = layout.enter();
             nodes(ui, children, events, layout);
+            layout.leave(entered);
         }
         Node::Group { rect: r, label, children } => {
             let rr = rect(*r);
             let resp = ui.interact(rr, ui.scope_id().with(("noema-group", r.x, r.y, r.w, r.h, label.as_str())), Sense::hover());
             info(&resp, Role::Group, label);
             nodes(ui, children, events, layout);
+        }
+        Node::Scoped { rect: r, at, label, children, .. } => {
+            let rr = rect(*r);
+            let resp = ui.interact(rr, ui.scope_id().with(("noema-scope", at.name.as_str(), &at.key)), Sense::hover());
+            info(&resp, Role::Group, label);
+            if let Some(a) = layout.live().map(str::to_string) { layout.place_at(ui, a, rr, Some(resp.id)); }
+            let entered = layout.enter();
+            nodes(ui, children, events, layout);
+            layout.leave(entered);
         }
         _ => return false,
     }
@@ -292,25 +306,26 @@ fn spin(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, node: (u32, &m::Re
     let text_r = egui::Rect::from_min_max(rr.min, Pos2::new(rr.max.x - aw, rr.max.y));
     let up_r = egui::Rect::from_min_max(Pos2::new(rr.max.x - aw, rr.min.y), Pos2::new(rr.max.x, rr.center().y.floor()));
     let dn_r = egui::Rect::from_min_max(Pos2::new(rr.max.x - aw, rr.center().y.floor()), rr.max);
-    let mut s = layout.drafts.get(&id).cloned().unwrap_or_else(|| value.to_string());
+    let dkey = layout.skey(id);
+    let mut s = layout.drafts.get(&dkey).cloned().unwrap_or_else(|| value.to_string());
     let resp = ui.put(text_r, |ui: &mut egui::Ui| {
         ui.spacing_mut().interact_size = egui::Vec2::ZERO;
         ui.add_enabled(enabled, egui::TextEdit::singleline(&mut s).desired_width(text_r.width()).align(egui::Align2::RIGHT_CENTER))
     });
     resp.widget_info(|| WidgetInfo { label: Some(label.as_str().to_string()), ..WidgetInfo::drag_value(enabled, value as f64) });
-    layout.rects.insert(id, rr);
-    layout.hint(ui, id as u64, rr, label, tip, resp.has_focus(), Some(resp.id));
+    layout.place(ui, id, rr, Some(resp.id));
+    layout.hint(ui, layout.hkey(id), rr, label, tip, resp.has_focus(), Some(resp.id));
     let clamp = |v: i64| v.clamp(min, max);
     let mut sent = None;
     if resp.has_focus() {
-        layout.drafts.insert(id, s.clone());
+        layout.drafts.insert(dkey.clone(), s.clone());
         let key = |k| ui.input(|i| i.key_pressed(k));
         let wheel = if resp.hovered() { ui.input(|i| i.smooth_scroll_delta.y) } else { 0.0 };
         let dir = if key(egui::Key::ArrowUp) || wheel > 0.0 { 1 } else if key(egui::Key::ArrowDown) || wheel < 0.0 { -1 } else { 0 };
         if dir != 0 {
             let v = clamp(value + dir * step);
             if v != value { events.push(Event::NumberChanged(id, v)); }
-            layout.drafts.insert(id, v.to_string());
+            layout.drafts.insert(dkey.clone(), v.to_string());
             sent = Some(v);
         } else if resp.changed() {
             if let Ok(v) = s.trim().parse::<i64>() { let v = clamp(v); if v != value { events.push(Event::NumberChanged(id, v)); } }
@@ -318,7 +333,7 @@ fn spin(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, node: (u32, &m::Re
     }
     if resp.lost_focus() {
         let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-        let draft = layout.drafts.remove(&id);
+        let draft = layout.drafts.remove(&dkey);
         if !esc {
             if let Some(v) = draft.and_then(|d| d.trim().parse::<i64>().ok()).map(clamp).or(sent) { events.push(Event::NumberCommitted(id, v)); }
         }
@@ -339,7 +354,7 @@ fn spin(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, node: (u32, &m::Re
 }
 
 /// The popup of an open dropdown: below the control (above when there is no room), clamped inside the window.
-fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, ctrl: egui::Rect, options: &[m::Choice], selected: usize, events: &mut Vec<Event>) {
+fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, base: Option<String>, ctrl: egui::Rect, options: &[m::Choice], selected: usize, events: &mut Vec<Event>) {
     let meas = measurer(ui);
     let row_h = (c.popup_row_h as f32).max(1.0);
     let wide = options.iter().map(|o| face_size(&meas, &o.face, c).w).fold(0.0f32, f32::max);
@@ -378,6 +393,7 @@ fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, ctrl: eg
             let rr = egui::Rect::from_min_size(Pos2::new(area.min.x + inset, area.min.y + inset + i as f32 * row_h), egui::vec2(area.width() - 2.0 * inset, row_h));
             let resp = ui.interact(rr, ui.scope_id().with(("row", i)), if o.enabled { Sense::click() } else { Sense::hover() });
             resp.widget_info(|| WidgetInfo::selected(Role::ListItem, o.enabled, i == selected, o.label.as_str()));
+            if let Some(b) = &base { layout.place_at(ui, crate::address::join(b, &format!("~option#{i}")), rr, Some(resp.id)); }
             if o.enabled && resp.hovered() && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO) { layout.drop.hover = i; }
             if i == layout.drop.hover { ui.painter().rect_filled(rr, corner(c.popup_radius), color(c.popup_hover)); }
             let fg = ui.style().visuals.widgets.inactive.text_color();

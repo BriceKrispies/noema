@@ -52,7 +52,7 @@ pub fn name_of(n: &Node) -> String {
         Node::Spin { id, label, .. } => q("Spin", *id, label.as_str()),
         Node::Slider { id, label, .. } => q("Slider", *id, label.as_str()),
         Node::Image { id, label, .. } => q("Image", *id, label.as_str()),
-        Node::Text { text, .. } => format!("Text \"{}\"", text.text.chars().take(40).collect::<String>()),
+        Node::Text { text, .. } | Node::NamedText { text, .. } => format!("Text \"{}\"", text.text.chars().take(40).collect::<String>()),
         _ => "node".into(),
     }
 }
@@ -63,7 +63,7 @@ fn rect_text(r: Rect) -> String { format!("{}x{} at ({}, {})", r.w, r.h, r.x, r.
 fn space_rect(n: &Node) -> Option<Rect> {
     match n {
         Node::Button { rect, .. } | Node::IconButton { rect, .. } | Node::GlyphButton { rect, .. } | Node::Number { rect, .. }
-        | Node::Field { rect, .. } | Node::Canvas { rect, .. } | Node::Surface { rect, .. } | Node::Text { rect, .. }
+        | Node::Field { rect, .. } | Node::Canvas { rect, .. } | Node::Surface { rect, .. } | Node::Text { rect, .. } | Node::NamedText { rect, .. }
         | Node::FaceButton { rect, .. } | Node::Tab { rect, .. } | Node::Dropdown { rect, .. } | Node::Checkbox { rect, .. }
         | Node::Spin { rect, .. } | Node::Slider { rect, .. } | Node::Image { rect, .. } => Some(*rect),
         _ => None,
@@ -109,7 +109,7 @@ fn collect<'a>(ns: &'a [Node], clip: Option<Rect>, out: &mut Vec<Item<'a>>) {
                 };
                 collect(children, Some(eff), out);
             }
-            Node::Region { children, .. } | Node::Group { children, .. } => collect(children, clip, out),
+            Node::Region { children, .. } | Node::Group { children, .. } | Node::Scoped { children, .. } => collect(children, clip, out),
             other => if let Some(rect) = space_rect(other) { out.push(Item { node: other, rect, clip }); },
         }
     }
@@ -122,7 +122,7 @@ pub fn text_overflow(n: &Node, c: &Controls, pad: (f32, f32), measure: &dyn Fn(&
     use crate::model::Text;
     let one = |t: &Text| measure(t);
     let (need, have, what): ((f32, f32), (f32, f32), String) = match n {
-        Node::Text { rect, text, .. } => { let s = one(text); (s, (rect.w as f32, rect.h as f32), name_of(n)) }
+        Node::Text { rect, text, .. } | Node::NamedText { rect, text, .. } => { let s = one(text); (s, (rect.w as f32, rect.h as f32), name_of(n)) }
         Node::Button { rect, text, .. } => {
             let s = one(text);
             ((s.0 + 2.0 * pad.0, s.1), (rect.w as f32, rect.h as f32), name_of(n))
@@ -154,7 +154,10 @@ pub fn text_findings(frame: &Frame, measure: &dyn Fn(&crate::model::Text) -> (f3
         let pad = (f.style.button_padding_x as f32, f.style.button_padding_y as f32);
         for n in ns {
             if let Some(x) = text_overflow(n, &f.style.controls, pad, measure) { out.push(x); }
-            match n { Node::Clip(_, k) | Node::Region { children: k, .. } | Node::Group { children: k, .. } => go(k, f, measure, out), _ => {} }
+            match n {
+                Node::Clip(_, k) | Node::Region { children: k, .. } | Node::Group { children: k, .. } | Node::Scoped { children: k, .. } => go(k, f, measure, out),
+                _ => {}
+            }
         }
     }
     let mut out = Vec::new();
@@ -194,7 +197,7 @@ mod tests {
     use crate::model::{Label, Tip};
 
     fn button(id: u32, x: i32, y: i32, w: i32, h: i32) -> Node {
-        Node::Button { id, rect: Rect { x, y, w, h }, label: Label::new(&format!("B{id}"), "l").unwrap(),
+        Node::Button { id, at: crate::model::At::named(&format!("b{id}")), rect: Rect { x, y, w, h }, label: Label::new(&format!("B{id}"), "l").unwrap(),
             text: crate::model::Text { text: "t".into(), size: 12.0, font: crate::model::Font::Proportional,
                 color: crate::model::Color { r: 0, g: 0, b: 0, a: 255 } },
             enabled: true, selected: false, tip: Tip::default() }
@@ -210,7 +213,7 @@ mod tests {
 
     fn frame(nodes: Vec<Node>) -> Frame {
         let k = |v: u8| crate::model::Color { r: v, g: v, b: v, a: 255 };
-        Frame { style: crate::ui::tests::style(), background: k(0), nodes, title: String::new() }
+        Frame { style: crate::ui::tests::style(), background: k(0), nodes, title: String::new(), bindings: Vec::new() }
     }
 
     #[test]
