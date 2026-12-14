@@ -95,9 +95,9 @@ private def moduleTerms (env : Environment) (mod : Name) (decls : Array Constant
         | .error e => throw (IO.userError s!"{mod}: kernel export record {records.size + 1}: {e}")
       return seqD records
 
-def transaction (env : Environment) (mod : Name) (data : ModuleData)
+def moduleObjects (env : Environment) (mod : Name) (data : ModuleData)
     (sourceLayout : DataVal := .con Header.layoutId 0 []) :
-    IO Noema.Json.J := do
+    IO (List (ObjId × SemObject)) := do
   let decls := data.constants.qsort (fun a b => Name.quickLt a.name b.name)
   let terms ← moduleTerms env mod decls
   let value := DataVal.con modId 0 [strD mod.toString, strD Lean.versionString, seqD (decls.map (declD env)), terms]
@@ -109,8 +109,14 @@ def transaction (env : Environment) (mod : Name) (data : ModuleData)
   let bySource := match sourceLayout with
     | .con _ 1 [.lit (.str sha), _, _] => [("lean.elab.source:" ++ sha, headerObj)]
     | _ => []
-  let objs := types ++ [(id, SemObject.value ⟨.adt modId [], value⟩),
+  return types ++ [(id, SemObject.value ⟨.adt modId [], value⟩),
     (headerKey, headerObj)] ++ bySource
+
+def transaction (env : Environment) (mod : Name) (data : ModuleData)
+    (sourceLayout : DataVal := .con Header.layoutId 0 []) : IO Noema.Json.J := do
+  let objs ← moduleObjects env mod data sourceLayout
+  let id := "lean.elab.module:" ++ mod.toString
+  let headerKey := "lean.elab.header:" ++ mod.toString
   let ops := objs.map fun (id, obj) => Noema.Json.J.obj [("put", .arr [.str id, Api.encObject obj])]
   return .obj [("ops", .arr ops), ("authorizedChanges", .arr [.str id, .str headerKey]), ("message", .str s!"Index Lean module {mod}")]
 

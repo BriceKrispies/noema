@@ -1,6 +1,6 @@
 import NoemaShell.Shell
 import NynPlugin.Plugin
-import LeanElab.Index
+import LeanElab.Checked
 import NlSource.Writer
 import DataFormats.TsvStore
 /-!
@@ -19,6 +19,7 @@ private def tsvPlugin : NoemaShell.Plugin where
 
 def main (args : List String) : IO UInt32 :=
   match args with
+  | ["--check-lean-source", mod, file] => LeanElab.Checked.worker mod file
   | ["--export-lean-module", mod] => LeanElab.exportModule mod none
   | ["--export-lean-module", mod, digest] => LeanElab.exportModule mod (some digest)
-  | _ => mainWith [NynPlugin.plugin, LeanElab.plugin, NlSource.plugin, tsvPlugin] args
+  | _ => mainWith [NynPlugin.plugin, LeanElab.plugin, LeanElab.Checked.plugin, NlSource.plugin, tsvPlugin] args

@@ -138,7 +138,67 @@ private def formatObjects (formats : List SourceFormat) (snap : Snapshot) (t : T
       entries := entries.push (record "syntax" s!"{fmt.name}: parsed source model and exact writer")
   return (added.toList, {c with entries := entries.toList})
 
-def runH (cs : List Claimer) (formats : List SourceFormat) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+private def checkInputs (t : Target) (compiler : SourceElaborator) : IO (Except String Unit) := do
+  if compiler.inputs.isEmpty then return .ok ()
+  try
+    withRepo t.root fun src => do
+      for (path, agrees) in compiler.inputs do
+        let parts := path.splitOn "/"
+        let parent ← treeAt src t.commit (String.intercalate "/" parts.dropLast)
+        let dir ← readObj src chainFuel parent
+        let entries ← fromExcept (parseTree parent dir.content)
+        let some entry := entries.find? (fun e => e.name == parts.getLastD "" && e.mode == "100644")
+          | throw s!"missing compiler input {path}"
+        let obj ← readObj src chainFuel entry.id
+        unless obj.kind == .blob && agrees obj.content do throw s!"compiler input differs from Git: {path}"
+    return .ok ()
+  catch e => return .error e.toString
+
+private def elaborateSources (es : List SourceElaborator) (snap : Snapshot) (t : Target)
+    (files : List FileIn) (models : List (ObjId × SemObject)) (c : CensusDecl) :
+    IO (List (ObjId × SemObject) × CensusDecl) := do
+  if es.isEmpty then return (models, c)
+  let mut working : Snapshot := ⟨models.foldl (fun m (id,o) => m.insert id o) snap.map⟩
+  let mut added := models.toArray
+  let mut entries := #[]
+  for (f, entry) in files.zip c.entries do
+    let path := if t.path.isEmpty then f.path else t.path ++ "/" ++ f.path
+    let some compiler := es.find? (fun x => x.claims path) | entries := entries.push entry; continue
+    if let .error reason ← checkInputs t compiler then
+      entries := entries.push {entry with level := "bytes", reason}
+      continue
+    let bytes := match snap.get? entry.source with
+      | some (.source s) => s.bytes.toByteArray
+      | _ => f.bytes.toByteArray
+    let digest := Hash.sha256HexBA bytes
+    if entry.level == "meaning" then
+      if let some (.ok rendered) := compiler.writer working path digest then
+        if rendered == bytes then
+          entries := entries.push entry
+          continue
+    let result ← compiler.read path bytes
+    let checked : Except String (SourceElaboration × Snapshot × Array (ObjId × SemObject)) := result.bind fun r => do
+      let mut next := working
+      let mut delta := #[]
+      for (id,obj) in r.objects do
+        if let some old := next.get? id then
+          unless old == obj do throw s!"conflicting stored object {id}"
+        else
+          next := ⟨next.map.insert id obj⟩
+          delta := delta.push (id,obj)
+      let some rendered := compiler.writer next path digest | throw "compiler model has no writer"
+      unless (← rendered) == bytes do throw "compiler writer differs from Git"
+      return (r, next, delta)
+    match checked with
+    | .ok (r, next, delta) =>
+      working := next
+      added := added ++ delta
+      entries := entries.push {entry with level := r.level.name, reason := r.reason}
+    | .error reason =>
+      entries := entries.push {entry with level := "bytes", reason := s!"compiler: {reason}"}
+  return (added.toList, {c with entries := entries.toList})
+
+def runH (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
   | none => pure (errOf eParams "ingest.run: 'root' (a repository directory) is required")
   | some root =>
@@ -151,11 +211,12 @@ def runH (cs : List Claimer) (formats : List SourceFormat) (sv : Server) (p : J)
       let cid := censusId t.repo t.key
       let mut objs := newObjects stored t.repo t.key cs files
       let mut replace := false
-      unless formats.isEmpty do
+      unless formats.isEmpty && es.isEmpty do
         let initial := match snap.get? cid with
           | some (.census c) => c
           | _ => censusOf t.repo t.key cs files
-        let (models, census) := formatObjects formats snap t files initial
+        let (syntaxModels, syntaxCensus) := formatObjects formats snap t files initial
+        let (models, census) ← elaborateSources es snap t files syntaxModels syntaxCensus
         if census != initial then
           replace := censusDone
           objs := (objs.filter (·.1 != cid)) ++ models ++ [(cid, .census census)]
@@ -250,7 +311,7 @@ def verifyH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (In
         -- reconstruction from a registered source model establishes syntax.
         let measured := c.entries.map fun e =>
           if e.level == "bytes" && exact.contains e.path then
-            {e with level := "syntax", reason := "verified exact writer from stored source model"}
+            {e with level := "syntax", reason := e.reason ++ "; verified exact writer from stored source model"}
           else e
         let requiredEntries := measured.filter fun e => !exempt.any (fun dir => (base ++ e.path).startsWith dir)
         let unmet := requiredEntries.filter fun e =>
@@ -302,13 +363,14 @@ def checkoutH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (
     | _ => pure (errOf eParams s!"commit '{k}' names more than one census")
   | _, _ => pure (errOf eParams "checkout.print: 'commit' and 'dir' are required")
 
-def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (formats : List SourceFormat := []) : List ShellMethod :=
-  let writers := extraWriters ++ formats.map SourceFormat.writer
+def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (formats : List SourceFormat := [])
+    (es : List SourceElaborator := []) : List ShellMethod :=
+  let writers := es.map (·.writer) ++ extraWriters ++ formats.map SourceFormat.writer
   [
   ("ingest.plan", "Plan an ingest of a repository tree without writing: files, sources already stored and new, whether the census is stored. Params: root, rev (default HEAD), path (subtree).",
     fun sv p => planH sv p),
   ("ingest.run", "Ingest a repository tree at a commit: every file becomes a source object (exact bytes, provenance, SHA-256), each file is claimed by a plugin or stays bytes, not understood, and the census is stored. Re-ingesting writes nothing new. Params: root, rev, path.",
-    fun sv p => runH cs formats sv p),
+    fun sv p => runH cs formats es sv p),
   ("ingest.status", "The census of a commit (levels and reasons, every entry) or, without 'commit', the censuses of the store. Params: commit (optional).",
     fun sv p => statusH sv p),
   ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check).",
