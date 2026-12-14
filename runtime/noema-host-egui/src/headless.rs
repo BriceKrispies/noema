@@ -359,7 +359,26 @@ impl<P: Program> Session<P> {
             choices: vec![],
             binds: view.bindings.iter().map(|b| (b.chord.clone(), (!b.scope.is_empty()).then(|| b.scope.clone()))).collect(),
         };
-        Ok(crate::address::table_of(crate::address::places(&view), &drawn, &self.layout.withheld, self.layout.focused.as_deref(), header))
+        let places = crate::address::places(&view);
+        // a surface or canvas says where its picture is drawn (design 7.1): `surface=WxH`, the picture's top left in
+        // points and its scale, so a scenario can name the sprite pixel under the pointer
+        let pictures: Vec<(String, String)> = places.iter()
+            .filter(|p| p.role == crate::address::Role::Canvas)
+            .filter_map(|p| {
+                let c = crate::script::canvas_at(&view.nodes, p.id?, self.layout.surfaces.as_ref())?;
+                let scale = if c.w == 0 { 1.0 } else { c.pw / c.w as f64 };
+                Some((p.address.clone(), format!("{}x{} origin={:.2},{:.2} scale={:.4}", c.w, c.h, c.x, c.y, scale)))
+            })
+            .collect();
+        let mut table = crate::address::table_of(places, &drawn, &self.layout.withheld, self.layout.focused.as_deref(), header);
+        for (a, v) in pictures {
+            if let Some(e) = table.entries.iter_mut().find(|e| e.address == a) {
+                let mut parts = v.split(' ');
+                e.extra.push(("surface".into(), parts.next().unwrap_or("").into()));
+                for kv in parts { if let Some((k, x)) = kv.split_once('=') { e.extra.push((k.into(), x.into())); } }
+            }
+        }
+        Ok(table)
     }
 
     /// Run empty frames until the program clock has reached `ms` (a user who waits).
