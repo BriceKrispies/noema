@@ -133,6 +133,12 @@ function fromYarn(file) {
   return { version: found[0].version, integrity: found[0].integrity, source: "yarn.lock" };
 }
 
+// bun.lock (text form): the hoisted entry `"typescript": ["typescript@V", "", {...}, "sha512-..."]` of the packages map.
+function fromBun(file) {
+  const m = /^    "typescript": \["typescript@([^"]+)",.*"(sha512-[^"]+)"\],?\s*$/m.exec(fs.readFileSync(file, "utf8"));
+  return m ? { version: m[1], integrity: m[2], source: "bun.lock" } : null;
+}
+
 function fromPackageJson(file) {
   const j = JSON.parse(fs.readFileSync(file, "utf8"));
   const spec = (j.devDependencies && j.devDependencies.typescript) || (j.dependencies && j.dependencies.typescript);
@@ -149,10 +155,11 @@ function declared(project, repo) {
   for (const d of dirs) {
     const rel = pkgDir ? path.relative(d, pkgDir).split(path.sep).join("/") : "";
     const importers = rel && !rel.startsWith("..") ? [rel, "."] : ["."];
-    const pnpm = path.join(d, "pnpm-lock.yaml"), npm = path.join(d, "package-lock.json"), yarn = path.join(d, "yarn.lock");
+    const pnpm = path.join(d, "pnpm-lock.yaml"), npm = path.join(d, "package-lock.json"), yarn = path.join(d, "yarn.lock"), bun = path.join(d, "bun.lock");
     if (fs.existsSync(pnpm)) { const r = fromPnpm(pnpm, importers); if (r) return { ...r, file: pnpm }; }
     if (fs.existsSync(npm)) { const r = fromNpm(npm); if (r) return { ...r, file: npm }; }
     if (fs.existsSync(yarn)) { const r = fromYarn(yarn); if (r) return { ...r, file: yarn }; }
+    if (fs.existsSync(bun)) { const r = fromBun(bun); if (r) return { ...r, file: bun }; }
   }
   for (const d of dirs) {
     const pj = path.join(d, "package.json");
