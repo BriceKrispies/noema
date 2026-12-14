@@ -27,6 +27,11 @@
 //!   when egui-winit's translation of a frame differs from the mirror's.  `--record FILE` writes the person's input,
 //!   as the shim saw it, to a new platform trace FILE (an existing file is not overwritten); it holds everything
 //!   typed and pasted into the window.
+//! `noema-app intents TRACE`: the intent script of a format-3 recording, with `@address` targets (`trace::intents`).
+//! `noema-app resolve DUMP SELECTOR [--all]`: resolve a selector against a view dump (version 2) and print the node's
+//!   line, or the error (absent with the nearest addresses, ambiguous, covered, unreachable); `--all` prints every match.
+//! `noema-app addresses --compare DUMP...`: the window-size and theme stability check over dumps of one application
+//!   state (docs/design/ui-addressing.md 5.3); prints every violation by address and fails if there is one.
 
 use noema_host_egui::app::{default_authority, AppProgram};
 use noema_host_egui::command::{replay_authority, Authority};
@@ -360,8 +365,48 @@ fn run(args: Vec<String>) -> ExitCode {
         }
         #[cfg(feature = "window")]
         Some("window") => window(&args[2..]),
+        Some("intents") if args.len() == 3 => {
+            match std::fs::read_to_string(&args[2]).map_err(|e| e.to_string()).and_then(|t| trace::decode(&t)) {
+                Ok(frames) => { print!("{}", trace::intents(&frames)); ExitCode::SUCCESS }
+                Err(e) => { eprintln!("intents: {}: {e}", args[2]); ExitCode::FAILURE }
+            }
+        }
+        Some("resolve") if args.len() >= 4 => {
+            use noema_host_egui::address::{Selector, Table};
+            let all = args[4..].iter().any(|a| a == "--all");
+            let table = match std::fs::read_to_string(&args[2]).map_err(|e| e.to_string()).and_then(|t| Table::read_dump(&t)) {
+                Ok(t) => t,
+                Err(e) => { eprintln!("resolve: {}: {e}", args[2]); return ExitCode::FAILURE; }
+            };
+            let sel = match Selector::parse(&args[3]) { Ok(s) => s, Err(e) => { eprintln!("resolve: selector {}", e); return ExitCode::from(2); } };
+            let one = |e: &noema_host_egui::address::Entry| Table { header: Default::default(), entries: vec![e.clone()] }.write_dump().lines().last().unwrap_or("").to_string();
+            if all {
+                for r in table.resolve_all(&sel) { println!("{}", one(&r.entry)); }
+                return ExitCode::SUCCESS;
+            }
+            match table.resolve(&sel) {
+                Ok(r) => {
+                    println!("{}", one(&r.entry));
+                    for step in &r.reach { println!("reach {step}"); }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => { println!("{e}"); ExitCode::FAILURE }
+            }
+        }
+        Some("addresses") if args.len() >= 4 && args[2] == "--compare" => {
+            let mut dumps = Vec::new();
+            for f in &args[3..] {
+                match std::fs::read_to_string(f).map_err(|e| e.to_string()).and_then(|t| noema_host_egui::address::Table::read_dump(&t)) {
+                    Ok(t) => dumps.push((f.clone(), t)),
+                    Err(e) => { eprintln!("addresses: {f}: {e}"); return ExitCode::FAILURE; }
+                }
+            }
+            let v = noema_host_egui::address::compare(&dumps);
+            for l in &v { println!("{l}"); }
+            if v.is_empty() { println!("addresses stable across {} dumps", dumps.len()); ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        }
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--resize-drag WxH,WxH[:FRAMES[:IDLE]]] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
+            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--resize-drag WxH,WxH[:FRAMES[:IDLE]]] [--shot PNG[:FRAME]] [--frames N] [GRANTS] | intents TRACE | resolve DUMP SELECTOR [--all] | addresses --compare DUMP...; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
             ExitCode::from(2)
         }
     }
