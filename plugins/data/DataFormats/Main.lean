@@ -1,9 +1,4 @@
-import DataFormats.Json
-import DataFormats.Toml
-import DataFormats.Yaml
-import DataFormats.Ini
-import DataFormats.Xml
-import DataFormats.Sln
+import DataFormats.Decoders
 /-!
 # `noemadata` (WG-6552)
 
@@ -24,63 +19,15 @@ def dumpCmd (format : String) (path : System.FilePath) : IO UInt32 := do
     IO.println "REFUSED not UTF-8"
     return 1
   | some text =>
-    match format with
-    | "json" =>
-      match DataFormats.Json.decode text with
-      | .ok v =>
-        for line in DataFormats.dump v do
-          IO.println line
-        return 0
-      | .error why =>
-        IO.println s!"REFUSED json: {why}"
-        return 1
-    | "toml" =>
-      match DataFormats.Toml.decode text with
-      | .ok v =>
-        for line in DataFormats.dump v do
-          IO.println line
-        return 0
-      | .error why =>
-        IO.println s!"REFUSED toml: {why}"
-        return 1
-    | "yaml" =>
-      match DataFormats.Yaml.decode text with
-      | .ok v =>
-        for line in DataFormats.dump v do
-          IO.println line
-        return 0
-      | .error why =>
-        IO.println s!"REFUSED yaml: {why}"
-        return 1
-    | "ini" =>
-      match DataFormats.Ini.decode text with
-      | .ok v =>
-        for line in DataFormats.dump v do
-          IO.println line
-        return 0
-      | .error why =>
-        IO.println s!"REFUSED ini: {why}"
-        return 1
-    | "xml" =>
-      match DataFormats.Xml.decode text with
-      | .ok v =>
-        for line in DataFormats.dump v do
-          IO.println line
-        return 0
-      | .error why =>
-        IO.println s!"REFUSED xml: {why}"
-        return 1
-    | "sln" =>
-      match DataFormats.Sln.decode text with
-      | .ok v =>
-        for line in DataFormats.dump v do
-          IO.println line
-        return 0
-      | .error why =>
-        IO.println s!"REFUSED sln: {why}"
-        return 1
-    | other =>
-      IO.println s!"REFUSED unknown format {other}"
+    let some parse := DataFormats.decoder format | do
+      IO.println s!"REFUSED unknown format {format}"
+      return 2
+    match parse text with
+    | .ok v =>
+      for line in DataFormats.dump v do IO.println line
+      return 0
+    | .error why =>
+      IO.println s!"REFUSED {format}: {why}"
       return 1
 
 def printbackCmd (format : String) (path : System.FilePath) : IO UInt32 := do

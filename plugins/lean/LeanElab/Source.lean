@@ -10,11 +10,29 @@ open Lean Noema Noema.Layer1
 
 /-- Bind a native behavioral oracle to the source it was built with. Only a
 digest is embedded. Source reconstruction always goes through the writer. -/
-elab "linked_source_sha% " file:str : term => do
+elab "linked_source_inputs% " mod:ident root:str : term => do
   let ctx ← readThe Lean.Core.Context
   let some dir := (System.FilePath.mk ctx.fileName).parent | throwError "no source directory"
-  let s ← IO.FS.readFile (dir / file.getString)
-  return Lean.mkStrLit (Noema.Hash.sha256HexBA s.crlfToLf.toUTF8)
+  let base := dir / root.getString
+  let digest := fun (path : String) => do
+    let s ← IO.FS.readFile (base / path)
+    pure (Noema.Hash.sha256HexBA s.crlfToLf.toUTF8)
+  let env ← getEnv
+  let mut todo := [mod.getId]
+  let mut seen : NameSet := {}
+  let mut inputs : List (String × String) := [("lean-toolchain", ← digest "lean-toolchain")]
+  while !todo.isEmpty do
+    let n :: rest := todo | break
+    todo := rest
+    if seen.contains n then continue
+    seen := seen.insert n
+    if [`Init,`Std,`Lean,`Lake].contains n.getRoot then continue
+    let some data := (env.getModuleIdx? n).bind (fun i => env.header.moduleData[i.toNat]?)
+      | throwError "missing compiled import {n}"
+    let p := n.toString.replace "." "/" ++ ".lean"
+    inputs := (p, ← digest p) :: inputs
+    todo := data.imports.toList.map (·.module) ++ todo
+  return toExpr inputs
 
 def nodeId := "lean.source.Syntax"
 def fileId := "lean.source.Module"

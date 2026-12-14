@@ -138,33 +138,41 @@ private def formatObjects (formats : List SourceFormat) (snap : Snapshot) (t : T
       entries := entries.push (record "syntax" s!"{fmt.name}: parsed source model and exact writer")
   return (added.toList, {c with entries := entries.toList})
 
-private def checkInputs (t : Target) (compiler : SourceElaborator) : IO (Except String Unit) := do
-  if compiler.inputs.isEmpty then return .ok ()
-  try
-    withRepo t.root fun src => do
-      for (path, agrees) in compiler.inputs do
-        let parts := path.splitOn "/"
-        let parent ← treeAt src t.commit (String.intercalate "/" parts.dropLast)
-        let dir ← readObj src chainFuel parent
-        let entries ← fromExcept (parseTree parent dir.content)
-        let some entry := entries.find? (fun e => e.name == parts.getLastD "" && e.mode == "100644")
-          | throw s!"missing compiler input {path}"
-        let obj ← readObj src chainFuel entry.id
-        unless obj.kind == .blob && agrees obj.content do throw s!"compiler input differs from Git: {path}"
-    return .ok ()
-  catch e => return .error e.toString
+private def sourceInputs (t : Target) (files : List FileIn) : IO SourceInputs := do
+  let src ← GitDir.openRepo t.root
+  let regular := fun (m : String) => m == "100644" || m == "100755"
+  let pairs ← if t.path.isEmpty then pure ((files.filter (fun f => regular f.mode)).map (fun f => (f.path, f.gitBlob))).toArray
+    else do
+      let all ← GitDir.run (listCommit src t.commit "")
+      pure ((all.filter (fun e => e.kind == "blob" && regular e.mode)).map fun e => (e.path, e.id))
+  let blobs := pairs.foldl (fun (m : Std.HashMap String String) (p,id) => m.insert p id) {}
+  return {paths := pairs.map (·.1), bytes := fun p => do
+    let some id := blobs[p]? | return .error s!"missing input {p}"
+    try
+      let obj ← GitDir.run (readObj src chainFuel id)
+      return if obj.kind == .blob then .ok obj.content else .error s!"{p} is not a blob"
+    catch e => return .error e.toString}
+
+private def checkInputs (inputs : SourceInputs) (compiler : SourceElaborator) : IO (Except String Unit) := do
+  for (path, agrees) in compiler.inputs do
+    match ← inputs.bytes path with
+    | .error reason => return .error reason
+    | .ok b => unless agrees b do return .error s!"compiler input differs from Git: {path}"
+  return .ok ()
 
 private def elaborateSources (es : List SourceElaborator) (snap : Snapshot) (t : Target)
     (files : List FileIn) (models : List (ObjId × SemObject)) (c : CensusDecl) :
     IO (List (ObjId × SemObject) × CensusDecl) := do
-  if es.isEmpty then return (models, c)
+  let full := fun (f : FileIn) => if t.path.isEmpty then f.path else t.path ++ "/" ++ f.path
+  unless files.any (fun f => es.any (fun e => e.claims (full f))) do return (models,c)
+  let inputs ← sourceInputs t files
   let mut working : Snapshot := ⟨models.foldl (fun m (id,o) => m.insert id o) snap.map⟩
   let mut added := models.toArray
   let mut entries := #[]
   for (f, entry) in files.zip c.entries do
-    let path := if t.path.isEmpty then f.path else t.path ++ "/" ++ f.path
+    let path := full f
     let some compiler := es.find? (fun x => x.claims path) | entries := entries.push entry; continue
-    if let .error reason ← checkInputs t compiler then
+    if let .error reason ← checkInputs inputs compiler then
       entries := entries.push {entry with level := "bytes", reason}
       continue
     let bytes := match snap.get? entry.source with
@@ -176,7 +184,7 @@ private def elaborateSources (es : List SourceElaborator) (snap : Snapshot) (t :
         if rendered == bytes then
           entries := entries.push entry
           continue
-    let result ← compiler.read path bytes
+    let result ← compiler.read inputs path bytes
     let checked : Except String (SourceElaboration × Snapshot × Array (ObjId × SemObject)) := result.bind fun r => do
       let mut next := working
       let mut delta := #[]

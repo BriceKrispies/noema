@@ -123,6 +123,7 @@ import DataFormats.Ini
 import DataFormats.Xml
 import DataFormats.Sln
 import DataFormats.TsvStore
+import DataFormats.Oracle
 import PythonPlugin.Blob
 import PythonPlugin.Ast
 import PythonPlugin.Translate
