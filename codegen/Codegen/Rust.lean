@@ -597,8 +597,37 @@ structure LCtx where
   cont : List (String × VS) := []
 
 mutual
-/-- The variables live before `x` given those live after it. -/
-partial def liveSt (k : LCtx) (after : VS) (x : St) : VS :=
+/-- Every variable occurrence in `x`, nested statements included, with repeats. -/
+def occSt : St → List String
+  | .ite c t e => exOcc c ++ occSts t ++ occSts e
+  | .sw _ e arms d => exOcc e ++ occSw arms ++ occSts d
+  | .cases _ e arms d => exOcc e ++ occCases arms ++ occSts d
+  | .loop _ body => occSts body
+  | other => headOcc other
+def occSts : List St → List String
+  | [] => []
+  | x :: xs => occSt x ++ occSts xs
+def occSw : List (Nat × List St) → List String
+  | [] => []
+  | arm :: rest => occSts arm.2 ++ occSw rest
+def occCases : List (String × List String × List St) → List String
+  | [] => []
+  | arm :: rest => occSts arm.2.2 ++ occCases rest
+end
+
+/-- Iterate `step` from `head` until the set stops growing, at most `fuel` times.  The sets only grow (`step` is
+extensive) and stay inside a finite universe, so the fuel is a bound on the growth, not a cut-off. -/
+def growFix (step : VS → VS) : Nat → VS → VS
+  | 0, head => head
+  | fuel + 1, head =>
+    let next := step head
+    if next.size == head.size then head else growFix step fuel next
+
+mutual
+/-- The variables live before `x` given those live after it.  A loop is the fixpoint of its head's live set, which
+holds only variables that occur in the body, in `after` or in the live sets of the enclosing loops; the fuel is the
+size of that universe plus one, so the iteration always reaches the fixpoint. -/
+def liveSt (k : LCtx) (after : VS) (x : St) : VS :=
   match x with
   | .set y e => addAll (after.erase y) (exOcc e)
   | .ret e => addAll {} (exOcc e)
@@ -608,21 +637,21 @@ partial def liveSt (k : LCtx) (after : VS) (x : St) : VS :=
   | .ite c t e => addAll (unionVS (liveSts k after t) (liveSts k after e)) (exOcc c)
   | .sw _ e arms d => addAll (liveSw k after arms (liveSts k after d)) (exOcc e)
   | .cases _ e arms d => addAll (liveCases k after arms (liveSts k after d)) (exOcc e)
-  | .loop l body => loopFix k after l body {}
+  | .loop l body =>
+    let names := (occSts body).length + after.size + (k.brk.foldl (fun n p => n + p.2.size) 0)
+      + (k.cont.foldl (fun n p => n + p.2.size) 0) + 1
+    growFix (fun head =>
+      unionVS head (liveSts { brk := (l, after) :: k.brk, cont := (l, head) :: k.cont } head body)) names {}
   | .brk l => match k.brk.lookup l with | some v => v | none => after
   | .cont l => match k.cont.lookup l with | some v => v | none => after
   | other => addAll after (headOcc other)
-partial def loopFix (k : LCtx) (after : VS) (l : String) (body : List St) (head : VS) : VS :=
-  let k' : LCtx := { brk := (l, after) :: k.brk, cont := (l, head) :: k.cont }
-  let next := unionVS head (liveSts k' head body)
-  if next.size == head.size then head else loopFix k after l body next
-partial def liveSts (k : LCtx) (after : VS) : List St → VS
+def liveSts (k : LCtx) (after : VS) : List St → VS
   | [] => after
   | x :: xs => liveSt k (liveSts k after xs) x
-partial def liveSw (k : LCtx) (after : VS) : List (Nat × List St) → VS → VS
+def liveSw (k : LCtx) (after : VS) : List (Nat × List St) → VS → VS
   | [], acc => acc
   | arm :: rest, acc => liveSw k after rest (unionVS acc (liveSts k after arm.2))
-partial def liveCases (k : LCtx) (after : VS) : List (String × List String × List St) → VS → VS
+def liveCases (k : LCtx) (after : VS) : List (String × List String × List St) → VS → VS
   | [], acc => acc
   | arm :: rest, acc =>
     let inArm := arm.2.1.foldl (fun v b => v.erase b) (liveSts k after arm.2.2)
@@ -646,20 +675,10 @@ def moveSet (c : Fc) (k : LCtx) (after : VS) (x : St) : Std.HashSet String :=
     | _ => after
   occ.foldl (fun m v => if occ.count v == 1 && !liveAfterHead.contains v then m.insert v else m) {}
 
-/-- Each statement of a list with the variables live after it. -/
-def withAfter (k : LCtx) (after : VS) : List St → List (St × VS)
-  | [] => []
-  | x :: xs =>
-    let rest := withAfter k after xs
-    let a := match rest with
-      | [] => after
-      | (y, ay) :: _ => liveSt k ay y
-    (x, a) :: rest
-
 instance : Inhabited Text := ⟨.nil⟩
 
 mutual
-partial def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
+def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
   let c : Fc := { c0 with mv := moveSet c0 k after x }
   match x with
   | .set x e => setText c x e
@@ -677,35 +696,40 @@ partial def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
   | .ret e => j [s "return ", ex c e, s ";\n"]
   | .retVoid => s "return;\n"
   | .unreachable => s "__nm_trap();\n"
-  | .ite cnd t e => j [s "if ", condText c cnd, s " {\n", sts c0 k after t, s "} else {\n", sts c0 k after e, s "}\n"]
+  | .ite cnd t e => j [s "if ", condText c cnd, s " {\n", (stsL c0 k after t).1, s "} else {\n", (stsL c0 k after e).1, s "}\n"]
   | .sw ty e arms d =>
-      j [s "match (", paren (ex c e), s " as ", s (bitsTy ty), s ") {\n", swArms c0 k after ty arms, s "_ => {\n", sts c0 k after d,
+      j [s "match (", paren (ex c e), s " as ", s (bitsTy ty), s ") {\n", swArms c0 k after ty arms, s "_ => {\n", (stsL c0 k after d).1,
          s "}\n}\n"]
   | .loop l body =>
       let head : VS := if c0.moves then liveSt k after (.loop l body) else {}
       let k' : LCtx := { brk := (l, after) :: k.brk, cont := (l, head) :: k.cont }
       let tick := if c.guarded then j [s "__nm_tick(\"", s (rustStr c.def_), s "\");\n"] else s ""
-      j [loopLabel l, s ": loop {\n", tick, sts c0 k' head body, s "}\n"]
+      j [loopLabel l, s ": loop {\n", tick, (stsL c0 k' head body).1, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
   | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (ex c e), s ");\n"]
   | .cases n e arms d =>
-      j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n arms, s "_ => {\n", sts c0 k after d, s "}\n}\n}\n"]
-partial def sts (c : Fc) (k : LCtx) (after : VS) (xs : List St) : Text :=
-  if c.moves then stsA c k (withAfter k after xs)
-  else stsA c k (xs.map fun x => (x, {}))
-partial def stsA (c : Fc) (k : LCtx) : List (St × VS) → Text
+      j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n arms, s "_ => {\n", (stsL c0 k after d).1, s "}\n}\n}\n"]
+/-- The statements of a list and the variables live before them: each statement is printed with the variables live after
+it (`after` for the last), found from the right. -/
+def stsL (c : Fc) (k : LCtx) (after : VS) : List St → Text × VS
+  | [] => (Text.nil, after)
+  | x :: xs =>
+    let (t, lv) := stsL c k after xs
+    if c.moves then (.cat (st c k lv x) t, liveSt k lv x)
+    else (.cat (st c k {} x) t, {})
+def swArms (c : Fc) (k : LCtx) (after : VS) (ty : Ty) : List (Nat × List St) → Text
   | [] => Text.nil
-  | (x, a) :: xs => .cat (st c k a x) (stsA c k xs)
-partial def swArms (c : Fc) (k : LCtx) (after : VS) (ty : Ty) : List (Nat × List St) → Text
-  | [] => Text.nil
-  | arm :: rest => .cat (j [sp arm.1, s (bitsTy ty), s " => {\n", sts c k after arm.2, s "}\n"]) (swArms c k after ty rest)
-partial def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) : List (String × List String × List St) → Text
+  | arm :: rest => .cat (j [sp arm.1, s (bitsTy ty), s " => {\n", (stsL c k after arm.2).1, s "}\n"]) (swArms c k after ty rest)
+def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) : List (String × List String × List St) → Text
   | [] => Text.nil
   | arm :: rest =>
-    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", binderAssign c 0 arm.2.1, sts c k after arm.2.2, s "}\n"])
+    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", binderAssign c 0 arm.2.1, (stsL c k after arm.2.2).1, s "}\n"])
       (caseArms c k after n rest)
 end
+
+/-- The statements of a list, each printed with the variables live after it. -/
+def sts (c : Fc) (k : LCtx) (after : VS) (xs : List St) : Text := (stsL c k after xs).1
 
 mutual
 def jumpsSt : St → Bool
