@@ -98,6 +98,9 @@ pub struct Host<P: Program> {
     pub faults: Vec<(u8, Fault)>,
     /// the last step handled a `Fault` event: a fault now (its step's or the view after it) is not reported again
     in_fault: bool,
+    /// a frame with two nodes at one address is refused (a test host, the default); a shipped build (the window) sets it
+    /// false and draws such a frame without those addresses (WG-6968, owner decision Q6 d)
+    pub address_strict: bool,
 }
 
 /// 64 bits from the operating system: the keys of a fresh `RandomState`, which std seeds from the system's random
@@ -133,7 +136,7 @@ impl<P: Program> Host<P> {
             state, authority, effects: Effects::default(), transcript: Vec::new(), io: Box::new(HeadlessIo::default()),
             inbox: VecDeque::new(), log: Vec::new(), replaying: false, recorded: VecDeque::new(),
             started: false, replay_entropy: None, entropy: os_entropy, prof: Default::default(), revision: 0, view_cache: None,
-            view_fault: None, faults: Vec::new(), in_fault: false,
+            view_fault: None, faults: Vec::new(), in_fault: false, address_strict: true,
         })
     }
 
@@ -283,6 +286,7 @@ impl<P: Program> Host<P> {
         let v = contained(|| P::view(&self.state, w.round() as i32, h.round() as i32))
             .map_err(|f| ModelError::Fault { def: f.def, message: f.message })??;
         v.validate()?;
+        v.check_addresses(self.address_strict)?;
         Ok(v)
     }
 
@@ -317,6 +321,7 @@ impl<P: Program> Host<P> {
         };
         let t1 = crate::telemetry::Stopwatch::start();
         v.validate()?;
+        v.check_addresses(self.address_strict)?;
         self.prof.validate_ns += t1.ns();
         let v = std::rc::Rc::new(v);
         self.view_cache = Some((self.revision, wi, hi, v.clone()));
@@ -405,7 +410,7 @@ mod tests {
         fn init() -> u32 { 0 }
         fn view(s: &u32, _: i32, _: i32) -> Result<Frame, ModelError> {
             if *s == 2 { std::panic::panic_any::<(&'static str, String)>(("app.view", "view of two".into())) }
-            Ok(Frame { style: crate::ui::tests::style(), background: crate::model::Color { r: 0, g: 0, b: 0, a: 255 }, nodes: Vec::new(), title: format!("n{s}") })
+            Ok(Frame { style: crate::ui::tests::style(), background: crate::model::Color { r: 0, g: 0, b: 0, a: 255 }, nodes: Vec::new(), title: format!("n{s}"), bindings: Vec::new() })
         }
         fn step(s: u32, _now: u64, e: Event) -> (u32, Vec<Command>) {
             let cmds = vec![Command::LogWrite(format!("click at {s}"))];
