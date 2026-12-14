@@ -66,7 +66,7 @@ def rpc(server, ident, method, **params):
     server.stdin.flush()
     line = server.stdout.readline()
     if not line:
-        raise RuntimeError("ingestion server closed before replying")
+        raise RuntimeError(f"ingestion server closed during {method} (exit {server.wait()})")
     response = json.loads(line)
     if response.get("id") != ident:
         raise RuntimeError("unexpected reply from the ingestion server")
@@ -118,6 +118,10 @@ def main():
                     record.update(module=mod, revision=receipt["rev"], declarations=result["declarations"],
                                   exactHeader=exact)
                     count += 1
+                except RuntimeError as error:
+                    record["error"] = str(error)
+                    emit(record)
+                    raise RuntimeError(f"{path}: {error}") from error
                 except (ValueError, OSError, KeyError) as error:
                     record["error"] = str(error)
                 emit(record)

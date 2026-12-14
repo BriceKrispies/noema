@@ -109,6 +109,14 @@ def main():
             raise ValueError("the import-only root module has no exact writer")
         if query("lean.writeHeader", module="Noema")["source"].encode("utf-8") != blob:
             raise ValueError("root module reconstructed from compiler imports differs from the Git blob")
+        requests = [{"jsonrpc": "2.0", "id": i, "method": "lean.ingestModule", "params": {"module": name}}
+                    for i, name in enumerate(["Noema", "NoemaShell"], 1)]
+        stream = "".join(json.dumps(r) + "\n" for r in requests).encode("utf-8")
+        process = subprocess.run(["lake", "--no-build", "env", dist, "--db", db, "rpc"],
+                                 input=stream, stdout=subprocess.PIPE, check=True)
+        replies = [json.loads(line) for line in process.stdout.splitlines()]
+        if [r.get("result", {}).get("module") for r in replies] != ["Noema", "NoemaShell"]:
+            raise ValueError("consecutive compiler imports did not both return on the same RPC connection")
         check_source_files(Path(tmp), dist, bin_dir / ("noema-lang" + suffix))
 
     result = json.loads(call(ingest, "--module", "Noema.Wasm.GenBase", "--const",

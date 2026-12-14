@@ -2332,6 +2332,148 @@
     "the tables are fixed to Unicode 18.0.0; a new version is a regeneration with tools/unicode-normalization"],
    "capability":
    "std.str.nfd, std.str.nfc and std.str.is_nfc: canonical Unicode normalization of all text (Unicode 18.0.0)"},
+  {"status": "implemented",
+   "source": "WG-6976.json",
+   "modules":
+   ["TypeScriptPlugin.JsPromise",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsHost",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsLibStd"],
+   "limitations":
+   ["Promises are settled values: reactions run at registration, not as microtasks after the synchronous turn (the sequential model already used for await), so the exact domain excludes every program in which synchronous code between a .then() registration and the await (or other observation) of its derived promise has an observable side effect that would order against the handler — for example a handler that pushes to an array or increments a captured variable while intervening synchronous code also writes that array or variable, or reads it before the handler's write would have run in Node; in such a program the model's order differs from Node's",
+    "Promise.all keeps the first rejection in iteration order, which is the specification's time-order rule specialised to settled promises (every element is already settled, so reactions enqueue in iteration order); pending promises, thenables (js.refused.promise-thenable) and new Promise settlement are refused by name, so no temporal race is approximated",
+    "A receiver typed PromiseLike, a union typed receiver, or a receiver that is not a settled promise value at run time is refused by name (js.refused.promise-receiver); a thenable heap object is js.refused.promise-thenable, as Promise.resolve already refused it",
+    "A handler that is not an inline closure in a heap function, a named function of the program, or (without the heap) an inline pure closure or named non-heap function is refused by name (js.refused.function-value); in a pure callback a throwing inline handler is refused (js.refused.callback-effect)",
+    "Promise statics other than resolve, reject and all stay js.refused.promise-interleave"],
+   "capability":
+   "JavaScript promises in the TypeScript plugin's layer-3 translation (WG-6976): settled promise values (js.Value prom/rej) with typed reaction operations in TypeScriptPlugin.JsPromise - js.lib.promiseResolveV, js.lib.promiseThenV, js.lib.promiseFinallyV, js.lib.promiseAllV over values and js.heap.promiseThen, js.heap.promiseFinally, js.heap.promiseAll (plus the host-lifted promiseThen.host and promiseFinally.host) with the heap; Promise.prototype.then/catch/finally on a receiver typed Promise<...>, Promise.all and Promise.reject in the translation, with rejection propagation, handler-throw to rejection, adoption of a handler's returned promise, and Promise.all values in iteration order with the first rejection in iteration order kept; agreement against the pinned Node oracle in fixtures/promise-resolve (cases t06-t24) and fixtures/host-boundary (c012-c013, host-relative). The generated invokers js.heap.invoke and js.heap.invokeH pack a trailing rest parameter (js.lib.arrRestRaw) and type-check under the census program."},
+  {"status": "implemented",
+   "source": "WG-6977.json",
+   "modules":
+   ["plugins/typescript/TypeScriptPlugin/JsArrays.lean",
+    "plugins/typescript/TypeScriptPlugin/JsHeap.lean",
+    "plugins/typescript/TypeScriptPlugin/JsTranslate.lean"],
+   "limitations":
+   ["The receiver is an array value or heap array; a host handle as the receiver keeps the runtime refusal",
+    "In the pure fold a function expression that reads its own this is refused (js.refused.closure-this); only an effect-free thisArg is evaluated and unused there (an effectful or throwing thisArg refuses the whole function with js.refused.function-value at the predicate), and thisArg is threaded only in the heap form",
+    "A predicate that is neither a literal nor a function value the heap invoker can call keeps js.refused.function-value"],
+   "capability":
+   "Array.prototype.find in layer 3 (WG-6977, ECMA-262 23.1.3.9): a pure fold (js.lib.arrFind1/arrFind2/arrFind3) for an inline literal predicate of one to three parameters and the heap form (js.heap.findF/findGo, with its host-lifted copy) for a predicate with effects or captures, both calling the predicate in order, stopping at the first truthy answer, passing (element, index, array) and thisArg in the heap form, and answering undefined when nothing matches. Fixture plugins/typescript/fixtures/array-find agrees with Node on 15 cases (first match, no match, empty, capture, index/array parameters, predicate side effects showing order and stop, thisArg with a class method predicate)."},
+  {"status": "implemented",
+   "source": "WG-6977.json",
+   "modules":
+   ["plugins/typescript/TypeScriptPlugin/JsHost.lean",
+    "plugins/typescript/TypeScriptPlugin/JsTranslate.lean",
+    "plugins/typescript/agreement/driver.mjs"],
+   "limitations":
+   ["The recorded elements are a snapshot at GetIterator time: a live, infinite or mutating host iterator and the step-by-step iterator protocol as requests are not modelled",
+    "Only for...of takes the [iter, h] operation; spread, destructuring and yield* over a host collection keep their existing paths and refusals",
+    "Inside a pure callback the iteration stays js.refused.host-iteration",
+    "A local holding a host handle is recognised only by the checker's type text naming a host-declared type (alias-typed and host-access forms included); an any- or generic-typed local takes the ordinary walk and runtime-refuses js.refused.not-iterable, with no [iter] request"],
+   "capability":
+   "Iteration over a host collection in layer 3 (WG-6977): for (const x of h) where h may be a host handle makes one host request [iter, h] (js.host.iterElemsV/iterElemsH) answered with the recorded elements as an array value, walked in order by the ordinary for-of walk; the Node driver's handle Symbol.iterator makes the same request. Fixture plugins/typescript/fixtures/host-iteration agrees with Node on 7 cases (direct call, through a local, break, empty, record elements, host global, a host throw on the iteration request)."},
+  {"status": "implemented",
+   "source": "WG-6978.json",
+   "modules":
+   ["plugins/typescript/TypeScriptPlugin/JsHost.lean",
+    "plugins/typescript/TypeScriptPlugin/JsTranslate.lean",
+    "plugins/typescript/TypeScriptPlugin/JsCensus.lean",
+    "plugins/typescript/TypeScriptPlugin/JsAmbient.lean",
+    "plugins/typescript/agreement/driver.mjs",
+    "plugins/typescript/FORMAT.md"],
+   "limitations":
+   ["host constructors are host-relative evidence: the host's answers are the semantics; a construction in a closure callback is a host-relative closure, and one in a position that must stay a pure kernel function or where its request cannot be sequenced still refuses by that position's name (`callback-effect`, `host-access-position`)",
+    "`new Promise(executor)` refuses as `js.refused.promise-interleave`: pending settlement and promise jobs are the promise family's model",
+    "the Date clock is modelled only for the no-argument forms in effect positions (a default parameter included; a closure callback reading it is a host-relative closure); a clock read with an argument keeps `js.refused.date-clock`, and a non-ISO date text keeps the D20 runtime refusal `js.refused.date-parse-non-iso`",
+    "a `.d.ts` file or `declare` subtree that fails the structural check (a runtime statement, an initializer detected from the exported value children, a body, an import-equals, a decorator, a heritage-expression call) is not accounted: its nodes keep the ordinary refusals",
+    "WebAssembly module compilation and instance/export calls are the Wasm family's: here they are host requests answered by the host, and export calls on a modelled instance keep their ordinary refusals"],
+   "capability":
+   "Completed modelled host boundary for the TypeScript plugin (WG-6978): host constructors the declarations give (DOM/web-worker classes and host-module classes) construct through the generic `[new,f,args...]` host request in effect positions, with their declared signatures as the boundary; the Date clock (`new Date()`/`Date.now()` with no argument) is the recorded host request `[clock]` (listed as `CLOCK`, answered from the case, converted by the modelled Date constructor/clip rules), so ISO/local parsing, `getTime` and `toISOString` agree with Node including invalid dates (NaN time, thrown RangeError); a may-throw `toISOString` of a Date-typed receiver is sequenced with its completion checked, and modelled calls with may-throw or host operands are read through `genCall` instead of refusing as `call-position`; ambient `.d.ts` files and `declare module`/`declare global` subtrees are accounted one-for-one as host-boundary declaration entries only after a structural declarations-only check (`TypeScriptPlugin.JsAmbient`), and imports of host modules link as host-boundary entries instead of `external-module`; the `WebAssembly` namespace is declared as a modelled host global whose instantiate operations are host requests."},
+  {"status": "implemented",
+   "source": "WG-6979.json",
+   "modules":
+   ["plugins/typescript/TypeScriptPlugin/JsTranslate.lean",
+    "plugins/typescript/TypeScriptPlugin/JsCensus.lean",
+    "plugins/typescript/TypeScriptPlugin/JsHost.lean",
+    "plugins/typescript/TypeScriptPlugin/JsModules.lean",
+    "plugins/typescript/agreement/driver.mjs",
+    "plugins/typescript/fixtures/module-eval"],
+   "limitations":
+   ["a member call on a dynamic-import namespace bound to a local (`const m = await import(x); m.f()`) is not carried (`js.refused.method-<name>`); the carried forms are returning/casting the namespace and calling a member on the awaited import itself",
+    "a dynamic import with other than one argument is `js.refused.call-arity`, and in a pure callback `js.refused.callback-effect`",
+    "the driver's recorded source covers specifiers resolving to a project file, a data: URL, or a blob: URL minted in the same call; an uninstalled bare specifier has no recorded source",
+    "boot and bootTool still refuse callee-refused at their `upgradeFromAttributes` roots (`js.refused.host-iteration`, registry.ts:20) and cancel at `refreshMember` (`js.refused.promise-interleave`, index-page.ts:170): host iteration and Promise.all interleaving are sibling capabilities, not module evaluation",
+    "mount (laser-panel) now reaches its closure-capture refusal (the recursive frame closure); closure captures are a sibling forms capability"],
+   "capability":
+   "TypeScript module evaluation, mutable module state and dynamic import (WG-6979): every top-level statement and binding of a module is a piece of module evaluation (cell initialisers, including declarations without initialisers, and top-level statements as `js.Res` constructs in `TypeScriptPlugin.JsCensus`/`JsTranslate.translateCellInitR`/`translateModuleStmtR`); `js.mod.eval:<file>` runs the import closure's pieces in the entry module's own DFS order (`TypeScriptPlugin.JsModules.evalOrderFrom`) before a call, answering host requests from the case, so a call observes the state the top-level statements left. Mutable module bindings are starting-heap cells observed live across modules (the WG-6636 cell model, now without unknown-state refusals in corpus/web: host-relative stylesheet cell initialisers translate through `taggedTemplateHeap`, and the fixpoint's full rounds run sequentially (`js.fixpoint.seqround`) so mutual piece/callee cycles settle instead of oscillating to `js.refused.fixpoint-limit`). The census agrees with the translation: group nodes (variable statement/list, namespace block/declaration, enum tables) carry the aggregate outcome of their declarations, and runtime nodes in type-only or ambient contexts are erased (`TypeScriptPlugin.JsCensus.verdictMap`). Dynamic import `import(specifier)` is the modelled host module-load effect `[loadModule, specifier]` (`js.host.loadModuleV`/`loadModuleH` in `TypeScriptPlugin.JsHost`, evidence host-relative): the evaluated specifier is recorded at the boundary and the agreement driver loads the recorded source (resolved file, data: URL text, or the Blob argument string recorded in the `new Blob` request) behind a handle-exporting wrapper module, so calls into the loaded module are recorded requests on both sides; arbitrary runtime code is never translated to definitions. Ambient-object calls in effect position (`Math.min` with effectful operands) sequence through `genCall`/`methodCall` (`ambientObjCall`). On corpus/web: module-statement, module-initialiser-refused, module-state-unknown, module-binding and dynamic-import refused nodes are each zero in both censuses; registerElement, raw, isRaw, importFromString and loadWidget are defined; js-agree passes 1525 of 1525 including the nine failureText module-evaluation cases. Fixture `plugins/typescript/fixtures/module-eval` cases t005-t010 cover state across modules, init order and the three dynamic-import shapes against Node."},
+  {"status": "implemented",
+   "source": "WG-6979.json",
+   "modules":
+   ["plugins/typescript/TypeScriptPlugin/JsTranslate.lean",
+    "plugins/typescript/TypeScriptPlugin/JsCensus.lean",
+    "plugins/typescript/TypeScriptPlugin/JsClasses.lean",
+    "plugins/typescript/TypeScriptPlugin/JsAgree.lean",
+    "plugins/typescript/fixtures/module-eval"],
+   "limitations":
+   ["a TDZ read in a position the sequencing cannot check (a compound assignment or increment of the cell) is refused `js.refused.module-tdz-read` rather than throwing at run time; over-refusal there is by design, silent `undefined` is not",
+    "the TDZ union over all entry orders can mark a cell TDZ for an entry that never co-evaluates the reading piece; the runtime check then decides, at the cost of the thrown-completion flag on its readers",
+    "the TDZ judging set is effectful pieces plus pieces whose subtree references a module cell (direct reads included); judging every piece instead marked a cell TDZ by its own pure initialiser and refused its readers on corpus/web, so that widening was narrowed back (WG-6979 final fix)",
+    "a same-file direct TDZ read is a checker error (TS2448) that makes the exporter refuse the whole file before translation, so a case over such a file runs loud (`stuck:unknown definition` from the absent construct) rather than agreeing; the fixture form suppresses the diagnostic with `@ts-expect-error` and then throws correctly"],
+   "capability":
+   "WG-6979 resubmission fixes: a no-initialiser `var` cell piece is a heap identity, not a define of `undefined` (instantiation pre-defines `var` bindings, so `x = 5; var x;` keeps 5; `TypeScriptPlugin.JsTranslate.translateCellInitR`); the temporal dead zone is computed per entry module (a cell is TDZ-marked when in any entry's `evalOrderFrom` order an effectful reaching piece precedes its declaration, and the no-check exception in `tdzName` requires precedence in all relevant entry orders, with the runtime `cellHas` check as backstop -- a cycle entered the other way round throws the ReferenceError instead of reading silent `undefined`); and the agreement case parser trims trailing carriage returns from every line (`TypeScriptPlugin.JsAgree.rtrimStr`), so a CRLF final case line keys its construct correctly instead of running under a name no definition has. Fixture `plugins/typescript/fixtures/module-eval` cases t011-t014 cover the var shape, the per-entry TDZ cycle, and both rotations of an import cycle against Node; `badArity` records the two-argument import refusal (`js.refused.call-arity`) in the fixture census (`expected.txt`)."},
+  {"status": "partial",
+   "source": "WG-6980.json",
+   "modules":
+   ["TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsCensus"],
+   "limitations":
+   ["ToolCard in corpus/web is not fully defined in this worktree: its #init construct refuses js.refused.module-initialiser-refused at the STYLE read (tool-card.ts:18), because the STYLE cell's tagged-template init refuses js.refused.tagged-template-callee (its callee css makes host requests) - that tagged-template/host work is a sibling family's, so the ToolCard class construct itself refuses js.refused.callee-refused (the #init definition it would call is absent). ToolCard#s:tool and ToolCard#dec do translate (host-relative). Separately, corpus/web's element decorator chain is refused independently of this task and identically in the base: registerElement refuses js.refused.module-state-unknown (registry.ts:8:3), so the returned closure (closure:1107) refuses js.refused.callee-refused (registry.ts:13:5), while registry#cell itself is TRANSLATED; that chain is WG-6979 territory, and the #dec pieces therefore fail at run time when module evaluation reaches them even though the class constructs are defined host-relative.",
+    "The decorator context carries no access or addInitializer members: a decorator using them calls undefined (js.refused.not-callable at run time).",
+    "A field decorator returning a function (it would evaluate the field initialiser) and a class decorator returning a different class are js.refused.decorator-result at run time; a result that is neither undefined nor a function throws the standard TypeError Function expected. Decorators on static methods/accessors refuse the piece at translation time (js.refused.decorator-static); auto-accessor members refuse the class (js.refused.accessor-declaration).",
+    "A plain function-declaration decorator that passes the class to the host and needs a call-back answer (host constructs it) hits the host boundary's existing js.refused.host-callback-without-function; factory-returned (closure) decorators thread the heap and carry call-backs, as in the fixture and in corpus/web's element decorator.",
+    "Heritage is modelled only for an identifier (through parentheses) base: a member-access or call heritage stays js.refused.class-extends. Member decorator nodes other than a class's first take their census verdict from their member construct, not from the #dec piece.",
+    "Function-local decorated classes are not applied per call: the #dec construct, the class and any enclosing function refuse js.refused.decorator-local by name (their static pieces are excluded from module evaluation, so the module still evaluates).",
+    "An array value written to a FunctionExpression closure stored as a setter by decorator replacement is read as packed call arguments (the invoker cannot tell it from a packed call); object-literal accessors and non-array writes are exact.",
+    "A decorated class expression in an initialiser position is contained like a function-local class: its piece is excluded from module evaluation, its construct and readers refuse by name, and its decorator side effects do not run (sibling functions sharing its log miss them), rather than the class being applied when the expression evaluates."],
+   "capability":
+   "Complete class translation for the TypeScript plugin (WG-6980): standard decorator application at class definition (one #dec construct per decorated class, in tsc 5.0.2 emit order: class decorator expressions, member decorator expressions in source order, member applications grouped static methods/accessors, instance methods/accessors, static fields, instance fields (each source-ordered, bottom-up per element), class applications bottom-up; called through js.heap.invokeH with a {kind,name,static,private} context record, so a registration decorator that calls customElements.define runs as modelled host requests with the class as a value); method and accessor replacement results threaded through stacked decorators (prototype defineOwn / js.classes.accessorFn, invoked through [[Get]]/[[Set]]); heritage over a host class through a parenthesised or plain identifier (hostBase super chaining as in WG-6643); decorated field declarations in field initialisation order; ambient declaration nodes classed erased in the census. Fixture plugins/typescript/fixtures/class-decorators (15 Node-agreeing cases). Web corpus: FeePreview, its show method and both classes' #dec pieces are host-relative defined; js.refused.decorator/class-declaration/constructor/heritage-clause/method-declaration/property-declaration NAME counts are 0 and Decorator KIND refused is 0; js-agree unchanged at 1516/1525."},
+  {"status": "implemented",
+   "source": "WG-6981.json",
+   "modules": ["TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["In an unchecked expression position a tag that threads the heap or may throw refuses as js.refused.call-position, as an ordinary call there does",
+    "A tag whose body reads the template strings' raw array, or that leaks the strings array's identity, refuses as js.refused.tagged-template-raw / js.refused.template-object-identity",
+    "A tag computed at run time (not an identifier, namespace member or parenthesised form) refuses as js.refused.tagged-template-tag"],
+   "capability":
+   "Tagged-template calls generally (WG-6981): in a checked position the tag is called as a call expression is, host-making tags included, so a module constant built by a host-relative tag (css) is a defined host-relative cell; the strings array and substitutions are the call's arguments, a rest-parameter tag takes the substitutions as its rest array"},
+  {"status": "implemented",
+   "source": "WG-6981.json",
+   "modules":
+   ["TypeScriptPlugin.JsRegex",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsRegexAgree"],
+   "limitations":
+   ["Flags i and u and every other flag letter refuse by name (js.refused.regexp-flag-i, js.refused.regexp-flag-u, js.refused.regexp-flags)",
+    "Lookbehind, named backreferences, octal escapes, named replacements, quantified assertions and malformed patterns refuse by name; a literal used as a value refuses as js.refused.regular-expression-literal",
+    "replaceAll with a regular-expression pattern refuses as js.refused.method-replace-all; match without g refuses as js.refused.regexp-match-exec",
+    "Format.serverTime (corpus/web) remains refused js.refused.call-position: a may-throw call (toISOString) as a method receiver in an unchecked position (its pattern is in the subset)"],
+   "capability":
+   "JavaScript RegExp subset over the shared matcher (WG-6621, completed WG-6981): literals with flags g/m/s/y, classes, group, alternation, quantifier, lookahead, backreference and anchor forms as stated in plugins/typescript/FORMAT.md; test, search, replace (template or one-parameter function), global match, split without groups, replaceAll with a string pattern; string methods on host-answered string receivers sequenced through the modelled matcher; census and translation name RegExp nodes alike"},
+  {"status": "implemented",
+   "source": "WG-6981.json",
+   "modules":
+   ["TypeScriptPlugin.JsHost",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsLib"],
+   "limitations":
+   ["Module bytes, memory contents and export implementations are the host's: instantiate answers and exports calls are host requests, exact only given the host's answers (host-relative evidence class)",
+    "The WebAssembly global's own classification beyond the const handle (compile, validate, Module and friends as requests) is the host family's declaration work; here only the namespace-as-handle shape is fixed"],
+   "capability":
+   "WebAssembly instantiation and exports as foreign calls (WG-6981): the ambient WebAssembly global is a host handle; instantiate/instantiateStreaming are host operations over the recorded source argument; an instance's exports record (a .exports access whose member symbol is the library's own declaration, or a binding of one through casts) is hostish, so member reads and calls are host requests typed by the program's casts, with no export-name matching; an i64 result is a BigInt value converted by ToNumber's correctly rounded integer primitive"},
   {"status": "partial",
    "source": "WG-6996.json",
    "modules": ["LeanElab.Index", "NoemaShell.IngestMain"],
@@ -2372,7 +2514,7 @@
    "capability":
    "Lower safe Lean type abbreviations through their definitions when translating executable functions into the Noema kernel. The explicit differential check for Noema.Wasm.Gen.importName exercises Noema's own effect identifier type."}],
  "audit":
- {"violation_count": 1,
-  "modules_audited": 404,
+ {"violation_count": 0,
+  "modules_audited": 408,
   "exported_theorems": 2233,
-  "constants_audited": 62542}}
+  "constants_audited": 62777}}
