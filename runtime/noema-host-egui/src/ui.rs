@@ -663,7 +663,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     ui.painter().with_clip_rect(rr.intersect(ui.clip_rect())).text(rr.center() + o, egui::Align2::CENTER_CENTER,
                         text.text.as_str(), font_id(text.size, text.font), fg);
                 }
-                if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
+                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             }
             Node::Icon(r, k, c) => paint_mask(ui, layout, rect(*r), k, color(*c)),
             Node::IconButton { id, rect: r, label, mask, enabled, selected, tip } => {
@@ -696,7 +696,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                         paint_mask(ui, layout, at(0.0), mask, v.text_color());
                     }
                 }
-                if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
+                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             }
             Node::GlyphIcon(r, g, st) => paint_glyph(ui, layout, rect(*r), g, *st),
             Node::GlyphButton { id, rect: r, label, glyph, enabled, selected, tip } => {
@@ -733,7 +733,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                         paint_glyph(ui, layout, at(0.0), glyph, st);
                     }
                 }
-                if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
+                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             }
             Node::Number { id, rect: r, label, value, min, max, tip } => {
                 layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
@@ -811,9 +811,37 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
     }
 }
 
+/// The click of `resp` this frame as `Click(id, info)` carries it (WG-6874 C15), or `None` when it was not clicked.
+/// The button is the one that clicked the control; the count is egui's (2 for the second click of a double click, 3 for
+/// a triple); a click by no button is egui's activation of a focused control by Enter or Space, source `Keyboard`,
+/// count 1; a pointer click while a touch is down is `Touch`.  egui does not tell a pen from a mouse, so this
+/// host reports no `Pen` (docs/design/app-runtime.md section 13a).
+pub fn click_info(ui: &egui::Ui, resp: &egui::Response) -> Option<crate::model::ClickInfo> {
+    use crate::model::{ClickInfo, ClickSource, MouseButton};
+    use egui::PointerButton as P;
+    let (touch, m) = ui.input(|i| (i.any_touches(), i.modifiers));
+    let pointer = |s| if touch { ClickSource::Touch } else { s };
+    let by = [(P::Primary, MouseButton::Primary), (P::Secondary, MouseButton::Secondary), (P::Middle, MouseButton::Middle),
+        (P::Extra1, MouseButton::Back), (P::Extra2, MouseButton::Forward)].into_iter().find(|(p, _)| resp.clicked_by(*p));
+    let (button, count, source) = match by {
+        Some((p, b)) => (b, if resp.triple_clicked_by(p) { 3 } else if resp.double_clicked_by(p) { 2 } else { 1 }, pointer(ClickSource::Mouse)),
+        // egui's activation of a focused control by Enter or Space: `clicked` with no button clicked
+        None if resp.clicked() => (MouseButton::Primary, 1, ClickSource::Keyboard),
+        None => return None,
+    };
+    Some(ClickInfo { button, count, mods: click_mods(m), source })
+}
+
+/// The modifiers of a click (`std.app.Mods`) from egui's: `primary` is egui's `command` (Ctrl on Windows and Linux,
+/// Command on macOS); `platform` is the other of Ctrl and Command, told from which of the two `command` follows, so a
+/// recorded input gives the same value on every machine.  egui does not report the Windows logo key, so `platform` is
+/// false on Windows and Linux.
+pub fn click_mods(m: egui::Modifiers) -> crate::model::Mods {
+    let platform = if m.command == m.ctrl && m.command != m.mac_cmd { m.mac_cmd } else { m.ctrl };
+    crate::model::Mods { shift: m.shift, alt: m.alt, primary: m.command, platform }
+}
+
 /// The modifier bits of `std.app.Event` (shift 1, ctrl 2, alt 4, logo 8; the logo bit is the Command key on macOS).
-/// The modifiers held at a click, as `Click(id, mods)` carries them (WG-6947: Ctrl-click and Shift-click).
-pub fn click_mods(ui: &egui::Ui) -> u8 { mods_of(ui.input(|i| i.modifiers)) }
 
 pub fn mods_of(m: egui::Modifiers) -> u8 { m.shift as u8 | (m.ctrl as u8) << 1 | (m.alt as u8) << 2 | (m.mac_cmd as u8) << 3 }
 
