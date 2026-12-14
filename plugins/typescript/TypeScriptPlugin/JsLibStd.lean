@@ -766,6 +766,16 @@ def arrRest : DefDecl :=
             letB (iteB (ilt len i) len i) fun from_ => arrVB (arrSliceB vTy (fst fs) from_ (isub len from_))) ]
       (failB vTy "js.refused.not-an-array")
 
+/-- The raw rest array of an array value from index `i` on: the kernel parameter a rest parameter takes
+(`js.heap.invoke` packing a call's arguments for a rest-parameter callee), as a raw array of values. -/
+def arrRestRaw : DefDecl :=
+  def2 vTy .int (.array vTy) fun a i =>
+    valueCase a
+      [ (5, 1, fun fs =>
+          letB (arrLenB vTy (fst fs)) fun len =>
+            letB (iteB (ilt len i) len i) fun from_ => arrSliceB vTy (fst fs) from_ (isub len from_)) ]
+      (failB (.array vTy) "js.refused.not-an-array")
+
 /-- The library definitions, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.trunc", truncDef), ("js.lib.pow2Int", pow2Int), ("js.lib.fracMant", fracMant), ("js.lib.fracExp", fracExp),
@@ -784,7 +794,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.lib.arrFilter1", arrFilter1), ("js.lib.arrFilterTruthy", arrFilterTruthy), ("js.lib.arrJoin", arrJoin),
     ("js.lib.normZero", normZero), ("js.lib.restConcat", restConcat), ("js.lib.setFrom", setFrom), ("js.lib.setHas", setHas), ("js.lib.recGet", recGet), ("js.lib.getProp", getProp), ("js.lib.checkNullish", checkNullish),
     ("js.lib.propKey", propKey), ("js.lib.unNum", unNum), ("js.lib.unBool", unBool), ("js.lib.unStr", unStr),
-    ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.awaitV", awaitV),
+    ("js.lib.isThrown", isThrown), ("js.lib.thrownVal", thrownVal), ("js.lib.arrRestRaw", arrRestRaw), ("js.lib.awaitV", awaitV),
     ("js.lib.finishAsync", finishAsync), ("js.lib.ofIntLen", ofIntLen), ("js.lib.isIntegerV", isIntegerV), ("js.lib.isSafeIntegerV", isSafeIntegerV),
     ("js.lib.isFiniteV", isFiniteV), ("js.lib.isNaNV", isNaNV), ("js.lib.includesV", includesV), ("js.lib.iterArr", iterArr),
     ("js.lib.arrLenNum", arrLenNum), ("js.lib.arrAt", arrAt), ("js.lib.recMerge", recMerge), ("js.lib.arrSpread", arrSpread),
