@@ -486,7 +486,7 @@ async function failing(log: string[], a: number): Promise<number> {
   return 2;
 }
 
-// Negative: iterating a host collection is a refusal by name, not an approximation.
+// Iterating a host collection (WG-6977): the recorded elements walk (see fixtures/host-iteration); no case here.
 export function hostIteration(root: ParentNode): number {
   let n = 0;
   for (const el of root.querySelectorAll("a")) {

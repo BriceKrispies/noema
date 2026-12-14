@@ -32,13 +32,20 @@
 // Each case runs on a fresh module graph (every module URL carries the case), so a module's evaluation, its host
 // requests included, happens in every case, as the translation evaluates it.
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { registerHooks } from "node:module";
 import { join, resolve as resolvePath } from "node:path";
 
 const [mode, first, second] = process.argv.slice(2);
 // taken before the stub host replaces the globals the boundary names
 const setImm = globalThis.setImmediate;
+const RealDate = globalThis.Date;
+// Force Node's lazy web globals to load now, while the real constructors are installed: Node internals load several
+// of them (and undici's modules, which construct some of them) on first touch, and loading one after `installHost`
+// replaced the globals it constructs (TextDecoder, FormData, URL, ...) would run its module against the stub handles.
+for (const name of Object.getOwnPropertyNames(globalThis)) {
+  try { void globalThis[name]; } catch { /* a lazy global this Node does not provide */ }
+}
 const settle = () => new Promise((r) => setImm(r));
 
 function bitsToNumber(hex) {
@@ -69,6 +76,8 @@ function stringOfHex(h) {
 // functions of the program by the order the log first names them, and whether the answers ran out.
 let answers = [];
 let hostLog = [];
+// the requests as (op, raw parts): the recorded inputs a loadModule intercept reads back (the Blob source)
+let reqLog = [];
 let handles = new Map();
 let fnIds = new Map();
 let exhausted = false;
@@ -88,6 +97,7 @@ class NoHost extends Error {}
 function resetHost(as) {
   answers = as;
   hostLog = [];
+  reqLog = [];
   handles = new Map();
   links = new Map();
   fnIds = new Map();
@@ -110,6 +120,7 @@ function renderPart(v) {
 function request(op, parts, args = []) {
   if (exhausted) throw new NoHost("nohost");
   hostLog.push("[" + [op, ...parts.map(renderPart)].join(",") + "]");
+  reqLog.push([op, ...parts]);
   for (;;) {
     if (answers.length === 0) { exhausted = true; throw new NoHost("nohost"); }
     const a = answers.shift();
@@ -133,8 +144,18 @@ function request(op, parts, args = []) {
   }
 }
 
+// The recorded-elements operation behind a handle's `Symbol.iterator` (`[iter, h]`, answered as an array value whose
+// iterator the iteration then walks; a set or a string answer is walked as itself).
+function iterFactory(h) {
+  return () => {
+    const r = request("iter", [h]);
+    if (Array.isArray(r) || typeof r === "string" || r instanceof Set) return r[Symbol.iterator]();
+    throw new TypeError("object is not iterable");
+  };
+}
+
 // A handle: an opaque host value, the same object for the same name within a case. Every access to it is a request; a
-// handle is never a thenable (promise resolution reads `then`) and has no symbol-keyed members. Its `prototype` is the
+// handle is never a thenable (promise resolution reads `then`). Its `prototype` is the
 // handle `<name>.prototype`, read without a request (the structure of a host class, as the translation has it). A member
 // read or written through a prototype handle on an instance of a class that extends a host class is a request on the
 // handle that instance holds. `new` with another new target (`super(...)` of such a class) makes the instance an object of
@@ -145,7 +166,8 @@ function handle(name) {
   const target = (rcv) => (links.has(rcv) ? links.get(rcv) : p);
   p = new Proxy(function () {}, {
     get: (_t, k, rcv) =>
-      k === HOSTFN ? name : typeof k === "symbol" || k === "then" ? undefined
+      k === HOSTFN ? name : k === Symbol.iterator ? iterFactory(target(rcv))
+        : typeof k === "symbol" || k === "then" ? undefined
         : k === "prototype" ? handle(name + ".prototype") : request("get", [target(rcv), k]),
     set: (_t, k, v, rcv) => { request("set", [target(rcv), k, v], [v]); return true; },
     apply: (_t, th, args) => request("apply", [p, th, ...args], args),
@@ -170,7 +192,24 @@ function makeHostFn(name) {
 // The stub host generated from the boundary: a host global variable is read by a request; a host global function or class
 // is the handle of its name. Installed for each case (the handles are the case's).
 let boundary = [];
+let clockOn = false;
+// A boundary with a CLOCK line (WG-6978): the program reads the host clock (`new Date()`/`Date.now()` with no
+// argument), so `Date` is replaced for the case by a delegating constructor whose no-argument form and `now` are the
+// request `[clock]`, answered from the case; every other form delegates to the real `Date`.
+function installClock() {
+  function ClockDate(...args) {
+    if (!new.target) return new RealDate(...args).toString();
+    if (args.length === 0) return new RealDate(request("clock", []));
+    return new RealDate(...args);
+  }
+  ClockDate.prototype = RealDate.prototype;
+  ClockDate.parse = RealDate.parse;
+  ClockDate.UTC = RealDate.UTC;
+  ClockDate.now = () => request("clock", []);
+  Object.defineProperty(globalThis, "Date", { configurable: true, writable: true, value: ClockDate });
+}
 function installHost() {
+  if (clockOn) installClock();
   for (const [kind, name] of boundary) {
     if (kind === "var") {
       Object.defineProperty(globalThis, name, {
@@ -189,7 +228,8 @@ function readBoundary(file) {
   const modules = new Map();
   for (const line of lines(file)) {
     const f = line.split(" ");
-    if (f[0] === "GLOBAL") globals.push([f[1], stringOfHex(f[2])]);
+    if (line === "CLOCK") clockOn = true;
+    else if (f[0] === "GLOBAL") globals.push([f[1], stringOfHex(f[2])]);
     else if (f[0] === "MODULE") {
       const spec = stringOfHex(f[1]);
       if (!modules.has(spec)) modules.set(spec, new Set());
@@ -349,6 +389,56 @@ function lines(file) {
 let preloaded = new Map();
 // The case whose module graph is being loaded: every module URL carries it (`registerHooks` below).
 let caseTag = "";
+// A dynamic import made while a case call runs (WG-6979): the translation's modelled module-load effect
+// (`[loadModule, specifier]`, `TypeScriptPlugin.JsHost`). The resolve hook below intercepts it, logs and
+// answers it as a host request, then loads the recorded module source for the specifier -- the resolved
+// file, a data: URL's text, or the source string recorded at the boundary in the Blob construction that
+// minted the blob: URL -- and hands the program a module whose exports are host handles, so every call
+// into the loaded module is a recorded request on both sides. Static imports (the case's module graph,
+// loaded before the call) are never intercepted.
+let inCall = false;
+
+function recordedSource(url) {
+  if (url.startsWith("file:")) return readFileSync(fileURLToPath(url), "utf8");
+  if (url.startsWith("data:")) {
+    const comma = url.indexOf(",");
+    const meta = url.slice(5, comma);
+    const data = url.slice(comma + 1);
+    return meta.includes("base64") ? Buffer.from(data, "base64").toString("utf8") : decodeURIComponent(data);
+  }
+  if (url.startsWith("blob:")) {
+    for (const req of reqLog) {
+      if (req[0] === "new" && handleNames.get(req[1]) === "Blob") {
+        const first = Array.isArray(req[2]) ? req[2][0] : undefined;
+        if (typeof first === "string") return first;
+      }
+    }
+  }
+  throw new Error("loadModule has no recorded source for " + url);
+}
+
+function exportNames(source) {
+  const names = [];
+  const add = (n) => { if (n && !names.includes(n)) names.push(n); };
+  for (const m of source.matchAll(/export\s+default\b/g)) add("default");
+  for (const m of source.matchAll(/export\s+(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/g)) add(m[1]);
+  for (const m of source.matchAll(/export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)) add(m[1]);
+  for (const m of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const item of m[1].split(",")) {
+      const parts = item.trim().split(/\s+as\s+/);
+      if (parts[0]) add((parts[1] ?? parts[0]).trim());
+    }
+  }
+  return names;
+}
+
+function wrapperSource(source) {
+  let text = "const host = globalThis[Symbol.for(\"noema.host\")];\n";
+  for (const n of exportNames(source)) {
+    text += n === "default" ? "export default host(\"default\");\n" : "export const " + n + " = host(" + JSON.stringify(n) + ");\n";
+  }
+  return text;
+}
 
 async function resolve(dist, key) {
   const colon = key.lastIndexOf(":");
@@ -433,6 +523,14 @@ if (mode === "instrument") {
   // every module of a case's graph carries the case in its URL, so each case evaluates its modules afresh
   registerHooks({
     resolve(spec, context, nextResolve) {
+      if (inCall) {
+        const r = nextResolve(spec, context);
+        request("loadModule", [spec]);
+        // the wrapper module as a data: URL: Node's loader handles data: natively (a custom scheme makes it
+        // construct URLs through the stubbed global instead)
+        const url = "data:text/javascript," + encodeURIComponent(wrapperSource(recordedSource(r.url)));
+        return { url, shortCircuit: true };
+      }
       const r = nextResolve(spec, context);
       const p = context.parentURL ?? "";
       const q = p.indexOf("?noemacase=");
@@ -460,6 +558,7 @@ if (mode === "instrument") {
       }
     }
     resetHost(as);
+    inCall = false;
     installHost();
     preloaded = new Map();
     let res;
@@ -471,6 +570,7 @@ if (mode === "instrument") {
       }
       const isNew = key.startsWith("new:");
       const target = key.startsWith("lib:") ? LIB[key.slice(4)] : await resolve(first, isNew ? key.slice(4) : key);
+      inCall = true;
       let r = isNew ? new target(...argFields.map(parseArg)) : target(...argFields.map(parseArg));
       if (r instanceof Promise) r = await r;
       res = render(r);
@@ -479,6 +579,7 @@ if (mode === "instrument") {
     }
     // jobs the case left running finish before its log is read
     await settle();
+    inCall = false;
     if (exhausted) res = "nohost";
     out.push(id + "\t" + res + (hostLog.length > 0 ? "\t" + hostLog.join(";") : ""));
   }
