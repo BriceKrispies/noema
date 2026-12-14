@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
-"""Input-to-visible latency of canvas gestures in a driven window run (WG-6867).
+"""Latency of canvas gestures in a driven window run (WG-6867; the gate of WG-6889, docs/design/app-runtime.md 13a).
 
     python scripts/stroke-latency.py TRACE FRAMELOG [--gestures 3,4,5] [--names pencil,pencil,line] [--json OUT]
+                                     [--budget-ms 16.7]
+
+Two latencies per sample, both ending at the present of the first frame that shows it:
+
+- **receive-to-present** (`receive_ms`, gated): from the app receiving the sample, the hand-over of its frame's input to
+  the program (`inject_us`).  Its p95 over every selected sample must be at most `--budget-ms`, one refresh interval
+  (16.7 ms at 60 Hz); the script exits 1 when it is not, and prints `GATE FAIL`.
+- **sample-to-screen** (`sample_ms`, reported, no gate): from the sample's recorded time, as below.  The vsync floor
+  makes it about 1.5 frames.
 
 TRACE is the platform trace the window was driven with (`noema-app window --drive TRACE --pace --frame-log FRAMELOG`),
 FRAMELOG the frame log it wrote (`runtime/noema-host-egui/src/framelog.rs`).
@@ -15,7 +24,7 @@ visible in the first frame, from the one it was handed over in, whose canvas rev
 frame presented before it: its latency is that frame's present time minus the sample's time.  A gesture whose canvas
 never changes is not a canvas gesture and is skipped (button clicks).
 
-Prints, per gesture and over all selected gestures, p50/p95/p99/max of the sample latency, of the handling latency of
+Prints, per gesture and over all selected gestures, p50/p95/p99/max of both sample latencies, of the handling latency of
 the gesture's frames (handed over to presented) and of the phases of those frames.
 """
 import json
@@ -91,10 +100,10 @@ def main():
     sel = [int(x) for x in opt["gestures"].split(",")] if "gestures" in opt else list(range(len(gs)))
     names = opt.get("names", "").split(",") if "names" in opt else [f"g{i}" for i in sel]
     report = {"gestures": []}
-    all_lat, all_frames = [], []
+    all_lat, all_rec, all_frames = [], [], []
     for name, gi in zip(names, sel):
         a, b, samples = gs[gi]
-        lat = []
+        lat, rec = [], []
         for (k, t) in samples:
             prev = by.get(k - 1, {}).get("canvas_rev", 0)
             j = k
@@ -104,8 +113,9 @@ def main():
                 continue
             at = by[k]["due_us"] - (frames[k][0] - t) if "due_us" in by[k] else origin + t - t0
             lat.append((by[j]["presented_us"] - at) / 1000.0)
+            rec.append((by[j]["presented_us"] - by[k]["inject_us"]) / 1000.0)
         fr = [by[j] for j in range(a, min(len(rows), b + 3))]
-        g = {"name": name, "frames": [a, b], "samples": len(samples), "latency_ms": stats(lat),
+        g = {"name": name, "frames": [a, b], "samples": len(samples), "receive_ms": stats(rec), "sample_ms": stats(lat),
              "handling_ms": stats([(r["presented_us"] - r["inject_us"]) / 1000.0 for r in fr if r["presented_us"]])}
         for k in ("step_ns", "view_ns", "draw_ns", "cpu_ns"):
             g[k[:-3] + "_ms"] = stats([r[k] / 1e6 for r in fr])
@@ -114,8 +124,9 @@ def main():
         g["release_step_ms"] = by[b]["step_ns"] / 1e6
         report["gestures"].append(g)
         all_lat += lat
+        all_rec += rec
         all_frames += fr
-    report["all"] = {"latency_ms": stats(all_lat),
+    report["all"] = {"receive_ms": stats(all_rec), "sample_ms": stats(all_lat),
                      "handling_ms": stats([(r["presented_us"] - r["inject_us"]) / 1000.0 for r in all_frames if r["presented_us"]]),
                      "step_ms": stats([r["step_ns"] / 1e6 for r in all_frames]),
                      "view_ms": stats([r["view_ns"] / 1e6 for r in all_frames]),
@@ -124,15 +135,22 @@ def main():
     f = lambda s: f"p50 {s['p50']:8.1f}  p95 {s['p95']:8.1f}  p99 {s['p99']:8.1f}  max {s['max']:8.1f}  (n {s['n']})"
     for g in report["gestures"]:
         print(f"{g['name']}: frames {g['frames'][0]}..{g['frames'][1]}, {g['samples']} samples, release step {g['release_step_ms']:.1f} ms")
-        for k in ("latency_ms", "handling_ms", "step_ms", "view_ms", "draw_ms", "cpu_ms"):
+        for k in ("receive_ms", "sample_ms", "handling_ms", "step_ms", "view_ms", "draw_ms", "cpu_ms"):
             print(f"  {k:12s} {f(g[k])}")
         print(f"  {'upload_tx':12s} {f(g['upload_texels'])}")
     print("all selected gestures:")
     for k, s in report["all"].items():
         print(f"  {k:12s} {f(s)}")
+    budget = float(opt.get("budget-ms", "16.7"))
+    p95 = report["all"]["receive_ms"]["p95"]
+    ok = report["all"]["receive_ms"]["n"] > 0 and p95 <= budget
+    report["gate"] = {"metric": "receive_ms p95", "value": p95, "budget_ms": budget, "pass": ok}
+    print(f"{'GATE PASS' if ok else 'GATE FAIL'}: receive-to-present p95 {p95:.1f} ms, budget {budget:.1f} ms "
+          f"(sample-to-screen p95 {report['all']['sample_ms']['p95']:.1f} ms, not gated)")
     if "json" in opt:
         json.dump(report, open(opt["json"], "w"), indent=1)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
