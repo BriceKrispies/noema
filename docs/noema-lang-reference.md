@@ -202,7 +202,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-42 types and 229 definitions.
+46 types and 229 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -217,8 +217,12 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.Tuple6(A, B, C, D, E, F)` | `Mk(A, B, C, D, E, F)` |
 | `std.Tuple7(A, B, C, D, E, F, G)` | `Mk(A, B, C, D, E, F, G)` |
 | `std.Tuple8(A, B, C, D, E, F, G, H)` | `Mk(A, B, C, D, E, F, G, H)` |
+| `std.app.ClickInfo` | `Mk(adt(std.app.MouseButton, []), u8, adt(std.app.Mods, []), adt(std.app.ClickSource, []))` |
+| `std.app.ClickSource` | `Mouse() \| Pen() \| Touch() \| Keyboard()` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel() \| WindowClose() \| OpenUrl(str) \| PickFile(u64, str) \| WriteFile(u64, str, str) \| SurfaceAlloc(u32, u32, u32, u32) \| SurfacePatch(u32, u32, u32, u32, u32, array(u32)) \| SurfaceFill(u32, u32, u32, u32, u32, u32) \| SurfaceFree(u32)` |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool, u8) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64) \| FieldCommitted(u32, str) \| NumberCommitted(u32, i64) \| Wheel(i32, i32, i32, i32, i32, i32, u8, u8) \| Key(str, bool, bool, u8) \| Fault(u8, u64, str, str) \| SurfacePointer(u32, i64, i64, u8, u8, u8, u32) \| Toggled(u32, bool) \| Choice(u32, u32)` |
+| `std.app.Event` | `Click(u32, adt(std.app.ClickInfo, [])) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool, u8) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64) \| FieldCommitted(u32, str) \| NumberCommitted(u32, i64) \| Wheel(i32, i32, i32, i32, i32, i32, u8, u8) \| Key(str, bool, bool, u8) \| Fault(u8, u64, str, str) \| SurfacePointer(u32, i64, i64, u8, u8, u8, u32) \| Toggled(u32, bool) \| Choice(u32, u32)` |
+| `std.app.Mods` | `Mk(bool, bool, bool, bool)` |
+| `std.app.MouseButton` | `Primary() \| Secondary() \| Middle() \| Back() \| Forward()` |
 | `std.ui.Align` | `Start() \| Center() \| End()` |
 | `std.ui.Backdrop` | `NoBackdrop() \| Checker(adt(std.ui.Color, []), adt(std.ui.Color, []), u32)` |
 | `std.ui.ChoiceItem` | `Mk(adt(std.ui.Label, []), adt(std.ui.Face, []), bool)` |
