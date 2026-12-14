@@ -7,7 +7,8 @@
 //! ```text
 //! # comment; blank lines are ignored; ` # ...` ends a line except on `type` lines
 //! seed 42                      # the human's seed (before the first action; default 1)
-//! click ui:107                 # move there along a human path, dwell, click (`click ui:107 right` for the right button)
+//! click ui:107                 # move there along a human path, dwell, click (`click ui:107 right` for the right button,
+//!                              # `click ui:34001 ctrl` with Ctrl held through the click)
 //! double-click ui:21003
 //! menu 1002                    # click the menu title holding entry 1002, then the entry
 //! move ui:107                  # move without clicking
@@ -86,9 +87,9 @@ impl<'a, P: Program> Runner<'a, P> {
     /// The centres of canvas pixels in physical pixels, and the size of one canvas pixel.
     fn canvas(&self, id: u32, pts: &[(u32, u32)]) -> Result<(Vec<(f64, f64)>, f64), String> {
         let view = self.s.current_view().map_err(|e| e.to_string())?;
-        let (r, w, _) = canvas_rect(&view.nodes, id).ok_or(format!("canvas {id} is not on screen"))?;
+        let c = crate::script::canvas_at(&view.nodes, id, self.s.layout.surfaces.as_ref()).ok_or(format!("canvas {id} is not on screen"))?;
         let p = self.s.ppp() as f64;
-        let cell = r.w as f64 / w as f64 * p;
+        let cell = c.pw / c.w as f64 * p;
         let centres = crate::script::canvas_points(self.s, id, pts)?;
         Ok((centres.into_iter().map(|(x, y)| (x as f64 * p, y as f64 * p)).collect(), cell))
     }
@@ -105,10 +106,20 @@ impl<'a, P: Program> Runner<'a, P> {
         match verb {
             "click" | "double-click" => {
                 let r = self.target(it.next().ok_or("click needs a target")?)?;
-                let b = match it.next() { None | Some("left") => Button::Left, Some("right") => Button::Right, Some("middle") => Button::Middle,
-                    Some(o) => return Err(format!("unknown button {o}")) };
+                // `click ui:ID [left|right|middle] [MODS]`, MODS a chord prefix such as `ctrl` or `shift` held through the click
+                let (mut b, mut mods) = (Button::Left, Vec::new());
+                for w in it.by_ref() {
+                    match w {
+                        "left" => b = Button::Left,
+                        "right" => b = Button::Right,
+                        "middle" => b = Button::Middle,
+                        m => mods = Human::parse_mods(m).map_err(|e| format!("{e} (a click takes a button and a chord prefix)"))?,
+                    }
+                }
                 self.h.move_to(r, 1.0);
-                if verb == "click" { self.h.click(b) } else { self.h.double_click(b) }
+                if verb == "click" { self.h.click_with(b, &mods) } else if mods.is_empty() { self.h.double_click(b) } else {
+                    return Err("double-click takes no modifiers".into());
+                }
             }
             "move" => {
                 let r = self.target(it.next().ok_or("move needs a target")?)?;
@@ -189,9 +200,6 @@ impl<'a, P: Program> Runner<'a, P> {
     }
 }
 
-fn canvas_rect(ns: &[Node], id: u32) -> Option<(crate::model::Rect, u32, u32)> {
-    crate::script::canvas_node(ns, id).map(|(r, w, h, _)| (r, w, h))
-}
 
 /// Run an intent script on a session that has run `begin_platform`.  An error names the line it stopped on.
 pub fn run<P: Program>(s: &mut Session<P>, script: &str) -> Result<(), String> {

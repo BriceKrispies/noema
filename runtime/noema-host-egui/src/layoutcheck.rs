@@ -5,24 +5,28 @@
 //!
 //! * **undersized**: a `Button`, `Number` or `Field` smaller than the minimum control size, `Style.interact_size`.
 //!   The host draws the node in its own rectangle (it does not grow it to the minimum) and reports it.
-//! * **overlap**: two nodes that take space (a control, a canvas or a text) share area.
+//! * **overlap**: two nodes that take space (a control, a canvas, a surface or a text) share area.
 //! * **overflow**: a control, canvas or text reaches outside the `Clip` it is in, or outside the window.
 //!
-//! Decoration (`Fill`, `Border`, `Line`, `Icon`, `GlyphIcon`) and `Hint` regions are not compared: they are meant to
+//! WG-6898 adds a fourth, **text-overflow**: a text that does not fit its node on one line.  The host never wraps a label
+//! or repairs it: it measures the text with the pinned fonts (`text_overflow`, one-line galley rounded up) and names the
+//! node, what it needs and what it has.
+//!
+//! Decoration (`Fill`, `Border`, `Line`, `Icon`, `GlyphIcon`, `Panel`) and `Hint` regions are not compared: they are meant to
 //! lie under or over the nodes that take space.
 
-use crate::model::{Frame, Node, Rect};
+use crate::model::{Controls, Frame, Node, Rect};
 
 /// One finding: the kind of defect and the sentence that names the node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding { pub kind: Kind, pub text: String }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Kind { Undersized, Overlap, Overflow }
+pub enum Kind { Undersized, Overlap, Overflow, TextOverflow }
 
 impl Kind {
     pub fn name(self) -> &'static str {
-        match self { Kind::Undersized => "undersized", Kind::Overlap => "overlap", Kind::Overflow => "overflow" }
+        match self { Kind::Undersized => "undersized", Kind::Overlap => "overlap", Kind::Overflow => "overflow", Kind::TextOverflow => "text-overflow" }
     }
 }
 
@@ -40,6 +44,14 @@ pub fn name_of(n: &Node) -> String {
         Node::Number { id, label, .. } => q("Number", *id, label.as_str()),
         Node::Field { id, label, .. } => q("Field", *id, label.as_str()),
         Node::Canvas { id, label, .. } => q("Canvas", *id, label.as_str()),
+        Node::Surface { id, label, .. } => q("Surface", *id, label.as_str()),
+        Node::FaceButton { id, label, .. } => q("FaceButton", *id, label.as_str()),
+        Node::Tab { id, label, .. } => q("Tab", *id, label.as_str()),
+        Node::Dropdown { id, label, .. } => q("Dropdown", *id, label.as_str()),
+        Node::Checkbox { id, label, .. } => q("Checkbox", *id, label.as_str()),
+        Node::Spin { id, label, .. } => q("Spin", *id, label.as_str()),
+        Node::Slider { id, label, .. } => q("Slider", *id, label.as_str()),
+        Node::Image { id, label, .. } => q("Image", *id, label.as_str()),
         Node::Text { text, .. } => format!("Text \"{}\"", text.text.chars().take(40).collect::<String>()),
         _ => "node".into(),
     }
@@ -51,7 +63,9 @@ fn rect_text(r: Rect) -> String { format!("{}x{} at ({}, {})", r.w, r.h, r.x, r.
 fn space_rect(n: &Node) -> Option<Rect> {
     match n {
         Node::Button { rect, .. } | Node::IconButton { rect, .. } | Node::GlyphButton { rect, .. } | Node::Number { rect, .. }
-        | Node::Field { rect, .. } | Node::Canvas { rect, .. } | Node::Text { rect, .. } => Some(*rect),
+        | Node::Field { rect, .. } | Node::Canvas { rect, .. } | Node::Surface { rect, .. } | Node::Text { rect, .. }
+        | Node::FaceButton { rect, .. } | Node::Tab { rect, .. } | Node::Dropdown { rect, .. } | Node::Checkbox { rect, .. }
+        | Node::Spin { rect, .. } | Node::Slider { rect, .. } | Node::Image { rect, .. } => Some(*rect),
         _ => None,
     }
 }
@@ -69,7 +83,9 @@ fn inside(inner: Rect, outer: Rect) -> bool {
 /// widget (`Button`, `Number`, `Field`) have a minimum; an icon or glyph button and a canvas are exactly their rectangle.
 pub fn undersized(n: &Node, min: (f64, f64)) -> Option<Finding> {
     let r = match n {
-        Node::Button { rect, .. } | Node::Number { rect, .. } | Node::Field { rect, .. } => *rect,
+        Node::Button { rect, .. } | Node::Number { rect, .. } | Node::Field { rect, .. } | Node::Dropdown { rect, .. }
+        | Node::Spin { rect, .. } | Node::Tab { rect, .. } => *rect,
+        Node::FaceButton { rect, face, .. } if face.show_text => *rect,
         _ => return None,
     };
     if (r.w as f64) >= min.0 && (r.h as f64) >= min.1 { return None; }
@@ -93,9 +109,57 @@ fn collect<'a>(ns: &'a [Node], clip: Option<Rect>, out: &mut Vec<Item<'a>>) {
                 };
                 collect(children, Some(eff), out);
             }
+            Node::Region { children, .. } | Node::Group { children, .. } => collect(children, clip, out),
             other => if let Some(rect) = space_rect(other) { out.push(Item { node: other, rect, clip }); },
         }
     }
+}
+
+/// The text-overflow finding of one node, if it has one: its text, measured on one line with `measure`, is wider or taller
+/// than its box.  A widget's box is its rectangle less the style's button padding; a `Text` node's is its rectangle; a
+/// face is measured by `controls::face_size` (padding, picture, gaps, text, trailing mark).
+pub fn text_overflow(n: &Node, c: &Controls, pad: (f32, f32), measure: &dyn Fn(&crate::model::Text) -> (f32, f32)) -> Option<Finding> {
+    use crate::model::Text;
+    let one = |t: &Text| measure(t);
+    let (need, have, what): ((f32, f32), (f32, f32), String) = match n {
+        Node::Text { rect, text, .. } => { let s = one(text); (s, (rect.w as f32, rect.h as f32), name_of(n)) }
+        Node::Button { rect, text, .. } => {
+            let s = one(text);
+            ((s.0 + 2.0 * pad.0, s.1), (rect.w as f32, rect.h as f32), name_of(n))
+        }
+        Node::Checkbox { rect, text, .. } => {
+            let s = one(text);
+            ((c.check_size as f32 + c.text_gap as f32 + s.0, s.1.max(c.check_size as f32)), (rect.w as f32, rect.h as f32), name_of(n))
+        }
+        Node::FaceButton { rect, face, .. } | Node::Tab { rect, face, .. } | Node::Dropdown { rect, face, .. } => {
+            if !face.show_text { return None; }
+            let fs = crate::ui::controls::face_size(measure, face, c);
+            ((fs.w, fs.h), (rect.w as f32, rect.h as f32), name_of(n))
+        }
+        Node::Spin { rect, min, max, .. } => {
+            let w = [min.to_string(), max.to_string()].iter()
+                .map(|v| one(&Text { text: v.clone(), size: 14.0, font: crate::model::Font::Proportional, color: crate::model::Color { r: 0, g: 0, b: 0, a: 255 } }).0)
+                .fold(0.0f32, f32::max);
+            ((w + 2.0 * c.pad_x as f32 + (c.marks.spin_up.w as f32 + 6.0), 0.0), (rect.w as f32, rect.h as f32), name_of(n))
+        }
+        _ => return None,
+    };
+    if need.0 <= have.0 && need.1 <= have.1 { return None; }
+    Some(Finding { kind: Kind::TextOverflow, text: format!("{what} needs {}x{} on one line, has {}x{}", need.0, need.1, have.0, have.1) })
+}
+
+/// Every text-overflow finding of a frame, measured with `measure`, in tree order.
+pub fn text_findings(frame: &Frame, measure: &dyn Fn(&crate::model::Text) -> (f32, f32)) -> Vec<Finding> {
+    fn go(ns: &[Node], f: &Frame, measure: &dyn Fn(&crate::model::Text) -> (f32, f32), out: &mut Vec<Finding>) {
+        let pad = (f.style.button_padding_x as f32, f.style.button_padding_y as f32);
+        for n in ns {
+            if let Some(x) = text_overflow(n, &f.style.controls, pad, measure) { out.push(x); }
+            match n { Node::Clip(_, k) | Node::Region { children: k, .. } | Node::Group { children: k, .. } => go(k, f, measure, out), _ => {} }
+        }
+    }
+    let mut out = Vec::new();
+    go(&frame.nodes, frame, measure, &mut out);
+    out
 }
 
 /// Every finding of a frame drawn in a window of `screen` points, in a stable order.

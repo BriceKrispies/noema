@@ -81,12 +81,13 @@ def has (hay needle : String) : Bool := (hay.splitOn needle).length > 1
 /-- SHA-256 of the Rust text of each small fixture.  To re-record after an intended printer change: run the
 test, take each FAIL line's digest (the `-- <digest>` detail, which is `digestOf` of the current print), and
 replace that entry here.  Never edit a digest without the printer change that caused it.  The raw and types
-digests were re-recorded for the WG-6774 printer (aggregate `__nm_zero` impls, commit ae6d0b2b). -/
+digests were re-recorded for the WG-6774 printer (aggregate `__nm_zero` impls, commit ae6d0b2b); trap-trap for WG-6874
+(a failure names its definition, `__nm_fail(def, msg)`, and is contained by the host). -/
 def golden : List (String × String) :=
   [("raw", "4ebc1ef969d613d61f9ebc2f3255e6aedf84a404e1101331c3e55c1345c57dc6"),
    ("types", "d48288325123939908f2fdcf8b08b493627f1fc27297b52a0970fb72b9298ff5"),
    ("trap-index", "92c2168a46ec8cdf4961aa846ea6a11d1d06ede31950f3d3db6f8b381ce7837b"),
-   ("trap-trap", "1106366f23689171dd778f4afe2940c6093d79cbbfa3fad8b8022d3eade2729d"),
+   ("trap-trap", "3ba7ae524a6cf3a7a995fb05c63b582b027b66355b79c027f0b1b7fe9b4a3a48"),
    ("trap-unreachable", "27dc61af024e62f374bd5af4cd49731edf9ff32258c8a73184db54cf2e57a564")]
 
 def smallFixtures : List (String × Module) :=

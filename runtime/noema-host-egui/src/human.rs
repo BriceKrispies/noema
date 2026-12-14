@@ -227,6 +227,22 @@ impl Human {
 
     /// Wheel notches with modifier keys held: the modifiers go down first and up last, as `key` does.  `mods` are
     /// `platform` bits.
+    /// A click with modifier keys held: each key is pressed before the click, in the order given, and released after
+    /// it in reverse (Ctrl-click, Shift-click; WG-6947).
+    pub fn click_with(&mut self, b: Button, mods: &[u8]) {
+        for m in mods {
+            self.modifier_key(*m, true);
+            let lead = self.rng.ms(40.0, 100.0);
+            self.t += lead;
+        }
+        self.click(b);
+        for m in mods.iter().rev() {
+            let lag = self.rng.ms(30.0, 80.0);
+            self.t += lag;
+            self.modifier_key(*m, false);
+        }
+    }
+
     pub fn wheel(&mut self, dx: i32, dy: i32, mods: &[u8]) {
         for b in mods {
             self.modifier_key(*b, true);
