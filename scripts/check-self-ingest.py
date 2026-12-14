@@ -5,11 +5,13 @@ and NoemaAuditFixture. Uses private stores and does not modify the checkout.
 """
 
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+import zipfile
 
 
 def call(*args):
@@ -67,6 +69,79 @@ def check_source_files(tmp, dist, lang):
     diagnostic = failure.stdout + failure.stderr
     if failure.returncode != 1 or b"REQ-ASE-99999" not in diagnostic or b"lang.dangling_id" not in diagnostic:
         raise ValueError(f"unexpected diagnostic for reconstructed program: {diagnostic!r}")
+
+    # Ingest the versioned fixture under its repository path, with the checker's
+    # source dependencies present even though they are outside the selected subtree.
+    bad_lean = "NoemaAuditFixture/Bad.lean"
+    archive = subprocess.check_output(["git", "archive", "--format=zip", "HEAD", "Noema",
+                                       "NoemaShell/Audit.lean", "lean-toolchain", name, bad_lean])
+    with zipfile.ZipFile(io.BytesIO(archive)) as tracked:
+        tracked.extractall(tree)
+    def ingest_revision(subtree=Path(name).parent.as_posix()):
+        subprocess.run(git + ["add", "."], cwd=tree, check=True)
+        subprocess.run(git + ["commit", "-qm", "Update fixture inputs"], cwd=tree, check=True)
+        args = [*base, "ingest", tree, "--path", subtree]
+        call(*args)
+        p = subprocess.run([*args, "--verify", "--depth", "meaning", "--json"], capture_output=True)
+        return p.returncode, json.loads(p.stdout)["result"]
+    rc, report = ingest_revision()
+    if rc or report["levels"]["meaning"] != 1 or report["exactWrites"] != 1:
+        raise ValueError(report)
+    checked = tmp / "checked-negative"
+    call(*base, "checkout", report["commit"], checked, "--writers-only")
+    if (checked / Path(name).name).read_bytes() != program:
+        raise ValueError("diagnostic writer changed the fixture")
+    fixture = tree / name
+    fixture.write_bytes(program.replace(b"REQ-ASE-99999", b"REQ-ASE-99998"))
+    rc, report = ingest_revision()
+    if rc != 1 or "fixture changed" not in report["belowDepth"][0]["reason"]:
+        raise ValueError(report)
+    fixture.write_bytes(program)
+    checker = tree / "Noema/Lang/File.lean"
+    checker.write_bytes(checker.read_bytes() + b"\n")
+    rc, report = ingest_revision()
+    if rc != 1 or "Noema/Lang/File.lean" not in report["belowDepth"][0]["reason"]:
+        raise ValueError(report)
+    checker.write_bytes(subprocess.check_output(["git", "show", "HEAD:Noema/Lang/File.lean"]))
+    rc, report = ingest_revision("NoemaAuditFixture")
+    if rc or report["levels"]["meaning"] != 1 or report["exactWrites"] != 1:
+        raise ValueError(report)
+    printed = tmp / "checked-audit"
+    call(*base, "checkout", report["commit"], printed, "--writers-only")
+    bad_source = tree / bad_lean
+    if (printed / "Bad.lean").read_bytes() != bad_source.read_bytes():
+        raise ValueError("audit fixture writer differs from Git")
+    bad_source.write_bytes(bad_source.read_bytes().replace(b"1 = 2 := sorry", b"1 = 1 := rfl"))
+    rc, report = ingest_revision("NoemaAuditFixture")
+    if rc != 1 or "fixture changed" not in report["belowDepth"][0]["reason"]:
+        raise ValueError(report)
+
+    folder = "manifest/capabilities.d"
+    document = tree / folder / "fixture.json"
+    document.parent.mkdir(parents=True)
+    original = b'{\r\n "items" : [ true, null, -1.20e+2, "before" ], "\\u0061":"\\u0062" }\n'
+    document.write_bytes(original)
+    rc, report = ingest_revision(folder)
+    if rc != 1 or report["levels"]["syntax"] != 1 or report["exactWrites"] != 1:
+        raise ValueError(report)
+    rendered = tmp / "original-json"
+    call(*base, "checkout", report["commit"], rendered, "--writers-only")
+    if (rendered / document.name).read_bytes() != original:
+        raise ValueError("JSON writer changed spelling or layout")
+    key = "data.json.source:" + hashlib.sha256(original).hexdigest()
+    obj = json.loads(call(*base, "call", "object.get", json.dumps({"id": key})))["result"]["object"]
+    encoded = bytes.fromhex(obj["value"]["hex"])
+    if encoded.count(b"before") != 1:
+        raise ValueError("JSON string must have one editable value in the store")
+    obj["value"]["hex"] = encoded.replace(b"before", b"edited").hex()
+    change = {"ops": [{"put": [key, obj]}], "authorizedChanges": [key]}
+    if not json.loads(call(*base, "call", "txn.commit", json.dumps(change)))["result"]["committed"]:
+        raise ValueError("edit to the stored JSON value failed")
+    checked = subprocess.run([*base, "ingest", tree, "--path", folder, "--verify", "--depth", "syntax", "--json"],
+                             capture_output=True)
+    problems = json.loads(checked.stdout)["result"]["problems"]
+    if checked.returncode != 1 or not any("writer output differs" in p for p in problems):
+        raise ValueError("Git verification missed an edit to the stored JSON value")
 
 
 def main():
