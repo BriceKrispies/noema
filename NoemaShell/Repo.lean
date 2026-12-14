@@ -118,22 +118,24 @@ private def formatObjects (formats : List SourceFormat) (snap : Snapshot) (t : T
       | some (.source src) => (src.sha256, src.bytes.toByteArray)
       | _ => (Hash.sha256Hex f.bytes, f.bytes.toByteArray)
     let key := fmt.key digest
+    -- Another ingestor may already have established a deeper level for this file.
+    let record := fun level reason => if e.level == "bytes" then {e with level, reason} else e
     let model : Except String ValueDecl := match snap.get? key with
       | some (.value v) => .ok v
       | some _ => .error "stored file model has the wrong type"
       | none => fmt.read bytes
     match model with
     | .error why =>
-      entries := entries.push {e with level := "bytes", reason := s!"{fmt.name}: {why}"}
+      entries := entries.push (record "bytes" s!"{fmt.name}: {why}")
     | .ok v =>
       if fmt.write v != some bytes then
-        entries := entries.push {e with level := "bytes", reason := s!"{fmt.name}: writer differs from Git blob"}
+        entries := entries.push (record "bytes" s!"{fmt.name}: writer differs from Git blob")
         continue
       for (id, obj) in fmt.types ++ [(key, SemObject.value v)] do
         unless ids.contains id || (snap.get? id).isSome do
           ids := ids.insert id
           added := added.push (id, obj)
-      entries := entries.push {e with level := "syntax", reason := s!"{fmt.name}: parsed source model and exact writer"}
+      entries := entries.push (record "syntax" s!"{fmt.name}: parsed source model and exact writer")
   return (added.toList, {c with entries := entries.toList})
 
 def runH (cs : List Claimer) (formats : List SourceFormat) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
