@@ -1,7 +1,8 @@
 # Semantic element addressing in std.ui (WG-6968)
 
-Status: design, not implemented.  Section 12 lists the choices that are hard to reverse; they need the owner's answer
-before implementation starts.  Scope: `std.ui` and `std.app` (`Noema/Lib/Stdlib/Ui.lean`), the application emission
+Status: implemented in Noema (steps 1 to 5 of section 14; the owner's answers to section 12 are recorded on WG-6968).
+Applications outside Noema migrate as section 11 describes.  Where the implementation differs from this text, the
+section says so under "As implemented".  Scope: `std.ui` and `std.app` (`Noema/Lib/Stdlib/Ui.lean`), the application emission
 (`NoemaTests/AppEmit.lean`, `codegen/Codegen/App.lean`, `codegen/Codegen/HostEgui.lean`) and the egui host
 (`runtime/noema-host-egui`).  General for every Noema application.  Eidovra appears only as the example that shows the
 problem; nothing in the design names it.
@@ -929,6 +930,26 @@ list:
 5. Example applications and `NoemaTests/HostTest.lean`: migrated to `At`.  One test proves each refusal, one proves
    stability across reorder, and one proves ambiguity.  This stays within the test budget.
 6. Applications (outside Noema): steps 2, 3 and 5 of section 11, then step 6 here.
+
+## As implemented
+
+- **The binding table (Q12)** is the last field of `std.ui.Frame`, `bindings: array(std.app.Binding)` with
+  `Binding = Mk(chord, scope, description)`, so every view declares the bindings of the frame it shows; the dump prints
+  `bind CHORD [SCOPE]`.
+- **The host model keeps `id` beside `at`.**  Every addressed node of `model.rs` carries its routing `id` and an `At`
+  (name, key, role); ids may repeat across a frame, addresses may not.
+- **Where the host refuses.**  The headless test host (`Host::address_strict`, the default) refuses a frame with two
+  nodes at one address; the window sets it false and draws the frame with those addresses withheld, reporting each once
+  on stderr.
+- **`t` lines** are written for presses, releases, wheels and keys with focus, by the headless session (recorded intent
+  sessions).  A replay compares them and reports `replay.target-moved` with the frame number and the time, not the
+  line number of the trace.
+- **Assistive activations** (`p T access ADDR click`) are delivered by the headless session as
+  `Click(id, ClickInfo(.., source: Assistive, key))`; the live window does not yet record AccessKit action requests.
+- **Muting** matches the muted node's routing id, and for a click also its key: a keyed row is muted alone, while the
+  other events of a family that shares one id are muted together.
+- **`noema-app intents`** turns presses and releases into `click`, `double-click` and `drag` and canvas strokes into
+  clicks on the canvas; it does not reconstruct surface pixels.
 
 ## Review log (adversarial review)
 

@@ -266,7 +266,8 @@ fn run(args: Vec<String>) -> ExitCode {
             let (cli, extra) = match grants(&args[4..]) { Ok(g) => g, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } };
             let (mut script_text, mut canvases) = (None, Vec::new());
             let (mut intent_text, mut egui_log, mut screen) = (None, None, noema_host_egui::headless::SCREEN);
-            let mut view_dump: Option<String> = None;
+            let (mut view_dump, mut view_dump_v1, mut snapshots): (Option<String>, Option<String>, Option<String>) = (None, None, None);
+            let (mut mute, mut picks): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
             let mut rest = extra.iter();
             while let Some(a) = rest.next() {
                 match (a.as_str(), rest.next()) {
@@ -280,6 +281,10 @@ fn run(args: Vec<String>) -> ExitCode {
                     },
                     ("--egui-log", Some(path)) => egui_log = Some(path.clone()),
                     ("--view-dump", Some(path)) => view_dump = Some(path.clone()),
+                    ("--view-dump-v1", Some(path)) => view_dump_v1 = Some(path.clone()),
+                    ("--snapshots", Some(dir)) => snapshots = Some(dir.clone()),
+                    ("--mute", Some(sel)) => mute.push(sel.clone()),
+                    ("--pick", Some(path)) => picks.push(path.clone()),
                     ("--screen", Some(v)) => match v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
                         Some(wh) => screen = wh,
                         None => { eprintln!("--screen takes WxH"); return ExitCode::from(2); }
@@ -293,12 +298,21 @@ fn run(args: Vec<String>) -> ExitCode {
             }
             let auth = cli.unwrap_or_else(default_authority);
             let mut header = trace::encode_grants(&auth.tokens());
-            let io = ScriptedIo::new([PickResult::Picked(PICKED.to_string())]);
+            // the files the run's pick requests get, in order (`--pick`, repeated; one default file without it)
+            let io = if picks.is_empty() { ScriptedIo::new([PickResult::Picked(PICKED.to_string())]) }
+                else { ScriptedIo::new(picks.iter().map(|p| PickResult::Picked(p.clone()))) };
             let mut s = S::with_host(Host::new(auth.clone()).with_io(Box::new(io)));
+            for m in &mute {
+                match noema_host_egui::address::Selector::parse(m) {
+                    Ok(sel) => s.mute.push(sel),
+                    Err(e) => { eprintln!("--mute {m}: {e}"); return ExitCode::from(2); }
+                }
+            }
+            s.snapshots = snapshots.map(std::path::PathBuf::from);
             if egui_log.is_some() { s.egui_log = Some(Vec::new()); }
             let ran = match (&intent_text, &script_text) {
                 (Some(t), _) => {
-                    let h = trace::Header { screen, ..Default::default() };
+                    let h = trace::Header { screen, mute: mute.clone(), ..Default::default() };
                     header = trace::encode_header(&h, &auth.tokens());
                     s.begin_platform(&h, 0).and_then(|_| noema_host_egui::intent::run(&mut s, t))
                 }
@@ -320,6 +334,12 @@ fn run(args: Vec<String>) -> ExitCode {
                 }
             }
             if let Some(path) = &view_dump {
+                match s.address_table() {
+                    Ok(t) => std::fs::write(path, t.write_dump()).expect("write view dump"),
+                    Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; }
+                }
+            }
+            if let Some(path) = &view_dump_v1 {
                 let view = match s.current_view() { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; } };
                 let mut text = noema_host_egui::script::dump_view(&view.nodes);
                 if let Some((x, y)) = s.pointer() { text.push_str(&format!("pointer {x} {y}\n")); }
@@ -346,6 +366,12 @@ fn run(args: Vec<String>) -> ExitCode {
             if egui_log.is_some() { s.egui_log = Some(Vec::new()); }
             match trace::header_of(&text) {
                 Ok(Some(h)) => {
+                    for m in &h.mute {
+                        match noema_host_egui::address::Selector::parse(m) {
+                            Ok(sel) => s.mute.push(sel),
+                            Err(e) => { eprintln!("mute {m}: {e}"); return ExitCode::from(2); }
+                        }
+                    }
                     let t0 = match frames.first().and_then(|f| f.first()) { Some(trace::Input::At(t)) => *t, _ => 0 };
                     if let Err(e) = s.begin_platform(&h, t0) { eprintln!("{e}"); return ExitCode::FAILURE; }
                 }
@@ -406,7 +432,7 @@ fn run(args: Vec<String>) -> ExitCode {
             if v.is_empty() { println!("addresses stable across {} dumps", dumps.len()); ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--resize-drag WxH,WxH[:FRAMES[:IDLE]]] [--shot PNG[:FRAME]] [--frames N] [GRANTS] | intents TRACE | resolve DUMP SELECTOR [--all] | addresses --compare DUMP...; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
+            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE | --intent FILE] [--canvas ID:PNG]... [--view-dump FILE] [--view-dump-v1 FILE] [--snapshots DIR] [--mute SELECTOR]... [--pick PATH]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--resize-drag WxH,WxH[:FRAMES[:IDLE]]] [--shot PNG[:FRAME]] [--frames N] [GRANTS] | intents TRACE | resolve DUMP SELECTOR [--all] | addresses --compare DUMP...; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
             ExitCode::from(2)
         }
     }
