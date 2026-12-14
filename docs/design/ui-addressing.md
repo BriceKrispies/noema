@@ -737,7 +737,7 @@ reader wants one.
 - (c) Events carry the address (a path of names and keys), and `step` matches on it.  This makes routing depend on test
   names and matching on strings.
 
-**Recommendation: (a) now, and decide (b) as its own task.**
+**Recommendation (author, after review): (a1) below, that is (a) with `ClickInfo.key`, now; decide (b) as its own task.**
 - Under (a) addressing does not wait for a change to every `step`.
 - (b) is the cure for the routing failures of section 1.  It reuses `At` unchanged except for its `id`
   (`At(M) = Mk(name, key, role, on: M)`), so (a) does not block it.
@@ -751,8 +751,8 @@ functions that ignore it.  `Choice`, `Toggled`, `NumberCommitted` and `FieldComm
 would need a key field each, which does change their shape.  The owner chooses among:
 - (a1) (a) and `ClickInfo.key` now; the other events later or under (b);
 - (a2) (a) and a key on every node event now;
-- (a3) (a) only, as recommended above.
-The reviewer's recommendation is (a1): it fixes the hazard for the clicks that cause it (rows, swatches, list items)
+- (a3) (a) only, as the first draft recommended.
+The review and the author agree on (a1): it fixes the hazard for the clicks that cause it (rows, swatches, list items)
 without reshaping the other events.
 
 ### Q4. Names are literals only
