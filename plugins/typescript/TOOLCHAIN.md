@@ -22,7 +22,8 @@ It walks from the project directory up to the repository root and uses the first
      `typescript` version, and that package's `integrity`;
    * `package-lock.json`: `packages["node_modules/typescript"]`, with its `version` and `integrity`;
    * `yarn.lock`: the `typescript@` entries, which must name one version, with a sha512 integrity;
-   * `bun.lock` (text form): the hoisted `"typescript"` entry of `packages`, its version and sha512 integrity;
+   * `bun.lock` (text form): the workspace's own `"<name>/typescript"` entry of `packages`, else the hoisted
+     `"typescript"` entry, its version and sha512 integrity;
 2. else the nearest `package.json` whose `devDependencies` or `dependencies` names `typescript` with an exact version.
 
 Some declarations are refused by name, never guessed:
