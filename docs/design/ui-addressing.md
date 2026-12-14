@@ -517,7 +517,7 @@ layers/~text	text	1604 920 200 16	-	3 layers	-	-
 | 4 state | comma-separated flags (7.2), `-` for none |
 | 5 label | the accessible name (`std.ui.Label`); for a text, the text |
 | 6 value | the current value as a person reads it: a field's text, a number, the face text of the selected option, a menu entry's checked mark (`checked`), a row's description; `-` for none |
-| 7 extra | `key=value` pairs, separated by a space: `tip`, `icon` (the `Pic` name), `options`, `shortcut`, `surface` geometry, `min` and `max`; `hit=x,y,w,h;...` when the hit area (6.1) is not the whole rectangle, and `hit=-` (or `hit=-:ADDR`, naming the node on top) when the node is covered; `extent=FIRST-LAST/TOTAL` on a `List(Window(..))` scope, `extent=-` on a whole list |
+| 7 extra | `key=value` pairs, separated by a space: `tip`, `icon` (the `Pic` name), `options`, `shortcut`, `surface=WxH origin=X,Y scale=S` for a surface or canvas (the picture's size in pixels, its top left in points and its scale), `min` and `max`; `hit=x,y,w,h;...` when the hit area (6.1) is not the whole rectangle, and `hit=-` (or `hit=-:ADDR`, naming the node on top) when the node is covered; `extent=FIRST-LAST/TOTAL` on a `List(Window(..))` scope, `extent=-` on a whole list |
 
 Escaping rules of the columns (as implemented in `address.rs`):
 
