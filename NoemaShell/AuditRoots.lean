@@ -18,6 +18,7 @@ import Codegen.Code
 import Codegen.C
 import Codegen.Tail
 import Codegen.Totality
+import Codegen.Address
 import Codegen.Target
 import Codegen.Rust
 import Codegen.Runtime
