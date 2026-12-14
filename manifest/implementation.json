@@ -2512,9 +2512,31 @@
    "limitations":
    ["The expanded type must belong to the existing executable subset."],
    "capability":
-   "Lower safe Lean type abbreviations through their definitions when translating executable functions into the Noema kernel. The explicit differential check for Noema.Wasm.Gen.importName exercises Noema's own effect identifier type."}],
+   "Lower safe Lean type abbreviations through their definitions when translating executable functions into the Noema kernel. The explicit differential check for Noema.Wasm.Gen.importName exercises Noema's own effect identifier type."},
+  {"status": "partial",
+   "source": "WG-7009.json",
+   "modules":
+   ["NoemaShell.Repo",
+    "LeanElab.Checked",
+    "LeanElab.Source",
+    "LeanElab.Str",
+    "LeanElab.StrBytes",
+    "Noema.Ingest.StrBytes"],
+   "limitations":
+   ["The native oracle covers these two modules. Each source, its three in-repository imports and lean-toolchain must match the linked versions after line-ending normalization. The writer preserves the original line endings.",
+    "Behavioral agreement is tested on a finite corpus covering Unicode, invalid UTF-8 and invalid indices. The evidence includes compiled Lean declarations and checks theorem axiom dependencies.",
+    "The source reader supports named declarations, namespace boundaries, open commands and module documentation. Unsupported commands, identifier spellings and trivia yield a diagnostic."],
+   "capability":
+   "Ingest Noema.Lib.StrBytes and Noema.Lib.Str from Git, reconstruct their exact bytes from parsed Lean commands and trivia, link authored declarations to their compiled names, and compare the seven translated byte functions and two string comparison functions with the pinned Lean implementations."},
+  {"status": "implemented",
+   "source": "WG-7011.json",
+   "modules": ["DataFormats.Oracle", "DataFormats.Decoders", "NoemaShell.Repo"],
+   "limitations":
+   ["The expectation name must identify one corpus input using the existing oracle's filename convention. The meaning gate checks the exact expected decoder result for that input."],
+   "capability":
+   "Regenerate tracked decoder expectations during repository ingestion from the corresponding Git input through the JSON, TOML, YAML, INI, XML or solution decoder. Store typed keys, values and diagnostics and write the canonical expected output from them."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 408,
+  "modules_audited": 411,
   "exported_theorems": 2233,
-  "constants_audited": 62777}}
+  "constants_audited": 62840}}
