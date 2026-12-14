@@ -122,6 +122,8 @@ pub struct App<P: Program> {
     advanced: Option<usize>,
     /// the typed events of the last pass of this update (dispatched once, after all passes, as headless does)
     pass_events: Vec<crate::model::Event>,
+    /// the program clock of the frame whose first pass ran last (its second pass steps at the same time)
+    pass_now: u64,
     /// driving: the recorded frame whose input the hook has prepared, and that input
     staged: Option<(usize, Vec<egui::Event>)>,
     /// driving: the next recorded frame to run
@@ -138,7 +140,7 @@ impl<P: Program> App<P> {
         let warm_left = opts.platform.as_ref().map(|(h, _)| h.warm).unwrap_or(0);
         let layout = Layout::for_surfaces(host.effects.surfaces.clone());
         App { host, layout, opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,
-            telemetry: crate::telemetry::Frames::new(), shared, kind: Kind::Pre, warm_left, advanced: None, pass_events: Vec::new(),
+            telemetry: crate::telemetry::Frames::new(), shared, kind: Kind::Pre, warm_left, advanced: None, pass_events: Vec::new(), pass_now: 0,
             staged: None, next: 0, candidate: None, last_t: None, rz_frame: 0 }
     }
 
@@ -325,6 +327,20 @@ impl<P: Program> eframe::App for App<P> {
             self.platform_ui(ui, cpu_ns);
             return;
         }
+        if ui.ctx().current_pass_index() > 0 {
+            // the first pass stepped this frame's input: draw its result in this frame (docs/design/app-runtime.md
+            // 9.1; headless does the same)
+            let now = self.pass_now;
+            let area = ui.max_rect().size();
+            match self.host.view_timed(area.x, area.y) {
+                Ok(view) => { for e in draw(ui, &*view, &mut self.layout) { self.host.dispatch(now, e); } }
+                Err(e) => { ui.colored_label(egui::Color32::RED, e.to_string()); }
+            }
+            let ctx = ui.ctx().clone();
+            let _ = self.host.take_log();
+            self.apply_effects(&ctx);
+            return;
+        }
         if !self.opts.one_pixel_per_point || self.scale_stage >= 2 { self.settled += 1; }
         let now = if !self.opts.drive.is_empty() {
             self.opts.clock_base_ms + crate::headless::clock_ms(self.driven as u64)
@@ -349,8 +365,10 @@ impl<P: Program> eframe::App for App<P> {
                 // the first event a driven input raised: the program handles it in this frame
                 if !events.is_empty() && crate::telemetry::has("input_fed") { crate::telemetry::mark("input_handled"); }
                 let tx = crate::telemetry::Stopwatch::start();
+                if !events.is_empty() { ui.ctx().request_discard("the program stepped this frame's input: draw its result in this frame"); }
                 for e in events { self.host.dispatch(now, e); }
                 times.dispatch_ns = tx.ns();
+                self.pass_now = now;
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
                     self.layout.title = Some(view.title.clone());
@@ -467,8 +485,9 @@ impl<P: Program> App<P> {
         if f >= settle + warm + n + 5 + warm { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
     }
 
-    /// One pass of a platform frame: feed and advance the program once per frame, draw every pass, keep the last
-    /// pass's typed events for `output_hook` (headless draws the same way and dispatches after the passes).
+    /// One pass of a platform frame: feed and advance the program once per frame, draw every pass; the first pass's
+    /// typed events are stepped at once and a second pass draws their result, a later pass's events are kept for
+    /// `output_hook` (headless draws and dispatches the same way).
     fn platform_ui(&mut self, ui: &mut egui::Ui, cpu_ns: u64) {
         let kind = self.kind;
         let logging = self.shared.borrow().log.is_some();
@@ -524,7 +543,18 @@ impl<P: Program> App<P> {
                         (r.nodes, r.canvas_px, r.canvas_rev) = (nodes, canvas_px, rev);
                     }
                 }
-                self.pass_events = if matches!(kind, Kind::Frame { .. }) { events } else { Vec::new() };
+                // the frame's input is stepped in its first pass and the result drawn in a second pass of the same
+                // frame (docs/design/app-runtime.md 9.1; headless does the same); later passes' events wait for
+                // `output_hook`
+                match kind {
+                    Kind::Frame { now, .. } if ui.ctx().current_pass_index() == 0 && !events.is_empty() => {
+                        for e in events { self.host.dispatch(now, e); }
+                        ui.ctx().request_discard("the program stepped this frame's input: draw its result in this frame");
+                        self.pass_events = Vec::new();
+                    }
+                    Kind::Frame { .. } => self.pass_events = events,
+                    _ => self.pass_events = Vec::new(),
+                }
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
                     self.layout.title = Some(view.title.clone());
@@ -604,6 +634,9 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
         ..Default::default()
     };
     options.wgpu_options.wgpu_setup = crate::gpu::setup(gpu);
+    // at most one frame queued for the display (eframe's default queues two): a paint program's stroke shows on the
+    // next refresh, not the one after (WG-6874, the input-to-present queue)
+    options.wgpu_options.surface = eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY;
     // a legacy drive drops the person's input too (its frames replace egui's events; this also keeps egui-winit's
     // pointer and modifiers out of it)
     let mode = if opts.platform.is_some() || !opts.drive.is_empty() { Mode::Drive } else if opts.record { Mode::Record } else { Mode::Pass };

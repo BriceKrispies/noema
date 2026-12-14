@@ -107,16 +107,35 @@ impl<P: Program> Session<P> {
         }
         if let Some(l) = self.egui_log.as_mut() { l.push(crate::platform::log_line(&raw, self.ctx.pixels_per_point())); }
 
+        // The frame's input is handled in its first pass and the result drawn in a second pass of the same frame
+        // (docs/design/app-runtime.md 9.1): the events the first pass raised are stepped at once, and egui is asked
+        // for one more pass, which views the new state.  The window does the same (`window.rs`), so a replay steps
+        // the same events in the same order against the same views.
         let mut events = Vec::new();
-        let layout = &mut self.layout;
+        let (host, layout, screen) = (&mut self.host, &mut self.layout, self.screen);
+        let (mut pass, mut handled, mut failed) = (0u32, 0usize, None);
         let td = crate::telemetry::Stopwatch::start();
-        let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &*view, layout); });
+        let out = self.ctx.run_ui(raw, |ui| {
+            let v = if pass == 0 { Ok(view.clone()) } else { host.view_timed(screen.0, screen.1) };
+            pass += 1;
+            let v = match v { Ok(v) => v, Err(e) => { failed = Some(e); return; } };
+            let evs = draw(ui, &*v, layout);
+            if pass == 1 && !evs.is_empty() {
+                handled += evs.len();
+                for e in evs { host.dispatch(now, e); }
+                ui.ctx().request_discard("the program stepped this frame's input: draw its result in this frame");
+            } else {
+                events = evs;
+            }
+        });
         self.translator.observe_output(&out.platform_output);
         out.drop_without_applying_deltas();
         let draw_ns = td.ns();
         self.frame += 1;
         self.trace.push(inputs);
-        let n = events.len();
+        // the first pass's steps happened: the frame is in the trace even when viewing their result failed
+        if let Some(e) = failed { return Err(e); }
+        let n = handled + events.len();
         let tx = crate::telemetry::Stopwatch::start();
         for e in events { self.host.dispatch(now, e); }
         let dispatch_ns = tx.ns();

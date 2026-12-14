@@ -8,7 +8,9 @@ FRAMELOG the frame log it wrote (`runtime/noema-host-egui/src/framelog.rs`).
 
 A gesture is a left press to its release.  A sample of a gesture is each pointer event of it (the press, every cursor
 move while the button is held, the release).  Its wall time is the frame log's first injection plus the sample's
-recorded time after the first frame's (the drive is paced, so the recording's clock is the wall clock).  The sample is
+recorded time after the first frame's (the drive is paced, so the recording's clock is the wall clock).  A log with
+`due_us` (WG-6874) re-anchors the schedule at every frame handed over late, so a sample's wall time is its frame's due
+time minus the sample's lead on that frame: a stall delays the samples that waited for it, not every later one.  The sample is
 visible in the first frame, from the one it was handed over in, whose canvas revision is above the revision of the
 frame presented before it: its latency is that frame's present time minus the sample's time.  A gesture whose canvas
 never changes is not a canvas gesture and is skipped (button clicks).
@@ -100,7 +102,8 @@ def main():
                 j += 1
             if j >= len(rows) or by[j]["presented_us"] == 0:
                 continue
-            lat.append((by[j]["presented_us"] - (origin + t - t0)) / 1000.0)
+            at = by[k]["due_us"] - (frames[k][0] - t) if "due_us" in by[k] else origin + t - t0
+            lat.append((by[j]["presented_us"] - at) / 1000.0)
         fr = [by[j] for j in range(a, min(len(rows), b + 3))]
         g = {"name": name, "frames": [a, b], "samples": len(samples), "latency_ms": stats(lat),
              "handling_ms": stats([(r["presented_us"] - r["inject_us"]) / 1000.0 for r in fr if r["presented_us"]])}
