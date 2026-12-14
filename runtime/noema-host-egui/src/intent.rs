@@ -19,7 +19,13 @@
 //! scroll ui:400 0 -3           # wheel notches over a widget
 //! wheel canvas:60000 10,12 0 3 ctrl   # wheel notches over a canvas pixel with modifiers held (`wheel ui:ID DX DY [MODS]`)
 //! wait 400                     # let 400 ms pass
+//! click @layers/layer[label='Layer 2'] ctrl   # an addressed node (WG-6968): `@SELECTOR` wherever `ui:ID` is taken
+//! stroke @canvas 3,4 20,4      # pixels of an addressed canvas (`wheel @canvas X,Y DX DY` likewise)
+//! menu @file/recent/first      # performs the reach steps (open `file`, hover `recent`), then clicks
+//! snapshot after-first         # settle, then write the view dump and every addressed canvas (`record --snapshots DIR`)
 //! ```
+//! A selector is resolved when its intent starts, against the frame on screen, and must match exactly one node
+//! (`docs/design/ui-addressing.md` section 6); the pointer aims inside its hit area, never only at its centre.
 //! The header of the recording (size, scale, warm-up frames) comes from the caller (`trace::Header`).
 
 use crate::headless::{frame_us, Session};
@@ -94,15 +100,97 @@ impl<'a, P: Program> Runner<'a, P> {
         Ok((centres.into_iter().map(|(x, y)| (x as f64 * p, y as f64 * p)).collect(), cell))
     }
 
-    fn target(&self, t: &str) -> Result<Rect, String> {
-        let id = t.strip_prefix("ui:").ok_or(format!("target {t} is not ui:ID"))?;
+    fn target(&mut self, t: &str) -> Result<Rect, String> {
+        if let Some(sel) = t.strip_prefix('@') { return self.addressed(sel).map(|(r, _)| r); }
+        let id = t.strip_prefix("ui:").ok_or(format!("target {t} is not ui:ID or @SELECTOR"))?;
         self.widget(num(Some(id), "widget id")?)
+    }
+
+    /// Resolve a selector against the frame on screen, perform its reach steps as real input, and return the largest
+    /// part of its hit area (physical pixels) and its routing id.
+    fn addressed(&mut self, sel: &str) -> Result<(Rect, Option<u32>), String> {
+        use crate::address::{ReachStep, Selector};
+        let sel = Selector::parse(sel).map_err(|e| format!("selector {sel}: {e}"))?;
+        let r = self.s.address_table()?.resolve(&sel).map_err(|e| e.to_string())?;
+        for step in &r.reach {
+            match step {
+                ReachStep::Click(a) | ReachStep::Hover(a) => {
+                    let (rr, _) = self.hit_of(a)?;
+                    self.h.move_to(rr, 1.0);
+                    if matches!(step, ReachStep::Click(_)) { self.h.click(Button::Left); }
+                    self.sync()?;
+                    // what opens is drawn in the next frame; a person waits to see it
+                    self.h.wait_ms(120.0);
+                    self.sync()?;
+                }
+                ReachStep::ScrollInto(a) => {
+                    let (rr, _) = self.hit_of(a)?;
+                    self.h.move_to(rr, 1.0);
+                    let mut n = 0;
+                    while !matches!(self.s.address_table()?.resolve(&sel), Ok(x) if !x.entry.state.has(crate::address::States::OFFSCREEN)) {
+                        if n == 200 { return Err(format!("{}: unreachable after 200 wheel notches", sel.text)); }
+                        self.h.scroll(0, -1);
+                        self.sync()?;
+                        n += 1;
+                    }
+                }
+            }
+        }
+        self.hit_of(&r.entry.address)
+    }
+
+    /// The largest hit part of the node at a canonical address in the frame on screen, in physical pixels, and its id.
+    fn hit_of(&self, address: &str) -> Result<(Rect, Option<u32>), String> {
+        let t = self.s.address_table()?;
+        let e = t.get(address).ok_or(format!("{address} is not in the frame on screen"))?;
+        let a = e.hit_areas().into_iter().max_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+            .ok_or(format!("{address} has no hit area ({})", match &e.hit { crate::address::Hit::Covered(by) => format!("covered by {by}"), _ => "hidden".into() }))?;
+        let p = self.s.ppp() as f64;
+        let view = self.s.current_view().map_err(|e| e.to_string())?;
+        let id = crate::address::places(&view).into_iter().find(|q| q.address == address).and_then(|q| q.id);
+        Ok((Rect { x0: a.x as f64 * p, y0: a.y as f64 * p, x1: (a.x + a.w) as f64 * p, y1: (a.y + a.h) as f64 * p }, id))
+    }
+
+    /// The canvas id of a target: `canvas:ID`, or `@SELECTOR` of an addressed canvas.
+    fn canvas_id(&mut self, t: &str) -> Result<u32, String> {
+        match t.strip_prefix('@') {
+            Some(sel) => self.addressed(sel)?.1.ok_or(format!("{t} is not a canvas")),
+            None => num(t.strip_prefix("canvas:"), "canvas id"),
+        }
+    }
+
+    /// Settle (no running job, no unanswered request; at most 10,000 frames), then write the view dump and every
+    /// addressed canvas of the frame on screen to the snapshot directory (design 7.3).
+    fn snapshot(&mut self, name: &str) -> Result<(), String> {
+        let dir = self.s.snapshots.clone().ok_or("snapshot needs record --snapshots DIR")?;
+        let mut n = 0;
+        while self.s.address_table()?.header.busy > 0 {
+            if n == 10_000 { return Err("snapshot.unsettled: still busy after 10000 frames".into()); }
+            let k = self.s.frames_run();
+            self.s.frame(vec![Input::At(frame_us(k))]).map_err(|e| e.to_string())?;
+            self.h.t = self.h.t.max(frame_us(k));
+            n += 1;
+        }
+        let t = self.s.address_table()?;
+        std::fs::create_dir_all(&dir).map_err(|e| format!("snapshot: {e}"))?;
+        std::fs::write(dir.join(format!("view-{name}.txt")), t.write_dump()).map_err(|e| format!("snapshot: {e}"))?;
+        let view = self.s.current_view().map_err(|e| e.to_string())?;
+        for p in crate::address::places(&view).into_iter().filter(|p| p.role == crate::address::Role::Canvas && !self.s.layout.withheld.contains(&p.address)) {
+            let Some(id) = p.id else { continue };
+            if let Some(c) = crate::script::canvas_at(&view.nodes, id, self.s.layout.surfaces.as_ref()) {
+                let rgba: Vec<u8> = c.pixels.iter().flat_map(|px| px.to_le_bytes()).collect();
+                let f = dir.join(format!("canvas-{name}-{}.png", crate::address::file_safe(&p.address)));
+                std::fs::write(f, crate::png::encode_rgba(c.w, c.h, &rgba)).map_err(|e| format!("snapshot: {e}"))?;
+            }
+        }
+        Ok(())
     }
 
     /// Carry out one intent and deliver its events.
     pub fn intent(&mut self, line: &str) -> Result<(), String> {
         let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
-        let mut it = rest.split_whitespace();
+        let words = words(rest)?;
+        let mut it = words.iter().map(String::as_str);
         match verb {
             "click" | "double-click" => {
                 let r = self.target(it.next().ok_or("click needs a target")?)?;
@@ -125,6 +213,12 @@ impl<'a, P: Program> Runner<'a, P> {
                 let r = self.target(it.next().ok_or("move needs a target")?)?;
                 self.h.move_to(r, 1.0);
             }
+            "menu" if rest.trim_start().starts_with('@') => {
+                let r = self.target(it.next().ok_or("menu needs an entry")?)?;
+                self.h.move_to(r, 1.0);
+                self.h.click(Button::Left);
+            }
+            "snapshot" => return self.snapshot(it.next().ok_or("snapshot needs a name")?),
             "menu" => {
                 let id: u32 = num(it.next(), "entry id")?;
                 let view = self.s.current_view().map_err(|e| e.to_string())?;
@@ -152,7 +246,7 @@ impl<'a, P: Program> Runner<'a, P> {
             }
             "stroke" => {
                 let t = it.next().ok_or("stroke needs a canvas")?;
-                let id: u32 = num(t.strip_prefix("canvas:"), "canvas id")?;
+                let id = self.canvas_id(t)?;
                 let pixels: Vec<(u32, u32)> = it.map(|p| {
                     let (x, y) = p.split_once(',').ok_or(format!("bad pixel {p}"))?;
                     Ok((num(Some(x), "x")?, num(Some(y), "y")?))
@@ -176,8 +270,9 @@ impl<'a, P: Program> Runner<'a, P> {
             "wheel" => {
                 // wheel ui:ID DX DY [MODS]   or   wheel canvas:ID X,Y DX DY [MODS]
                 let t = it.next().ok_or("wheel needs a target")?;
-                let (r, cell) = if let Some(id) = t.strip_prefix("canvas:") {
-                    let id: u32 = num(Some(id), "canvas id")?;
+                let canvas = t.starts_with("canvas:") || (t.starts_with('@') && it.clone().next().is_some_and(|w| w.contains(',')));
+                let (r, cell) = if canvas {
+                    let id = self.canvas_id(t)?;
                     let p = it.next().ok_or("wheel over a canvas needs a pixel X,Y")?;
                     let (x, y) = p.split_once(',').ok_or(format!("bad pixel {p}"))?;
                     let (pts, cell) = self.canvas(id, &[(num(Some(x), "x")?, num(Some(y), "y")?)])?;
@@ -201,11 +296,37 @@ impl<'a, P: Program> Runner<'a, P> {
 }
 
 
+/// The words of an intent's arguments: split on spaces, except inside a quoted key or match (`'a b'`, `''` a quote).
+fn words(s: &str) -> Result<Vec<String>, String> {
+    let (mut out, mut cur, mut quoted) = (Vec::new(), String::new(), false);
+    for c in s.chars() {
+        match c {
+            '\'' => { quoted = !quoted; cur.push(c); }
+            c if c.is_whitespace() && !quoted => if !cur.is_empty() { out.push(std::mem::take(&mut cur)); },
+            c => cur.push(c),
+        }
+    }
+    if quoted { return Err("an unclosed quote".into()); }
+    if !cur.is_empty() { out.push(cur); }
+    Ok(out)
+}
+
+/// A line without its ` # ...` comment: the first ` #` outside quotes (a selector's key `#'a #b'` keeps its own).
+fn strip_comment(t: &str) -> &str {
+    let mut quoted = false;
+    let b = t.as_bytes();
+    for (i, c) in t.char_indices() {
+        if c == '\'' { quoted = !quoted; }
+        if !quoted && c == ' ' && b.get(i + 1) == Some(&b'#') { return t[..i].trim(); }
+    }
+    t
+}
+
 /// Run an intent script on a session that has run `begin_platform`.  An error names the line it stopped on.
 pub fn run<P: Program>(s: &mut Session<P>, script: &str) -> Result<(), String> {
     let lines: Vec<(usize, &str)> = script.lines().enumerate().map(|(n, raw)| {
         let t = raw.trim();
-        let line = if t.starts_with('#') { "" } else if t.starts_with("type ") { t } else { t.split_once(" #").map(|(a, _)| a.trim()).unwrap_or(t) };
+        let line = if t.starts_with('#') { "" } else if t.starts_with("type ") { t } else { strip_comment(t) };
         (n + 1, line)
     }).filter(|(_, l)| !l.is_empty()).collect();
     let mut seed = 1;
