@@ -14,7 +14,7 @@ def text : Ty := .array (.uint 8)
 
 def runtime : TrustedRuntime :=
   { id := "runtime.host-egui", crate := "noema-host-egui", version := "0.1.0",
-    sourceSha256 := "77f71d27d1ac97da4df4aa612b23223e6becbb6a7021ad1349ab3ffdc6c4f5ca",
+    sourceSha256 := "c1bb52c82d7bb25426dff3bf86c3e0389f0d74840b85cf7cb739a952820f82d5",
     lockSha256 := "9758388cc19ebbb0cec36cc74e962be559dd605ab7a163cde86d6984449db2f2",
     pins :=
       [ { name := "eframe", version := "0.38.0", sha256 := "3b97e2e4b2c3b6322927d71869d13046eccaf0e7c8dd6f41da503a4d5aca5278" },
@@ -36,6 +36,12 @@ def runtime : TrustedRuntime :=
         { name := "window.close", params := [], authority := "ui.window" },
         { name := "open_url", params := [("url", text)], authority := "app.open_url" },
         { name := "pick_file", params := [("id", .uint 64), ("title", text)], authority := "app.pick_file" },
-        { name := "write_file", params := [("id", .uint 64), ("path", text), ("contents", text)], authority := "app.write_file" } ] }
+        { name := "write_file", params := [("id", .uint 64), ("path", text), ("contents", text)], authority := "app.write_file" },
+        { name := "surface.alloc", params := [("id", .uint 32), ("w", .uint 32), ("h", .uint 32), ("fill", .uint 32)], authority := "ui.surface" },
+        { name := "surface.patch", params := [("id", .uint 32), ("x", .uint 32), ("y", .uint 32), ("w", .uint 32), ("h", .uint 32),
+                                              ("pixels", .array (.uint 32))], authority := "ui.surface" },
+        { name := "surface.fill", params := [("id", .uint 32), ("x", .uint 32), ("y", .uint 32), ("w", .uint 32), ("h", .uint 32),
+                                             ("color", .uint 32)], authority := "ui.surface" },
+        { name := "surface.free", params := [("id", .uint 32)], authority := "ui.surface" } ] }
 
 end Codegen.HostEgui

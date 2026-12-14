@@ -25,6 +25,11 @@ use std::sync::Arc;
 /// The application's state type: the result of its `init` export.
 pub type State = em::NmState;
 
+thread_local! {
+    /// the `std.ui.lazy` hits and misses of the last view (WG-6874)
+    static LAZY: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
 fn label(l: &em::Tstd_ui_Label, what: &'static str) -> Result<Label, ModelError> {
     // the first byte and the rest: a label cannot be empty by construction
     let mut b = vec![l.f_0];
@@ -40,7 +45,7 @@ fn rect(r: &em::Tstd_ui_Rect) -> m::Rect { m::Rect { x: r.f_0, y: r.f_1, w: r.f_
 
 fn font(f: &em::Tstd_ui_Font) -> m::Font {
     use em::__nm_Tstd_ui_Font as F;
-    match &*f.v { F::C0 => m::Font::Proportional, F::C1 => m::Font::Monospace }
+    match &*f.v { F::C0 => m::Font::Proportional, F::C1 => m::Font::Monospace, F::C2 => m::Font::Strong }
 }
 
 fn align(a: &em::Tstd_ui_Align) -> m::Align {
@@ -75,6 +80,35 @@ fn icons(p: &em::Tstd_ui_IconPalette) -> m::IconPalette {
     }
 }
 
+fn pic(p: &em::Tstd_ui_Pic) -> m::Pic {
+    use em::__nm_Tstd_ui_Pic as P;
+    match &*p.v { P::C0 => m::Pic::None, P::C1(n, g) => m::Pic::Glyph(n.to_string(), glyph(g)), P::C2(n, k) => m::Pic::Mask(n.to_string(), mask(k)) }
+}
+
+fn face(f: &em::Tstd_ui_Face) -> m::Face {
+    use em::__nm_Tstd_ui_Trail as T;
+    m::Face { pic: pic(&f.f_0), text: text(&f.f_1), show_text: f.f_2 != 0,
+              trail: match &*f.f_3.v { T::C0 => m::Trail::None, T::C1 => m::Trail::Chevron } }
+}
+
+fn choice(o: &em::Tstd_ui_ChoiceItem) -> Result<m::Choice, ModelError> {
+    Ok(m::Choice { label: label(&o.f_0, "dropdown option")?, face: face(&o.f_1), enabled: o.f_2 != 0 })
+}
+
+fn controls(c: &em::Tstd_ui_Controls) -> m::Controls {
+    m::Controls {
+        pad_x: c.f_0, icon_gap: c.f_1, text_gap: c.f_2, check_size: c.f_3, check_radius: c.f_4,
+        check_on: color(&c.f_5), check_off_edge: color(&c.f_6), check_mark: color(&c.f_7),
+        slider_track_h: c.f_8, slider_track: color(&c.f_9), slider_fill: color(&c.f_10), slider_thumb_r: c.f_11, slider_thumb: color(&c.f_12),
+        tab_fill: color(&c.f_13), tab_text: color(&c.f_14), tab_active_fill: color(&c.f_15), tab_active_text: color(&c.f_16),
+        tab_underline: color(&c.f_17), tab_underline_w: c.f_18, tab_radius: c.f_19,
+        popup_fill: color(&c.f_20), popup_edge: color(&c.f_21), popup_edge_width: c.f_22, popup_radius: c.f_23,
+        popup_hover: color(&c.f_24), popup_row_h: c.f_25,
+        marks: m::Marks { chevron: mask(&c.f_26.f_0), check: mask(&c.f_26.f_1), spin_up: mask(&c.f_26.f_2), spin_down: mask(&c.f_26.f_3) },
+        selected_fill: color(&c.f_27), selected_edge: color(&c.f_28),
+    }
+}
+
 fn pressed(p: &em::Tstd_ui_Pressed) -> m::Pressed {
     m::Pressed { fill: color(&p.f_0), edge_dark: color(&p.f_1), edge_light: color(&p.f_2), edge_width: p.f_3, offset: p.f_4 }
 }
@@ -103,7 +137,55 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C13(id, r, l, g, enabled, selected, tp, hp) => m::Node::GlyphButton {
             id: *id, rect: rect(r), label: label(l, "glyph button")?, glyph: glyph(g), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
         N::C14(r, l, tp, hp) => m::Node::Hint { rect: rect(r), label: label(l, "hint")?, tip: tip(tp, hp) },
+        N::C15(id, r, l, v, ov, tp, hp) => m::Node::Surface {
+            id: *id, rect: rect(r), label: label(l, "surface")?, view: surface_view(v), overlay: ov.iter().map(mark).collect(), tip: tip(tp, hp) },
+        N::C16(r, fill, edge, w, radius) => m::Node::Panel { rect: rect(r), fill: color(fill), edge: color(edge), edge_width: *w, radius: *radius },
+        N::C17(id, r, l, f, enabled, selected, tp, hp) => m::Node::FaceButton {
+            id: *id, rect: rect(r), label: label(l, "face button")?, face: face(f), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C18(id, r, l, f, opts, sel, enabled, tp, hp) => m::Node::Dropdown {
+            id: *id, rect: rect(r), label: label(l, "dropdown")?, face: face(f), options: opts.iter().map(choice).collect::<Result<_, _>>()?,
+            selected: *sel, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C19(id, r, l, checked, t, enabled, tp, hp) => m::Node::Checkbox {
+            id: *id, rect: rect(r), label: label(l, "checkbox")?, checked: *checked != 0, text: text(t), enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C20(id, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Spin {
+            id: *id, rect: rect(r), label: label(l, "spin field")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C21(id, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Slider {
+            id: *id, rect: rect(r), label: label(l, "slider")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C22(id, r, l, s, bd, tp, hp) => m::Node::Image {
+            id: *id, rect: rect(r), label: label(l, "image")?, surface: *s, backdrop: backdrop(bd), tip: tip(tp, hp) },
+        N::C23(id, r, l, f, selected, enabled, tp, hp) => m::Node::Tab {
+            id: *id, rect: rect(r), label: label(l, "tab")?, face: face(f), selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C24(id, r, l, selected, enabled, tp, hp, kids) => m::Node::Region {
+            id: *id, rect: rect(r), label: label(l, "region")?, selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp),
+            children: kids.iter().map(node).collect::<Result<_, _>>()? },
+        N::C25(r, l, kids) => m::Node::Group { rect: rect(r), label: label(l, "group")?, children: kids.iter().map(node).collect::<Result<_, _>>()? },
     })
+}
+
+fn backdrop(b: &em::Tstd_ui_Backdrop) -> Option<(m::Color, m::Color, u32)> {
+    use em::__nm_Tstd_ui_Backdrop as B;
+    match &*b.v { B::C0 => None, B::C1(a, c, n) => Some((color(a), color(c), *n)) }
+}
+
+fn surface_view(v: &em::Tstd_ui_SurfaceView) -> m::SurfaceView {
+    use em::__nm_Tstd_ui_Zoom as Z;
+    use em::__nm_Tstd_ui_Cursor as K;
+    m::SurfaceView {
+        surface: v.f_0,
+        zoom: match &*v.f_1.v { Z::C0 => m::Zoom::Fit, Z::C1(s) => m::Zoom::Scale(*s) },
+        cx: v.f_2, cy: v.f_3, layers: v.f_4.to_vec(),
+        backdrop: backdrop(&v.f_5), hover: v.f_6 != 0,
+        cursor: match &*v.f_7.v { K::C0 => m::Cursor::None, K::C1(mk, dx, dy) => m::Cursor::Outline(mask(mk), *dx, *dy), K::C2 => m::Cursor::Cross },
+    }
+}
+
+fn mark(k: &em::Tstd_ui_Mark) -> m::Mark {
+    use em::__nm_Tstd_ui_Mark as M;
+    match &*k.v {
+        M::C0(x0, y0, x1, y1, w, c) => m::Mark::Line { x0: *x0, y0: *y0, x1: *x1, y1: *y1, width: *w, color: color(c) },
+        M::C1(x, y, w, h, sw, c) => m::Mark::Rect { x: *x, y: *y, w: *w, h: *h, width: *sw, color: color(c) },
+        M::C2(x, y, w, h, bits, c) => m::Mark::Cells { x: *x, y: *y, w: *w, h: *h, bits: bits.to_vec(), color: color(c) },
+    }
 }
 
 fn widget_visuals(v: &em::Tstd_ui_WidgetVisuals) -> m::WidgetVisuals {
@@ -136,6 +218,7 @@ fn style(s: &em::Tstd_ui_Style) -> m::Style {
         pressed: pressed(&s.f_29),
         icons: icons(&s.f_30),
         tooltips: tooltips(&s.f_31),
+        controls: controls(&s.f_32),
     }
 }
 
@@ -143,11 +226,27 @@ fn frame(f: &em::Tstd_ui_Frame) -> Result<Frame, ModelError> {
     Ok(Frame { style: style(&f.f_0), background: color(&f.f_1), nodes: f.f_2.iter().map(node).collect::<Result<_, _>>()?, title: f.f_3.to_string() })
 }
 
+/// `std.app.ClickInfo` of a click (WG-6874 C15): the constructors of `MouseButton` and `ClickSource` in declaration order.
+#[cfg(not(feature = "view-only"))]
+fn click_info(c: crate::model::ClickInfo) -> em::Tstd_app_ClickInfo {
+    use crate::model::{ClickSource as S, MouseButton as B};
+    use em::{__nm_Tstd_app_ClickSource as CS, __nm_Tstd_app_MouseButton as MB};
+    let button = match c.button { B::Primary => MB::C0, B::Secondary => MB::C1, B::Middle => MB::C2, B::Back => MB::C3, B::Forward => MB::C4 };
+    let source = match c.source { S::Mouse => CS::C0, S::Pen => CS::C1, S::Touch => CS::C2, S::Keyboard => CS::C3 };
+    let m = c.mods;
+    em::Tstd_app_ClickInfo {
+        f_0: em::Tstd_app_MouseButton { v: Arc::new(button) },
+        f_1: c.count,
+        f_2: em::Tstd_app_Mods { f_0: m.shift as u8, f_1: m.alt as u8, f_2: m.primary as u8, f_3: m.platform as u8 },
+        f_3: em::Tstd_app_ClickSource { v: Arc::new(source) },
+    }
+}
+
 #[cfg(not(feature = "view-only"))]
 fn event(e: Event) -> em::Tstd_app_Event {
     use em::__nm_Tstd_app_Event as E;
     let v = match e {
-        Event::Click(id) => E::C0(id),
+        Event::Click(id, c) => E::C0(id, click_info(c)),
         Event::NumberChanged(id, v) => E::C1(id, v),
         Event::TextChanged(id, t) => E::C2(id, Arc::from(t)),
         Event::MenuPick(id) => E::C3(id),
@@ -163,6 +262,10 @@ fn event(e: Event) -> em::Tstd_app_Event {
         Event::NumberCommitted(id, v) => E::C13(id, v),
         Event::Wheel { x, y, w, h, dx, dy, unit, mods } => E::C14(x, y, w, h, dx, dy, unit, mods),
         Event::Key { key, pressed, repeat, mods } => E::C15(Arc::from(key), pressed as u8, repeat as u8, mods),
+        Event::Fault { phase, job, def, message } => E::C16(phase, job, Arc::from(def), Arc::from(message)),
+        Event::SurfacePointer { id, x, y, phase, buttons, mods, scale } => E::C17(id, x, y, phase, buttons, mods, scale),
+        Event::Toggled(id, on) => E::C18(id, on as u8),
+        Event::Choice(id, i) => E::C19(id, i),
     };
     em::Tstd_app_Event { v: Arc::new(v) }
 }
@@ -183,19 +286,36 @@ fn command(c: &em::Tstd_app_Command) -> Command {
         C::C8(u) => Command::OpenUrl(u.to_string()),
         C::C9(id, t) => Command::PickFile { id: *id, title: t.to_string() },
         C::C10(id, p, c) => Command::WriteFile { id: *id, path: p.to_string(), contents: c.to_string() },
+        C::C11(id, w, h, fill) => Command::SurfaceAlloc { id: *id, w: *w, h: *h, fill: *fill },
+        C::C12(id, x, y, w, h, px) => Command::SurfacePatch { id: *id, x: *x, y: *y, w: *w, h: *h, pixels: px.clone() },
+        C::C13(id, x, y, w, h, c) => Command::SurfaceFill { id: *id, x: *x, y: *y, w: *w, h: *h, color: *c },
+        C::C14(id) => Command::SurfaceFree(*id),
     }
 }
 
 pub struct AppProgram;
 
+/// The fuel of one call of the program (`init`, `step`, `view`): every loop of the emitted code charges one unit per
+/// iteration and a call that spends it faults with `loop.fuel` (WG-6874, `docs/design/app-runtime.md` 7.2).
+pub const ROOT_FUEL: u64 = 1 << 28;
+
 impl Program for AppProgram {
     type State = State;
     #[cfg(feature = "view-only")]
     const INPUT: bool = false;
-    fn init() -> State { em::nm_export_init() }
-    fn view(s: &State, w: i32, h: i32) -> Result<Frame, ModelError> { frame(&em::nm_export_view(s.clone(), w, h)) }
+    fn init() -> State { em::__nm_guard_begin(ROOT_FUEL); em::nm_export_init() }
+    fn view(s: &State, w: i32, h: i32) -> Result<Frame, ModelError> {
+        em::__nm_guard_begin(ROOT_FUEL);
+        let f = em::nm_export_view(s.clone(), w, h);
+        // the `std.ui.lazy` entries this view did not use are dropped (WG-6874, docs/design/app-runtime.md 5.2)
+        let (hits, misses, _) = em::__nm_lazy_sweep();
+        LAZY.with(|l| l.set((hits, misses)));
+        frame(&f)
+    }
+    fn lazy_stats() -> (u64, u64) { LAZY.with(|l| l.get()) }
     #[cfg(not(feature = "view-only"))]
     fn step(s: State, now: u64, e: Event) -> (State, Vec<Command>) {
+        em::__nm_guard_begin(ROOT_FUEL);
         let out = em::nm_export_step(s, now, event(e));
         let cmds = out.f_1.iter().map(command).collect();
         (out.f_0, cmds)
@@ -204,11 +324,11 @@ impl Program for AppProgram {
     fn step(s: State, _now: u64, _e: Event) -> (State, Vec<Command>) { (s, Vec::new()) }
 }
 
-/// The authorities the host grants by default: the window title and close, the log, storage and the timer.  The
+/// The authorities the host grants by default: the window title and close, the log, storage, the timer and surfaces.  The
 /// clipboard and the application operations (`app.open_url`, `app.pick_file`, `app.write_file`) are not granted; a
 /// run grants them explicitly (`noema-app --grant app.open_url`, `--grant-write DIR`).
 pub fn default_authority() -> Authority {
-    Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer")
+    Authority::none().grant("ui.window").grant("log.write").grant("storage.write").grant("timer").grant("ui.surface")
 }
 
 #[cfg(all(test, not(feature = "view-only")))]
@@ -226,6 +346,7 @@ mod tests {
             mk(C::C0(t.clone())), mk(C::C1(t.clone())), mk(C::C2(t.clone())), mk(C::C3(t.clone(), t.clone())),
             mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7), mk(C::C8(t.clone())), mk(C::C9(2, t.clone())),
             mk(C::C10(3, t.clone(), t.clone())),
+            mk(C::C11(1, 4, 4, 0)), mk(C::C12(1, 0, 0, 1, 1, Arc::new(vec![0u32]))), mk(C::C13(1, 0, 0, 1, 1, 0)), mk(C::C14(1)),
         ];
         assert_eq!(all.len(), OPS.len());
         for (i, c) in all.iter().enumerate() { assert_eq!(command(c).op(), OPS[i].0, "constructor C{i}"); }

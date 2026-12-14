@@ -144,11 +144,11 @@ def rangeDef : DefDecl :=
       (arrFoldB .unit (.array .int) (arrMakeB .unit n unitB) (arrEmptyB .int)
         (lam2 (.array .int) .unit (.array .int) fun acc _ => arrPushB .int acc (addB lo (arrLenB .int acc)))))
 
-/-- `std.array.tabulate[T] n f`: `[f 0, .., f (n - 1)]`; a negative `n` fails. -/
+/-- `std.array.tabulate[T] n f`: `[f 0, .., f (n - 1)]`; a negative `n` gives the empty array. -/
 def tabulateDef : DefDecl :=
   let T := tv 0
   gdef 1 [.int, .arrow .int [] T] (.array T) (a2 fun n f =>
-    iteB (ltB n (intB 0)) (failB (.array T) "array.tabulate: negative length")
+    iteB (ltB n (intB 0)) (arrEmptyB T)
       (arrMapB .int T (callT "std.array.range" [] [intB 0, n]) f))
 
 /-- `std.array.concat[T] a b`. -/
@@ -192,18 +192,24 @@ def allDef : DefDecl :=
 
 /-- `std.array.bsearch[T, K] cmp key a k` over `a` sorted by `key`: the index of the element whose key is `k`, else
 `-(i + 1)` where `i` is the index at which `k` would be inserted. -/
+def bsearchGoDef : DefDecl :=
+  let T := tv 0
+  let K := tv 1
+  gdef 2 [cmpT K, .arrow T [] K, .array T, K, .int, .int] .int (fun xs => match xs with
+    | [c, key, a, k, lo, hi] =>
+      iteB (geB lo hi) (subB (negB lo) (intB 1))
+        (letB (divB (addB lo hi) (intB 2)) fun mid =>
+          caseB (appsB c [appB key (arrGetB T a mid), k])
+            [(0, fun _ => callT "std.array.bsearch_go" [T, K] [c, key, a, k, addB mid (intB 1), hi]),
+             (0, fun _ => mid),
+             (0, fun _ => callT "std.array.bsearch_go" [T, K] [c, key, a, k, lo, mid])])
+    | _ => failB .int "std.arity")
+
 def bsearchDef : DefDecl :=
   let T := tv 0
   let K := tv 1
   gdef 2 [cmpT K, .arrow T [] K, .array T, K] .int (a4 fun c key a k =>
-    appsB (recB .int (.arrow .int [] .int) fun self lo => fnB .int .int fun hi =>
-        iteB (geB lo hi) (subB (negB lo) (intB 1))
-          (letB (divB (addB lo hi) (intB 2)) fun mid =>
-            caseB (appsB c [appB key (arrGetB T a mid), k])
-              [(0, fun _ => appsB self [addB mid (intB 1), hi]),
-               (0, fun _ => mid),
-               (0, fun _ => appsB self [lo, mid])]))
-      [intB 0, arrLenB T a])
+    callT "std.array.bsearch_go" [T, K] [c, key, a, k, intB 0, arrLenB T a])
 
 /-! ## Maps -/
 
@@ -299,7 +305,7 @@ def coreDefs : List (DefId × DefDecl) :=
     ("std.fst", fstDef), ("std.snd", sndDef),
     ("std.array.range", rangeDef), ("std.array.tabulate", tabulateDef), ("std.array.concat", concatDef),
     ("std.array.insert_at", insertAtDef), ("std.array.remove_at", removeAtDef), ("std.array.filter", filterDef),
-    ("std.array.any", anyDef), ("std.array.all", allDef), ("std.array.bsearch", bsearchDef),
+    ("std.array.any", anyDef), ("std.array.all", allDef), ("std.array.bsearch_go", bsearchGoDef), ("std.array.bsearch", bsearchDef),
     ("std.map.empty", mapEmptyDef), ("std.map.singleton", mapSingletonDef), ("std.map.entries", mapEntriesDef),
     ("std.map.size", mapSizeDef), ("std.map.search", mapSearchDef), ("std.map.get", mapGetDef),
     ("std.map.get_or", mapGetOrDef), ("std.map.has", mapHasDef), ("std.map.insert", mapInsertDef),
