@@ -22,7 +22,8 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool, tip: str, help: str) \| Separator \| Sub(label: Label, items: array(MenuItem), tip: str, help: str)` |
 | `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem), tip: str, help: str)` |
 | `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool, tip: str, help: str) \| Field(id: u32, Rect, Label, value: str, tip: str, help: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64, tip: str, help: str) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect, tip: str, help: str) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool, tip: str, help: str) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool, tip: str, help: str) \| Hint(Rect, Label, tip: str, help: str) \| Surface(id: u32, Rect, Label, view: SurfaceView, overlay: array(Mark), tip: str, help: str) \| Panel(Rect, fill: Color, edge: Color, edge_width: f64, radius: u8) \| FaceButton(id: u32, Rect, Label, Face, enabled: bool, selected: bool, tip: str, help: str) \| Dropdown(id: u32, Rect, Label, Face, options: array(ChoiceItem), selected: u32, enabled: bool, tip: str, help: str) \| Checkbox(id: u32, Rect, Label, checked: bool, Text, enabled: bool, tip: str, help: str) \| Spin(id: u32, Rect, Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: str, help: str) \| Slider(id: u32, Rect, Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: str, help: str) \| Image(id: u32, Rect, Label, surface: u32, backdrop: Backdrop, tip: str, help: str) \| Tab(id: u32, Rect, Label, Face, selected: bool, enabled: bool, tip: str, help: str) \| Region(id: u32, Rect, Label, selected: bool, enabled: bool, tip: str, help: str, array(Node)) \| Group(Rect, Label, array(Node))` |
-| `std.ui.Zoom` | `ZoomFit \| ZoomScale(milli: u32)`: the points one surface pixel covers, in thousandths, or the largest scale at which the surface fits the node |
+| `std.ui.FitSnap` | `FitExact \| FitSteps`: how a fitted scale is rounded: `FitExact` is the floor in thousandths; `FitSteps` is the largest whole number not above the fit when the fit is 1 or more, else the largest of 1/2, 1/4, 1/8, 1/16 not above it (1/16 when the fit is smaller) |
+| `std.ui.Zoom` | `ZoomFit(snap: FitSnap, margin: u32) \| ZoomScale(milli: u32)`: the points one surface pixel covers, in thousandths, or the scale at which the surface fits the node less `margin` points free on each side, snapped by `snap` |
 | `std.ui.Mark` | `MarkLine(x0, y0, x1, y1: i64, width: f64, Color) \| MarkRect(x, y, w, h: i64, width: f64, Color) \| MarkCells(x, y: i32, w, h: u32, bits: array(u8), Color)`: an overlay in surface coordinates (thousandths of a pixel for `MarkLine` and `MarkRect`, whole pixels for `MarkCells`, whose `bits` are `w * h` bytes `0` or `1`) |
 | `std.ui.Cursor` | `NoCursor \| OutlineCursor(Mask, dx: i32, dy: i32) \| CrossCursor`: what the host draws at the pointer over a surface (`OutlineCursor`: the mask's set cells in surface pixels, its top left at the pointer's pixel plus `dx, dy`) |
 | `std.ui.Backdrop` | `NoBackdrop \| Checker(a: Color, b: Color, cell: u32)`: what is drawn under the surface: nothing, or a checkerboard of `cell`-point squares, `a` at the surface's top left |
@@ -144,7 +145,7 @@ the surface `view.surface` in its rectangle at `view.zoom` with the surface poin
 then `view.layers` over it, then the `overlay` marks, then the cursor.  A press on a `Surface`, every pointer sample while
 it is held, and the release arrive as `SurfacePointer(id, x, y, phase, buttons, mods, scale)`: `x, y` in thousandths of a
 surface pixel (floor), `phase` `0` press, `1` move while pressed, `2` release, `3` hover (only with `view.hover`),
-`buttons` primary 1, secondary 2, middle 4, `scale` the zoom in use in thousandths (so a program that shows `ZoomFit` can
+`buttons` primary 1, secondary 2, middle 4, `scale` the zoom in use in thousandths (so a program that shows `ZoomFit` (the snapped scale) can
 zoom from it).
 
 A `Canvas` carries a `revision` and a `damage` rectangle so that a host re-uploads only what changed (WG-6837, owner
@@ -241,7 +242,8 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "Tab" [.u32, rect, label, face, .bool, .bool, .str, .str],
         c "Region" [.u32, rect, label, .bool, .bool, .str, .str, .array node],
         c "Group" [rect, label, .array node] ]),
-    ("std.ui.Zoom", sum [c "ZoomFit" [], c "ZoomScale" [.u32]]),
+    ("std.ui.FitSnap", sum [c "FitExact" [], c "FitSteps" []]),
+    ("std.ui.Zoom", sum [c "ZoomFit" [ui "FitSnap", .u32], c "ZoomScale" [.u32]]),
     ("std.ui.Mark", sum
       [ c "MarkLine" [.i64, .i64, .i64, .i64, .f64, color], c "MarkRect" [.i64, .i64, .i64, .i64, .f64, color],
         c "MarkCells" [.i32, .i32, .u32, .u32, .array .u8, color] ]),

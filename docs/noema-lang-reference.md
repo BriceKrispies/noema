@@ -202,7 +202,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-46 types and 229 definitions.
+47 types and 229 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -230,6 +230,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.ui.Controls` | `Mk(i32, i32, i32, i32, u8, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), i32, adt(std.ui.Color, []), adt(std.ui.Color, []), i32, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), i32, u8, adt(std.ui.Color, []), adt(std.ui.Color, []), f64, u8, adt(std.ui.Color, []), i32, adt(std.ui.Marks, []), adt(std.ui.Color, []), adt(std.ui.Color, []))` |
 | `std.ui.Cursor` | `NoCursor() \| OutlineCursor(adt(std.ui.Mask, []), i32, i32) \| CrossCursor()` |
 | `std.ui.Face` | `Mk(adt(std.ui.Pic, []), adt(std.ui.Text, []), bool, adt(std.ui.Trail, []))` |
+| `std.ui.FitSnap` | `FitExact() \| FitSteps()` |
 | `std.ui.Font` | `Proportional() \| Monospace() \| Strong()` |
 | `std.ui.Frame` | `Mk(adt(std.ui.Style, []), adt(std.ui.Color, []), array(adt(std.ui.Node, [])), str)` |
 | `std.ui.Glyph` | `Mk(u32, u32, array(u8))` |
@@ -251,7 +252,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.ui.Tooltips` | `Mk(bool, u32, bool, str, u32, u32, u32)` |
 | `std.ui.Trail` | `NoTrail() \| Chevron()` |
 | `std.ui.WidgetVisuals` | `Mk(adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), u8, f64, adt(std.ui.Color, []), f64)` |
-| `std.ui.Zoom` | `ZoomFit() \| ZoomScale(u32)` |
+| `std.ui.Zoom` | `ZoomFit(adt(std.ui.FitSnap, []), u32) \| ZoomScale(u32)` |
 
 | definition | type |
 | --- | --- |

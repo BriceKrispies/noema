@@ -169,10 +169,11 @@ fn backdrop(b: &em::Tstd_ui_Backdrop) -> Option<(m::Color, m::Color, u32)> {
 
 fn surface_view(v: &em::Tstd_ui_SurfaceView) -> m::SurfaceView {
     use em::__nm_Tstd_ui_Zoom as Z;
+    use em::__nm_Tstd_ui_FitSnap as FS;
     use em::__nm_Tstd_ui_Cursor as K;
     m::SurfaceView {
         surface: v.f_0,
-        zoom: match &*v.f_1.v { Z::C0 => m::Zoom::Fit, Z::C1(s) => m::Zoom::Scale(*s) },
+        zoom: match &*v.f_1.v { Z::C0(sn, mg) => m::Zoom::Fit { snap: match &*sn.v { FS::C0 => m::Snap::Exact, FS::C1 => m::Snap::Steps }, margin: *mg }, Z::C1(s) => m::Zoom::Scale(*s) },
         cx: v.f_2, cy: v.f_3, layers: v.f_4.to_vec(),
         backdrop: backdrop(&v.f_5), hover: v.f_6 != 0,
         cursor: match &*v.f_7.v { K::C0 => m::Cursor::None, K::C1(mk, dx, dy) => m::Cursor::Outline(mask(mk), *dx, *dy), K::C2 => m::Cursor::Cross },
