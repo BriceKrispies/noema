@@ -1,0 +1,37 @@
+[
+  {
+    "capability": "Export the elaborated declarations of a compiled Lean module and its dependencies in the pinned Lean kernel export format, and index module-local declarations for queries in the Noema store",
+    "status": "partial",
+    "modules": ["LeanElab.Index", "NoemaShell.IngestMain"],
+    "limitations": [
+      "The module index describes the compiled environment selected by LEAN_PATH. It does not establish that a source file in a specified Git revision produced that environment.",
+      "Each module stores the compiler's structured term tables and declaration records. Imported constants are references to other modules. The standalone --export-elab stream also includes transitive dependencies. The declaration query reports missing source ranges as null.",
+      "Kernel records describe Lean's logical declarations. Compiler replacements, native implementations of externs, tactic source and original layout require separate evidence.",
+      "No repository file is promoted to shared computational meaning by indexing it. Existing kernel lowering rules and exact writer requirements still apply."
+    ]
+  },
+  {
+    "capability": "Reconstruct import-only Lean module headers from their compiled import records and verified newline facts. The project driver checks the reconstructed UTF-8 against the tracked Git blob.",
+    "status": "partial",
+    "modules": ["LeanElab.Header", "LeanElab.Index"],
+    "limitations": ["One canonical import per line, LF or CRLF, optional final newline. Other layouts, comments and files with declarations require other writer rules.", "Reconstructing imports does not establish executable meaning for every dependency."]
+  },
+  {
+    "capability": "Ingest one-clause-per-line Noema sources into typed term trees and line-ending facts. Verify the writer against the Git blob and check out the source through the Noema language printer, including deliberately invalid programs.",
+    "status": "partial",
+    "modules": ["NlSource.Writer", "NoemaShell.Repo"],
+    "limitations": ["Only canonically spelled clauses, blank lines and exact LF, CRLF or absent final newlines are covered. The census records syntax. The source model can reproduce programs which require a particular spec store to elaborate."]
+  },
+  {
+    "capability": "Read and write UTF-8 tab-separated tables as ordered rows and cells, preserving empty fields, a byte order mark, mixed LF and CRLF, and a missing final newline.",
+    "status": "implemented",
+    "modules": ["DataFormats.TsvStore", "NoemaShell.Repo"],
+    "limitations": ["The delimiter is a literal tab. Consumers give these string cells their application-specific schema. Lone carriage returns are reported."]
+  },
+  {
+    "capability": "Lower safe Lean type abbreviations through their definitions when translating executable functions into the Noema kernel. The explicit differential check for Noema.Wasm.Gen.importName exercises Noema's own effect identifier type.",
+    "status": "implemented",
+    "modules": ["NoemaShell.Ingest", "NoemaShell.IngestMain"],
+    "limitations": ["The expanded type must belong to the existing executable subset."]
+  }
+]

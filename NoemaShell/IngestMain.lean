@@ -1,9 +1,12 @@
 import NoemaShell.Telemetry
 import Lean
+import LeanExport.Basic
 import Noema.Api.Codec
 import Noema.Core.Check
 import Noema.Core.Machine
+import Noema.Wasm.GenBase
 import NoemaShell.Ingest
+import LeanElab.Index
 import Samples.IngestSample
 import Samples.MapSamples
 
@@ -19,9 +22,13 @@ and for a fixed list of sample calls compares
 * the result of calling the original Lean function directly (this executable links the samples
   module), rendered in the same JSON encoding of values.
 
-Everything is reported as one JSON document on stdout: the objects, the type-check result, the
-unsupported items and, per call, both results and `agree`.  Exit code 0 iff the snapshot type
-checks, nothing failed to translate and every call agrees.
+With explicit roots, the JSON report succeeds only if all roots translate, the snapshot checks
+and the selected differential calls agree. The default demonstration also reports deliberate refusals.
+
+`--export-elab --module M` emits the pinned compiler's kernel NDJSON for M and its dependencies.
+`--index-db DB --module M` commits M's local kernel records and declaration index atomically.
+`noema-dist --db DB call lean.declarations` filters that index by module, name, uses or typeUses.
+`lean.kernelRecords` returns a module's ordered compiler records from the store.
 
 Run it with `lake exe noemaingest [--module M] [--const N]... [--no-objects]` (or
 `lake env .lake/build/bin/noema-ingest.exe`; `lake env` provides `LEAN_PATH`).
@@ -201,6 +208,9 @@ def runCall (P : Program) (fuel : Nat) (c : Call) : String :=
 
 structure Config where
   module : Name := `Samples.IngestSample
+  moduleGiven : Bool := false
+  kernelExport : Bool := false
+  indexDb : Option String := none
   consts : List Name := []
   objects : Bool := true
 
@@ -220,15 +230,25 @@ def defaultConsts : List Name :=
    `Samples.floatScale, `Samples.shout, `Samples.usesFloat,
    `Samples.Maps.intSize, `Samples.Maps.intProbe, `Samples.Maps.strProbe]
 
+private def parseName (s : String) : Except String Name :=
+  match Syntax.decodeNameLit ("`" ++ s) with
+  | some n => .ok n
+  | none => .error s!"invalid Lean name: {s}"
+
 def parseArgs : List String → Config → Except String Config
   | [], c => .ok c
-  | "--module" :: m :: r, c => parseArgs r { c with module := m.toName }
-  | "--const" :: n :: r, c => parseArgs r { c with consts := c.consts ++ [n.toName] }
+  | "--module" :: m :: r, c => do parseArgs r { c with module := ← parseName m, moduleGiven := true }
+  | "--export-elab" :: r, c => parseArgs r { c with kernelExport := true }
+  | "--index-db" :: db :: r, c => parseArgs r { c with indexDb := some db }
+  | "--const" :: n :: r, c => do parseArgs r { c with consts := c.consts ++ [← parseName n] }
   | "--no-objects" :: r, c => parseArgs r { c with objects := false }
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 def usage : String :=
   "usage: noema-ingest [--module <Module>] [--const <Name>]... [--no-objects]\n" ++
+  "       noema-ingest --export-elab --module <Module> [--const <Name>]...\n" ++
+  "       noema-ingest --index-db <DB> --module <Module>\n" ++
+  "An explicit module selects its own declarations. --export-elab writes Lean kernel NDJSON with dependencies.\n" ++
   "run via `lake exe noemaingest` (or `lake env .lake/build/bin/noema-ingest.exe`)"
 
 def jstr (s : String) : J := .str s
@@ -244,10 +264,31 @@ def run (args : List String) : IO UInt32 := do
       IO.eprintln e
       IO.eprintln usage
       return 2
-  let consts := if cfg.consts.isEmpty then defaultConsts else cfg.consts
-  unsafe enableInitializersExecution
+  if cfg.kernelExport && (!cfg.moduleGiven || !cfg.objects) then
+    IO.eprintln "--export-elab requires --module and produces objects"
+    return 2
+  if cfg.indexDb.isSome && (!cfg.moduleGiven || !cfg.consts.isEmpty || cfg.kernelExport || !cfg.objects) then
+    IO.eprintln "--index-db requires a complete --module"
+    return 2
+  -- Reading compiled declarations for export needs no module initializers.
+  let lowering := !cfg.kernelExport && cfg.indexDb.isNone
+  if lowering then unsafe enableInitializersExecution
   initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := cfg.module }] {} (loadExts := true)
+  let env ← importModules #[{ module := cfg.module }] {} (loadExts := lowering)
+  let demo := !cfg.moduleGiven && cfg.consts.isEmpty
+  let some idx := env.getModuleIdx? cfg.module | throw (IO.userError s!"module not loaded: {cfg.module}")
+  let some modData := env.header.moduleData[idx.toNat]? | throw (IO.userError s!"missing declarations: {cfg.module}")
+  if let some db := cfg.indexDb then
+    return ← LeanElab.commit db env cfg.module modData
+  let consts := if !cfg.consts.isEmpty then cfg.consts else if demo then defaultConsts
+    else (modData.constNames.qsort Name.quickLt).toList
+  if cfg.kernelExport then
+    for n in consts do
+      unless (env.find? n).isSome do
+        IO.eprintln s!"unknown constant: {n}"
+        return 1
+    LeanExport.dumpEnv env (some consts) ["--export-unsafe", "--export-mdata"]
+    return 0
   let ctx : Core.Context := { fileName := "<ingest>", fileMap := default }
   let (ing0, _) ← ((NoemaShell.Ingest.ingest consts).run').toIO ctx { env }
   let roots := consts.map NoemaShell.Ingest.irName
@@ -265,7 +306,8 @@ def run (args : List String) : IO UInt32 := do
     ("ingested", jlist (ing.decls.map fun d => jstr d.name)),
     ("unsupported", jlist unsupported),
     ("unsupported_not_shown", .num (ing.unsupported.length - shown.length))]
-  let mut ok := true
+  -- The demonstration includes deliberate refusal examples. Explicit roots must all translate.
+  let mut ok := demo || shown.isEmpty
   match Ingest.translate pre ing.decls with
   | .error ds =>
     ok := false
@@ -286,7 +328,10 @@ def run (args : List String) : IO UInt32 := do
     let P := snap.toProgram
     let mut results : List J := []
     let mut agreeN := 0
-    for c in sampleCalls do
+    let calls := if demo then sampleCalls else
+      (c1 "Noema.Wasm.Gen.importName" Noema.Wasm.Gen.importName "host.file.read" :: sampleCalls).filter
+        fun c => roots.contains c.defn
+    for c in calls do
       let kernel := runCall P 5000000 c
       let lean := (encValue c.expect).render
       let agree := kernel == lean
@@ -295,7 +340,7 @@ def run (args : List String) : IO UInt32 := do
         ("lean", jstr lean), ("agree", .bool agree)]]
     fields := fields ++ [("differential", jlist results),
       ("summary", J.obj [("objects", .num entries.length), ("unsupported", .num shown.length),
-        ("calls", .num sampleCalls.length), ("agree", .num agreeN)])]
+        ("calls", .num calls.length), ("agree", .num agreeN)])]
   fields := fields ++ [("ok", .bool ok)]
   IO.println (J.obj fields).render
   return if ok then 0 else 1

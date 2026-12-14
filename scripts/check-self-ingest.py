@@ -1,0 +1,105 @@
+"""Exercise the Lean index and the Lean header, Noema clause and TSV writers.
+
+Run from the project root after building Noema, noemaingest, noemadist, noemalang
+and NoemaAuditFixture. Uses private stores and does not modify the checkout.
+"""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def call(*args):
+    return subprocess.run(["lake", "--no-build", "env", *args], check=True, stdout=subprocess.PIPE).stdout
+
+
+def check_source_files(tmp, dist, lang):
+    tree = tmp / "fixture"
+    tree.mkdir()
+    name = "examples/noema-lang/eidovra-slice/negative/dangling-id.nl"
+    program = subprocess.check_output(["git", "show", "HEAD:" + name])
+    table = b"\xef\xbb\xbfkey\tvalue\r\nx\t\ny\tz"
+    (tree / "negative.nl").write_bytes(program)
+    (tree / "mixed.tsv").write_bytes(table)
+    git = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+           "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"]
+    for args in [["init", "-q"], ["add", "."], ["commit", "-qm", "Source fixture"]]:
+        subprocess.run(git + args, cwd=tree, check=True)
+    store = tmp / "source.db"
+    base = [dist, "--db", store]
+    call(*base, "ingest", tree)
+    verified = json.loads(call(*base, "ingest", tree, "--verify", "--depth", "syntax"))
+    if not verified["ok"] or verified["exactWrites"] != 2:
+        raise ValueError(f"missing syntax or exact writer: {verified}")
+    dest = tmp / "checkout"
+    call(*base, "checkout", verified["commit"], dest, "--writers-only")
+    if (dest / "negative.nl").read_bytes() != program or (dest / "mixed.tsv").read_bytes() != table:
+        raise ValueError("writers changed fixture bytes")
+
+    seed = {"ops": [
+        {"put": ["eid.spec.root", {"defn": {"params": 0, "ty": "unit", "body": {"lit": {"unit": None}}}}]},
+        {"put": ["eid.spec.cmd.sprite.create", {"note": {"target": "eid.spec.root", "text": "sprite.create"}}]},
+    ]}
+    receipt = json.loads(call(*base, "call", "txn.commit", json.dumps(seed)))
+    if not receipt["result"]["committed"]:
+        raise ValueError("could not seed the required command")
+    failure = subprocess.run(["lake", "--no-build", "env", lang, "commit", "--db", store, "--in", dest / "negative.nl"],
+                             capture_output=True)
+    diagnostic = failure.stdout + failure.stderr
+    if failure.returncode != 1 or b"REQ-ASE-99999" not in diagnostic or b"lang.dangling_id" not in diagnostic:
+        raise ValueError(f"unexpected diagnostic for reconstructed program: {diagnostic!r}")
+
+
+def main():
+    suffix = ".exe" if os.name == "nt" else ""
+    bin_dir = Path(".lake/build/bin").resolve()
+    ingest = bin_dir / ("noema-ingest" + suffix)
+    dist = bin_dir / ("noema-dist" + suffix)
+    module = "NoemaAuditFixture.Bad"
+    axiom = "Noema.AuditFixture.customAxiom"
+    theorem = "Noema.AuditFixture.usesCustomAxiom"
+    arguments = ["--module", module, "--const", axiom]
+    actual = call(ingest, "--export-elab", *arguments)
+    reference = call("leanexport", "--export-unsafe", "--export-mdata", module, "--", axiom)
+    if actual != reference:
+        raise ValueError("standalone kernel export differs from leanexport")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = Path(tmp) / "index.db"
+
+        def query(method, **params):
+            return json.loads(call(dist, "--db", db, "call", method, json.dumps(params)))["result"]
+
+        receipt = query("lean.ingestModule", module=module)
+        rows = query("lean.declarations", module=module)
+        if not receipt["commit"]["committed"] or len(rows) != receipt["declarations"]:
+            raise ValueError("stored declaration count differs from the module")
+        uses = query("lean.declarations", module=module, uses=axiom)
+        if theorem not in {row["name"] for row in uses} or theorem not in query("lean.affectedTheorems", name=axiom):
+            raise ValueError("missing dependency on the fixture axiom")
+        if not any(row["kind"] == "theorem" and row["range"] and "sorryAx" in row["uses"] for row in rows):
+            raise ValueError("missing source range or sorryAx dependency")
+        records = query("lean.kernelRecords", module=module)
+        if not records or "meta" not in records[0]:
+            raise ValueError("stored kernel export is missing its compiler metadata")
+        print(f"{len(rows)} declarations and {len(records)} kernel records")
+        blob = subprocess.check_output(["git", "show", "HEAD:Noema.lean"])
+        digest = hashlib.sha256(blob).hexdigest()
+        receipt = query("lean.ingestModule", module="Noema", sourceSha256=digest)
+        if not receipt["exactHeader"]:
+            raise ValueError("the import-only root module has no exact writer")
+        if query("lean.writeHeader", module="Noema")["source"].encode("utf-8") != blob:
+            raise ValueError("root module reconstructed from compiler imports differs from the Git blob")
+        check_source_files(Path(tmp), dist, bin_dir / ("noema-lang" + suffix))
+
+    result = json.loads(call(ingest, "--module", "Noema.Wasm.GenBase", "--const",
+                             "Noema.Wasm.Gen.importName", "--no-objects"))
+    if not result["ok"] or result["summary"]["agree"] != 1:
+        raise ValueError("the lowered importName function disagrees with Lean")
+
+
+if __name__ == "__main__":
+    main()
