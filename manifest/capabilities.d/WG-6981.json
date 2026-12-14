@@ -1,0 +1,43 @@
+[
+ {
+  "capability": "Tagged-template calls generally (WG-6981): in a checked position the tag is called as a call expression is, host-making tags included, so a module constant built by a host-relative tag (css) is a defined host-relative cell; the strings array and substitutions are the call's arguments, a rest-parameter tag takes the substitutions as its rest array",
+  "status": "implemented",
+  "modules": [
+   "TypeScriptPlugin.JsTranslate"
+  ],
+  "limitations": [
+   "In an unchecked expression position a tag that threads the heap or may throw refuses as js.refused.call-position, as an ordinary call there does",
+   "A tag whose body reads the template strings' raw array, or that leaks the strings array's identity, refuses as js.refused.tagged-template-raw / js.refused.template-object-identity",
+   "A tag computed at run time (not an identifier, namespace member or parenthesised form) refuses as js.refused.tagged-template-tag"
+  ]
+ },
+ {
+  "capability": "JavaScript RegExp subset over the shared matcher (WG-6621, completed WG-6981): literals with flags g/m/s/y, classes, group, alternation, quantifier, lookahead, backreference and anchor forms as stated in plugins/typescript/FORMAT.md; test, search, replace (template or one-parameter function), global match, split without groups, replaceAll with a string pattern; string methods on host-answered string receivers sequenced through the modelled matcher; census and translation name RegExp nodes alike",
+  "status": "implemented",
+  "modules": [
+   "TypeScriptPlugin.JsRegex",
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsCensus",
+   "TypeScriptPlugin.JsRegexAgree"
+  ],
+  "limitations": [
+   "Flags i and u and every other flag letter refuse by name (js.refused.regexp-flag-i, js.refused.regexp-flag-u, js.refused.regexp-flags)",
+   "Lookbehind, named backreferences, octal escapes, named replacements, quantified assertions and malformed patterns refuse by name; a literal used as a value refuses as js.refused.regular-expression-literal",
+   "replaceAll with a regular-expression pattern refuses as js.refused.method-replace-all; match without g refuses as js.refused.regexp-match-exec",
+   "Format.serverTime (corpus/web) remains refused js.refused.call-position: a may-throw call (toISOString) as a method receiver in an unchecked position (its pattern is in the subset)"
+  ]
+ },
+ {
+  "capability": "WebAssembly instantiation and exports as foreign calls (WG-6981): the ambient WebAssembly global is a host handle; instantiate/instantiateStreaming are host operations over the recorded source argument; an instance's exports record (a .exports access whose member symbol is the library's own declaration, or a binding of one through casts) is hostish, so member reads and calls are host requests typed by the program's casts, with no export-name matching; an i64 result is a BigInt value converted by ToNumber's correctly rounded integer primitive",
+  "status": "implemented",
+  "modules": [
+   "TypeScriptPlugin.JsHost",
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsLib"
+  ],
+  "limitations": [
+   "Module bytes, memory contents and export implementations are the host's: instantiate answers and exports calls are host requests, exact only given the host's answers (host-relative evidence class)",
+   "The WebAssembly global's own classification beyond the const handle (compile, validate, Module and friends as requests) is the host family's declaration work; here only the namespace-as-handle shape is fixed"
+  ]
+ }
+]

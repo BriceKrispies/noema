@@ -260,9 +260,15 @@ pub enum Node {
     Group { rect: Rect, label: Label, children: Vec<Node> },
 }
 
-/// How a surface is shown (`std.ui.Zoom`): fitted to the node, or a scale in thousandths of a point per pixel.
+/// How a fitted scale is rounded (`std.ui.FitSnap`): `Exact` is the floor in thousandths; `Steps` is the largest whole
+/// number when the fit is 1 or more, else the largest of 1/2, 1/4, 1/8, 1/16 not above it (1/16 when the fit is less).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Zoom { Fit, Scale(u32) }
+pub enum Snap { Exact, Steps }
+
+/// How a surface is shown (`std.ui.Zoom`): fitted to the node with `margin` points kept free on each side, snapped by
+/// `snap`; or a scale in thousandths of a point per pixel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Zoom { Fit { snap: Snap, margin: u32 }, Scale(u32) }
 
 /// An overlay in surface coordinates (`std.ui.Mark`): `Line` and `Rect` in thousandths of a pixel, `Cells` whole pixels.
 #[derive(Clone, Debug, PartialEq)]

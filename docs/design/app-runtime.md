@@ -377,14 +377,21 @@ pixels of a sample are the segment's, once, in a command.
 
 ```text
 std.ui.SurfaceView = Mk(surface: u32, zoom: Zoom, cx: i64, cy: i64, layers: array(u32), backdrop: Backdrop, hover: bool, cursor: Cursor)
-std.ui.Zoom        = ZoomFit | ZoomScale(milli: u32)
+std.ui.Zoom        = ZoomFit(snap: FitSnap, margin: u32) | ZoomScale(milli: u32)
+std.ui.FitSnap     = FitExact | FitSteps
 std.ui.Backdrop    = NoBackdrop | Checker(a: Color, b: Color, cell: u32)
 std.ui.Mark        = MarkLine(x0, y0, x1, y1: i64, width: f64, Color) | MarkRect(x, y, w, h: i64, width: f64, Color) | MarkCells(x, y: i32, w, h: u32, bits: array(u8), Color)
 std.ui.Cursor      = NoCursor | OutlineCursor(Mask, dx: i32, dy: i32) | CrossCursor
 ```
 
-`cx, cy` is the surface point (thousandths of a pixel) at the centre of the node; `zoom` is `ZoomFit` (the largest scale
-at which the surface fits the node, computed by the host from the laid-out rectangle) or a scale in thousandths.  The
+`cx, cy` is the surface point (thousandths of a pixel) at the centre of the node; `zoom` is `ZoomFit(snap, margin)` or a
+scale in thousandths.  `ZoomFit` (WG-6983) is computed by the host from the laid-out rectangle: `margin` points stay free
+on each side (the available width is `w - 2 * margin`, likewise the height, both at least 0), the fit is
+`min(avail_w * 1000 / sw, avail_h * 1000 / sh)` in thousandths, floored, and `snap` rounds it: `FitExact` keeps it;
+`FitSteps` takes, when the fit is 1000 or more, the largest whole-number scale not above it (`1000 * floor(fit / 1000)`),
+else the largest of 1/2, 1/4, 1/8 and 1/16 not above it (1/16 when the fit is below that).  An application that must
+show whole pixels (a pixel editor) declares `FitSteps` and a margin; one that shows a photograph keeps `FitExact`.  The
+constructor names `FitExact` and `FitSteps` are prefixed like the rest.  The
 host draws the backdrop (nothing, or a checkerboard of two colours in `cell`-point squares from the surface's top left; the
 constructor names are prefixed so that they do not collide with an application's own `Fit`, `Line` or `None`), the surface's tiles with nearest sampling, then
 `layers` (other surfaces, straight alpha over, display only: onion skins, a selection mask), then `overlay` marks in
@@ -411,8 +418,8 @@ and the release arrive as `SurfacePointer` in surface pixels.  A wheel over a su
 surface pixels, so a program zooms about the pointer with `c' = p + (c - p) * z / z'` and needs no size.  With
 `ZoomFit` the program does not hold the fitted scale `z`, so every event of a surface carries the scale in use:
 `Wheel` and `SurfacePointer` have a last field `scale: u32` (thousandths; `1000` for a node that is not a surface).
-A program that zooms from `ZoomFit` takes `z` from the event and stores `ZoomScale(z')`.  The scale in the event is a
-function of the layout of the frame the event was hit-tested in, so it is replayed like the position.  A zoom key
+A program that zooms from `ZoomFit` takes `z` from the event and stores `ZoomScale(z')`.  The scale in the event is the snapped
+scale (thousandths, rounded to the nearest, so 1/16 is `63`), a function of the layout of the frame the event was hit-tested in, so it is replayed like the position.  A zoom key
 (no pointer) zooms about the centre; from `ZoomFit` it uses the last scale an event of that surface reported, and with
 none it sets the application's default scale.
 
