@@ -1,0 +1,17 @@
+d001	src/main.ts:trace	undef
+d002	src/main.ts:greetIt	undef
+d003	src/main.ts:repTest	undef
+d004	src/main.ts:accTest	undef
+d005	src/order.ts:makeDerived	undef
+d006	src/order.ts:makeImplicit	undef
+d007	src/host.ts:makeEl	undef	host:hostfn:0065006c0031|undef
+d008	src/host.ts:makeEl	undef	host:hostfn:0065006c0031|thr:err:004500720072006f0072:006e006f
+d009	src/reg.ts:regInfo	undef	host:hostfn:007200650067|hostfn:006400650066|new:1()|hostfn:0065006c0031|call:hostfn:0065006c0031.0063006f006e006e0065006300740065006400430061006c006c006200610063006b()|undef|undef
+d010	src/main.ts:stackedTest	undef
+d011	src/main.ts:stackedGetterTest	undef
+d012	src/main.ts:setterTest	undef
+d013	src/main.ts:bothAccTest	undef
+d014	src/main.ts:orderTrace	undef
+d015	src/main.ts:localSibling	undef
+d016	src/main.ts:stack3Test	undef
+d017	src/main.ts:stack3GetterTest	undef
