@@ -217,7 +217,7 @@ def noteCand (c : Ctx) (id : String) (target text : String) : List String :=
                 | o => o)])
             | _ => none
           else if k == "emit" then (match args with | [a] => some (.app {} k [niceTerm c.home [] a]) | _ => none)
-          else if k == "doc" || k == "refused" then some (.app {} k args)
+          else if k == "doc" || k == "refused" || k == "bounded" then some (.app {} k args)
           else none
         match schema with
         | some sc =>

@@ -198,6 +198,7 @@ already carried by the `.nmseed` clause family (`file(...)`); this language does
 | `surface` | `surface([Ref...])` | UI / MCP / CLI surfaces named by the spec | def to surface |
 | `emit` | `emit(Target)` | target manifest entry, for example `emit(wgsl(function))` | def to target |
 | `doc` | `doc("text")` | prose documentation of the target, replacing comments | doc to def |
+| `bounded` | `bounded(depth(N))` | the definition's recursion stays within `N` nested calls, N from 1 to 512 | def to bound |
 | `refused` | `refused(Code)` | the unit could not be translated; names the reason (section 6) | spec unit to reason |
 | `hole` | derived | marks a definition containing a hole (section 6) | def |
 | `names` | derived | binder names (S1) | def |
