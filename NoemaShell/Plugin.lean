@@ -43,6 +43,21 @@ def SourceFormat.writer (f : SourceFormat) : SourceWriter := fun snap path sha =
     unless rebuilt == v do throw s!"{f.name}: written source does not recover the stored model"
     return bytes
 
+/-- Compiler-backed source models may contribute executable objects and checked
+evidence as well as layout. The repository checks their writer against Git before
+committing any objects or advancing the file's census entry. -/
+structure SourceElaboration where
+  objects : List (Noema.ObjId × Noema.SemObject)
+  level : Noema.Ingest.Level
+  reason : String
+
+structure SourceElaborator where
+  claims : String → Bool
+  /-- Repository inputs the compiler's oracle was built against, relative to the Git root. -/
+  inputs : List (String × (ByteArray → Bool)) := []
+  read : String → ByteArray → IO (Except String SourceElaboration)
+  writer : SourceWriter
+
 structure Plugin where
   name : String
   /-- The plugin's RPC methods, given the repository root the shell runs in. -/
@@ -53,6 +68,7 @@ structure Plugin where
   claimers : List Noema.Ingest.Claimer := []
   writers : List SourceWriter := []
   formats : List SourceFormat := []
+  elaborators : List SourceElaborator := []
 
 /-- The benchmark extension of a list of plugins. -/
 def Plugin.benchExtension (ps : List Plugin) : Bench.Extension :=

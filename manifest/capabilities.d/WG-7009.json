@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Ingest Noema.Lib.StrBytes and Noema.Lib.Str from Git, reconstruct their exact bytes from parsed Lean commands and trivia, link authored declarations to their compiled names, and compare the seven translated byte functions and two string comparison functions with the pinned Lean implementations.",
+    "status": "partial",
+    "modules": ["NoemaShell.Repo", "LeanElab.Checked", "LeanElab.Source", "LeanElab.Str", "LeanElab.StrBytes", "Noema.Ingest.StrBytes"],
+    "limitations": [
+      "The native oracle covers these two modules. Each source, its three in-repository imports and lean-toolchain must match the linked versions after line-ending normalization. The writer preserves the original line endings.",
+      "Behavioral agreement is tested on a finite corpus covering Unicode, invalid UTF-8 and invalid indices. The evidence includes compiled Lean declarations and checks theorem axiom dependencies.",
+      "The source reader supports named declarations, namespace boundaries, open commands and module documentation. Unsupported commands, identifier spellings and trivia yield a diagnostic."
+    ]
+  }
+]
