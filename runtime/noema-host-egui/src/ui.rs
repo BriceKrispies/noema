@@ -835,9 +835,18 @@ fn node(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout: &mut Layou
         Node::Field { id, rect: r, label, value, tip, .. } => {
             layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
             let mut s = value.clone();
+            // A field is its whole rectangle with its text centred across it and padded by the frame's
+            // `Controls.pad_x`, like a face, so the text of a field and a plain value beside it can share one
+            // left line (WG-6997); egui's default draws the text at the top of a box only as high as the text.
+            let pad = layout.controls.as_ref().map(|c| c.pad_x as f32);
             let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
                 ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-                ui.add(egui::TextEdit::singleline(&mut s).desired_width(r.w.max(0) as f32))
+                let mut te = egui::TextEdit::singleline(&mut s)
+                    .desired_width(r.w.max(0) as f32)
+                    .min_size(egui::vec2(r.w.max(0) as f32, r.h.max(0) as f32))
+                    .vertical_align(egui::Align::Center);
+                if let Some(p) = pad { te = te.margin(egui::Margin::symmetric(p as i8, 2)); }
+                ui.add(te)
             });
             resp.widget_info(|| WidgetInfo {
                 label: Some(label.as_str().to_string()),
@@ -880,10 +889,42 @@ fn node(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout: &mut Layou
         | Node::Scoped { .. } => {}
         Node::MenuBar(r, menus) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
-            egui::MenuBar::new().ui(&mut child, |ui| {
+            // A menu title is a control of the frame: its padding is the frame's `Controls.pad_x`, like every face,
+            // and the titles are laid edge to edge, so the bar separates them by their padding and its hover and
+            // open fills are each a whole title.  egui's own menu style (2 points, then the frame's item spacing)
+            // ran the titles together (WG-6997).
+            // A title is a box the bar's full height with square corners, so the boxes meet edge to edge and the
+            // open menu hangs from the bottom of its title; the hovered box keeps the frame's hovered outline, so
+            // hovering marks the whole box and not only a tint (egui's menu style removes it).
+            let pad = layout.controls.as_ref().map(|c| c.pad_x as f32);
+            let bar_h = rect(*r).height();
+            let bar = egui::MenuBar::new().style(move |s: &mut egui::Style| {
+                let hovered_stroke = s.visuals.widgets.hovered.bg_stroke;
+                egui::containers::menu::menu_style(s);
+                if let Some(p) = pad {
+                    s.spacing.button_padding.x = p;
+                    s.spacing.item_spacing.x = 0.0;
+                    s.spacing.interact_size.y = bar_h;
+                    s.visuals.widgets.hovered.bg_stroke = hovered_stroke;
+                    for w in [&mut s.visuals.widgets.hovered, &mut s.visuals.widgets.active, &mut s.visuals.widgets.open] {
+                        w.corner_radius = egui::CornerRadius::ZERO;
+                        w.expansion = 0.0;
+                    }
+                }
+            });
+            bar.ui(&mut child, |ui| {
                 for (i, mn) in menus.iter().enumerate() {
                     let me = crate::address::join(&layout.prefix(), &mn.name);
-                    let resp = ui.menu_button(mn.title.as_str(), |ui| items(ui, &mn.items, &me, events, layout));
+                    // The title of the open menu takes the `open` widget state (the theme's open fill and text),
+                    // as an open combo box does; egui's menu button would draw it in its hover state.  The button
+                    // is the next widget, so its popup's id is known before it is drawn.
+                    let open = egui::Popup::is_id_open(ui.ctx(), ui.next_auto_id().with("popup"));
+                    let mut title = egui::Button::new(mn.title.as_str());
+                    egui::class::HasClasses::set_class(&mut title, egui::ComboBox::CLASS_OPEN, open);
+                    let (response, inner) = egui::containers::menu::MenuButton::from_button(title)
+                        .ui(ui, |ui| items(ui, &mn.items, &me, events, layout));
+                    if inner.is_some() != open { ui.ctx().request_repaint(); }   // the title's state follows its popup next frame
+                    let resp = egui::InnerResponse::new(inner.map(|i| i.inner), response);
                     layout.place_at(ui, me, resp.response.rect, Some(resp.response.id));
                     resp.response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, mn.title.as_str()));
                     layout.hint(ui, (MENU_TITLE_BASE + i as u32) as u64, resp.response.rect, &mn.title, &mn.tip, false, Some(resp.response.id));
