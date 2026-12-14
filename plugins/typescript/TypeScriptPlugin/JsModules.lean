@@ -256,6 +256,14 @@ def visitFile (t : Tree) : Nat → Nat → List Nat × List Nat → List Nat × 
       let (seen', out') := deps.foldl (fun st g => visitFile t fuel g st) (f :: seen, out)
       (seen', f :: out')
 
+/-- The evaluation order of the import closure of one entry module `f` (InnerModuleEvaluation from `f`): each module
+after the modules it requests, in the entry's requested order (WG-6979: a run of a function of `f` evaluates its
+closure in this order, which the global file order does not reproduce). -/
+def evalOrderFrom (t : Tree) (f : Nat) : List Nat :=
+  let n := t.files.size
+  let (_, out) := visitFile t (n + 1) f (([] : List Nat), ([] : List Nat))
+  out.reverse
+
 /-- The project modules (file indices) in evaluation order: each module after the modules it requests, the files taken in
 index order. -/
 def evalOrder (t : Tree) : List Nat :=

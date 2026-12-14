@@ -3,3 +3,22 @@ t02	src/resolve.ts:primitive	num:4010000000000000
 t03	src/resolve.ts:same
 t04	src/resolve.ts:nothing
 t05	src/resolve.ts:thenable
+t06	src/resolve.ts:thenValue	num:4008000000000000
+t07	src/resolve.ts:thenChain	num:4008000000000000
+t08	src/resolve.ts:thenReject	num:4014000000000000
+t09	src/resolve.ts:thenReject	num:bff0000000000000
+t10	src/resolve.ts:catchValue	num:bff0000000000000
+t11	src/resolve.ts:catchValue	num:4010000000000000
+t12	src/resolve.ts:catchThrow	num:3ff0000000000000
+t13	src/resolve.ts:finallyValue	num:4024000000000000
+t14	src/resolve.ts:finallyThrow	num:4024000000000000
+t15	src/resolve.ts:allValues
+t16	src/resolve.ts:allOrder
+t17	src/resolve.ts:allReject
+t18	src/resolve.ts:allFirstReject
+t19	src/resolve.ts:adoptPromise	num:4010000000000000
+t20	src/resolve.ts:thenParam	prom:num:4014000000000000
+t21	src/resolve.ts:thenParam	rej:num:bff0000000000000
+t22	src/resolve.ts:thenNamed	num:4024000000000000
+t23	src/resolve.ts:allPure	num:4008000000000000	num:4010000000000000
+t24	src/resolve.ts:thenThenable
