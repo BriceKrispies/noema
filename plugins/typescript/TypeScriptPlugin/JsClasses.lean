@@ -46,6 +46,10 @@ structure Member where
   construct : String
   /-- The function object of an instance method or accessor in the starting heap (`0` when there is none). -/
   fnIdx : Nat := 0
+  /-- The decorator nodes on this member, in source order (WG-6980). -/
+  decorators : List NodeRec := []
+  /-- The member's name as a decorator context names it (the identifier or literal text, `#name` for a private name). -/
+  dname : String := ""
 
 
 structure ClassInfo where
@@ -66,7 +70,8 @@ structure ClassInfo where
   members : List Member := []
   /-- A member the translation does not carry (a static block, a computed name, an index signature): its kind. -/
   unsupported : Option (String × Nat) := none
-  /-- The class is carried: no unsupported member, no decorator, and no ancestor outside the table. -/
+  /-- The class is carried: no unsupported member, and no ancestor outside the table. Decorators are applied by the
+  class's decorator construct, not by this flag. -/
   usable : Bool := true
   /-- The heap index of the class prototype. -/
   protoIdx : Nat := 0
@@ -74,6 +79,14 @@ structure ClassInfo where
   staticsIdx : Nat := 0
   /-- The heap index of the class's constructor object (a function object): the class as a value. -/
   classObjIdx : Nat := 0
+  /-- The class's own decorator nodes, in source order (WG-6980). -/
+  decorators : List NodeRec := []
+  /-- The first decorator node of the class or any member, in source order: the node of the class's decorator-application
+  construct (`<key>#dec`), which runs the decorators at class definition. `none` when the class has no decorator. -/
+  decNode : Option NodeRec := none
+  /-- The class is declared inside a function: it is defined afresh by each call of that function, so its decorator
+  application is not a piece of module evaluation (WG-6980 review S4). -/
+  isLocal : Bool := false
 
 
 /-- A mutable module binding: a heap cell of the starting heap (`js.heap.start`), allocated in module evaluation order. -/
@@ -129,6 +142,9 @@ structure Table where
   inits : Array InitInfo := #[]
   /-- For each file, the files its code can reach through imports (itself included). -/
   reach : Std.HashMap Nat (List Nat) := {}
+  /-- The evaluation order of every entry module (WG-6979 S2): the temporal dead zone of a cell is judged per
+  entry, since the order a run evaluates its closure in is the entry's order, not the global file order. -/
+  entryOrd : List (List Nat) := []
   /-- The property keys of the members of the usable classes: a property access with one of these names may touch a class. -/
   keys : List String := []
   /-- The heap index of the `Error.prototype` object (`0`: no class extends `Error`, and the heap has none). -/
@@ -215,7 +231,18 @@ def declNode (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (n : NodeRec) : O
       | none => none
   | none => none
 
-/-- The `extends` clause's expression, when it is an identifier. -/
+/-- The identifier an `extends` expression names, through parentheses (WG-6980): `class C extends (Base)`. -/
+def extendsIdentF : Nat → Tree → NodeRec → Option NodeRec
+  | 0, _, _ => none
+  | fuel + 1, t, e =>
+    if e.kind == "Identifier" then some e
+    else if e.kind == "ParenthesizedExpression" then
+      match t.children e.id with
+      | [i] => extendsIdentF fuel t i
+      | _ => none
+    else none
+
+/-- The `extends` clause's expression, when it is an identifier (through parentheses, WG-6980). -/
 def extendsIdent (t : Tree) (cls : NodeRec) : Option NodeRec × Bool :=
   match (t.children cls.id).find? fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) with
   | none => (none, false)
@@ -223,7 +250,10 @@ def extendsIdent (t : Tree) (cls : NodeRec) : Option NodeRec × Bool :=
     match t.children h.id with
     | [e] =>
       match t.children e.id with
-      | i :: _ => if i.kind == "Identifier" then (some i, true) else (none, true)
+      | i :: _ =>
+        if i.kind == "Identifier" then (some i, true)
+        else if i.kind == "ParenthesizedExpression" then (extendsIdentF 16 t i, true)
+        else (none, true)
       | [] => (none, true)
     | _ => (none, true)
 
@@ -255,6 +285,30 @@ def memberName (t : Tree) (cls : NodeRec) (m : NodeRec) : Option String :=
     else some (srcText t nm ++ "@" ++ toString cls.id)
   | none => none
 
+/-- The name a decorator context carries for a member: the identifier or literal text, `#name` for a private name. -/
+def memberDName (t : Tree) (m : NodeRec) : String :=
+  match (t.children m.id).find? fun k =>
+      k.kind == "Identifier" || k.kind == "StringLiteral" || k.kind == "PrivateIdentifier" with
+  | some nm =>
+    if nm.kind == "Identifier" then t.nameOf nm
+    else if nm.kind == "StringLiteral" then (t.literal? nm.id).map unitsStr |>.getD ""
+    else srcText t nm
+  | none => ""
+
+/-- The decorator nodes on a node, in source order. -/
+def decsOf (t : Tree) (m : NodeRec) : List NodeRec :=
+  (t.children m.id).filter (·.kind == "Decorator")
+
+/-- Whether a node sits inside a function-like node (a function-local class is defined by each call of that function). -/
+def localClassF : Nat → Tree → Nat → Bool
+  | 0, _, _ => false
+  | fuel + 1, t, id =>
+    match t.node? id with
+    | none => false
+    | some n => fnLikeKindsT.contains n.kind || (n.parent != 0 && localClassF fuel t n.parent)
+
+def isLocalClass (t : Tree) (cls : NodeRec) : Bool := localClassF (t.nodes.size + 1) t cls.id
+
 /-- The members of a class body. -/
 def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option NodeRec × Option (String × Nat) :=
   (t.children cls.id).foldl (fun (acc : List Member × Option NodeRec × Option (String × Nat)) (m : NodeRec) =>
@@ -273,16 +327,19 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
           if m.kind == "PropertyDeclaration" then
             -- a static field runs its initialiser when the class is defined: its construct key is `<class>#sf:<node>`
             (ms ++ [{ node := m, kind := .field, isStatic := isStatic, key := nm,
-                      construct := if isStatic then key ++ "#sf:" ++ toString m.id else "" }], ct, un)
+                      construct := if isStatic then key ++ "#sf:" ++ toString m.id else "",
+                      decorators := decsOf t m, dname := memberDName t m }], ct, un)
           else if !t.hasBody m then (ms, ct, un)   -- an abstract or overload signature declares no function
           else
             let (k, tag) := match m.kind with
               | "MethodDeclaration" => (MKind.method, if isStatic then "#sm:" else "#m:")
               | "GetAccessor" => (MKind.getter, "#g:")
               | _ => (MKind.setter, "#s:")
-            (ms ++ [{ node := m, kind := k, isStatic := isStatic, key := nm, construct := key ++ tag ++ nm }], ct, un)
+            (ms ++ [{ node := m, kind := k, isStatic := isStatic, key := nm, construct := key ++ tag ++ nm,
+                      decorators := decsOf t m, dname := memberDName t m }], ct, un)
     | "ClassStaticBlockDeclaration" =>
       (ms ++ [{ node := m, kind := .block, isStatic := true, key := "", construct := key ++ "#sb:" ++ toString m.id }], ct, un)
+    | "AccessorDeclaration" => (ms, ct, setUn "js.refused.accessor-declaration")
     | "IndexSignature" | "SemicolonClassElement" => (ms, ct, un)
     | _ => (ms, ct, un)) ([], none, none)
 
@@ -306,8 +363,10 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
       match ex with
       | some i => if i.sym != 0 && hostSyms.contains i.sym then some (t.symName i.sym) else none
       | none => none
+    let cds := decsOf t node
     { node := node, key := key, idx := i, super? := sup, extendsOther := has && sup.isNone && !isErr && hostBase.isNone,
-      extendsError := isErr, hostBase := hostBase, ctor := ct, members := ms, unsupported := un : ClassInfo }
+      extendsError := isErr, hostBase := hostBase, ctor := ct, members := ms, unsupported := un,
+      decorators := cds, decNode := (cds ++ ms.flatMap (·.decorators)).head?, isLocal := isLocalClass t node : ClassInfo }
   { classes := infos.toArray }
 
 /-! ### Names -/
@@ -387,12 +446,15 @@ def ambientF : Nat → Tree → Nat → Bool
 def isAmbient (t : Tree) (n : NodeRec) : Bool :=
   (t.fileName n.file).endsWith ".d.ts" || ambientF t.nodes.size t n.id
 
-/-- Whether a class, or an ancestor in the table, is not carried: an unsupported member, a decorator, an ambient
-declaration, or an `extends` of something outside the table. -/
+/-- Whether a class, or an ancestor in the table, is not carried: an unsupported member, an ambient declaration, an
+`extends` of something outside the table, or a decorated function-local class (its application is per-call, not module
+evaluation: it and its callers refuse by name, the module is unaffected, WG-6980 review S4). Other decorators do not
+block a class: they are applied by the class's decorator construct (`translateClassDec`), whose own refusal stands on
+that construct. -/
 def badDeep (t : Tree) (tb : Table) : Nat → ClassInfo → Bool
   | 0, _ => true
   | fuel + 1, c =>
-    c.extendsOther || c.unsupported.isSome || hasKid t c.node.id "Decorator" || isAmbient t c.node ||
+    c.extendsOther || c.unsupported.isSome || isAmbient t c.node || (c.isLocal && c.decNode.isSome) ||
       (match c.super?.bind tb.get? with | some s => badDeep t tb fuel s | none => false)
 
 /-- The table of the classes of a list of `(construct key, class node)`, with the usable classes marked. -/
@@ -496,43 +558,62 @@ def evalChain (pieces : List (Option DefId)) : DefDecl :=
         (resB undefB h0)).run }
 
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
-`ok` says, for a member construct key, the definition id and parameter count it has, or the refusal that stopped it. -/
-def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat)) (cl : List (Nat × Except String (DefId × Nat × Nat)) := [])
+`ok` says, for a member construct key, the definition id, parameter count and whether the last parameter is a rest
+parameter (whose kernel parameter is the raw array of the remaining arguments, `js.lib.arrRestRaw` of the packed
+arguments) it has, or the refusal that stopped it. -/
+def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool)) (cl : List (Nat × Except String (DefId × Nat × Nat × Bool)) := [])
     (host : Bool := false) (isHost : DefId → Bool := fun _ => false) : DefDecl :=
   -- the invoker without effects (`js.heap.invoke`) refuses, at run time, a function that makes host requests; the one
   -- with the host effect (`js.heap.invokeH`, WG-6643) calls every function
-  let ok : String → Except String (DefId × Nat) := fun k =>
+  let ok : String → Except String (DefId × Nat × Bool) := fun k =>
     match ok k with
-    | .ok (d, n) => if !host && isHost d then .error "js.refused.host-function-in-exact-call" else .ok (d, n)
+    | .ok (d, n, r) => if !host && isHost d then .error "js.refused.host-function-in-exact-call" else .ok (d, n, r)
     | e => e
-  let cl := cl.map fun (e : Nat × Except String (DefId × Nat × Nat)) =>
+  let cl := cl.map fun (e : Nat × Except String (DefId × Nat × Nat × Bool)) =>
     match e.2 with
-    | .ok (d, _, _) => if !host && isHost d then (e.1, .error "js.refused.host-function-in-exact-call") else e
+    | .ok (d, _, _, _) => if !host && isHost d then (e.1, .error "js.refused.host-function-in-exact-call") else e
     | _ => e
   (if host then JsHost.defE else defN) [vTy, vTy, vTy, heapTy] resTy (args4 fun fn recv arg h =>
+    let argList (n : Nat) (rest : Bool) : List B :=
+      if rest then (List.range (n - 1)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++
+          [call2 "js.lib.arrRestRaw" arg (il (Int.ofNat (n - 1)))]
+        else (List.range n).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
     let entries : List (Nat × B) := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
       (c.members.filter fun m => !m.isStatic && m.kind != .field).map fun m =>
         let body : B :=
           match ok m.construct with
           | .error nm => failB resTy nm
-          | .ok (d, n) =>
+          | .ok (d, n, rest) =>
             match m.kind with
             | .getter => callN d [recv, h]
             | .setter => callN d [recv, arg, h]
             | _ =>
-              callN d ([recv] ++ (List.range n).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h])
+              callN d ([recv] ++ argList n rest ++ [h])
         (m.fnIdx, body)
     refCase fn
       (fun id => entries.foldr (fun (e : Nat × B) (acc : B) => iteB (ieq id (il e.1)) e.2 acc)
         (letB (call2 "js.heap.closureCode" id h) fun code =>
-          cl.foldr (fun (e : Nat × Except String (DefId × Nat × Nat)) (acc : B) =>
+          cl.foldr (fun (e : Nat × Except String (DefId × Nat × Nat × Bool)) (acc : B) =>
             iteB (ieq code (il (Int.ofNat e.1)))
               (match e.2 with
                | .error nm => failB resTy nm
-               | .ok (d, n, kind) =>
-                 let args := (List.range n).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
+               | .ok (d, n, kind, rest) =>
+                 -- kind 3 (a setter closure) is called by the heap's [[Set]] with the single written value, kind 4
+                 -- (a getter closure) with no argument; every other call packs its arguments in an array (value tag
+                 -- 5), trailing rest packed raw (`arrRestRaw`, WG-6976), and a single written value (tag other
+                 -- than 5, from [[Set]] on a decorator-replaced setter) is the first argument with the rest empty
+                 -- (WG-6980 S1). A written array value to such a replacement setter is still read as packed
+                 -- arguments: the one shape tag discrimination cannot tell apart (WG-6988).
+                 let args : List B :=
+                   if kind == 3 then (if n == 0 then [] else [arg] ++ List.replicate (n - 1) undefB)
+                   else if kind == 4 then List.replicate n undefB
+                   else (List.range n).map (fun j =>
+                     iteB (ieq (call1 "js.lib.tag" arg) (il 5))
+                       (if rest && j == n - 1 then call2 "js.lib.arrRestRaw" arg (il (Int.ofNat (n - 1)))
+                        else call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
+                       (if j == 0 then arg else if rest && j == n - 1 then arrEmptyB vTy else undefB))
                  -- kind 0: a closure (its captured values first); 1: a function that threads the heap; 2: one that does not
-                 if kind == 0 then callN d ([call2 "js.heap.closureEnv" id h] ++ args ++ [h])
+                 if kind == 0 || kind == 3 || kind == 4 then callN d ([call2 "js.heap.closureEnv" id h] ++ args ++ [h])
                  else if kind == 1 then callN d (args ++ [h])
                  else resB (callN d args) h)
               acc)
@@ -627,11 +708,20 @@ def promiseResolveDef : DefDecl :=
         (iteB (ile (call1 "js.lib.tag" v) (il 4)) (resB (conB valueId 11 [v]) h)
           (failB resTy "js.refused.promise-resolve-value"))))
 
+/-- Replace one side of an accessor property of a prototype (`Object.defineProperty` with the new `get` or `set`), as a
+decorator that returns a function for a getter or setter does (WG-6980): the other side, enumerability and
+configurability are read from the current descriptor. Answers the heap. -/
+def accessorFnDef : DefDecl :=
+  defN [.int, .bytes, .bool, vTy, heapTy] heapTy (args5 fun proto key isGet fn h =>
+    letB (callN "js.heap.getOwn" [proto, key, h]) fun pd =>
+      resCase (callN "js.heap.defineOwn" [proto, key,
+        accPd (iteB isGet fn (pdField pd 5)) (iteB isGet (pdField pd 7) fn) (pdField pd 9) (pdField pd 11), h]) fun _ h2 => h2)
+
 /-- The definitions every program with classes adds to the heap library. -/
 def libDefs : List (DefId × DefDecl) :=
   [ ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
     ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef),
-    ("js.heap.promiseResolve", promiseResolveDef) ]
+    ("js.heap.promiseResolve", promiseResolveDef), ("js.classes.accessorFn", accessorFnDef) ]
 
 end TypeScriptPlugin.JsClasses

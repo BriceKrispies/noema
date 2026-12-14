@@ -28,7 +28,7 @@ def takeStr (s : String) (k : Nat) : String := String.ofList (s.toList.take k)
 /-- The string without trailing carriage returns, spaces and tabs. -/
 def rtrimStr (s : String) : String :=
   String.ofList ((s.toList.reverse.dropWhile fun c => c == '
-' || c == ' ' || c == '	').reverse)
+' || c == '\r' || c == ' ' || c == '	').reverse)
 
 /-- A natural number in `width` lowercase hexadecimal digits. -/
 def hexN (n : Nat) (width : Nat) : String :=
