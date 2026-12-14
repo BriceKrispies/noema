@@ -798,7 +798,16 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
             | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. } => {}
             Node::MenuBar(r, menus) => {
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
-                egui::MenuBar::new().ui(&mut child, |ui| {
+                // A menu title is a control of the frame: its padding is the frame's `Controls.pad_x`, like every face,
+                // and the titles are laid edge to edge, so the bar separates them by their padding and its hover and
+                // open fills are each a whole title.  egui's own menu style (2 points, then the frame's item spacing)
+                // ran the titles together (WG-6997).
+                let pad = layout.controls.as_ref().map(|c| c.pad_x as f32);
+                let bar = egui::MenuBar::new().style(move |s: &mut egui::Style| {
+                    egui::containers::menu::menu_style(s);
+                    if let Some(p) = pad { s.spacing.button_padding.x = p; s.spacing.item_spacing.x = 0.0; }
+                });
+                bar.ui(&mut child, |ui| {
                     for (i, mn) in menus.iter().enumerate() {
                         let resp = ui.menu_button(mn.title.as_str(), |ui| items(ui, &mn.items, events, layout));
                         resp.response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, mn.title.as_str()));
