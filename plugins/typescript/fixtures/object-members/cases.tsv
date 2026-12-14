@@ -5,3 +5,6 @@ m04	src/members.ts:methodTwice	num:c014000000000000
 m05	src/members.ts:methodCaptures	num:3ff0000000000000	num:4000000000000000
 m06	src/members.ts:dataAndMethod	num:4000000000000000
 m07	src/members.ts:setterOnly	num:4008000000000000
+m08	src/members.ts:ifaceCall	num:4008000000000000	num:4024000000000000
+m09	src/members.ts:ifaceAccessor	num:4008000000000000
+m10	src/members.ts:ifaceHost	hostfn:0065006c	num:4008000000000000	host:hostfn:0067006f|num:4014000000000000

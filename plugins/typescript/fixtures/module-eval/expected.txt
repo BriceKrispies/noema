@@ -1,0 +1,45 @@
+# Census of this project (plugins/typescript/fixtures/module-eval), the js-census TRANSLATED/REFUSED/HOST-RELATIVE lines sorted.
+# Recorded from a run (scripts/ts-coverage.sh with PROJECT=this directory); badArity (two-argument dynamic import), the WG-6979 resubmission fixtures (var clobber, per-entry TDZ cycle, import cycle rotations) and the final-fix direct-read TDZ fixtures included.
+HOST-RELATIVE src/loader.ts:blobAnswer
+HOST-RELATIVE src/loader.ts:computedAnswer
+HOST-RELATIVE src/loader.ts:literalAnswer
+REFUSED src/loader.ts:badArity js.refused.call-arity at src/loader.ts:15:17
+TRANSLATED src/answer-mod.ts:answer
+TRANSLATED src/cycle-a.ts:#stmt63
+TRANSLATED src/cycle-b.ts:#stmt63
+TRANSLATED src/cycle-log.ts:log#cell
+TRANSLATED src/cycle-log.ts:note
+TRANSLATED src/cycle-log.ts:notes
+TRANSLATED src/cycle-main-b.ts:getLog
+TRANSLATED src/cycle-main.ts:getLog
+TRANSLATED src/direct-cycle-a.ts:y2#cell
+TRANSLATED src/direct-cycle-b.ts:bv#cell
+TRANSLATED src/direct-main.ts:getY2
+TRANSLATED src/direct-same.ts:bv#cell
+TRANSLATED src/direct-same.ts:getY
+TRANSLATED src/direct-same.ts:y#cell
+TRANSLATED src/ok-main.ts:addBase
+TRANSLATED src/order-a.ts:#stmt40
+TRANSLATED src/order-b.ts:#stmt40
+TRANSLATED src/order-main.ts:allNotes
+TRANSLATED src/refused-main.ts:noStamp
+TRANSLATED src/refused-main.ts:stampPlus
+TRANSLATED src/state-dep.ts:#stmt486
+TRANSLATED src/state-dep.ts:#stmt501
+TRANSLATED src/state-dep.ts:bump
+TRANSLATED src/state-dep.ts:counter#cell
+TRANSLATED src/state-dep.ts:get
+TRANSLATED src/state-dep.ts:log#cell
+TRANSLATED src/state-dep.ts:note
+TRANSLATED src/state-dep.ts:notes
+TRANSLATED src/state-main.ts:logScenario
+TRANSLATED src/state-main.ts:scenario
+TRANSLATED src/tdz-ca.ts:early#cell
+TRANSLATED src/tdz-cb.ts:bv#cell
+TRANSLATED src/tdz-cb.ts:readB
+TRANSLATED src/tdz-main.ts:getEarly
+TRANSLATED src/throwing-dep.ts:#stmt24
+TRANSLATED src/throwing-main.ts:addBase
+TRANSLATED src/varclobber.ts:#stmt162
+TRANSLATED src/varclobber.ts:getX
+TRANSLATED src/varclobber.ts:x#cell
