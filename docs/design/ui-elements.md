@@ -28,12 +28,12 @@ application, and the host could neither measure nor check them. Measured by the 
    so two hosts draw the same picture.
 5. **Text never wraps.** Every face text is `OneLine` (app-runtime.md 4.4); a face that does not fit its box is a
    `text-overflow` finding naming kind, id and label.
-6. **A menu title is a face's padding apart.** The titles of a `MenuBar` are padded by `Controls.pad_x` on each side, like
-   every face, and laid edge to edge with no item spacing, so two titles are `2 * pad_x` apart and the hover fill (the
-   `hovered` widget state, with its outline) and the open fill (the `open` widget state) each cover one whole title: a
-   square box the full height of the `MenuBar` rectangle. The title of the open menu is drawn in the `open` state, as an open
-   combo box is. egui's own menu style (2 points of padding, a short rounded hover tint, the hover state for an open title)
-   ran the titles together and hid which menu was open (WG-6997). A `Field` is padded the same way: its text is `Controls.pad_x` in from
+6. **A menu title is a padded box.** The titles of a `MenuBar` are padded by `Controls.pad_x` on each side, like every
+   face, and the frame's item spacing apart. Each is a box the full height of the `MenuBar` rectangle, with the corner
+   radius of its widget state, so an application insets the row of titles inside its bar by the rectangle it gives. A
+   hovered title is filled with `Controls.popup_hover`, the fill of a hovered menu row, with no outline; the title of the
+   open menu is drawn in the `open` widget state, as an open combo box is. egui's own menu style (2 points of padding, a
+   short hover tint, the hover state for an open title) ran the titles together and hid which menu was open (WG-6997). A `Field` is padded the same way: its text is `Controls.pad_x` in from
    the field's left edge and centred across its whole rectangle, so a field's text and a plain value beside it share a line.
 7. **Everything is nameable.** Each element carries a `Label` (accessibility name), a `tip` and a `help` as the existing
    controls do (std-ui-tooltips), and appears in the view dump with its role, label, icon name and group (section 8).
