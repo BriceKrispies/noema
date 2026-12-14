@@ -314,7 +314,7 @@ answer covers the look.
 - The host line-outside report (`layoutcheck` kind `line-outside`, WG-6995) refuses a line or stroke that reaches outside what it
   belongs to: a `Line` (its endpoints grown by half its width), a `Border` (its rectangle) and a one-point-thick `Fill` must lie
   inside the innermost `Group`, `Region` or `Clip` around them, or, with none, inside the surface they are drawn on (the smallest
-  earlier `Fill` or `Panel` at their level, larger in both directions, that holds their first point), or the window.  A separator
+  earlier `Fill` or `Panel` at their level, not itself a line, that holds their first point), or the window.  A separator
   is a line of the bar it separates; one placed by its own coordinates can cross into a neighbour, and this names it.
 - The view dump line is `KIND ID X Y W H FLAGS TEXT`, a tab, the icon name (`-` for none), a tab, and the enclosing `Group`/`Region` labels joined by `/` (`-` for none); `tools/semantic_check.py` of Eidovra reads it.
 - Checked against the built `noema-lang std` output: every constructor of section 4 to 8 has the arity and field types written here, with the absolute rectangle added (before the merge with `wg-6874`, `Image` carrying its pixels; since, a surface id, above); `Controls`, `Face`, `Pic`, `Trail`, `ChoiceItem`, `Marks` and the events `Toggled` and `Choice` match as well.
