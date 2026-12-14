@@ -5,6 +5,7 @@ import Codegen.RustCrates
 import Codegen.App
 import Codegen.HostEgui
 import Codegen.Totality
+import Codegen.Address
 /-!
 # Emit an application from a snapshot as Rust (WG-6703, WG-6728)
 
@@ -15,6 +16,10 @@ application from its sources and compares it with the host crate's committed fil
 1b. **totality** (WG-6874, `docs/design/app-runtime.md` section 7.1): `Codegen.Totality.check` over the exports; an
    abort reachable from `init`, `step`, `view` or `done`, or a recursion that is neither tail-only nor declared
    `bounded(depth(N))`, stops the emission, each refusal naming the definition and the path from a root;
+1c. **addresses** (WG-6968, `docs/design/ui-addressing.md` 5.1): `Codegen.Address.check` over the exports of an
+   application with a view; a name that is not a literal or not of the name grammar, an empty name, two siblings of one
+   array literal at one address, or an unkeyed node built once per element of a repeated construction stops the
+   emission, each refusal naming the definition;
 2. **host operations**: when a command type is given, it must be the declared operations of
    `Codegen.HostEgui.runtime` (`Codegen.App.commandProblems`), so every effect the program can ask for has a
    declared authority;
@@ -49,7 +54,11 @@ def boundOf (snap : Snapshot) (d : String) : Option Nat :=
 def totality (snap : Snapshot) (exports : List (String × String)) : Codegen.Totality.Result :=
   Codegen.Totality.check snap.toProgram exports (boundOf snap)
 
-/-- Every refusal of the checks before the lowering: holes, totality, host operations. -/
+/-- The address refusals of an application (`Codegen.Address.check`): only when it exports a `view`. -/
+def addresses (P : Program) (exports : List (String × String)) : List String :=
+  if exports.any (·.2 == "view") then Codegen.Address.check P exports else []
+
+/-- Every refusal of the checks before the lowering: holes, totality, addresses, host operations. -/
 def checks (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) : List String × List String :=
   let roots := exports.map (·.1)
   let holes := Noema.Lang.reachableHoles snap roots
@@ -59,9 +68,10 @@ def checks (snap : Snapshot) (exports : List (String × String)) (cmdTy : String
     let c := (r.splitOn ":").headD "totality"
     s!"REFUSED ({c}): {String.ofList (r.toList.drop (c.length + 2))}"
   let P := snap.toProgram
+  let adr := addresses P exports
   let cs := if cmdTy.isEmpty then [] else
     (Codegen.App.commandProblems P Codegen.HostEgui.runtime cmdTy).map fun p => s!"REFUSED (host operation): {p}"
-  (hs ++ ts ++ cs, [s!"totality: {t.nodes} nodes, {t.edges} edges, {t.plan.tailOnly.length} tail-only and {t.plan.bounded.length} bounded components"])
+  (hs ++ ts ++ adr ++ cs, [s!"totality: {t.nodes} nodes, {t.edges} edges, {t.plan.tailOnly.length} tail-only and {t.plan.bounded.length} bounded components"])
 
 /-- The emitted crate graph (crate names `pfx_*`, at most `bound` bytes of declarations per crate); or every
 refusal. -/
@@ -75,6 +85,8 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
   if !tot.refusals.isEmpty then .error ((checks snap exports "").1) else
   let info1 := info1 ++ s!"; totality: {tot.nodes} nodes, {tot.plan.tailOnly.length} tail-only and {tot.plan.bounded.length} bounded components"
   let P := snap.toProgram
+  let addrs := addresses P exports
+  if !addrs.isEmpty then .error addrs else
   let cmdProblems := if cmdTy.isEmpty then [] else Codegen.App.commandProblems P Codegen.HostEgui.runtime cmdTy
   if !cmdProblems.isEmpty then .error (cmdProblems.map fun p => s!"REFUSED (host operation): {p}") else
   let info2 := if cmdTy.isEmpty then [] else

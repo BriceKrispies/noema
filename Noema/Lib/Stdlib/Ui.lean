@@ -19,9 +19,15 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.Align` | `Start \| Center \| End` |
 | `std.ui.Label` | `Mk(first: u8, rest: str)`: an accessibility label, not empty by construction |
 | `std.ui.Text` | `Mk(text: str, size: f64, font: Font, color: Color)` |
-| `std.ui.MenuItem` | `Entry(id: u32, label: Label, shortcut: str, enabled: bool, checked: bool, tip: str, help: str) \| Separator \| Sub(label: Label, items: array(MenuItem), tip: str, help: str)` |
-| `std.ui.Menu` | `Mk(title: Label, items: array(MenuItem), tip: str, help: str)` |
-| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(id: u32, Rect, Label, Text, enabled: bool, selected: bool, tip: str, help: str) \| Field(id: u32, Rect, Label, value: str, tip: str, help: str) \| Number(id: u32, Rect, Label, value: i64, min: i64, max: i64, tip: str, help: str) \| Canvas(id: u32, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect, tip: str, help: str) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(id: u32, Rect, Label, Mask, enabled: bool, selected: bool, tip: str, help: str) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(id: u32, Rect, Label, Glyph, enabled: bool, selected: bool, tip: str, help: str) \| Hint(Rect, Label, tip: str, help: str) \| Surface(id: u32, Rect, Label, view: SurfaceView, overlay: array(Mark), tip: str, help: str) \| Panel(Rect, fill: Color, edge: Color, edge_width: f64, radius: u8) \| FaceButton(id: u32, Rect, Label, Face, enabled: bool, selected: bool, tip: str, help: str) \| Dropdown(id: u32, Rect, Label, Face, options: array(ChoiceItem), selected: u32, enabled: bool, tip: str, help: str) \| Checkbox(id: u32, Rect, Label, checked: bool, Text, enabled: bool, tip: str, help: str) \| Spin(id: u32, Rect, Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: str, help: str) \| Slider(id: u32, Rect, Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: str, help: str) \| Image(id: u32, Rect, Label, surface: u32, backdrop: Backdrop, tip: str, help: str) \| Tab(id: u32, Rect, Label, Face, selected: bool, enabled: bool, tip: str, help: str) \| Region(id: u32, Rect, Label, selected: bool, enabled: bool, tip: str, help: str, array(Node)) \| Group(Rect, Label, array(Node))` |
+| `std.ui.Name` | `Mk(text: str)`: a node's name, built only from a string literal (`std.ui.name("save")`), lower-case ASCII kebab of 1 to 48 characters |
+| `std.ui.Key` | `NoKey \| KeyNum(u64) \| KeyText(str)`: which item of a list a node is |
+| `std.ui.Role` | `Auto \| Toggle \| Radio`: how a button behaves where its constructor does not say |
+| `std.ui.At` | `Mk(name: Name, key: Key, role: Role, id: u32)`: a node's address segment and its routing id (`id` is what events carry) |
+| `std.ui.Extent` | `Whole \| Window(first: u32, total: u32)`: which items of a list the frame holds |
+| `std.ui.Scope` | `Panel \| List(Extent) \| Row \| Dialog \| Popup \| Toolbar \| GroupScope` |
+| `std.ui.MenuItem` | `Entry(at: At, label: Label, shortcut: str, enabled: bool, checked: bool, tip: str, help: str) \| Separator \| Sub(name: Name, label: Label, items: array(MenuItem), tip: str, help: str)` |
+| `std.ui.Menu` | `Mk(name: Name, title: Label, items: array(MenuItem), tip: str, help: str)` |
+| `std.ui.Node` | `Fill(Rect, Color) \| Border(Rect, width: f64, Color) \| Line(x0: i32, y0: i32, x1: i32, y1: i32, width: f64, Color) \| Text(Rect, Text, h: Align, v: Align) \| Button(at: At, Rect, Label, Text, enabled: bool, selected: bool, tip: str, help: str) \| Field(at: At, Rect, Label, value: str, tip: str, help: str) \| Number(at: At, Rect, Label, value: i64, min: i64, max: i64, tip: str, help: str) \| Canvas(at: At, Rect, Label, w: u32, h: u32, pixels: array(u32), revision: u64, damage: Rect, tip: str, help: str) \| Clip(Rect, array(Node)) \| MenuBar(Rect, array(Menu)) \| Icon(Rect, Mask, Color) \| IconButton(at: At, Rect, Label, Mask, enabled: bool, selected: bool, tip: str, help: str) \| GlyphIcon(Rect, Glyph, state: u8) \| GlyphButton(at: At, Rect, Label, Glyph, enabled: bool, selected: bool, tip: str, help: str) \| Hint(Rect, Label, tip: str, help: str) \| Surface(at: At, Rect, Label, view: SurfaceView, overlay: array(Mark), tip: str, help: str) \| Panel(Rect, fill: Color, edge: Color, edge_width: f64, radius: u8) \| FaceButton(at: At, Rect, Label, Face, enabled: bool, selected: bool, tip: str, help: str) \| Dropdown(at: At, Rect, Label, Face, options: array(ChoiceItem), selected: u32, enabled: bool, tip: str, help: str) \| Checkbox(at: At, Rect, Label, checked: bool, Text, enabled: bool, tip: str, help: str) \| Spin(at: At, Rect, Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: str, help: str) \| Slider(at: At, Rect, Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: str, help: str) \| Image(at: At, Rect, Label, surface: u32, backdrop: Backdrop, tip: str, help: str) \| Tab(at: At, Rect, Label, Face, selected: bool, enabled: bool, tip: str, help: str) \| Region(at: At, Rect, Label, selected: bool, enabled: bool, tip: str, help: str, array(Node)) \| Group(Rect, Label, array(Node)) \| Scoped(Rect, at: At, kind: Scope, Label, array(Node)) \| NamedText(Rect, at: At, Text, h: Align, v: Align)` |
 | `std.ui.FitSnap` | `FitExact \| FitSteps`: how a fitted scale is rounded: `FitExact` is the floor in thousandths; `FitSteps` is the largest whole number not above the fit when the fit is 1 or more, else the largest of 1/2, 1/4, 1/8, 1/16 not above it (1/16 when the fit is smaller) |
 | `std.ui.Zoom` | `ZoomFit(snap: FitSnap, margin: u32) \| ZoomScale(milli: u32)`: the points one surface pixel covers, in thousandths, or the scale at which the surface fits the node less `margin` points free on each side, snapped by `snap` |
 | `std.ui.Mark` | `MarkLine(x0, y0, x1, y1: i64, width: f64, Color) \| MarkRect(x, y, w, h: i64, width: f64, Color) \| MarkCells(x, y: i32, w, h: u32, bits: array(u8), Color)`: an overlay in surface coordinates (thousandths of a pixel for `MarkLine` and `MarkRect`, whole pixels for `MarkCells`, whose `bits` are `w * h` bytes `0` or `1`) |
@@ -42,8 +48,9 @@ to its own float once).  Colours are 8-bit sRGB with straight alpha.  A canvas p
 | `std.ui.TextStyle` | `Mk(name: str, size: f64, font: Font)`; the names `Small`, `Body`, `Monospace`, `Button` and `Heading` are the host's built-in styles, any other name is a named style |
 | `std.ui.Tooltips` | `Mk(enabled: bool, delay_ms: u32, expand_on_focus: bool, expand_key: str, tip_max_width: u32, help_max_width: u32, help_max_height: u32)` |
 | `std.ui.Style` | `Mk(dark_mode: bool, panel_fill, window_fill: Color, window_stroke_width: f64, window_stroke, faint_bg, extreme_bg, text_edit_bg, warn_fg, error_fg, hyperlink, weak_text, selection_bg: Color, selection_stroke_width: f64, selection_stroke: Color, widgets: array(WidgetVisuals), item_spacing_x, item_spacing_y, button_padding_x, button_padding_y, menu_margin, window_margin, interact_size_x, interact_size_y, icon_width, icon_spacing, scroll_bar_width: f64, text_styles: array(TextStyle), animation_time: f64, pressed: Pressed, icons: IconPalette, tooltips: Tooltips, controls: Controls)`; `widgets` holds the five states `noninteractive`, `inactive`, `hovered`, `active`, `open` in that order |
-| `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str)`; nodes are drawn in order, later over earlier |
-| `std.app.Event` | `Click(id: u32, info: ClickInfo)` (how it was clicked, WG-6874 C15: `ClickInfo(button: MouseButton, count: u8, mods: Mods, source: ClickSource)`, `MouseButton = Primary \| Secondary \| Middle \| Back \| Forward`, `count` 1 for a single click and 2 for the second click of a double click, `Mods(shift, alt, primary, platform: bool)` where `primary` is Ctrl on Windows and Linux and Command on macOS and `platform` the other, `ClickSource = Mouse \| Pen \| Touch \| Keyboard`, `Keyboard` being Enter or Space on a focused control, count 1; the other events' `mods: u8` are bit 0 Shift, 1 Ctrl, 2 Alt, 3 Command) `\| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool, mods: u8) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)`, then `Wheel(x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8) \| Key(key: str, pressed: bool, repeat: bool, mods: u8)`, then `Fault(phase: u8, job: u64, def: str, message: str)`, then `SurfacePointer(id: u32, x: i64, y: i64, phase: u8, buttons: u8, mods: u8, scale: u32)`, then `Toggled(id: u32, on: bool) \| Choice(id: u32, index: u32)` |
+| `std.ui.Frame` | `Mk(style: Style, background: Color, nodes: array(Node), title: str, bindings: array(std.app.Binding))`; nodes are drawn in order, later over earlier |
+| `std.app.Binding` | `Mk(chord: str, scope: str, description: str)`: a key binding the program declares (`Ctrl+Z`, `F2`), the selector of the node it applies to (`""` for the whole window) and what it does; the program still receives `Key` events |
+| `std.app.Event` | `Click(id: u32, info: ClickInfo)` (how it was clicked, WG-6874 C15: `ClickInfo(button: MouseButton, count: u8, mods: Mods, source: ClickSource, key: Key)`, `key` the key of the clicked node (WG-6968), `MouseButton = Primary \| Secondary \| Middle \| Back \| Forward`, `count` 1 for a single click and 2 for the second click of a double click, `Mods(shift, alt, primary, platform: bool)` where `primary` is Ctrl on Windows and Linux and Command on macOS and `platform` the other, `ClickSource = Mouse \| Pen \| Touch \| Keyboard \| Assistive`, `Keyboard` being Enter or Space on a focused control, count 1, `Assistive` an assistive technology's activation; the other events' `mods: u8` are bit 0 Shift, 1 Ctrl, 2 Alt, 3 Command) `\| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(id: u32, x: u32, y: u32, down: bool, mods: u8) \| Tick \| StoreDone(u64)`, the host answers below, then `Started(entropy: u64)`, then `FieldCommitted(id: u32, text: str) \| NumberCommitted(id: u32, value: i64)`, then `Wheel(x: i32, y: i32, w: i32, h: i32, dx: i32, dy: i32, unit: u8, mods: u8) \| Key(key: str, pressed: bool, repeat: bool, mods: u8)`, then `Fault(phase: u8, job: u64, def: str, message: str)`, then `SurfacePointer(id: u32, x: i64, y: i64, phase: u8, buttons: u8, mods: u8, scale: u32)`, then `Toggled(id: u32, on: bool) \| Choice(id: u32, index: u32)` |
 | `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel \| WindowClose`, the trusted runtime's declared operations in their order (`Codegen.App.commandProblems` checks it) |
 
 The elements of a tool UI (WG-6898, `docs/design/ui-elements.md`, owner decisions of 2026-12-13).  Each is an absolute node with
@@ -179,6 +186,17 @@ keys of a trace), no event reports it, so a replay shows the same tooltips.
 
 A `Button`, `IconButton`, `Field`, `Number` or `Canvas` reports its events with its `id`; `MenuPick` carries the `id` of the
 `Entry` picked.  The size of the drawing area is not an event: `view` takes it as input.
+
+Semantic addresses (WG-6968, `docs/design/ui-addressing.md`).  Every interactive node carries an `At`: a name, a key, a role
+and the routing `id`.  A node's address is the address of its nearest addressed ancestor, `/`, and its own segment
+`name[#key]` (`layers/layer#12/visibility`, `recent/file#'a.png'`); `Scoped` (a panel, list, row, dialog, popup, toolbar or
+group that draws only its children), a `Region` and `NamedText` are addressed too, and every other node is transparent.  A
+`Menu` and a `Sub` are addressed by their `name`; a dropdown's options are `<dropdown>/~option#<index>`, host names start with
+`~`.  The view dump, intents, traces and the accessibility tree (`author_id`) name nodes by address and never by `id`; two
+nodes may share an `id`, never an address.  The build refuses a name that is not a literal or not of the name grammar, an
+empty name, two siblings of one array literal with one name and no key, and a node built once per element of a repeated
+construction without a key (`address.*`, `Codegen.Address`); a frame with two nodes at one address is refused in a test host
+(`refused:ui.address.duplicate`), and in a shipped build drawn with both nodes' addresses withheld and reported.
 -/
 namespace Noema.Stdlib
 
@@ -193,16 +211,23 @@ private def sum (cs : List CtorDecl) : TypeDecl := ⟨0, cs⟩
 def uiTypes : List (TypeId × TypeDecl) :=
   let color := ui "Color"; let rect := ui "Rect"; let font := ui "Font"; let align := ui "Align"
   let label := ui "Label"; let text := ui "Text"
-  let face := ui "Face"; let node := ui "Node"
+  let face := ui "Face"; let node := ui "Node"; let addr := ui "At"
   [ ("std.ui.Color", rec [.u8, .u8, .u8, .u8]),
     ("std.ui.Rect", rec [.i32, .i32, .i32, .i32]),
     ("std.ui.Font", sum [c "Proportional" [], c "Monospace" [], c "Strong" []]),
     ("std.ui.Align", sum [c "Start" [], c "Center" [], c "End" []]),
     ("std.ui.Label", rec [.u8, .str]),
     ("std.ui.Text", rec [.str, .f64, font, color]),
-    ("std.ui.MenuItem", sum [c "Entry" [.u32, label, .str, .bool, .bool, .str, .str], c "Separator" [],
-                             c "Sub" [label, .array (ui "MenuItem"), .str, .str]]),
-    ("std.ui.Menu", rec [label, .array (ui "MenuItem"), .str, .str]),
+    ("std.ui.Name", rec [.str]),
+    ("std.ui.Key", sum [c "NoKey" [], c "KeyNum" [.u64], c "KeyText" [.str]]),
+    ("std.ui.Role", sum [c "Auto" [], c "Toggle" [], c "Radio" []]),
+    ("std.ui.At", rec [ui "Name", ui "Key", ui "Role", .u32]),
+    ("std.ui.Extent", sum [c "Whole" [], c "Window" [.u32, .u32]]),
+    ("std.ui.Scope", sum [c "Panel" [], c "List" [ui "Extent"], c "Row" [], c "Dialog" [], c "Popup" [], c "Toolbar" [],
+                          c "GroupScope" []]),
+    ("std.ui.MenuItem", sum [c "Entry" [addr, label, .str, .bool, .bool, .str, .str], c "Separator" [],
+                             c "Sub" [ui "Name", label, .array (ui "MenuItem"), .str, .str]]),
+    ("std.ui.Menu", rec [ui "Name", label, .array (ui "MenuItem"), .str, .str]),
     ("std.ui.Mask", rec [.u32, .u32, .array .u8]),
     ("std.ui.Glyph", rec [.u32, .u32, .array .u8]),
     ("std.ui.IconPalette", rec [.array color, .array color, .array color, .array color]),
@@ -220,28 +245,30 @@ def uiTypes : List (TypeId × TypeDecl) :=
         c "Border" [rect, .f64, color],
         c "Line" [.i32, .i32, .i32, .i32, .f64, color],
         c "Text" [rect, text, align, align],
-        c "Button" [.u32, rect, label, text, .bool, .bool, .str, .str],
-        c "Field" [.u32, rect, label, .str, .str, .str],
-        c "Number" [.u32, rect, label, .i64, .i64, .i64, .str, .str],
-        c "Canvas" [.u32, rect, label, .u32, .u32, .array .u32, .u64, rect, .str, .str],
+        c "Button" [addr, rect, label, text, .bool, .bool, .str, .str],
+        c "Field" [addr, rect, label, .str, .str, .str],
+        c "Number" [addr, rect, label, .i64, .i64, .i64, .str, .str],
+        c "Canvas" [addr, rect, label, .u32, .u32, .array .u32, .u64, rect, .str, .str],
         c "Clip" [rect, .array (ui "Node")],
         c "MenuBar" [rect, .array (ui "Menu")],
         c "Icon" [rect, ui "Mask", color],
-        c "IconButton" [.u32, rect, label, ui "Mask", .bool, .bool, .str, .str],
+        c "IconButton" [addr, rect, label, ui "Mask", .bool, .bool, .str, .str],
         c "GlyphIcon" [rect, ui "Glyph", .u8],
-        c "GlyphButton" [.u32, rect, label, ui "Glyph", .bool, .bool, .str, .str],
+        c "GlyphButton" [addr, rect, label, ui "Glyph", .bool, .bool, .str, .str],
         c "Hint" [rect, label, .str, .str],
-        c "Surface" [.u32, rect, label, ui "SurfaceView", .array (ui "Mark"), .str, .str],
+        c "Surface" [addr, rect, label, ui "SurfaceView", .array (ui "Mark"), .str, .str],
         c "Panel" [rect, color, color, .f64, .u8],
-        c "FaceButton" [.u32, rect, label, face, .bool, .bool, .str, .str],
-        c "Dropdown" [.u32, rect, label, face, .array (ui "ChoiceItem"), .u32, .bool, .str, .str],
-        c "Checkbox" [.u32, rect, label, .bool, text, .bool, .str, .str],
-        c "Spin" [.u32, rect, label, .i64, .i64, .i64, .i64, .bool, .str, .str],
-        c "Slider" [.u32, rect, label, .i64, .i64, .i64, .i64, .bool, .str, .str],
-        c "Image" [.u32, rect, label, .u32, ui "Backdrop", .str, .str],
-        c "Tab" [.u32, rect, label, face, .bool, .bool, .str, .str],
-        c "Region" [.u32, rect, label, .bool, .bool, .str, .str, .array node],
-        c "Group" [rect, label, .array node] ]),
+        c "FaceButton" [addr, rect, label, face, .bool, .bool, .str, .str],
+        c "Dropdown" [addr, rect, label, face, .array (ui "ChoiceItem"), .u32, .bool, .str, .str],
+        c "Checkbox" [addr, rect, label, .bool, text, .bool, .str, .str],
+        c "Spin" [addr, rect, label, .i64, .i64, .i64, .i64, .bool, .str, .str],
+        c "Slider" [addr, rect, label, .i64, .i64, .i64, .i64, .bool, .str, .str],
+        c "Image" [addr, rect, label, .u32, ui "Backdrop", .str, .str],
+        c "Tab" [addr, rect, label, face, .bool, .bool, .str, .str],
+        c "Region" [addr, rect, label, .bool, .bool, .str, .str, .array node],
+        c "Group" [rect, label, .array node],
+        c "Scoped" [rect, addr, ui "Scope", label, .array node],
+        c "NamedText" [rect, addr, text, align, align] ]),
     ("std.ui.FitSnap", sum [c "FitExact" [], c "FitSteps" []]),
     ("std.ui.Zoom", sum [c "ZoomFit" [ui "FitSnap", .u32], c "ZoomScale" [.u32]]),
     ("std.ui.Mark", sum
@@ -256,11 +283,12 @@ def uiTypes : List (TypeId × TypeDecl) :=
     ("std.ui.Style", rec
       ([.bool, color, color, .f64] ++ List.replicate 8 color ++ [color, .f64, color, .array (ui "WidgetVisuals")] ++
        List.replicate 11 .f64 ++ [.array (ui "TextStyle"), .f64, ui "Pressed", ui "IconPalette", ui "Tooltips", ui "Controls"])),
-    ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str]),
+    ("std.ui.Frame", rec [ui "Style", color, .array (ui "Node"), .str, .array (appT "Binding")]),
+    ("std.app.Binding", rec [.str, .str, .str]),
     ("std.app.MouseButton", sum [c "Primary" [], c "Secondary" [], c "Middle" [], c "Back" [], c "Forward" []]),
-    ("std.app.ClickSource", sum [c "Mouse" [], c "Pen" [], c "Touch" [], c "Keyboard" []]),
+    ("std.app.ClickSource", sum [c "Mouse" [], c "Pen" [], c "Touch" [], c "Keyboard" [], c "Assistive" []]),
     ("std.app.Mods", rec [.bool, .bool, .bool, .bool]),
-    ("std.app.ClickInfo", rec [appT "MouseButton", .u8, appT "Mods", appT "ClickSource"]),
+    ("std.app.ClickInfo", rec [appT "MouseButton", .u8, appT "Mods", appT "ClickSource", ui "Key"]),
     ("std.app.Event", sum
       [ c "Click" [.u32, appT "ClickInfo"], c "NumberChanged" [.u32, .i64], c "TextChanged" [.u32, .str], c "MenuPick" [.u32],
         c "CanvasPointer" [.u32, .u32, .u32, .bool, .u8], c "Tick" [], c "StoreDone" [.u64],
@@ -283,6 +311,11 @@ and whose argument is *same*, returns the kept result.  Every other target, the 
 checks read it as the definition it is. -/
 def lazyDef : DefDecl := gdef 2 [.arrow (tv 0) [] (tv 1), tv 0] (tv 1) (a2 fun f a => appB f a)
 
-def uiObjects : Objs := uiTypes.map (fun (n, d) => (n, SemObject.type d)) ++ defs [("std.ui.lazy", lazyDef)]
+/-- `std.ui.name(s)` is `std.ui.Name.Mk(s)` (WG-6968): accepted by the build only with a string literal argument
+(`address.name-literal`), so the names of an application are readable from its source. -/
+def nameDef : DefDecl := gdef 0 [.str] (.adt "std.ui.Name" []) (a1 fun s => conT "std.ui.Name" [] 0 [s])
+
+def uiObjects : Objs :=
+  uiTypes.map (fun (n, d) => (n, SemObject.type d)) ++ defs [("std.ui.lazy", lazyDef), ("std.ui.name", nameDef)]
 
 end Noema.Stdlib
