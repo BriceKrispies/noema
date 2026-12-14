@@ -51,11 +51,17 @@ structure SourceElaboration where
   level : Noema.Ingest.Level
   reason : String
 
+/-- Input blobs from the pinned revision. Paths remain repository-relative when
+only a subtree is being ingested. -/
+structure SourceInputs where
+  paths : Array String
+  bytes : String → IO (Except String ByteArray)
+
 structure SourceElaborator where
   claims : String → Bool
   /-- Repository inputs the compiler's oracle was built against, relative to the Git root. -/
   inputs : List (String × (ByteArray → Bool)) := []
-  read : String → ByteArray → IO (Except String SourceElaboration)
+  read : SourceInputs → String → ByteArray → IO (Except String SourceElaboration)
   writer : SourceWriter
 
 structure Plugin where
