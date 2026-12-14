@@ -20,8 +20,8 @@
 //! `Line` (its endpoints grown by half its width on every side, which is what the host strokes), a `Border` (stroked inside its
 //! rectangle, so its rectangle) and a *rule*, a `Fill` one point thick in either direction.  What it belongs to is its parent
 //! in the tree, the innermost `Group`, `Region` or `Clip` around it; a line with no such parent belongs to the surface it is
-//! drawn on, the smallest `Fill` or `Panel` drawn before it at its own level, larger than it in both directions, that holds its
-//! first point; and failing that, the window.  The finding names the line, its extent and the parent's rectangle.
+//! drawn on, the smallest `Fill` or `Panel` drawn before it at its own level, not itself a line, that holds its first
+//! point; and failing that, the window.  The finding names the line, its extent and the parent's rectangle.
 
 use crate::model::{Controls, Frame, Node, Rect};
 
@@ -170,14 +170,16 @@ pub fn text_findings(frame: &Frame, measure: &dyn Fn(&crate::model::Text) -> (f3
     out
 }
 
-/// The extent of a line or a stroke, `None` for any other node: a `Line` is its endpoints grown by half its width (the host
-/// strokes it centred on the segment), a `Border` its rectangle (stroked inside it), a rule a `Fill` one point thick.
+/// The extent of a line or a stroke, `None` for any other node: a `Line` is its endpoints grown by half its width across the
+/// segment (the host strokes it centred on the segment, with butt ends), a `Border` its rectangle (stroked inside it), a rule a `Fill` one point thick.
 fn line_extent(n: &Node) -> Option<(&'static str, Rect)> {
     match n {
         Node::Line { x0, y0, x1, y1, width, .. } => {
+            // butt ends: the half width reaches across the segment, not along it
             let h = (width.max(0.0) / 2.0).ceil() as i32;
-            let (x, y) = ((*x0).min(*x1) - h, (*y0).min(*y1) - h);
-            Some(("Line", Rect { x, y, w: (x0 - x1).abs() + 2 * h, h: (y0 - y1).abs() + 2 * h }))
+            let (gx, gy) = (if y0 == y1 { 0 } else { h }, if x0 == x1 { 0 } else { h });
+            let (x, y) = ((*x0).min(*x1) - gx, (*y0).min(*y1) - gy);
+            Some(("Line", Rect { x, y, w: (x0 - x1).abs() + 2 * gx, h: (y0 - y1).abs() + 2 * gy }))
         }
         Node::Border(r, ..) => Some(("Border", *r)),
         Node::Fill(r, _) if (r.w == 1 && r.h > 1) || (r.h == 1 && r.w > 1) => Some(("rule", *r)),
@@ -185,11 +187,11 @@ fn line_extent(n: &Node) -> Option<(&'static str, Rect)> {
     }
 }
 
-/// The surface a parentless line at `(x, y)` of size `line` is drawn on: the smallest `Fill` or `Panel` among `before` (the
-/// nodes drawn before it at its level) larger than it in both directions that holds the point.
+/// The surface a parentless line `line` is drawn on: the smallest `Fill` or `Panel` among `before` (the nodes drawn before
+/// it at its level) that is not itself a line (more than one point in both directions) and holds the line's first point.
 fn surface_under(before: &[Node], line: Rect) -> Option<Rect> {
     before.iter().filter_map(|n| match n { Node::Fill(r, _) => Some(*r), Node::Panel { rect, .. } => Some(*rect), _ => None })
-        .filter(|r| r.w > line.w && r.h > line.h
+        .filter(|r| r.w > 1 && r.h > 1
             && line.x >= r.x && line.x < r.x + r.w && line.y >= r.y && line.y < r.y + r.h)
         .min_by_key(|r| (r.w as i64) * (r.h as i64))
 }
