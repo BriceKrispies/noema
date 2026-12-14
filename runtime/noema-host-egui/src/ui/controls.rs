@@ -125,7 +125,7 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
                     paint_face(ui, layout, rr, face, &c, v.text_color(), txt, st, false, 0.0);
                 }
             }
-            if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
         }
         Node::Tab { id, rect: r, label, face, selected, enabled, tip } => {
             let rr = rect(*r);
@@ -142,7 +142,7 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
                 let u = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.max.y - c.tab_underline_w as f32), rr.max);
                 ui.painter().rect_filled(u, 0.0, color(c.tab_underline));
             }
-            if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
         }
         Node::Dropdown { id, rect: r, label, face, options, selected, enabled, tip } => {
             let rr = rect(*r);
@@ -265,7 +265,7 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
             resp.widget_info(|| WidgetInfo::selected(Role::ListItem, *enabled, *selected, label.as_str()));
             layout.rects.insert(*id, resp.rect);
             layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-            if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             nodes(ui, children, events, layout);
         }
         Node::Group { rect: r, label, children } => {
