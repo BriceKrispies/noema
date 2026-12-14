@@ -822,27 +822,35 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
             | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. } => {}
             Node::MenuBar(r, menus) => {
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
+                // The row of titles is the rectangle: egui's menu bar lays its row out at the frame's control height
+                // before its own style applies, which centred shorter titles below the rectangle's top, so the row
+                // takes the rectangle's height first, and nothing of it paints outside the rectangle (WG-6997).
+                child.spacing_mut().interact_size.y = rect(*r).height();
+                child.set_clip_rect(rect(*r).intersect(ui.clip_rect()));
                 // A menu title is a control of the frame: its padding is the frame's `Controls.pad_x`, like every face,
                 // and the titles are laid edge to edge, so the bar separates them by their padding and its hover and
                 // open fills are each a whole title.  egui's own menu style (2 points, then the frame's item spacing)
                 // ran the titles together (WG-6997).
-                // A title is a box the bar's full height with square corners, so the boxes meet edge to edge and the
-                // open menu hangs from the bottom of its title; the hovered box keeps the frame's hovered outline, so
-                // hovering marks the whole box and not only a tint (egui's menu style removes it).
-                let pad = layout.controls.as_ref().map(|c| c.pad_x as f32);
+                // A title is a box the full height of the `MenuBar` rectangle, padded by the frame's `Controls.pad_x`
+                // and the frame's item spacing apart, with the frame's corner radius; a hovered title is filled with
+                // `Controls.popup_hover` (the fill of a hovered menu row) and has no outline, so the application sets
+                // the title row's inset by the rectangle it gives and the hover by its controls (WG-6997).
+                let look = layout.controls.as_ref().map(|c| (c.pad_x as f32, color(c.popup_hover)));
                 let bar_h = rect(*r).height();
                 let bar = egui::MenuBar::new().style(move |s: &mut egui::Style| {
-                    let hovered_stroke = s.visuals.widgets.hovered.bg_stroke;
+                    let gap = s.spacing.item_spacing.x;
                     egui::containers::menu::menu_style(s);
-                    if let Some(p) = pad {
+                    if let Some((p, hover)) = look {
                         s.spacing.button_padding.x = p;
-                        s.spacing.item_spacing.x = 0.0;
+                        s.spacing.item_spacing.x = gap;
                         s.spacing.interact_size.y = bar_h;
-                        s.visuals.widgets.hovered.bg_stroke = hovered_stroke;
-                        for w in [&mut s.visuals.widgets.hovered, &mut s.visuals.widgets.active, &mut s.visuals.widgets.open] {
-                            w.corner_radius = egui::CornerRadius::ZERO;
-                            w.expansion = 0.0;
-                        }
+                        let h = &mut s.visuals.widgets.hovered;
+                        h.bg_fill = hover;
+                        h.weak_bg_fill = hover;
+                        h.bg_stroke = egui::Stroke::NONE;
+                        h.expansion = 0.0;
+                        s.visuals.widgets.open.expansion = 0.0;
+                        s.visuals.widgets.active.expansion = 0.0;
                     }
                 });
                 bar.ui(&mut child, |ui| {
