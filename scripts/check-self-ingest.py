@@ -39,6 +39,22 @@ def check_source_files(tmp, dist, lang):
     if (dest / "negative.nl").read_bytes() != program or (dest / "mixed.tsv").read_bytes() != table:
         raise ValueError("writers changed fixture bytes")
 
+    # Re-running the syntax reader must preserve findings recorded by another plugin.
+    revision = verified["commit"]
+    status = json.loads(call(*base, "call", "ingest.status", json.dumps({"commit": revision})))["result"]
+    entries = status["entries"]
+    entry = next(e for e in entries if e["path"] == "mixed.tsv")
+    entry.update(level="semantics", reason="fixture schema checked")
+    census_id = f"census:{tree.name}:{revision}"
+    replacement = {"repo": tree.name, "commit": revision, "entries": entries}
+    update = {"ops": [{"put": [census_id, {"census": replacement}]}], "authorizedChanges": [census_id]}
+    if not json.loads(call(*base, "call", "txn.commit", json.dumps(update)))["result"]["committed"]:
+        raise ValueError("could not seed the existing semantic census entry")
+    call(*base, "ingest", tree)
+    reread = json.loads(call(*base, "call", "ingest.status", json.dumps({"commit": revision})))["result"]
+    if entry not in reread["entries"]:
+        raise ValueError("re-ingestion overwrote the existing semantic census entry")
+
     seed = {"ops": [
         {"put": ["eid.spec.root", {"defn": {"params": 0, "ty": "unit", "body": {"lit": {"unit": None}}}}]},
         {"put": ["eid.spec.cmd.sprite.create", {"note": {"target": "eid.spec.root", "text": "sprite.create"}}]},
