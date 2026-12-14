@@ -283,11 +283,21 @@ impl<A: ApplicationHandler<UserEvent>> Shim<A> {
                 let ppp = s.ctx.as_ref().map(|c| c.pixels_per_point()).unwrap_or(1.0);
                 let idx = s.injected;
                 // paced: wait for the frame's time on the wall clock, waking then (or earlier, if eframe asked to)
+                let mut late_us = 0u64;
                 if let Some(origin) = s.pace {
                     let at = |k: usize| s.frames.get(k).and_then(|f| f.first()).map(|i| if let Input::At(t) = i { *t } else { 0 }).unwrap_or(0);
                     if let Some(o) = origin {
                         let due = o + std::time::Duration::from_micros(at(idx).saturating_sub(at(0)));
-                        if std::time::Instant::now() < due {
+                        let now = std::time::Instant::now();
+                        if now >= due {
+                            // late: the frame before ran past this one's time.  Re-anchor the schedule here, so the
+                            // stall delays this frame's samples (which waited for it) and not every later frame, as a
+                            // live window takes the input that waited during a stall in its next frame.  The frame
+                            // log keeps the due time, so the latency of this frame's samples counts the wait.
+                            let late = now - due;
+                            late_us = late.as_micros() as u64;
+                            s.pace = Some(Some(o + late));
+                        } else {
                             let wake = match el.control_flow() {
                                 winit::event_loop::ControlFlow::WaitUntil(t) if t < due => t,
                                 winit::event_loop::ControlFlow::Poll => return,
@@ -305,6 +315,7 @@ impl<A: ApplicationHandler<UserEvent>> Shim<A> {
                     while rows.len() <= idx { rows.push(Default::default()); }
                     rows[idx].idx = idx;
                     rows[idx].inject_us = now_us;
+                    rows[idx].due_us = now_us.saturating_sub(late_us);
                 }
                 let inj = match s.frame_injections(idx, ppp) {
                     Ok(v) => v,
