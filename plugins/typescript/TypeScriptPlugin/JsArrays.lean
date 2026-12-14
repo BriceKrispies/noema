@@ -70,6 +70,43 @@ def arrFindLast1 : DefDecl :=
     arrFoldB vTy vTy (call1 "js.lib.arrElems" a) undefB
       (lam2 vTy vTy vTy fun acc el => iteB (call1 "js.lib.truthyVal" (appB f el)) el acc)
 
+/-- The elements of `a` paired with their indexes (each pair is the array `[element, index]`), for a predicate that
+takes an index (`find` of two or three arguments, as `reduce` of three). -/
+def indexedPairs (a : B) : B :=
+  arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
+    (lam2 (.array vTy) vTy (.array vTy) fun acc el =>
+      arrPushB vTy acc (arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) el) (numVB (fofIntB (arrLenB vTy acc))))))
+
+/-- The first element of the pairs `ps` for which `testOf` of the pair is truthy, else `undefined`: the found element
+is held as a one-element array, so the test is not applied again once one is found (in order, and it stops). -/
+def findInPairs (ps : B) (testOf : B → B) : B :=
+  letB (arrFoldB vTy (.array vTy) ps (arrEmptyB vTy)
+      (lam2 (.array vTy) vTy (.array vTy) fun acc p =>
+        iteB (ieq (arrLenB vTy acc) (il 0))
+          (iteB (call1 "js.lib.truthyVal" (testOf p))
+            (arrPushB vTy acc (arrGetB vTy (call1 "js.lib.arrElems" p) (il 0))) acc) acc)) fun acc =>
+    iteB (ieq (arrLenB vTy acc) (il 0)) undefB (arrGetB vTy acc (il 0))
+
+/-- The element and index of a pair `[element, index]`. -/
+def pairEl (p : B) : B := arrGetB vTy (call1 "js.lib.arrElems" p) (il 0)
+def pairIdx (p : B) : B := arrGetB vTy (call1 "js.lib.arrElems" p) (il 1)
+
+/-- `a.find(pred)` for a predicate of one argument: the first element for which it is truthy, in order and stopping
+there, else `undefined` (`Array.prototype.find`, ECMA-262 23.1.3.9). -/
+def arrFind1 : DefDecl :=
+  def2 vTy (.arrow vTy [] vTy) vTy fun a f =>
+    findInPairs (indexedPairs a) fun p => appB f (pairEl p)
+
+/-- `a.find(pred)` for a predicate of two arguments (element, index). -/
+def arrFind2 : DefDecl :=
+  def2 vTy binCbTy vTy fun a f =>
+    findInPairs (indexedPairs a) fun p => app2B f (pairEl p) (pairIdx p)
+
+/-- `a.find(pred)` for a predicate of three arguments (element, index, array). -/
+def arrFind3 : DefDecl :=
+  def2 vTy ternCbTy vTy fun a f =>
+    findInPairs (indexedPairs a) fun p => app3B f (pairEl p) (pairIdx p) a
+
 /-- `x instanceof Array` for a value that is not statically an array: true for an array value. -/
 def isArrayV : DefDecl :=
   def1 vTy .bool fun a => valueCase a [(5, 1, fun _ => bTrue), (7, 1, fun _ => bTrue)] bFalse
@@ -96,6 +133,7 @@ def arrFlatMap1 : DefDecl :=
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI), ("js.lib.arrReduce1I", arrReduce1I), ("js.lib.arrFindLast1", arrFindLast1),
+    ("js.lib.arrFind1", arrFind1), ("js.lib.arrFind2", arrFind2), ("js.lib.arrFind3", arrFind3),
     ("js.lib.flatAppend", flatAppend),
     ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1), ("js.lib.isArrayV", isArrayV) ]
 

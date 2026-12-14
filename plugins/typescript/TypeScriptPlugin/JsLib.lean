@@ -135,10 +135,12 @@ def valueAltsBig (first : List Expr) (dflt big : Expr) : List Expr :=
 
 /-- `ToNumber` on a `js.Value` held at index 0. The alternatives bind their fields first (`Noema.Machine`, `caseAlts`:
 the fields of an alternative are pushed in reverse, so the last field is index 0). Objects (constructors 5 to 13) are
-refused by name: their `ToNumber` goes through `ToPrimitive` first, which the translation does not reach here. -/
+refused by name: their `ToNumber` goes through `ToPrimitive` first, which the translation does not reach here. A
+BigInt converts by the kernel's correctly rounded integer-to-binary64 primitive (round-to-nearest-even, as
+ECMA-262 `ToNumber` on a BigInt requires; WG-6981). -/
 def toNumberBody : Expr :=
   .case (.var 0)
-    (valueAlts
+    (valueAltsBig
       [ fNaN                                                  -- undef
       , fZero                                                 -- null
       , .ite (.var 0) fOne fZero                              -- bool b (b at index 0)
@@ -149,7 +151,8 @@ def toNumberBody : Expr :=
           (.app (.app (.ref "js.lib.arrJoin" []) (.con valueId [] 5 [.var 0])) (.lit (.bytes (ByteArray.mk #[44, 0]))))
       , fNaN
       , fNaN ]
-      (.fail .f64 "js.refused.object-to-number"))
+      (.fail .f64 "js.refused.object-to-number")
+      (ofInt (.var 0)))
 
 /-- `ToBoolean` on a binary64 value held at index 0: false for `+0`, `-0` and NaN. -/
 def truthyNumBody : Expr :=

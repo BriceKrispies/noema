@@ -10,7 +10,7 @@ gives it (`TypeScriptPlugin.JsCensus.verdictMap`): one source of truth, no censu
 |---|---|
 | `lexical` | tokens, identifiers and literal tokens; the value of a literal is its exact value (the `TEXT` record); a token has no meaning of its own, its parent gives it one |
 | `erased` | type-level syntax and wrappers that do not change a value (`as`, `!`, `satisfies`, type declarations, `void` in a type, type arguments, parenthesized types) and type-only tokens (the definite-assignment `!`) |
-| `translated` | runtime syntax that layer 3 translated: inside a translated function or module constant, or a module record that links |
+| `translated` | runtime syntax that layer 3 translated: inside a translated function or module constant, a module record that links, or a host-boundary/ambient declaration entry (a verified declaration file or `declare` subtree, WG-6978) |
 | `refused` | runtime syntax that layer 3 refuses: the JavaScript refusal name, and the location of the refusal that layer 3 gives |
 
 Refusals are named `js.refused.<name>`, as layer 3 names them. Nothing is classed `refused` here by its kind alone.
@@ -107,7 +107,7 @@ def reasonOf (c : Cls) : String :=
   match c with
   | .lexical => "token or literal; meaning comes from its parent"
   | .erased => "erased by TypeScript: type-level syntax, or a type-only token"
-  | .translated => "runtime syntax that layer 3 translated (in a translated function, constant or module record)"
+  | .translated => "runtime syntax that layer 3 translated (in a translated function, constant or module record, or as a host-boundary/ambient declaration entry)"
   | .refused => "runtime syntax that layer 3 refuses: the JavaScript refusal name and where layer 3 refuses it"
 
 /-- The census of one export: a per-kind table, then one line per refused node with its location. The verdict of each

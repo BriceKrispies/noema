@@ -32,6 +32,9 @@ handle, the same value exactly when it has the same name (`js.lib.seq`). Its ope
 | `[set, handle, key, value]` | a property write on a handle |
 | `[apply, function, this, args...]` | a call of a host function (a method call is a `get` then an `apply`) |
 | `[new, constructor, args...]` | a construction |
+| `[clock]` | a read of the host clock (`new Date()` with no argument, `Date.now()` with no argument, WG-6978): answered by a number of milliseconds, turned into a Date where the read is |
+| `[iter, handle]` | the recorded elements of a host collection, answered as an array value (`for (const x of h)`) |
+| `[loadModule, specifier]` | a dynamic import `import(specifier)`: the host loads the recorded module source and answers the namespace promise |
 | `[ret, value]`, `[thrown, value]` | the program's answer to a call the host made back into it (below) |
 
 A host global function or class (`declare function`, `declare class`) and a binding of a host module are constants: the
@@ -98,8 +101,10 @@ def Boundary.of (t : Tree) : Boundary :=
     t.nodes.foldl (fun (s : Std.HashSet (Nat × Nat)) n => if ambientNode t n then s.insert (n.file, n.start) else s) {}
   let syms : Std.HashSet Nat :=
     t.syms.foldl (fun (s : Std.HashSet Nat) (r : SymRec) =>
+      -- the `WebAssembly` namespace (ECMA-262 25, declared by the ECMAScript library) is a modelled host global
+      -- (WG-6978): its operations are host requests here; the module semantics behind them are the Wasm family's.
       let host := match t.origins.get? r.idx with
-        | some o => !ecmaOrigin o
+        | some o => !ecmaOrigin o || t.symName r.idx == "WebAssembly"
         | none => r.declFile != 0 && ambPos.contains (r.declFile, r.declPos)
       if host then s.insert r.idx else s) {}
   -- an import declaration with no project file as its target names an ambient module or an external package: a module
@@ -138,6 +143,7 @@ inductive GlobalKind where
 /-- The host global an identifier names, if it names one (the caller has checked it is not a local). -/
 def globalKind? (t : Tree) (b : Boundary) (n : NodeRec) : Option GlobalKind :=
   if n.kind != "Identifier" || n.sym == 0 || !b.syms.contains n.sym then none
+  else if t.symName n.sym == "WebAssembly" then some .const
   else
     let f := flagsOf t n.sym
     -- SymbolFlags: Function 16, Class 32; FunctionScopedVariable 1, BlockScopedVariable 2
@@ -221,7 +227,7 @@ def Reach.of (t : Tree) (b : Boundary) (nodes : List Nat) : Reach :=
 
 /-! ## Library functions that call back, lifted to the host effect
 
-A built-in that calls a function value (`map`, `forEach`, `sort`, ...) does so through `js.heap.invoke`. Its lifted copy
+A built-in that calls a function value (`map`, `forEach`, `sort`, a promise reaction's handler, ...) does so through `js.heap.invoke`. Its lifted copy
 `<name>.host` calls through `js.heap.invokeH` and carries the host effect; the translation uses it where the function
 given may make host requests. The copy is made mechanically from the definition: every definition it reaches that calls
 the invoker is lifted the same way. -/
@@ -302,12 +308,35 @@ def liftHost (lib : List (DefId × DefDecl)) (seeds : List DefId) : List (DefId 
 
 /-- The built-ins that call a function value, by their library names. -/
 def hofSeeds : List DefId :=
-  ["js.heap.mapF", "js.heap.filterF", "js.heap.forEachF", "js.heap.reduceF", "js.heap.sortF", "js.heap.collEachF"]
+  ["js.heap.mapF", "js.heap.filterF", "js.heap.forEachF", "js.heap.reduceF", "js.heap.sortF", "js.heap.collEachF",
+   "js.heap.findF", "js.heap.promiseThen", "js.heap.promiseFinally"]
 
 /-! ## The listing the recording stub host is generated from -/
 
 /-- A string as four hex digits per UTF-16 unit (the agreement's text form). -/
 def hexOf (s : String) : String := printU16 (utf16Units s)
+
+/-- An identifier of a symbol declared outside the project's files (an ambient global of the libraries). -/
+def isAmbientSym (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "Identifier" && n.sym != 0 && (t.syms[n.sym - 1]?).any (·.declFile == 0)
+
+/-- The children of a node that are not tokens or type arguments. -/
+def nonTokKids (t : Tree) (id : Nat) : List NodeRec :=
+  (t.children id).filter fun c => !(c.kind.endsWith "Token") && c.kind != "TypeReference"
+
+/-- A read of the host clock (WG-6978): `new Date()` (the ambient `Date` constructor with no argument) or
+`Date.now()` with no argument. The clock is a recorded host input (the request `[clock]` in `TypeScriptPlugin.JsHost`),
+modelled in `JsDate` from the ECMAScript rules for the one-argument constructor and for `Date.now`; no other form of
+`Date` reads it. -/
+def clockNode (t : Tree) (n : NodeRec) : Bool :=
+  (n.kind == "NewExpression" && (match nonTokKids t n.id with
+    | [cal] => isAmbientSym t cal && t.symName cal.sym == "Date"
+    | _ => false)) ||
+  (n.kind == "CallExpression" && (match nonTokKids t n.id with
+    | [cal] => cal.kind == "PropertyAccessExpression" && (match nonTokKids t cal.id with
+      | [o, m] => isAmbientSym t o && t.symName o.sym == "Date" && t.nameOf m == "now"
+      | _ => false)
+    | _ => false))
 
 /-- The host globals and host module bindings the program refers to, one line each: `GLOBAL var|const <hex name>`,
 `MODULE <hex module> <hex export>`. The Node driver generates its stub host from these lines, so both runs see the same
@@ -338,7 +367,10 @@ def listing (t : Tree) (b : Boundary) : List String :=
           else none
         | none => none
       | none => none
-  (globals ++ mods).eraseDups
+  -- a program that reads the host clock lists it, so the Node driver answers its `new Date()`/`Date.now()` from the
+  -- case's recorded answers instead of the machine clock (WG-6978)
+  let clock : List String := if t.nodes.toList.any (clockNode t) then ["CLOCK"] else []
+  (globals ++ mods ++ clock).eraseDups
 
 /-! ## The requests, as kernel definitions
 
@@ -431,6 +463,13 @@ def newVDef : DefDecl := defE [vTy, vTy] vTy fun xs => match xs with
 /-- The read of a host global variable. -/
 def globalVDef : DefDecl := defE [.bytes] vTy fun xs => match xs with
   | [name] => callN "js.host.reqV" [reqB "global" [strVB name]]
+  | _ => failB vTy "js.refused.internal-arity"
+
+/-- A dynamic import `import(specifier)` (ECMA-262 16.2.1.5.2): the request carries the evaluated specifier; the host
+loads the recorded module source for it and answers its namespace promise. Arbitrary code the specifier denotes at run
+time is never translated to definitions: loading is this modelled boundary effect, evidenced host-relative. -/
+def loadModuleVDef : DefDecl := defE [vTy] vTy fun xs => match xs with
+  | [spec] => callN "js.host.reqV" [reqB "loadModule" [spec]]
   | _ => failB vTy "js.refused.internal-arity"
 
 /-! ### With the heap -/
@@ -560,13 +599,52 @@ def globalHDef : DefDecl := defE [.bytes, heapTy] resTy fun xs => match xs with
   | [name, h] => callN "js.host.reqH" [reqB "global" [strVB name], noArgsB, h]
   | _ => failB resTy "js.refused.internal-arity"
 
+/-- The host clock (WG-6978): the request `[clock]`, answered by the case's recorded host input (a number of
+milliseconds). The translation turns the answer into a Date (`js.date.fromValue`) or a time value (`js.date.clip` of
+its `ToNumber`) where the read is, so the request itself carries no operand but the operation. -/
+def clockVDef : DefDecl := defE [vTy] vTy fun xs => match xs with
+  | [_] => callN "js.host.reqV" [reqB "clock" []]
+  | _ => failB vTy "js.refused.internal-arity"
+
+def clockHDef : DefDecl := defE [vTy, heapTy] resTy fun xs => match xs with
+  | [_, h] => callN "js.host.reqH" [reqB "clock" [], noArgsB, h]
+  | _ => failB resTy "js.refused.internal-arity"
+
+/-- The recorded elements of a host collection (`for (const x of h)`, ECMA-262 14.7.5 `GetIterator` over a host value):
+one request `[iter, h]`, answered with the collection's elements as an array value, which `js.lib.iterArr` reads (an
+array as it is, a set or a string as its elements). A value of the program is walked as it is, with no request. -/
+def iterElemsVDef : DefDecl := defE [vTy] vTy fun xs => match xs with
+  | [v] => iteB (isHostB v)
+      (letB (callN "js.host.reqV" [reqB "iter" [v]]) fun a =>
+        iteB (thrownB a) a (call1 "js.lib.iterArr" a))
+      (call1 "js.lib.iterArr" v)
+  | _ => failB vTy "js.refused.internal-arity"
+
+/-- `iterElemsV` with the heap: the receiver is the handle it holds when it is an instance of a class extending a host
+class, a reference to a collection of the program is walked as it is. -/
+def iterElemsHDef : DefDecl := defE [vTy, heapTy] resTy fun xs => match xs with
+  | [v, h] =>
+    letB (hostRecvB v h) fun r =>
+      iteB (bnot (call2 "js.lib.seq" r undefB))
+        (resCase (callN "js.host.reqH" [reqB "iter" [r], noArgsB, h]) fun a h1 =>
+          resB (iteB (thrownB a) a (call1 "js.lib.iterArr" a)) h1)
+        (refCase v (fun _ => resB v h) (resB (call1 "js.lib.iterArr" v) h))
+  | _ => failB resTy "js.refused.internal-arity"
+
+/-- A dynamic import in a heap-threading function (`js.host.loadModuleH`). -/
+def loadModuleHDef : DefDecl := defE [vTy, heapTy] resTy fun xs => match xs with
+  | [spec, h] => callN "js.host.reqH" [reqB "loadModule" [sendB spec h], noArgsB, h]
+  | _ => failB vTy "js.refused.internal-arity"
+
 /-- The library definitions of the boundary. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.host.linkOf", linkOfDef), ("js.host.link", linkDef), ("js.host.send", sendDef), ("js.host.findInst", findInstDef),
     ("js.heap.constructH", noConstructHDef),
     ("js.host.settle", settleDef), ("js.host.reqV", reqVDef), ("js.host.applyV", applyVDef), ("js.host.getV", getVDef),
-    ("js.host.methodV", methodVDef), ("js.host.setV", setVDef), ("js.host.newV", newVDef), ("js.host.globalV", globalVDef),
+    ("js.host.methodV", methodVDef), ("js.host.setV", setVDef), ("js.host.newV", newVDef), ("js.host.globalV", globalVDef), ("js.host.loadModuleV", loadModuleVDef),
     ("js.heap.invokeH", noCallHDef), ("js.host.after", afterDef), ("js.host.reqH", reqHDef), ("js.host.applyH", applyHDef), ("js.host.getH", getHDef),
-    ("js.host.methodH", methodHDef), ("js.host.setH", setHDef), ("js.host.newH", newHDef), ("js.host.globalH", globalHDef) ]
+    ("js.host.methodH", methodHDef), ("js.host.setH", setHDef), ("js.host.newH", newHDef), ("js.host.globalH", globalHDef),
+    ("js.host.clockV", clockVDef), ("js.host.clockH", clockHDef),
+    ("js.host.iterElemsV", iterElemsVDef), ("js.host.iterElemsH", iterElemsHDef), ("js.host.loadModuleH", loadModuleHDef) ]
 
 end TypeScriptPlugin.JsHost
