@@ -478,7 +478,8 @@ impl Frame {
 /// What the host reports to `step` (`std.app.Event`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    Click(u32),
+    /// a press of the control `id`, with the modifiers held (`ui::mods_of`: bit 0 Shift, 1 Ctrl, 2 Alt, 3 Command)
+    Click(u32, u8),
     NumberChanged(u32, i64),
     TextChanged(u32, String),
     MenuPick(u32),
@@ -522,7 +523,8 @@ pub enum Event {
 impl fmt::Display for Event {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Event::Click(id) => write!(f, "click {id}"),
+            Event::Click(id, 0) => write!(f, "click {id}"),
+            Event::Click(id, m) => write!(f, "click {id} mods {m}"),
             Event::NumberChanged(id, v) => write!(f, "number {id} {v}"),
             Event::TextChanged(id, t) => write!(f, "text {id} {}", t.escape_default()),
             Event::MenuPick(id) => write!(f, "menu {id}"),

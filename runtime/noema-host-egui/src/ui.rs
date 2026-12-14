@@ -663,7 +663,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     ui.painter().with_clip_rect(rr.intersect(ui.clip_rect())).text(rr.center() + o, egui::Align2::CENTER_CENTER,
                         text.text.as_str(), font_id(text.size, text.font), fg);
                 }
-                if resp.clicked() { events.push(Event::Click(*id)); }
+                if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
             }
             Node::Icon(r, k, c) => paint_mask(ui, layout, rect(*r), k, color(*c)),
             Node::IconButton { id, rect: r, label, mask, enabled, selected, tip } => {
@@ -696,7 +696,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                         paint_mask(ui, layout, at(0.0), mask, v.text_color());
                     }
                 }
-                if resp.clicked() { events.push(Event::Click(*id)); }
+                if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
             }
             Node::GlyphIcon(r, g, st) => paint_glyph(ui, layout, rect(*r), g, *st),
             Node::GlyphButton { id, rect: r, label, glyph, enabled, selected, tip } => {
@@ -733,7 +733,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                         paint_glyph(ui, layout, at(0.0), glyph, st);
                     }
                 }
-                if resp.clicked() { events.push(Event::Click(*id)); }
+                if resp.clicked() { events.push(Event::Click(*id, click_mods(ui))); }
             }
             Node::Number { id, rect: r, label, value, min, max, tip } => {
                 layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
@@ -812,6 +812,9 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
 }
 
 /// The modifier bits of `std.app.Event` (shift 1, ctrl 2, alt 4, logo 8; the logo bit is the Command key on macOS).
+/// The modifiers held at a click, as `Click(id, mods)` carries them (WG-6947: Ctrl-click and Shift-click).
+pub fn click_mods(ui: &egui::Ui) -> u8 { mods_of(ui.input(|i| i.modifiers)) }
+
 pub fn mods_of(m: egui::Modifiers) -> u8 { m.shift as u8 | (m.ctrl as u8) << 1 | (m.alt as u8) << 2 | (m.mac_cmd as u8) << 3 }
 
 /// The wheel and key events of a frame's raw egui input, in arrival order (docs/design/app-wheel-key-events.md).  A wheel

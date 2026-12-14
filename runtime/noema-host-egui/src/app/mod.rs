@@ -230,7 +230,7 @@ fn frame(f: &em::Tstd_ui_Frame) -> Result<Frame, ModelError> {
 fn event(e: Event) -> em::Tstd_app_Event {
     use em::__nm_Tstd_app_Event as E;
     let v = match e {
-        Event::Click(id) => E::C0(id),
+        Event::Click(id, m) => E::C0(id, m),
         Event::NumberChanged(id, v) => E::C1(id, v),
         Event::TextChanged(id, t) => E::C2(id, Arc::from(t)),
         Event::MenuPick(id) => E::C3(id),
