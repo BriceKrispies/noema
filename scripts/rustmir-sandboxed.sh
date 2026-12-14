@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 win() { cygpath -w "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
-T="$(cygpath -w "$(lake env printenv LEAN_SYSROOT)/bin")"
+T="$(cygpath -w "$(bash scripts/lean-sysroot.sh)/bin")"
 exe="$(win ".lake/build/bin/$1.exe")"; shift
 opts=()
 while [ "$1" != "--" ]; do
