@@ -33,7 +33,8 @@ application, and the host could neither measure nor check them. Measured by the 
    `hovered` widget state, with its outline) and the open fill (the `open` widget state) each cover one whole title: a
    square box the full height of the `MenuBar` rectangle. The title of the open menu is drawn in the `open` state, as an open
    combo box is. egui's own menu style (2 points of padding, a short rounded hover tint, the hover state for an open title)
-   ran the titles together and hid which menu was open (WG-6997).
+   ran the titles together and hid which menu was open (WG-6997). A `Field` is padded the same way: its text is `Controls.pad_x` in from
+   the field's left edge and centred across its whole rectangle, so a field's text and a plain value beside it share a line.
 7. **Everything is nameable.** Each element carries a `Label` (accessibility name), a `tip` and a `help` as the existing
    controls do (std-ui-tooltips), and appears in the view dump with its role, label, icon name and group (section 8).
 
