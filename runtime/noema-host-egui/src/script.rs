@@ -21,7 +21,8 @@
 //!                           # also `unselected`, `enabled` and `disabled`; a failed check stops the script with its line
 //! expect layout            # check the frame's layout, whatever the application: an undersized Button, Number or Field
 //!                           # (below Style.interact_size), two nodes that take space sharing area, a control outside its
-//!                           # Clip or the window; each finding names the node, and any finding stops the script (WG-6861)
+//!                           # Clip or the window, a line or stroke outside its Group, Region, Clip or the surface it is
+//!                           # drawn on (WG-6995); each finding names the node, and any finding stops the script (WG-6861)
 //! frames 3                  # run 3 empty frames
 //! ```
 //! A line that names a widget the current frame does not show stops the script with its line number.
