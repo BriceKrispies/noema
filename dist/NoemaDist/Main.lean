@@ -17,4 +17,8 @@ private def tsvPlugin : NoemaShell.Plugin where
                types := DataFormats.TsvStore.types, read := DataFormats.TsvStore.read,
                write := DataFormats.TsvStore.write}]
 
-def main (args : List String) : IO UInt32 := mainWith [NynPlugin.plugin, LeanElab.plugin, NlSource.plugin, tsvPlugin] args
+def main (args : List String) : IO UInt32 :=
+  match args with
+  | ["--export-lean-module", mod] => LeanElab.exportModule mod none
+  | ["--export-lean-module", mod, digest] => LeanElab.exportModule mod (some digest)
+  | _ => mainWith [NynPlugin.plugin, LeanElab.plugin, NlSource.plugin, tsvPlugin] args
