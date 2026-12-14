@@ -14,6 +14,14 @@
 //!
 //! Decoration (`Fill`, `Border`, `Line`, `Icon`, `GlyphIcon`, `Panel`) and `Hint` regions are not compared: they are meant to
 //! lie under or over the nodes that take space.
+//!
+//! WG-6995 adds a fifth, **line-outside**: a line or a stroke that reaches outside the rectangle of what it belongs to.  A
+//! separator or a border separates or edges the things of one container, so it never leaves it.  The nodes it covers are a
+//! `Line` (its endpoints grown by half its width on every side, which is what the host strokes), a `Border` (stroked inside its
+//! rectangle, so its rectangle) and a *rule*, a `Fill` one point thick in either direction.  What it belongs to is its parent
+//! in the tree, the innermost `Group`, `Region` or `Clip` around it; a line with no such parent belongs to the surface it is
+//! drawn on, the smallest `Fill` or `Panel` drawn before it at its own level, larger than it in both directions, that holds its
+//! first point; and failing that, the window.  The finding names the line, its extent and the parent's rectangle.
 
 use crate::model::{Controls, Frame, Node, Rect};
 
@@ -22,11 +30,11 @@ use crate::model::{Controls, Frame, Node, Rect};
 pub struct Finding { pub kind: Kind, pub text: String }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Kind { Undersized, Overlap, Overflow, TextOverflow }
+pub enum Kind { Undersized, Overlap, Overflow, TextOverflow, LineOutside }
 
 impl Kind {
     pub fn name(self) -> &'static str {
-        match self { Kind::Undersized => "undersized", Kind::Overlap => "overlap", Kind::Overflow => "overflow", Kind::TextOverflow => "text-overflow" }
+        match self { Kind::Undersized => "undersized", Kind::Overlap => "overlap", Kind::Overflow => "overflow", Kind::TextOverflow => "text-overflow", Kind::LineOutside => "line-outside" }
     }
 }
 
@@ -162,6 +170,51 @@ pub fn text_findings(frame: &Frame, measure: &dyn Fn(&crate::model::Text) -> (f3
     out
 }
 
+/// The extent of a line or a stroke, `None` for any other node: a `Line` is its endpoints grown by half its width (the host
+/// strokes it centred on the segment), a `Border` its rectangle (stroked inside it), a rule a `Fill` one point thick.
+fn line_extent(n: &Node) -> Option<(&'static str, Rect)> {
+    match n {
+        Node::Line { x0, y0, x1, y1, width, .. } => {
+            let h = (width.max(0.0) / 2.0).ceil() as i32;
+            let (x, y) = ((*x0).min(*x1) - h, (*y0).min(*y1) - h);
+            Some(("Line", Rect { x, y, w: (x0 - x1).abs() + 2 * h, h: (y0 - y1).abs() + 2 * h }))
+        }
+        Node::Border(r, ..) => Some(("Border", *r)),
+        Node::Fill(r, _) if (r.w == 1 && r.h > 1) || (r.h == 1 && r.w > 1) => Some(("rule", *r)),
+        _ => None,
+    }
+}
+
+/// The surface a parentless line at `(x, y)` of size `line` is drawn on: the smallest `Fill` or `Panel` among `before` (the
+/// nodes drawn before it at its level) larger than it in both directions that holds the point.
+fn surface_under(before: &[Node], line: Rect) -> Option<Rect> {
+    before.iter().filter_map(|n| match n { Node::Fill(r, _) => Some(*r), Node::Panel { rect, .. } => Some(*rect), _ => None })
+        .filter(|r| r.w > line.w && r.h > line.h
+            && line.x >= r.x && line.x < r.x + r.w && line.y >= r.y && line.y < r.y + r.h)
+        .min_by_key(|r| (r.w as i64) * (r.h as i64))
+}
+
+/// Every line-outside finding of a list of nodes whose parent is `parent` (`None` at the top of the frame), in tree order.
+fn line_findings(ns: &[Node], parent: Option<(&'static str, Rect)>, window: Rect, out: &mut Vec<Finding>) {
+    for (i, n) in ns.iter().enumerate() {
+        if let Some((kind, ext)) = line_extent(n) {
+            let (what, bound) = match parent {
+                Some(p) => p,
+                None => match surface_under(&ns[..i], ext) { Some(r) => ("the surface it is drawn on", r), None => ("the window", window) },
+            };
+            if !inside(ext, bound) {
+                out.push(Finding { kind: Kind::LineOutside, text: format!("{kind} {} reaches outside {what} {}", rect_text(ext), rect_text(bound)) });
+            }
+        }
+        match n {
+            Node::Clip(r, k) => line_findings(k, Some(("its clip", *r)), window, out),
+            Node::Group { rect, children, .. } => line_findings(children, Some(("its group", *rect)), window, out),
+            Node::Region { rect, children, .. } => line_findings(children, Some(("its region", *rect)), window, out),
+            _ => {}
+        }
+    }
+}
+
 /// Every finding of a frame drawn in a window of `screen` points, in a stable order.
 pub fn check(frame: &Frame, screen: (f32, f32)) -> Vec<Finding> {
     let min = (frame.style.interact_size_x, frame.style.interact_size_y);
@@ -185,6 +238,7 @@ pub fn check(frame: &Frame, screen: (f32, f32)) -> Vec<Finding> {
             }
         }
     }
+    line_findings(&frame.nodes, None, window, &mut out);
     out
 }
 
@@ -221,5 +275,23 @@ mod tests {
         assert_eq!(kinds, vec![Kind::Overflow, Kind::Overlap], "{found:?}");
         assert!(found.iter().any(|f| f.kind == Kind::Overlap && f.text.contains("Button 1") && f.text.contains("Button 2")));
         assert!(found.iter().any(|f| f.kind == Kind::Overflow && f.text.contains("Button 3") && f.text.contains("its clip")));
+    }
+
+    #[test]
+    fn a_rule_or_border_outside_what_it_belongs_to_is_found() {
+        let k = crate::model::Color { r: 9, g: 9, b: 9, a: 255 };
+        // a bar from y 24 to 56: a separator 32 high started 6 below its top reaches 6 below it (WG-6995)
+        let bar = |sep_h: i32| vec![Node::Fill(Rect { x: 0, y: 24, w: 400, h: 32 }, k), Node::Fill(Rect { x: 200, y: 30, w: 1, h: sep_h }, k)];
+        let found = check(&frame(bar(32)), (400.0, 400.0));
+        assert_eq!(found.iter().filter(|f| f.kind == Kind::LineOutside).count(), 1, "{found:?}");
+        assert!(found[0].text.contains("1x32 at (200, 30)") && found[0].text.contains("surface"), "{}", found[0].text);
+        assert!(check(&frame(bar(20)), (400.0, 400.0)).is_empty());
+        // in a group, a border wider than the group and a line stroked on its edge are found; a line inside it is not
+        let g = Node::Group { rect: Rect { x: 0, y: 0, w: 100, h: 20 }, label: crate::model::Label::new("G", "l").unwrap(), children: vec![
+            Node::Border(Rect { x: 0, y: 0, w: 101, h: 20 }, 1.0, k),
+            Node::Line { x0: 0, y0: 0, x1: 99, y1: 0, width: 2.0, color: k },
+            Node::Line { x0: 0, y0: 10, x1: 99, y1: 10, width: 1.0, color: k }] };
+        let found = check(&frame(vec![g]), (400.0, 400.0));
+        assert_eq!(found.iter().filter(|f| f.kind == Kind::LineOutside && f.text.contains("its group")).count(), 2, "{found:?}");
     }
 }
