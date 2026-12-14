@@ -11,6 +11,11 @@ pub struct Row {
     pub idx: usize,
     /// the frame's events were handed to eframe
     pub inject_us: u64,
+    /// when a paced drive was due to hand them over (the recording's time of the frame on the drive's schedule); a
+    /// frame handed over late, because the frame before it ran past this time, re-anchors the schedule at its
+    /// hand-over, so a stall delays the samples that waited for it and not every later one, as a live window takes
+    /// the input that waited during a stall in its next frame
+    pub due_us: u64,
     /// the frame's first egui pass started
     pub start_us: u64,
     /// eframe returned from the redraw that ran the frame: painted, submitted and presented
@@ -49,14 +54,14 @@ pub fn canvas_rev(ns: &[crate::model::Node]) -> u64 {
     }).max().unwrap_or(0)
 }
 
-pub const HEADER: &str = "idx,inject_us,start_us,presented_us,passes,steps,step_ns,views,view_ns,validate_ns,draw_ns,nodes,canvas_px,canvas_rev,uploads,upload_texels,cpu_ns";
+pub const HEADER: &str = "idx,inject_us,due_us,start_us,presented_us,passes,steps,step_ns,views,view_ns,validate_ns,draw_ns,nodes,canvas_px,canvas_rev,uploads,upload_texels,cpu_ns";
 
 /// The log as CSV, with `HEADER` as its first line.
 pub fn encode(rows: &[Row]) -> String {
     let mut s = String::from(HEADER);
     s.push('\n');
     for r in rows {
-        s += &format!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", r.idx, r.inject_us, r.start_us, r.presented_us, r.passes,
+        s += &format!("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", r.idx, r.inject_us, r.due_us, r.start_us, r.presented_us, r.passes,
             r.steps, r.step_ns, r.views, r.view_ns, r.validate_ns, r.draw_ns, r.nodes, r.canvas_px, r.canvas_rev, r.uploads,
             r.upload_texels, r.cpu_ns);
     }

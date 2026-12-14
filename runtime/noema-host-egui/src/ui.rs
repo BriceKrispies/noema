@@ -475,7 +475,7 @@ pub fn surface_geometry(r: m::Rect, view: &m::SurfaceView, sw: u32, sh: u32) -> 
 fn surface_node(ui: &mut egui::Ui, layout: &mut Layout, id: u32, r: m::Rect, label: &m::Label, view: &m::SurfaceView,
                 overlay: &[m::Mark], tip: &m::Tip, events: &mut Vec<Event>) {
     let rr = rect(r);
-    let resp = ui.interact(rr, ui.id().with(("noema-surface", id)), Sense::click_and_drag());
+    let resp = ui.interact(rr, ui.scope_id().with(("noema-surface", id)), Sense::click_and_drag());
     info(&resp, Role::Image, label);
     layout.rects.insert(id, rr);
     layout.hint(ui, id as u64, rr, label, tip, resp.has_focus(), Some(resp.id));
@@ -511,7 +511,7 @@ fn surface_node(ui: &mut egui::Ui, layout: &mut Layout, id: u32, r: m::Rect, lab
             if tr.intersects(clip) { painter.image(*tex, tr, uv, Color32::WHITE); }
         }
     }
-    let mut cells = |x: i64, y: i64, w: u32, h: u32, bits: &[u8], c: Color32| {
+    let cells = |x: i64, y: i64, w: u32, h: u32, bits: &[u8], c: Color32| {
         for (k, b) in bits.iter().enumerate() {
             if *b != 1 { continue; }
             let (cx, cy) = (x + (k as u32 % w) as i64, y + (k as u32 / w) as i64);
