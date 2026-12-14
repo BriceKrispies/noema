@@ -31,9 +31,9 @@ def usage : String :=
 " ++
   "--permit CAPS: operator compilation policy for executables, a JSON list of {kind, scope}; default: nothing.
 " ++
-  "noema [--db PATH] ingest ROOT [--rev R] [--path P] [--plan | --verify] [--json]   ingest a repository tree (git, read only)
+  "noema [--db PATH] ingest ROOT [--rev R] [--path P] [--plan | --verify [--depth LEVEL] [--allow-shallow DIR]...] [--json]
 " ++
-  "noema [--db PATH] checkout REV DIR [--json]   print an ingested commit back to DIR, byte for byte
+  "noema [--db PATH] checkout REV DIR [--writers-only] [--json]   print a stored commit to DIR
 " ++
   "noema [--db PATH] census [--commit C] [--json]   levels and reasons of the ingested files
 " ++
@@ -109,7 +109,7 @@ def shellMethods (ps : List Plugin) (permitted : Authority.Policy) (repo : Syste
   (Exec.descriptions.map fun (n, d) =>
     (n, d, fun sv j => if n == "tool.run" then Exec.toolRun repo sv permitted j else if n == "compile.native" then Exec.compileNative repo sv permitted j else if n == "compile.wasm" then Exec.compileWasm repo sv permitted j else Exec.execNative repo sv permitted j)) ++
   Plugin.methodsOf ps repo ++ ProofCheck.methods repo ++ Bench.methods repo db? permitted (Plugin.benchExtension ps) ++
-  Repo.methods (Plugin.claimersOf ps)
+  Repo.methods (Plugin.claimersOf ps) (ps.flatMap (·.writers)) (ps.flatMap (·.formats))
 
 def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := [])
     (primPolicy : Primitive.Policy := {}) (lazy : Bool := false) : IO UInt32 := do

@@ -122,6 +122,7 @@ import DataFormats.Yaml
 import DataFormats.Ini
 import DataFormats.Xml
 import DataFormats.Sln
+import DataFormats.TsvStore
 import PythonPlugin.Blob
 import PythonPlugin.Ast
 import PythonPlugin.Translate

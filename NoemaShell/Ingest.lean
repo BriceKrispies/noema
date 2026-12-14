@@ -129,7 +129,13 @@ partial def trTy (tv : TV) (e : Expr) : M IngestTy := do
           else
             need n
             return .adt (irName n) (← args.toList.mapM (trTy tv))
-        | _ => fail' n.toString "type is not an inductive type (alias, class or type-level function)"
+        | some (.defnInfo d) =>
+          if d.safety != .safe || !d.hints.isAbbrev then
+            fail' n.toString "type is not an inductive type or safe abbreviation"
+          let some target ← unfoldDefinition? e
+            | fail' n.toString "type abbreviation could not be unfolded"
+          trTy tv target
+        | _ => fail' n.toString "type is not an inductive type or safe abbreviation"
     | f => fail' f.ctorName "unsupported type"
   | _ => fail' e.ctorName "unsupported type"
 
