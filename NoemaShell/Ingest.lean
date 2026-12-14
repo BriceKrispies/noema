@@ -157,6 +157,17 @@ def uintPrimOf : Name → Option String
     else none
   | _ => none
 
+private def libraryPrim? : Name → Option String
+  | ``Noema.Lib.strLt => some "String.lt"
+  | ``Noema.Lib.strByteLen => some "String.byteLen"
+  | ``Noema.Lib.bytesLen => some "Bytes.len"
+  | ``Noema.Lib.strByteAt => some "Lean.strByteAt"
+  | ``Noema.Lib.strSlice => some "Lean.strSlice"
+  | ``Noema.Lib.strOfBytes => some "Lean.strOfBytes"
+  | ``Noema.Lib.bytesZeros => some "Lean.bytesZeros"
+  | ``Noema.Lib.bytesSet => some "Lean.bytesSet"
+  | _ => none
+
 def primOf : Name → Option String
   | ``Nat.add => some "Nat.add" | ``Nat.mul => some "Nat.mul" | ``Nat.sub => some "Nat.sub"
   | ``Nat.div => some "Nat.div" | ``Nat.mod => some "Nat.mod" | ``Nat.succ => some "Nat.succ"
@@ -168,12 +179,7 @@ def primOf : Name → Option String
   | ``Int.toNat => some "Int.toNat" | ``Int.natAbs => some "Int.natAbs" | ``Int.repr => some "Int.repr"
   | ``not => some "Bool.not" | ``and => some "Bool.and" | ``or => some "Bool.or"
   | ``String.append => some "String.append" | ``String.length => some "String.length"
-  | ``Noema.Lib.strLt => some "String.lt"
-  | ``Noema.Lib.strByteLen => some "String.byteLen" | ``Noema.Lib.strByteAt => some "String.byteAt"
-  | ``Noema.Lib.strSlice => some "String.slice" | ``Noema.Lib.strOfBytes => some "String.ofBytes"
-  | ``Noema.Lib.bytesZeros => some "Bytes.zeros" | ``Noema.Lib.bytesLen => some "Bytes.len"
-  | ``Noema.Lib.bytesSet => some "Bytes.set"
-  | n => uintPrimOf n
+  | n => libraryPrim? n <|> uintPrimOf n
 
 /-- Array operations (`Noema.Ingest.arrOps`): the operation, the number of arguments of the Lean
 constant, the position of the element type, and the positions of the value arguments (bound
@@ -211,8 +217,8 @@ def isArrayNatIndex (coll idx : Expr) : Bool :=
 def primArity0 : String → Nat
   | "Nat.succ" | "Nat.pred" | "Nat.repr" | "Int.neg" | "Int.ofNat" | "Int.negSucc" | "Int.toNat"
   | "Int.natAbs" | "Int.repr" | "Bool.not" | "String.length" | "String.byteLen" | "String.ofBytes"
-  | "Bytes.zeros" | "Bytes.len" => 1
-  | "String.slice" | "Bytes.set" => 3
+  | "Bytes.zeros" | "Bytes.len" | "Lean.bytesZeros" | "Lean.strOfBytes" => 1
+  | "String.slice" | "Bytes.set" | "Lean.bytesSet" | "Lean.strSlice" => 3
   | _ => 2
 
 def primArity (p : String) : Nat :=
@@ -522,7 +528,9 @@ def ingestFunc (n : Name) (dv : DefinitionVal) : M Unit := do
       params := params.push (← varName x.fvarId!, ← trTy tv ld.type)
       i := i + 1
     let result ← trTy tv res
-    let body ← tr tv (mkAppN value xs).headBeta
+    let body ← match libraryPrim? n with
+      | some prim => pure (.prim prim (params.toList.map fun (x,_) => .var x))
+      | none => tr tv (mkAppN value xs).headBeta
     modify fun s => { s with decls := s.decls.push (.func (irName n) tps.toList params.toList result body) }
 
 def ingestOne (n : Name) : M Unit := do

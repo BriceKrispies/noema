@@ -109,7 +109,7 @@ def shellMethods (ps : List Plugin) (permitted : Authority.Policy) (repo : Syste
   (Exec.descriptions.map fun (n, d) =>
     (n, d, fun sv j => if n == "tool.run" then Exec.toolRun repo sv permitted j else if n == "compile.native" then Exec.compileNative repo sv permitted j else if n == "compile.wasm" then Exec.compileWasm repo sv permitted j else Exec.execNative repo sv permitted j)) ++
   Plugin.methodsOf ps repo ++ ProofCheck.methods repo ++ Bench.methods repo db? permitted (Plugin.benchExtension ps) ++
-  Repo.methods (Plugin.claimersOf ps) (ps.flatMap (·.writers)) (ps.flatMap (·.formats))
+  Repo.methods (Plugin.claimersOf ps) (ps.flatMap (·.writers)) (ps.flatMap (·.formats)) (ps.flatMap (·.elaborators))
 
 def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := [])
     (primPolicy : Primitive.Policy := {}) (lazy : Bool := false) : IO UInt32 := do
