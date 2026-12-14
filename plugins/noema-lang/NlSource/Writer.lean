@@ -2,6 +2,7 @@ import Noema.Lang.Print
 import NoemaShell.Plugin
 import Noema.Layer1.SourceSeq
 import Noema.Layer1.Model
+import Noema.Graph.Hash
 
 /-! An exact writer for Noema files with one canonically spelled clause per
 nonempty line. Clauses are parsed with the language's own reader. The stored
@@ -93,6 +94,48 @@ def format : NoemaShell.SourceFormat where
   types := types
   read := fun bytes => return ⟨.adt fileId [], ← read bytes⟩
   write := fun v => write v.val
+
+private def fixturePath := "examples/noema-lang/eidovra-slice/negative/dangling-id.nl"
+private def fixtureDigest := "f7bed6ffd07467617b336e8a1b9964934290848a27fc631d2328591347c8397f"
+private def receiptId := "nl.source.ExpectedDiagnostic"
+private def receiptKey (sha : String) := "nl.source.diagnostic:" ++ sha
+
+/-- Replay the program against the same spec prerequisites as the command-line
+regression. Supplying the missing requirement must make this program elaborate. -/
+private def diagnostic (bytes : ByteArray) (checker : String) : Except String SemObject := do
+  unless Hash.sha256HexBA bytes == fixtureDigest do throw "expected-failure fixture changed"
+  let some text := String.fromUTF8? bytes | throw "invalid Noema source encoding"
+  let root := "eid.spec.root"
+  let seed := Snapshot.ofList [(root, .defn ⟨0,.unit,.lit .unit⟩),
+    (specNoteId "cmd:sprite.create", .note root "sprite.create")]
+  let tok := "REQ-ASE-99999"
+  let id := specNoteId tok
+  let rule := "lang.dangling_id"
+  let .error err := elabFile {store := some seed} text | throw "expected the missing requirement to be rejected"
+  unless err.msg == s!"{rule}: {tok} is not in the spec store ({id} does not exist)" do throw err.render
+  let supplied := Snapshot.ofList ((id, .note root tok) :: seed.entries)
+  let _ ← (elabFile {store := some supplied} text).mapError fun e => s!"positive control failed: {e.render}"
+  return .value ⟨.adt receiptId [], .con receiptId 0
+    ([fixtureDigest, checker, (Hash.snapshotId seed).hex, rule, tok, err.render].map strD)⟩
+
+def negativeFixture (sources : List (String × String)) : NoemaShell.SourceElaborator :=
+  let checker := Hash.sha256HexBA (String.intercalate "\n" (sources.map fun (p,h) => p ++ " " ++ h)).toUTF8
+  {claims := (· == fixturePath)
+   inputs := sources.map fun (p,h) => (p, fun b => (String.fromUTF8? b).any fun s => Hash.sha256HexBA s.crlfToLf.toUTF8 == h)
+   read := fun _ _ bytes => pure do
+     let model ← format.read bytes
+     let some rebuilt := format.write model | throw "Noema source writer failed"
+     let evidence ← diagnostic rebuilt checker
+     let ty := SemObject.type ⟨0,[⟨"Expected",List.replicate 6 .str⟩]⟩
+     return {objects := types ++ [(sourceKey fixtureDigest,.value model), (receiptId,ty), (receiptKey fixtureDigest,evidence)],
+             level := .meaning, reason := "Reconstructed fixture reproduced lang.dangling_id for REQ-ASE-99999"}
+   writer := fun snap _ sha => do
+     let receipt ← snap.get? (receiptKey sha)
+     let result ← format.writer snap fixturePath sha
+     return do
+       let bytes ← result
+       unless (← diagnostic bytes checker) == receipt do throw "stored diagnostic differs from replay"
+       return bytes}
 
 def plugin : NoemaShell.Plugin where
   name := "noema-lang-source"
