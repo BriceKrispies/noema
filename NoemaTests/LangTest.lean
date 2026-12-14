@@ -257,6 +257,18 @@ def tier1 (log : IO.Ref (Array String)) : IO Unit := do
   let noClaim := objsOf (src "def $c :: arrow(int, [], int).\n$c(X) := X.\nnote TEST-T-3 :: verifies([AC-T-3.1]).\nnote $c :: gate([TEST-T-3]).\n")
   let g3 := requiredPropsOf (Snapshot.ofList noClaim) ["t.c"]
   check log "tier1: an AC without a claim is unresolved" (g3.problems.any fun s => (s.splitOn "has no claim").length > 1) (toString g3.problems)
+  -- the `bounded(depth(N))` note declares the nesting a recursion stays within (N from 1 to 512)
+  let bdef := "def $c :: arrow(int, [], int).\n$c(X) := X.\n"
+  match fileOf (src (bdef ++ "note $c :: bounded(depth(4)).\n")) with
+  | .error e => log.modify (·.push s!"FAIL tier1: a bounded(depth(4)) note is refused at {e.render}")
+  | .ok p =>
+    let (txt, _, _) := printFile { home := p.home, snap := Snapshot.ofList p.objs.toList } p.objs.toList
+    check log "tier1: a bounded(depth(N)) note is accepted and printed back" ((txt.splitOn "bounded(depth(4))").length > 1) txt
+  for (name, text, frag) in [("zero", "bounded(depth(0))", "takes N from 1 to 512"), ("above the limit", "bounded(depth(513))", "takes N from 1 to 512"),
+                             ("another bound", "bounded(steps(4))", "is not a note kind")] do
+    match fileOf (src (bdef ++ s!"note $c :: {text}.\n")) with
+    | .ok _ => log.modify (·.push s!"FAIL tier1: bounded: {name} was accepted")
+    | .error e => check log s!"tier1: bounded: {name} is refused" ((e.render.splitOn frag).length > 1) e.render
 
 /-- The standard library from the language (WG-6706). -/
 def stdSrc : String := src ("type $pt(A) :: p(x: int, tag: A) | q().
