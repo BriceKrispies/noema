@@ -4,19 +4,34 @@ use std::sync::Arc;
 use nm_rt::*;
 
 #[derive(Clone)]
+pub struct Tstd_app_Binding {
+pub f_0: Arc<str>,
+pub f_1: Arc<str>,
+pub f_2: Arc<str>,
+}
+
+impl Tstd_app_Binding {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_app_Binding { f_0: Arc::<str>::from(""), f_1: Arc::<str>::from(""), f_2: Arc::<str>::from("") } }
+}
+
+impl NmSame for Tstd_app_Binding { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) } }
+
+#[derive(Clone)]
 pub struct Tstd_app_ClickInfo {
 pub f_0: Tstd_app_MouseButton,
 pub f_1: u8,
 pub f_2: Tstd_app_Mods,
 pub f_3: Tstd_app_ClickSource,
+pub f_4: Tstd_ui_Key,
 }
 
 impl Tstd_app_ClickInfo {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_app_ClickInfo { f_0: Tstd_app_MouseButton { v: Arc::new(__nm_Tstd_app_MouseButton::C0) }, f_1: 0u8, f_2: Tstd_app_Mods { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) } } }
+pub fn __nm_zero() -> Self { Tstd_app_ClickInfo { f_0: Tstd_app_MouseButton { v: Arc::new(__nm_Tstd_app_MouseButton::C0) }, f_1: 0u8, f_2: Tstd_app_Mods { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) }, f_4: Tstd_ui_Key { v: Arc::new(__nm_Tstd_ui_Key::C0) } } }
 }
 
-impl NmSame for Tstd_app_ClickInfo { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
+impl NmSame for Tstd_app_ClickInfo { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) && self.f_4.same(&o.f_4, b) } }
 
 #[derive(Clone)]
 pub enum __nm_Tstd_app_ClickSource {
@@ -24,6 +39,7 @@ C0,
 C1,
 C2,
 C3,
+C4,
 }
 #[derive(Clone)]
 pub struct Tstd_app_ClickSource { pub v: Arc<__nm_Tstd_app_ClickSource> }
@@ -33,7 +49,7 @@ impl Tstd_app_ClickSource {
 pub fn __nm_zero() -> Self { Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) } }
 }
 
-impl NmSame for Tstd_app_ClickSource { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_app_ClickSource::C0, __nm_Tstd_app_ClickSource::C0) => true, (__nm_Tstd_app_ClickSource::C1, __nm_Tstd_app_ClickSource::C1) => true, (__nm_Tstd_app_ClickSource::C2, __nm_Tstd_app_ClickSource::C2) => true, (__nm_Tstd_app_ClickSource::C3, __nm_Tstd_app_ClickSource::C3) => true, _ => false }; b.d += 1; r } }
+impl NmSame for Tstd_app_ClickSource { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_app_ClickSource::C0, __nm_Tstd_app_ClickSource::C0) => true, (__nm_Tstd_app_ClickSource::C1, __nm_Tstd_app_ClickSource::C1) => true, (__nm_Tstd_app_ClickSource::C2, __nm_Tstd_app_ClickSource::C2) => true, (__nm_Tstd_app_ClickSource::C3, __nm_Tstd_app_ClickSource::C3) => true, (__nm_Tstd_app_ClickSource::C4, __nm_Tstd_app_ClickSource::C4) => true, _ => false }; b.d += 1; r } }
 
 #[derive(Clone)]
 pub enum __nm_Tstd_app_Command {
@@ -91,7 +107,7 @@ pub struct Tstd_app_Event { pub v: Arc<__nm_Tstd_app_Event> }
 
 impl Tstd_app_Event {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_app_Event { v: Arc::new(__nm_Tstd_app_Event::C0(0u32, Tstd_app_ClickInfo { f_0: Tstd_app_MouseButton { v: Arc::new(__nm_Tstd_app_MouseButton::C0) }, f_1: 0u8, f_2: Tstd_app_Mods { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) } })) } }
+pub fn __nm_zero() -> Self { Tstd_app_Event { v: Arc::new(__nm_Tstd_app_Event::C0(0u32, Tstd_app_ClickInfo { f_0: Tstd_app_MouseButton { v: Arc::new(__nm_Tstd_app_MouseButton::C0) }, f_1: 0u8, f_2: Tstd_app_Mods { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: Tstd_app_ClickSource { v: Arc::new(__nm_Tstd_app_ClickSource::C0) }, f_4: Tstd_ui_Key { v: Arc::new(__nm_Tstd_ui_Key::C0) } })) } }
 }
 
 impl NmSame for Tstd_app_Event { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_app_Event::C0(x0, x1), __nm_Tstd_app_Event::C0(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C1(x0, x1), __nm_Tstd_app_Event::C1(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C2(x0, x1), __nm_Tstd_app_Event::C2(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C3(x0), __nm_Tstd_app_Event::C3(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C4(x0, x1, x2, x3, x4), __nm_Tstd_app_Event::C4(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), (__nm_Tstd_app_Event::C5, __nm_Tstd_app_Event::C5) => true, (__nm_Tstd_app_Event::C6(x0), __nm_Tstd_app_Event::C6(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C7(x0, x1), __nm_Tstd_app_Event::C7(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C8(x0), __nm_Tstd_app_Event::C8(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C9(x0), __nm_Tstd_app_Event::C9(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C10(x0, x1), __nm_Tstd_app_Event::C10(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C11(x0), __nm_Tstd_app_Event::C11(y0)) => true && x0.same(y0, b), (__nm_Tstd_app_Event::C12(x0, x1), __nm_Tstd_app_Event::C12(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C13(x0, x1), __nm_Tstd_app_Event::C13(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C14(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_app_Event::C14(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_app_Event::C15(x0, x1, x2, x3), __nm_Tstd_app_Event::C15(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_app_Event::C16(x0, x1, x2, x3), __nm_Tstd_app_Event::C16(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_app_Event::C17(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_app_Event::C17(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_app_Event::C18(x0, x1), __nm_Tstd_app_Event::C18(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_app_Event::C19(x0, x1), __nm_Tstd_app_Event::C19(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), _ => false }; b.d += 1; r } }
@@ -144,6 +160,21 @@ pub fn __nm_zero() -> Self { Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0)
 }
 
 impl NmSame for Tstd_ui_Align { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Align::C0, __nm_Tstd_ui_Align::C0) => true, (__nm_Tstd_ui_Align::C1, __nm_Tstd_ui_Align::C1) => true, (__nm_Tstd_ui_Align::C2, __nm_Tstd_ui_Align::C2) => true, _ => false }; b.d += 1; r } }
+
+#[derive(Clone)]
+pub struct Tstd_ui_At {
+pub f_0: Tstd_ui_Name,
+pub f_1: Tstd_ui_Key,
+pub f_2: Tstd_ui_Role,
+pub f_3: u32,
+}
+
+impl Tstd_ui_At {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_At { f_0: Tstd_ui_Name { f_0: Arc::<str>::from("") }, f_1: Tstd_ui_Key { v: Arc::new(__nm_Tstd_ui_Key::C0) }, f_2: Tstd_ui_Role { v: Arc::new(__nm_Tstd_ui_Role::C0) }, f_3: 0u32 } }
+}
+
+impl NmSame for Tstd_ui_At { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
 
 #[derive(Clone)]
 pub enum __nm_Tstd_ui_Backdrop {
@@ -246,6 +277,21 @@ pub fn __nm_zero() -> Self { Tstd_ui_Cursor { v: Arc::new(__nm_Tstd_ui_Cursor::C
 impl NmSame for Tstd_ui_Cursor { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Cursor::C0, __nm_Tstd_ui_Cursor::C0) => true, (__nm_Tstd_ui_Cursor::C1(x0, x1, x2), __nm_Tstd_ui_Cursor::C1(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Cursor::C2, __nm_Tstd_ui_Cursor::C2) => true, _ => false }; b.d += 1; r } }
 
 #[derive(Clone)]
+pub enum __nm_Tstd_ui_Extent {
+C0,
+C1(u32, u32),
+}
+#[derive(Clone)]
+pub struct Tstd_ui_Extent { pub v: Arc<__nm_Tstd_ui_Extent> }
+
+impl Tstd_ui_Extent {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_Extent { v: Arc::new(__nm_Tstd_ui_Extent::C0) } }
+}
+
+impl NmSame for Tstd_ui_Extent { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Extent::C0, __nm_Tstd_ui_Extent::C0) => true, (__nm_Tstd_ui_Extent::C1(x0, x1), __nm_Tstd_ui_Extent::C1(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), _ => false }; b.d += 1; r } }
+
+#[derive(Clone)]
 pub struct Tstd_ui_Face {
 pub f_0: Tstd_ui_Pic,
 pub f_1: Tstd_ui_Text,
@@ -282,14 +328,15 @@ pub f_0: Tstd_ui_Style,
 pub f_1: Tstd_ui_Color,
 pub f_2: Arc<Vec<Tstd_ui_Node>>,
 pub f_3: Arc<str>,
+pub f_4: Arc<Vec<Tstd_app_Binding>>,
 }
 
 impl Tstd_ui_Frame {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Frame { f_0: Tstd_ui_Style { f_0: 0u8, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_5: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_6: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_7: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_8: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_9: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_10: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_11: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_12: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_13: 0.0f64, f_14: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_15: Arc::new(Vec::new()), f_16: 0.0f64, f_17: 0.0f64, f_18: 0.0f64, f_19: 0.0f64, f_20: 0.0f64, f_21: 0.0f64, f_22: 0.0f64, f_23: 0.0f64, f_24: 0.0f64, f_25: 0.0f64, f_26: 0.0f64, f_27: Arc::new(Vec::new()), f_28: 0.0f64, f_29: Tstd_ui_Pressed { f_0: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: 0i32 }, f_30: Tstd_ui_IconPalette { f_0: Arc::new(Vec::new()), f_1: Arc::new(Vec::new()), f_2: Arc::new(Vec::new()), f_3: Arc::new(Vec::new()) }, f_31: Tstd_ui_Tooltips { f_0: 0u8, f_1: 0u32, f_2: 0u8, f_3: Arc::<str>::from(""), f_4: 0u32, f_5: 0u32, f_6: 0u32 }, f_32: Tstd_ui_Controls { f_0: 0i32, f_1: 0i32, f_2: 0i32, f_3: 0i32, f_4: 0u8, f_5: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_6: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_7: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_8: 0i32, f_9: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_10: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_11: 0i32, f_12: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_13: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_14: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_15: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_16: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_17: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_18: 0i32, f_19: 0u8, f_20: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_21: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_22: 0.0f64, f_23: 0u8, f_24: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_25: 0i32, f_26: Tstd_ui_Marks { f_0: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) }, f_1: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) }, f_2: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) }, f_3: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) } }, f_27: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_28: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 } } }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Arc::new(Vec::new()), f_3: Arc::<str>::from("") } }
+pub fn __nm_zero() -> Self { Tstd_ui_Frame { f_0: Tstd_ui_Style { f_0: 0u8, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_5: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_6: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_7: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_8: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_9: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_10: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_11: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_12: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_13: 0.0f64, f_14: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_15: Arc::new(Vec::new()), f_16: 0.0f64, f_17: 0.0f64, f_18: 0.0f64, f_19: 0.0f64, f_20: 0.0f64, f_21: 0.0f64, f_22: 0.0f64, f_23: 0.0f64, f_24: 0.0f64, f_25: 0.0f64, f_26: 0.0f64, f_27: Arc::new(Vec::new()), f_28: 0.0f64, f_29: Tstd_ui_Pressed { f_0: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_3: 0.0f64, f_4: 0i32 }, f_30: Tstd_ui_IconPalette { f_0: Arc::new(Vec::new()), f_1: Arc::new(Vec::new()), f_2: Arc::new(Vec::new()), f_3: Arc::new(Vec::new()) }, f_31: Tstd_ui_Tooltips { f_0: 0u8, f_1: 0u32, f_2: 0u8, f_3: Arc::<str>::from(""), f_4: 0u32, f_5: 0u32, f_6: 0u32 }, f_32: Tstd_ui_Controls { f_0: 0i32, f_1: 0i32, f_2: 0i32, f_3: 0i32, f_4: 0u8, f_5: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_6: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_7: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_8: 0i32, f_9: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_10: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_11: 0i32, f_12: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_13: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_14: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_15: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_16: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_17: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_18: 0i32, f_19: 0u8, f_20: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_21: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_22: 0.0f64, f_23: 0u8, f_24: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_25: 0i32, f_26: Tstd_ui_Marks { f_0: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) }, f_1: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) }, f_2: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) }, f_3: Tstd_ui_Mask { f_0: 0u32, f_1: 0u32, f_2: Arc::new(Vec::new()) } }, f_27: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_28: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 } } }, f_1: Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 }, f_2: Arc::new(Vec::new()), f_3: Arc::<str>::from(""), f_4: Arc::new(Vec::new()) } }
 }
 
-impl NmSame for Tstd_ui_Frame { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
+impl NmSame for Tstd_ui_Frame { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) && self.f_4.same(&o.f_4, b) } }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Glyph {
@@ -319,6 +366,22 @@ pub fn __nm_zero() -> Self { Tstd_ui_IconPalette { f_0: Arc::new(Vec::new()), f_
 }
 
 impl NmSame for Tstd_ui_IconPalette { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
+
+#[derive(Clone)]
+pub enum __nm_Tstd_ui_Key {
+C0,
+C1(u64),
+C2(Arc<str>),
+}
+#[derive(Clone)]
+pub struct Tstd_ui_Key { pub v: Arc<__nm_Tstd_ui_Key> }
+
+impl Tstd_ui_Key {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_Key { v: Arc::new(__nm_Tstd_ui_Key::C0) } }
+}
+
+impl NmSame for Tstd_ui_Key { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Key::C0, __nm_Tstd_ui_Key::C0) => true, (__nm_Tstd_ui_Key::C1(x0), __nm_Tstd_ui_Key::C1(y0)) => true && x0.same(y0, b), (__nm_Tstd_ui_Key::C2(x0), __nm_Tstd_ui_Key::C2(y0)) => true && x0.same(y0, b), _ => false }; b.d += 1; r } }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Label {
@@ -380,34 +443,47 @@ impl NmSame for Tstd_ui_Mask { fn same(&self, o: &Self, b: &mut __nm_SameB) -> b
 
 #[derive(Clone)]
 pub struct Tstd_ui_Menu {
-pub f_0: Tstd_ui_Label,
-pub f_1: Arc<Vec<Tstd_ui_MenuItem>>,
-pub f_2: Arc<str>,
+pub f_0: Tstd_ui_Name,
+pub f_1: Tstd_ui_Label,
+pub f_2: Arc<Vec<Tstd_ui_MenuItem>>,
 pub f_3: Arc<str>,
+pub f_4: Arc<str>,
 }
 
 impl Tstd_ui_Menu {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Menu { f_0: Tstd_ui_Label { f_0: 0u8, f_1: Arc::<str>::from("") }, f_1: Arc::new(Vec::new()), f_2: Arc::<str>::from(""), f_3: Arc::<str>::from("") } }
+pub fn __nm_zero() -> Self { Tstd_ui_Menu { f_0: Tstd_ui_Name { f_0: Arc::<str>::from("") }, f_1: Tstd_ui_Label { f_0: 0u8, f_1: Arc::<str>::from("") }, f_2: Arc::new(Vec::new()), f_3: Arc::<str>::from(""), f_4: Arc::<str>::from("") } }
 }
 
-impl NmSame for Tstd_ui_Menu { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
+impl NmSame for Tstd_ui_Menu { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) && self.f_4.same(&o.f_4, b) } }
 
 #[derive(Clone)]
 pub enum __nm_Tstd_ui_MenuItem {
-C0(u32, Tstd_ui_Label, Arc<str>, u8, u8, Arc<str>, Arc<str>),
+C0(Tstd_ui_At, Tstd_ui_Label, Arc<str>, u8, u8, Arc<str>, Arc<str>),
 C1,
-C2(Tstd_ui_Label, Arc<Vec<Tstd_ui_MenuItem>>, Arc<str>, Arc<str>),
+C2(Tstd_ui_Name, Tstd_ui_Label, Arc<Vec<Tstd_ui_MenuItem>>, Arc<str>, Arc<str>),
 }
 #[derive(Clone)]
 pub struct Tstd_ui_MenuItem { pub v: Arc<__nm_Tstd_ui_MenuItem> }
 
 impl Tstd_ui_MenuItem {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(0u32, Tstd_ui_Label { f_0: 0u8, f_1: Arc::<str>::from("") }, Arc::<str>::from(""), 0u8, 0u8, Arc::<str>::from(""), Arc::<str>::from(""))) } }
+pub fn __nm_zero() -> Self { Tstd_ui_MenuItem { v: Arc::new(__nm_Tstd_ui_MenuItem::C0(Tstd_ui_At { f_0: Tstd_ui_Name { f_0: Arc::<str>::from("") }, f_1: Tstd_ui_Key { v: Arc::new(__nm_Tstd_ui_Key::C0) }, f_2: Tstd_ui_Role { v: Arc::new(__nm_Tstd_ui_Role::C0) }, f_3: 0u32 }, Tstd_ui_Label { f_0: 0u8, f_1: Arc::<str>::from("") }, Arc::<str>::from(""), 0u8, 0u8, Arc::<str>::from(""), Arc::<str>::from(""))) } }
 }
 
-impl NmSame for Tstd_ui_MenuItem { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_MenuItem::C0(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_ui_MenuItem::C0(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_ui_MenuItem::C1, __nm_Tstd_ui_MenuItem::C1) => true, (__nm_Tstd_ui_MenuItem::C2(x0, x1, x2, x3), __nm_Tstd_ui_MenuItem::C2(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), _ => false }; b.d += 1; r } }
+impl NmSame for Tstd_ui_MenuItem { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_MenuItem::C0(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_ui_MenuItem::C0(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_ui_MenuItem::C1, __nm_Tstd_ui_MenuItem::C1) => true, (__nm_Tstd_ui_MenuItem::C2(x0, x1, x2, x3, x4), __nm_Tstd_ui_MenuItem::C2(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), _ => false }; b.d += 1; r } }
+
+#[derive(Clone)]
+pub struct Tstd_ui_Name {
+pub f_0: Arc<str>,
+}
+
+impl Tstd_ui_Name {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_Name { f_0: Arc::<str>::from("") } }
+}
+
+impl NmSame for Tstd_ui_Name { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) } }
 
 #[derive(Clone)]
 pub enum __nm_Tstd_ui_Node {
@@ -415,28 +491,30 @@ C0(Tstd_ui_Rect, Tstd_ui_Color),
 C1(Tstd_ui_Rect, f64, Tstd_ui_Color),
 C2(i32, i32, i32, i32, f64, Tstd_ui_Color),
 C3(Tstd_ui_Rect, Tstd_ui_Text, Tstd_ui_Align, Tstd_ui_Align),
-C4(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Text, u8, u8, Arc<str>, Arc<str>),
-C5(u32, Tstd_ui_Rect, Tstd_ui_Label, Arc<str>, Arc<str>, Arc<str>),
-C6(u32, Tstd_ui_Rect, Tstd_ui_Label, i64, i64, i64, Arc<str>, Arc<str>),
-C7(u32, Tstd_ui_Rect, Tstd_ui_Label, u32, u32, Arc<Vec<u32>>, u64, Tstd_ui_Rect, Arc<str>, Arc<str>),
+C4(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Text, u8, u8, Arc<str>, Arc<str>),
+C5(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Arc<str>, Arc<str>, Arc<str>),
+C6(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, i64, i64, i64, Arc<str>, Arc<str>),
+C7(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, u32, u32, Arc<Vec<u32>>, u64, Tstd_ui_Rect, Arc<str>, Arc<str>),
 C8(Tstd_ui_Rect, Arc<Vec<Tstd_ui_Node>>),
 C9(Tstd_ui_Rect, Arc<Vec<Tstd_ui_Menu>>),
 C10(Tstd_ui_Rect, Tstd_ui_Mask, Tstd_ui_Color),
-C11(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Mask, u8, u8, Arc<str>, Arc<str>),
+C11(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Mask, u8, u8, Arc<str>, Arc<str>),
 C12(Tstd_ui_Rect, Tstd_ui_Glyph, u8),
-C13(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Glyph, u8, u8, Arc<str>, Arc<str>),
+C13(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Glyph, u8, u8, Arc<str>, Arc<str>),
 C14(Tstd_ui_Rect, Tstd_ui_Label, Arc<str>, Arc<str>),
-C15(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_SurfaceView, Arc<Vec<Tstd_ui_Mark>>, Arc<str>, Arc<str>),
+C15(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_SurfaceView, Arc<Vec<Tstd_ui_Mark>>, Arc<str>, Arc<str>),
 C16(Tstd_ui_Rect, Tstd_ui_Color, Tstd_ui_Color, f64, u8),
-C17(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Face, u8, u8, Arc<str>, Arc<str>),
-C18(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Face, Arc<Vec<Tstd_ui_ChoiceItem>>, u32, u8, Arc<str>, Arc<str>),
-C19(u32, Tstd_ui_Rect, Tstd_ui_Label, u8, Tstd_ui_Text, u8, Arc<str>, Arc<str>),
-C20(u32, Tstd_ui_Rect, Tstd_ui_Label, i64, i64, i64, i64, u8, Arc<str>, Arc<str>),
-C21(u32, Tstd_ui_Rect, Tstd_ui_Label, i64, i64, i64, i64, u8, Arc<str>, Arc<str>),
-C22(u32, Tstd_ui_Rect, Tstd_ui_Label, u32, Tstd_ui_Backdrop, Arc<str>, Arc<str>),
-C23(u32, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Face, u8, u8, Arc<str>, Arc<str>),
-C24(u32, Tstd_ui_Rect, Tstd_ui_Label, u8, u8, Arc<str>, Arc<str>, Arc<Vec<Tstd_ui_Node>>),
+C17(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Face, u8, u8, Arc<str>, Arc<str>),
+C18(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Face, Arc<Vec<Tstd_ui_ChoiceItem>>, u32, u8, Arc<str>, Arc<str>),
+C19(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, u8, Tstd_ui_Text, u8, Arc<str>, Arc<str>),
+C20(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, i64, i64, i64, i64, u8, Arc<str>, Arc<str>),
+C21(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, i64, i64, i64, i64, u8, Arc<str>, Arc<str>),
+C22(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, u32, Tstd_ui_Backdrop, Arc<str>, Arc<str>),
+C23(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, Tstd_ui_Face, u8, u8, Arc<str>, Arc<str>),
+C24(Tstd_ui_At, Tstd_ui_Rect, Tstd_ui_Label, u8, u8, Arc<str>, Arc<str>, Arc<Vec<Tstd_ui_Node>>),
 C25(Tstd_ui_Rect, Tstd_ui_Label, Arc<Vec<Tstd_ui_Node>>),
+C26(Tstd_ui_Rect, Tstd_ui_At, Tstd_ui_Scope, Tstd_ui_Label, Arc<Vec<Tstd_ui_Node>>),
+C27(Tstd_ui_Rect, Tstd_ui_At, Tstd_ui_Text, Tstd_ui_Align, Tstd_ui_Align),
 }
 #[derive(Clone)]
 pub struct Tstd_ui_Node { pub v: Arc<__nm_Tstd_ui_Node> }
@@ -446,7 +524,7 @@ impl Tstd_ui_Node {
 pub fn __nm_zero() -> Self { Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C0(Tstd_ui_Rect { f_0: 0i32, f_1: 0i32, f_2: 0i32, f_3: 0i32 }, Tstd_ui_Color { f_0: 0u8, f_1: 0u8, f_2: 0u8, f_3: 0u8 })) } }
 }
 
-impl NmSame for Tstd_ui_Node { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Node::C0(x0, x1), __nm_Tstd_ui_Node::C0(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Node::C1(x0, x1, x2), __nm_Tstd_ui_Node::C1(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Node::C2(x0, x1, x2, x3, x4, x5), __nm_Tstd_ui_Node::C2(y0, y1, y2, y3, y4, y5)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b), (__nm_Tstd_ui_Node::C3(x0, x1, x2, x3), __nm_Tstd_ui_Node::C3(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_ui_Node::C4(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C4(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C5(x0, x1, x2, x3, x4, x5), __nm_Tstd_ui_Node::C5(y0, y1, y2, y3, y4, y5)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b), (__nm_Tstd_ui_Node::C6(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C6(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C7(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9), __nm_Tstd_ui_Node::C7(y0, y1, y2, y3, y4, y5, y6, y7, y8, y9)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b) && x9.same(y9, b), (__nm_Tstd_ui_Node::C8(x0, x1), __nm_Tstd_ui_Node::C8(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Node::C9(x0, x1), __nm_Tstd_ui_Node::C9(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Node::C10(x0, x1, x2), __nm_Tstd_ui_Node::C10(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Node::C11(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C11(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C12(x0, x1, x2), __nm_Tstd_ui_Node::C12(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Node::C13(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C13(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C14(x0, x1, x2, x3), __nm_Tstd_ui_Node::C14(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_ui_Node::C15(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_ui_Node::C15(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_ui_Node::C16(x0, x1, x2, x3, x4), __nm_Tstd_ui_Node::C16(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), (__nm_Tstd_ui_Node::C17(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C17(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C18(x0, x1, x2, x3, x4, x5, x6, x7, x8), __nm_Tstd_ui_Node::C18(y0, y1, y2, y3, y4, y5, y6, y7, y8)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b), (__nm_Tstd_ui_Node::C19(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C19(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C20(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9), __nm_Tstd_ui_Node::C20(y0, y1, y2, y3, y4, y5, y6, y7, y8, y9)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b) && x9.same(y9, b), (__nm_Tstd_ui_Node::C21(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9), __nm_Tstd_ui_Node::C21(y0, y1, y2, y3, y4, y5, y6, y7, y8, y9)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b) && x9.same(y9, b), (__nm_Tstd_ui_Node::C22(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_ui_Node::C22(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_ui_Node::C23(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C23(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C24(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C24(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C25(x0, x1, x2), __nm_Tstd_ui_Node::C25(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), _ => false }; b.d += 1; r } }
+impl NmSame for Tstd_ui_Node { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Node::C0(x0, x1), __nm_Tstd_ui_Node::C0(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Node::C1(x0, x1, x2), __nm_Tstd_ui_Node::C1(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Node::C2(x0, x1, x2, x3, x4, x5), __nm_Tstd_ui_Node::C2(y0, y1, y2, y3, y4, y5)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b), (__nm_Tstd_ui_Node::C3(x0, x1, x2, x3), __nm_Tstd_ui_Node::C3(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_ui_Node::C4(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C4(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C5(x0, x1, x2, x3, x4, x5), __nm_Tstd_ui_Node::C5(y0, y1, y2, y3, y4, y5)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b), (__nm_Tstd_ui_Node::C6(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C6(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C7(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9), __nm_Tstd_ui_Node::C7(y0, y1, y2, y3, y4, y5, y6, y7, y8, y9)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b) && x9.same(y9, b), (__nm_Tstd_ui_Node::C8(x0, x1), __nm_Tstd_ui_Node::C8(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Node::C9(x0, x1), __nm_Tstd_ui_Node::C9(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Node::C10(x0, x1, x2), __nm_Tstd_ui_Node::C10(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Node::C11(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C11(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C12(x0, x1, x2), __nm_Tstd_ui_Node::C12(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Node::C13(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C13(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C14(x0, x1, x2, x3), __nm_Tstd_ui_Node::C14(y0, y1, y2, y3)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b), (__nm_Tstd_ui_Node::C15(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_ui_Node::C15(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_ui_Node::C16(x0, x1, x2, x3, x4), __nm_Tstd_ui_Node::C16(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), (__nm_Tstd_ui_Node::C17(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C17(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C18(x0, x1, x2, x3, x4, x5, x6, x7, x8), __nm_Tstd_ui_Node::C18(y0, y1, y2, y3, y4, y5, y6, y7, y8)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b), (__nm_Tstd_ui_Node::C19(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C19(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C20(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9), __nm_Tstd_ui_Node::C20(y0, y1, y2, y3, y4, y5, y6, y7, y8, y9)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b) && x9.same(y9, b), (__nm_Tstd_ui_Node::C21(x0, x1, x2, x3, x4, x5, x6, x7, x8, x9), __nm_Tstd_ui_Node::C21(y0, y1, y2, y3, y4, y5, y6, y7, y8, y9)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b) && x8.same(y8, b) && x9.same(y9, b), (__nm_Tstd_ui_Node::C22(x0, x1, x2, x3, x4, x5, x6), __nm_Tstd_ui_Node::C22(y0, y1, y2, y3, y4, y5, y6)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b), (__nm_Tstd_ui_Node::C23(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C23(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C24(x0, x1, x2, x3, x4, x5, x6, x7), __nm_Tstd_ui_Node::C24(y0, y1, y2, y3, y4, y5, y6, y7)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b) && x5.same(y5, b) && x6.same(y6, b) && x7.same(y7, b), (__nm_Tstd_ui_Node::C25(x0, x1, x2), __nm_Tstd_ui_Node::C25(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Node::C26(x0, x1, x2, x3, x4), __nm_Tstd_ui_Node::C26(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), (__nm_Tstd_ui_Node::C27(x0, x1, x2, x3, x4), __nm_Tstd_ui_Node::C27(y0, y1, y2, y3, y4)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b) && x3.same(y3, b) && x4.same(y4, b), _ => false }; b.d += 1; r } }
 
 #[derive(Clone)]
 pub enum __nm_Tstd_ui_Pic {
@@ -494,6 +572,42 @@ pub fn __nm_zero() -> Self { Tstd_ui_Rect { f_0: 0i32, f_1: 0i32, f_2: 0i32, f_3
 }
 
 impl NmSame for Tstd_ui_Rect { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
+
+#[derive(Clone)]
+pub enum __nm_Tstd_ui_Role {
+C0,
+C1,
+C2,
+}
+#[derive(Clone)]
+pub struct Tstd_ui_Role { pub v: Arc<__nm_Tstd_ui_Role> }
+
+impl Tstd_ui_Role {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_Role { v: Arc::new(__nm_Tstd_ui_Role::C0) } }
+}
+
+impl NmSame for Tstd_ui_Role { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Role::C0, __nm_Tstd_ui_Role::C0) => true, (__nm_Tstd_ui_Role::C1, __nm_Tstd_ui_Role::C1) => true, (__nm_Tstd_ui_Role::C2, __nm_Tstd_ui_Role::C2) => true, _ => false }; b.d += 1; r } }
+
+#[derive(Clone)]
+pub enum __nm_Tstd_ui_Scope {
+C0,
+C1(Tstd_ui_Extent),
+C2,
+C3,
+C4,
+C5,
+C6,
+}
+#[derive(Clone)]
+pub struct Tstd_ui_Scope { pub v: Arc<__nm_Tstd_ui_Scope> }
+
+impl Tstd_ui_Scope {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_Scope { v: Arc::new(__nm_Tstd_ui_Scope::C0) } }
+}
+
+impl NmSame for Tstd_ui_Scope { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Scope::C0, __nm_Tstd_ui_Scope::C0) => true, (__nm_Tstd_ui_Scope::C1(x0), __nm_Tstd_ui_Scope::C1(y0)) => true && x0.same(y0, b), (__nm_Tstd_ui_Scope::C2, __nm_Tstd_ui_Scope::C2) => true, (__nm_Tstd_ui_Scope::C3, __nm_Tstd_ui_Scope::C3) => true, (__nm_Tstd_ui_Scope::C4, __nm_Tstd_ui_Scope::C4) => true, (__nm_Tstd_ui_Scope::C5, __nm_Tstd_ui_Scope::C5) => true, (__nm_Tstd_ui_Scope::C6, __nm_Tstd_ui_Scope::C6) => true, _ => false }; b.d += 1; r } }
 
 #[derive(Clone)]
 pub struct Tstd_ui_Style {
@@ -653,4 +767,8 @@ pub fn __nm_zero() -> Self { Tstd_ui_Zoom { v: Arc::new(__nm_Tstd_ui_Zoom::C0) }
 }
 
 impl NmSame for Tstd_ui_Zoom { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Zoom::C0, __nm_Tstd_ui_Zoom::C0) => true, (__nm_Tstd_ui_Zoom::C1(x0), __nm_Tstd_ui_Zoom::C1(y0)) => true && x0.same(y0, b), _ => false }; b.d += 1; r } }
+
+pub fn k_std_ui_name_4afe3c10(mut a0: Arc<str>) -> Tstd_ui_Name {
+return Tstd_ui_Name { f_0: a0 };
+}
 
