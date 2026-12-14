@@ -47,10 +47,12 @@ impl<P: Program> Session<P> {
     /// A session around a host the caller built (for instance one with a scripted platform).
     pub fn with_host(host: Host<P>) -> Self {
         let ctx = egui::Context::default();
+        crate::ui::install_fonts(&ctx);
         ctx.set_pixels_per_point(1.0);
         let mut translator = crate::platform::Translator::default();
         translator.mac = ctx.os().is_mac();
-        Session { host, layout: Layout::default(), ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
+        let layout = Layout::for_surfaces(host.effects.surfaces.clone());
+        Session { host, layout, ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
             telemetry: crate::telemetry::Frames::new(), translator, ppp: 1.0, platform: false, egui_log: None }
     }
 
@@ -105,16 +107,35 @@ impl<P: Program> Session<P> {
         }
         if let Some(l) = self.egui_log.as_mut() { l.push(crate::platform::log_line(&raw, self.ctx.pixels_per_point())); }
 
+        // The frame's input is handled in its first pass and the result drawn in a second pass of the same frame
+        // (docs/design/app-runtime.md 9.1): the events the first pass raised are stepped at once, and egui is asked
+        // for one more pass, which views the new state.  The window does the same (`window.rs`), so a replay steps
+        // the same events in the same order against the same views.
         let mut events = Vec::new();
-        let layout = &mut self.layout;
+        let (host, layout, screen) = (&mut self.host, &mut self.layout, self.screen);
+        let (mut pass, mut handled, mut failed) = (0u32, 0usize, None);
         let td = crate::telemetry::Stopwatch::start();
-        let out = self.ctx.run_ui(raw, |ui| { events = draw(ui, &*view, layout); });
+        let out = self.ctx.run_ui(raw, |ui| {
+            let v = if pass == 0 { Ok(view.clone()) } else { host.view_timed(screen.0, screen.1) };
+            pass += 1;
+            let v = match v { Ok(v) => v, Err(e) => { failed = Some(e); return; } };
+            let evs = draw(ui, &*v, layout);
+            if pass == 1 && !evs.is_empty() {
+                handled += evs.len();
+                for e in evs { host.dispatch(now, e); }
+                ui.ctx().request_discard("the program stepped this frame's input: draw its result in this frame");
+            } else {
+                events = evs;
+            }
+        });
         self.translator.observe_output(&out.platform_output);
         out.drop_without_applying_deltas();
         let draw_ns = td.ns();
         self.frame += 1;
         self.trace.push(inputs);
-        let n = events.len();
+        // the first pass's steps happened: the frame is in the trace even when viewing their result failed
+        if let Some(e) = failed { return Err(e); }
+        let n = handled + events.len();
         let tx = crate::telemetry::Stopwatch::start();
         for e in events { self.host.dispatch(now, e); }
         let dispatch_ns = tx.ns();
@@ -122,7 +143,7 @@ impl<P: Program> Session<P> {
         let answered = self.host.take_log();
         if let Some(f) = self.trace.last_mut() { f.extend(answered); }
         if let (Some(t), Some(t0)) = (self.telemetry.as_mut(), t0) {
-            let times = crate::telemetry::FrameTimes { advance_ns, draw_ns, dispatch_ns, total_ns: t0.elapsed().as_nanos() as u64 };
+            let times = crate::telemetry::FrameTimes { advance_ns, draw_ns, dispatch_ns, total_ns: t0.elapsed().as_nanos() as u64, ..Default::default() };
             let (host, layout, ctx, trace) = (&self.host, &self.layout, &self.ctx, &self.trace);
             t.end_frame(times, self.host.prof, Some(&view), || {
                 let mut s = host.sizes();
@@ -189,6 +210,11 @@ impl<P: Program> Session<P> {
     pub fn screen(&self) -> (f32, f32) { self.screen }
 
     /// The frame the program shows now, at the session's size (what the next frame will draw before its input).
+    /// The text-overflow findings of a frame, measured with this session's fonts (WG-6898).
+    pub fn text_findings(&self, view: &crate::model::Frame) -> Vec<crate::layoutcheck::Finding> {
+        crate::layoutcheck::text_findings(view, &|t| crate::ui::controls::measure_with(&self.ctx, t))
+    }
+
     pub fn current_view(&self) -> Result<crate::model::Frame, ModelError> { self.host.view(self.screen.0, self.screen.1) }
 
     /// Run empty frames until the program clock has reached `ms` (a user who waits).

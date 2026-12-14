@@ -57,17 +57,21 @@ def charsDef : DefDecl :=
   gdef 0 [.str] (.array .char) (a1 fun s => callT "std.str.chars_from" [] [s, intB 0, arrEmptyB .char])
 
 /-- `all_chars s p`: every character satisfies `p`. -/
+def allCharsGoDef : DefDecl :=
+  gdef 0 [.str, .arrow .char [] .bool, .int] .bool (a3 fun s p i =>
+    iteB (leB (byteLenB s) i) trueB
+      (iteB (appB p (charAt s i)) (callT "std.str.all_chars_go" [] [s, p, addB i (width s i)]) falseB))
+
 def allCharsDef : DefDecl :=
-  gdef 0 [.str, .arrow .char [] .bool] .bool (a2 fun s p =>
-    appB (recB .int .bool fun go i =>
-      iteB (leB (byteLenB s) i) trueB
-        (andB (appB p (charAt s i)) (appB go (addB i (width s i))))) (intB 0))
+  gdef 0 [.str, .arrow .char [] .bool] .bool (a2 fun s p => callT "std.str.all_chars_go" [] [s, p, intB 0])
+
+def anyCharsGoDef : DefDecl :=
+  gdef 0 [.str, .arrow .char [] .bool, .int] .bool (a3 fun s p i =>
+    iteB (leB (byteLenB s) i) falseB
+      (iteB (appB p (charAt s i)) trueB (callT "std.str.any_chars_go" [] [s, p, addB i (width s i)])))
 
 def anyCharsDef : DefDecl :=
-  gdef 0 [.str, .arrow .char [] .bool] .bool (a2 fun s p =>
-    appB (recB .int .bool fun go i =>
-      iteB (leB (byteLenB s) i) falseB
-        (orB (appB p (charAt s i)) (appB go (addB i (width s i))))) (intB 0))
+  gdef 0 [.str, .arrow .char [] .bool] .bool (a2 fun s p => callT "std.str.any_chars_go" [] [s, p, intB 0])
 
 def charPred (body : B → B) : DefDecl := gdef 0 [.char] .bool (a1 fun c => letB (codeB c) body)
 
@@ -162,6 +166,7 @@ def containsDef : DefDecl :=
 
 def textDefs : List (DefId × DefDecl) := [
   ("std.utf8.width", utf8WidthDef), ("std.str.char_at", charAtDef), ("std.str.chars_from", charsFromDef), ("std.str.chars", charsDef),
+  ("std.str.all_chars_go", allCharsGoDef), ("std.str.any_chars_go", anyCharsGoDef),
   ("std.str.all_chars", allCharsDef), ("std.str.any_chars", anyCharsDef),
   ("std.char.code", codeDef), ("std.char.is_whitespace", isWhitespaceDef), ("std.char.is_control", isControlDef),
   ("std.char.is_ascii", isAsciiDef), ("std.char.is_ascii_digit", isDigitDef), ("std.char.is_ascii_upper", isUpperDef),

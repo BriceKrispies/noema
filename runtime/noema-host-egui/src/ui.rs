@@ -6,6 +6,8 @@ use crate::model::{self as m, Align, Event, Font, Frame, Label, MenuItem, Node, 
 use egui::{Color32, Pos2, Role, Sense, WidgetInfo};
 use std::collections::BTreeMap;
 
+pub mod controls;
+
 /// Where interactive widgets were drawn last frame, by id (a scripted user or a test aims at these), and the
 /// canvas textures kept between frames.  Menu titles are keyed `MENU_TITLE_BASE + index`.
 #[derive(Default)]
@@ -19,10 +21,20 @@ pub struct Layout {
     pressed: Option<m::Pressed>,
     /// the icon palette of the frame being drawn
     icons: Option<m::IconPalette>,
+    /// the look tokens of the elements of WG-6898 for the frame being drawn
+    controls: Option<m::Controls>,
+    /// the style's button padding (x, y) for the frame being drawn
+    pad: Option<(f32, f32)>,
+    /// the open dropdown (host state, changed only by input)
+    drop: controls::DropState,
+    /// the text a spin field being edited holds, by id
+    drafts: BTreeMap<u32, String>,
     /// the style last applied (the model's and egui's), rebuilt only when the frame's style changes
     style: Option<(m::Style, std::sync::Arc<egui::Style>)>,
     /// the title last reported by a frame
     pub title: Option<String>,
+    /// canvas texture uploads (whole or partial) made since `take_uploads`, and the texels they carried (`telemetry`)
+    uploads: (u32, u64),
     /// the places of this frame that have a tooltip, in drawing order (later is over earlier)
     hints: Vec<Hint>,
     /// what the tooltip is doing (`tooltips`)
@@ -30,6 +42,18 @@ pub struct Layout {
     /// the program clock of this frame in ms, set by the host before `draw`; the tooltip delay counts on it so a driven or
     /// replayed run shows a tip at the same frame as a live one (`None`: egui's own input time, as in `headless`)
     pub clock_ms: Option<i64>,
+    /// the canvas a pointer press is held on, and the pixel last reported for it (`CanvasPointer` per sample, WG-6867)
+    canvas_drag: Option<(u32, (u32, u32))>,
+    /// the host's surfaces (WG-6874), shared with the executor that writes them; `None` draws a surface node empty
+    pub surfaces: Option<crate::command::Surfaces>,
+    /// the tile textures of each surface shown, with the generation of the surface they hold
+    surf_tex: BTreeMap<u32, (u64, Vec<Option<egui::TextureHandle>>)>,
+    /// the checkerboard backdrop texture (2 x 2, repeated) and its two colours
+    checker: Option<((Color32, Color32), egui::TextureHandle)>,
+    /// the surface node a press is held on, the point last reported (thousandths of a pixel) and the buttons
+    surface_drag: Option<(u32, (i64, i64), u8)>,
+    /// the surface node and point of the last hover report
+    surface_hover: Option<(u32, (i64, i64))>,
     /// the interactive nodes of the frame last drawn that are below the minimum control size, by name (`layoutcheck`,
     /// WG-6861): the host draws each in its own rectangle and reports it here and once on stderr, it does not grow it
     pub undersized: Vec<crate::layoutcheck::Finding>,
@@ -83,6 +107,11 @@ pub const MENU_TITLE_BASE: u32 = 1_000_000;
 enum CanvasKey { Revision(u64), Hash(u64) }
 
 impl Layout {
+    /// A layout that draws the surfaces of this store (the host's `effects.surfaces`).
+    pub fn for_surfaces(s: crate::command::Surfaces) -> Layout { Layout { surfaces: Some(s), ..Layout::default() } }
+    /// The canvas uploads made since the last call, as (uploads, texels).
+    pub fn take_uploads(&mut self) -> (u32, u64) { std::mem::take(&mut self.uploads) }
+
     fn hint(&mut self, ui: &egui::Ui, key: u64, rect: egui::Rect, label: &Label, tip: &Tip, focused: bool, id: Option<egui::Id>) {
         let hit = rect.intersect(ui.clip_rect());
         self.hints.push(Hint { key, hit, layer: ui.layer_id(), label: label.as_str().to_string(), tip: tip.clone(), focused, id });
@@ -92,6 +121,15 @@ impl Layout {
     /// A `Button`, `Number` or `Field` below the minimum control size is reported by name, not enlarged.
     fn floor(&mut self, n: &Node, min: (f64, f64)) {
         if let Some(f) = crate::layoutcheck::undersized(n, min) {
+            if self.said.insert(f.text.clone()) { eprintln!("noema-host: {f}"); }
+            self.undersized.push(f);
+        }
+    }
+    /// A text that does not fit its node on one line is reported by name, never wrapped or repaired (`layoutcheck`, WG-6898).
+    fn text_floor(&mut self, ui: &egui::Ui, n: &Node) {
+        let (Some(c), Some(pad)) = (self.controls.as_ref(), self.pad) else { return };
+        let ctx = ui.ctx().clone();
+        if let Some(f) = crate::layoutcheck::text_overflow(n, c, pad, &|t| controls::measure_with(&ctx, t)) {
             if self.said.insert(f.text.clone()) { eprintln!("noema-host: {f}"); }
             self.undersized.push(f);
         }
@@ -116,8 +154,29 @@ fn rect(r: m::Rect) -> egui::Rect {
 
 fn stroke(width: f64, c: m::Color) -> egui::Stroke { egui::Stroke::new(width as f32, color(c)) }
 
+/// The name of the bold family `Font::Strong` draws in (`install_fonts`).
+pub const STRONG_FAMILY: &str = "Strong";
+
+/// The bold face of the proportional family, pinned in the host: Ubuntu Bold 0.83 from Canonical's official family
+/// archive (`fonts/FONTS.md` records the source, the hashes and the licence).
+static UBUNTU_BOLD: &[u8] = include_bytes!("../fonts/Ubuntu-B.ttf");
+
+/// Adds the `Strong` family to a context's fonts: the bold face first, then the proportional list for glyphs it lacks.
+/// Every host calls it once when it creates its context, before the first frame.
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut defs = egui::FontDefinitions::default();
+    defs.font_data.insert("Ubuntu-B".into(), std::sync::Arc::new(egui::FontData::from_static(UBUNTU_BOLD)));
+    let mut fam = vec!["Ubuntu-B".to_string()];
+    fam.extend(defs.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default());
+    defs.families.insert(egui::FontFamily::Name(STRONG_FAMILY.into()), fam);
+    ctx.set_fonts(defs);
+}
+
 fn family(f: Font) -> egui::FontFamily {
-    match f { Font::Proportional => egui::FontFamily::Proportional, Font::Monospace => egui::FontFamily::Monospace }
+    match f {
+        Font::Proportional => egui::FontFamily::Proportional, Font::Monospace => egui::FontFamily::Monospace,
+        Font::Strong => egui::FontFamily::Name(STRONG_FAMILY.into()),
+    }
 }
 
 fn font_id(size: f64, f: Font) -> egui::FontId { egui::FontId::new(size as f32, family(f)) }
@@ -241,6 +300,8 @@ fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, p
                 let mut part = Vec::with_capacity(dw * dh);
                 for row in y..y + dh { part.extend(pixels[row * size[0] + x..row * size[0] + x + dw].iter().map(|p| texel(*p))); }
                 tex.set_partial([x, y], egui::ColorImage::new([dw, dh], part), egui::TextureOptions::NEAREST);
+                layout.uploads.0 += 1;
+                layout.uploads.1 += (dw * dh) as u64;
             }
             layout.canvases.get_mut(&id).expect("held").0 = key;
         }
@@ -248,9 +309,246 @@ fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, p
             let rgba: Vec<Color32> = pixels.iter().map(|p| texel(*p)).collect();
             let tex = ui.ctx().load_texture(format!("noema-canvas-{id}"), egui::ColorImage::new(size, rgba), egui::TextureOptions::NEAREST);
             layout.canvases.insert(id, (key, tex));
+            layout.uploads.0 += 1;
+            layout.uploads.1 += (w as u64) * (h as u64);
         }
     }
     layout.canvases[&id].1.id()
+}
+
+/// The pointer events of a canvas this frame (WG-6867): every pointer sample the frame received while a press that
+/// began on the canvas is held, not only the frame's last position, as `CanvasPointer` with `down` (the press and
+/// each move to another pixel), then the release with `down` false.  A frame holds the samples the mouse reported
+/// since the last one (several at a mouse's report rate); a program that draws a stroke joins consecutive samples, so
+/// a slow frame no longer turns a curve into straight segments between frame positions.  Whether the press is on
+/// the canvas is egui's hit test (`is_pointer_button_down_on`); the samples are the frame's own pointer events.
+fn canvas_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id: u32, pixel: impl Fn(Pos2) -> (u32, u32),
+                  events: &mut Vec<Event>) {
+    let held = layout.canvas_drag.filter(|(c, _)| *c == id).map(|(_, last)| last);
+    let pressed_here = resp.is_pointer_button_down_on();
+    if held.is_none() && !pressed_here && !resp.drag_stopped() && !resp.clicked() { return; }
+    let mut last = held;
+    // the modifiers held this frame (Shift for a line, and so on), as one sample of a frame reports them
+    let mods = mods_of(ui.input(|i| i.modifiers));
+    let out = |p: (u32, u32), down: bool, events: &mut Vec<Event>| events.push(Event::CanvasPointer { id, x: p.0, y: p.1, down, mods });
+    let mut released = false;
+    ui.input(|i| {
+        for e in &i.events {
+            match e {
+                egui::Event::PointerButton { pos, pressed: true, .. } if last.is_none() && pressed_here => {
+                    let p = pixel(*pos);
+                    out(p, true, events);
+                    last = Some(p);
+                }
+                egui::Event::PointerMoved(pos) if last.is_some() => {
+                    let p = pixel(*pos);
+                    if last != Some(p) { out(p, true, events); last = Some(p); }
+                }
+                egui::Event::PointerButton { pos, pressed: false, .. } if last.is_some() => {
+                    out(pixel(*pos), false, events);
+                    last = None;
+                    released = true;
+                }
+                _ => {}
+            }
+        }
+    });
+    // a press egui saw without its event in this frame's input (held from before, or a click): report it where egui puts it
+    if last.is_none() && !released && pressed_here {
+        if let Some(pos) = resp.interact_pointer_pos() { let p = pixel(pos); out(p, true, events); last = Some(p); }
+    }
+    // a drag egui ended without a release event (the pointer left the window, focus was lost)
+    if last.is_some() && !pressed_here && (resp.drag_stopped() || resp.clicked() || !ui.input(|i| i.pointer.any_down())) {
+        let p = resp.interact_pointer_pos().map(&pixel).or(last).unwrap_or((0, 0));
+        out(p, false, events);
+        last = None;
+    }
+    layout.canvas_drag = last.map(|l| (id, l));
+}
+
+/// Upload what changed of surface `sid` since the last frame (only the damaged rectangle of each tile, WG-6874,
+/// docs/design/app-runtime.md 6.2) and return its size and its tiles as (texture, x, y, w, h) in surface pixels.
+fn surface_tiles(ui: &egui::Ui, layout: &mut Layout, sid: u32) -> Option<(u32, u32, Vec<(egui::TextureId, u32, u32, u32, u32)>)> {
+    use crate::command::TILE;
+    let store = layout.surfaces.clone()?;
+    let mut st = store.borrow_mut();
+    let s = st.map.get_mut(&sid)?;
+    let (tx, n) = (s.tiles_x(), (s.tiles_x() * s.tiles_y()) as usize);
+    let held = layout.surf_tex.entry(sid).or_insert((0, Vec::new()));
+    if held.0 != s.gen || held.1.len() != n { *held = (s.gen, vec![None; n]); }
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let (bx, by) = ((i as u32 % tx) * TILE, (i as u32 / tx) * TILE);
+        let (tw, th) = (TILE.min(s.w - bx), TILE.min(s.h - by));
+        let part = |x0: u32, y0: u32, x1: u32, y1: u32| {
+            let mut px = Vec::with_capacity(((x1 - x0) * (y1 - y0)) as usize);
+            for y in by + y0..by + y1 {
+                let o = (y * s.w + bx) as usize;
+                px.extend(s.px[o + x0 as usize..o + x1 as usize].iter().map(|p| texel(*p)));
+            }
+            egui::ColorImage::new([(x1 - x0) as usize, (y1 - y0) as usize], px)
+        };
+        match (&mut held.1[i], s.dirty[i]) {
+            (None, _) => {
+                held.1[i] = Some(ui.ctx().load_texture(format!("noema-surface-{sid}-{i}"), part(0, 0, tw, th), egui::TextureOptions::NEAREST));
+            }
+            (Some(t), Some((x0, y0, x1, y1))) => t.set_partial([x0 as usize, y0 as usize], part(x0, y0, x1, y1), egui::TextureOptions::NEAREST),
+            (Some(_), None) => {}
+        }
+        s.dirty[i] = None;
+        out.push((held.1[i].as_ref().expect("uploaded").id(), bx, by, tw, th));
+    }
+    Some((s.w, s.h, out))
+}
+
+fn button_bit(b: egui::PointerButton) -> u8 {
+    match b { egui::PointerButton::Primary => 1, egui::PointerButton::Secondary => 2, egui::PointerButton::Middle => 4, _ => 8 }
+}
+
+/// The pointer events of a surface node this frame (WG-6874, docs/design/app-runtime.md 6.4): as `canvas_pointer`,
+/// every sample of a held press, in thousandths of a surface pixel, with the phase, the buttons and the scale; and,
+/// with `hover`, one phase-3 report a frame when the pointer moved over the node without a press.
+fn surface_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id: u32, at: impl Fn(Pos2) -> (i64, i64),
+                   scale: u32, hover: bool, events: &mut Vec<Event>) {
+    let held = layout.surface_drag.filter(|(s, ..)| *s == id).map(|(_, p, b)| (p, b));
+    let pressed_here = resp.is_pointer_button_down_on();
+    let mods = mods_of(ui.input(|i| i.modifiers));
+    let out = |p: (i64, i64), phase: u8, buttons: u8, events: &mut Vec<Event>| {
+        events.push(Event::SurfacePointer { id, x: p.0, y: p.1, phase, buttons, mods, scale })
+    };
+    let mut last = held;
+    let mut released = false;
+    if held.is_some() || pressed_here || resp.drag_stopped() || resp.clicked() {
+        ui.input(|i| {
+            for e in &i.events {
+                match e {
+                    egui::Event::PointerButton { pos, button, pressed: true, .. } if last.is_none() && pressed_here => {
+                        let (p, b) = (at(*pos), button_bit(*button));
+                        out(p, 0, b, events);
+                        last = Some((p, b));
+                    }
+                    egui::Event::PointerMoved(pos) if last.is_some() => {
+                        let (p, (lp, b)) = (at(*pos), last.expect("held"));
+                        if p != lp { out(p, 1, b, events); last = Some((p, b)); }
+                    }
+                    egui::Event::PointerButton { pos, pressed: false, .. } if last.is_some() => {
+                        out(at(*pos), 2, last.expect("held").1, events);
+                        last = None;
+                        released = true;
+                    }
+                    _ => {}
+                }
+            }
+        });
+        if last.is_none() && !released && pressed_here {
+            if let Some(pos) = resp.interact_pointer_pos() { let p = at(pos); out(p, 0, 1, events); last = Some((p, 1)); }
+        }
+        if last.is_some() && !pressed_here && (resp.drag_stopped() || resp.clicked() || !ui.input(|i| i.pointer.any_down())) {
+            let (lp, b) = last.expect("held");
+            out(resp.interact_pointer_pos().map(&at).unwrap_or(lp), 2, b, events);
+            last = None;
+        }
+    }
+    layout.surface_drag = last.map(|(p, b)| (id, p, b));
+    if hover && last.is_none() && !released && resp.hovered() {
+        if let Some(pos) = ui.input(|i| i.pointer.hover_pos()) {
+            let p = at(pos);
+            if layout.surface_hover != Some((id, p)) { out(p, 3, 0, events); layout.surface_hover = Some((id, p)); }
+        }
+    }
+}
+
+/// Where a surface node shows surface pixel (0, 0), in points, and the points one pixel covers: the zoom (`ZoomFit`:
+/// the largest scale at which the `sw` x `sh` surface fits the node) with the surface point `cx, cy` (thousandths)
+/// at the centre of the node.  The window and the scripts that aim at surface pixels use this one function.
+pub fn surface_geometry(r: m::Rect, view: &m::SurfaceView, sw: u32, sh: u32) -> (f64, f64, f64) {
+    let scale = match view.zoom {
+        m::Zoom::Fit => (r.w as f64 / sw.max(1) as f64).min(r.h as f64 / sh.max(1) as f64),
+        m::Zoom::Scale(k) => k as f64 / 1000.0,
+    };
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let (mx, my) = (r.x as f64 + r.w as f64 / 2.0, r.y as f64 + r.h as f64 / 2.0);
+    (mx - view.cx as f64 / 1000.0 * scale, my - view.cy as f64 / 1000.0 * scale, scale)
+}
+
+/// Draw a `Surface` node (WG-6874, docs/design/app-runtime.md 6.3) and report its pointer events.
+fn surface_node(ui: &mut egui::Ui, layout: &mut Layout, id: u32, r: m::Rect, label: &m::Label, view: &m::SurfaceView,
+                overlay: &[m::Mark], tip: &m::Tip, events: &mut Vec<Event>) {
+    let rr = rect(r);
+    let resp = ui.interact(rr, ui.scope_id().with(("noema-surface", id)), Sense::click_and_drag());
+    info(&resp, Role::Image, label);
+    layout.rects.insert(id, rr);
+    layout.hint(ui, id as u64, rr, label, tip, resp.has_focus(), Some(resp.id));
+    let base = surface_tiles(ui, layout, view.surface);
+    let (sw, sh) = base.as_ref().map(|b| (b.0, b.1)).unwrap_or((1, 1));
+    let (ox, oy, scale) = surface_geometry(r, view, sw, sh);
+    let milli = (scale * 1000.0).round().clamp(1.0, u32::MAX as f64) as u32;
+    let pt = |x: f64, y: f64| Pos2::new((ox + x * scale) as f32, (oy + y * scale) as f32);
+    let painter = ui.painter_at(rr);
+    let full = egui::Rect::from_min_max(pt(0.0, 0.0), pt(sw as f64, sh as f64));
+    let uv = egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    if let (Some((a, b, cell)), true) = (view.backdrop, base.is_some()) {
+        // a 2 x 2 texture repeated: one texel per cell, the first colour at the surface's top left
+        let (a, b) = (color(a), color(b));
+        let tex = match &layout.checker {
+            Some((k, t)) if *k == (a, b) => t.id(),
+            _ => {
+                let t = ui.ctx().load_texture("noema-checker", egui::ColorImage::new([2, 2], vec![a, b, b, a]), egui::TextureOptions::NEAREST_REPEAT);
+                let id = t.id();
+                layout.checker = Some(((a, b), t));
+                id
+            }
+        };
+        let n = 2.0 * cell as f32;
+        painter.image(tex, full, egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(full.width() / n, full.height() / n)), Color32::WHITE);
+    }
+    let clip = painter.clip_rect();
+    let mut layers = vec![base];
+    for l in &view.layers { layers.push(surface_tiles(ui, layout, *l)); }
+    for (_, _, tiles) in layers.iter().flatten() {
+        for (tex, x, y, w, h) in tiles {
+            let tr = egui::Rect::from_min_max(pt(*x as f64, *y as f64), pt((*x + *w) as f64, (*y + *h) as f64));
+            if tr.intersects(clip) { painter.image(*tex, tr, uv, Color32::WHITE); }
+        }
+    }
+    let cells = |x: i64, y: i64, w: u32, h: u32, bits: &[u8], c: Color32| {
+        for (k, b) in bits.iter().enumerate() {
+            if *b != 1 { continue; }
+            let (cx, cy) = (x + (k as u32 % w) as i64, y + (k as u32 / w) as i64);
+            painter.rect_filled(egui::Rect::from_min_max(pt(cx as f64, cy as f64), pt((cx + 1) as f64, (cy + 1) as f64)), 0.0, c);
+        }
+        let _ = h;
+    };
+    for mk in overlay {
+        match mk {
+            m::Mark::Line { x0, y0, x1, y1, width, color: c } => {
+                painter.line_segment([pt(*x0 as f64 / 1000.0, *y0 as f64 / 1000.0), pt(*x1 as f64 / 1000.0, *y1 as f64 / 1000.0)], stroke(*width, *c));
+            }
+            m::Mark::Rect { x, y, w, h, width, color: c } => {
+                let rr2 = egui::Rect::from_min_max(pt(*x as f64 / 1000.0, *y as f64 / 1000.0), pt((*x + *w) as f64 / 1000.0, (*y + *h) as f64 / 1000.0));
+                painter.rect_stroke(rr2, 0.0, stroke(*width, *c), egui::StrokeKind::Outside);
+            }
+            m::Mark::Cells { x, y, w, h, bits, color: c } => cells(*x as i64, *y as i64, *w, *h, bits, color(*c)),
+        }
+    }
+    let at = |p: Pos2| (((p.x as f64 - ox) / scale * 1000.0).floor() as i64, ((p.y as f64 - oy) / scale * 1000.0).floor() as i64);
+    if resp.hovered() {
+        if let Some(p) = ui.input(|i| i.pointer.hover_pos()) {
+            match &view.cursor {
+                m::Cursor::None => {}
+                m::Cursor::Cross => {
+                    let s = egui::Stroke::new(1.0, Color32::WHITE);
+                    painter.line_segment([p - egui::vec2(6.0, 0.0), p + egui::vec2(6.0, 0.0)], s);
+                    painter.line_segment([p - egui::vec2(0.0, 6.0), p + egui::vec2(0.0, 6.0)], s);
+                }
+                m::Cursor::Outline(mask, dx, dy) => {
+                    let (px, py) = at(p);
+                    cells(px.div_euclid(1000) + *dx as i64, py.div_euclid(1000) + *dy as i64, mask.w, mask.h, &mask.bits, Color32::from_rgba_unmultiplied(255, 255, 255, 160));
+                }
+            }
+        }
+    }
+    surface_pointer(ui, layout, &resp, id, at, milli, view.hover, events);
 }
 
 fn mask_texture(ui: &egui::Ui, layout: &mut Layout, k: &m::Mask) -> egui::TextureId {
@@ -312,6 +610,8 @@ fn committed(ui: &egui::Ui, resp: &egui::Response) -> bool {
 
 fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut Layout) {
     for n in ns {
+        layout.text_floor(ui, n);
+        if controls::draw(ui, n, events, layout) { continue; }
         match n {
             Node::Fill(r, c) => { ui.painter().rect_filled(rect(*r), 0.0, color(*c)); }
             Node::Border(r, w, c) => {
@@ -363,7 +663,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     ui.painter().with_clip_rect(rr.intersect(ui.clip_rect())).text(rr.center() + o, egui::Align2::CENTER_CENTER,
                         text.text.as_str(), font_id(text.size, text.font), fg);
                 }
-                if resp.clicked() { events.push(Event::Click(*id)); }
+                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             }
             Node::Icon(r, k, c) => paint_mask(ui, layout, rect(*r), k, color(*c)),
             Node::IconButton { id, rect: r, label, mask, enabled, selected, tip } => {
@@ -396,7 +696,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                         paint_mask(ui, layout, at(0.0), mask, v.text_color());
                     }
                 }
-                if resp.clicked() { events.push(Event::Click(*id)); }
+                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             }
             Node::GlyphIcon(r, g, st) => paint_glyph(ui, layout, rect(*r), g, *st),
             Node::GlyphButton { id, rect: r, label, glyph, enabled, selected, tip } => {
@@ -433,7 +733,7 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                         paint_glyph(ui, layout, at(0.0), glyph, st);
                     }
                 }
-                if resp.clicked() { events.push(Event::Click(*id)); }
+                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             }
             Node::Number { id, rect: r, label, value, min, max, tip } => {
                 layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
@@ -479,18 +779,9 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                     let fy = ((pos.y - rr.min.y) / rr.height().max(1.0) * *h as f32).floor().max(0.0);
                     (fx.min(w.saturating_sub(1) as f32) as u32, fy.min(h.saturating_sub(1) as f32) as u32)
                 };
-                if resp.is_pointer_button_down_on() {
-                    if let Some(pos) = resp.interact_pointer_pos() {
-                        let (x, y) = pixel(pos);
-                        events.push(Event::CanvasPointer { id: *id, x, y, down: true, mods: mods_of(ui.input(|i| i.modifiers)) });
-                    }
-                } else if resp.drag_stopped() || resp.clicked() {
-                    if let Some(pos) = resp.interact_pointer_pos() {
-                        let (x, y) = pixel(pos);
-                        events.push(Event::CanvasPointer { id: *id, x, y, down: false, mods: mods_of(ui.input(|i| i.modifiers)) });
-                    }
-                }
+                canvas_pointer(ui, layout, &resp, *id, pixel, events);
             }
+            Node::Surface { id, rect: r, label, view, overlay, tip } => surface_node(ui, layout, *id, *r, label, view, overlay, tip, events),
             Node::Hint { rect: r, label, tip } => {
                 let rr = rect(*r);
                 let resp = ui.interact(rr, ui.scope_id().with(("noema-hint", anon_key(label.as_str(), tip), r.x, r.y)), Sense::hover());
@@ -503,6 +794,8 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
                 child.set_clip_rect(rr.intersect(ui.clip_rect()));
                 nodes(&mut child, children, events, layout);
             }
+            Node::Panel { .. } | Node::FaceButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
+            | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. } => {}
             Node::MenuBar(r, menus) => {
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
                 egui::MenuBar::new().ui(&mut child, |ui| {
@@ -518,7 +811,38 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
     }
 }
 
+/// The click of `resp` this frame as `Click(id, info)` carries it (WG-6874 C15), or `None` when it was not clicked.
+/// The button is the one that clicked the control; the count is egui's (2 for the second click of a double click, 3 for
+/// a triple); a click by no button is egui's activation of a focused control by Enter or Space, source `Keyboard`,
+/// count 1; a pointer click while a touch is down is `Touch`.  egui does not tell a pen from a mouse, so this
+/// host reports no `Pen` (docs/design/app-runtime.md section 13a).
+pub fn click_info(ui: &egui::Ui, resp: &egui::Response) -> Option<crate::model::ClickInfo> {
+    use crate::model::{ClickInfo, ClickSource, MouseButton};
+    use egui::PointerButton as P;
+    let (touch, m) = ui.input(|i| (i.any_touches(), i.modifiers));
+    let pointer = |s| if touch { ClickSource::Touch } else { s };
+    let by = [(P::Primary, MouseButton::Primary), (P::Secondary, MouseButton::Secondary), (P::Middle, MouseButton::Middle),
+        (P::Extra1, MouseButton::Back), (P::Extra2, MouseButton::Forward)].into_iter().find(|(p, _)| resp.clicked_by(*p));
+    let (button, count, source) = match by {
+        Some((p, b)) => (b, if resp.triple_clicked_by(p) { 3 } else if resp.double_clicked_by(p) { 2 } else { 1 }, pointer(ClickSource::Mouse)),
+        // egui's activation of a focused control by Enter or Space: `clicked` with no button clicked
+        None if resp.clicked() => (MouseButton::Primary, 1, ClickSource::Keyboard),
+        None => return None,
+    };
+    Some(ClickInfo { button, count, mods: click_mods(m), source })
+}
+
+/// The modifiers of a click (`std.app.Mods`) from egui's: `primary` is egui's `command` (Ctrl on Windows and Linux,
+/// Command on macOS); `platform` is the other of Ctrl and Command, told from which of the two `command` follows, so a
+/// recorded input gives the same value on every machine.  egui does not report the Windows logo key, so `platform` is
+/// false on Windows and Linux.
+pub fn click_mods(m: egui::Modifiers) -> crate::model::Mods {
+    let platform = if m.command == m.ctrl && m.command != m.mac_cmd { m.mac_cmd } else { m.ctrl };
+    crate::model::Mods { shift: m.shift, alt: m.alt, primary: m.command, platform }
+}
+
 /// The modifier bits of `std.app.Event` (shift 1, ctrl 2, alt 4, logo 8; the logo bit is the Command key on macOS).
+
 pub fn mods_of(m: egui::Modifiers) -> u8 { m.shift as u8 | (m.ctrl as u8) << 1 | (m.alt as u8) << 2 | (m.mac_cmd as u8) << 3 }
 
 /// The wheel and key events of a frame's raw egui input, in arrival order (docs/design/app-wheel-key-events.md).  A wheel
@@ -559,6 +883,9 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     layout.undersized.clear();
     layout.pressed = Some(frame.style.pressed.clone());
     layout.icons = Some(frame.style.icons.clone());
+    layout.controls = Some(frame.style.controls.clone());
+    layout.pad = Some((frame.style.button_padding_x as f32, frame.style.button_padding_y as f32));
+    layout.drop.drawn = false;
     if layout.style.as_ref().map(|(k, _)| k != &frame.style).unwrap_or(true) {
         let st = std::sync::Arc::new(apply_style(&frame.style));
         ui.ctx().set_global_style(st.clone());
@@ -567,11 +894,13 @@ pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event>
     if let Some((_, st)) = &layout.style { ui.set_style(st.clone()); }
     // the keyboard is the program's: egui's own Ctrl+Plus/Minus/0 interface zoom would take those keys
     ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
-    let typing = ui.ctx().egui_wants_keyboard_input();
+    let typing = ui.ctx().egui_wants_keyboard_input() || layout.drop.open.is_some();
     let area = ui.max_rect().size();
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(color(frame.background)))
         .show(ui, |ui| nodes(ui, &frame.nodes, &mut events, layout));
+    // an open dropdown whose node is no longer in the frame closes
+    if layout.drop.open.is_some() && !layout.drop.drawn { layout.drop.open = None; }
     let (raw, pointer, mac) = ui.input(|i| (i.events.clone(), i.pointer.latest_pos(), cfg!(target_os = "macos")));
     events.extend(input_events(&raw, pointer, area, typing, mac));
     tooltips(ui.ctx(), layout, &frame.style.tooltips);
@@ -762,6 +1091,7 @@ pub(crate) mod tests {
         }).drop_without_applying_deltas();
     }
 
+    /// A valid style for tests (the host's tests use it too).
     pub(crate) fn style() -> m::Style {
         let k = |v: u8| Color { r: v, g: v, b: v, a: 255 };
         let wv = || m::WidgetVisuals { bg_fill: k(60), weak_bg_fill: k(50), bg_stroke_width: 1.0, bg_stroke: k(90), corner_radius: 2,
@@ -780,7 +1110,123 @@ pub(crate) mod tests {
             icons: IconPalette { rest: vec![], hover: vec![], pressed: vec![], disabled: vec![] },
             tooltips: m::Tooltips { enabled: true, delay_ms: 500, expand_on_focus: true, expand_key: "F1".into(),
                 tip_max_width: 280, help_max_width: 420, help_max_height: 360 },
+            controls: controls_style(),
         }
+    }
+
+    fn mask(w: u32, h: u32) -> m::Mask { m::Mask { w, h, bits: vec![1; (w * h) as usize] } }
+
+    /// The look tokens of the new elements, in plain values: a 14-point check box, a 4-point track, 24-point popup rows.
+    pub(crate) fn controls_style() -> m::Controls {
+        let k = |v: u8| Color { r: v, g: v, b: v, a: 255 };
+        m::Controls {
+            pad_x: 8, icon_gap: 6, text_gap: 4, check_size: 14, check_radius: 3, check_on: k(120), check_off_edge: k(90), check_mark: k(255),
+            slider_track_h: 4, slider_track: k(60), slider_fill: k(120), slider_thumb_r: 6, slider_thumb: k(230),
+            tab_fill: k(30), tab_text: k(150), tab_active_fill: k(70), tab_active_text: k(240), tab_underline: k(120), tab_underline_w: 2, tab_radius: 4,
+            popup_fill: k(40), popup_edge: k(70), popup_edge_width: 1.0, popup_radius: 4, popup_hover: k(55), popup_row_h: 24,
+            marks: m::Marks { chevron: mask(7, 4), check: mask(9, 7), spin_up: mask(7, 4), spin_down: mask(7, 4) },
+            selected_fill: k(60), selected_edge: k(120),
+        }
+    }
+
+    fn text(t: &str) -> m::Text { m::Text { text: t.into(), size: 12.0, font: Font::Proportional, color: k255() } }
+    fn k255() -> Color { Color { r: 255, g: 255, b: 255, a: 255 } }
+    fn face(t: &str) -> m::Face { m::Face { pic: m::Pic::None, text: text(t), show_text: true, trail: m::Trail::None } }
+    fn lab(s: &str) -> m::Label { m::Label::new(s, "label").unwrap() }
+
+    /// Draws `nodes` in a 400 x 300 window for each input in turn on one layout and returns the events of each frame.
+    fn run_frames(nodes: Vec<Node>, frames: Vec<Vec<egui::Event>>) -> Vec<Vec<Event>> {
+        let f = Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), nodes };
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        frames.into_iter().enumerate().map(|(i, input)| {
+            let mut raw = egui::RawInput::default();
+            raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0)));
+            raw.time = Some(i as f64 / 60.0);
+            raw.events = input;
+            let mut ev = Vec::new();
+            ctx.run_ui(raw, |ui| { ev = draw(ui, &f, &mut layout); }).drop_without_applying_deltas();
+            ev
+        }).collect()
+    }
+
+    fn nothing() -> Vec<egui::Event> { vec![] }
+
+    /// A checkbox sends the value it would take; a dropdown opens, then sends the index of the row clicked; a disabled one
+    /// sends nothing (WG-6898).
+    #[test]
+    fn checkbox_and_dropdown_send_their_choice_and_disabled_sends_nothing() {
+        let tip = Tip::default;
+        let boxn = |enabled| Node::Checkbox { id: 3, rect: m::Rect { x: 10, y: 10, w: 120, h: 24 }, label: lab("Pixel-Perfect"), checked: false,
+            text: text("Pixel-Perfect"), enabled, tip: tip() };
+        let ev = run_frames(vec![boxn(true)], vec![nothing(), click(Pos2::new(20.0, 22.0)), nothing()]);
+        assert!(ev.concat().contains(&Event::Toggled(3, true)), "{ev:?}");
+        let ev = run_frames(vec![boxn(false)], vec![nothing(), click(Pos2::new(20.0, 22.0)), nothing()]);
+        assert!(ev.concat().is_empty(), "{ev:?}");
+        let opts = || (0..3).map(|i| m::Choice { label: lab(&format!("Opt{i}")), face: face(&format!("Opt{i}")), enabled: true }).collect::<Vec<_>>();
+        let dd = Node::Dropdown { id: 4, rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: lab("Zoom"), face: face("Opt0"), options: opts(),
+            selected: 0, enabled: true, tip: tip() };
+        // frame 1 opens the list, frame 2 draws it, frame 3 clicks the third row (24-point rows from the control's bottom edge, y 74)
+        let ev = run_frames(vec![dd], vec![nothing(), click(Pos2::new(30.0, 62.0)), nothing(), click(Pos2::new(30.0, 74.0 + 24.0 * 2.0 + 12.0)), nothing()]);
+        assert!(ev.concat().contains(&Event::Choice(4, 2)), "{ev:?}");
+    }
+
+    /// A spin arrow steps by `step` and commits; a slider click maps its x to the value, rounded to the step (WG-6898).
+    #[test]
+    fn spin_arrow_and_slider_click_send_numbers() {
+        let spin = Node::Spin { id: 5, rect: m::Rect { x: 10, y: 10, w: 56, h: 24 }, label: lab("Brush size"), value: 5, min: 1, max: 9, step: 2,
+            enabled: true, tip: Tip::default() };
+        // the up arrow is the top half of the right 13 points
+        let ev = run_frames(vec![spin], vec![nothing(), click(Pos2::new(60.0, 16.0)), nothing()]).concat();
+        assert!(ev.contains(&Event::NumberChanged(5, 7)) && ev.contains(&Event::NumberCommitted(5, 7)), "{ev:?}");
+        let sl = || Node::Slider { id: 6, rect: m::Rect { x: 10, y: 50, w: 112, h: 24 }, label: lab("Zoom level"), value: 0, min: 0, max: 100, step: 10,
+            enabled: true, tip: Tip::default() };
+        // track from x = 16 to 116 (thumb radius 6): the middle, 66, is 50
+        let ev = run_frames(vec![sl()], vec![nothing(), click(Pos2::new(66.0, 62.0)), nothing()]).concat();
+        assert!(ev.contains(&Event::NumberChanged(6, 50)), "{ev:?}");
+    }
+
+    /// The model refuses what no host can draw: a dropdown with no options or a selection past them, a stepped control whose
+    /// range or step is empty, an image whose pixels are not its size (WG-6898).
+    #[test]
+    fn new_nodes_are_refused_when_they_cannot_be_drawn() {
+        let frame = |n| Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), nodes: vec![n] };
+        let r = m::Rect { x: 0, y: 0, w: 100, h: 24 };
+        let dd = |options: Vec<m::Choice>, selected| Node::Dropdown { id: 1, rect: r, label: lab("Zoom"), face: face("x"), options, selected, enabled: true, tip: Tip::default() };
+        let one = || vec![m::Choice { label: lab("One"), face: face("One"), enabled: true }];
+        assert!(frame(dd(vec![], 0)).validate().is_err());
+        assert!(frame(dd(one(), 1)).validate().is_err());
+        assert!(frame(dd(one(), 0)).validate().is_ok());
+        let st = |min, max, step| Node::Spin { id: 2, rect: r, label: lab("Size"), value: 1, min, max, step, enabled: true, tip: Tip::default() };
+        assert!(frame(st(5, 1, 1)).validate().is_err());
+        assert!(frame(st(0, 9, 0)).validate().is_err());
+        assert!(frame(st(0, 9, 1)).validate().is_ok());
+        let im = |cell: u32| Node::Image { id: 3, rect: r, label: lab("Thumbnail"), surface: 7, backdrop: Some((k255(), k255(), cell)), tip: Tip::default() };
+        assert!(frame(im(0)).validate().is_err());
+        assert!(frame(im(4)).validate().is_ok());
+    }
+
+    /// A face wider than its box is reported as `text-overflow`, by kind, id and label; one that fits is not (WG-6898).
+    #[test]
+    fn text_that_does_not_fit_is_reported() {
+        let btn = |w, t: &str| Node::FaceButton { id: 9, rect: m::Rect { x: 0, y: 0, w, h: 24 }, label: lab("Go"), face: face(t), enabled: true, selected: false, tip: Tip::default() };
+        let measure = |t: &m::Text| (t.text.len() as f32 * 7.0, 14.0);
+        let fits = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), nodes: vec![btn(80, "Ink")] }, &measure);
+        assert!(fits.is_empty(), "{fits:?}");
+        let over = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), nodes: vec![btn(40, "A long label")] }, &measure);
+        assert_eq!(over.len(), 1);
+        assert_eq!(over[0].kind, crate::layoutcheck::Kind::TextOverflow);
+    }
+
+    /// The view dump carries the icon name and the enclosing groups after the text, each after a tab (WG-6898).
+    #[test]
+    fn view_dump_names_the_icon_and_the_group() {
+        let g = m::Glyph { w: 1, h: 1, cells: vec![1] };
+        let mut f = face("Zoom in"); f.pic = m::Pic::Glyph("ui:glyph.plus".into(), g);
+        let nodes = vec![Node::Group { rect: m::Rect { x: 0, y: 0, w: 100, h: 24 }, label: lab("Viewport toolbar"), children: vec![
+            Node::FaceButton { id: 7, rect: m::Rect { x: 0, y: 0, w: 28, h: 24 }, label: lab("Zoom in"), face: f, enabled: true, selected: false, tip: Tip::default() }] }];
+        let d = crate::script::dump_view(&nodes);
+        assert_eq!(d, "group - 0 0 100 24 - Viewport toolbar\t-\t-\n  face_button 7 0 0 28 24 e Zoom in\\tZoom in\tui:glyph.plus\tViewport toolbar\n");
     }
 
     /// One frame of a text field (id 1) and a number field (id 2); `raw` is the input of the frame.
