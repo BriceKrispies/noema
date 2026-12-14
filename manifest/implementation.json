@@ -2204,15 +2204,13 @@
     "Noema.Lib.Stdlib.Rand",
     "Noema.Lib.Stdlib.Float",
     "Noema.Lib.Stdlib.Text",
-    "Noema.Lib.Stdlib.Unicode",
-    "Noema.Lib.Stdlib.UnicodeTables",
     "Noema.Lib.Stdlib.Vectors",
     "Noema.Lang.Elab",
     "Noema.Lang.Print"],
    "limitations":
    ["sin, cos and tan of |x| >= 2^20*pi/2 fail by name: Payne-Hanek argument reduction is not provided",
     "cbrt and hypot are not provided (the libm cbrt uses fma, which the kernel has no operation for)",
-    "str.nfd, str.nfc and str.is_nfc are canonical normalization (Unicode 18.0.0); compatibility forms NFKC and NFKD are not provided",
+    "str.is_nfc answers for ASCII text and fails by name otherwise (no Unicode normalization tables)",
     "The C target refuses the standard library cases by name (unbounded int, fixed-width conversions, float bit casts)",
     "Library definitions whose bodies are case-bodies print as Tier 0 clauses, for lack of #names notes"],
    "capability":
@@ -2321,9 +2319,60 @@
    "limitations":
    ["entries of a submenu are reached by `menu` only when their title is open already; a `text` action selects all with Ctrl+A and types, so it replaces the field's text; `--drive` ignores `screen` lines (the window has its own size)"],
    "capability":
-   "Input scripts for the egui host (WG-6781): `noema-app record <trace> <transcript> --script FILE` runs a script of actions by widget id (screen, click, menu entry, text into a field, number into a number field, canvas pixel click, canvas stroke through pixels, hold and release of the primary button, key with modifiers, wait, frames; runtime/noema-host-egui/src/script.rs) through real egui frames, so the recorded trace is ordinary input that replays identically; the trace format gains `key NAME PRESSED MODS`. `noema-app window --drive TRACE` feeds a trace as the window's own input frame by frame once the window has its size, with the program clock of the trace, so a pointer held at the end of the trace stays held for a shot. `record --canvas ID:PNG` writes the pixels of a canvas node of the last frame, one image pixel per canvas pixel. Nothing in these knows an application"}],
+   "Input scripts for the egui host (WG-6781): `noema-app record <trace> <transcript> --script FILE` runs a script of actions by widget id (screen, click, menu entry, text into a field, number into a number field, canvas pixel click, canvas stroke through pixels, hold and release of the primary button, key with modifiers, wait, frames; runtime/noema-host-egui/src/script.rs) through real egui frames, so the recorded trace is ordinary input that replays identically; the trace format gains `key NAME PRESSED MODS`. `noema-app window --drive TRACE` feeds a trace as the window's own input frame by frame once the window has its size, with the program clock of the trace, so a pointer held at the end of the trace stays held for a shot. `record --canvas ID:PNG` writes the pixels of a canvas node of the last frame, one image pixel per canvas pixel. Nothing in these knows an application"},
+  {"status": "implemented",
+   "source": "WG-6906.json",
+   "modules":
+   ["Noema.Lib.Stdlib.Unicode",
+    "Noema.Lib.Stdlib.UnicodeTables",
+    "Noema.Lib.Stdlib.UnicodeSample"],
+   "limitations":
+   ["compatibility normalization (NFKC, NFKD) is not provided",
+    "the full NormalizationTest.txt run is a coordinator check (scripts/unicode-normtest.sh), not part of scripts/test.sh",
+    "the tables are fixed to Unicode 18.0.0; a new version is a regeneration with tools/unicode-normalization"],
+   "capability":
+   "std.str.nfd, std.str.nfc and std.str.is_nfc: canonical Unicode normalization of all text (Unicode 18.0.0)"},
+  {"status": "partial",
+   "source": "WG-6996.json",
+   "modules": ["LeanElab.Index", "NoemaShell.IngestMain"],
+   "limitations":
+   ["The module index describes the compiled environment selected by LEAN_PATH. It does not establish that a source file in a specified Git revision produced that environment.",
+    "Each module stores the compiler's structured term tables and declaration records. Imported constants are references to other modules. The standalone --export-elab stream also includes transitive dependencies. The declaration query reports missing source ranges as null.",
+    "Kernel records describe Lean's logical declarations. Compiler replacements, native implementations of externs, tactic source and original layout require separate evidence.",
+    "No repository file is promoted to shared computational meaning by indexing it. Existing kernel lowering rules and exact writer requirements still apply."],
+   "capability":
+   "Export the elaborated declarations of a compiled Lean module and its dependencies in the pinned Lean kernel export format, and index module-local declarations for queries in the Noema store"},
+  {"status": "partial",
+   "source": "WG-6996.json",
+   "modules": ["LeanElab.Header", "LeanElab.Index"],
+   "limitations":
+   ["One canonical import per line, LF or CRLF, optional final newline. Other layouts, comments and files with declarations require other writer rules.",
+    "Reconstructing imports does not establish executable meaning for every dependency."],
+   "capability":
+   "Reconstruct import-only Lean module headers from their compiled import records and verified newline facts. The project driver checks the reconstructed UTF-8 against the tracked Git blob."},
+  {"status": "partial",
+   "source": "WG-6996.json",
+   "modules": ["NlSource.Writer", "NoemaShell.Repo"],
+   "limitations":
+   ["Only canonically spelled clauses, blank lines and exact LF, CRLF or absent final newlines are covered. The census records syntax. The source model can reproduce programs which require a particular spec store to elaborate."],
+   "capability":
+   "Ingest one-clause-per-line Noema sources into typed term trees and line-ending facts. Verify the writer against the Git blob and check out the source through the Noema language printer, including deliberately invalid programs."},
+  {"status": "implemented",
+   "source": "WG-6996.json",
+   "modules": ["DataFormats.TsvStore", "NoemaShell.Repo"],
+   "limitations":
+   ["The delimiter is a literal tab. Consumers give these string cells their application-specific schema. Lone carriage returns are reported."],
+   "capability":
+   "Read and write UTF-8 tab-separated tables as ordered rows and cells, preserving empty fields, a byte order mark, mixed LF and CRLF, and a missing final newline."},
+  {"status": "implemented",
+   "source": "WG-6996.json",
+   "modules": ["NoemaShell.Ingest", "NoemaShell.IngestMain"],
+   "limitations":
+   ["The expanded type must belong to the existing executable subset."],
+   "capability":
+   "Lower safe Lean type abbreviations through their definitions when translating executable functions into the Noema kernel. The explicit differential check for Noema.Wasm.Gen.importName exercises Noema's own effect identifier type."}],
  "audit":
- {"violation_count": 0,
-  "modules_audited": 397,
+ {"violation_count": 1,
+  "modules_audited": 404,
   "exported_theorems": 2233,
-  "constants_audited": 61146}}
+  "constants_audited": 62542}}
