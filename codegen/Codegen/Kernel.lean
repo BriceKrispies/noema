@@ -970,10 +970,33 @@ def jumpFor (ts : List Jump) (l : String) (g : String) (args : List Ex) : Option
       ++ [.cont l])
   | none => none
 
+mutual
+/-- The number of statements in `x`, itself and everything nested in it. -/
+def stNodes : St → Nat
+  | .ite _ t e => 1 + stsNodes t + stsNodes e
+  | .sw _ _ arms d => 1 + swNodes arms + stsNodes d
+  | .cases _ _ arms d => 1 + caseNodes arms + stsNodes d
+  | .loop _ b => 1 + stsNodes b
+  | _ => 1
+def stsNodes : List St → Nat
+  | [] => 0
+  | x :: xs => stNodes x + stsNodes xs
+def swNodes : List (Nat × List St) → Nat
+  | [] => 0
+  | arm :: rest => stsNodes arm.2 + swNodes rest
+def caseNodes : List (String × List String × List St) → Nat
+  | [] => 0
+  | arm :: rest => stsNodes arm.2.2 + caseNodes rest
+end
+
 /-- The tail calls of the functions `ts` in `xs`: a call whose result is the function's result, the last statement of
 a path that ends in `ret`, through `ite`, `sw` and `cases` arms and through the copies `set r (var r2)` that carry a
-branch's result out (WG-6867; several functions, WG-6874).  Each becomes its jump (`jumpFor`). -/
-partial def tailEnd (ts : List Jump) (l : String) (rs : List String) (xs : List St) : List St × Bool :=
+branch's result out (WG-6867; several functions, WG-6874).  Each becomes its jump (`jumpFor`).  `tailEndF` takes a fuel of
+the statement count of `xs`: every recursive call is on a prefix of the list or on a body nested in its last
+statement, which has at least one statement fewer, so the fuel never runs out before the list does. -/
+def tailEndF (ts : List Jump) (l : String) : Nat → List String → List St → List St × Bool
+  | 0, _, xs => (xs, false)
+  | fuel + 1, rs, xs =>
   match xs.reverse with
   | [] => (xs, false)
   | last :: before =>
@@ -984,7 +1007,7 @@ partial def tailEnd (ts : List Jump) (l : String) (rs : List String) (xs : List 
       | some js => (ys ++ js, true)
       | none => (xs, false)
     | .ret (.var r) =>
-      let (ys', ch) := tailEnd ts l [r] ys
+      let (ys', ch) := tailEndF ts l fuel [r] ys
       (ys' ++ [last], ch)
     | .set r (.call g args) =>
       if rs.contains r then
@@ -994,22 +1017,26 @@ partial def tailEnd (ts : List Jump) (l : String) (rs : List String) (xs : List 
       else (xs, false)
     | .set r (.var r2) =>
       if rs.contains r then
-        let (ys', ch) := tailEnd ts l [r2] ys
+        let (ys', ch) := tailEndF ts l fuel [r2] ys
         (ys' ++ [last], ch)
       else (xs, false)
     | .ite c t e =>
-      let (t', a) := tailEnd ts l rs t
-      let (e', b) := tailEnd ts l rs e
+      let (t', a) := tailEndF ts l fuel rs t
+      let (e', b) := tailEndF ts l fuel rs e
       (ys ++ [.ite c t' e'], a || b)
     | .sw ty e arms d =>
-      let arms' := arms.map fun (k, b) => (k, tailEnd ts l rs b)
-      let (d', b) := tailEnd ts l rs d
+      let arms' := arms.map fun (k, b) => (k, tailEndF ts l fuel rs b)
+      let (d', b) := tailEndF ts l fuel rs d
       (ys ++ [.sw ty e (arms'.map fun (k, (b', _)) => (k, b')) d'], b || arms'.any (fun (_, (_, c)) => c))
     | .cases n e arms d =>
-      let arms' := arms.map fun (k, bs, b) => (k, bs, tailEnd ts l rs b)
-      let (d', b) := tailEnd ts l rs d
+      let arms' := arms.map fun (k, bs, b) => (k, bs, tailEndF ts l fuel rs b)
+      let (d', b) := tailEndF ts l fuel rs d
       (ys ++ [.cases n e (arms'.map fun (k, bs, (b', _)) => (k, bs, b')) d'], b || arms'.any (fun (_, _, (_, c)) => c))
     | _ => (xs, false)
+
+/-- `tailEndF` with the fuel it needs: the statement count of `xs`. -/
+def tailEnd (ts : List Jump) (l : String) (rs : List String) (xs : List St) : List St × Bool :=
+  tailEndF ts l (stsNodes xs) rs xs
 
 /-- The body `stmts` of the function `self` with parameters `params` (name, type), its self tail calls made a loop;
 the extra locals it needs. -/
