@@ -204,6 +204,20 @@ private def writeHeader (v : DataVal) : Except String (String × String) := do
   unless Noema.Hash.sha256HexBA src.toUTF8 == digest do throw "rendered header differs from indexed source"
   return (digest, src)
 
+/-- A compiler import owns native mapped regions and extension state. Run it in a
+short-lived process so none of that state survives into a subsequent module. -/
+def exportModule (raw : String) (digest : Option String) : IO UInt32 := do
+  let some mod := Syntax.decodeNameLit ("`" ++ raw) | throw (IO.userError "invalid Lean module name")
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{module := mod}] {}
+  let some data := (env.getModuleIdx? mod).bind (fun i => env.header.moduleData[i.toNat]?)
+    | throw (IO.userError s!"missing module: {mod}")
+  let layout := Header.layout data digest
+  let txn ← transaction env mod data layout
+  IO.println (Noema.Json.J.obj [("module", .str raw), ("declarations", .num data.constants.size),
+    ("exactHeader", .bool (layout matches .con _ 1 _)), ("_commit", txn)]).render
+  return 0
+
 def plugin : NoemaShell.Plugin where
   name := "lean-elab"
   claimers := [{name := "lean-elab", claims := fun path _ => path.endsWith ".lean"}]
@@ -219,21 +233,16 @@ def plugin : NoemaShell.Plugin where
     "Index a compiled Lean module. Params: module, optional sourceSha256 of the Git blob to verify an import-only writer.",
     fun _ p => do
       let some raw := Repo.param? p "module" | return Repo.errOf Api.eParams "module is required"
-      let some mod := Syntax.decodeNameLit ("`" ++ raw) | return Repo.errOf Api.eParams "invalid module name"
+      if (Syntax.decodeNameLit ("`" ++ raw)).isNone then return Repo.errOf Api.eParams "invalid module name"
       Repo.ioErr do
-        initSearchPath (← findSysroot)
-        -- The server can index many modules in one process. Only the freshly rendered
-        -- response escapes the callback, so the compiler's mapped regions can be freed.
-        let encoded ← unsafe withImportModules #[{module := mod}] {} fun env => do
-          let some data := (env.getModuleIdx? mod).bind (fun i => env.header.moduleData[i.toNat]?)
-            | throw (IO.userError s!"missing module: {mod}")
-          let layout := Header.layout data (Repo.param? p "sourceSha256")
-          let txn ← transaction env mod data layout
-          return (Noema.Json.J.obj [("module", .str raw), ("declarations", .num data.constants.size),
-            ("exactHeader", .bool (layout matches .con _ 1 _)), ("_commit", txn)]).render
-        match Noema.Json.parse encoded with
+        let exe ← IO.appPath
+        let args := #["--export-lean-module", raw] ++ (Repo.param? p "sourceSha256").toList.toArray
+        let worker ← IO.Process.output {cmd := exe.toString, args}
+        unless worker.exitCode == 0 do
+          throw (IO.userError s!"{raw}: Lean compiler worker exited {worker.exitCode}: {worker.stderr.trimAscii}")
+        match Noema.Json.parse worker.stdout with
         | .ok reply => return reply
-        | .error e => throw (IO.userError s!"{mod}: invalid transaction: {e}")),
+        | .error e => throw (IO.userError s!"{raw}: invalid compiler transaction: {e}")),
     ("lean.writeHeader", "Reconstruct a verified import-only Lean source file from the stored compiler imports and newline facts. Params: module.",
     fun sv p => pure <| do
       let some mod := Repo.param? p "module" | Repo.errOf Api.eParams "module is required"
