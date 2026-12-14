@@ -49,3 +49,20 @@ export function clicks(el: HTMLElement): number {
   });
   return count;
 }
+
+declare function hostFetch(key: string): Promise<number>;
+
+// a reaction on a host promise (WG-6976): the fetch is the host request, the reaction is not; the
+// callback's own host read follows it in both runs
+export async function fetchThen(k: string): Promise<number> {
+  return await hostFetch(k).then((n) => hostRead("after") + n);
+}
+
+async function readyValue(): Promise<number> {
+  return 5;
+}
+
+// a reaction on a promise of the program whose handler makes a host request (WG-6976)
+export async function readyThen(): Promise<number> {
+  return await readyValue().then(() => hostRead("ready"));
+}

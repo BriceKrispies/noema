@@ -458,12 +458,27 @@ fn surface_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id
     }
 }
 
+/// The scale at which a `sw` x `sh` surface fits a `w` x `h` node with `margin` points free on each side (WG-6983,
+/// docs/design/app-runtime.md 6.3): the fit is `min(avail_w / sw, avail_h / sh)` over the node less the margins, floored
+/// to thousandths; `Exact` is that; `Steps` is the largest whole number not above it when it is 1 or more, else the largest
+/// of 1/2, 1/4, 1/8, 1/16 not above it (1/16 when it is below that).  A node with no room left gives `0.0`.
+pub fn fit_scale(w: i32, h: i32, sw: u32, sh: u32, snap: m::Snap, margin: u32) -> f64 {
+    let free = |len: i32| (len as i64 - 2 * margin as i64).max(0);
+    let thousandths = |avail: i64, s: u32| avail * 1000 / s.max(1) as i64;
+    let fit = thousandths(free(w), sw).min(thousandths(free(h), sh));
+    match snap {
+        m::Snap::Exact => fit as f64 / 1000.0,
+        m::Snap::Steps if fit >= 1000 => (fit / 1000) as f64,
+        m::Snap::Steps => [500, 250, 125].iter().find(|s| fit >= **s).map_or(0.0625, |s| *s as f64 / 1000.0),
+    }
+}
+
 /// Where a surface node shows surface pixel (0, 0), in points, and the points one pixel covers: the zoom (`ZoomFit`:
-/// the largest scale at which the `sw` x `sh` surface fits the node) with the surface point `cx, cy` (thousandths)
-/// at the centre of the node.  The window and the scripts that aim at surface pixels use this one function.
+/// `fit_scale` of the node) with the surface point `cx, cy` (thousandths) at the centre of the node.  The window and the
+/// scripts that aim at surface pixels use this one function.
 pub fn surface_geometry(r: m::Rect, view: &m::SurfaceView, sw: u32, sh: u32) -> (f64, f64, f64) {
     let scale = match view.zoom {
-        m::Zoom::Fit => (r.w as f64 / sw.max(1) as f64).min(r.h as f64 / sh.max(1) as f64),
+        m::Zoom::Fit { snap, margin } => fit_scale(r.w, r.h, sw, sh, snap, margin),
         m::Zoom::Scale(k) => k as f64 / 1000.0,
     };
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
@@ -1529,5 +1544,31 @@ pub(crate) mod tests {
         assert!(crate::model::check_glyph(&g, 3).is_err());
         assert!(crate::model::check_glyph(&g, 4).is_ok());
         assert!(crate::model::check_glyph(&Glyph { w: 2, h: 1, cells: vec![1] }, 4).is_err());
+    }
+
+    /// WG-6983: the fitted scale of a surface node: `Steps` with a margin, `Exact` the floor in thousandths, and the 1/2..1/16
+    /// steps below 1; the reported scale (`milli` of `surface_geometry`) is the snapped one.
+    #[test]
+    fn fit_snaps_to_steps_and_keeps_the_margin() {
+        use m::Snap::{Exact, Steps};
+        // 1276 x 697 free points over 64 x 64: 10.89 fits, so 10
+        assert_eq!(fit_scale(1308, 729, 64, 64, Steps, 16), 10.0);
+        assert_eq!(fit_scale(1308, 729, 64, 64, Exact, 0), 11.390);
+        assert_eq!(fit_scale(1308, 729, 64, 64, Exact, 16), 10.890);
+        assert_eq!(fit_scale(1308, 729, 64, 64, Steps, 0), 11.0);
+        // exactly 1 and just under 1
+        assert_eq!(fit_scale(64, 64, 64, 64, Steps, 0), 1.0);
+        assert_eq!(fit_scale(63, 63, 64, 64, Steps, 0), 0.5);
+        // below 1: 1/2, 1/4, 1/8, 1/16, and 1/16 when the fit is smaller still
+        for (side, want) in [(40, 0.5), (32, 0.5), (31, 0.25), (16, 0.25), (15, 0.125), (8, 0.125), (7, 0.0625), (4, 0.0625), (2, 0.0625)] {
+            assert_eq!(fit_scale(side, side, 64, 64, Steps, 0), want, "side {side}");
+        }
+        // a margin that leaves no room, and a surface of 0 pixels
+        assert_eq!(fit_scale(30, 30, 64, 64, Steps, 16), 0.0625);
+        assert_eq!(fit_scale(30, 30, 64, 64, Exact, 16), 0.0);
+        let view = m::SurfaceView { surface: 1, zoom: m::Zoom::Fit { snap: Steps, margin: 16 }, cx: 32_000, cy: 32_000, layers: vec![],
+                                    backdrop: None, hover: false, cursor: m::Cursor::None };
+        let (ox, oy, scale) = surface_geometry(m::Rect { x: 0, y: 0, w: 1308, h: 729 }, &view, 64, 64);
+        assert_eq!((scale, ox, oy), (10.0, 654.0 - 320.0, 364.5 - 320.0));
     }
 }

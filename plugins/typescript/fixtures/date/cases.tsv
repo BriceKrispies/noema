@@ -135,3 +135,22 @@ d134	src/date.ts:stringOf	num:bff0000000000000
 d135	src/date.ts:utcStringOf	num:0000000000000000
 d136	src/date.ts:utcStringOf	num:427a25a3ee17b000
 d137	src/date.ts:utcStringOf	num:nan
+d138	src/date.ts:nowMs	host:num:4278bcfe56800000
+d139	src/date.ts:nowMs
+d140	src/date.ts:todayIso	host:num:4278df74f8018000
+d141	src/date.ts:isoTrim	num:0000000000000000
+d142	src/date.ts:isoTrim	num:4278df74f8093000
+d143	src/date.ts:isoTrim	num:nan
+d144	src/date.ts:fromText	str:0032003000320034002d00310033002d00300031
+d145	src/date.ts:fromText	str:0032003000320034002d00300031002d00300031005400320035003a00300030003a00300030
+d146	src/date.ts:fromText	str:0032003000320034002d00300033002d00300031005400310030003a00330030
+d147	src/date.ts:parseIso	str:0032003000320034002d00300033002d00300031
+d148	src/date.ts:todayIso
+d149	src/date.ts:dayOfDefault	host:num:4278df74f8018000
+d150	src/date.ts:dayOfDefault	num:4278df74f8018000
+d151	src/date.ts:dayOfDefault	undef	host:num:0000000000000000
+d152	src/date.ts:nowMs	host:num:c08f400000000000
+d153	src/date.ts:nowMs	host:num:nan
+d154	src/date.ts:todayIso	host:num:4278bcfe56800800
+d155	src/date.ts:todayIso	host:num:nan
+d156	src/date.ts:dayOfDefault	host:num:c194997000000000
