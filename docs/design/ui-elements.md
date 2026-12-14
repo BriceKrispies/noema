@@ -30,8 +30,10 @@ application, and the host could neither measure nor check them. Measured by the 
    `text-overflow` finding naming kind, id and label.
 6. **A menu title is a face's padding apart.** The titles of a `MenuBar` are padded by `Controls.pad_x` on each side, like
    every face, and laid edge to edge with no item spacing, so two titles are `2 * pad_x` apart and the hover fill (the
-   `hovered` widget state) and the open fill (the `open` widget state) each cover one whole title, the bar's full height.
-   egui's own menu style (2 points of padding) ran the titles together (WG-6997).
+   `hovered` widget state, with its outline) and the open fill (the `open` widget state) each cover one whole title: a
+   square box the full height of the `MenuBar` rectangle. The title of the open menu is drawn in the `open` state, as an open
+   combo box is. egui's own menu style (2 points of padding, a short rounded hover tint, the hover state for an open title)
+   ran the titles together and hid which menu was open (WG-6997).
 7. **Everything is nameable.** Each element carries a `Label` (accessibility name), a `tip` and a `help` as the existing
    controls do (std-ui-tooltips), and appears in the view dump with its role, label, icon name and group (section 8).
 
