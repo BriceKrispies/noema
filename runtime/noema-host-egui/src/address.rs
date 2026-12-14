@@ -26,8 +26,9 @@ pub const HOST_NAMES: [&str; 2] = ["~more", "~option"];
 pub const DUMP_ONLY: [&str; 2] = ["~text", "~fault"];
 
 /// The key of a segment.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Key {
+    #[default]
     None,
     Num(u64),
     Text(String),
@@ -89,6 +90,11 @@ impl fmt::Display for Seg {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}{}", self.name, self.key)
     }
+}
+
+/// A key as one space-free word of a transcript (`#3`, `#'a\u{20}b'`): its canonical text with spaces written `\u{20}`.
+pub fn format_key(k: &Key) -> String {
+    k.to_string().replace(' ', "\\u{20}")
 }
 
 /// The canonical text of a path of segments.
@@ -822,6 +828,13 @@ impl Table {
     }
 
     /// The entry at a canonical address.
+    /// The node a pointer at `(x, y)` lands on: the last node in tree order whose hit area holds the point.
+    pub fn hit_at(&self, x: f32, y: f32) -> Option<&Entry> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|e| !e.is_pseudo() && takes_pointer(e.role) && e.hit_areas().iter().any(|a| a.contains(x, y)))
+    }
     pub fn get(&self, address: &str) -> Option<&Entry> {
         self.entries.iter().find(|e| e.address == address)
     }
@@ -1347,6 +1360,484 @@ fn absence_explained(a: &str, t: &Table, dumps: &[(String, Table)]) -> bool {
         }
     }
     false
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The addresses of a frame (section 4)
+
+use crate::model::{self, AtRole, Frame, MenuItem, Node, Scope};
+
+/// The segment text of a node's `At`: its name and key (`layer#12`).
+pub fn segment(at: &model::At) -> String {
+    Seg {
+        name: at.name.clone(),
+        key: at.key.clone(),
+    }
+    .to_string()
+}
+
+/// `prefix/seg`, or `seg` at the top.
+pub fn join(prefix: &str, seg: &str) -> String {
+    if prefix.is_empty() {
+        seg.to_string()
+    } else {
+        format!("{prefix}/{seg}")
+    }
+}
+
+/// One addressed place of a frame, known from the frame alone (no layout): its address, role, model rectangle (`None`
+/// for menus and their items, which the host lays out), states the model fixes, label, value and routing id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub address: String,
+    pub role: Role,
+    pub rect: Option<model::Rect>,
+    pub state: States,
+    pub label: String,
+    pub value: String,
+    pub id: Option<u32>,
+    /// the address of the scope the place is inside (`""` at the top)
+    pub scope: String,
+}
+
+impl Place {
+    pub fn is_pseudo(&self) -> bool {
+        self.address.rsplit('/').next().is_some_and(|l| DUMP_ONLY.contains(&l))
+    }
+}
+
+/// A button-like role: the constructor's, or the `At`'s `Toggle` / `Radio`.
+fn button_role(r: AtRole) -> Role {
+    match r {
+        AtRole::Auto => Role::Button,
+        AtRole::Toggle => Role::Toggle,
+        AtRole::Radio => Role::Radio,
+    }
+}
+
+fn scope_role(s: Scope) -> Role {
+    match s {
+        Scope::Panel => Role::Panel,
+        Scope::List(_) => Role::List,
+        Scope::Row => Role::Row,
+        Scope::Dialog => Role::Dialog,
+        Scope::Popup => Role::Popup,
+        Scope::Toolbar => Role::Toolbar,
+        Scope::Group => Role::Group,
+    }
+}
+
+fn en(enabled: bool) -> States {
+    States::default().with(States::ENABLED, enabled)
+}
+
+/// What one node is, for addressing: its `At`, role, model states, label and value, and its children (a `Region` and a
+/// `Scoped` are scopes; a `Clip` and a `Group` are transparent).  `None` for an unaddressed node.
+pub fn describe(n: &Node) -> Option<(&model::At, Role, States, String, String, u32)> {
+    let sel = |s: bool| States::default().with(States::SELECTED, s);
+    Some(match n {
+        Node::Button {
+            id,
+            at,
+            label,
+            enabled,
+            selected,
+            ..
+        }
+        | Node::IconButton {
+            id,
+            at,
+            label,
+            enabled,
+            selected,
+            ..
+        }
+        | Node::GlyphButton {
+            id,
+            at,
+            label,
+            enabled,
+            selected,
+            ..
+        }
+        | Node::FaceButton {
+            id,
+            at,
+            label,
+            enabled,
+            selected,
+            ..
+        } => (
+            at,
+            button_role(at.role),
+            States(en(*enabled).0 | sel(*selected).0),
+            label.as_str().into(),
+            String::new(),
+            *id,
+        ),
+        Node::Field { id, at, label, value, .. } => (at, Role::Field, en(true), label.as_str().into(), value.clone(), *id),
+        Node::Number { id, at, label, value, .. } => (at, Role::Number, en(true), label.as_str().into(), value.to_string(), *id),
+        Node::Canvas { id, at, label, w, h, .. } => (at, Role::Canvas, en(true), label.as_str().into(), format!("{w}x{h}"), *id),
+        Node::Surface { id, at, label, view, .. } => (at, Role::Canvas, en(true), label.as_str().into(), view.surface.to_string(), *id),
+        Node::Dropdown {
+            id,
+            at,
+            label,
+            options,
+            selected,
+            enabled,
+            ..
+        } => {
+            let v = options.get(*selected as usize).map(|o| o.label.as_str().to_string()).unwrap_or_default();
+            (at, Role::Dropdown, en(*enabled), label.as_str().into(), v, *id)
+        }
+        Node::Checkbox {
+            id,
+            at,
+            label,
+            checked,
+            enabled,
+            ..
+        } => (
+            at,
+            Role::Checkbox,
+            en(*enabled).with(States::CHECKED, *checked),
+            label.as_str().into(),
+            String::new(),
+            *id,
+        ),
+        Node::Spin {
+            id,
+            at,
+            label,
+            value,
+            enabled,
+            ..
+        } => (at, Role::Spin, en(*enabled), label.as_str().into(), value.to_string(), *id),
+        Node::Slider {
+            id,
+            at,
+            label,
+            value,
+            enabled,
+            ..
+        } => (at, Role::Slider, en(*enabled), label.as_str().into(), value.to_string(), *id),
+        Node::Image { id, at, label, surface, .. } => (at, Role::Image, en(true), label.as_str().into(), surface.to_string(), *id),
+        Node::Tab {
+            id,
+            at,
+            label,
+            selected,
+            enabled,
+            ..
+        } => (
+            at,
+            Role::Tab,
+            States(en(*enabled).0 | sel(*selected).0),
+            label.as_str().into(),
+            String::new(),
+            *id,
+        ),
+        Node::Region {
+            id,
+            at,
+            label,
+            selected,
+            enabled,
+            ..
+        } => (
+            at,
+            Role::Region,
+            States(en(*enabled).0 | sel(*selected).0),
+            label.as_str().into(),
+            String::new(),
+            *id,
+        ),
+        Node::Scoped { at, scope, label, .. } => (at, scope_role(*scope), en(true), label.as_str().into(), String::new(), 0),
+        Node::NamedText { at, text, .. } => (at, Role::Text, en(true), String::new(), text.text.clone(), 0),
+        _ => return None,
+    })
+}
+
+/// The rectangle of a node, where it has one.
+pub fn node_rect(n: &Node) -> Option<model::Rect> {
+    Some(match n {
+        Node::Fill(r, _) | Node::Border(r, ..) | Node::Clip(r, _) | Node::MenuBar(r, _) | Node::Icon(r, ..) | Node::GlyphIcon(r, ..) => *r,
+        Node::Line { .. } => return None,
+        Node::Text { rect, .. }
+        | Node::Button { rect, .. }
+        | Node::Field { rect, .. }
+        | Node::Number { rect, .. }
+        | Node::Canvas { rect, .. }
+        | Node::IconButton { rect, .. }
+        | Node::GlyphButton { rect, .. }
+        | Node::Hint { rect, .. }
+        | Node::Surface { rect, .. }
+        | Node::Panel { rect, .. }
+        | Node::FaceButton { rect, .. }
+        | Node::Dropdown { rect, .. }
+        | Node::Checkbox { rect, .. }
+        | Node::Spin { rect, .. }
+        | Node::Slider { rect, .. }
+        | Node::Image { rect, .. }
+        | Node::Tab { rect, .. }
+        | Node::Region { rect, .. }
+        | Node::Group { rect, .. }
+        | Node::Scoped { rect, .. }
+        | Node::NamedText { rect, .. } => *rect,
+    })
+}
+
+/// The children of a node that are drawn inside it.
+pub fn children(n: &Node) -> &[Node] {
+    match n {
+        Node::Clip(_, c) | Node::Region { children: c, .. } | Node::Group { children: c, .. } | Node::Scoped { children: c, .. } => c,
+        _ => &[],
+    }
+}
+
+/// The menu places of one menu under `prefix`: the menu, then its items in order; every one is `hidden` until opened
+/// (the host clears the flag for the open path).
+fn menu_places(out: &mut Vec<Place>, prefix: &str, scope: &str, name: &str, label: &str, items: &[MenuItem]) {
+    let me = join(prefix, name);
+    out.push(Place {
+        address: me.clone(),
+        role: Role::Menu,
+        rect: None,
+        state: en(true),
+        label: label.into(),
+        value: String::new(),
+        id: None,
+        scope: scope.into(),
+    });
+    for it in items {
+        match it {
+            MenuItem::Entry {
+                id,
+                at,
+                label,
+                enabled,
+                checked,
+                ..
+            } => out.push(Place {
+                address: join(&me, &segment(at)),
+                role: Role::Item,
+                rect: None,
+                state: en(*enabled).with(States::CHECKED, *checked).with(States::HIDDEN, true),
+                label: label.as_str().into(),
+                value: String::new(),
+                id: Some(*id),
+                scope: me.clone(),
+            }),
+            MenuItem::Separator => {}
+            MenuItem::Sub { name, label, items, .. } => {
+                let at = out.len();
+                menu_places(out, &me, &me, name, label.as_str(), items);
+                out[at].state = out[at].state.with(States::HIDDEN, true);
+            }
+        }
+    }
+}
+
+/// Every place of `nodes` under `prefix`, in tree order (drawing order).  An unnamed text is a dump-only `~text` line of
+/// its scope; the options of a dropdown are its `~option#I` places, hidden while it is closed.
+pub fn places_in(out: &mut Vec<Place>, prefix: &str, nodes: &[Node]) {
+    for n in nodes {
+        if let Some((at, role, state, label, value, id)) = describe(n) {
+            let address = join(prefix, &segment(at));
+            out.push(Place {
+                address: address.clone(),
+                role,
+                rect: node_rect(n),
+                state,
+                label,
+                value,
+                id: (id != 0 || !matches!(n, Node::Scoped { .. } | Node::NamedText { .. })).then_some(id),
+                scope: prefix.into(),
+            });
+            if let Node::Dropdown { options, selected, .. } = n {
+                for (i, o) in options.iter().enumerate() {
+                    out.push(Place {
+                        address: join(&address, &format!("~option#{i}")),
+                        role: Role::Option,
+                        rect: None,
+                        state: en(o.enabled).with(States::SELECTED, i as u32 == *selected).with(States::HIDDEN, true),
+                        label: o.label.as_str().into(),
+                        value: String::new(),
+                        id: None,
+                        scope: address.clone(),
+                    });
+                }
+            }
+            places_in(out, &address, children(n));
+            continue;
+        }
+        match n {
+            Node::Text { rect, text, .. } => out.push(Place {
+                address: join(prefix, "~text"),
+                role: Role::Text,
+                rect: Some(*rect),
+                state: States::default(),
+                label: String::new(),
+                value: text.text.clone(),
+                id: None,
+                scope: prefix.into(),
+            }),
+            Node::MenuBar(_, menus) => {
+                for mn in menus {
+                    menu_places(out, prefix, prefix, &mn.name, mn.title.as_str(), &mn.items);
+                }
+            }
+            _ => places_in(out, prefix, children(n)),
+        }
+    }
+}
+
+/// Every place of a frame, in tree order.
+pub fn places(f: &Frame) -> Vec<Place> {
+    let mut out = Vec::new();
+    places_in(&mut out, "", &f.nodes);
+    out
+}
+
+/// What is wrong with the addresses of a frame (section 5.2): the first name that is not of the grammar, the first text
+/// key of a wrong form, and every address held by two or more nodes (in tree order of their first holder).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Problems {
+    pub name: Option<String>,
+    pub key: Option<(String, &'static str)>,
+    pub duplicates: Vec<String>,
+}
+
+fn names_of(nodes: &[Node], out: &mut Vec<(String, model::Key)>) {
+    for n in nodes {
+        if let Some((at, ..)) = describe(n) {
+            out.push((at.name.clone(), at.key.clone()));
+        }
+        if let Node::MenuBar(_, ms) = n {
+            fn items(is: &[MenuItem], out: &mut Vec<(String, model::Key)>) {
+                for it in is {
+                    match it {
+                        MenuItem::Entry { at, .. } => out.push((at.name.clone(), at.key.clone())),
+                        MenuItem::Sub { name, items: s, .. } => {
+                            out.push((name.clone(), Key::None));
+                            items(s, out)
+                        }
+                        MenuItem::Separator => {}
+                    }
+                }
+            }
+            for m in ms {
+                out.push((m.name.clone(), Key::None));
+                items(&m.items, out);
+            }
+        }
+        names_of(children(n), out);
+    }
+}
+
+/// The address problems of a frame.
+pub fn problems(f: &Frame) -> Problems {
+    let mut segs = Vec::new();
+    names_of(&f.nodes, &mut segs);
+    let mut p = Problems {
+        name: segs.iter().find(|(n, _)| !is_name(n)).map(|(n, _)| n.clone()),
+        key: segs.iter().find_map(|(n, k)| match k {
+            Key::Text(t) => key_text_problem(t).map(|w| (format!("{n}{k}"), w)),
+            _ => None,
+        }),
+        duplicates: Vec::new(),
+    };
+    let ps = places(f);
+    let mut count: HashMap<&str, u32> = HashMap::new();
+    for pl in ps.iter().filter(|p| !p.is_pseudo()) {
+        *count.entry(pl.address.as_str()).or_default() += 1;
+    }
+    for pl in ps.iter().filter(|p| !p.is_pseudo()) {
+        if count[pl.address.as_str()] > 1 && !p.duplicates.contains(&pl.address) {
+            p.duplicates.push(pl.address.clone());
+        }
+    }
+    p
+}
+
+/// Whether a node of this role takes the pointer (so it is subtracted from the hit area of what it is drawn over).
+fn takes_pointer(r: Role) -> bool {
+    !matches!(
+        r,
+        Role::Text | Role::Panel | Role::List | Role::Row | Role::Group | Role::Toolbar | Role::Fault
+    )
+}
+
+/// Whether `a` is `b` or an ancestor of it.
+fn is_ancestor(a: &str, b: &str) -> bool {
+    b == a || (b.len() > a.len() && b.starts_with(a) && b.as_bytes()[a.len()] == b'/')
+}
+
+/// The table of a drawn frame (section 7.1): every place of `places` that is not withheld, its rectangle as drawn
+/// (`drawn`), else its model rectangle; a menu item, a submenu or a dropdown option not drawn this frame is `hidden` with
+/// an empty rectangle, and one that is drawn is not.  The hit area of each node is its rectangle minus every node drawn
+/// later that takes the pointer and is not its ancestor (6.1).
+pub fn table_of(
+    places: Vec<Place>,
+    drawn: &dyn Fn(&str) -> Option<Area>,
+    withheld: &std::collections::BTreeSet<String>,
+    focus: Option<&str>,
+    header: Header,
+) -> Table {
+    let mut entries = Vec::new();
+    for p in places {
+        if withheld.contains(&p.address) {
+            continue;
+        }
+        let model = p.rect.map(|r| Area::new(r.x as f32, r.y as f32, r.w.max(0) as f32, r.h.max(0) as f32));
+        let (rect, hidden) = match (drawn(&p.address), model) {
+            (Some(a), _) => (a, false),
+            (None, Some(a)) if !p.state.has(States::HIDDEN) => (a, false),
+            _ => (Area::default(), true),
+        };
+        let state = p
+            .state
+            .with(States::HIDDEN, hidden)
+            .with(States::FOCUSED, focus == Some(p.address.as_str()));
+        entries.push(Entry {
+            address: p.address,
+            role: p.role,
+            rect,
+            state,
+            label: p.label,
+            value: p.value,
+            hit: Hit::Whole,
+            extra: vec![],
+        });
+    }
+    for i in 0..entries.len() {
+        if entries[i].rect.is_empty() || entries[i].is_pseudo() {
+            continue;
+        }
+        let mut parts = vec![entries[i].rect];
+        let mut by = None;
+        for later in &entries[i + 1..] {
+            if !takes_pointer(later.role) || later.rect.is_empty() || later.is_pseudo() || is_ancestor(&later.address, &entries[i].address) {
+                continue;
+            }
+            if parts.iter().any(|a| !a.intersect(&later.rect).is_empty()) {
+                parts = parts.iter().flat_map(|a| a.minus(&later.rect)).collect();
+                by = Some(later.address.clone());
+            }
+        }
+        if by.is_some() {
+            entries[i].hit = if parts.is_empty() {
+                Hit::Covered(by.unwrap_or_default())
+            } else {
+                // at most four parts: the largest
+                parts.sort_by(|a, b| (b.w * b.h).total_cmp(&(a.w * a.h)));
+                parts.truncate(4);
+                Hit::Parts(parts)
+            };
+        }
+    }
+    Table { header, entries }
 }
 
 #[cfg(test)]

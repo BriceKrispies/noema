@@ -137,6 +137,10 @@ pub struct App<P: Program> {
 
 impl<P: Program> App<P> {
     pub fn new(host: Host<P>, opts: WindowOpts, shared: Rc<RefCell<crate::shim::Shared>>) -> Self {
+        // the window is the shipped build: a frame with two nodes at one address is drawn without those addresses and
+        // reported, not refused (WG-6968, owner decision Q6 d); the headless test host refuses it
+        let mut host = host;
+        host.address_strict = false;
         let warm_left = opts.platform.as_ref().map(|(h, _)| h.warm).unwrap_or(0);
         let layout = Layout::for_surfaces(host.effects.surfaces.clone());
         App { host, layout, opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,

@@ -4,11 +4,18 @@
 
 use std::fmt;
 
+pub use crate::address::Key;
+
 /// Why the host will not draw a frame.  A frame it cannot draw faithfully is refused by name, never drawn partly.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModelError {
     EmptyLabel(&'static str),
-    DuplicateId(u32),
+    /// two or more nodes at one address (WG-6968; a test host refuses the frame, a shipped build draws it without them)
+    AddressDuplicate(Vec<String>),
+    /// a name that is not lower-case kebab of 1 to 48 characters (a frame built outside the language)
+    AddressName(String),
+    /// a text key that is empty or holds a control character
+    AddressKey { segment: String, what: &'static str },
     CanvasSize { id: u32 },
     /// a canvas whose damaged rectangle does not lie inside its `w` x `h` pixels
     CanvasDamage { id: u32 },
@@ -36,7 +43,9 @@ impl fmt::Display for ModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ModelError::EmptyLabel(w) => write!(f, "refused:ui.label: {w} has no accessibility label"),
-            ModelError::DuplicateId(id) => write!(f, "refused:ui.id: id {id} is used twice"),
+            ModelError::AddressDuplicate(a) => write!(f, "refused:ui.address.duplicate: two nodes are at {}", a.join(", ")),
+            ModelError::AddressName(n) => write!(f, "refused:ui.address.name-form: {n:?} is not a name (a..z first, then a..z, 0..9 and -, at most 48)"),
+            ModelError::AddressKey { segment, what } => write!(f, "refused:ui.address.key-form: {segment}: {what}"),
             ModelError::CanvasSize { id } => write!(f, "refused:ui.canvas: canvas {id} pixel count is not width x height"),
             ModelError::CanvasDamage { id } => write!(f, "refused:ui.canvas: canvas {id} damage rectangle is not inside the canvas"),
             ModelError::Surface { id, what } => write!(f, "refused:ui.surface: surface node {id}: {what}"),
@@ -89,15 +98,41 @@ impl Tip {
     pub fn new(tip: &str, help: &str) -> Tip { Tip { tip: tip.to_string(), help: help.to_string() } }
 }
 
+/// How a button behaves where its constructor does not say (`std.ui.Role`, WG-6968).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AtRole { #[default] Auto, Toggle, Radio }
+
+/// A node's address segment (`std.ui.At` without its routing id, which the node carries as `id`): its name, its key
+/// and its role (WG-6968, docs/design/ui-addressing.md).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct At { pub name: String, pub key: Key, pub role: AtRole }
+
+impl At {
+    /// a named, unkeyed segment of the role `Auto`
+    pub fn named(name: &str) -> At { At { name: name.to_string(), key: Key::None, role: AtRole::Auto } }
+    /// a named segment with a key
+    pub fn keyed(name: &str, key: Key) -> At { At { name: name.to_string(), key, role: AtRole::Auto } }
+}
+
+/// Which kind of scope a `Scoped` node is (`std.ui.Scope`); a list says which of its items the frame holds
+/// (`Window(first, total)`, `None` for all of them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope { Panel, List(Option<(u32, u32)>), Row, Dialog, Popup, Toolbar, Group }
+
+/// A key binding the program declares (`std.app.Binding`, owner decision Q12): the chord, the selector of the node it
+/// applies to (empty for the whole window) and what it does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Binding { pub chord: String, pub scope: String, pub description: String }
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuItem {
-    Entry { id: u32, label: Label, shortcut: String, enabled: bool, checked: bool, tip: Tip },
+    Entry { id: u32, at: At, label: Label, shortcut: String, enabled: bool, checked: bool, tip: Tip },
     Separator,
-    Sub { label: Label, items: Vec<MenuItem>, tip: Tip },
+    Sub { name: String, label: Label, items: Vec<MenuItem>, tip: Tip },
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Menu { pub title: Label, pub items: Vec<MenuItem>, pub tip: Tip }
+pub struct Menu { pub name: String, pub title: Label, pub items: Vec<MenuItem>, pub tip: Tip }
 
 /// A single-colour mask: `w * h` bytes, row-major from the top left, each 0 (clear) or 1 (set).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,49 +250,53 @@ pub enum Node {
     Border(Rect, f64, Color),
     Line { x0: i32, y0: i32, x1: i32, y1: i32, width: f64, color: Color },
     Text { rect: Rect, text: Text, h: Align, v: Align },
-    Button { id: u32, rect: Rect, label: Label, text: Text, enabled: bool, selected: bool, tip: Tip },
-    Field { id: u32, rect: Rect, label: Label, value: String, tip: Tip },
-    Number { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64, tip: Tip },
+    Button { id: u32, at: At, rect: Rect, label: Label, text: Text, enabled: bool, selected: bool, tip: Tip },
+    Field { id: u32, at: At, rect: Rect, label: Label, value: String, tip: Tip },
+    Number { id: u32, at: At, rect: Rect, label: Label, value: i64, min: i64, max: i64, tip: Tip },
     /// `pixels` are packed `0xAABBGGRR` words, row-major, `w * h` of them.  `revision` 0 is unversioned (the host
     /// compares the pixels); another revision promises the same pixels for the same `id` and revision, and `damage`
     /// (canvas pixels) is the only part that differs from revision `revision - 1` of the same `id`.
-    Canvas { id: u32, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32>, revision: u64, damage: Rect, tip: Tip },
+    Canvas { id: u32, at: At, rect: Rect, label: Label, w: u32, h: u32, pixels: Vec<u32>, revision: u64, damage: Rect, tip: Tip },
     Clip(Rect, Vec<Node>),
     MenuBar(Rect, Vec<Menu>),
     /// the set pixels of the mask in the colour, scaled to the rectangle with no smoothing
     Icon(Rect, Mask, Color),
     /// a button whose content is the mask, tinted with the text colour of the state it is drawn in
-    IconButton { id: u32, rect: Rect, label: Label, mask: Mask, enabled: bool, selected: bool, tip: Tip },
+    IconButton { id: u32, at: At, rect: Rect, label: Label, mask: Mask, enabled: bool, selected: bool, tip: Tip },
     /// a colour icon in a named state, each cell scaled to the rectangle with no smoothing
     GlyphIcon(Rect, Glyph, IconState),
     /// a button whose content is a colour icon in the state the host knows (disabled, pressed or selected, hover, rest)
-    GlyphButton { id: u32, rect: Rect, label: Label, glyph: Glyph, enabled: bool, selected: bool, tip: Tip },
+    GlyphButton { id: u32, at: At, rect: Rect, label: Label, glyph: Glyph, enabled: bool, selected: bool, tip: Tip },
     /// a region that is not a control but has a tooltip and an explainer (a status-bar segment, a list row, an overlay)
     Hint { rect: Rect, label: Label, tip: Tip },
     /// a host surface shown in the rectangle (WG-6874, docs/design/app-runtime.md 6.3): its pixels are the host's,
     /// written by the surface commands; the node says only how to show it
-    Surface { id: u32, rect: Rect, label: Label, view: SurfaceView, overlay: Vec<Mark>, tip: Tip },
+    Surface { id: u32, at: At, rect: Rect, label: Label, view: SurfaceView, overlay: Vec<Mark>, tip: Tip },
     /// a filled, bordered rectangle with rounded corners
     Panel { rect: Rect, fill: Color, edge: Color, edge_width: f64, radius: u8 },
     /// a button whose content is a face
-    FaceButton { id: u32, rect: Rect, label: Label, face: Face, enabled: bool, selected: bool, tip: Tip },
+    FaceButton { id: u32, at: At, rect: Rect, label: Label, face: Face, enabled: bool, selected: bool, tip: Tip },
     /// the closed face and a host-drawn popup of options; `Choice(id, index)` when one is picked
-    Dropdown { id: u32, rect: Rect, label: Label, face: Face, options: Vec<Choice>, selected: u32, enabled: bool, tip: Tip },
+    Dropdown { id: u32, at: At, rect: Rect, label: Label, face: Face, options: Vec<Choice>, selected: u32, enabled: bool, tip: Tip },
     /// a box and a text; `Toggled(id, on)` with the value the click would give
-    Checkbox { id: u32, rect: Rect, label: Label, checked: bool, text: Text, enabled: bool, tip: Tip },
+    Checkbox { id: u32, at: At, rect: Rect, label: Label, checked: bool, text: Text, enabled: bool, tip: Tip },
     /// a number field with up and down arrows
-    Spin { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: Tip },
+    Spin { id: u32, at: At, rect: Rect, label: Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: Tip },
     /// a track filled to the value, with a round thumb
-    Slider { id: u32, rect: Rect, label: Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: Tip },
+    Slider { id: u32, at: At, rect: Rect, label: Label, value: i64, min: i64, max: i64, step: i64, enabled: bool, tip: Tip },
     /// the host surface `surface` whole, fitted into the rectangle and centred, over the backdrop (a checkerboard of two
     /// colours in `cell`-point squares, or nothing); sends nothing (WG-6874: an image's pixels are never carried by the view)
-    Image { id: u32, rect: Rect, label: Label, surface: u32, backdrop: Option<(Color, Color, u32)>, tip: Tip },
+    Image { id: u32, at: At, rect: Rect, label: Label, surface: u32, backdrop: Option<(Color, Color, u32)>, tip: Tip },
     /// a tab: a face drawn as a tab of a strip
-    Tab { id: u32, rect: Rect, label: Label, face: Face, selected: bool, enabled: bool, tip: Tip },
+    Tab { id: u32, at: At, rect: Rect, label: Label, face: Face, selected: bool, enabled: bool, tip: Tip },
     /// a clickable area around `children`: `Click(id)` for a press that no control inside took
-    Region { id: u32, rect: Rect, label: Label, selected: bool, enabled: bool, tip: Tip, children: Vec<Node> },
+    Region { id: u32, at: At, rect: Rect, label: Label, selected: bool, enabled: bool, tip: Tip, children: Vec<Node> },
     /// a named region: draws its children, sends nothing
     Group { rect: Rect, label: Label, children: Vec<Node> },
+    /// an addressed scope (WG-6968): draws its children, sends nothing; its segment is the prefix of theirs
+    Scoped { rect: Rect, at: At, scope: Scope, label: Label, children: Vec<Node> },
+    /// an addressed text (WG-6968): drawn as `Text`, found by its address
+    NamedText { rect: Rect, at: At, text: Text, h: Align, v: Align },
 }
 
 /// How a surface is shown (`std.ui.Zoom`): fitted to the node, or a scale in thousandths of a point per pixel.
@@ -320,7 +359,7 @@ pub struct Style {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Frame { pub style: Style, pub background: Color, pub nodes: Vec<Node>, pub title: String }
+pub struct Frame { pub style: Style, pub background: Color, pub nodes: Vec<Node>, pub title: String, pub bindings: Vec<Binding> }
 
 /// A key chord: `[Ctrl+][Shift+][Alt+]Key` with an egui key name (`F1`, `Escape`, `A`, ...) as the key.  The result is
 /// the key and the modifier bits of `trace::modifiers` (bit 0 Ctrl, bit 1 Shift, bit 2 Alt).
@@ -422,11 +461,11 @@ impl Frame {
                         if matches!(backdrop, Some((_, _, 0))) { return Err(ModelError::Image { id: *id }); }
                     }
                     Node::Region { id, children, .. } => { ids.push(*id); walk(children, ids, slots)? }
-                    Node::Group { children, .. } => walk(children, ids, slots)?,
+                    Node::Group { children, .. } | Node::Scoped { children, .. } => walk(children, ids, slots)?,
                     Node::Fill(..) => {}
                     Node::Border(_, w, _) => finite(*w, "border width")?,
                     Node::Line { width, .. } => finite(*width, "line width")?,
-                    Node::Text { text: t, .. } => text(t)?,
+                    Node::Text { text: t, .. } | Node::NamedText { text: t, .. } => text(t)?,
                     Node::Button { id, text: t, .. } => { text(t)?; ids.push(*id) }
                     Node::Hint { .. } => {}
                     Node::Field { id, .. } => ids.push(*id),
@@ -469,9 +508,20 @@ impl Frame {
             Ok(())
         }
         walk(&self.nodes, &mut ids, self.style.icons.rest.len())?;
-        let mut seen = std::collections::BTreeSet::new();
-        for id in ids { if !seen.insert(id) { return Err(ModelError::DuplicateId(id)); } }
+        // ids are routing only and may repeat (WG-6968); addresses may not
+        let _ = ids;
         Ok(())
+    }
+
+    /// The address check of a frame (WG-6968, docs/design/ui-addressing.md 5.2): a malformed name or text key is always
+    /// refused; two nodes at one address are refused when `strict` (a test host), else the addresses held twice are
+    /// returned and drawn without (a shipped build: no accessibility id, no host state; reported once).
+    pub fn check_addresses(&self, strict: bool) -> Result<Vec<String>, ModelError> {
+        let p = crate::address::problems(self);
+        if let Some(n) = p.name { return Err(ModelError::AddressName(n)); }
+        if let Some((segment, what)) = p.key { return Err(ModelError::AddressKey { segment, what }); }
+        if strict && !p.duplicates.is_empty() { return Err(ModelError::AddressDuplicate(p.duplicates)); }
+        Ok(p.duplicates)
     }
 }
 
@@ -481,7 +531,7 @@ pub enum MouseButton { #[default] Primary, Secondary, Middle, Back, Forward }
 
 /// What made a click (`std.app.ClickSource`): `Keyboard` is Enter or Space on a focused control.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ClickSource { #[default] Mouse, Pen, Touch, Keyboard }
+pub enum ClickSource { #[default] Mouse, Pen, Touch, Keyboard, Assistive }
 
 /// The modifiers held at a click (`std.app.Mods`): `primary` is Ctrl on Windows and Linux and Command on macOS,
 /// `platform` the other of the two.
@@ -489,12 +539,13 @@ pub enum ClickSource { #[default] Mouse, Pen, Touch, Keyboard }
 pub struct Mods { pub shift: bool, pub alt: bool, pub primary: bool, pub platform: bool }
 
 /// How a control was clicked (`std.app.ClickInfo`, WG-6874 C15, docs/design/app-runtime.md section 13a).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ClickInfo { pub button: MouseButton, pub count: u8, pub mods: Mods, pub source: ClickSource }
+/// `key` is the key of the clicked node (WG-6968, owner decision Q3 a1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClickInfo { pub button: MouseButton, pub count: u8, pub mods: Mods, pub source: ClickSource, pub key: Key }
 
 impl Default for ClickInfo {
     /// a plain single primary click of the mouse
-    fn default() -> Self { ClickInfo { button: MouseButton::Primary, count: 1, mods: Mods::default(), source: ClickSource::Mouse } }
+    fn default() -> Self { ClickInfo { button: MouseButton::Primary, count: 1, mods: Mods::default(), source: ClickSource::Mouse, key: Key::None } }
 }
 
 /// The fields of a click that are not the default, each as ` name value`, so a plain click is `click ID` in a transcript.
@@ -508,8 +559,13 @@ impl fmt::Display for ClickInfo {
         let names: Vec<&str> = [(m.shift, "shift"), (m.alt, "alt"), (m.primary, "primary"), (m.platform, "platform")]
             .iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect();
         if !names.is_empty() { write!(f, " mods {}", names.join("+"))?; }
-        let src = match self.source { ClickSource::Mouse => "", ClickSource::Pen => "pen", ClickSource::Touch => "touch", ClickSource::Keyboard => "keyboard" };
+        let src = match self.source { ClickSource::Mouse => "", ClickSource::Pen => "pen", ClickSource::Touch => "touch", ClickSource::Keyboard => "keyboard",
+            ClickSource::Assistive => "assistive" };
         if !src.is_empty() { write!(f, " source {src}")?; }
+        match &self.key {
+            Key::None => {}
+            k => write!(f, " key {}", crate::address::format_key(k))?,
+        }
         Ok(())
     }
 }
