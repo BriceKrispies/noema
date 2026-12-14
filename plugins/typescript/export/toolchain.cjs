@@ -5,6 +5,8 @@
 //   node toolchain.cjs resolve --repo DIR --project DIR --pinned DIR --out FILE [--telemetry=PATH --telemetry-run=ID]
 //       writes FILE (JSON): tslib (the directory holding typescript.js), version, source, integrity, tarball, entry;
 //       source "pinned" when the repository declares no TypeScript (then tslib is --pinned and nothing is fetched)
+//   node toolchain.cjs resolve-batch --repo DIR --pinned DIR --list FILE
+//       the same for each line KEY<TAB>PROJECT<TAB>OUT of FILE, in one process; prints KEY<TAB>TSLIB or KEY<TAB>REFUSED<TAB>why
 //   node toolchain.cjs list            the verified store entries
 //   node toolchain.cjs clear [VERSION] remove store entries (all, or those of one version)
 //
@@ -373,26 +375,45 @@ async function fetchVerified(version, want, decl) {
   return { ...lookup(version, integrity), fetched: true };
 }
 
-async function resolve() {
-  const repo = flag("--repo"), project = flag("--project"), pinned = flag("--pinned"), out = flag("--out");
+/** The compiler of one project: its declaration, and the verified store entry (fetched on a miss). */
+async function resolveOne(repo, project, pinned) {
   const root = tel.begin("ts.toolchain.resolve");
-  let result;
   try {
     const decl = tel.span("ts.toolchain.declared", () => declared(project, repo));
-    if (!decl) {
-      result = { tslib: path.resolve(pinned), version: null, source: "pinned", integrity: null, tarball: null, entry: null };
-    } else {
-      tel.attr("declared", `${decl.version} ${decl.source}`);
-      let got = decl.integrity ? lookup(decl.version, decl.integrity) : null;
-      if (got) tel.attr("store", "hit");
-      else { got = await fetchVerified(decl.version, decl.integrity, decl); tel.attr("store", got.fetched ? "fetched" : "hit"); }
-      result = { tslib: path.join(got.dir, "package", "lib"), version: decl.version, source: decl.source,
-        integrity: got.entry.integrity, tarball: got.entry.tarball, entry: got.dir };
-    }
-    tel.attr("network_requests", requests);
-  } finally { tel.end(root); }
+    if (!decl) return { tslib: path.resolve(pinned), version: null, source: "pinned", integrity: null, tarball: null, entry: null };
+    tel.attr("declared", `${decl.version} ${decl.source}`);
+    let got = decl.integrity ? lookup(decl.version, decl.integrity) : null;
+    if (got) tel.attr("store", "hit");
+    else { got = await fetchVerified(decl.version, decl.integrity, decl); tel.attr("store", got.fetched ? "fetched" : "hit"); }
+    return { tslib: path.join(got.dir, "package", "lib"), version: decl.version, source: decl.source,
+      integrity: got.entry.integrity, tarball: got.entry.tarball, entry: got.dir };
+  } finally { tel.attr("network_requests", requests); tel.end(root); }
+}
+
+async function resolve() {
+  const repo = flag("--repo"), project = flag("--project"), pinned = flag("--pinned"), out = flag("--out");
+  const result = await resolveOne(repo, project, pinned);
   fs.writeFileSync(out, JSON.stringify(result, null, 1) + "\n");
   process.stdout.write(`TSLIB ${result.tslib}\nVERSION ${result.version || "pinned"}\nSOURCE ${result.source}\nNETWORK ${requests}\n`);
+}
+
+// One process for many projects: each line of --list is KEY<TAB>PROJECT<TAB>OUT, resolved exactly as `resolve` does
+// (nothing is shared between lines). Prints KEY<TAB>TSLIB, or KEY<TAB>REFUSED<TAB>reason and goes on.
+async function resolveBatch() {
+  const repo = flag("--repo"), pinned = flag("--pinned"), list = flag("--list");
+  for (const line of fs.readFileSync(list, "utf8").split(/\r?\n/)) {
+    if (!line) continue;
+    const [key, project, out] = line.split("\t");
+    try {
+      const result = await resolveOne(repo, project, pinned);
+      fs.writeFileSync(out, JSON.stringify(result, null, 1) + "\n");
+      process.stdout.write(`${key}\t${result.tslib}\n`);
+    } catch (e) {
+      if (!e.refusal) throw e;
+      tel.count(`ts.toolchain.refusal ${e.refusal}`, 1);
+      process.stdout.write(`${key}\tREFUSED\t${e.message}\n`);
+    }
+  }
 }
 
 function list() {
@@ -420,9 +441,10 @@ const cmd = process.argv[2];
 (async () => {
   try {
     if (cmd === "resolve") await resolve();
+    else if (cmd === "resolve-batch") await resolveBatch();
     else if (cmd === "list") list();
     else if (cmd === "clear") clear();
-    else { process.stderr.write("usage: node toolchain.cjs resolve|list|clear ...\n"); process.exitCode = 2; }
+    else { process.stderr.write("usage: node toolchain.cjs resolve|resolve-batch|list|clear ...\n"); process.exitCode = 2; }
   } catch (e) {
     if (e.refusal) tel.count(`ts.toolchain.refusal ${e.refusal}`, 1);
     process.stderr.write(`toolchain: ${e.message}\n`);

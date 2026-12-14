@@ -11,6 +11,7 @@
 //!                                                            NSYB bundle; each file claimed by extension; a file whose
 //!                                                            tree has ERROR or MISSING nodes is left out and named in <f>
 //! nsyn-export kinds --grammar <name>                         the grammar's node-kind table (code, named, name)
+//! nsyn-export kinds --out-dir <dir> --grammar <name>...      each table to <dir>/<name>.tsv, in one process
 //! nsyn-export check --base <dir> <path>...                   encode, decode and print each file; compare bytes
 //! nsyn-export region --grammar <name> --file <f> --lo <n> --hi <n> --out <f>
 //!                                                            a nested region (a byte range of a host file)
@@ -966,12 +967,27 @@ fn run(args: &[String]) -> i32 {
         }
         "kinds" => {
             // the grammar's node-kind table: code, named (1) or anonymous (0), name; one row per line, tab separated
-            let name = arg_value(rest, "--grammar").expect("--grammar");
-            let plugin = plugin_by_name(&name).unwrap_or_else(|| panic!("no plugin {name}"));
-            let l = (plugin.language)();
-            for id in 0..l.node_kind_count() as u16 {
-                let k = l.node_kind_for_id(id).unwrap_or("");
-                println!("{}	{}	{}", id, if l.node_kind_is_named(id) { 1 } else { 0 }, k);
+            // with --out-dir, every --grammar given is written to DIR/<grammar>.tsv in this one process
+            let table = |name: &str| -> String {
+                let plugin = plugin_by_name(name).unwrap_or_else(|| panic!("no plugin {name}"));
+                let l = (plugin.language)();
+                let mut s = String::new();
+                for id in 0..l.node_kind_count() as u16 {
+                    let k = l.node_kind_for_id(id).unwrap_or("");
+                    s.push_str(&format!("{}	{}	{}\n", id, if l.node_kind_is_named(id) { 1 } else { 0 }, k));
+                }
+                s
+            };
+            match arg_value(rest, "--out-dir") {
+                Some(dir) => {
+                    let names: Vec<&String> =
+                        rest.windows(2).filter(|w| w[0] == "--grammar").map(|w| &w[1]).collect();
+                    assert!(!names.is_empty(), "--grammar");
+                    for name in names {
+                        fs::write(Path::new(&dir).join(format!("{name}.tsv")), table(name)).expect("write kinds");
+                    }
+                }
+                None => print!("{}", table(&arg_value(rest, "--grammar").expect("--grammar"))),
             }
         }
         "tree" => {
