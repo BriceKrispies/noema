@@ -21,7 +21,7 @@ def $out.of :: arrow(adt($State, []), [], adt($Out, [])).
 $out.of(S) := con($Out, [], 'Mk', [S, prim(arrEmpty(adt(std.app.Command, [])), [])]).
 
 def $step.on :: arrow(adt($State, []), [], arrow(u64, [], arrow(adt(std.app.Event, []), [], adt($Out, [])))).
-$step.on(Mk(C, N, T, P, K), _, Click(Id)) :=
+$step.on(Mk(C, N, T, P, K), _, Click(Id, _)) :=
     S2 is con($State, [], 'Mk', [prim(intAdd, [C, lit(int(1))]), N, T, P, K]),
     ( prim(iCmp(eq, u32), [Id, lit(u32(6))])
       -> con($Out, [], 'Mk', [S2, prim(arrPush(adt(std.app.Command, [])), [prim(arrEmpty(adt(std.app.Command, [])), []), con(std.app.Command, [], 'OpenUrl', [lit(str("https://example.org/noema"))])])])
