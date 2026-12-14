@@ -9,18 +9,19 @@ open Lean Noema Noema.Layer1 NoemaShell
 
 private structure Contract where
   module : Name
-  digest : String
+  sources : List (String × String)
   functions : List Name
   types : List Name
   agreement : Snapshot → Except String Nat
 
 private def Contract.path (c : Contract) := c.module.toString.replace "." "/" ++ ".lean"
+private def Contract.digest (c : Contract) := (c.sources.lookup c.path).getD ""
 private def Contract.roots (c : Contract) := c.functions ++ c.types
 private def contracts : List Contract :=
-  [⟨`Noema.Lib.StrBytes, linked_source_sha% "../../../Noema/Lib/StrBytes.lean",
+  [⟨`Noema.Lib.StrBytes, linked_source_inputs% Noema.Lib.StrBytes "../../..",
      [``Lib.strByteLen,``Lib.strByteAt,``Lib.strSlice,``Lib.strOfBytes,``Lib.bytesZeros,``Lib.bytesLen,``Lib.bytesSet],
      [], StrBytes.agreement⟩,
-   ⟨`Noema.Lib.Str, linked_source_sha% "../../../Noema/Lib/Str.lean",
+   ⟨`Noema.Lib.Str, linked_source_inputs% Noema.Lib.Str "../../..",
      [``Lib.strLt,``Lib.strCmp], [``Lib.Cmp], Str.agreement⟩]
 private def receiptId := "lean.checked.Evidence"
 private def linkId := "lean.checked.ObjectLink"
@@ -125,7 +126,7 @@ def worker (moduleName : String) (source : System.FilePath) : IO UInt32 := do
   IO.println (Noema.Json.J.obj [("objects",.arr rows),("calls",.num checks)]).render
   return 0
 
-private def read (c : Contract) (_ : String) (bytes : ByteArray) : IO (Except String SourceElaboration) :=
+private def read (c : Contract) (_ : SourceInputs) (_ : String) (bytes : ByteArray) : IO (Except String SourceElaboration) :=
   IO.FS.withTempFile fun h path => do
     h.write bytes
     h.flush
@@ -144,10 +145,7 @@ private def read (c : Contract) (_ : String) (bytes : ByteArray) : IO (Except St
 def plugin : NoemaShell.Plugin where
   name := "lean-checked-source"
   elaborators := contracts.map fun c => {claims := (· == c.path), read := read c, writer, inputs :=
-    [("Noema/Core/Num.lean", matchesText (linked_source_sha% "../../../Noema/Core/Num.lean")),
-     ("Noema/Core/StrBytes.lean", matchesText (linked_source_sha% "../../../Noema/Core/StrBytes.lean")),
-     ("Noema/Core/Syntax.lean", matchesText (linked_source_sha% "../../../Noema/Core/Syntax.lean")),
-     ("lean-toolchain", matchesText (linked_source_sha% "../../../lean-toolchain"))]}
+    (c.sources.map (fun (path,digest) => (path,matchesText digest)))}
 where
   matchesText (digest : String) (b : ByteArray) : Bool :=
     (String.fromUTF8? b).any (fun s => Hash.sha256HexBA s.crlfToLf.toUTF8 == digest)
