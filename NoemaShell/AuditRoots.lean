@@ -117,6 +117,7 @@ import SqlDialect.Dialect
 import SqlDialect.Query
 import DataFormats.Value
 import DataFormats.Json
+import DataFormats.JsonSource
 import DataFormats.Toml
 import DataFormats.Yaml
 import DataFormats.Ini
