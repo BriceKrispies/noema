@@ -65,7 +65,9 @@ node.  Section 12, Q3, keeps the `u32` for routing in this step and proposes how
   - `panel:layers/row:layer[label='Layer 2']/toggle:visibility`
   - `menu:file/item:save`
   - `layers/layer[2]`
-  Every canonical address is also a selector that matches only itself.
+  Every canonical address is also a selector that matches itself.  It matches only itself unless one of its segments
+  has no key and a sibling of the same name has one: a step without `#` matches any key (3.2), so the selector is then
+  ambiguous and is refused as such, never resolved to "the first".
 
 The role is not part of a node's identity.  A selector may name it (`toggle:visibility`), and resolution then checks it.
 A button that becomes an icon button keeps its canonical address, and a selector without a role still finds it.
@@ -266,15 +268,17 @@ owner:
 
 | Host node | Address | Notes |
 |---|---|---|
-| a `Dropdown`'s options | `<dropdown>/option#<index>` | always in the tree, since the program lists them; state `hidden` while the popup is closed, `expanded` on the dropdown while it is open.  The key is the option's index, so it is positional (Q10). |
+| a `Dropdown`'s options | `<dropdown>/~option#<index>` | always in the tree, since the program lists them; state `hidden` while the popup is closed, `expanded` on the dropdown while it is open.  The key is the option's index, so it is positional (Q10). |
 | a menu title in the `MenuBar` | the menu's own `name` at the bar's nearest addressed ancestor | `MENU_TITLE_BASE + index` disappears |
-| an `Overflow` container's "more" button | `<nearest addressed ancestor>/more` | the container itself is transparent (4.1), so the button hangs under the nearest addressed ancestor.  Two `Overflow`s under one addressed ancestor would collide: that is a frame refusal (`refused:ui.address.duplicate`), and the fix is to wrap each in a `Scoped`.  The items it holds keep their own addresses, with state `overflowed`. |
+| an `Overflow` container's "more" button | `<nearest addressed ancestor>/~more` | the container itself is transparent (4.1), so the button hangs under the nearest addressed ancestor.  Two `Overflow`s under one addressed ancestor would collide: that is a frame refusal (`refused:ui.address.duplicate`), and the fix is to wrap each in a `Scoped`.  The items it holds keep their own addresses, with state `overflowed`. |
 | a `Scroll`'s bar | none | reached through the wheel over the nearest addressed ancestor; not a target |
 | tooltips and the explainer | none | observed as text, not targets |
 | a fault box of a `lazy` boundary (app-runtime 7.3) | `<nearest addressed ancestor>/~fault` in the dump only | not an address and not selectable; a reader that finds a fault line under a scope reports an `Absent` or a count in that scope as unreliable, not as a pass |
 
-**Reserved names.**  `more` and `option` are host names.  The build refuses them as program names
-(`address.reserved-name`), so a program's own child named `more` cannot collide with a host-generated one.
+**Host names (owner decision Q15: option (b)).**  A host-generated segment starts with `~` (`~more`, `~option#3`).  A
+program name cannot start with `~` (3.2), so no program name collides with a host one, and programs may use every
+name, `more` and `option` included.  There is no `address.reserved-name` refusal.  `~text` and `~fault` mark dump lines
+only (7.1) and are never addresses.
 
 ## 5. Uniqueness, stability and refusals
 
@@ -285,7 +289,6 @@ owner:
 | `address.name-literal` | a `std.ui.Name` is built from anything but a string literal (a variable, a concatenation, a call) | names are the static vocabulary of the interface, so the set of every name an application can show is readable from its source without running it (the generator of WG-6970 starts there) |
 | `address.name-form` | a name literal does not match the grammar of 3.2 | a malformed name could never be selected |
 | `address.missing` | an interactive constructor gets an `At` whose name is the empty literal; cannot occur otherwise | the type gives every interactive node a name by construction |
-| `address.reserved-name` | a name literal is `more` or `option` (4.4) | host-generated nodes use them |
 | `address.sibling-duplicate` | two `At`s with the same literal name and `NoKey` are elements of one array literal of nodes (or children of one constructor), on paths that can both be taken (not the two arms of one `case` or `if`) | the cases that are visible in the source are refused before anything runs |
 | `address.repeat-unkeyed` | see below | a node built once per element must carry a key, or sit inside a node that does |
 
@@ -442,7 +445,7 @@ step, so they are recorded as real input too:
 | `hidden` in a closed menu | click each closed ancestor menu title, hover each `Sub` |
 | `hidden` option of a closed dropdown | click the dropdown |
 | `offscreen` in a `Scroll` | wheel notches over the scroll area until the node's rectangle is inside the viewport (at most 200 notches, else `Unreachable`) |
-| `overflowed` | click the `more` button that holds it (4.4) |
+| `overflowed` | click the `~more` button that holds it (4.4) |
 | an item outside a `List(Window(..))` extent (absent from the frame) | wheel notches over the list in the direction of the item's index until it is in the frame (at most 200 notches, else `Unreachable`).  Only for a selector by key; a selector by label cannot know where an absent item is, so it is `Absent`. |
 | covered by a node drawn later that takes the pointer | none: `Covered` |
 
@@ -494,7 +497,7 @@ focus layers/layer#12
 busy 0
 choice layers 0 1
 layers	panel	1600 40 320 900	enabled	Layers	-	-
-layers/add	button	1602 60 24 24	enabled	New layer	-	tip=New layer above the selection
+layers/add	button	1602 60 24 24	enabled	New layer	-	tip=New\u{20}layer\u{20}above\u{20}the\u{20}selection
 layers/layer#9	region	1602 120 316 30	enabled	Layer 1	Normal, 100%	-
 layers/layer#9/visibility	toggle	1604 124 22 24	enabled,selected	Hide Layer 1	-	icon=ui:icon.eye
 layers/layer#12	region	1602 150 316 30	enabled,selected	Layer 2	Normal, 100%	-
@@ -513,7 +516,16 @@ layers/~text	text	1604 920 200 16	-	3 layers	-	-
 | 4 state | comma-separated flags (7.2), `-` for none |
 | 5 label | the accessible name (`std.ui.Label`); for a text, the text |
 | 6 value | the current value as a person reads it: a field's text, a number, the face text of the selected option, a menu entry's checked mark (`checked`), a row's description; `-` for none |
-| 7 extra | `key=value` pairs, separated by a space: `tip`, `icon` (the `Pic` name), `options`, `shortcut`, `surface` geometry, `min` and `max`; `hit=x,y,w,h;...` when the hit area (6.1) is not the whole rectangle, and `hit=-` when the node is covered; `extent=FIRST-LAST/TOTAL` on a `List(Window(..))` scope, `extent=-` on a whole list |
+| 7 extra | `key=value` pairs, separated by a space: `tip`, `icon` (the `Pic` name), `options`, `shortcut`, `surface` geometry, `min` and `max`; `hit=x,y,w,h;...` when the hit area (6.1) is not the whole rectangle, and `hit=-` (or `hit=-:ADDR`, naming the node on top) when the node is covered; `extent=FIRST-LAST/TOTAL` on a `List(Window(..))` scope, `extent=-` on a whole list |
+
+Escaping rules of the columns (as implemented in `address.rs`):
+
+- A label or value that is empty is written `-`, and one that is exactly `-` is written `\u{2d}`, so a reader never takes
+  a real `-` for "none".
+- Inside the extra column a space within a value is written `\u{20}`, so the pairs split on spaces
+  (`tip=New\u{20}layer\u{20}above\u{20}the\u{20}selection`).
+- The address column is the canonical address as it is: it holds no tab or control character (5.2 refuses them in
+  keys), so it needs no escaping.
 
 Header lines:
 
@@ -825,7 +837,7 @@ case rules out `Save` against `save`.
 
 ### Q10. The key of a dropdown option
 
-- (a) **The option's index** (`opacity/option#3`), as written in 4.4.
+- (a) **The option's index** (`opacity/~option#3`), as written in 4.4.
 - (b) `ChoiceItem` gains a `Key`, defaulting to the index.
 
 **Recommendation: (a) now**, since today's option lists are fixed tables.  An option list built from data (font names,

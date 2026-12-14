@@ -406,7 +406,10 @@ p 21800 button left down
 p 25010 key KeyA char:a a std down 0 0
 ```
 
-- **Versioning.**  A trace whose first line is `format 2` is a platform trace; any other trace is legacy.  A decoder
+- **Versioning.**  A trace whose first line is `format 2` or `format 3` is a platform trace; any other trace is legacy.
+  Format 3 (WG-6968, `docs/design/ui-addressing.md` 8) adds target lines `t T press|release|key|wheel ADDR ...`, the
+  assistive line `p T access ADDR ACTION` and the header line `mute SELECTOR`; the host writes format 3, and a
+  format-2 trace that holds any of them is refused at that line.  A decoder
   that meets `format`, `frame T`, `p` or `ppp` in a legacy trace, or an
   unknown `format N`, refuses with the line number, so an old binary reading a new trace fails at the first such line
   instead of misreading it.  `grants` stays the optional first line of a legacy trace; in a platform trace it is the
