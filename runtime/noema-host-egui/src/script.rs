@@ -54,8 +54,7 @@ pub fn canvas_at(ns: &[Node], id: u32, surfaces: Option<&crate::command::Surface
             let (ox, oy, scale) = crate::ui::surface_geometry(*rect, view, s.w, s.h);
             Some(CanvasAt { x: ox, y: oy, pw: s.w as f64 * scale, ph: s.h as f64 * scale, w: s.w, h: s.h, pixels: s.px.clone() })
         }
-        Node::Clip(_, children) => canvas_at(children, id, surfaces),
-        _ => None,
+        other => canvas_at(crate::address::children(other), id, surfaces),
     })
 }
 
@@ -66,7 +65,7 @@ fn button_state(ns: &[Node], id: u32) -> Option<(bool, bool)> {
         Node::Button { id: b, enabled, selected, .. } | Node::IconButton { id: b, enabled, selected, .. }
         | Node::GlyphButton { id: b, enabled, selected, .. } | Node::FaceButton { id: b, enabled, selected, .. }
         | Node::Tab { id: b, enabled, selected, .. } if *b == id => Some((*enabled, *selected)),
-        Node::Clip(_, children) | Node::Region { children, .. } | Node::Group { children, .. } => button_state(children, id),
+        Node::Clip(_, children) | Node::Region { children, .. } | Node::Group { children, .. } | Node::Scoped { children, .. } => button_state(children, id),
         _ => None,
     })
 }
@@ -140,10 +139,11 @@ pub fn dump_view(nodes: &[crate::model::Node]) -> String {
                     ln(out, "region", Some(*id), *rect, &fl(*enabled, *selected), label.as_str(), "-");
                     go(out, d + 1, &join(group, label.as_str()), children);
                 }
-                Node::Group { rect, label, children } => {
+                Node::Group { rect, label, children } | Node::Scoped { rect, label, children, .. } => {
                     ln(out, "group", None, *rect, "", label.as_str(), "-");
                     go(out, d + 1, &join(group, label.as_str()), children);
                 }
+                Node::NamedText { rect, text, .. } => ln(out, "text", None, *rect, "", &text.text, "-"),
                 Node::Surface { id, rect, label, view, .. } => ln(out, "surface", Some(*id), *rect, "", &format!("{}\t{}", label.as_str(), view.surface), "-"),
             }
         }
