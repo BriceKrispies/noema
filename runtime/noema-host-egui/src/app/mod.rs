@@ -226,11 +226,27 @@ fn frame(f: &em::Tstd_ui_Frame) -> Result<Frame, ModelError> {
     Ok(Frame { style: style(&f.f_0), background: color(&f.f_1), nodes: f.f_2.iter().map(node).collect::<Result<_, _>>()?, title: f.f_3.to_string() })
 }
 
+/// `std.app.ClickInfo` of a click (WG-6874 C15): the constructors of `MouseButton` and `ClickSource` in declaration order.
+#[cfg(not(feature = "view-only"))]
+fn click_info(c: crate::model::ClickInfo) -> em::Tstd_app_ClickInfo {
+    use crate::model::{ClickSource as S, MouseButton as B};
+    use em::{__nm_Tstd_app_ClickSource as CS, __nm_Tstd_app_MouseButton as MB};
+    let button = match c.button { B::Primary => MB::C0, B::Secondary => MB::C1, B::Middle => MB::C2, B::Back => MB::C3, B::Forward => MB::C4 };
+    let source = match c.source { S::Mouse => CS::C0, S::Pen => CS::C1, S::Touch => CS::C2, S::Keyboard => CS::C3 };
+    let m = c.mods;
+    em::Tstd_app_ClickInfo {
+        f_0: em::Tstd_app_MouseButton { v: Arc::new(button) },
+        f_1: c.count,
+        f_2: em::Tstd_app_Mods { f_0: m.shift as u8, f_1: m.alt as u8, f_2: m.primary as u8, f_3: m.platform as u8 },
+        f_3: em::Tstd_app_ClickSource { v: Arc::new(source) },
+    }
+}
+
 #[cfg(not(feature = "view-only"))]
 fn event(e: Event) -> em::Tstd_app_Event {
     use em::__nm_Tstd_app_Event as E;
     let v = match e {
-        Event::Click(id, m) => E::C0(id, m),
+        Event::Click(id, c) => E::C0(id, click_info(c)),
         Event::NumberChanged(id, v) => E::C1(id, v),
         Event::TextChanged(id, t) => E::C2(id, Arc::from(t)),
         Event::MenuPick(id) => E::C3(id),

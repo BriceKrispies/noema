@@ -409,7 +409,7 @@ mod tests {
         }
         fn step(s: u32, _now: u64, e: Event) -> (u32, Vec<Command>) {
             let cmds = vec![Command::LogWrite(format!("click at {s}"))];
-            if let Event::Click(13, 0) = e { std::panic::panic_any::<(&'static str, String)>(("app.step", "unreachable".into())) }
+            if let Event::Click(13, _) = e { std::panic::panic_any::<(&'static str, String)>(("app.step", "unreachable".into())) }
             if let Event::Fault { message, .. } = &e { if message == "loop" { std::panic::panic_any::<(&'static str, String)>(("app.on_fault", "again".into())) } }
             (if matches!(e, Event::Click(..)) { s + 1 } else { s }, cmds)
         }
@@ -418,19 +418,19 @@ mod tests {
     #[test]
     fn a_failing_step_is_contained_and_the_app_keeps_running() {
         let mut h = Host::<Faulty>::new(Authority::none().grant("log.write"));
-        h.dispatch(1, Event::Click(1, 0));
+        h.dispatch(1, Event::Click(1, crate::model::ClickInfo::default()));
         assert_eq!(h.state, 1);
         // `Started` and the click each asked for a log line
         let ran = |h: &Host<Faulty>| h.transcript.iter().filter(|l| l.starts_with("C ")).count();
         let before = ran(&h);
-        h.dispatch(2, Event::Click(13, 0));
+        h.dispatch(2, Event::Click(13, crate::model::ClickInfo::default()));
         // the state is the committed one and none of the failing step's commands ran
         assert_eq!(h.state, 1);
         assert_eq!(ran(&h), before);
         assert_eq!(h.transcript.last().map(String::as_str), Some("X step app.step unreachable"));
         assert_eq!(h.faults, vec![(0, Fault { def: "app.step".into(), message: "unreachable".into() })]);
         // the next event is handled as usual
-        h.dispatch(3, Event::Click(1, 0));
+        h.dispatch(3, Event::Click(1, crate::model::ClickInfo::default()));
         assert_eq!(h.state, 2);
         assert_eq!(ran(&h), before + 1);
         // the program is told on the next advance
@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn a_fault_while_handling_a_fault_is_not_reported_again() {
         let mut h = Host::<Faulty>::new(Authority::none().grant("log.write"));
-        h.dispatch(1, Event::Click(13, 0));
+        h.dispatch(1, Event::Click(13, crate::model::ClickInfo::default()));
         h.advance(2);
         assert!(h.transcript.iter().any(|l| l == "E @2 fault 0 0 app.step unreachable"));
         // Faulty fails on a Fault whose message is "loop": recorded, not queued again
@@ -456,14 +456,14 @@ mod tests {
     #[test]
     fn a_failing_view_keeps_the_last_frame_and_is_reported_once() {
         let mut h = Host::<Faulty>::new(Authority::none().grant("log.write"));
-        h.dispatch(1, Event::Click(1, 0));
+        h.dispatch(1, Event::Click(1, crate::model::ClickInfo::default()));
         assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n1");
-        h.dispatch(2, Event::Click(1, 0));
+        h.dispatch(2, Event::Click(1, crate::model::ClickInfo::default()));
         assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n1");
         assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n1");
         assert_eq!(h.faults.len(), 1);
         assert!(!h.transcript.iter().any(|l| l.starts_with("X ")), "a view fault is not an event of the transcript");
-        h.dispatch(3, Event::Click(1, 0));
+        h.dispatch(3, Event::Click(1, crate::model::ClickInfo::default()));
         assert_eq!(h.view_timed(100.0, 100.0).unwrap().title, "n3");
         // with no earlier frame the fault is the view's error
         let mut h2 = Host::<Faulty>::new(Authority::none());

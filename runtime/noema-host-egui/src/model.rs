@@ -475,11 +475,50 @@ impl Frame {
     }
 }
 
+/// The button of a click (`std.app.MouseButton`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MouseButton { #[default] Primary, Secondary, Middle, Back, Forward }
+
+/// What made a click (`std.app.ClickSource`): `Keyboard` is Enter or Space on a focused control.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClickSource { #[default] Mouse, Pen, Touch, Keyboard }
+
+/// The modifiers held at a click (`std.app.Mods`): `primary` is Ctrl on Windows and Linux and Command on macOS,
+/// `platform` the other of the two.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods { pub shift: bool, pub alt: bool, pub primary: bool, pub platform: bool }
+
+/// How a control was clicked (`std.app.ClickInfo`, WG-6874 C15, docs/design/app-runtime.md section 13a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClickInfo { pub button: MouseButton, pub count: u8, pub mods: Mods, pub source: ClickSource }
+
+impl Default for ClickInfo {
+    /// a plain single primary click of the mouse
+    fn default() -> Self { ClickInfo { button: MouseButton::Primary, count: 1, mods: Mods::default(), source: ClickSource::Mouse } }
+}
+
+/// The fields of a click that are not the default, each as ` name value`, so a plain click is `click ID` in a transcript.
+impl fmt::Display for ClickInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let b = match self.button { MouseButton::Primary => "", MouseButton::Secondary => "secondary", MouseButton::Middle => "middle",
+            MouseButton::Back => "back", MouseButton::Forward => "forward" };
+        if !b.is_empty() { write!(f, " button {b}")?; }
+        if self.count != 1 { write!(f, " count {}", self.count)?; }
+        let m = &self.mods;
+        let names: Vec<&str> = [(m.shift, "shift"), (m.alt, "alt"), (m.primary, "primary"), (m.platform, "platform")]
+            .iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect();
+        if !names.is_empty() { write!(f, " mods {}", names.join("+"))?; }
+        let src = match self.source { ClickSource::Mouse => "", ClickSource::Pen => "pen", ClickSource::Touch => "touch", ClickSource::Keyboard => "keyboard" };
+        if !src.is_empty() { write!(f, " source {src}")?; }
+        Ok(())
+    }
+}
+
 /// What the host reports to `step` (`std.app.Event`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// a press of the control `id`, with the modifiers held (`ui::mods_of`: bit 0 Shift, 1 Ctrl, 2 Alt, 3 Command)
-    Click(u32, u8),
+    /// a click of the control `id` (WG-6874 C15): the button, the click count, the modifiers held and the source
+    Click(u32, ClickInfo),
     NumberChanged(u32, i64),
     TextChanged(u32, String),
     MenuPick(u32),
@@ -523,8 +562,7 @@ pub enum Event {
 impl fmt::Display for Event {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Event::Click(id, 0) => write!(f, "click {id}"),
-            Event::Click(id, m) => write!(f, "click {id} mods {m}"),
+            Event::Click(id, c) => write!(f, "click {id}{c}"),
             Event::NumberChanged(id, v) => write!(f, "number {id} {v}"),
             Event::TextChanged(id, t) => write!(f, "text {id} {}", t.escape_default()),
             Event::MenuPick(id) => write!(f, "menu {id}"),
