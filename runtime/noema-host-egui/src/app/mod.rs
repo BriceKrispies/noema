@@ -55,18 +55,43 @@ fn align(a: &em::Tstd_ui_Align) -> m::Align {
 
 fn text(t: &em::Tstd_ui_Text) -> m::Text { m::Text { text: t.f_0.to_string(), size: t.f_1, font: font(&t.f_2), color: color(&t.f_3) } }
 
+fn name(n: &em::Tstd_ui_Name) -> String { n.f_0.to_string() }
+
+/// `std.ui.At` (WG-6968): the routing id and the address segment.
+fn at(a: &em::Tstd_ui_At) -> m::At {
+    use em::{__nm_Tstd_ui_Key as K, __nm_Tstd_ui_Role as R};
+    let key = match &*a.f_1.v { K::C0 => m::Key::None, K::C1(n) => m::Key::Num(*n), K::C2(t) => m::Key::Text(t.to_string()) };
+    let role = match &*a.f_2.v { R::C0 => m::AtRole::Auto, R::C1 => m::AtRole::Toggle, R::C2 => m::AtRole::Radio };
+    m::At { name: name(&a.f_0), key, role }
+}
+
+fn scope(s: &em::Tstd_ui_Scope) -> m::Scope {
+    use em::{__nm_Tstd_ui_Extent as E, __nm_Tstd_ui_Scope as S};
+    match &*s.v {
+        S::C0 => m::Scope::Panel,
+        S::C1(e) => m::Scope::List(match &*e.v { E::C0 => None, E::C1(first, total) => Some((*first, *total)) }),
+        S::C2 => m::Scope::Row,
+        S::C3 => m::Scope::Dialog,
+        S::C4 => m::Scope::Popup,
+        S::C5 => m::Scope::Toolbar,
+        S::C6 => m::Scope::Group,
+    }
+}
+
 fn item(i: &em::Tstd_ui_MenuItem) -> Result<m::MenuItem, ModelError> {
     use em::__nm_Tstd_ui_MenuItem as I;
     Ok(match &*i.v {
-        I::C0(id, l, sc, enabled, checked, t, h) => m::MenuItem::Entry {
-            id: *id, label: label(l, "menu item")?, shortcut: sc.to_string(), enabled: *enabled != 0, checked: *checked != 0, tip: tip(t, h) },
+        I::C0(a, l, sc, enabled, checked, t, h) => m::MenuItem::Entry {
+            id: a.f_3, at: at(a), label: label(l, "menu item")?, shortcut: sc.to_string(), enabled: *enabled != 0, checked: *checked != 0, tip: tip(t, h) },
         I::C1 => m::MenuItem::Separator,
-        I::C2(l, items, t, h) => m::MenuItem::Sub { label: label(l, "submenu")?, items: items.iter().map(item).collect::<Result<_, _>>()?, tip: tip(t, h) },
+        I::C2(n, l, items, t, h) => m::MenuItem::Sub { name: name(n), label: label(l, "submenu")?, items: items.iter().map(item).collect::<Result<_, _>>()?, tip: tip(t, h) },
     })
 }
 
 fn menu(mn: &em::Tstd_ui_Menu) -> Result<m::Menu, ModelError> {
-    Ok(m::Menu { title: label(&mn.f_0, "menu")?, items: mn.f_1.iter().map(item).collect::<Result<_, _>>()?, tip: tip(&mn.f_2, &mn.f_3) })
+    Ok(m::Menu {
+        name: name(&mn.f_0), title: label(&mn.f_1, "menu")?, items: mn.f_2.iter().map(item).collect::<Result<_, _>>()?, tip: tip(&mn.f_3, &mn.f_4),
+    })
 }
 
 fn mask(k: &em::Tstd_ui_Mask) -> m::Mask { m::Mask { w: k.f_0, h: k.f_1, bits: k.f_2.to_vec() } }
@@ -120,45 +145,48 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C1(r, w, c) => m::Node::Border(rect(r), *w, color(c)),
         N::C2(x0, y0, x1, y1, w, c) => m::Node::Line { x0: *x0, y0: *y0, x1: *x1, y1: *y1, width: *w, color: color(c) },
         N::C3(r, t, h, v) => m::Node::Text { rect: rect(r), text: text(t), h: align(h), v: align(v) },
-        N::C4(id, r, l, t, enabled, selected, tp, hp) => m::Node::Button {
-            id: *id, rect: rect(r), label: label(l, "button")?, text: text(t), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
-        N::C5(id, r, l, v, tp, hp) => m::Node::Field { id: *id, rect: rect(r), label: label(l, "text field")?, value: v.to_string(), tip: tip(tp, hp) },
-        N::C6(id, r, l, v, min, max, tp, hp) => m::Node::Number {
-            id: *id, rect: rect(r), label: label(l, "number field")?, value: *v, min: *min, max: *max, tip: tip(tp, hp) },
-        N::C7(id, r, l, w, h, px, rev, d, tp, hp) => m::Node::Canvas {
-            id: *id, rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec(), revision: *rev, damage: rect(d), tip: tip(tp, hp) },
+        N::C4(a, r, l, t, enabled, selected, tp, hp) => m::Node::Button {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "button")?, text: text(t), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C5(a, r, l, v, tp, hp) => m::Node::Field { id: a.f_3, at: at(a), rect: rect(r), label: label(l, "text field")?, value: v.to_string(), tip: tip(tp, hp) },
+        N::C6(a, r, l, v, min, max, tp, hp) => m::Node::Number {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "number field")?, value: *v, min: *min, max: *max, tip: tip(tp, hp) },
+        N::C7(a, r, l, w, h, px, rev, d, tp, hp) => m::Node::Canvas {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "canvas")?, w: *w, h: *h, pixels: px.to_vec(), revision: *rev, damage: rect(d), tip: tip(tp, hp) },
         N::C8(r, c) => m::Node::Clip(rect(r), c.iter().map(node).collect::<Result<_, _>>()?),
         N::C9(r, ms) => m::Node::MenuBar(rect(r), ms.iter().map(menu).collect::<Result<_, _>>()?),
         N::C10(r, mk, c) => m::Node::Icon(rect(r), mask(mk), color(c)),
-        N::C11(id, r, l, mk, enabled, selected, tp, hp) => m::Node::IconButton {
-            id: *id, rect: rect(r), label: label(l, "icon button")?, mask: mask(mk), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C11(a, r, l, mk, enabled, selected, tp, hp) => m::Node::IconButton {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "icon button")?, mask: mask(mk), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
         N::C12(r, g, st) => m::Node::GlyphIcon(rect(r), glyph(g),
             m::IconState::from_code(*st).ok_or(ModelError::Glyph { what: "glyph state is not 0 to 3" })?),
-        N::C13(id, r, l, g, enabled, selected, tp, hp) => m::Node::GlyphButton {
-            id: *id, rect: rect(r), label: label(l, "glyph button")?, glyph: glyph(g), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C13(a, r, l, g, enabled, selected, tp, hp) => m::Node::GlyphButton {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "glyph button")?, glyph: glyph(g), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
         N::C14(r, l, tp, hp) => m::Node::Hint { rect: rect(r), label: label(l, "hint")?, tip: tip(tp, hp) },
-        N::C15(id, r, l, v, ov, tp, hp) => m::Node::Surface {
-            id: *id, rect: rect(r), label: label(l, "surface")?, view: surface_view(v), overlay: ov.iter().map(mark).collect(), tip: tip(tp, hp) },
+        N::C15(a, r, l, v, ov, tp, hp) => m::Node::Surface {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "surface")?, view: surface_view(v), overlay: ov.iter().map(mark).collect(), tip: tip(tp, hp) },
         N::C16(r, fill, edge, w, radius) => m::Node::Panel { rect: rect(r), fill: color(fill), edge: color(edge), edge_width: *w, radius: *radius },
-        N::C17(id, r, l, f, enabled, selected, tp, hp) => m::Node::FaceButton {
-            id: *id, rect: rect(r), label: label(l, "face button")?, face: face(f), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
-        N::C18(id, r, l, f, opts, sel, enabled, tp, hp) => m::Node::Dropdown {
-            id: *id, rect: rect(r), label: label(l, "dropdown")?, face: face(f), options: opts.iter().map(choice).collect::<Result<_, _>>()?,
+        N::C17(a, r, l, f, enabled, selected, tp, hp) => m::Node::FaceButton {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "face button")?, face: face(f), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C18(a, r, l, f, opts, sel, enabled, tp, hp) => m::Node::Dropdown {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "dropdown")?, face: face(f), options: opts.iter().map(choice).collect::<Result<_, _>>()?,
             selected: *sel, enabled: *enabled != 0, tip: tip(tp, hp) },
-        N::C19(id, r, l, checked, t, enabled, tp, hp) => m::Node::Checkbox {
-            id: *id, rect: rect(r), label: label(l, "checkbox")?, checked: *checked != 0, text: text(t), enabled: *enabled != 0, tip: tip(tp, hp) },
-        N::C20(id, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Spin {
-            id: *id, rect: rect(r), label: label(l, "spin field")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
-        N::C21(id, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Slider {
-            id: *id, rect: rect(r), label: label(l, "slider")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
-        N::C22(id, r, l, s, bd, tp, hp) => m::Node::Image {
-            id: *id, rect: rect(r), label: label(l, "image")?, surface: *s, backdrop: backdrop(bd), tip: tip(tp, hp) },
-        N::C23(id, r, l, f, selected, enabled, tp, hp) => m::Node::Tab {
-            id: *id, rect: rect(r), label: label(l, "tab")?, face: face(f), selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp) },
-        N::C24(id, r, l, selected, enabled, tp, hp, kids) => m::Node::Region {
-            id: *id, rect: rect(r), label: label(l, "region")?, selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp),
+        N::C19(a, r, l, checked, t, enabled, tp, hp) => m::Node::Checkbox {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "checkbox")?, checked: *checked != 0, text: text(t), enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C20(a, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Spin {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "spin field")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C21(a, r, l, v, min, max, step, enabled, tp, hp) => m::Node::Slider {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "slider")?, value: *v, min: *min, max: *max, step: *step, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C22(a, r, l, s, bd, tp, hp) => m::Node::Image {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "image")?, surface: *s, backdrop: backdrop(bd), tip: tip(tp, hp) },
+        N::C23(a, r, l, f, selected, enabled, tp, hp) => m::Node::Tab {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "tab")?, face: face(f), selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp) },
+        N::C24(a, r, l, selected, enabled, tp, hp, kids) => m::Node::Region {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "region")?, selected: *selected != 0, enabled: *enabled != 0, tip: tip(tp, hp),
             children: kids.iter().map(node).collect::<Result<_, _>>()? },
         N::C25(r, l, kids) => m::Node::Group { rect: rect(r), label: label(l, "group")?, children: kids.iter().map(node).collect::<Result<_, _>>()? },
+        N::C26(r, a, s, l, kids) => m::Node::Scoped {
+            rect: rect(r), at: at(a), scope: scope(s), label: label(l, "scope")?, children: kids.iter().map(node).collect::<Result<_, _>>()? },
+        N::C27(r, a, t, h, v) => m::Node::NamedText { rect: rect(r), at: at(a), text: text(t), h: align(h), v: align(v) },
     })
 }
 
@@ -224,22 +252,28 @@ fn style(s: &em::Tstd_ui_Style) -> m::Style {
 }
 
 fn frame(f: &em::Tstd_ui_Frame) -> Result<Frame, ModelError> {
-    Ok(Frame { style: style(&f.f_0), background: color(&f.f_1), nodes: f.f_2.iter().map(node).collect::<Result<_, _>>()?, title: f.f_3.to_string() })
+    Ok(Frame {
+        style: style(&f.f_0), background: color(&f.f_1), nodes: f.f_2.iter().map(node).collect::<Result<_, _>>()?, title: f.f_3.to_string(),
+        bindings: f.f_4.iter().map(|b| m::Binding { chord: b.f_0.to_string(), scope: b.f_1.to_string(), description: b.f_2.to_string() }).collect(),
+    })
 }
 
 /// `std.app.ClickInfo` of a click (WG-6874 C15): the constructors of `MouseButton` and `ClickSource` in declaration order.
 #[cfg(not(feature = "view-only"))]
 fn click_info(c: crate::model::ClickInfo) -> em::Tstd_app_ClickInfo {
+    use em::__nm_Tstd_ui_Key as K;
     use crate::model::{ClickSource as S, MouseButton as B};
     use em::{__nm_Tstd_app_ClickSource as CS, __nm_Tstd_app_MouseButton as MB};
     let button = match c.button { B::Primary => MB::C0, B::Secondary => MB::C1, B::Middle => MB::C2, B::Back => MB::C3, B::Forward => MB::C4 };
-    let source = match c.source { S::Mouse => CS::C0, S::Pen => CS::C1, S::Touch => CS::C2, S::Keyboard => CS::C3 };
+    let source = match c.source { S::Mouse => CS::C0, S::Pen => CS::C1, S::Touch => CS::C2, S::Keyboard => CS::C3, S::Assistive => CS::C4 };
+    let key = match &c.key { m::Key::None => K::C0, m::Key::Num(n) => K::C1(*n), m::Key::Text(t) => K::C2(Arc::from(t.as_str())) };
     let m = c.mods;
     em::Tstd_app_ClickInfo {
         f_0: em::Tstd_app_MouseButton { v: Arc::new(button) },
         f_1: c.count,
         f_2: em::Tstd_app_Mods { f_0: m.shift as u8, f_1: m.alt as u8, f_2: m.primary as u8, f_3: m.platform as u8 },
         f_3: em::Tstd_app_ClickSource { v: Arc::new(source) },
+        f_4: em::Tstd_ui_Key { v: Arc::new(key) },
     }
 }
 

@@ -72,6 +72,10 @@ pub enum PEvent {
     /// the clipboard text a paste read (not a winit event: egui-winit reads the OS clipboard on a paste shortcut, a
     /// replay reads this instead)
     Clip(String),
+    /// an assistive technology's action request (an AccessKit action: `click`, `focus`, ...) on the node at a canonical
+    /// address (WG-6968, `docs/design/ui-addressing.md` 8.2): not a winit event; recorded so that a replay delivers it
+    /// to the same node however the layout differs
+    Access { address: String, action: String },
 }
 
 impl PEvent {
@@ -112,11 +116,11 @@ fn parse_phase(s: &str) -> Result<Phase, String> {
     Ok(match s { "start" => Phase::Started, "move" => Phase::Moved, "end" => Phase::Ended, "cancel" => Phase::Cancelled,
         _ => return Err(format!("bad phase {s}")) })
 }
-fn button_name(b: Button) -> String {
+pub fn button_name(b: Button) -> String {
     match b { Button::Left => "left".into(), Button::Right => "right".into(), Button::Middle => "middle".into(),
         Button::Back => "back".into(), Button::Forward => "forward".into(), Button::Other(n) => format!("other:{n}") }
 }
-fn parse_button(s: &str) -> Result<Button, String> {
+pub fn parse_button(s: &str) -> Result<Button, String> {
     Ok(match s { "left" => Button::Left, "right" => Button::Right, "middle" => Button::Middle, "back" => Button::Back,
         "forward" => Button::Forward,
         o => Button::Other(o.strip_prefix("other:").and_then(|n| n.parse().ok()).ok_or(format!("bad button {o}"))?) })
@@ -178,6 +182,7 @@ impl std::fmt::Display for PEvent {
             PEvent::Rotate(d, p) => write!(f, "rotate {d} {}", phase_name(*p)),
             PEvent::Pan(x, y, p) => write!(f, "pan {x} {y} {}", phase_name(*p)),
             PEvent::Clip(t) => write!(f, "clip {}", esc(t)),
+            PEvent::Access { address, action } => write!(f, "access {address} {action}"),
         }
     }
 }
@@ -251,6 +256,15 @@ pub fn parse(s: &str) -> Result<PEvent, String> {
         "rotate" => PEvent::Rotate(num(w.get(1), "delta")?, parse_phase(a(2)?)?),
         "pan" => PEvent::Pan(num(w.get(1), "dx")?, num(w.get(2), "dy")?, parse_phase(a(3)?)?),
         "clip" => PEvent::Clip(unesc(a(1)?)),
+        "access" => {
+            // the address is parsed with its grammar (a text key may hold spaces); the action is the last word
+            let rest = s.strip_prefix("access ").ok_or("access: missing address")?;
+            let (address, action) = crate::address::split_canonical(rest).map_err(|e| format!("access: {e}"))?;
+            if action.is_empty() || action.contains(' ') || !action.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+                return Err(format!("access: bad action `{action}`"));
+            }
+            PEvent::Access { address: address.to_string(), action: action.to_string() }
+        }
         o => return Err(format!("unknown platform event {o}")),
     })
 }
@@ -492,6 +506,8 @@ impl Translator {
                 raw.system_theme = Some(if *dark { egui::Theme::Dark } else { egui::Theme::Light });
             }
             PEvent::Clip(t) => self.clipboard = t.clone(),
+            // not egui input: the session delivers it to the program as a click on the addressed node
+            PEvent::Access { .. } => {}
             PEvent::Hover(p) => {
                 self.hovered.push(p.clone());
                 raw.hovered_files.push(egui::HoveredFile { path: Some(p.into()), ..Default::default() });

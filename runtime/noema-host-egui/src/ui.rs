@@ -14,7 +14,7 @@ pub mod controls;
 pub struct Layout {
     pub rects: BTreeMap<u32, egui::Rect>,
     /// canvas textures by id, with what they hold: a revision, or the pixel hash of an unversioned canvas
-    canvases: BTreeMap<u32, (CanvasKey, egui::TextureHandle)>,
+    canvases: BTreeMap<String, (CanvasKey, egui::TextureHandle)>,
     /// mask textures (white where set, clear elsewhere; tinted when drawn), by the hash of the mask
     masks: BTreeMap<u64, egui::TextureHandle>,
     /// the pressed look of the frame being drawn
@@ -28,7 +28,7 @@ pub struct Layout {
     /// the open dropdown (host state, changed only by input)
     drop: controls::DropState,
     /// the text a spin field being edited holds, by id
-    drafts: BTreeMap<u32, String>,
+    drafts: BTreeMap<String, String>,
     /// the style last applied (the model's and egui's), rebuilt only when the frame's style changes
     style: Option<(m::Style, std::sync::Arc<egui::Style>)>,
     /// the title last reported by a frame
@@ -43,7 +43,7 @@ pub struct Layout {
     /// replayed run shows a tip at the same frame as a live one (`None`: egui's own input time, as in `headless`)
     pub clock_ms: Option<i64>,
     /// the canvas a pointer press is held on, and the pixel last reported for it (`CanvasPointer` per sample, WG-6867)
-    canvas_drag: Option<(u32, (u32, u32))>,
+    canvas_drag: Option<(String, (u32, u32))>,
     /// the host's surfaces (WG-6874), shared with the executor that writes them; `None` draws a surface node empty
     pub surfaces: Option<crate::command::Surfaces>,
     /// the tile textures of each surface shown, with the generation of the surface they hold
@@ -51,14 +51,26 @@ pub struct Layout {
     /// the checkerboard backdrop texture (2 x 2, repeated) and its two colours
     checker: Option<((Color32, Color32), egui::TextureHandle)>,
     /// the surface node a press is held on, the point last reported (thousandths of a pixel) and the buttons
-    surface_drag: Option<(u32, (i64, i64), u8)>,
+    surface_drag: Option<(String, (i64, i64), u8)>,
     /// the surface node and point of the last hover report
-    surface_hover: Option<(u32, (i64, i64))>,
+    surface_hover: Option<(String, (i64, i64))>,
     /// the interactive nodes of the frame last drawn that are below the minimum control size, by name (`layoutcheck`,
     /// WG-6861): the host draws each in its own rectangle and reports it here and once on stderr, it does not grow it
     pub undersized: Vec<crate::layoutcheck::Finding>,
     /// the findings already written to stderr, so a node that stays undersized is reported once
     said: std::collections::BTreeSet<String>,
+    /// the drawn rectangle of every addressed node of the frame last drawn, by canonical address (WG-6968)
+    pub at_rects: BTreeMap<String, egui::Rect>,
+    /// the addresses withheld this frame because two nodes hold them (a shipped build, owner decision Q6 d), and the
+    /// frame they were computed for (its address and node count)
+    pub withheld: std::collections::BTreeSet<String>,
+    withheld_for: (usize, usize),
+    /// the addresses of the scopes being drawn, innermost last
+    scope: Vec<String>,
+    /// the address of the node being drawn (its full address, and whether it is held, not withheld)
+    cur: Option<(String, bool)>,
+    /// the address of the node whose widget has keyboard focus, in the frame last drawn
+    pub focused: Option<String>,
 }
 
 /// A place the pointer or the keyboard focus can rest on that has a tooltip (WG-6857).
@@ -134,6 +146,38 @@ impl Layout {
             self.undersized.push(f);
         }
     }
+    /// The address of a node drawn in the current scope, when it has one.
+    fn address_of(&self, n: &Node) -> Option<String> {
+        crate::address::describe(n).map(|(at, ..)| crate::address::join(self.scope.last().map(|s| s.as_str()).unwrap_or(""), &crate::address::segment(at)))
+    }
+    /// The address of the node being drawn, when it holds one this frame.
+    fn live(&self) -> Option<&str> { self.cur.as_ref().filter(|(_, held)| *held).map(|(a, _)| a.as_str()) }
+    /// The key of host state of the node `id` being drawn: its address, or `#id` for a node whose address is withheld.
+    pub(crate) fn skey(&self, id: u32) -> String { self.live().map(str::to_string).unwrap_or_else(|| format!("#{id}")) }
+    /// The tooltip key of the node `id` being drawn: the hash of its address, or its id when its address is withheld.
+    pub(crate) fn hkey(&self, id: u32) -> u64 { self.live().map(|a| (1u64 << 62) | fnv(a) >> 2).unwrap_or(id as u64) }
+    /// Record where the node `id` being drawn went: by id (the `ui:ID` targets) and by address, and give its widget the
+    /// address as its accessibility author id (WG-6968, section 8).
+    pub(crate) fn place(&mut self, ui: &egui::Ui, id: u32, r: egui::Rect, wid: Option<egui::Id>) {
+        self.rects.insert(id, r);
+        if let Some(a) = self.live().map(str::to_string) { self.place_at(ui, a, r, wid); }
+    }
+    /// Record where the place at address `a` went, and give its widget the address as its author id.
+    pub(crate) fn place_at(&mut self, ui: &egui::Ui, a: String, r: egui::Rect, wid: Option<egui::Id>) {
+        if self.withheld.contains(&a) { return; }
+        if let Some(w) = wid {
+            ui.ctx().accesskit_node_builder(w, |b| b.set_author_id(a.clone()));
+            if ui.ctx().memory(|m| m.has_focus(w)) { self.focused = Some(a.clone()); }
+        }
+        self.at_rects.insert(a, r);
+    }
+    /// The scope prefix of the children of the node being drawn: its full address (also when withheld).
+    pub(crate) fn enter(&mut self) -> bool {
+        match &self.cur { Some((a, _)) => { self.scope.push(a.clone()); true } None => false }
+    }
+    pub(crate) fn leave(&mut self, entered: bool) { if entered { self.scope.pop(); } }
+    /// The current scope prefix (`""` at the top).
+    pub(crate) fn prefix(&self) -> String { self.scope.last().cloned().unwrap_or_default() }
     pub fn sizes(&self) -> crate::telemetry::Sizes {
         let texels = |t: &egui::TextureHandle| { let s = t.resolution(); (s[0] * s[1]) as u64 };
         vec![
@@ -254,23 +298,26 @@ fn align(a: Align) -> egui::Align {
     match a { Align::Start => egui::Align::Min, Align::Center => egui::Align::Center, Align::End => egui::Align::Max }
 }
 
-fn items(ui: &mut egui::Ui, is: &[MenuItem], events: &mut Vec<Event>, layout: &mut Layout) {
+fn items(ui: &mut egui::Ui, is: &[MenuItem], prefix: &str, events: &mut Vec<Event>, layout: &mut Layout) {
     for it in is {
         match it {
-            MenuItem::Entry { id, label, shortcut, enabled, checked, tip } => {
+            MenuItem::Entry { id, at, label, shortcut, enabled, checked, tip } => {
                 let b = egui::Button::new(label.as_str()).shortcut_text(shortcut.as_str()).selected(*checked);
                 let r = ui.add_enabled(*enabled, b);
                 info(&r, Role::MenuItem, label);
                 layout.rects.insert(*id, r.rect);
-                layout.hint(ui, *id as u64, r.rect, label, tip, false, Some(r.id));
+                layout.place_at(ui, crate::address::join(prefix, &crate::address::segment(at)), r.rect, Some(r.id));
+                layout.hint(ui, layout.hkey(*id), r.rect, label, tip, false, Some(r.id));
                 if r.clicked() {
                     events.push(Event::MenuPick(*id));
                     ui.close();
                 }
             }
             MenuItem::Separator => { ui.separator(); }
-            MenuItem::Sub { label, items: sub, tip } => {
-                let r = ui.menu_button(label.as_str(), |ui| items(ui, sub, events, layout));
+            MenuItem::Sub { name, label, items: sub, tip } => {
+                let me = crate::address::join(prefix, name);
+                let r = ui.menu_button(label.as_str(), |ui| items(ui, sub, &me, events, layout));
+                layout.place_at(ui, me, r.response.rect, Some(r.response.id));
                 layout.hint(ui, anon_key(label.as_str(), tip), r.response.rect, label, tip, false, Some(r.response.id));
             }
         }
@@ -289,13 +336,14 @@ fn texel(p: u32) -> Color32 { Color32::from_rgba_unmultiplied(p as u8, (p >> 8) 
 /// whole canvas (`std.ui.Canvas`, WG-6837).  The rectangle was checked against the size by `Frame::validate`.
 fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, pixels: &[u32], revision: u64, d: m::Rect) -> egui::TextureId {
     let size = [w as usize, h as usize];
-    let held = layout.canvases.get(&id).map(|(k, t)| (*k, t.resolution() == size));
+    let ck = layout.skey(id);
+    let held = layout.canvases.get(&ck).map(|(k, t)| (*k, t.resolution() == size));
     let key = if revision == 0 { CanvasKey::Hash(hash(pixels) ^ ((w as u64) << 32) ^ h as u64) } else { CanvasKey::Revision(revision) };
     match held {
         Some((k, true)) if k == key => {}
         Some((CanvasKey::Revision(r), true)) if revision >= 2 && r == revision - 1 => {
             let (x, y, dw, dh) = (d.x as usize, d.y as usize, d.w as usize, d.h as usize);
-            let tex = &mut layout.canvases.get_mut(&id).expect("held").1;
+            let tex = &mut layout.canvases.get_mut(&ck).expect("held").1;
             if dw > 0 && dh > 0 {
                 let mut part = Vec::with_capacity(dw * dh);
                 for row in y..y + dh { part.extend(pixels[row * size[0] + x..row * size[0] + x + dw].iter().map(|p| texel(*p))); }
@@ -303,17 +351,17 @@ fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, p
                 layout.uploads.0 += 1;
                 layout.uploads.1 += (dw * dh) as u64;
             }
-            layout.canvases.get_mut(&id).expect("held").0 = key;
+            layout.canvases.get_mut(&ck).expect("held").0 = key;
         }
         _ => {
             let rgba: Vec<Color32> = pixels.iter().map(|p| texel(*p)).collect();
-            let tex = ui.ctx().load_texture(format!("noema-canvas-{id}"), egui::ColorImage::new(size, rgba), egui::TextureOptions::NEAREST);
-            layout.canvases.insert(id, (key, tex));
+            let tex = ui.ctx().load_texture(format!("noema-canvas-{ck}"), egui::ColorImage::new(size, rgba), egui::TextureOptions::NEAREST);
+            layout.canvases.insert(ck.clone(), (key, tex));
             layout.uploads.0 += 1;
             layout.uploads.1 += (w as u64) * (h as u64);
         }
     }
-    layout.canvases[&id].1.id()
+    layout.canvases[&ck].1.id()
 }
 
 /// The pointer events of a canvas this frame (WG-6867): every pointer sample the frame received while a press that
@@ -324,7 +372,8 @@ fn canvas_texture(ui: &egui::Ui, layout: &mut Layout, id: u32, w: u32, h: u32, p
 /// the canvas is egui's hit test (`is_pointer_button_down_on`); the samples are the frame's own pointer events.
 fn canvas_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id: u32, pixel: impl Fn(Pos2) -> (u32, u32),
                   events: &mut Vec<Event>) {
-    let held = layout.canvas_drag.filter(|(c, _)| *c == id).map(|(_, last)| last);
+    let ck = layout.skey(id);
+    let held = layout.canvas_drag.as_ref().filter(|(c, _)| *c == ck).map(|(_, last)| *last);
     let pressed_here = resp.is_pointer_button_down_on();
     if held.is_none() && !pressed_here && !resp.drag_stopped() && !resp.clicked() { return; }
     let mut last = held;
@@ -363,7 +412,7 @@ fn canvas_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id:
         out(p, false, events);
         last = None;
     }
-    layout.canvas_drag = last.map(|l| (id, l));
+    layout.canvas_drag = last.map(|l| (ck, l));
 }
 
 /// Upload what changed of surface `sid` since the last frame (only the damaged rectangle of each tile, WG-6874,
@@ -410,7 +459,8 @@ fn button_bit(b: egui::PointerButton) -> u8 {
 /// with `hover`, one phase-3 report a frame when the pointer moved over the node without a press.
 fn surface_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id: u32, at: impl Fn(Pos2) -> (i64, i64),
                    scale: u32, hover: bool, events: &mut Vec<Event>) {
-    let held = layout.surface_drag.filter(|(s, ..)| *s == id).map(|(_, p, b)| (p, b));
+    let sk = layout.skey(id);
+    let held = layout.surface_drag.as_ref().filter(|(s, ..)| *s == sk).map(|(_, p, b)| (*p, *b));
     let pressed_here = resp.is_pointer_button_down_on();
     let mods = mods_of(ui.input(|i| i.modifiers));
     let out = |p: (i64, i64), phase: u8, buttons: u8, events: &mut Vec<Event>| {
@@ -449,11 +499,11 @@ fn surface_pointer(ui: &egui::Ui, layout: &mut Layout, resp: &egui::Response, id
             last = None;
         }
     }
-    layout.surface_drag = last.map(|(p, b)| (id, p, b));
+    layout.surface_drag = last.map(|(p, b)| (sk.clone(), p, b));
     if hover && last.is_none() && !released && resp.hovered() {
         if let Some(pos) = ui.input(|i| i.pointer.hover_pos()) {
             let p = at(pos);
-            if layout.surface_hover != Some((id, p)) { out(p, 3, 0, events); layout.surface_hover = Some((id, p)); }
+            if layout.surface_hover.as_ref() != Some(&(sk.clone(), p)) { out(p, 3, 0, events); layout.surface_hover = Some((sk.clone(), p)); }
         }
     }
 }
@@ -492,8 +542,8 @@ fn surface_node(ui: &mut egui::Ui, layout: &mut Layout, id: u32, r: m::Rect, lab
     let rr = rect(r);
     let resp = ui.interact(rr, ui.scope_id().with(("noema-surface", id)), Sense::click_and_drag());
     info(&resp, Role::Image, label);
-    layout.rects.insert(id, rr);
-    layout.hint(ui, id as u64, rr, label, tip, resp.has_focus(), Some(resp.id));
+    layout.place(ui, id, rr, Some(resp.id));
+    layout.hint(ui, layout.hkey(id), rr, label, tip, resp.has_focus(), Some(resp.id));
     let base = surface_tiles(ui, layout, view.surface);
     let (sw, sh) = base.as_ref().map(|b| (b.0, b.1)).unwrap_or((1, 1));
     let (ox, oy, scale) = surface_geometry(r, view, sw, sh);
@@ -623,205 +673,223 @@ fn committed(ui: &egui::Ui, resp: &egui::Response) -> bool {
     resp.lost_focus() && !ui.input(|i| i.key_pressed(egui::Key::Escape))
 }
 
+/// Draw nodes in order.  An addressed node is drawn in a child `Ui` whose id is salted with its address, so the egui
+/// ids of its widgets (focus, press, open state) follow the node, not its position in the frame (WG-6968).
 fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut Layout) {
     for n in ns {
-        layout.text_floor(ui, n);
-        if controls::draw(ui, n, events, layout) { continue; }
-        match n {
-            Node::Fill(r, c) => { ui.painter().rect_filled(rect(*r), 0.0, color(*c)); }
-            Node::Border(r, w, c) => {
-                ui.painter().rect_stroke(rect(*r), 0.0, stroke(*w, *c), egui::StrokeKind::Inside);
+        let here = layout.address_of(n).map(|a| { let held = !layout.withheld.contains(&a); (a, held) });
+        layout.cur = here.clone();
+        match here {
+            Some((a, true)) => {
+                let mut child = ui.new_child(egui::UiBuilder::new().id_salt(&a).max_rect(ui.max_rect()));
+                child.set_clip_rect(ui.clip_rect());
+                node(&mut child, n, events, layout);
             }
-            Node::Line { x0, y0, x1, y1, width, color: c } => {
-                ui.painter().line_segment(
-                    [Pos2::new(*x0 as f32, *y0 as f32), Pos2::new(*x1 as f32, *y1 as f32)], stroke(*width, *c));
-            }
-            Node::Text { rect: r, text, h, v } => {
-                let r = rect(*r);
-                let pick = |a: Align, lo: f32, hi: f32| match a {
-                    Align::Start => lo, Align::Center => (lo + hi) / 2.0, Align::End => hi,
-                };
-                let pos = Pos2::new(pick(*h, r.min.x, r.max.x), pick(*v, r.min.y, r.max.y));
-                ui.painter().text(pos, egui::Align2([align(*h), align(*v)]), text.text.as_str(),
-                    font_id(text.size, text.font), color(text.color));
-            }
-            Node::Button { id, rect: r, label, text, enabled, selected, tip } => {
-                layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
-                let rr = rect(*r);
-                let look = layout.pressed.clone();
-                let mut pressed = None;
-                let resp = ui.put(rr, |ui: &mut egui::Ui| {
-                    // egui settles a press at the start of the pass, so whether the button is held now is known before
-                    // it is drawn: held, it is drawn in the pressed look (owner decision B1) under the id the button
-                    // has at rest, so the press still becomes a click on release
-                    // the node's rectangle is its size: egui's own minimum control size does not apply (`layoutcheck`)
-                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-                    let wid = ui.next_auto_id();
-                    let held = *enabled && ui.is_enabled()
-                        && ui.ctx().read_response(wid).is_some_and(|r| r.is_pointer_button_down_on());
-                    match look.filter(|_| held) {
-                        Some(p) => {
-                            let (_, at) = ui.allocate_space(rr.size());
-                            pressed = Some(p);
-                            ui.interact(at, wid, Sense::click())
-                        }
-                        None => ui.add_enabled(*enabled, egui::Button::new(rich(text)).selected(*selected).min_size(rr.size())),
+            _ => node(ui, n, events, layout),
+        }
+    }
+}
+
+fn node(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout: &mut Layout) {
+    layout.text_floor(ui, n);
+    if controls::draw(ui, n, events, layout) { return; }
+    match n {
+        Node::Fill(r, c) => { ui.painter().rect_filled(rect(*r), 0.0, color(*c)); }
+        Node::Border(r, w, c) => {
+            ui.painter().rect_stroke(rect(*r), 0.0, stroke(*w, *c), egui::StrokeKind::Inside);
+        }
+        Node::Line { x0, y0, x1, y1, width, color: c } => {
+            ui.painter().line_segment(
+                [Pos2::new(*x0 as f32, *y0 as f32), Pos2::new(*x1 as f32, *y1 as f32)], stroke(*width, *c));
+        }
+        Node::Text { rect: r, text, h, v } | Node::NamedText { rect: r, text, h, v, .. } => {
+            let r = rect(*r);
+            let pick = |a: Align, lo: f32, hi: f32| match a {
+                Align::Start => lo, Align::Center => (lo + hi) / 2.0, Align::End => hi,
+            };
+            let pos = Pos2::new(pick(*h, r.min.x, r.max.x), pick(*v, r.min.y, r.max.y));
+            ui.painter().text(pos, egui::Align2([align(*h), align(*v)]), text.text.as_str(),
+                font_id(text.size, text.font), color(text.color));
+        }
+        Node::Button { id, rect: r, label, text, enabled, selected, tip, .. } => {
+            layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
+            let rr = rect(*r);
+            let look = layout.pressed.clone();
+            let mut pressed = None;
+            let resp = ui.put(rr, |ui: &mut egui::Ui| {
+                // egui settles a press at the start of the pass, so whether the button is held now is known before
+                // it is drawn: held, it is drawn in the pressed look (owner decision B1) under the id the button
+                // has at rest, so the press still becomes a click on release
+                // the node's rectangle is its size: egui's own minimum control size does not apply (`layoutcheck`)
+                ui.spacing_mut().interact_size = egui::Vec2::ZERO;
+                let wid = ui.next_auto_id();
+                let held = *enabled && ui.is_enabled()
+                    && ui.ctx().read_response(wid).is_some_and(|r| r.is_pointer_button_down_on());
+                match look.filter(|_| held) {
+                    Some(p) => {
+                        let (_, at) = ui.allocate_space(rr.size());
+                        pressed = Some(p);
+                        ui.interact(at, wid, Sense::click())
                     }
-                });
-                info(&resp, Role::Button, label);
-                layout.rects.insert(*id, resp.rect);
-                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-                if let Some(p) = pressed {
+                    None => ui.add_enabled(*enabled, egui::Button::new(rich(text)).selected(*selected).min_size(rr.size())),
+                }
+            });
+            info(&resp, Role::Button, label);
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            if let Some(p) = pressed {
+                paint_pressed(ui, rr, &p);
+                let o = egui::vec2(p.offset as f32, p.offset as f32);
+                let fg = ui.style().visuals.widgets.active.text_color();
+                ui.painter().with_clip_rect(rr.intersect(ui.clip_rect())).text(rr.center() + o, egui::Align2::CENTER_CENTER,
+                    text.text.as_str(), font_id(text.size, text.font), fg);
+            }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
+        }
+        Node::Icon(r, k, c) => paint_mask(ui, layout, rect(*r), k, color(*c)),
+        Node::IconButton { id, rect: r, label, mask, enabled, selected, tip, .. } => {
+            let rr = rect(*r);
+            let resp = ui.put(rr, |ui: &mut egui::Ui| {
+                ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
+            });
+            info(&resp, Role::Button, label);
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            let pressed = layout.pressed.clone().filter(|_| *enabled && resp.is_pointer_button_down_on());
+            // the mask is centred at its own size (or the rectangle's, when it is smaller)
+            let (mw, mh) = ((mask.w as f32).min(rr.width()), (mask.h as f32).min(rr.height()));
+            let at = |o: f32| egui::Rect::from_min_size(
+                Pos2::new((rr.min.x + (rr.width() - mw) / 2.0).floor() + o, (rr.min.y + (rr.height() - mh) / 2.0).floor() + o),
+                egui::vec2(mw, mh));
+            match pressed {
+                Some(p) => {
                     paint_pressed(ui, rr, &p);
-                    let o = egui::vec2(p.offset as f32, p.offset as f32);
                     let fg = ui.style().visuals.widgets.active.text_color();
-                    ui.painter().with_clip_rect(rr.intersect(ui.clip_rect())).text(rr.center() + o, egui::Align2::CENTER_CENTER,
-                        text.text.as_str(), font_id(text.size, text.font), fg);
+                    paint_mask(ui, layout, at(p.offset as f32), mask, fg);
                 }
-                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
-            }
-            Node::Icon(r, k, c) => paint_mask(ui, layout, rect(*r), k, color(*c)),
-            Node::IconButton { id, rect: r, label, mask, enabled, selected, tip } => {
-                let rr = rect(*r);
-                let resp = ui.put(rr, |ui: &mut egui::Ui| {
-                    ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
-                });
-                info(&resp, Role::Button, label);
-                layout.rects.insert(*id, resp.rect);
-                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-                let pressed = layout.pressed.clone().filter(|_| *enabled && resp.is_pointer_button_down_on());
-                // the mask is centred at its own size (or the rectangle's, when it is smaller)
-                let (mw, mh) = ((mask.w as f32).min(rr.width()), (mask.h as f32).min(rr.height()));
-                let at = |o: f32| egui::Rect::from_min_size(
-                    Pos2::new((rr.min.x + (rr.width() - mw) / 2.0).floor() + o, (rr.min.y + (rr.height() - mh) / 2.0).floor() + o),
-                    egui::vec2(mw, mh));
-                match pressed {
-                    Some(p) => {
-                        paint_pressed(ui, rr, &p);
-                        let fg = ui.style().visuals.widgets.active.text_color();
-                        paint_mask(ui, layout, at(p.offset as f32), mask, fg);
-                    }
-                    None => {
-                        // the button's own state, as egui draws a button: open (selected), hovered, inactive or disabled
-                        let v = if !*enabled { ui.style().visuals.widgets.noninteractive }
-                            else if *selected { ui.style().visuals.widgets.open }
-                            else { *ui.style().interact(&resp) };
-                        let fr = rr.expand(v.expansion);
-                        ui.painter().rect(fr, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
-                        paint_mask(ui, layout, at(0.0), mask, v.text_color());
-                    }
+                None => {
+                    // the button's own state, as egui draws a button: open (selected), hovered, inactive or disabled
+                    let v = if !*enabled { ui.style().visuals.widgets.noninteractive }
+                        else if *selected { ui.style().visuals.widgets.open }
+                        else { *ui.style().interact(&resp) };
+                    let fr = rr.expand(v.expansion);
+                    ui.painter().rect(fr, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+                    paint_mask(ui, layout, at(0.0), mask, v.text_color());
                 }
-                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
             }
-            Node::GlyphIcon(r, g, st) => paint_glyph(ui, layout, rect(*r), g, *st),
-            Node::GlyphButton { id, rect: r, label, glyph, enabled, selected, tip } => {
-                let rr = rect(*r);
-                let resp = ui.put(rr, |ui: &mut egui::Ui| {
-                    ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
-                });
-                info(&resp, Role::Button, label);
-                layout.rects.insert(*id, resp.rect);
-                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-                let held = *enabled && resp.is_pointer_button_down_on();
-                let pressed = layout.pressed.clone().filter(|_| held);
-                // the glyph is centred at its own size (or the rectangle's, when it is smaller)
-                let (gw, gh) = ((glyph.w as f32).min(rr.width()), (glyph.h as f32).min(rr.height()));
-                let at = |o: f32| egui::Rect::from_min_size(
-                    Pos2::new((rr.min.x + (rr.width() - gw) / 2.0).floor() + o, (rr.min.y + (rr.height() - gh) / 2.0).floor() + o),
-                    egui::vec2(gw, gh));
-                // the state: disabled, else pressed (held or selected), else hover, else rest
-                let st = if !*enabled { m::IconState::Disabled }
-                    else if held || *selected { m::IconState::Pressed }
-                    else if resp.hovered() { m::IconState::Hover }
-                    else { m::IconState::Rest };
-                match pressed {
-                    Some(p) => {
-                        paint_pressed(ui, rr, &p);
-                        paint_glyph(ui, layout, at(p.offset as f32), glyph, st);
-                    }
-                    None => {
-                        let v = if !*enabled { ui.style().visuals.widgets.noninteractive }
-                            else if *selected { ui.style().visuals.widgets.open }
-                            else { *ui.style().interact(&resp) };
-                        let fr = rr.expand(v.expansion);
-                        ui.painter().rect(fr, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
-                        paint_glyph(ui, layout, at(0.0), glyph, st);
-                    }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
+        }
+        Node::GlyphIcon(r, g, st) => paint_glyph(ui, layout, rect(*r), g, *st),
+        Node::GlyphButton { id, rect: r, label, glyph, enabled, selected, tip, .. } => {
+            let rr = rect(*r);
+            let resp = ui.put(rr, |ui: &mut egui::Ui| {
+                ui.add_enabled_ui(*enabled, |ui| ui.allocate_exact_size(rr.size(), Sense::click()).1).inner
+            });
+            info(&resp, Role::Button, label);
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            let held = *enabled && resp.is_pointer_button_down_on();
+            let pressed = layout.pressed.clone().filter(|_| held);
+            // the glyph is centred at its own size (or the rectangle's, when it is smaller)
+            let (gw, gh) = ((glyph.w as f32).min(rr.width()), (glyph.h as f32).min(rr.height()));
+            let at = |o: f32| egui::Rect::from_min_size(
+                Pos2::new((rr.min.x + (rr.width() - gw) / 2.0).floor() + o, (rr.min.y + (rr.height() - gh) / 2.0).floor() + o),
+                egui::vec2(gw, gh));
+            // the state: disabled, else pressed (held or selected), else hover, else rest
+            let st = if !*enabled { m::IconState::Disabled }
+                else if held || *selected { m::IconState::Pressed }
+                else if resp.hovered() { m::IconState::Hover }
+                else { m::IconState::Rest };
+            match pressed {
+                Some(p) => {
+                    paint_pressed(ui, rr, &p);
+                    paint_glyph(ui, layout, at(p.offset as f32), glyph, st);
                 }
-                if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, c)); }
+                None => {
+                    let v = if !*enabled { ui.style().visuals.widgets.noninteractive }
+                        else if *selected { ui.style().visuals.widgets.open }
+                        else { *ui.style().interact(&resp) };
+                    let fr = rr.expand(v.expansion);
+                    ui.painter().rect(fr, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
+                    paint_glyph(ui, layout, at(0.0), glyph, st);
+                }
             }
-            Node::Number { id, rect: r, label, value, min, max, tip } => {
-                layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
-                let mut v = *value;
-                let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
-                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-                    ui.add(egui::DragValue::new(&mut v).range(*min..=*max))
-                });
-                resp.widget_info(|| WidgetInfo {
-                    label: Some(label.as_str().to_string()),
-                    ..WidgetInfo::drag_value(true, *value as f64)
-                });
-                layout.rects.insert(*id, resp.rect);
-                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-                if resp.changed() && v != *value { events.push(Event::NumberChanged(*id, v)); }
-                if committed(ui, &resp) { events.push(Event::NumberCommitted(*id, v)); }
-            }
-            Node::Field { id, rect: r, label, value, tip } => {
-                layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
-                let mut s = value.clone();
-                let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
-                    ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-                    ui.add(egui::TextEdit::singleline(&mut s).desired_width(r.w.max(0) as f32))
-                });
-                resp.widget_info(|| WidgetInfo {
-                    label: Some(label.as_str().to_string()),
-                    ..WidgetInfo::text_edit(true, value.as_str(), value.as_str(), "")
-                });
-                layout.rects.insert(*id, resp.rect);
-                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-                if resp.changed() && s != *value { events.push(Event::TextChanged(*id, s.clone())); }
-                if committed(ui, &resp) { events.push(Event::FieldCommitted(*id, s)); }
-            }
-            Node::Canvas { id, rect: r, label, w, h, pixels, revision, damage, tip } => {
-                let tex_id = canvas_texture(ui, layout, *id, *w, *h, pixels, *revision, *damage);
-                let rr = rect(*r);
-                let resp = ui.put(rr, egui::Image::new((tex_id, rr.size())).sense(Sense::click_and_drag()));
-                info(&resp, Role::Image, label);
-                layout.rects.insert(*id, resp.rect);
-                layout.hint(ui, *id as u64, resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-                let pixel = |pos: Pos2| {
-                    let fx = ((pos.x - rr.min.x) / rr.width().max(1.0) * *w as f32).floor().max(0.0);
-                    let fy = ((pos.y - rr.min.y) / rr.height().max(1.0) * *h as f32).floor().max(0.0);
-                    (fx.min(w.saturating_sub(1) as f32) as u32, fy.min(h.saturating_sub(1) as f32) as u32)
-                };
-                canvas_pointer(ui, layout, &resp, *id, pixel, events);
-            }
-            Node::Surface { id, rect: r, label, view, overlay, tip } => surface_node(ui, layout, *id, *r, label, view, overlay, tip, events),
-            Node::Hint { rect: r, label, tip } => {
-                let rr = rect(*r);
-                let resp = ui.interact(rr, ui.scope_id().with(("noema-hint", anon_key(label.as_str(), tip), r.x, r.y)), Sense::hover());
-                info(&resp, Role::GenericContainer, label);
-                layout.hint(ui, anon_key(label.as_str(), tip) ^ ((r.x as u64) << 8) ^ ((r.y as u64) << 24) & 0xff_ffff_ffff, rr, label, tip, false, Some(resp.id));
-            }
-            Node::Clip(r, children) => {
-                let rr = rect(*r);
-                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rr));
-                child.set_clip_rect(rr.intersect(ui.clip_rect()));
-                nodes(&mut child, children, events, layout);
-            }
-            Node::Panel { .. } | Node::FaceButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
-            | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. } => {}
-            Node::MenuBar(r, menus) => {
-                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
-                egui::MenuBar::new().ui(&mut child, |ui| {
-                    for (i, mn) in menus.iter().enumerate() {
-                        let resp = ui.menu_button(mn.title.as_str(), |ui| items(ui, &mn.items, events, layout));
-                        resp.response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, mn.title.as_str()));
-                        layout.hint(ui, (MENU_TITLE_BASE + i as u32) as u64, resp.response.rect, &mn.title, &mn.tip, false, Some(resp.response.id));
-                        layout.rects.insert(MENU_TITLE_BASE + i as u32, resp.response.rect);
-                    }
-                });
-            }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
+        }
+        Node::Number { id, rect: r, label, value, min, max, tip, .. } => {
+            layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
+            let mut v = *value;
+            let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
+                ui.spacing_mut().interact_size = egui::Vec2::ZERO;
+                ui.add(egui::DragValue::new(&mut v).range(*min..=*max))
+            });
+            resp.widget_info(|| WidgetInfo {
+                label: Some(label.as_str().to_string()),
+                ..WidgetInfo::drag_value(true, *value as f64)
+            });
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            if resp.changed() && v != *value { events.push(Event::NumberChanged(*id, v)); }
+            if committed(ui, &resp) { events.push(Event::NumberCommitted(*id, v)); }
+        }
+        Node::Field { id, rect: r, label, value, tip, .. } => {
+            layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
+            let mut s = value.clone();
+            let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
+                ui.spacing_mut().interact_size = egui::Vec2::ZERO;
+                ui.add(egui::TextEdit::singleline(&mut s).desired_width(r.w.max(0) as f32))
+            });
+            resp.widget_info(|| WidgetInfo {
+                label: Some(label.as_str().to_string()),
+                ..WidgetInfo::text_edit(true, value.as_str(), value.as_str(), "")
+            });
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            if resp.changed() && s != *value { events.push(Event::TextChanged(*id, s.clone())); }
+            if committed(ui, &resp) { events.push(Event::FieldCommitted(*id, s)); }
+        }
+        Node::Canvas { id, rect: r, label, w, h, pixels, revision, damage, tip, .. } => {
+            let tex_id = canvas_texture(ui, layout, *id, *w, *h, pixels, *revision, *damage);
+            let rr = rect(*r);
+            let resp = ui.put(rr, egui::Image::new((tex_id, rr.size())).sense(Sense::click_and_drag()));
+            info(&resp, Role::Image, label);
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            let pixel = |pos: Pos2| {
+                let fx = ((pos.x - rr.min.x) / rr.width().max(1.0) * *w as f32).floor().max(0.0);
+                let fy = ((pos.y - rr.min.y) / rr.height().max(1.0) * *h as f32).floor().max(0.0);
+                (fx.min(w.saturating_sub(1) as f32) as u32, fy.min(h.saturating_sub(1) as f32) as u32)
+            };
+            canvas_pointer(ui, layout, &resp, *id, pixel, events);
+        }
+        Node::Surface { id, rect: r, label, view, overlay, tip, .. } => surface_node(ui, layout, *id, *r, label, view, overlay, tip, events),
+        Node::Hint { rect: r, label, tip } => {
+            let rr = rect(*r);
+            let resp = ui.interact(rr, ui.scope_id().with(("noema-hint", anon_key(label.as_str(), tip), r.x, r.y)), Sense::hover());
+            info(&resp, Role::GenericContainer, label);
+            layout.hint(ui, anon_key(label.as_str(), tip) ^ ((r.x as u64) << 8) ^ ((r.y as u64) << 24) & 0xff_ffff_ffff, rr, label, tip, false, Some(resp.id));
+        }
+        Node::Clip(r, children) => {
+            let rr = rect(*r);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rr));
+            child.set_clip_rect(rr.intersect(ui.clip_rect()));
+            nodes(&mut child, children, events, layout);
+        }
+        Node::Panel { .. } | Node::FaceButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
+        | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. }
+        | Node::Scoped { .. } => {}
+        Node::MenuBar(r, menus) => {
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
+            egui::MenuBar::new().ui(&mut child, |ui| {
+                for (i, mn) in menus.iter().enumerate() {
+                    let me = crate::address::join(&layout.prefix(), &mn.name);
+                    let resp = ui.menu_button(mn.title.as_str(), |ui| items(ui, &mn.items, &me, events, layout));
+                    layout.place_at(ui, me, resp.response.rect, Some(resp.response.id));
+                    resp.response.widget_info(|| WidgetInfo::labeled(Role::MenuItem, true, mn.title.as_str()));
+                    layout.hint(ui, (MENU_TITLE_BASE + i as u32) as u64, resp.response.rect, &mn.title, &mn.tip, false, Some(resp.response.id));
+                    layout.rects.insert(MENU_TITLE_BASE + i as u32, resp.response.rect);
+                }
+            });
         }
     }
 }
@@ -844,7 +912,13 @@ pub fn click_info(ui: &egui::Ui, resp: &egui::Response) -> Option<crate::model::
         None if resp.clicked() => (MouseButton::Primary, 1, ClickSource::Keyboard),
         None => return None,
     };
-    Some(ClickInfo { button, count, mods: click_mods(m), source })
+    Some(ClickInfo { button, count, mods: click_mods(m), source, key: crate::model::Key::None })
+}
+
+/// The click with the key of the node clicked (`ClickInfo.key`, WG-6968 owner decision Q3 a1).
+pub(crate) fn keyed(mut c: crate::model::ClickInfo, n: &Node) -> crate::model::ClickInfo {
+    if let Some((at, ..)) = crate::address::describe(n) { c.key = at.key.clone(); }
+    c
 }
 
 /// The modifiers of a click (`std.app.Mods`) from egui's: `primary` is egui's `command` (Ctrl on Windows and Linux,
@@ -894,6 +968,21 @@ pub fn input_events(events: &[egui::Event], pointer: Option<Pos2>, area: egui::V
 pub fn draw(ui: &mut egui::Ui, frame: &Frame, layout: &mut Layout) -> Vec<Event> {
     let mut events = Vec::new();
     layout.rects.clear();
+    layout.at_rects.clear();
+    layout.focused = None;
+    layout.scope.clear();
+    layout.cur = None;
+    // the addresses held twice: computed once per frame value (the host refused the frame already when it is strict)
+    let key = (std::ptr::from_ref(frame) as usize, frame.nodes.len());
+    if layout.withheld_for != key {
+        layout.withheld_for = key;
+        layout.withheld = crate::address::problems(frame).duplicates.into_iter().collect();
+        for a in layout.withheld.clone() {
+            if layout.said.insert(format!("address.duplicate {a}")) {
+                eprintln!("noema-host: refused:ui.address.duplicate: two nodes are at {a}; drawn without the address (shipped build)");
+            }
+        }
+    }
     layout.hints.clear();
     layout.undersized.clear();
     layout.pressed = Some(frame.style.pressed.clone());
@@ -1150,8 +1239,92 @@ pub(crate) mod tests {
     fn lab(s: &str) -> m::Label { m::Label::new(s, "label").unwrap() }
 
     /// Draws `nodes` in a 400 x 300 window for each input in turn on one layout and returns the events of each frame.
+    /// A layers panel of keyed rows, each with an unkeyed visibility toggle inside it (WG-6968), laid out for a width.
+    fn layers(order: &[u64], width: i32) -> Vec<Node> {
+        let rows = order.iter().enumerate().map(|(i, k)| {
+            let y = 30 + 30 * i as i32;
+            Node::Region { id: 100, at: m::At::keyed("layer", m::Key::Num(*k)), rect: m::Rect { x: 0, y, w: width / 3, h: 28 },
+                label: lab(&format!("Layer {k}")), selected: false, enabled: true, tip: Tip::default(), children: vec![
+                    Node::Button { id: 200, at: m::At { name: "visibility".into(), key: m::Key::None, role: m::AtRole::Toggle },
+                        rect: m::Rect { x: 4, y: y + 2, w: 22, h: 24 }, label: lab(&format!("Hide Layer {k}")), text: text("o"),
+                        enabled: true, selected: true, tip: Tip::default() }] }
+        }).collect();
+        vec![Node::Scoped { rect: m::Rect { x: 0, y: 0, w: width / 3, h: 300 }, at: m::At::named("layers"), scope: m::Scope::Panel,
+            label: lab("Layers"), children: rows }]
+    }
+
+    /// The address table of `nodes` drawn once at `w` x `h` in the dark or light style.
+    fn table(nodes: Vec<Node>, w: f32, h: f32, dark: bool) -> crate::address::Table {
+        let mut st = style();
+        st.dark_mode = dark;
+        let f = Frame { style: st, background: k255(), title: String::new(), bindings: Vec::new(), nodes };
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        let mut raw = egui::RawInput::default();
+        raw.screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
+        ctx.run_ui(raw, |ui| { draw(ui, &f, &mut layout); }).drop_without_applying_deltas();
+        let at = layout.at_rects.clone();
+        let drawn = move |a: &str| at.get(a).map(|r| crate::address::Area::new(r.min.x, r.min.y, r.width(), r.height()));
+        let header = crate::address::Header { screen: (w, h), theme: if dark { "dark".into() } else { "light".into() }, ..Default::default() };
+        crate::address::table_of(crate::address::places(&f), &drawn, &layout.withheld, None, header)
+    }
+
+    /// The addresses of a frame are the same at three window sizes and in two themes, and do not follow the order of the
+    /// rows: a reorder moves rectangles, never addresses (WG-6968, design 5.3).
+    #[test]
+    fn addresses_are_stable_across_sizes_themes_and_reorder() {
+        let mut dumps = Vec::new();
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (1366.0, 768.0)] {
+            for dark in [true, false] {
+                dumps.push((format!("{w}x{h}-{dark}"), table(layers(&[9, 12, 15], w as i32), w, h, dark)));
+            }
+        }
+        assert!(crate::address::compare(&dumps).is_empty(), "{:?}", crate::address::compare(&dumps));
+        let set = |t: &crate::address::Table| t.entries.iter().map(|e| e.address.clone()).collect::<std::collections::BTreeSet<_>>();
+        let a = table(layers(&[9, 12, 15], 1280), 1280.0, 720.0, true);
+        let b = table(layers(&[15, 9, 12], 1280), 1280.0, 720.0, true);
+        assert_eq!(set(&a), set(&b));
+        assert!(set(&a).contains("layers/layer#12/visibility"), "{:?}", set(&a));
+        // the row's own hit area leaves out the toggle drawn over it
+        let row = a.get("layers/layer#12").unwrap();
+        assert!(matches!(row.hit, crate::address::Hit::Parts(_)), "{:?}", row.hit);
+    }
+
+    /// A selector that matches two nodes is refused as ambiguous and never resolved to the first; the canonical address
+    /// and a label filter each resolve to one (design 6.1).
+    #[test]
+    fn an_ambiguous_selector_is_refused() {
+        use crate::address::{ResolveError, Selector};
+        let t = table(layers(&[9, 12], 1280), 1280.0, 720.0, true);
+        let sel = |s: &str| Selector::parse(s).unwrap();
+        assert!(matches!(t.resolve(&sel("**/visibility")), Err(ResolveError::Ambiguous(v)) if v.len() == 2));
+        assert_eq!(t.resolve(&sel("layers/layer#12/visibility")).unwrap().entry.address, "layers/layer#12/visibility");
+        assert_eq!(t.resolve(&sel("layers/layer[label='Layer 9']")).unwrap().entry.address, "layers/layer#9");
+        assert!(matches!(t.resolve(&sel("layers/layer#7")), Err(ResolveError::Absent { .. })));
+    }
+
+    /// Two nodes at one address: a test host refuses the frame by name; a shipped build draws it without the address
+    /// and holds no host state or accessibility id for it (owner decision Q6 d).  A text key with a control character
+    /// and a name not of the grammar are refused always (design 5.2).
+    #[test]
+    fn duplicate_addresses_are_refused_in_tests_and_withheld_in_shipped_builds() {
+        let f = |nodes| Frame { style: style(), background: k255(), title: String::new(), bindings: Vec::new(), nodes };
+        let dup = f(layers(&[3, 3], 600));
+        assert!(matches!(dup.check_addresses(true), Err(m::ModelError::AddressDuplicate(ref a)) if a.contains(&"layers/layer#3".to_string())));
+        assert!(dup.check_addresses(true).unwrap_err().to_string().starts_with("refused:ui.address.duplicate: "));
+        assert!(dup.check_addresses(false).unwrap().contains(&"layers/layer#3".to_string()));
+        let t = table(layers(&[3, 3], 600), 600.0, 400.0, true);
+        assert!(t.get("layers/layer#3").is_none() && t.get("layers").is_some());
+        let mut bad = layers(&[1], 600);
+        if let Node::Scoped { at, .. } = &mut bad[0] { at.key = m::Key::Text("a\tb".into()); }
+        assert!(matches!(f(bad).check_addresses(false), Err(m::ModelError::AddressKey { .. })));
+        let mut bad = layers(&[1], 600);
+        if let Node::Scoped { at, .. } = &mut bad[0] { at.name = "Layers".into(); }
+        assert!(matches!(f(bad).check_addresses(false), Err(m::ModelError::AddressName(_))));
+    }
+
     fn run_frames(nodes: Vec<Node>, frames: Vec<Vec<egui::Event>>) -> Vec<Vec<Event>> {
-        let f = Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), nodes };
+        let f = Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), bindings: Vec::new(), nodes };
         let ctx = egui::Context::default();
         let mut layout = Layout::default();
         frames.into_iter().enumerate().map(|(i, input)| {
@@ -1172,14 +1345,14 @@ pub(crate) mod tests {
     #[test]
     fn checkbox_and_dropdown_send_their_choice_and_disabled_sends_nothing() {
         let tip = Tip::default;
-        let boxn = |enabled| Node::Checkbox { id: 3, rect: m::Rect { x: 10, y: 10, w: 120, h: 24 }, label: lab("Pixel-Perfect"), checked: false,
+        let boxn = |enabled| Node::Checkbox { id: 3, at: m::At::named("n3"), rect: m::Rect { x: 10, y: 10, w: 120, h: 24 }, label: lab("Pixel-Perfect"), checked: false,
             text: text("Pixel-Perfect"), enabled, tip: tip() };
         let ev = run_frames(vec![boxn(true)], vec![nothing(), click(Pos2::new(20.0, 22.0)), nothing()]);
         assert!(ev.concat().contains(&Event::Toggled(3, true)), "{ev:?}");
         let ev = run_frames(vec![boxn(false)], vec![nothing(), click(Pos2::new(20.0, 22.0)), nothing()]);
         assert!(ev.concat().is_empty(), "{ev:?}");
         let opts = || (0..3).map(|i| m::Choice { label: lab(&format!("Opt{i}")), face: face(&format!("Opt{i}")), enabled: true }).collect::<Vec<_>>();
-        let dd = Node::Dropdown { id: 4, rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: lab("Zoom"), face: face("Opt0"), options: opts(),
+        let dd = Node::Dropdown { id: 4, at: m::At::named("n4"), rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: lab("Zoom"), face: face("Opt0"), options: opts(),
             selected: 0, enabled: true, tip: tip() };
         // frame 1 opens the list, frame 2 draws it, frame 3 clicks the third row (24-point rows from the control's bottom edge, y 74)
         let ev = run_frames(vec![dd], vec![nothing(), click(Pos2::new(30.0, 62.0)), nothing(), click(Pos2::new(30.0, 74.0 + 24.0 * 2.0 + 12.0)), nothing()]);
@@ -1189,12 +1362,12 @@ pub(crate) mod tests {
     /// A spin arrow steps by `step` and commits; a slider click maps its x to the value, rounded to the step (WG-6898).
     #[test]
     fn spin_arrow_and_slider_click_send_numbers() {
-        let spin = Node::Spin { id: 5, rect: m::Rect { x: 10, y: 10, w: 56, h: 24 }, label: lab("Brush size"), value: 5, min: 1, max: 9, step: 2,
+        let spin = Node::Spin { id: 5, at: m::At::named("n5"), rect: m::Rect { x: 10, y: 10, w: 56, h: 24 }, label: lab("Brush size"), value: 5, min: 1, max: 9, step: 2,
             enabled: true, tip: Tip::default() };
         // the up arrow is the top half of the right 13 points
         let ev = run_frames(vec![spin], vec![nothing(), click(Pos2::new(60.0, 16.0)), nothing()]).concat();
         assert!(ev.contains(&Event::NumberChanged(5, 7)) && ev.contains(&Event::NumberCommitted(5, 7)), "{ev:?}");
-        let sl = || Node::Slider { id: 6, rect: m::Rect { x: 10, y: 50, w: 112, h: 24 }, label: lab("Zoom level"), value: 0, min: 0, max: 100, step: 10,
+        let sl = || Node::Slider { id: 6, at: m::At::named("n6"), rect: m::Rect { x: 10, y: 50, w: 112, h: 24 }, label: lab("Zoom level"), value: 0, min: 0, max: 100, step: 10,
             enabled: true, tip: Tip::default() };
         // track from x = 16 to 116 (thumb radius 6): the middle, 66, is 50
         let ev = run_frames(vec![sl()], vec![nothing(), click(Pos2::new(66.0, 62.0)), nothing()]).concat();
@@ -1205,18 +1378,18 @@ pub(crate) mod tests {
     /// range or step is empty, an image whose pixels are not its size (WG-6898).
     #[test]
     fn new_nodes_are_refused_when_they_cannot_be_drawn() {
-        let frame = |n| Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), nodes: vec![n] };
+        let frame = |n| Frame { style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), bindings: Vec::new(), nodes: vec![n] };
         let r = m::Rect { x: 0, y: 0, w: 100, h: 24 };
-        let dd = |options: Vec<m::Choice>, selected| Node::Dropdown { id: 1, rect: r, label: lab("Zoom"), face: face("x"), options, selected, enabled: true, tip: Tip::default() };
+        let dd = |options: Vec<m::Choice>, selected| Node::Dropdown { id: 1, at: m::At::named("n1"), rect: r, label: lab("Zoom"), face: face("x"), options, selected, enabled: true, tip: Tip::default() };
         let one = || vec![m::Choice { label: lab("One"), face: face("One"), enabled: true }];
         assert!(frame(dd(vec![], 0)).validate().is_err());
         assert!(frame(dd(one(), 1)).validate().is_err());
         assert!(frame(dd(one(), 0)).validate().is_ok());
-        let st = |min, max, step| Node::Spin { id: 2, rect: r, label: lab("Size"), value: 1, min, max, step, enabled: true, tip: Tip::default() };
+        let st = |min, max, step| Node::Spin { id: 2, at: m::At::named("n2"), rect: r, label: lab("Size"), value: 1, min, max, step, enabled: true, tip: Tip::default() };
         assert!(frame(st(5, 1, 1)).validate().is_err());
         assert!(frame(st(0, 9, 0)).validate().is_err());
         assert!(frame(st(0, 9, 1)).validate().is_ok());
-        let im = |cell: u32| Node::Image { id: 3, rect: r, label: lab("Thumbnail"), surface: 7, backdrop: Some((k255(), k255(), cell)), tip: Tip::default() };
+        let im = |cell: u32| Node::Image { id: 3, at: m::At::named("n3"), rect: r, label: lab("Thumbnail"), surface: 7, backdrop: Some((k255(), k255(), cell)), tip: Tip::default() };
         assert!(frame(im(0)).validate().is_err());
         assert!(frame(im(4)).validate().is_ok());
     }
@@ -1224,11 +1397,11 @@ pub(crate) mod tests {
     /// A face wider than its box is reported as `text-overflow`, by kind, id and label; one that fits is not (WG-6898).
     #[test]
     fn text_that_does_not_fit_is_reported() {
-        let btn = |w, t: &str| Node::FaceButton { id: 9, rect: m::Rect { x: 0, y: 0, w, h: 24 }, label: lab("Go"), face: face(t), enabled: true, selected: false, tip: Tip::default() };
+        let btn = |w, t: &str| Node::FaceButton { id: 9, at: m::At::named("n9"), rect: m::Rect { x: 0, y: 0, w, h: 24 }, label: lab("Go"), face: face(t), enabled: true, selected: false, tip: Tip::default() };
         let measure = |t: &m::Text| (t.text.len() as f32 * 7.0, 14.0);
-        let fits = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), nodes: vec![btn(80, "Ink")] }, &measure);
+        let fits = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), bindings: Vec::new(), nodes: vec![btn(80, "Ink")] }, &measure);
         assert!(fits.is_empty(), "{fits:?}");
-        let over = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), nodes: vec![btn(40, "A long label")] }, &measure);
+        let over = crate::layoutcheck::text_findings(&Frame { style: style(), background: k255(), title: String::new(), bindings: Vec::new(), nodes: vec![btn(40, "A long label")] }, &measure);
         assert_eq!(over.len(), 1);
         assert_eq!(over[0].kind, crate::layoutcheck::Kind::TextOverflow);
     }
@@ -1239,7 +1412,7 @@ pub(crate) mod tests {
         let g = m::Glyph { w: 1, h: 1, cells: vec![1] };
         let mut f = face("Zoom in"); f.pic = m::Pic::Glyph("ui:glyph.plus".into(), g);
         let nodes = vec![Node::Group { rect: m::Rect { x: 0, y: 0, w: 100, h: 24 }, label: lab("Viewport toolbar"), children: vec![
-            Node::FaceButton { id: 7, rect: m::Rect { x: 0, y: 0, w: 28, h: 24 }, label: lab("Zoom in"), face: f, enabled: true, selected: false, tip: Tip::default() }] }];
+            Node::FaceButton { id: 7, at: m::At::named("n7"), rect: m::Rect { x: 0, y: 0, w: 28, h: 24 }, label: lab("Zoom in"), face: f, enabled: true, selected: false, tip: Tip::default() }] }];
         let d = crate::script::dump_view(&nodes);
         assert_eq!(d, "group - 0 0 100 24 - Viewport toolbar\t-\t-\n  face_button 7 0 0 28 24 e Zoom in\\tZoom in\tui:glyph.plus\tViewport toolbar\n");
     }
@@ -1247,10 +1420,10 @@ pub(crate) mod tests {
     /// One frame of a text field (id 1) and a number field (id 2); `raw` is the input of the frame.
     fn frame_of(ctx: &egui::Context, layout: &mut Layout, text: &str, n: i64, n_frame: u32, input: Vec<egui::Event>) -> Vec<Event> {
         let f = Frame {
-            style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(),
+            style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), bindings: Vec::new(),
             nodes: vec![
-                Node::Field { id: 1, rect: m::Rect { x: 10, y: 10, w: 200, h: 24 }, label: m::Label::new("t", "field").unwrap(), value: text.to_string(), tip: Tip::default() },
-                Node::Number { id: 2, rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: m::Label::new("n", "number").unwrap(), value: n, min: 0, max: 100, tip: Tip::default() },
+                Node::Field { id: 1, at: m::At::named("n1"), rect: m::Rect { x: 10, y: 10, w: 200, h: 24 }, label: m::Label::new("t", "field").unwrap(), value: text.to_string(), tip: Tip::default() },
+                Node::Number { id: 2, at: m::At::named("n2"), rect: m::Rect { x: 10, y: 50, w: 100, h: 24 }, label: m::Label::new("n", "number").unwrap(), value: n, min: 0, max: 100, tip: Tip::default() },
             ],
         };
         let mut raw = egui::RawInput::default();
@@ -1276,14 +1449,14 @@ pub(crate) mod tests {
     fn undersized_controls_are_reported_by_name_and_not_enlarged() {
         let r = |y| m::Rect { x: 10, y, w: 80, h: 18 };
         let f = Frame {
-            style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(),
+            style: style(), background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), bindings: Vec::new(),
             nodes: vec![
-                Node::Button { id: 5, rect: r(10), label: m::Label::new("b", "label").unwrap(),
+                Node::Button { id: 5, at: m::At::named("n5"), rect: r(10), label: m::Label::new("b", "label").unwrap(),
                     text: m::Text { text: "Go".into(), size: 12.0, font: Font::Proportional, color: Color { r: 255, g: 255, b: 255, a: 255 } },
                     enabled: true, selected: false, tip: Tip::default() },
-                Node::Field { id: 6, rect: r(50), label: m::Label::new("f", "label").unwrap(), value: "x".into(), tip: Tip::default() },
-                Node::Number { id: 7, rect: r(90), label: m::Label::new("n", "label").unwrap(), value: 1, min: 0, max: 9, tip: Tip::default() },
-                Node::Button { id: 8, rect: m::Rect { x: 10, y: 130, w: 80, h: 24 }, label: m::Label::new("o", "label").unwrap(),
+                Node::Field { id: 6, at: m::At::named("n6"), rect: r(50), label: m::Label::new("f", "label").unwrap(), value: "x".into(), tip: Tip::default() },
+                Node::Number { id: 7, at: m::At::named("n7"), rect: r(90), label: m::Label::new("n", "label").unwrap(), value: 1, min: 0, max: 9, tip: Tip::default() },
+                Node::Button { id: 8, at: m::At::named("n8"), rect: m::Rect { x: 10, y: 130, w: 80, h: 24 }, label: m::Label::new("o", "label").unwrap(),
                     text: m::Text { text: "Ok".into(), size: 12.0, font: Font::Proportional, color: Color { r: 255, g: 255, b: 255, a: 255 } },
                     enabled: true, selected: false, tip: Tip::default() },
             ],
@@ -1376,10 +1549,10 @@ pub(crate) mod tests {
         let mut st = style();
         st.tooltips = cfg.clone();
         let text = m::Text { text: "b".into(), size: 12.0, font: Font::Proportional, color: Color { r: 255, g: 255, b: 255, a: 255 } };
-        let button = |id, x, enabled, tip: Tip| Node::Button { id, rect: m::Rect { x, y: 100, w: 48, h: 24 },
+        let button = |id, x, enabled, tip: Tip| Node::Button { id, at: m::At::named(&format!("b{id}")), rect: m::Rect { x, y: 100, w: 48, h: 24 },
             label: m::Label::new(&format!("Button {id}"), "button").unwrap(), text: text.clone(), enabled, selected: false, tip };
         let f = Frame {
-            style: st, background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(),
+            style: st, background: Color { r: 0, g: 0, b: 0, a: 255 }, title: String::new(), bindings: Vec::new(),
             nodes: vec![
                 button(1, 100, true, Tip::new("Pencil\tB", "Draws single pixels.\nHold Shift for a line.")),
                 button(2, 200, false, Tip::new("Needs a selection", "")),
