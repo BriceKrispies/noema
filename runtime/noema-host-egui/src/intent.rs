@@ -7,7 +7,8 @@
 //! ```text
 //! # comment; blank lines are ignored; ` # ...` ends a line except on `type` lines
 //! seed 42                      # the human's seed (before the first action; default 1)
-//! click ui:107                 # move there along a human path, dwell, click (`click ui:107 right` for the right button)
+//! click ui:107                 # move there along a human path, dwell, click (`click ui:107 right` for the right button,
+//!                              # `click ui:34001 ctrl` with Ctrl held through the click)
 //! double-click ui:21003
 //! menu 1002                    # click the menu title holding entry 1002, then the entry
 //! move ui:107                  # move without clicking
@@ -105,10 +106,20 @@ impl<'a, P: Program> Runner<'a, P> {
         match verb {
             "click" | "double-click" => {
                 let r = self.target(it.next().ok_or("click needs a target")?)?;
-                let b = match it.next() { None | Some("left") => Button::Left, Some("right") => Button::Right, Some("middle") => Button::Middle,
-                    Some(o) => return Err(format!("unknown button {o}")) };
+                // `click ui:ID [left|right|middle] [MODS]`, MODS a chord prefix such as `ctrl` or `shift` held through the click
+                let (mut b, mut mods) = (Button::Left, Vec::new());
+                for w in it.by_ref() {
+                    match w {
+                        "left" => b = Button::Left,
+                        "right" => b = Button::Right,
+                        "middle" => b = Button::Middle,
+                        m => mods = Human::parse_mods(m).map_err(|e| format!("{e} (a click takes a button and a chord prefix)"))?,
+                    }
+                }
                 self.h.move_to(r, 1.0);
-                if verb == "click" { self.h.click(b) } else { self.h.double_click(b) }
+                if verb == "click" { self.h.click_with(b, &mods) } else if mods.is_empty() { self.h.double_click(b) } else {
+                    return Err("double-click takes no modifiers".into());
+                }
             }
             "move" => {
                 let r = self.target(it.next().ok_or("move needs a target")?)?;
