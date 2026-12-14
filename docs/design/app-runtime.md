@@ -753,8 +753,9 @@ node; `Out(S, K)`; the `job` and `done` exports; trace format 3 (section 13, C10
 
 **The demos.**  `examples/noema-lang/ui-demo`: the view becomes a `Column` of the menu bar, a `Row` of buttons and the
 fields; the canvas becomes a surface patched by `step`.  `examples/noema-lang/app-agreement/view-cases.nl`: the cases
-`app_view_WxH` become `app_view` (no size) plus host-side layout cases at the same three sizes; the host test compares
-the layout result with the committed node list.
+`app_view_WxH` became `app_view` (no size) plus host-side layout cases at the same three sizes; the host test compares
+the layout result with the committed node list.  The cases still call the application's `view` with the state and a window size, which the
+addressing of the nodes (`ui-addressing.md`) does not change; they build the frame and compare its canonical value.
 
 **Eidovra** (the spec, then regenerated; no emitted code is patched):
 

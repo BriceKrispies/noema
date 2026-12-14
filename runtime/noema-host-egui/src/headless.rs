@@ -7,6 +7,23 @@ use crate::model::ModelError;
 use crate::trace::{Frames, Input};
 use crate::ui::{draw, Layout};
 
+/// A node whose events are muted: its routing id, and its key (a click carries it, so one row of a keyed family is muted
+/// alone; the other events carry only the id).
+struct Muted { id: u32, key: crate::model::Key }
+
+impl Muted {
+    fn hears(&self, e: &crate::model::Event) -> bool {
+        use crate::model::Event as E;
+        match e {
+            E::Click(id, c) => *id == self.id && c.key == self.key,
+            E::Toggled(id, _) | E::Choice(id, _) | E::NumberChanged(id, _) | E::NumberCommitted(id, _) | E::TextChanged(id, _)
+            | E::FieldCommitted(id, _) | E::MenuPick(id) => *id == self.id,
+            E::CanvasPointer { id, .. } | E::SurfacePointer { id, .. } => *id == self.id,
+            _ => false,
+        }
+    }
+}
+
 /// the drawing area of a session until a trace says otherwise
 pub const SCREEN: (f32, f32) = (1280.0, 720.0);
 /// seconds per frame: the clock is a function of the frame number, never the wall clock
@@ -39,6 +56,12 @@ pub struct Session<P: Program> {
     platform: bool,
     /// one `platform::log_line` per frame, when on: what egui was given
     pub egui_log: Option<Vec<String>>,
+    /// the selectors whose nodes' events are withheld from the program (`record --mute`, WG-6968 design 6.5)
+    pub mute: Vec<crate::address::Selector>,
+    /// where `snapshot NAME` intents write (`record --snapshots DIR`)
+    pub snapshots: Option<std::path::PathBuf>,
+    /// the `replay.target-moved` reports of this run, one line each (design 8.1)
+    pub target_moved: Vec<String>,
 }
 
 impl<P: Program> Session<P> {
@@ -53,7 +76,8 @@ impl<P: Program> Session<P> {
         translator.mac = ctx.os().is_mac();
         let layout = Layout::for_surfaces(host.effects.surfaces.clone());
         Session { host, layout, ctx, frame: 0, screen: SCREEN, pointer: None, trace: Vec::new(),
-            telemetry: crate::telemetry::Frames::new(), translator, ppp: 1.0, platform: false, egui_log: None }
+            telemetry: crate::telemetry::Frames::new(), translator, ppp: 1.0, platform: false, egui_log: None,
+            mute: Vec::new(), snapshots: None, target_moved: Vec::new() }
     }
 
     /// One frame: feed `inputs`, report the size, draw the current frame, dispatch the typed events it produced.
@@ -80,6 +104,16 @@ impl<P: Program> Session<P> {
             let drawn = self.host.take_log();
             let at_first = usize::from(at.is_some());
             inputs.splice(at_first..at_first, drawn);
+        }
+        // what the platform's presses, releases, wheels and keys land on, by address, against the frame on screen (the
+        // frame last drawn): written as `t` lines when recording, compared when replaying (WG-6968 design 8.1); and the
+        // assistive activations, delivered to the node at their address
+        let inputs = self.targets(inputs);
+        let mut access = Vec::new();
+        for i in &inputs {
+            if let Input::Platform(_, crate::platform::PEvent::Access { address, action }) = i {
+                if matches!(action.as_str(), "click" | "default") { access.push(address.clone()); }
+            }
         }
         let ta = crate::telemetry::Stopwatch::start();
         self.host.advance(now);
@@ -111,6 +145,8 @@ impl<P: Program> Session<P> {
         // (docs/design/app-runtime.md 9.1): the events the first pass raised are stepped at once, and egui is asked
         // for one more pass, which views the new state.  The window does the same (`window.rs`), so a replay steps
         // the same events in the same order against the same views.
+        let muted = self.muted()?;
+        let quiet = |e: &crate::model::Event| muted.iter().any(|m| m.hears(e));
         let mut events = Vec::new();
         let (host, layout, screen) = (&mut self.host, &mut self.layout, self.screen);
         let (mut pass, mut handled, mut failed) = (0u32, 0usize, None);
@@ -120,6 +156,7 @@ impl<P: Program> Session<P> {
             pass += 1;
             let v = match v { Ok(v) => v, Err(e) => { failed = Some(e); return; } };
             let evs = draw(ui, &*v, layout);
+            let evs: Vec<_> = evs.into_iter().filter(|e| !quiet(e)).collect();
             if pass == 1 && !evs.is_empty() {
                 handled += evs.len();
                 for e in evs { host.dispatch(now, e); }
@@ -135,6 +172,17 @@ impl<P: Program> Session<P> {
         self.trace.push(inputs);
         // the first pass's steps happened: the frame is in the trace even when viewing their result failed
         if let Some(e) = failed { return Err(e); }
+        for a in access {
+            match crate::address::places(&view).into_iter().find(|p| p.address == a) {
+                Some(crate::address::Place { id: Some(id), .. }) => {
+                    let key = crate::address::parse_canonical(&a).ok().and_then(|s| s.last().map(|g| g.key.clone())).unwrap_or_default();
+                    let c = crate::model::ClickInfo { source: crate::model::ClickSource::Assistive, key, ..Default::default() };
+                    let e = crate::model::Event::Click(id, c);
+                    if !quiet(&e) { events.push(e); }
+                }
+                _ => eprintln!("noema-host: access.absent: no node at {a} in the frame on screen"),
+            }
+        }
         let n = handled + events.len();
         let tx = crate::telemetry::Stopwatch::start();
         for e in events { self.host.dispatch(now, e); }
@@ -156,6 +204,81 @@ impl<P: Program> Session<P> {
         }
         self.host.prof = Default::default();
         Ok(n)
+    }
+
+    /// The inputs of a frame with the `t` lines of its presses, releases, wheels and keys: added after each platform line
+    /// that lands on an addressed node when the frame has none (recording); compared with the recorded ones when it has
+    /// some (replay), each difference reported as `replay.target-moved` (WG-6968 design 8.1).
+    fn targets(&mut self, inputs: Vec<Input>) -> Vec<Input> {
+        use crate::platform::PEvent;
+        use crate::trace::Target;
+        let lands = inputs.iter().any(|i| matches!(i, Input::Platform(_, PEvent::Button(..) | PEvent::Wheel(..) | PEvent::Key(..))));
+        if !lands { return inputs; }
+        let Ok(table) = self.address_table() else { return inputs };
+        let (mut pointer, mut mods) = (self.pointer, self.translator_mods());
+        let mut found: Vec<(usize, Target)> = Vec::new();
+        for (k, i) in inputs.iter().enumerate() {
+            let Input::Platform(_, e) = i else { continue };
+            let at = |p: Option<(f32, f32)>| p.and_then(|(x, y)| table.hit_at(x, y)).map(|e| e.address.clone());
+            match e {
+                PEvent::Cursor(x, y) => pointer = Some((*x as f32 / self.ppp, *y as f32 / self.ppp)),
+                PEvent::Mods(m) => mods = *m,
+                PEvent::Button(b, down) => if let Some(address) = at(pointer) {
+                    found.push((k, if *down { Target::Press { address, button: *b, mods } } else { Target::Release { address, button: *b } }));
+                },
+                PEvent::Wheel(..) => if let Some(address) = at(pointer) { found.push((k, Target::Wheel { address })); },
+                PEvent::Key(key) if key.pressed => if let Some(address) = table.header.focus.clone() {
+                    found.push((k, Target::Key { address, key: key.physical.clone().unwrap_or_else(|| "?".into()), mods }));
+                },
+                _ => {}
+            }
+        }
+        let recorded: Vec<(u64, Target)> = inputs.iter().filter_map(|i| match i { Input::Target(t, x) => Some((*t, x.clone())), _ => None }).collect();
+        if !recorded.is_empty() {
+            for (n, (t, r)) in recorded.iter().enumerate() {
+                let now = found.get(n).map(|(_, x)| x.address().to_string()).unwrap_or_else(|| "nothing".into());
+                if now != r.address() {
+                    let line = format!("replay.target-moved: frame {} at {t} {r}, now hits {now}", self.frame);
+                    eprintln!("noema-host: {line}");
+                    self.target_moved.push(line);
+                }
+            }
+            return inputs;
+        }
+        let mut out = Vec::with_capacity(inputs.len() + found.len());
+        let mut f = found.into_iter().peekable();
+        for (k, i) in inputs.into_iter().enumerate() {
+            let t = match &i { Input::Platform(t, _) => *t, _ => 0 };
+            out.push(i);
+            while f.peek().is_some_and(|(j, _)| *j == k) { out.push(Input::Target(t, f.next().expect("peeked").1)); }
+        }
+        out
+    }
+
+    fn translator_mods(&self) -> u8 { self.translator.mods_bits }
+
+    /// The nodes whose events are muted in this frame: each mute selector resolved against the frame on screen; one that
+    /// matches nothing mutes nothing, an ambiguous one stops the run (`mute.ambiguous`, design 6.5).
+    fn muted(&self) -> Result<Vec<Muted>, ModelError> {
+        if self.mute.is_empty() { return Ok(Vec::new()); }
+        let view = self.current_view()?;
+        let table = self.address_table().map_err(|e| ModelError::Fault { def: "mute".into(), message: e })?;
+        let places = crate::address::places(&view);
+        let mut out = Vec::new();
+        for sel in &self.mute {
+            for r in table.resolve_all(sel) {
+                if let Some(p) = places.iter().find(|p| p.address == r.entry.address) {
+                    if let Some(id) = p.id {
+                        let key = crate::address::parse_canonical(&p.address).ok().and_then(|s| s.last().map(|g| g.key.clone())).unwrap_or_default();
+                        out.push(Muted { id, key });
+                    }
+                }
+            }
+            if table.resolve(sel).is_err_and(|e| matches!(e, crate::address::ResolveError::Ambiguous(_))) {
+                return Err(ModelError::Fault { def: "mute.ambiguous".into(), message: format!("{} matches more than one node", sel.text) });
+            }
+        }
+        Ok(out)
     }
 
     /// The host with everything it did, and the program clock of the next frame: a window resumes from here.
@@ -216,6 +339,28 @@ impl<P: Program> Session<P> {
     }
 
     pub fn current_view(&self) -> Result<crate::model::Frame, ModelError> { self.host.view(self.screen.0, self.screen.1) }
+
+    /// The addressed nodes of the frame last drawn, as the view dump, version 2, writes them (WG-6968, design 7.1): the
+    /// frame on screen with the rectangles the layout drew, the host's focus, the pointer and the jobs still running.
+    pub fn address_table(&self) -> Result<crate::address::Table, String> {
+        use crate::address::{Area, Header};
+        let view = self.current_view().map_err(|e| e.to_string())?;
+        let at = &self.layout.at_rects;
+        let drawn = |a: &str| at.get(a).map(|r| Area::new(r.min.x, r.min.y, r.width(), r.height()));
+        let fx = &self.host.effects;
+        let header = Header {
+            screen: self.screen,
+            ppp: self.ppp,
+            theme: if view.style.dark_mode { "dark".into() } else { "light".into() },
+            title: (!view.title.is_empty()).then(|| view.title.clone()),
+            pointer: self.pointer,
+            focus: self.layout.focused.clone(),
+            busy: (fx.pending.len() + fx.requests.len()) as u32,
+            choices: vec![],
+            binds: view.bindings.iter().map(|b| (b.chord.clone(), (!b.scope.is_empty()).then(|| b.scope.clone()))).collect(),
+        };
+        Ok(crate::address::table_of(crate::address::places(&view), &drawn, &self.layout.withheld, self.layout.focused.as_deref(), header))
+    }
 
     /// Run empty frames until the program clock has reached `ms` (a user who waits).
     pub fn wait_until(&mut self, ms: u64) -> Result<(), ModelError> {

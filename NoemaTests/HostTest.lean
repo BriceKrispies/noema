@@ -151,6 +151,54 @@ def totalityChecks : IO Nat := do
       IO.FS.writeFile "out/wg6874-merged/lib.rs" (Text.render t)
   pure bad
 
+/-- The address fixture (WG-6968): one definition per refusal of `Codegen.Address`, and the patterns it admits. -/
+def addressSource : String := "module adr.t.
+def $r :: adt(std.ui.Rect, []).
+$r := con(std.ui.Rect, [], 'Mk', [lit(i32(0)), lit(i32(0)), lit(i32(10)), lit(i32(10))]).
+def $lab :: adt(std.ui.Label, []).
+$lab := con(std.ui.Label, [], 'Mk', [lit(u8(65)), lit(str(\"\"))]).
+def $none :: array(adt(std.ui.Node, [])).
+$none := prim(arrEmpty(adt(std.ui.Node, [])), []).
+def $sc :: arrow(adt(std.ui.At, []), [], arrow(array(adt(std.ui.Node, [])), [], adt(std.ui.Node, []))).
+$sc(A, K) := con(std.ui.Node, [], 'Scoped', [ref($r), A, con(std.ui.Scope, [], 'Row', []), ref($lab), K]).
+def $at0 :: arrow(adt(std.ui.Name, []), [], adt(std.ui.At, [])).
+$at0(N) := con(std.ui.At, [], 'Mk', [N, con(std.ui.Key, [], 'NoKey', []), con(std.ui.Role, [], 'Auto', []), lit(u32(1))]).
+def $form :: adt(std.ui.Node, []).
+$form := app(ref($sc), app(ref($at0), app(ref(std.ui.name), lit(str(\"Bad_Name\")))), ref($none)).
+def $empty :: adt(std.ui.Node, []).
+$empty := app(ref($sc), app(ref($at0), app(ref(std.ui.name), lit(str(\"\")))), ref($none)).
+def $nonlit :: arrow(str, [], adt(std.ui.Node, [])).
+$nonlit(S) := app(ref($sc), app(ref($at0), app(ref(std.ui.name), S)), ref($none)).
+def $sibs :: array(adt(std.ui.Node, [])).
+$sibs := prim(arrPush(adt(std.ui.Node, [])), [prim(arrPush(adt(std.ui.Node, [])), [prim(arrEmpty(adt(std.ui.Node, [])), []), con(std.ui.Node, [], 'Scoped', [ref($r), con(std.ui.At, [], 'Mk', [app(ref(std.ui.name), lit(str(\"row\"))), con(std.ui.Key, [], 'NoKey', []), con(std.ui.Role, [], 'Auto', []), lit(u32(1))]), con(std.ui.Scope, [], 'Row', []), ref($lab), ref($none)])]), con(std.ui.Node, [], 'Scoped', [ref($r), con(std.ui.At, [], 'Mk', [app(ref(std.ui.name), lit(str(\"row\"))), con(std.ui.Key, [], 'NoKey', []), con(std.ui.Role, [], 'Auto', []), lit(u32(2))]), con(std.ui.Scope, [], 'Row', []), ref($lab), ref($none)])]).
+def $rep :: array(adt(std.ui.Node, [])).
+$rep := app(ref(std.array.tabulate, [adt(std.ui.Node, [])]), lit(int(3)), fn(F, I, int, [], adt(std.ui.Node, []), con(std.ui.Node, [], 'Scoped', [ref($r), con(std.ui.At, [], 'Mk', [app(ref(std.ui.name), lit(str(\"row\"))), con(std.ui.Key, [], 'NoKey', []), con(std.ui.Role, [], 'Auto', []), lit(u32(1))]), con(std.ui.Scope, [], 'Row', []), ref($lab), ref($none)]))).
+def $keyed :: array(adt(std.ui.Node, [])).
+$keyed := app(ref(std.array.tabulate, [adt(std.ui.Node, [])]), lit(int(3)), fn(F, I, int, [], adt(std.ui.Node, []), con(std.ui.Node, [], 'Scoped', [ref($r), con(std.ui.At, [], 'Mk', [app(ref(std.ui.name), lit(str(\"row\"))), con(std.ui.Key, [], 'KeyNum', [prim(u64OfInt, [I])]), con(std.ui.Role, [], 'Auto', []), lit(u32(1))]), con(std.ui.Scope, [], 'Row', []), ref($lab), prim(arrPush(adt(std.ui.Node, [])), [ref($none), con(std.ui.Node, [], 'Scoped', [ref($r), con(std.ui.At, [], 'Mk', [app(ref(std.ui.name), lit(str(\"eye\"))), con(std.ui.Key, [], 'NoKey', []), con(std.ui.Role, [], 'Toggle', []), lit(u32(2))]), con(std.ui.Scope, [], 'Row', []), ref($lab), ref($none)])])]))).
+def $helper :: array(adt(std.ui.Node, [])).
+$helper := app(ref(std.array.tabulate, [adt(std.ui.Node, [])]), lit(int(3)), fn(F, I, int, [], adt(std.ui.Node, []), app(ref($sc), app(ref($at0), app(ref(std.ui.name), lit(str(\"cell\")))), ref($none)))).
+"
+
+/-- Each `address.*` refusal on its fixture, and the keyed and nested patterns admitted (WG-6968, design 5.1). -/
+def addressChecks : IO Nat := do
+  let p ← match Noema.Lang.elabFile { checkSpec := false } addressSource with
+    | .error e => throw (IO.userError s!"address fixture: {e.render}")
+    | .ok p => pure p
+  let P := (Snapshot.ofList (Noema.Stdlib.objects ++ p.objs.toList)).toProgram
+  let run (root : String) := Codegen.Address.check P [(root, "view")]
+  let refuses (root code : String) := (run root).any fun l => l.startsWith s!"REFUSED ({code}): "
+  let mut bad := 0
+  for (root, code, what) in [("adr.t.form", "address.name-form", "a name not of the grammar"),
+      ("adr.t.empty", "address.missing", "the empty name"), ("adr.t.nonlit", "address.name-literal", "a name that is not a literal"),
+      ("adr.t.sibs", "address.sibling-duplicate", "two siblings of one array literal at one address"),
+      ("adr.t.rep", "address.repeat-unkeyed", "an unkeyed node built once per element"),
+      ("adr.t.helper", "address.repeat-unkeyed", "an unkeyed node built by a helper once per element")] do
+    bad := bad + (← report (refuses root code) s!"{what} is refused as {code}" (toString (run root)))
+  bad := bad + (← report (run "adr.t.keyed" == [])
+    "a keyed row and an unkeyed control inside it are admitted" (toString (run "adr.t.keyed")))
+  bad := bad + (← report ((run "adr.t.form").all (·.contains "def adr.t.form")) "a refusal names its definition" (toString (run "adr.t.form")))
+  pure bad
+
 def checks (write : Bool) : IO Nat := do
   let rt := Codegen.HostEgui.runtime
   let mut bad := 0
@@ -213,9 +261,9 @@ def checks (write : Bool) : IO Nat := do
       "SurfaceAlloc(u32,u32,u32,u32)", "SurfacePatch(u32,u32,u32,u32,u32,array[u32])", "SurfaceFill(u32,u32,u32,u32,u32,u32)", "SurfaceFree(u32)"])
     "std.app.Command lists OpenUrl, PickFile, WriteFile and the surface commands with their types" (toString (tyShape "std.app.Command")))
   bad := bad + (← report ((tyShape "std.app.MouseButton") ++ (tyShape "std.app.ClickSource") ==
-      ["Primary()", "Secondary()", "Middle()", "Back()", "Forward()", "Mouse()", "Pen()", "Touch()", "Keyboard()"] &&
+      ["Primary()", "Secondary()", "Middle()", "Back()", "Forward()", "Mouse()", "Pen()", "Touch()", "Keyboard()", "Assistive()"] &&
       (tyShape "std.app.Mods") == ["Mk(bool,bool,bool,bool)"])
-    "std.app.Event's Click carries ClickInfo: MouseButton, ClickSource and Mods (WG-6874 C15)"
+    "std.app.Event's Click carries ClickInfo: MouseButton, ClickSource (with Assistive, WG-6968 Q13) and Mods (WG-6874 C15)"
     (toString (tyShape "std.app.MouseButton" ++ tyShape "std.app.ClickSource" ++ tyShape "std.app.Mods")))
   bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
       ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)",
@@ -223,13 +271,14 @@ def checks (write : Bool) : IO Nat := do
        "SurfacePointer(u32,i64,i64,u8,u8,u8,u32)", "Toggled(u32,bool)", "Choice(u32,u32)"])
     "std.app.Event lists the host's results with their types, then Started, the commits, Wheel, Key, Fault, SurfacePointer, Toggled and Choice" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
-      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group"])
-    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton, Hint, Surface and the elements of WG-6898 (owner decisions A1 WG-6830, WG-6857, WG-6874, 2026-12-13)" (toString (tyShape "std.ui.Node")))
+      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group", "Scoped", "NamedText"])
+    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton, Hint, Surface, the elements of WG-6898 and the addressed scopes and texts of WG-6968 (owner decisions A1 WG-6830, WG-6857, WG-6874, 2026-12-13; WG-6968 2026-12-14)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
     "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align",
-    "Tstd_ui_Mask", "Tstd_ui_Pressed", "Tstd_ui_Glyph", "Tstd_ui_IconPalette", "Tstd_ui_Pic", "Tstd_ui_Face", "Tstd_ui_ChoiceItem", "Tstd_ui_Controls", "Tstd_ui_Marks"]
+    "Tstd_ui_Mask", "Tstd_ui_Pressed", "Tstd_ui_Glyph", "Tstd_ui_IconPalette", "Tstd_ui_Pic", "Tstd_ui_Face", "Tstd_ui_ChoiceItem", "Tstd_ui_Controls", "Tstd_ui_Marks",
+    "Tstd_ui_At", "Tstd_ui_Name"]
   for (dir, exports, cmdTy, pfx, what) in
       [(appEmittedDir, demoExports, "std.app.Command", "nm", "demo"), (viewEmittedDir, demoViewExports, "", "nmv", "view-only demo")] do
     match NoemaTests.AppEmit.emit snap exports cmdTy pfx with
@@ -292,6 +341,7 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report (rt.sourceSha256 == src) "declared source hash equals the crate's files" s!"declared {rt.sourceSha256}, files {src}")
   bad := bad + (← report (rt.lockSha256 == lock) "declared lock hash equals Cargo.lock" s!"declared {rt.lockSha256}, file {lock}")
   bad := bad + (← totalityChecks)
+  bad := bad + (← addressChecks)
   pure bad
 
 end NoemaTests.HostTest
