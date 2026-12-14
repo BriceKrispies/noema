@@ -90,6 +90,7 @@ fn window(args: &[String]) -> ExitCode {
     let args = &args[..];
     let mut opts = WindowOpts::default();
     let mut preload: Option<(String, Option<usize>)> = None;
+    let mut frame_log: Option<String> = None;
     let (mut record, mut transcript_out, mut egui_log, mut strict, mut drive_text) = (None::<String>, None::<String>, None::<String>, false, None::<String>);
     #[allow(unused_mut)]
     let mut os_drive: Option<trace::Frames> = None;
@@ -133,6 +134,27 @@ fn window(args: &[String]) -> ExitCode {
                 None => { eprintln!("--os-drive takes a trace"); return ExitCode::from(2); }
             },
             "--close-after-drive" => opts.close_after_drive = true,
+            // the frame log of a drive (`framelog`), and driving at the recording's pace (WG-6867)
+            "--frame-log" => frame_log = it.next().cloned(),
+            "--pace" => opts.pace = true,
+            // a scripted live resize through the given sizes (`WxH,WxH,...[:FRAMES_PER_LEG[:IDLE_FRAMES]]`), measured with
+            // `--telemetry`: the window starts at the first size, idles, is dragged through the sizes, idles, closes
+            "--resize-drag" => {
+                let spec = it.next().map(String::as_str).unwrap_or("");
+                let mut parts = spec.split(':');
+                let sizes: Option<Vec<(f32, f32)>> = parts.next().unwrap_or("").split(',')
+                    .map(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))).collect();
+                let leg = parts.next().map(|v| v.parse::<u32>().ok()).unwrap_or(Some(90));
+                let idle = parts.next().map(|v| v.parse::<u32>().ok()).unwrap_or(Some(120));
+                match (sizes, leg, idle) {
+                    (Some(s), Some(leg), Some(idle)) if s.len() >= 2 && leg > 0 => {
+                        opts.size = s[0];
+                        opts.one_pixel_per_point = true;
+                        opts.resize_drag = Some(noema_host_egui::window::ResizeDrag::through(&s, leg, idle));
+                    }
+                    _ => { eprintln!("--resize-drag takes WxH,WxH[,WxH...][:FRAMES[:IDLE]]"); return ExitCode::from(2); }
+                }
+            }
             "--shot" => {
                 if let Some((p, n)) = it.next().map(|v| split(v)) { opts.screenshot = Some((p.into(), n.unwrap_or(30) as u64)); }
             }
@@ -194,11 +216,13 @@ fn window(args: &[String]) -> ExitCode {
     if os_drive.is_some() && !opts.record { eprintln!("--os-drive needs --record: the window records what the OS delivered"); return ExitCode::from(2); }
     #[cfg(all(windows, feature = "os-input", debug_assertions))]
     let driver = os_drive.take().map(noema_host_egui::osinput::spawn);
+    opts.frame_log = frame_log.is_some();
     let out = match run_host_with("Noema", host, opts, gpu) {
         Ok(o) => o,
         Err(e) => { eprintln!("window: {e}"); return ExitCode::FAILURE; }
     };
     if let Some(p) = &transcript_out { std::fs::write(p, out.transcript.join("\n") + "\n").expect("write transcript"); }
+    if let Some(p) = &frame_log { std::fs::write(p, noema_host_egui::framelog::encode(&out.frame_log)).expect("write frame log"); }
     if let Some(p) = &egui_log { std::fs::write(p, out.egui_log.join("\n") + "\n").expect("write egui log"); }
     if let (Some(f), Some(h)) = (rec_file.as_mut(), &out.header) {
         use std::io::Write;
@@ -281,9 +305,10 @@ fn run(args: Vec<String>) -> ExitCode {
             if !canvases.is_empty() {
                 let view = match s.current_view() { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; } };
                 for (id, path) in &canvases {
-                    let Some((_, w, h, px)) = noema_host_egui::script::canvas_node(&view.nodes, *id) else {
+                    let Some(c) = noema_host_egui::script::canvas_at(&view.nodes, *id, s.layout.surfaces.as_ref()) else {
                         eprintln!("--canvas: canvas {id} is not on screen at the end of the run"); return ExitCode::FAILURE;
                     };
+                    let (w, h, px) = (c.w, c.h, c.pixels);
                     let rgba: Vec<u8> = px.iter().flat_map(|p| p.to_le_bytes()).collect();
                     std::fs::write(path, noema_host_egui::png::encode_rgba(w, h, &rgba)).expect("write canvas png");
                     println!("canvas {id} {w} x {h} -> {path}");
@@ -336,7 +361,7 @@ fn run(args: Vec<String>) -> ExitCode {
         #[cfg(feature = "window")]
         Some("window") => window(&args[2..]),
         _ => {
-            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
+            eprintln!("usage: noema-app record <trace> <transcript> [--script FILE] [--canvas ID:PNG]... [GRANTS] | replay <trace> <transcript> [GRANTS] | window [--size WxH] [--one-pixel-per-point] [--no-dither] [--preload TRACE[:N]] [--drive TRACE] [--resize-drag WxH,WxH[:FRAMES[:IDLE]]] [--shot PNG[:FRAME]] [--frames N] [GRANTS]; GRANTS: [--grant app.open_url] [--grant app.pick_file] [--grant-write DIR]...");
             ExitCode::from(2)
         }
     }

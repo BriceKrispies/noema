@@ -128,7 +128,11 @@ def noteSchema (e : Env) (t : Term) : Except Err (String × List String × Term)
       | .atom _ s => pure s
       | _ => c.fail "expected a refusal code (an atom)"
     return ("refused", [], .app {} "refused" [.atom {} code, .str p w])
-  | .app p k _ => .error ⟨p, s!"lang.note_schema: {k} is not a note kind (satisfies, verifies, gate, surface, assumes, emit, doc, refused)"⟩
+  -- the depth a recursion is declared to stay within (WG-6874, `docs/design/app-runtime.md` 7.1)
+  | .app _ "bounded" [.app _ "depth" [.num p n]] =>
+    if 1 ≤ n && n ≤ 512 then .ok ("bounded", [], .app {} "bounded" [.app {} "depth" [.num {} n]])
+    else .error ⟨p, s!"lang.note_schema: bounded(depth(N)) takes N from 1 to 512, not {n}"⟩
+  | .app p k _ => .error ⟨p, s!"lang.note_schema: {k} is not a note kind (satisfies, verifies, gate, surface, assumes, emit, doc, refused, bounded)"⟩
   | _ => t.fail "expected a note schema such as satisfies([REQ-X])"
 
 def dropS (n : Nat) (s : String) : String := String.ofList (s.toList.drop n)

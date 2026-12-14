@@ -368,6 +368,16 @@ A person's input comes with companions that a recording of only the "main" event
   mouse motion) follows the injected value because the event goes through eframe.  The `ViewportInfo.focused` field is
   cleared by the hook (section 5), so nothing reads the real focus.
 
+### 6.1 A scripted live resize (WG-6865)
+
+`noema-app window --resize-drag WxH,WxH,...[:FRAMES[:IDLE]] --telemetry=PATH` measures a window edge being dragged.  Each frame of the
+drag asks the window (`ViewportCommand::InnerSize`) for the next size of an eased path through the given sizes, `FRAMES` frames per
+leg; the OS resizes the real window and sends the `Resized` events it sends for a drag, so the surface is reconfigured, the frame laid
+out, drawn and presented at every size.  The run is idle for `IDLE` frames at the first size, drags, idles `IDLE` frames at the last
+size and closes; the telemetry windows are cut at those boundaries (`phase` 1, 2, 3 of docs/telemetry.md).  It is not a platform trace
+(a recorded `resize` event is still ignored by a windowed drive, limitation 10); it uses the window's own resize path and never the
+real-OS input driver.
+
 ## 7. Recording format
 
 The trace line format is extended, not replaced.  A trace is still `grants ...` (optional first line) and `frame`

@@ -202,7 +202,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-31 types and 217 definitions.
+42 types and 229 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -217,26 +217,37 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.Tuple6(A, B, C, D, E, F)` | `Mk(A, B, C, D, E, F)` |
 | `std.Tuple7(A, B, C, D, E, F, G)` | `Mk(A, B, C, D, E, F, G)` |
 | `std.Tuple8(A, B, C, D, E, F, G, H)` | `Mk(A, B, C, D, E, F, G, H)` |
-| `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel() \| WindowClose() \| OpenUrl(str) \| PickFile(u64, str) \| WriteFile(u64, str, str)` |
-| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool, u8) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64) \| FieldCommitted(u32, str) \| NumberCommitted(u32, i64) \| Wheel(i32, i32, i32, i32, i32, i32, u8, u8) \| Key(str, bool, bool, u8)` |
+| `std.app.Command` | `WindowSetTitle(str) \| ClipboardWrite(str) \| LogWrite(str) \| StorageWrite(str, str) \| StoreAppend(u64, str) \| TimerWakeAt(u64) \| TimerCancel() \| WindowClose() \| OpenUrl(str) \| PickFile(u64, str) \| WriteFile(u64, str, str) \| SurfaceAlloc(u32, u32, u32, u32) \| SurfacePatch(u32, u32, u32, u32, u32, array(u32)) \| SurfaceFill(u32, u32, u32, u32, u32, u32) \| SurfaceFree(u32)` |
+| `std.app.Event` | `Click(u32) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool, u8) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64) \| FieldCommitted(u32, str) \| NumberCommitted(u32, i64) \| Wheel(i32, i32, i32, i32, i32, i32, u8, u8) \| Key(str, bool, bool, u8) \| Fault(u8, u64, str, str) \| SurfacePointer(u32, i64, i64, u8, u8, u8, u32) \| Toggled(u32, bool) \| Choice(u32, u32)` |
 | `std.ui.Align` | `Start() \| Center() \| End()` |
+| `std.ui.Backdrop` | `NoBackdrop() \| Checker(adt(std.ui.Color, []), adt(std.ui.Color, []), u32)` |
+| `std.ui.ChoiceItem` | `Mk(adt(std.ui.Label, []), adt(std.ui.Face, []), bool)` |
 | `std.ui.Color` | `Mk(u8, u8, u8, u8)` |
-| `std.ui.Font` | `Proportional() \| Monospace()` |
+| `std.ui.Controls` | `Mk(i32, i32, i32, i32, u8, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), i32, adt(std.ui.Color, []), adt(std.ui.Color, []), i32, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), i32, u8, adt(std.ui.Color, []), adt(std.ui.Color, []), f64, u8, adt(std.ui.Color, []), i32, adt(std.ui.Marks, []), adt(std.ui.Color, []), adt(std.ui.Color, []))` |
+| `std.ui.Cursor` | `NoCursor() \| OutlineCursor(adt(std.ui.Mask, []), i32, i32) \| CrossCursor()` |
+| `std.ui.Face` | `Mk(adt(std.ui.Pic, []), adt(std.ui.Text, []), bool, adt(std.ui.Trail, []))` |
+| `std.ui.Font` | `Proportional() \| Monospace() \| Strong()` |
 | `std.ui.Frame` | `Mk(adt(std.ui.Style, []), adt(std.ui.Color, []), array(adt(std.ui.Node, [])), str)` |
 | `std.ui.Glyph` | `Mk(u32, u32, array(u8))` |
 | `std.ui.IconPalette` | `Mk(array(adt(std.ui.Color, [])), array(adt(std.ui.Color, [])), array(adt(std.ui.Color, [])), array(adt(std.ui.Color, [])))` |
 | `std.ui.Label` | `Mk(u8, str)` |
+| `std.ui.Mark` | `MarkLine(i64, i64, i64, i64, f64, adt(std.ui.Color, [])) \| MarkRect(i64, i64, i64, i64, f64, adt(std.ui.Color, [])) \| MarkCells(i32, i32, u32, u32, array(u8), adt(std.ui.Color, []))` |
+| `std.ui.Marks` | `Mk(adt(std.ui.Mask, []), adt(std.ui.Mask, []), adt(std.ui.Mask, []), adt(std.ui.Mask, []))` |
 | `std.ui.Mask` | `Mk(u32, u32, array(u8))` |
 | `std.ui.Menu` | `Mk(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])), str, str)` |
 | `std.ui.MenuItem` | `Entry(u32, adt(std.ui.Label, []), str, bool, bool, str, str) \| Separator() \| Sub(adt(std.ui.Label, []), array(adt(std.ui.MenuItem, [])), str, str)` |
-| `std.ui.Node` | `Fill(adt(std.ui.Rect, []), adt(std.ui.Color, [])) \| Border(adt(std.ui.Rect, []), f64, adt(std.ui.Color, [])) \| Line(i32, i32, i32, i32, f64, adt(std.ui.Color, [])) \| Text(adt(std.ui.Rect, []), adt(std.ui.Text, []), adt(std.ui.Align, []), adt(std.ui.Align, [])) \| Button(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Text, []), bool, bool, str, str) \| Field(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), str, str, str) \| Number(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), i64, i64, i64, str, str) \| Canvas(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), u32, u32, array(u32), u64, adt(std.ui.Rect, []), str, str) \| Clip(adt(std.ui.Rect, []), array(adt(std.ui.Node, []))) \| MenuBar(adt(std.ui.Rect, []), array(adt(std.ui.Menu, []))) \| Icon(adt(std.ui.Rect, []), adt(std.ui.Mask, []), adt(std.ui.Color, [])) \| IconButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Mask, []), bool, bool, str, str) \| GlyphIcon(adt(std.ui.Rect, []), adt(std.ui.Glyph, []), u8) \| GlyphButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Glyph, []), bool, bool, str, str) \| Hint(adt(std.ui.Rect, []), adt(std.ui.Label, []), str, str)` |
+| `std.ui.Node` | `Fill(adt(std.ui.Rect, []), adt(std.ui.Color, [])) \| Border(adt(std.ui.Rect, []), f64, adt(std.ui.Color, [])) \| Line(i32, i32, i32, i32, f64, adt(std.ui.Color, [])) \| Text(adt(std.ui.Rect, []), adt(std.ui.Text, []), adt(std.ui.Align, []), adt(std.ui.Align, [])) \| Button(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Text, []), bool, bool, str, str) \| Field(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), str, str, str) \| Number(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), i64, i64, i64, str, str) \| Canvas(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), u32, u32, array(u32), u64, adt(std.ui.Rect, []), str, str) \| Clip(adt(std.ui.Rect, []), array(adt(std.ui.Node, []))) \| MenuBar(adt(std.ui.Rect, []), array(adt(std.ui.Menu, []))) \| Icon(adt(std.ui.Rect, []), adt(std.ui.Mask, []), adt(std.ui.Color, [])) \| IconButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Mask, []), bool, bool, str, str) \| GlyphIcon(adt(std.ui.Rect, []), adt(std.ui.Glyph, []), u8) \| GlyphButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Glyph, []), bool, bool, str, str) \| Hint(adt(std.ui.Rect, []), adt(std.ui.Label, []), str, str) \| Surface(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.SurfaceView, []), array(adt(std.ui.Mark, [])), str, str) \| Panel(adt(std.ui.Rect, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, u8) \| FaceButton(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Face, []), bool, bool, str, str) \| Dropdown(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Face, []), array(adt(std.ui.ChoiceItem, [])), u32, bool, str, str) \| Checkbox(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), bool, adt(std.ui.Text, []), bool, str, str) \| Spin(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), i64, i64, i64, i64, bool, str, str) \| Slider(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), i64, i64, i64, i64, bool, str, str) \| Image(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), u32, adt(std.ui.Backdrop, []), str, str) \| Tab(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), adt(std.ui.Face, []), bool, bool, str, str) \| Region(u32, adt(std.ui.Rect, []), adt(std.ui.Label, []), bool, bool, str, str, array(adt(std.ui.Node, []))) \| Group(adt(std.ui.Rect, []), adt(std.ui.Label, []), array(adt(std.ui.Node, [])))` |
+| `std.ui.Pic` | `NoPic() \| PicGlyph(str, adt(std.ui.Glyph, [])) \| PicMask(str, adt(std.ui.Mask, []))` |
 | `std.ui.Pressed` | `Mk(adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, i32)` |
 | `std.ui.Rect` | `Mk(i32, i32, i32, i32)` |
-| `std.ui.Style` | `Mk(bool, adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), array(adt(std.ui.WidgetVisuals, [])), f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, array(adt(std.ui.TextStyle, [])), f64, adt(std.ui.Pressed, []), adt(std.ui.IconPalette, []), adt(std.ui.Tooltips, []))` |
+| `std.ui.Style` | `Mk(bool, adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), array(adt(std.ui.WidgetVisuals, [])), f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, array(adt(std.ui.TextStyle, [])), f64, adt(std.ui.Pressed, []), adt(std.ui.IconPalette, []), adt(std.ui.Tooltips, []), adt(std.ui.Controls, []))` |
+| `std.ui.SurfaceView` | `Mk(u32, adt(std.ui.Zoom, []), i64, i64, array(u32), adt(std.ui.Backdrop, []), bool, adt(std.ui.Cursor, []))` |
 | `std.ui.Text` | `Mk(str, f64, adt(std.ui.Font, []), adt(std.ui.Color, []))` |
 | `std.ui.TextStyle` | `Mk(str, f64, adt(std.ui.Font, []))` |
 | `std.ui.Tooltips` | `Mk(bool, u32, bool, str, u32, u32, u32)` |
+| `std.ui.Trail` | `NoTrail() \| Chevron()` |
 | `std.ui.WidgetVisuals` | `Mk(adt(std.ui.Color, []), adt(std.ui.Color, []), f64, adt(std.ui.Color, []), u8, f64, adt(std.ui.Color, []), f64)` |
+| `std.ui.Zoom` | `ZoomFit() \| ZoomScale(u32)` |
 
 | definition | type |
 | --- | --- |
@@ -265,6 +276,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.array.all` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
 | `std.array.any` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
 | `std.array.bsearch` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], int))))` |
+| `std.array.bsearch_go` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], arrow(int, [], arrow(int, [], int))))))` |
 | `std.array.concat` | `arrow(array(A), [], arrow(array(A), [], array(A)))` |
 | `std.array.filter` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], array(A)))` |
 | `std.array.insert_at` | `arrow(array(A), [], arrow(int, [], arrow(A, [], array(A))))` |
@@ -274,6 +286,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.blake3.chunk` | `arrow(array(u32), [], arrow(array(u8), [], arrow(int, [], arrow(u32, [], arrow(bool, [], arrow(u64, [], array(u32)))))))` |
 | `std.blake3.compress` | `arrow(array(u32), [], arrow(array(u32), [], arrow(u64, [], arrow(u32, [], arrow(u32, [], array(u32))))))` |
 | `std.blake3.left_len` | `arrow(int, [], int)` |
+| `std.blake3.left_len_go` | `arrow(int, [], arrow(int, [], int))` |
 | `std.blake3.node` | `arrow(array(u32), [], arrow(array(u8), [], arrow(u32, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(u64, [], array(u32))))))))` |
 | `std.blake3.out` | `arrow(array(u32), [], arrow(int, [], array(u8)))` |
 | `std.blake3.root` | `arrow(array(u32), [], arrow(u32, [], arrow(array(u8), [], array(u32))))` |
@@ -348,6 +361,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.f64.powi` | `arrow(f64, [], arrow(int, [], f64))` |
 | `std.f64.powi_step` | `arrow(f64, [], arrow(f64, [], arrow(int, [], f64)))` |
 | `std.f64.rem_pio2` | `arrow(f64, [], tuple(int, f64, f64))` |
+| `std.f64.rem_pio2_large` | `arrow(f64, [], tuple(int, f64, f64))` |
 | `std.f64.rem_pio2_medium` | `arrow(f64, [], arrow(int, [], tuple(int, f64, f64)))` |
 | `std.f64.round` | `arrow(f64, [], f64)` |
 | `std.f64.round_half_even` | `arrow(f64, [], f64)` |
@@ -364,6 +378,9 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.hash.blake3_xof` | `arrow(array(u8), [], arrow(int, [], array(u8)))` |
 | `std.int.abs` | `arrow(int, [], int)` |
 | `std.int.and` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.and_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.int.bit_length` | `arrow(int, [], int)` |
+| `std.int.bit_length_go` | `arrow(int, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.int.clamp` | `arrow(int, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.int.div_euclid` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.div_floor` | `arrow(int, [], arrow(int, [], int))` |
@@ -374,13 +391,16 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.int.mod_floor` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.not` | `arrow(int, [], int)` |
 | `std.int.or` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.or_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.int.pow` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.pow2` | `arrow(int, [], int)` |
+| `std.int.pow_go` | `arrow(int, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.int.rem_euclid` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.rem_trunc` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.shl` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.shr` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.xor` | `arrow(int, [], arrow(int, [], int))` |
+| `std.int.xor_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.map.empty` | `map(A, B)` |
 | `std.map.entries` | `arrow(map(A, B), [], array(tuple(A, B)))` |
 | `std.map.get` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], option(B))))` |
@@ -414,7 +434,9 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.set.union` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], set(A))))` |
 | `std.snd` | `arrow(tuple(A, B), [], B)` |
 | `std.str.all_chars` | `arrow(str, [], arrow(arrow(char, [], bool), [], bool))` |
+| `std.str.all_chars_go` | `arrow(str, [], arrow(arrow(char, [], bool), [], arrow(int, [], bool)))` |
 | `std.str.any_chars` | `arrow(str, [], arrow(arrow(char, [], bool), [], bool))` |
+| `std.str.any_chars_go` | `arrow(str, [], arrow(arrow(char, [], bool), [], arrow(int, [], bool)))` |
 | `std.str.bytes` | `arrow(str, [], array(u8))` |
 | `std.str.char_at` | `arrow(str, [], arrow(int, [], char))` |
 | `std.str.char_len` | `arrow(str, [], int)` |
@@ -443,6 +465,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.upper_ascii_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
 | `std.str.ws_end` | `arrow(str, [], arrow(int, [], arrow(int, [], int)))` |
 | `std.str.ws_start` | `arrow(str, [], arrow(int, [], int))` |
+| `std.ui.lazy` | `arrow(arrow(A, [], B), [], arrow(A, [], B))` |
 | `std.unicode.bytes_of` | `arrow(array(u8), [], bytes)` |
 | `std.unicode.ccc_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.compose_all` | `arrow(array(int), [], array(int))` |

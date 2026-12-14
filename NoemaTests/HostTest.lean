@@ -24,6 +24,8 @@ Checks (milliseconds, no sandbox, no cargo):
   crate; every crate forbids unsafe code, both name the std types the bridge reads, and the full one has the declared
   operations as its commands (`--write` rewrites the committed trees);
 * **no application in the host**: no source of the crate but the emitted files names an application;
+* **totality** (WG-6874): `Codegen.Totality` admits a self tail call as a loop and a `bounded(depth(N))` recursion,
+  and refuses an unbounded recursion, a cycle through a closure kept in a record and a reachable hole, by name;
 * **pins**: the declared source and lock hashes equal the hashes of the crate's files (`--hashes` prints them).
 -/
 open Noema Codegen Codegen.Target
@@ -81,6 +83,73 @@ def lockHash : IO String := do
   pure (Noema.Hash.sha256HexBA (lf (← IO.FS.readBinFile (root / "Cargo.lock"))))
 
 def has (xs : List String) (p : String) : Bool := xs.any (fun x => x.startsWith p)
+
+/-- The totality check's fixture (WG-6874): a definition that tail-calls itself (lowered as a loop), one that recurses
+without a bound (refused), the same with `bounded(depth(64))` (admitted), a closure taken out of a record and called
+(its cycle found through the call of an unknown function), and an abort reachable from a root. -/
+def totalitySource : String := "module tot.t.
+type $Box :: Mk(f: arrow(int, [], int)).
+def $loop :: arrow(int, [], arrow(int, [], int)).
+$loop(N, A) := ( prim(intLe, [N, lit(int(0))]) -> A ; app(ref($loop), prim(intSub, [N, lit(int(1))]), prim(intAdd, [A, lit(int(1))])) ).
+def $deep :: arrow(int, [], int).
+$deep(N) := ( prim(intLe, [N, lit(int(0))]) -> lit(int(0)) ; prim(intAdd, [lit(int(1)), app(ref($deep), prim(intSub, [N, lit(int(1))]))]) ).
+def $ok :: arrow(int, [], int).
+$ok(N) := ( prim(intLe, [N, lit(int(0))]) -> lit(int(0)) ; prim(intAdd, [lit(int(1)), app(ref($ok), prim(intSub, [N, lit(int(1))]))]) ).
+note $ok :: bounded(depth(64)).
+def $viaBox :: arrow(adt($Box, []), [], arrow(int, [], int)).
+$viaBox(Mk(F), N) := app(F, N).
+def $boxed :: arrow(int, [], int).
+$boxed(N) := app(ref($viaBox), con($Box, [], 'Mk', [ref($boxed)]), N).
+def $bad :: arrow(int, [], int).
+$bad(N) := ( prim(intLe, [N, lit(int(0))]) -> hole(int, \"later\") ; N ).
+def $even :: arrow(int, [], arrow(bool, [], bool)).
+$even(N, B) := ( prim(intLe, [N, lit(int(0))]) -> B ; app(ref($odd), prim(intSub, [N, lit(int(1))]), B) ).
+def $odd :: arrow(int, [], arrow(bool, [], bool)).
+$odd(N, B) := ( prim(intLe, [N, lit(int(0))]) -> lit(bool(false)) ; app(ref($even), prim(intSub, [N, lit(int(1))]), B) ).
+"
+
+def totalityChecks : IO Nat := do
+  let p ← match Noema.Lang.elabFile { checkSpec := false } totalitySource with
+    | .error e => throw (IO.userError s!"totality fixture: {e.render}")
+    | .ok p => pure p
+  let snap := Snapshot.ofList (Noema.Stdlib.objects ++ p.objs.toList)
+  let run (roots : List String) := NoemaTests.AppEmit.totality snap (roots.map fun r => (r, r))
+  let mut bad := 0
+  let l := run ["tot.t.loop"]
+  bad := bad + (← report (l.refusals.isEmpty && l.plan.tailOnly == [["tot.t.loop"]]) "a self tail call is admitted as a loop"
+    (toString l.refusals))
+  let d := run ["tot.t.deep"]
+  bad := bad + (← report (d.refusals.length == 1 && (d.refusals.headD "").startsWith "totality.recursion: def tot.t.deep: call of tot.t.deep")
+    "an unbounded recursion is refused by name" (toString d.refusals))
+  let o := run ["tot.t.ok"]
+  bad := bad + (← report (o.refusals.isEmpty && o.plan.bounded == [(["tot.t.ok"], 64)]) "bounded(depth(64)) admits the recursion"
+    (toString o.refusals))
+  let b := run ["tot.t.boxed"]
+  bad := bad + (← report (b.refusals.any (·.startsWith "totality.recursion: def tot.t.")) "a cycle through a closure in a record is found"
+    (toString b.refusals))
+  let h := run ["tot.t.bad"]
+  bad := bad + (← report (h.refusals == ["totality.abort: def tot.t.bad: a hole \"hole:later\" is reachable from tot.t.bad"])
+    "a reachable hole is refused with its path" (toString h.refusals))
+  -- a mutual tail cycle is admitted and lowered to one loop per member: a loop over the member tag
+  let m := run ["tot.t.even"]
+  let cyc := m.plan.tailOnly.find? (·.length == 2)
+  let isMerged : Codegen.St → Bool
+    | .loop _ [.sw _ _ arms _] => arms.length == 2
+    | _ => false
+  let lowered := match Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.even", "even")] []  []
+      [["tot.t.even", "tot.t.odd"]] with
+    | .ok (.mk ds, _) => ds.any fun
+      | .func (.mk _ _ _ _ _ _ _ bs) => bs.any fun (.mk _ sts) => sts.any isMerged
+      | _ => false
+    | .error _ => false
+  bad := bad + (← report (m.refusals.isEmpty && cyc.isSome && lowered) "a mutual tail cycle is admitted and lowered to one loop"
+    (toString m.refusals ++ " " ++ toString m.plan.tailOnly))
+  -- its Rust, for a compile by hand (`rustc --crate-type lib out/wg6874-merged/lib.rs`)
+  if let .ok (md, _) := Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.even", "even")] [] [] [["tot.t.even", "tot.t.odd"]] then
+    if let .ok t := Codegen.Rust.emit md then
+      IO.FS.createDirAll "out/wg6874-merged"
+      IO.FS.writeFile "out/wg6874-merged/lib.rs" (Text.render t)
+  pure bad
 
 def checks (write : Bool) : IO Nat := do
   let rt := Codegen.HostEgui.runtime
@@ -140,20 +209,27 @@ def checks (write : Bool) : IO Nat := do
     match stdProgram.type? n with
     | none => ["missing"]
     | some td => td.ctors.map fun c => c.name ++ "(" ++ String.intercalate "," (c.fields.map (·.fmt)) ++ ")"
-  bad := bad + (← report ((tyShape "std.app.Command").drop 8 == ["OpenUrl(str)", "PickFile(u64,str)", "WriteFile(u64,str,str)"])
-    "std.app.Command lists OpenUrl, PickFile and WriteFile with their types" (toString (tyShape "std.app.Command")))
+  bad := bad + (← report ((tyShape "std.app.Command").drop 8 == ["OpenUrl(str)", "PickFile(u64,str)", "WriteFile(u64,str,str)",
+      "SurfaceAlloc(u32,u32,u32,u32)", "SurfacePatch(u32,u32,u32,u32,u32,array[u32])", "SurfaceFill(u32,u32,u32,u32,u32,u32)", "SurfaceFree(u32)"])
+    "std.app.Command lists OpenUrl, PickFile, WriteFile and the surface commands with their types" (toString (tyShape "std.app.Command")))
+  bad := bad + (← report ((tyShape "std.app.MouseButton") ++ (tyShape "std.app.ClickSource") ==
+      ["Primary()", "Secondary()", "Middle()", "Back()", "Forward()", "Mouse()", "Pen()", "Touch()", "Keyboard()"] &&
+      (tyShape "std.app.Mods") == ["Mk(bool,bool,bool,bool)"])
+    "std.app.Event's Click carries ClickInfo: MouseButton, ClickSource and Mods (WG-6874 C15)"
+    (toString (tyShape "std.app.MouseButton" ++ tyShape "std.app.ClickSource" ++ tyShape "std.app.Mods")))
   bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
       ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)",
-       "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)", "Wheel(i32,i32,i32,i32,i32,i32,u8,u8)", "Key(str,bool,bool,u8)"])
-    "std.app.Event lists the host's results with their types, then Started, the commits, Wheel and Key" (toString (tyShape "std.app.Event")))
+       "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)", "Wheel(i32,i32,i32,i32,i32,i32,u8,u8)", "Key(str,bool,bool,u8)", "Fault(u8,u64,str,str)",
+       "SurfacePointer(u32,i64,i64,u8,u8,u8,u32)", "Toggled(u32,bool)", "Choice(u32,u32)"])
+    "std.app.Event lists the host's results with their types, then Started, the commits, Wheel, Key, Fault, SurfacePointer, Toggled and Choice" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
-      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint"])
-    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton and Hint (owner decisions A1 WG-6830, WG-6857)" (toString (tyShape "std.ui.Node")))
+      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group"])
+    "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton, Hint, Surface and the elements of WG-6898 (owner decisions A1 WG-6830, WG-6857, WG-6874, 2026-12-13)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
     "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align",
-    "Tstd_ui_Mask", "Tstd_ui_Pressed", "Tstd_ui_Glyph", "Tstd_ui_IconPalette"]
+    "Tstd_ui_Mask", "Tstd_ui_Pressed", "Tstd_ui_Glyph", "Tstd_ui_IconPalette", "Tstd_ui_Pic", "Tstd_ui_Face", "Tstd_ui_ChoiceItem", "Tstd_ui_Controls", "Tstd_ui_Marks"]
   for (dir, exports, cmdTy, pfx, what) in
       [(appEmittedDir, demoExports, "std.app.Command", "nm", "demo"), (viewEmittedDir, demoViewExports, "", "nmv", "view-only demo")] do
     match NoemaTests.AppEmit.emit snap exports cmdTy pfx with
@@ -188,6 +264,9 @@ def checks (write : Bool) : IO Nat := do
         bad := bad + (← report (ctorLines.length == rt.ops.length) "demo has the declared operations as its commands"
           s!"{ctorLines.length} constructors, {rt.ops.length} operations")
         bad := bad + (← report ((src.splitOn "pub enum __nm_Tstd_app_Event {").length == 2) "demo declares std.app.Event")
+        -- `std.ui.lazy` (WG-6874): the demo's lazy button is a call of the cache, and its types are comparable
+        bad := bad + (← report ((src.splitOn "__nm_lazy3(").length >= 2 && (src.splitOn "impl NmSame for Tstd_ui_Node ").length == 2)
+          "demo calls the std.ui.lazy cache (one site per function that holds the call) and its types implement NmSame")
   -- no application in the host
   let hostFiles := (← listFiles root "").filter fun f =>
     f.endsWith ".rs" && !f.startsWith "app/" && !f.startsWith "app-view/"
@@ -212,6 +291,7 @@ def checks (write : Bool) : IO Nat := do
   let lock ← lockHash
   bad := bad + (← report (rt.sourceSha256 == src) "declared source hash equals the crate's files" s!"declared {rt.sourceSha256}, files {src}")
   bad := bad + (← report (rt.lockSha256 == lock) "declared lock hash equals Cargo.lock" s!"declared {rt.lockSha256}, file {lock}")
+  bad := bad + (← totalityChecks)
   pure bad
 
 end NoemaTests.HostTest

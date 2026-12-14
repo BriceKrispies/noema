@@ -277,13 +277,32 @@ def bigCases : List Case :=
     .prim .intDiv [x2, N.int (-3)], .prim .intMod [x2, N.int (-3)],
     .prim .intNeg [N.int (-9223372036854775808)],
     .prim .intSub [N.int (-9223372036854775808), N.int 1],
+    -- the `i64` boundary (WG-6865: a small-integer fast path must agree with the unbounded one at its edge)
+    .prim .intAdd [N.int 9223372036854775807, N.int 1],
+    .prim .intAdd [N.int 9223372036854775807, N.int 9223372036854775807],
+    .prim .intSub [N.int 0, N.int (-9223372036854775808)],
+    .prim .intMul [N.int 3037000500, N.int 3037000500],
+    .prim .intMul [N.int (-3037000500), N.int 3037000500],
+    .prim .intMul [N.int 3037000499, N.int 3037000499],
+    .prim .intMul [N.int (-9223372036854775808), N.int (-1)],
+    .prim .intDiv [N.int (-9223372036854775808), N.int (-1)],
+    .prim .intMod [N.int (-9223372036854775808), N.int (-1)],
+    .prim .intDiv [N.int 9223372036854775807, N.int (-1)],
+    .prim .intDiv [N.int (-7), N.int 2], .prim .intMod [N.int (-7), N.int 2],
+    .prim .intDiv [N.int (-7), N.int (-2)], .prim .intMod [N.int (-7), N.int (-2)],
+    .prim .intDiv [N.int 7, N.int (-2)], .prim .intMod [N.int 7, N.int (-2)],
+    .prim .intSub [.prim .intAdd [N.int 9223372036854775807, N.int 1], N.int 1],
+    .prim (.fToInt .f64) [.prim (.fOfInt .f64) [N.int 9223372036854775807]],
     .prim (.fToInt .f64) [.prim (.fOfInt .f64) [x3]],
     .prim (.fToInt .f64) [.prim (.fOfInt .f64) [x2]],
     .prim (.fToInt .f32) [.prim (.fOfInt .f32) [x2]],
     .prim (.iToInt .u64) [.prim (.iOfInt .u64) [x2]],
     .prim (.iToInt .i64) [.prim (.iOfInt .i64) [N.int (-9223372036854775808)]],
     .prim .u64ToInt [.prim .u64OfInt [N.int 0]]]
-  let cmps : List NExpr := [.prim .intLt [x1, x3], .prim .intLe [x3, x3], .prim .intEq [x2, x1],
+  let mx : NExpr := N.int 9223372036854775807
+  let cmps : List NExpr := [.prim .intLt [mx, .prim .intAdd [mx, N.int 1]], .prim .intLt [.prim .intSub [N.int (-9223372036854775808), N.int 1], N.int (-9223372036854775808)],
+    .prim .intEq [.prim .intSub [.prim .intAdd [mx, N.int 1], N.int 1], mx], .prim .intLe [mx, mx],
+    .prim .intLt [x1, x3], .prim .intLe [x3, x3], .prim .intEq [x2, x1],
     .prim .intLt [ng, N.int 0], .prim .intLe [x3, ng], .prim .intEq [x4, x4]]
   [ mainCase "big int arithmetic" (arrOf .int ops) (.array .int),
     mainCase "big int compare" (arrOf .bool cmps) (.array .bool) ]

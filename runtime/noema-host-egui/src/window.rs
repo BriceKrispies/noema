@@ -44,13 +44,46 @@ pub struct WindowOpts {
     pub record: bool,
     /// close the window once a platform drive has run its last frame
     pub close_after_drive: bool,
+    /// a platform drive hands each frame over no earlier than its recorded time (the recording's pace, WG-6867)
+    pub pace: bool,
+    /// a platform drive keeps a frame log (`framelog`), returned in `shim::Outcome::frame_log`
+    pub frame_log: bool,
+    /// a scripted live resize of the window (a drag of its edge), measured per phase; see [`ResizeDrag`]
+    pub resize_drag: Option<ResizeDrag>,
+}
+
+/// A scripted live resize, as a person drags a window edge: each frame the window is asked for the next inner size of
+/// the path, so the OS resizes the real window and sends the host the `Resized` events it sends a drag, and the surface
+/// is reconfigured, drawn and presented at each size.  The run has three telemetry phases: 1 idle at the first size,
+/// 2 the drag, 3 idle at the last size, then the window closes.  Needs `one_pixel_per_point` (sizes are pixels).
+#[derive(Clone, Debug)]
+pub struct ResizeDrag {
+    /// the inner size asked for at each frame of the drag, in points
+    pub path: Vec<(f32, f32)>,
+    /// frames of idle (the window repainting at its own pace) measured before the drag and after it
+    pub idle_frames: u32,
+}
+
+impl ResizeDrag {
+    /// A drag through `waypoints`: each leg takes `frames` frames, eased like a hand (slow start, fast middle, slow end).
+    pub fn through(waypoints: &[(f32, f32)], frames: u32, idle_frames: u32) -> ResizeDrag {
+        let mut path = Vec::new();
+        for w in waypoints.windows(2) {
+            for i in 1..=frames {
+                let t = i as f32 / frames as f32;
+                let e = t * t * t * (t * (6.0 * t - 15.0) + 10.0);
+                path.push(((w[0].0 + (w[1].0 - w[0].0) * e).round(), (w[0].1 + (w[1].1 - w[0].1) * e).round()));
+            }
+        }
+        ResizeDrag { path, idle_frames }
+    }
 }
 
 impl Default for WindowOpts {
     fn default() -> Self {
         WindowOpts { max_frames: None, clock_base_ms: 0, screenshot: None, size: (1920.0, 1080.0),
             one_pixel_per_point: false, dithering: true, drive: Vec::new(), close_after_input: false, platform: None,
-            record: false, close_after_drive: false }
+            record: false, close_after_drive: false, pace: false, frame_log: false, resize_drag: None }
     }
 }
 
@@ -89,6 +122,8 @@ pub struct App<P: Program> {
     advanced: Option<usize>,
     /// the typed events of the last pass of this update (dispatched once, after all passes, as headless does)
     pass_events: Vec<crate::model::Event>,
+    /// the program clock of the frame whose first pass ran last (its second pass steps at the same time)
+    pass_now: u64,
     /// driving: the recorded frame whose input the hook has prepared, and that input
     staged: Option<(usize, Vec<egui::Event>)>,
     /// driving: the next recorded frame to run
@@ -96,14 +131,17 @@ pub struct App<P: Program> {
     /// recording: the frame time and events gathered since the last recorded frame
     candidate: Option<(u64, Vec<(u64, crate::platform::PEvent)>)>,
     last_t: Option<u64>,
+    /// the scripted resize: frames run since the window settled (idle, drag, idle)
+    rz_frame: u32,
 }
 
 impl<P: Program> App<P> {
     pub fn new(host: Host<P>, opts: WindowOpts, shared: Rc<RefCell<crate::shim::Shared>>) -> Self {
         let warm_left = opts.platform.as_ref().map(|(h, _)| h.warm).unwrap_or(0);
-        App { host, layout: Layout::default(), opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,
-            telemetry: crate::telemetry::Frames::new(), shared, kind: Kind::Pre, warm_left, advanced: None, pass_events: Vec::new(),
-            staged: None, next: 0, candidate: None, last_t: None }
+        let layout = Layout::for_surfaces(host.effects.surfaces.clone());
+        App { host, layout, opts, frames: 0, shot_requested: false, shot_done: Default::default(), scale_stage: 0, driven: 0, settled: 0,
+            telemetry: crate::telemetry::Frames::new(), shared, kind: Kind::Pre, warm_left, advanced: None, pass_events: Vec::new(), pass_now: 0,
+            staged: None, next: 0, candidate: None, last_t: None, rz_frame: 0 }
     }
 
     /// Driving starts two frames after the window was asked for its size (or at once without a size request).
@@ -262,7 +300,7 @@ impl<P: Program> eframe::App for App<P> {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, eframe_frame: &mut eframe::Frame) {
         if self.shared.borrow().ctx.is_none() { self.shared.borrow_mut().ctx = Some(ui.ctx().clone()); }
         // the start of frame n+1 is after frame n was presented (eframe presents when `ui` returns)
         match self.frames {
@@ -285,7 +323,22 @@ impl<P: Program> eframe::App for App<P> {
             self.scale_stage += 1;
         }
         if self.platform_mode() {
-            self.platform_ui(ui);
+            let cpu_ns = eframe_frame.info().cpu_usage.map(|s| (s as f64 * 1e9) as u64).unwrap_or(0);
+            self.platform_ui(ui, cpu_ns);
+            return;
+        }
+        if ui.ctx().current_pass_index() > 0 {
+            // the first pass stepped this frame's input: draw its result in this frame (docs/design/app-runtime.md
+            // 9.1; headless does the same)
+            let now = self.pass_now;
+            let area = ui.max_rect().size();
+            match self.host.view_timed(area.x, area.y) {
+                Ok(view) => { for e in draw(ui, &*view, &mut self.layout) { self.host.dispatch(now, e); } }
+                Err(e) => { ui.colored_label(egui::Color32::RED, e.to_string()); }
+            }
+            let ctx = ui.ctx().clone();
+            let _ = self.host.take_log();
+            self.apply_effects(&ctx);
             return;
         }
         if !self.opts.one_pixel_per_point || self.scale_stage >= 2 { self.settled += 1; }
@@ -296,6 +349,8 @@ impl<P: Program> eframe::App for App<P> {
         };
         let t0 = self.telemetry.as_mut().map(|t| t.begin_frame());
         let mut times = crate::telemetry::FrameTimes::default();
+        times.cpu_prev_ns = eframe_frame.info().cpu_usage.map(|s| (s * 1e9) as u64).unwrap_or(0);
+        self.scripted_resize(ui.ctx());
         let ta = crate::telemetry::Stopwatch::start();
         self.host.advance(now);
         times.advance_ns = ta.ns();
@@ -310,8 +365,10 @@ impl<P: Program> eframe::App for App<P> {
                 // the first event a driven input raised: the program handles it in this frame
                 if !events.is_empty() && crate::telemetry::has("input_fed") { crate::telemetry::mark("input_handled"); }
                 let tx = crate::telemetry::Stopwatch::start();
+                if !events.is_empty() { ui.ctx().request_discard("the program stepped this frame's input: draw its result in this frame"); }
                 for e in events { self.host.dispatch(now, e); }
                 times.dispatch_ns = tx.ns();
+                self.pass_now = now;
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
                     self.layout.title = Some(view.title.clone());
@@ -322,6 +379,8 @@ impl<P: Program> eframe::App for App<P> {
         let ctx = ui.ctx().clone();
         if let (Some(t), Some(t0)) = (self.telemetry.as_mut(), t0) {
             times.total_ns = t0.elapsed().as_nanos() as u64;
+            times.screen = (area.x, area.y);
+            (times.uploads, times.upload_texels) = self.layout.take_uploads();
             let (host, layout) = (&self.host, &self.layout);
             t.end_frame(times, host.prof, viewed.as_ref().ok().map(|v| &**v), || {
                 let mut s = host.sizes();
@@ -354,6 +413,16 @@ impl<P: Program> eframe::App for App<P> {
             Kind::Idle => {}
             Kind::Frame { idx, now } => {
                 for e in std::mem::take(&mut self.pass_events) { self.host.dispatch(now, e); }
+                if let Some(r) = self.shared.borrow_mut().log.as_mut().and_then(|rows| rows.get_mut(idx)) {
+                    let p = self.host.prof;
+                    (r.steps, r.step_ns, r.views, r.view_ns, r.validate_ns) = (p.steps, p.step_ns, p.views, p.view_ns, p.validate_ns);
+                    for (_, ds) in &output.textures_delta.set {
+                        for d in ds.iter() {
+                            r.uploads += 1;
+                            r.upload_texels += (d.image.width() * d.image.height()) as u64;
+                        }
+                    }
+                }
                 let log = self.host.take_log();
                 if self.opts.record {
                     let frame = &mut self.shared.borrow_mut().out.recording[idx];
@@ -392,13 +461,52 @@ impl<P: Program> eframe::App for App<P> {
 }
 
 impl<P: Program> App<P> {
-    /// One pass of a platform frame: feed and advance the program once per frame, draw every pass, keep the last
-    /// pass's typed events for `output_hook` (headless draws the same way and dispatches after the passes).
-    fn platform_ui(&mut self, ui: &mut egui::Ui) {
+    /// The scripted live resize (`WindowOpts::resize_drag`), advanced once per frame once the window has settled: idle
+    /// frames, then one requested size per frame, then idle frames, then close.  The telemetry window is cut at each
+    /// change of phase.  The drag repaints at once every frame, as the OS's resize loop does; idle frames repaint at the
+    /// window's usual pace.
+    fn scripted_resize(&mut self, ctx: &egui::Context) {
+        let Some(rz) = self.opts.resize_drag.clone() else { return };
+        if !self.settled_now() { return; }
+        let (warm, n) = (rz.idle_frames, rz.path.len() as u32);
+        let f = self.rz_frame;
+        self.rz_frame += 1;
+        let cut = |s: &mut Self, phase: u32| if let Some(t) = s.telemetry.as_mut() { t.cut(phase) };
+        // frames before `warm` settle the window and the caches; the first idle phase is the `warm` frames after them
+        let settle = 30;
+        if f == settle { cut(self, 1); }
+        if f == settle + warm { cut(self, 2); }
+        if f >= settle + warm && f < settle + warm + n {
+            let (w, h) = rz.path[(f - settle - warm) as usize];
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+            ctx.request_repaint();
+        }
+        if f == settle + warm + n + 5 { cut(self, 3); }
+        if f >= settle + warm + n + 5 + warm { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+    }
+
+    /// One pass of a platform frame: feed and advance the program once per frame, draw every pass; the first pass's
+    /// typed events are stepped at once and a second pass draws their result, a later pass's events are kept for
+    /// `output_hook` (headless draws and dispatches the same way).
+    fn platform_ui(&mut self, ui: &mut egui::Ui, cpu_ns: u64) {
         let kind = self.kind;
+        let logging = self.shared.borrow().log.is_some();
         if let Kind::Frame { idx, now } = kind {
             if self.advanced != Some(idx) {
                 self.advanced = Some(idx);
+                if logging {
+                    let mut s = self.shared.borrow_mut();
+                    let t = s.now_us();
+                    if let Some(rows) = s.log.as_mut() {
+                        while rows.len() <= idx { rows.push(Default::default()); }
+                        rows[idx].idx = idx;
+                        rows[idx].start_us = t;
+                        // eframe's CPU time of the frame before this one
+                        if idx > 0 { rows[idx - 1].cpu_ns = cpu_ns; }
+                    }
+                    drop(s);
+                    self.host.prof = Default::default();
+                }
                 if self.opts.record {
                     let (t, events) = self.candidate.take().unwrap_or((0, Vec::new()));
                     self.last_t = Some(t);
@@ -421,8 +529,32 @@ impl<P: Program> App<P> {
         let area = ui.max_rect().size();
         match self.host.view_timed(area.x, area.y) {
             Ok(view) => {
+                let td = crate::telemetry::Stopwatch::start();
                 let events = draw(ui, &view, &mut self.layout);
-                self.pass_events = if matches!(kind, Kind::Frame { .. }) { events } else { Vec::new() };
+                if let (true, Kind::Frame { idx, .. }) = (logging, kind) {
+                    let draw_ns = td.ns();
+                    let (nodes, canvas_px) = crate::telemetry::count(&view.nodes);
+                    // a canvas's revision, or the surface writes drawn so far (the frame shows every write before it)
+                    let rev = crate::framelog::canvas_rev(&view.nodes)
+                        .max(self.layout.surfaces.as_ref().map(|s| s.borrow().writes).unwrap_or(0));
+                    if let Some(r) = self.shared.borrow_mut().log.as_mut().and_then(|rows| rows.get_mut(idx)) {
+                        r.passes += 1;
+                        r.draw_ns += draw_ns;
+                        (r.nodes, r.canvas_px, r.canvas_rev) = (nodes, canvas_px, rev);
+                    }
+                }
+                // the frame's input is stepped in its first pass and the result drawn in a second pass of the same
+                // frame (docs/design/app-runtime.md 9.1; headless does the same); later passes' events wait for
+                // `output_hook`
+                match kind {
+                    Kind::Frame { now, .. } if ui.ctx().current_pass_index() == 0 && !events.is_empty() => {
+                        for e in events { self.host.dispatch(now, e); }
+                        ui.ctx().request_discard("the program stepped this frame's input: draw its result in this frame");
+                        self.pass_events = Vec::new();
+                    }
+                    Kind::Frame { .. } => self.pass_events = events,
+                    _ => self.pass_events = Vec::new(),
+                }
                 if self.layout.title.as_deref() != Some(view.title.as_str()) {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(view.title.clone()));
                     self.layout.title = Some(view.title.clone());
@@ -502,6 +634,9 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
         ..Default::default()
     };
     options.wgpu_options.wgpu_setup = crate::gpu::setup(gpu);
+    // at most one frame queued for the display (eframe's default queues two): a paint program's stroke shows on the
+    // next refresh, not the one after (WG-6874, the input-to-present queue)
+    options.wgpu_options.surface = eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY;
     // a legacy drive drops the person's input too (its frames replace egui's events; this also keeps egui-winit's
     // pointer and modifiers out of it)
     let mode = if opts.platform.is_some() || !opts.drive.is_empty() { Mode::Drive } else if opts.record { Mode::Record } else { Mode::Pass };
@@ -510,6 +645,8 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
         let mut s = shared.borrow_mut();
         s.frames = f.clone();
         s.out.header = Some(h.clone());
+        if opts.pace { s.pace = Some(None); }
+        if opts.frame_log { s.log = Some(Vec::new()); }
     }
     // `create_native` does not run `NativeOptions::event_loop_builder`: the host builds the loop
     let event_loop = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event().build().map_err(eframe::Error::WinitEventLoop)?;
@@ -521,6 +658,7 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
             let i = rs.adapter.get_info();
             vec![("backend", format!("{:?}", i.backend)), ("adapter", i.name), ("format", format!("{:?}", rs.target_format))]
         }).unwrap_or_default());
+        crate::ui::install_fonts(&cc.egui_ctx);
         app_shared.borrow_mut().ctx = Some(cc.egui_ctx.clone());
         Ok(Box::new(App::<P>::new(host, opts, app_shared)))
     }), &event_loop);
@@ -531,5 +669,24 @@ pub fn run_host_with<P: Program + 'static>(title: &str, host: Host<P>, opts: Win
     r?;
     let mut s = shared.borrow_mut();
     if let Some(e) = s.error.take() { return Err(eframe::Error::AppCreation(e.into())); }
+    if let Some(rows) = s.log.take() { s.out.frame_log = rows; }
     Ok(std::mem::take(&mut s.out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ResizeDrag;
+
+    /// A drag ends on each waypoint after its leg's frames, steps by whole pixels, and eases (slow ends, fast middle).
+    #[test]
+    fn resize_drag_path_reaches_each_waypoint_and_eases() {
+        let d = ResizeDrag::through(&[(1920.0, 1080.0), (1024.0, 640.0), (1920.0, 1080.0)], 90, 120);
+        assert_eq!(d.path.len(), 180);
+        assert_eq!(d.path[89], (1024.0, 640.0));
+        assert_eq!(d.path[179], (1920.0, 1080.0));
+        let w: Vec<f32> = d.path[..90].iter().map(|p| p.0).collect();
+        assert!(w.windows(2).all(|p| p[1] <= p[0]), "shrinking leg never grows");
+        let step = |i: usize| (w[i] - w[i + 1]).abs();
+        assert!(step(0) < step(44) && step(88) < step(44));
+    }
 }
