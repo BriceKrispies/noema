@@ -202,7 +202,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-53 types and 230 definitions.
+54 types and 230 definitions.
 
 | type | constructors |
 | --- | --- |
