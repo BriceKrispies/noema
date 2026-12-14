@@ -135,6 +135,21 @@ pub fn __nm_zero() -> Self { Tstd_ui_Face { f_0: Tstd_ui_Pic { v: Arc::new(__nm_
 impl NmSame for Tstd_ui_Face { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) } }
 
 #[derive(Clone)]
+pub enum __nm_Tstd_ui_FitSnap {
+C0,
+C1,
+}
+#[derive(Clone)]
+pub struct Tstd_ui_FitSnap { pub v: Arc<__nm_Tstd_ui_FitSnap> }
+
+impl Tstd_ui_FitSnap {
+#[inline(never)]
+pub fn __nm_zero() -> Self { Tstd_ui_FitSnap { v: Arc::new(__nm_Tstd_ui_FitSnap::C0) } }
+}
+
+impl NmSame for Tstd_ui_FitSnap { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_FitSnap::C0, __nm_Tstd_ui_FitSnap::C0) => true, (__nm_Tstd_ui_FitSnap::C1, __nm_Tstd_ui_FitSnap::C1) => true, _ => false }; b.d += 1; r } }
+
+#[derive(Clone)]
 pub enum __nm_Tstd_ui_Font {
 C0,
 C1,
@@ -427,7 +442,7 @@ pub f_7: Tstd_ui_Cursor,
 
 impl Tstd_ui_SurfaceView {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_SurfaceView { f_0: 0u32, f_1: Tstd_ui_Zoom { v: Arc::new(__nm_Tstd_ui_Zoom::C0) }, f_2: 0i64, f_3: 0i64, f_4: Arc::new(Vec::new()), f_5: Tstd_ui_Backdrop { v: Arc::new(__nm_Tstd_ui_Backdrop::C0) }, f_6: 0u8, f_7: Tstd_ui_Cursor { v: Arc::new(__nm_Tstd_ui_Cursor::C0) } } }
+pub fn __nm_zero() -> Self { Tstd_ui_SurfaceView { f_0: 0u32, f_1: Tstd_ui_Zoom { v: Arc::new(__nm_Tstd_ui_Zoom::C0(Tstd_ui_FitSnap { v: Arc::new(__nm_Tstd_ui_FitSnap::C0) }, 0u32)) }, f_2: 0i64, f_3: 0i64, f_4: Arc::new(Vec::new()), f_5: Tstd_ui_Backdrop { v: Arc::new(__nm_Tstd_ui_Backdrop::C0) }, f_6: 0u8, f_7: Tstd_ui_Cursor { v: Arc::new(__nm_Tstd_ui_Cursor::C0) } } }
 }
 
 impl NmSame for Tstd_ui_SurfaceView { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if b.n == 0 { return false } b.n -= 1; true && self.f_0.same(&o.f_0, b) && self.f_1.same(&o.f_1, b) && self.f_2.same(&o.f_2, b) && self.f_3.same(&o.f_3, b) && self.f_4.same(&o.f_4, b) && self.f_5.same(&o.f_5, b) && self.f_6.same(&o.f_6, b) && self.f_7.same(&o.f_7, b) } }
@@ -515,7 +530,7 @@ impl NmSame for Tstd_ui_WidgetVisuals { fn same(&self, o: &Self, b: &mut __nm_Sa
 
 #[derive(Clone)]
 pub enum __nm_Tstd_ui_Zoom {
-C0,
+C0(Tstd_ui_FitSnap, u32),
 C1(u32),
 }
 #[derive(Clone)]
@@ -523,8 +538,8 @@ pub struct Tstd_ui_Zoom { pub v: Arc<__nm_Tstd_ui_Zoom> }
 
 impl Tstd_ui_Zoom {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Zoom { v: Arc::new(__nm_Tstd_ui_Zoom::C0) } }
+pub fn __nm_zero() -> Self { Tstd_ui_Zoom { v: Arc::new(__nm_Tstd_ui_Zoom::C0(Tstd_ui_FitSnap { v: Arc::new(__nm_Tstd_ui_FitSnap::C0) }, 0u32)) } }
 }
 
-impl NmSame for Tstd_ui_Zoom { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Zoom::C0, __nm_Tstd_ui_Zoom::C0) => true, (__nm_Tstd_ui_Zoom::C1(x0), __nm_Tstd_ui_Zoom::C1(y0)) => true && x0.same(y0, b), _ => false }; b.d += 1; r } }
+impl NmSame for Tstd_ui_Zoom { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Zoom::C0(x0, x1), __nm_Tstd_ui_Zoom::C0(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Zoom::C1(x0), __nm_Tstd_ui_Zoom::C1(y0)) => true && x0.same(y0, b), _ => false }; b.d += 1; r } }
 
