@@ -754,9 +754,18 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
             Node::Field { id, rect: r, label, value, tip } => {
                 layout.floor(n, (ui.spacing().interact_size.x as f64, ui.spacing().interact_size.y as f64));
                 let mut s = value.clone();
+                // A field is its whole rectangle with its text centred across it and padded by the frame's
+                // `Controls.pad_x`, like a face, so the text of a field and a plain value beside it can share one
+                // left line (WG-6997); egui's default draws the text at the top of a box only as high as the text.
+                let pad = layout.controls.as_ref().map(|c| c.pad_x as f32);
                 let resp = ui.put(rect(*r), |ui: &mut egui::Ui| {
                     ui.spacing_mut().interact_size = egui::Vec2::ZERO;
-                    ui.add(egui::TextEdit::singleline(&mut s).desired_width(r.w.max(0) as f32))
+                    let mut te = egui::TextEdit::singleline(&mut s)
+                        .desired_width(r.w.max(0) as f32)
+                        .min_size(egui::vec2(r.w.max(0) as f32, r.h.max(0) as f32))
+                        .vertical_align(egui::Align::Center);
+                    if let Some(p) = pad { te = te.margin(egui::Margin::symmetric(p as i8, 2)); }
+                    ui.add(te)
                 });
                 resp.widget_info(|| WidgetInfo {
                     label: Some(label.as_str().to_string()),
