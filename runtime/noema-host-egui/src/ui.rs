@@ -822,6 +822,11 @@ fn nodes(ui: &mut egui::Ui, ns: &[Node], events: &mut Vec<Event>, layout: &mut L
             | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. } => {}
             Node::MenuBar(r, menus) => {
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
+                // The row of titles is the rectangle: egui's menu bar lays its row out at the frame's control height
+                // before its own style applies, which centred shorter titles below the rectangle's top, so the row
+                // takes the rectangle's height first, and nothing of it paints outside the rectangle (WG-6997).
+                child.spacing_mut().interact_size.y = rect(*r).height();
+                child.set_clip_rect(rect(*r).intersect(ui.clip_rect()));
                 // A menu title is a control of the frame: its padding is the frame's `Controls.pad_x`, like every face,
                 // and the titles are laid edge to edge, so the bar separates them by their padding and its hover and
                 // open fills are each a whole title.  egui's own menu style (2 points, then the frame's item spacing)
