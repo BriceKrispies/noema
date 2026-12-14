@@ -212,6 +212,11 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report ((tyShape "std.app.Command").drop 8 == ["OpenUrl(str)", "PickFile(u64,str)", "WriteFile(u64,str,str)",
       "SurfaceAlloc(u32,u32,u32,u32)", "SurfacePatch(u32,u32,u32,u32,u32,array[u32])", "SurfaceFill(u32,u32,u32,u32,u32,u32)", "SurfaceFree(u32)"])
     "std.app.Command lists OpenUrl, PickFile, WriteFile and the surface commands with their types" (toString (tyShape "std.app.Command")))
+  bad := bad + (← report ((tyShape "std.app.MouseButton") ++ (tyShape "std.app.ClickSource") ==
+      ["Primary()", "Secondary()", "Middle()", "Back()", "Forward()", "Mouse()", "Pen()", "Touch()", "Keyboard()"] &&
+      (tyShape "std.app.Mods") == ["Mk(bool,bool,bool,bool)"])
+    "std.app.Event's Click carries ClickInfo: MouseButton, ClickSource and Mods (WG-6874 C15)"
+    (toString (tyShape "std.app.MouseButton" ++ tyShape "std.app.ClickSource" ++ tyShape "std.app.Mods")))
   bad := bad + (← report ((tyShape "std.app.Event").drop 6 ==
       ["StoreDone(u64)", "FilePicked(u64,str)", "FilePickCancelled(u64)", "FileWritten(u64)", "HostRefused(u64,str)",
        "Started(u64)", "FieldCommitted(u32,str)", "NumberCommitted(u32,i64)", "Wheel(i32,i32,i32,i32,i32,i32,u8,u8)", "Key(str,bool,bool,u8)", "Fault(u8,u64,str,str)",
