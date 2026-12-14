@@ -223,7 +223,7 @@ AccessKit never show `id` (section 5.4).
 
 For example, a layer row in the absolute frame:
 
-```noema
+```text
 Region(At(name("layer"), KeyNum(layer_id(Ly)), Auto, 34000 + R), Rect(..), view.label(view.layer_name(Ly)), Picked, true, Tip, Help,
        [ Panel(..),
          FaceButton(At(name("visibility"), NoKey, Toggle, 30000 + 2 * R), Rect(..), EyeLabel, EyeFace, false, visible(Row), .., ..),
