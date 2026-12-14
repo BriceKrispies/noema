@@ -725,8 +725,9 @@ Two kinds of check:
   in every scenario, no `Fault`, no process exit (the `tools` scenario is the no-crash check of WG-6863); during `job`, no
   step longer than 4 ms.
 - **Timed, on the coordinator's reference machine, windowed on the real GPU, once per landing round:** at 1920 x 1080,
-  p95 of the frame interval at most 16.7 ms and the maximum at most 50 ms for every scenario; p95 input-to-visible
-  latency (`scripts/stroke-latency.py`) at most 16.7 ms for `draw-line` and `scribble` on 256 x 256; the same scenarios
+  p95 of the frame interval at most 16.7 ms and the maximum at most 50 ms for every scenario; p95 receive-to-present
+  latency (`scripts/stroke-latency.py`, 13a: from the app receiving the event to the presentation of the frame
+  that shows it) at most 16.7 ms, sample-to-screen reported beside it with no gate, for `draw-line` and `scribble` on 256 x 256; the same scenarios
   at 1280 x 720 and 3840 x 2160 are reported, with a p95 budget of 33.3 ms at 3840 x 2160.
 
 ### 10.3 Where they run
@@ -811,15 +812,42 @@ Each changes a public interface, the saved or replayed trace format, or the core
 | C11 | the host's core state | (a) committed state, the H1 to H4 caches, surfaces, the job table, as section 5.2 and 8 describe, none of it in the program's state; (b) surfaces and job records inside the program's state | (a) |
 | C12 | the guard constants | fuel `2^28` per UI call and `2^36` per job step; depth cap 512; allocation cap 1 GiB; 64 MiB stacks; 256 events per frame | as listed; they are deterministic, so changing them later changes which runs fault and is itself a decision |
 | C13 | memory exhaustion by steady growth of live data | (a) not contained: the process ends after flushing the trace and telemetry (7.4); (b) a soft live-bytes limit in a counting allocator that faults the next program call at a guard point (contained, but whether and where it faults depends on host allocations, so a replay may differ) | (a), with telemetry of live bytes per window so growth is seen before it ends a run; (b) breaks byte-identical replay |
-| C14 | text that does not fit (4.4, WG-6898; added after 13a, not yet decided) | (a) `Fit = OneLine \| Ellipsis \| Wrap(n)` on text, `OneLine` the default and the only policy of widget labels, anything else that does not fit reported as `text-overflow`; `Grid`, `Flow` and `Overflow` containers; (b) the host shrinks the font or ellipsises every text that does not fit, silently; (c) report only, no policy and no new containers | (a): the program says where text may be cut, every other misfit is a named finding, and the containers are what the review's rows, chips and toolbar need |
-
-| C15 | modifiers of a click (WG-6947; made on the coordinator's direction, for the owner to confirm) | (a) `Click(id, mods: u8)`, the modifier bits every pointer event already carries (bit 0 Shift, 1 Ctrl, 2 Alt, 3 Command), for every app; a transcript line stays `click ID` when no modifier is held and reads `click ID mods M` otherwise; (b) a separate `ClickMods(id, mods)` event beside `Click(id)`; (c) the program tracks `Key` events to know what is held | (a), implemented: Ctrl-click and Shift-click are ordinary for selectable rows, a second event would split one gesture in two, and (c) makes every program re-derive host state |
+| C14 | text that does not fit (4.4, WG-6898; added after 13a) | (a) `Fit = OneLine \| Ellipsis \| Wrap(n)` on text, `OneLine` the default and the only policy of widget labels, anything else that does not fit reported as `text-overflow`; `Grid`, `Flow` and `Overflow` containers; (b) the host shrinks the font or ellipsises every text that does not fit, silently; (c) report only, no policy and no new containers | (a): the program says where text may be cut, every other misfit is a named finding, and the containers are what the review's rows, chips and toolbar need. **Decided (a), 13a.** |
+| C15 | what a click carries (WG-6947; added after 13a) | (a) `Click(id, mods: u8)`, the modifier bits of the pointer events; (b) a separate `ClickMods(id, mods)` event beside `Click(id)`; (c) the program tracks `Key` events to know what is held; (d) `Click(id, ClickInfo)`, a typed record of button, count, modifiers and source | **Decided (d) by the owner, 13a**, in place of the (a) first implemented: one record can grow, and the button, the count and the source are needed as much as the modifiers (context menus, double-click rename, keyboard activation) |
 
 ## 13a. Owner decisions (2026-12-13)
 
 The owner approved every choice of section 13 as recommended: C1 (a), C2 (a), C3 (a), C4 (a), C5 (a), C6 (a), C7 (a),
 C8 (a), C9 (a), C10 (a) (format 2 traces are re-recorded from their scripts), C11 (a), C12 (the limits as listed) and
 C13 (a).  Implementation follows section 12's order.
+
+Later rulings of the same day:
+
+- **C14 (a).**  Text declares its fit, `Fit = OneLine | Ellipsis | Wrap(n)`; widget labels are `OneLine`; any other text
+  that does not fit its box is a named `text-overflow` finding of the layout check (4.4).  `std.ui` gains the `Grid`,
+  `Flow` and `Overflow` containers.  Sizing from content is implemented in step 3 of section 12 as designed.
+- **C15 (d): `Click(id: u32, info: ClickInfo)`.**
+  - `ClickInfo(button: MouseButton, count: u8, mods: Mods, source: ClickSource)`, a record, so a field can be added
+    later without a new event.
+  - `MouseButton = Primary | Secondary | Middle | Back | Forward`; `count` is 1 for a single click, 2 for the second
+    click of a double click, 3 for a triple (the first click of a double click arrives as its own click, count 1).
+  - `Mods(shift, alt, primary, platform: bool)`: `primary` is Ctrl on Windows and Linux and Command on macOS, `platform`
+    the other of the two.  The egui host derives both from egui's `command`, `ctrl` and `mac_cmd`, by which of Ctrl and
+    Command `command` follows, so a recorded input gives the same value on every machine (the replay-platform rule of
+    section 14 still applies); egui does not report the Windows logo key, so `platform` is false on Windows and Linux.
+  - `ClickSource = Mouse | Pen | Touch | Keyboard`.  Enter or Space on a focused control is a click with source
+    `Keyboard`, button `Primary`, count 1.  A pointer click while a touch is down is `Touch`.  egui does not tell a pen
+    from a mouse, so the egui host reports no `Pen` yet.
+  - The transcript line is `click ID` for a plain primary single mouse click; each field that differs from that is
+    appended, `button B`, `count N`, `mods M+M` (names `shift`, `alt`, `primary`, `platform`), `source S`, in that order.
+  - Applications: Eidovra reads `mods.primary` for Ctrl/Command-click (Toggle) and `mods.shift` for Shift-click
+    (Range); a `Secondary` click routes to the control's context menu; a `Primary` click with count 2 is the rename
+    gesture where a row can be renamed.
+- **Lag gate (WG-6889).**  The gated latency is p95, over every sample of the scripted interactions, from the app
+  receiving the event (the host hands the frame's input to the program) to the presentation of the frame that shows it:
+  at most one refresh interval, 16.7 ms at 60 Hz.  Sample-to-screen (from the recorded sample time) is reported beside
+  it with no gate; the vsync floor makes it about 1.5 frames.  `scripts/stroke-latency.py` reports both and gates the
+  first; the timed check of 10.2 uses it.
 
 ## 14. Adversarial review
 
