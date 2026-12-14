@@ -738,13 +738,13 @@ def check (P : Program) (exports : List (DefId × String)) (boundOf : DefId → 
   -- come first in reverse
   let mut depth : Array (Option Nat) := Array.replicate comps.size none
   for r in roots do
-    if let some k := compOf.get? r then depth := depth.set! k (some 0)
+    if let some k := compOf.get? r then depth := depth.modify k fun _ => some 0
   for k' in [0:comps.size] do
     let k := comps.size - 1 - k'
     let some dk := depth[k]?.getD none | continue
     for c in crossOf[k]?.getD #[] do
       let cur := depth[c]?.getD none
-      if cur.getD 0 < dk + 1 || cur.isNone then depth := depth.set! c (some (max (cur.getD 0) (dk + 1)))
+      if cur.getD 0 < dk + 1 || cur.isNone then depth := depth.modify c fun _ => some (max (cur.getD 0) (dk + 1))
   let mut deep : Array String := #[]
   for k in [0:comps.size] do
     if (depth[k]?.getD none).getD 0 > stackDepth then
