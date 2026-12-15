@@ -166,17 +166,26 @@ def toNumberBody : Expr :=
 def truthyNumBody : Expr :=
   boolNot (boolOr (fCmp .eq (.var 0) fZero) (fUnordered (.var 0) (.var 0)))
 
-/-- `ToBoolean` on a `js.Value` held at index 0. -/
+/-- `ToBoolean` on a `js.Value` held at index 0. Objects are truthy without
+reading their properties or invoking ToPrimitive. Completion markers,
+continuations and host protocol messages are not JavaScript values. -/
 def truthyValBody : Expr :=
+  let internal := Expr.fail .bool "js.refused.object-truthiness"
+  let yes := boolLit true
   .case (.var 0)
-    (valueAltsBig
+    (valueAlts
       [ boolLit false
       , boolLit false
       , .var 0
       , .app (.ref "js.lib.truthyNum" []) (.var 0)
-      , .prim .intLt [intLit 0, .prim .intDiv [.prim .bytesLen [.var 0], intLit 2]] ]   -- str s: non-empty (UTF-16LE)
-      (.fail .bool "js.refused.object-truthiness")
-      (boolNot (.prim .intEq [.var 0, intLit 0])))   -- big n: nonzero
+      , .prim .intLt [intLit 0, .prim .intDiv [.prim .bytesLen [.var 0], intLit 2]] -- str
+      , yes, yes, yes, yes -- arr, rec, set, err
+      , internal -- throw
+      , yes, yes, yes, yes -- hostfn, prom, rej, ref
+      , boolNot (.prim .intEq [.var 0, intLit 0]) -- big
+      , internal, internal, internal, internal -- kont, hostcb, hostnew, hostcall
+      , yes ] -- date, even when its time value is NaN
+      internal)
 
 /-- The definition `fn dom [] cod body` of a one-argument library function. -/
 def unaryDef (dom cod : Ty) (body : Expr) : DefDecl :=

@@ -25,15 +25,19 @@ function literal(x) {
 function argument(s) {
   // In recording mode a constructor decodes to its argument list, not its result.
   if (s.startsWith("new:")) throw Error("constructor argument");
+  for (const [,bits] of s.matchAll(/num:([0-9a-f]{16})/g)) {
+    if (Number.isNaN(Buffer.from(bits,"hex").readDoubleBE())) throw Error("expected canonical num:nan");
+  }
   return literal(parseTagged(s,"argument"));
 }
 
 // The extra source is checked but never emitted. Use only the already parsed
 // project and pinned libraries, including for resolution of transitive imports.
-function withCalls(ts,program,text) {
+function withCalls(ts,program,text,strict) {
   const root = program.getCurrentDirectory();
   const files = new Map(program.getSourceFiles().map(sf => [sf.fileName,sf]));
-  const options = {...program.getCompilerOptions(),noEmit:true,strictNullChecks:true};
+  const options = {...program.getCompilerOptions(),noEmit:true};
+  if (strict) options.strictNullChecks = true;
   let name = path.join(root,"__noema_calls.ts");
   while (files.has(name)) name = name.replace(/\.ts$/,"_.ts");
   const source = ts.createSourceFile(name,text,options.target ?? ts.ScriptTarget.Latest,true);
@@ -91,7 +95,16 @@ function eligible(ts,{program},rows) {
   const lines = [...imports].map(([file,i]) =>
     "import * as m" + i + " from " + quote("./" + file.replace(/\.([cm]?)tsx?$/,".$1js")) + ";");
   const text = [...lines,...calls.map(c => c.text)].join("\n");
-  const {checked,source} = withCalls(ts,program,text);
+  const options = program.getCompilerOptions();
+  const original = checkCalls(ts,program,text,lines,calls,false);
+  if (options.strictNullChecks ?? options.strict) return original;
+  // Null-sensitive types can differ between configurations. Require both.
+  const strict = new Set(checkCalls(ts,program,text,lines,calls,true));
+  return original.filter(id=>strict.has(id));
+}
+
+function checkCalls(ts,program,text,lines,calls,strict) {
+  const {checked,source} = withCalls(ts,program,text,strict);
   const checker = checked.getTypeChecker();
   if (checked.getSyntacticDiagnostics(source).length || source.statements.length !== lines.length + calls.length)
     return [];
@@ -108,7 +121,12 @@ function eligible(ts,{program},rows) {
     if (!ts.isCallExpression(call)) continue;
     // A same-named module or path mapping must not substitute another signature.
     const signature = checker.getResolvedSignature(call);
-    if (signature?.declaration !== (ts.isVariableDeclaration(decl) ? decl.initializer : decl)) continue;
+    // The driver extracts the function before invoking it, without a receiver.
+    if (!signature || signature.thisParameter) continue;
+    if (ts.isVariableDeclaration(decl)) {
+      const member = checker.getSymbolAtLocation(call.expression.argumentExpression);
+      if (member?.valueDeclaration !== decl || !signature.declaration) continue;
+    } else if (signature.declaration !== decl) continue;
     if (call.arguments.every(n => typed(ts,checker,n))) valid.push(id);
   }
   return valid;
