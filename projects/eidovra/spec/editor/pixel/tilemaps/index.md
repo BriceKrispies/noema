@@ -41,4 +41,4 @@ A tilemap has its own cell size from its tileset, so changing the sprite grid do
 
 ## References
 
-- pixel editor Tilemap documentation: https://www.pixel-editor.org/docs/tilemap/ (fetched 2026-12-07).
+- Reference editor Tilemap documentation (no address kept) (fetched 2026-12-07).

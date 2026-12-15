@@ -103,7 +103,7 @@ pub struct ToolSettings {
 - **Owner:** PXL
 
 Symmetry is not in `ToolSettings`: it is one session value in `ToolState` (ADR-0472), so switching tools does not
-change the mirror axes. The selection drop mode (Opaque or Transparent and the transparent colour) is a session value too (`drop`): the pixel editor selection tools and the Move tool share one setting, so it is not a field of one tool's entry. [checks: PC-C1-3, AC-PXL-038.2]
+change the mirror axes. The selection drop mode (Opaque or Transparent and the transparent colour) is a session value too (`drop`): the selection tools and the Move tool share one setting, so it is not a field of one tool's entry. [checks: PC-C1-3, AC-PXL-038.2]
 
 ```rust
 pub struct ToolState {
@@ -154,7 +154,7 @@ Validation (`err:tool.setting_out_of_range`, `err:tool.invalid_combination`), ap
 | `gradient_kind` | `Linear` |
 | `shape_rotation` | `0.0` |
 | `dynamics` | no sources (`symmetry-dynamics.md` §3.4) |
-| `shape_filled` | `true` (pixel editor fills Contour and Polygon: ADR-1182) |
+| `shape_filled` | `true` (Contour and Polygon are filled: ADR-1182) |
 | `corner_radius` | `0` |
 | `text` | `TextSettings` of `tools/text-tool.md` §2.2: bundled `InterRegular`, size 16, bold off, italic off, antialias on, hinting off, ligatures on, fill on, stroke off, stroke width 1 |
 | `pick_mode` | `Rgb` |
@@ -172,7 +172,7 @@ Validation (`err:tool.setting_out_of_range`, `err:tool.invalid_combination`), ap
 | `ToolState.show` | `ShowOptions` of `classic-gaps/view.md` §3.3: extras on, layer edges off, selection edges on, auto guides on, brush preview on, brush preview in the Preview window off |
 
 Every `ToolId` variant has its own `ToolSettings` with the values of the table above. The defaults for the
-pixel editor-documented facts (Simple ink as the default ink) follow S3 in `baseline.md`. The other defaults are
+Facts of the reference editor's documentation (Simple ink as the default ink) follow S3 in `baseline.md`. The other defaults are
 Eidovra decisions, recorded in the parity matrix. The default active tool `Pencil` is an Eidovra decision: the
 baseline documents no default tool (`baseline.md` §2.2).
 
@@ -1326,7 +1326,7 @@ None beyond the sRGB encoding rule of contracts.md §11, which is platform-indep
 ## 13. References
 
 - contracts.md §3, §11; RAS (`raster/pixel-buffer.md`, `raster/colour-modes.md`: `PixelValue`, `Rgba8`, `Gray8`, `PaletteIndex`, `nearest_index`).
-- S3 (pixel editor ink documentation) for the default ink.
+- S3 (reference editor ink documentation) for the default ink.
 
 ## Generated cases of the criteria
 

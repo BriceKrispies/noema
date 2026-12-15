@@ -26,13 +26,13 @@ These are the default bindings. Bindings are data and can be changed through the
 
 | Key | Action | Source |
 |---|---|---|
-| Tab | Show or hide the timeline (View > Timeline); Eidovra keeps Tab for focus movement and shows or hides the timeline with Ctrl+Alt+T (ADR-1648) | pixel editor Timeline page |
-| Shift+N | New layer | pixel editor Timeline page |
-| Alt+N | New frame | pixel editor Timeline page |
-| F2 | Create tag "Loop" from the range (`behaviour.md` §4.1); tag properties open by double-click on the tag header (§4.2) | pixel editor Tags page |
-| F3 | Toggle onion skinning | pixel editor Onion Skinning page |
-| Shift+X | Toggle layer visibility | pixel editor Layers page |
-| Shift+P | Layer properties | pixel editor Layers page |
+| Tab | Show or hide the timeline (View > Timeline); Eidovra keeps Tab for focus movement and shows or hides the timeline with Ctrl+Alt+T (ADR-1648) | Reference editor Timeline documentation |
+| Shift+N | New layer | Reference editor Timeline documentation |
+| Alt+N | New frame | Reference editor Timeline documentation |
+| F2 | Create tag "Loop" from the range (`behaviour.md` §4.1); tag properties open by double-click on the tag header (§4.2) | Reference editor Tags documentation |
+| F3 | Toggle onion skinning | Reference editor Onion Skinning documentation |
+| Shift+X | Toggle layer visibility | Reference editor Layers documentation |
+| Shift+P | Layer properties | Reference editor Layers documentation |
 | Ctrl+G | Group selected layers (decision: the documentation does not state this key) | ADR-0462 item 4 |
 | F2 with a range | Create a tag named by `behaviour.md` §4.1 | `behaviour.md` §4.1 |
 
@@ -48,6 +48,6 @@ same frame (`contracts.md` §8).
 
 ## References
 
-- pixel editor Timeline documentation: https://www.pixel-editor.org/docs/timeline/ (fetched 2026-12-07; linked pages not readable).
-- pixel editor Onion Skinning documentation: https://www.pixel-editor.org/docs/onion-skinning/ (fetched 2026-12-07).
-- pixel editor Tags documentation: https://www.pixel-editor.org/docs/tags/ (fetched 2026-12-07).
+- Reference editor Timeline documentation (no address kept) (fetched 2026-12-07; linked pages not readable).
+- Reference editor Onion Skinning documentation (no address kept) (fetched 2026-12-07).
+- Reference editor Tags documentation (no address kept) (fetched 2026-12-07).

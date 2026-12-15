@@ -1,22 +1,22 @@
 # Parity matrix, part B: selection, masks, clipboard, transform, colour and image operations
 
-Owner: PXL (Part B). Baseline: pixel editor v1.3.18 (`../baseline.md`). This matrix follows the format of `part-a.md` §1.
-The part B sources are the pixel editor pages and API pages listed in §3 (not in `baseline.md`, which is part A's file);
+Owner: PXL (Part B). Baseline: the reference editor's documented behaviour (`../baseline.md`). This matrix follows the format of `part-a.md` §1.
+The part B sources are the reference editor's pages and API pages listed in §3 (not in `baseline.md`, which is part A's file);
 each is fetched and cited with its date (2026-12-07).
 
 ## 1. Format
 
 | Column | Meaning |
 |---|---|
-| Feature | The pixel editor feature or the task's required feature |
-| pixel editor source | A source id of §3 (`W1` to `W16`), or `silent` when the documentation does not describe the behaviour |
+| Feature | The reference editor's feature or the task's required feature |
+| Source | A source id of §3 (`W1` to `W16`), or `silent` when the documentation does not describe the behaviour |
 | REQ | The Eidovra requirement(s) |
 | cmd / qry | The command or query that carries it |
 | Status | `specified`, or `deliberate-difference` followed by the ADR that records it, or `not offered` with the reason |
 
 ## 2. Matrix
 
-| Feature | pixel editor source | REQ | cmd / qry | Status |
+| Feature | Source | REQ | cmd / qry | Status |
 |---|---|---|---|---|
 | Sprite selection state, undoable | W1 (Select menu) | REQ-PXL-200 | cmd:mask.select_rect, qry:mask.get | specified (`selection/state.md` §2, ADR-0473) |
 | Selection is per sprite, not per layer | silent | REQ-PXL-200 | all `mask.*` | specified (ADR-0473) |
@@ -51,7 +51,7 @@ each is fetched and cited with its date (2026-12-07).
 | New layer from selection (cut or copy) | W10 (Ctrl+J, Ctrl+Shift+J) | REQ-PXL-223 | cmd:clipboard.layer_from_selection | specified (§4.4) |
 | Delete: clear the selection content | W14 (Delete, Del) | REQ-PXL-226 | cmd:image.clear | specified (`selection/commands.md` §5a; the Del key binding is in `shortcuts/index.md` §5) |
 | Paste as reference layer | W14 (Paste Special > Paste as New Reference Layer) | REQ-PXL-902 | cmd:clipboard.paste_as_reference_layer | specified (`classic-gaps/paste-reference.md` §4; ADR-1206) |
-| New reference layer from a file | https://www.pixel-editor.org/docs/reference-layer/ (Layer > New > New Reference Layer from File) | REQ-PXL-903 | cmd:layer.create_reference | specified (`classic-gaps/paste-reference.md` §4.2; ADR-1206) |
+| New reference layer from a file | reference editor documentation (Layer > New > New Reference Layer from File) | REQ-PXL-903 | cmd:layer.create_reference | specified (`classic-gaps/paste-reference.md` §4.2; ADR-1206) |
 | Paste floating (lifted content before commit) | silent | REQ-PXL-900, REQ-PXL-901 | cmd:clipboard.paste_begin, cmd:clipboard.paste_move, cmd:clipboard.paste_commit, cmd:clipboard.paste_cancel | specified (`classic-gaps/paste-reference.md` §2; ADR-1205) |
 | System clipboard image | silent | REQ-PXL-224 | cmd:clipboard.import_system, `Effect::Clipboard` | specified (`clipboard.md` §5) |
 | Move selection content | W2 (Move, Ctrl/⌘ or V in W13) | REQ-PXL-230 | cmd:transform.move | specified (integer offsets, exact) |
@@ -61,7 +61,7 @@ each is fetched and cited with its date (2026-12-07).
 | Pivot: default at centre, movable | W3 (pivot at the centre of the selection; the context bar and mouse change it) | REQ-PXL-232 | cmd:transform.apply | specified (`transform.md` §3; the boundary places the pivot) |
 | Rotate 90 and 180 | W3 (Edit > Rotate) | REQ-PXL-234 | cmd:transform.rotate_quarter | specified (`transform.md` §5, exact integer mapping) |
 | Rotate 270 | silent | REQ-PXL-234 | cmd:transform.rotate_quarter | specified (ADR-0469) |
-| Flip horizontal and vertical, target sprite or mask | W2, W15 (API Flip: `target` "sprite" or "mask"; `orientation`), W17 (pixel-editor.org/docs/flip/: Shift+H and Shift+V) | REQ-PXL-233 | cmd:transform.flip | specified (`transform.md` §5; default keys Shift+H for axis Horizontal and Shift+V for axis Vertical, as `shortcuts/index.md` §5) |
+| Flip horizontal and vertical, target sprite or mask | W2, W15 (API Flip: `target` "sprite" or "mask"; `orientation`), W17 (Flip documentation: Shift+H and Shift+V) | REQ-PXL-233 | cmd:transform.flip | specified (`transform.md` §5; default keys Shift+H for axis Horizontal and Shift+V for axis Vertical, as `shortcuts/index.md` §5) |
 | Canvas rotation (sprite target) | W4 (canvas rotation through the Sprite menu) | REQ-PXL-234 | cmd:transform.rotate_quarter | specified (`transform.md` §5, canvas dimensions swap) |
 | Nearest-neighbour sampling | silent (W3 names Fast Rotation) | REQ-PXL-235 | cmd:transform.apply | specified (`transform/resampling.md` §1) |
 | RotSprite rotation | W3 | REQ-PXL-235, REQ-PXL-906 | cmd:transform.apply | specified (`transform/resampling.md` §3; every operation list and the mask, `classic-gaps/resize-rotate.md` §3; ADR-1208) |
@@ -76,13 +76,13 @@ each is fetched and cited with its date (2026-12-07).
 | Colour quantisation: useRange (replace only a range) | W12 (`useRange`) | REQ-PXL-909 | cmd:image.quantize | specified (field `replace`, `classic-gaps/filters-indexed.md` §4; ADR-1210) |
 | Palette editing that acts on pixels (remove, move, sort, resize) | W9 (palette in Indexed mode) | REQ-PXL-243 | RAS `palette.*` commands | specified (`convert-replace.md` §6; RAS `palette.md` §8.4) |
 | Indexed colour operations: no blended index | W9 (indexed mode rules) | REQ-PXL-244 | all Part B writes | specified (`convert-replace.md` §7, INV-PXL-207) |
-| Adjustments on Indexed sprites | silent (W7 lists none; the pixel editor source has an indexed path for every filter) | REQ-PXL-261, REQ-PXL-910, REQ-PXL-911 | cmd:image.brightness_contrast, cmd:image.hue_saturation, cmd:image.color_curve, cmd:image.invert | specified (palette form without a selection, pixel form through the palette colour, index channel; `classic-gaps/filters-indexed.md` §3; ADR-1211) |
+| Adjustments on Indexed sprites | silent (W7 lists none; the reference editor's source has an indexed path for every filter) | REQ-PXL-261, REQ-PXL-910, REQ-PXL-911 | cmd:image.brightness_contrast, cmd:image.hue_saturation, cmd:image.color_curve, cmd:image.invert | specified (palette form without a selection, pixel form through the palette colour, index channel; `classic-gaps/filters-indexed.md` §3; ADR-1211) |
 | Brightness and contrast | W7, W16 (ranges -100..100, channels) | REQ-PXL-245 | cmd:image.brightness_contrast | specified (`color-image/adjustments.md` §4; formula is Eidovra's) |
 | Hue and saturation | W7, W16 (Ctrl+U; ranges) | REQ-PXL-246 | cmd:image.hue_saturation | specified (`adjustments.md` §5; absolute amounts) |
 | Color Curve | W7 (Ctrl+M), W16 (curve points as x, y) | REQ-PXL-247 | cmd:image.color_curve | specified (`adjustments.md` §6; monotone cubic) |
 | Invert | W7 (Edit > Adjustments; the page does not describe it), W16 | REQ-PXL-248 | cmd:image.invert | specified (`adjustments.md` §7) |
 | Outline effect | W8 (Shift+O; outline inside or outside; shape), W12 | REQ-PXL-249 | cmd:image.outline | specified (`filters.md` §2; neighbourhoods Eidovra's) |
-| Convolution matrix | W8 (F9), W12 (`fromResource`; customised matrices) | REQ-PXL-250, REQ-PXL-907, REQ-PXL-908 | cmd:image.convolution, cmd:image.convolution_matrix, qry:image.parse_convolution_matrices | specified (five Eidovra presets, ADR-0468; user matrices and the pixel editor's definition text, `classic-gaps/filters-indexed.md` §2, ADR-1209) |
+| Convolution matrix | W8 (F9), W12 (`fromResource`; customised matrices) | REQ-PXL-250, REQ-PXL-907, REQ-PXL-908 | cmd:image.convolution, cmd:image.convolution_matrix, qry:image.parse_convolution_matrices | specified (five Eidovra presets, ADR-0468; user matrices and the definition text of the reference editor's matrices, `classic-gaps/filters-indexed.md` §2, ADR-1209) |
 | Despeckle | W8, W12 (`width`, `height` default 3) | REQ-PXL-251 | cmd:image.despeckle | specified (`filters.md` §5; median) |
 | Canvas size, anchor by offsets | W4 (Canvas Size: Width, Height; blue rules), W12 (`left`, `top`, `right`, `bottom`, `trimOutside`) | REQ-PXL-252 | cmd:image.canvas_size (applies cmd:sprite.resize_canvas, REQ-PXL-496, with the insets of its offset) | specified (`canvas-and-size.md` §2; default `trim_outside = false`, ADR-0470; undo class Edit, "Canvas Size") |
 | Sprite size: nearest | W5, W12 (SpriteSize `method` "nearest") | REQ-PXL-253 | cmd:image.sprite_size | specified (`canvas-and-size.md` §3.2) |
@@ -101,22 +101,22 @@ each is fetched and cited with its date (2026-12-07).
 
 | Id | Source | URL | Fetched |
 |---|---|---|---|
-| W1 | pixel editor docs: Selecting | https://www.pixel-editor.org/docs/selecting/ | 2026-12-07 (Marquee, modes, Select menu) |
-| W2 | pixel editor docs: Transformations | https://www.pixel-editor.org/docs/transformations/ | 2026-12-07 (Edit menu, handles, Move; no free-transform or RotSprite text) |
-| W3 | pixel editor docs: Rotate | https://www.pixel-editor.org/docs/rotate/ | 2026-12-07 (selection rotation, pivot, Edit > Rotate 90 and 180, Fast Rotation and RotSprite) |
-| W4 | pixel editor docs: Canvas | https://www.pixel-editor.org/docs/canvas/ | 2026-12-07 (Canvas Size, Crop, Trim) |
-| W5 | pixel editor docs: Sprite Size | https://www.pixel-editor.org/docs/sprite-size/ | 2026-12-07 (overview only: the page links Canvas size and Resize sprite content) |
-| W7 | pixel editor docs: Adjustments | https://pixel-editor.org/docs/adjustments/ | 2026-12-07 (Brightness/Contrast, Hue/Saturation Ctrl+U, Color Curve Ctrl+M) |
-| W8 | pixel editor docs: FX | https://pixel-editor.org/docs/fx/ | 2026-12-07 (Outline Shift+O, Convolution Matrix F9, Despeckle) |
-| W9 | pixel editor docs: Color Mode | https://www.pixel-editor.org/docs/color-mode/ | 2026-12-07 (RGB, Indexed up to 256 colours, Grayscale; no conversion text) |
-| W10 | pixel editor docs: Layers | https://pixel-editor.org/docs/layers/ | Search result text, 2026-12-07 (New Layer from Selection Ctrl+J and Ctrl+Shift+J) |
-| W11 | pixel editor API: Selection | https://www.pixel-editor.org/api/selection | 2026-12-07 (origin, select, add, subtract, intersect, contains; no saved selections) |
-| W12 | pixel editor API: commands | https://www.pixel-editor.org/api/command/ReplaceColor, /ChangePixelFormat, /ColorQuantization, /ConvolutionMatrix, /Despeckle, /Outline, /SpriteSize, /CanvasSize, /Rotate, /BrightnessContrast, /HueSaturation, /ColorCurve, /InvertColor | 2026-12-07 (parameters and defaults) |
-| W13 | pixel editor docs: Drawing | https://www.pixel-editor.org/docs/drawing/ | Part A source S2, re-read for the Move tool, 2026-12-07 |
-| W14 | pixel editor docs: Edit menu | https://pixel-editor.org/docs/edit-menu/ | Search result text, 2026-12-07 (Copy, Copy Merged, Paste, Paste Special, Delete) |
-| W15 | pixel editor API: Flip, FlattenLayers, Crop | https://www.pixel-editor.org/api/command/Flip, /FlattenLayers, /CropSprite | 2026-12-07 |
-| W16 | pixel editor API: ColorCurve, InvertColor | https://www.pixel-editor.org/api/command/ColorCurve, /InvertColor | 2026-12-07 (InvertColor parameters only) |
-| W17 | pixel editor docs: Flip | https://www.pixel-editor.org/docs/flip/ | 2026-12-07 (Edit > Flip Horizontal Shift+H, Flip Vertical Shift+V) |
+| W1 | Reference editor documentation: Selecting | none | 2026-12-07 (Marquee, modes, Select menu) |
+| W2 | Reference editor documentation: Transformations | none | 2026-12-07 (Edit menu, handles, Move; no free-transform or RotSprite text) |
+| W3 | Reference editor documentation: Rotate | none | 2026-12-07 (selection rotation, pivot, Edit > Rotate 90 and 180, Fast Rotation and RotSprite) |
+| W4 | Reference editor documentation: Canvas | none | 2026-12-07 (Canvas Size, Crop, Trim) |
+| W5 | Reference editor documentation: Sprite Size | none | 2026-12-07 (overview only: the page links Canvas size and Resize sprite content) |
+| W7 | Reference editor documentation: Adjustments | none | 2026-12-07 (Brightness/Contrast, Hue/Saturation Ctrl+U, Color Curve Ctrl+M) |
+| W8 | Reference editor documentation: FX | none | 2026-12-07 (Outline Shift+O, Convolution Matrix F9, Despeckle) |
+| W9 | Reference editor documentation: Color Mode | none | 2026-12-07 (RGB, Indexed up to 256 colours, Grayscale; no conversion text) |
+| W10 | Reference editor documentation: Layers | none | Search result text, 2026-12-07 (New Layer from Selection Ctrl+J and Ctrl+Shift+J) |
+| W11 | Reference editor API: Selection | none | 2026-12-07 (origin, select, add, subtract, intersect, contains; no saved selections) |
+| W12 | Reference editor API: commands | none | 2026-12-07 (parameters and defaults) |
+| W13 | Reference editor documentation: Drawing | none | Part A source S2, re-read for the Move tool, 2026-12-07 |
+| W14 | Reference editor documentation: Edit menu | none | Search result text, 2026-12-07 (Copy, Copy Merged, Paste, Paste Special, Delete) |
+| W15 | Reference editor API: Flip, FlattenLayers, Crop | none | 2026-12-07 |
+| W16 | Reference editor API: ColorCurve, InvertColor | none | 2026-12-07 (InvertColor parameters only) |
+| W17 | Reference editor documentation: Flip | none | 2026-12-07 (Edit > Flip Horizontal Shift+H, Flip Vertical Shift+V) |
 
 Pages that returned 404 on 2026-12-07 and are not cited: the selection-page variants, the clipboard API command pages
 (`Copy`, `CopyMerged`, `PasteSpecial`) and the scripting command pages for the same names. The Copy and Paste behaviour is
@@ -124,5 +124,5 @@ taken from W14 and W10 search-result text and is marked accordingly.
 
 ## 4. Re-audit
 
-A new pixel editor minor version starts a new audit section, as `../baseline.md` §5 requires. Changed rows are marked `revised`
+A new minor version of the reference editor starts a new audit section, as `../baseline.md` §5 requires. Changed rows are marked `revised`
 or `superseded by ADR-NNNN`.

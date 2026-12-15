@@ -3,7 +3,7 @@
 Owner: PXL (part C). Defines `cmd:frame.*` and `qry:frame.*`, the frame duration rules, and how frames
 interact with cels and tags. The type `Frame` is in `types.md` §4.
 
-Sources: the pixel editor Timeline and Animation documentation pages (`https://www.pixel-editor.org/docs/timeline/`,
+Sources: the reference editor's Timeline and Animation documentation pages (no address kept),
 New Frame is Alt+N; the frame move and copy pages are linked from it and were not readable on 2026-12-07).
 Duration is in milliseconds, in the range 1..=65535 (ADR-0483).
 
@@ -33,7 +33,7 @@ of the sprite value S, and `sprite_of(State, Document, Sprite)` is that value.
   values above 65535 are refused with `err:frame.invalid_duration`. Zero is refused, because a zero-duration frame has no
   playback meaning (decision recorded in ADR-0462; ADR-0483 records that the model never holds zero). Rulings-r1 R6.4 fixes the import side: the file import of part D stores a zero-duration frame as 1 ms and
   emits a diagnostic, so no zero value ever reaches this model.
-- The default duration of a new frame is 100 milliseconds (decision: the value pixel editor uses for new frames is not on the
+- The default duration of a new frame is 100 milliseconds (decision: the value the reference editor uses for new frames is not on the
   pages read; the default is fixed here so that every agent creates the same frame).
 - Total duration of a sprite is the sum of `duration_ms` over `frame_order`, in milliseconds, as `u64`.
 

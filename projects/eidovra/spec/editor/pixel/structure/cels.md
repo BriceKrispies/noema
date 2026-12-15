@@ -4,8 +4,8 @@ Owner: PXL (part C). Defines `cmd:cel.*` and `qry:cel.*`, the cel properties and
 rule, linked cels, and the rules that create cels from frame and layer commands. The types `Cel`,
 `CelContent`, `Position` and the derived `CelIndex` are in `types.md` §6 and §7.
 
-Sources: the pixel editor z-index rule ("render order sorts by layer index plus z-index, then by z-index on ties"). The pixel editor Layers page for the
-linked-cel "Prefer linked cels" and "Continuous" options (`https://www.pixel-editor.org/docs/layers/`). The Move and
+Sources: the reference editor's z-index rule ("render order sorts by layer index plus z-index, then by z-index on ties"). The reference editor's Layers page for the
+linked-cel "Prefer linked cels" and "Continuous" options (reference editor documentation, no address kept). The Move and
 Copy cel pages were linked from the timeline documentation and were not readable on 2026-12-07; decisions that
 depend on them are marked **decision**.
 
@@ -135,7 +135,7 @@ ADR-0458 records the rule. For one flatten of one frame:
 3. Composite the cels of `S` in ascending lexicographic order of `key`. Cels of a group are composited into the group's buffer
    by the same rule within the group's own list, and the group buffer is one entry of its parent list at the group's index.
 
-For a sprite without groups, `S` is the whole layer list and the rule is the pixel editor rule (sort by layer index plus z-index, then by
+For a sprite without groups, `S` is the whole layer list and the rule is the reference editor's rule (sort by layer index plus z-index, then by
 z-index on ties). The group extension is decision ADR-0458 because that rule does not state how groups participate.
 
 **Example.** Layers A(index 0), B(index 1), C(index 2); cel of A has z = 2. Keys: A = (2, 2, 0), B = (1, 0, 1), C = (2, 0, 2). Ascending

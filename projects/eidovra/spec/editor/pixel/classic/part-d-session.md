@@ -1,8 +1,8 @@
-# pixel editor parity, part D: preferences, multiple documents, undo and redo
+# Classic pixel editing, part D: preferences, multiple documents, undo and redo
 
 Owner: PXL (part D). Identifiers: REQ-PXL-720..727 and TEST-PXL-720..727 for preferences (§2; the per-option table is in `classic/part-d-preferences.md`), REQ-PXL-740..773 and TEST-PXL-740..773 for documents and undo (§3, §4). Decisions: ADR-0498 (preference mapping and defaults), ADR-0499 (document set and undo policy). The parts of this file that mirror the command set of other owners are in their owners' files; this file states what part D requires of them.
 
-Sources: the pixel editor preferences page (S-PREFS, https://www.pixel-editor.org/docs/preferences/, fetched 2026-12-07) gives the category and option names used in §2. The pixel editor documentation index lists the workspace and basics pages (S-BASICS, S-WORKFLOW), which were not fetched for this part. Document and undo behaviour in §3 and §4 is therefore an Eidovra definition, not a statement of pixel editor behaviour, and it is marked so in each row.
+Sources: the reference editor's preferences documentation (S-PREFS, fetched 2026-12-07) gives the category and option names used in §2. The reference editor's documentation index lists the workspace and basics pages (S-BASICS, S-WORKFLOW), which were not fetched for this part. Document and undo behaviour in §3 and §4 is therefore an Eidovra definition, not a statement of the reference editor's behaviour, and it is marked so in each row.
 
 ## 1. Owners of the state
 
@@ -20,10 +20,10 @@ Sources: the pixel editor preferences page (S-PREFS, https://www.pixel-editor.or
 
 ### 2.1 Category mapping
 
-Each row is one pixel editor category from S-PREFS, the Eidovra group that holds it, its owner, and the
+Each row is one category from S-PREFS, the Eidovra group that holds it, its owner, and the
 status. The preference key is `prefs.<group>.<key>` in the UI preferences file.
 
-| pixel editor category | Eidovra group | Owner | Options (pixel editor names) | Status |
+| Category | Eidovra group | Owner | Options (the reference editor's names) | Status |
 |---|---|---|---|---|
 | General | `general` | UI | user interface mode (one window, multi-window); light or dark; screen scaling (default 200 %); UI element scaling (default 100 %); language (default English); show menu bar (macOS only); show file dialog; show home tab at start; expand menu items on mouseover (default off); draw separation between palette entries; share crash data (default off) | specified; the macOS-only option exists only on macOS and is stored but inert elsewhere |
 | Tablet | `tablet` | UI, PLAT | the tablet section (no named options on the page) | specified; pressure and pen-button settings are PLAT input (`navigation-picking.md` §4) |
@@ -40,12 +40,12 @@ status. The preference key is `prefs.<group>.<key>` in the UI preferences file.
 | Undo | `undo` | PER, UI | undo limit; go to modified frame or layer; allow non-linear history; show undo tooltip | specified; §4 |
 | Theme | `theme` | DS (design system) | font; mini font | specified; fonts are DS tokens (`ThemeTokens`) |
 | Extensions | `extensions` | none | add, disable, uninstall, open folder | specified: the group runs `cmd:extension.*` and holds no preference keys (REQ-PXL-724, REQ-PXL-1023, ADR-1244) |
-| pixel editor Format | `pixel-editor_format` | UI | no options | specified as an empty group; the page names a cel content option that Eidovra does not keep |
+| Native Format | `native_format` | UI | no options | specified as an empty group; the page names a cel content option that Eidovra does not keep |
 | Experimental | `experimental` | UI | no named options | specified as an empty group; feature flags are UI's |
 
 ### 2.3 Defaults
 
-Defaults that the pixel editor page states are copied; the rest are Eidovra decisions, marked.
+Defaults that the reference editor's page states are copied; the rest are Eidovra decisions, marked.
 
 | Key | Default | Basis |
 |---|---|---|
@@ -64,24 +64,24 @@ Defaults that the pixel editor page states are copied; the rest are Eidovra deci
 | `undo.show_tooltip` | on | decision |
 | `files.recent_limit` | 16 | decision (ADR-1150) |
 | `files.closed_retention_min` | 15 | decision (ADR-1150; equals the documented Data Recovery default) |
-| `files.recover_interval_s` | 60 | decision (`part-d-preferences.md` §1.3; pixel editor documents 2 minutes) |
+| `files.recover_interval_s` | 60 | decision (`part-d-preferences.md` §1.3) |
 
 ### 2.4 Requirements
 
 ### REQ-PXL-720 — Category coverage
 
-- **Statement:** Every category of the pixel editor preferences page has a row in §2.1, and every row has an owner and a status. Reset is an operation on the groups of §2.1 and is specified by REQ-PXL-722.
+- **Statement:** Every category of the reference editor's preferences page has a row in §2.1, and every row has an owner and a status. Reset is an operation on the groups of §2.1 and is specified by REQ-PXL-722.
 - **Priority:** must
 
 #### AC-PXL-720.1 — Complete mapping
 
-- **Criterion:** The set of 17 categories named on the fetched page equals the set of Eidovra groups in §2.1 with the pixel editor name (set equality), with zero rows lacking owner or status. Reset is not a category: it is an operation on each group (REQ-PXL-722), so it has no row.
+- **Criterion:** The set of 17 categories named on the fetched page equals the set of Eidovra groups in §2.1 with the reference editor's name (set equality), with zero rows lacking owner or status. Reset is not a category: it is an operation on each group (REQ-PXL-722), so it has no row.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["take the 17 categories named on the fetched page", "compare the set of categories with the set of Eidovra groups of section 2.1 by pixel editor name", "check that every row has an owner and a status"].
+procedure := ["take the 17 categories named on the fetched page", "compare the set of categories with the set of Eidovra groups of section 2.1 by the reference editor's name", "check that every row has an owner and a status"].
 expect := [categories_on_page == groups_of_section_2_1, rows_lacking_owner_or_status == 0].
 ```
 
@@ -874,8 +874,8 @@ no secrets; the keymap cannot name a path. Interaction: panels in §2 and §4.3.
 
 ## 8. References
 
-- S-PREFS: https://www.pixel-editor.org/docs/preferences/ (fetched 2026-12-07; categories and option names)
-- S-DRAW: https://www.pixel-editor.org/docs/drawing/ (fetched 2026-12-07; tool actions that create history entries)
+- S-PREFS: reference editor documentation, preferences page (no address kept) (fetched 2026-12-07; categories and option names)
+- S-DRAW: reference editor documentation, drawing page (no address kept) (fetched 2026-12-07; tool actions that create history entries)
 - `formats/_interfaces.md` (what part D consumes from PER, UI and ARCH)
 - `contracts.md` §3, §4, §15 (session layers, transaction, persistence)
 
@@ -905,7 +905,7 @@ pub enum PxlPreferenceGroup {
     Undo,
     Theme,
     Extensions,
-    pixel editorFormat,
+    NativeFormat,
     Experimental,
 }
 ```

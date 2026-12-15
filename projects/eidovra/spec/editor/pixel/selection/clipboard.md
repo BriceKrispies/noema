@@ -200,8 +200,8 @@ separately. Multiple documents and their undo are part D's. The result is `err:c
 
 `cmd:clipboard.layer_from_selection { document, sprite, target: CelTarget, cut: bool }` is §3.1 (or §3.2 when `cut`) followed
 by §4.2 with `position = copied origin` (the copied `origin` is `Some` by construction, so the §4.1 default is not used). It
-is one history entry. Its defaults are the pixel editor's documented gesture (Ctrl+J copies the selection to a new layer, Ctrl+Shift+J
-cuts it; pixel-editor.org/docs/layers/).
+is one history entry. Its defaults are the documented gesture of the reference editor (Ctrl+J copies the selection to a new layer, Ctrl+Shift+J
+cuts it).
 
 ## 5. System clipboard
 

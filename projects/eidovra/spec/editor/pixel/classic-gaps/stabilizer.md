@@ -2,9 +2,9 @@
 
 Owner: PXL (area PXL, parity gap files); the setting and the control are rendered by UI, the smoothing runs in the UI boundary that builds the stroke samples. Identifiers: REQ-PXL-1101 and REQ-PXL-1102, AC-PXL-1101.n and AC-PXL-1102.n, TEST-PXL-1101 and TEST-PXL-1102. Decision: ADR-1260, which supersedes the earlier exclusion of the Stabilizer (`tools/navigation-picking.md` §4 rule 4 of before, `baseline.md` §2.2, `classic/part-a.md`).
 
-Sources, read 2026-12-12. The Dynamics page (https://www.pixel-editor.org/docs/dynamics/) says that the Stabilizer toggle helps to stabilise the stroke by drawing it a certain number of pixels away from the cursor, and gives neither a factor nor an algorithm. The Context Bar page (https://www.pixel-editor.org/docs/context-bar/) does not mention it. The release notes (https://www.pixel-editor.org/release-notes/) list the mouse and pen stabiliser as new in 1.3-beta4 and, in a later release, note that it is disabled for the straight-line preview that Shift starts. The rest is read from the source repository https://github.com/pixel-editor/pixel-editor: `data/widgets/dynamics.xml` (a checkbox and a slider of 0 to 64, value 16), `data/pref.xml` (the options `stabilizer` and `stabilizer_factor` of each tool's dynamics), `src/app/tools/tool_loop_manager.cpp` (the filter) and `src/app/ui/editor/standby_state.cpp` (the exemption). It is written here in other words.
+Sources, read 2026-12-12. The reference editor's Dynamics documentation says that the Stabilizer toggle helps to stabilise the stroke by drawing it a certain number of pixels away from the cursor, and gives neither a factor nor an algorithm. The reference editor's Context Bar documentation does not mention it. The release notes list the mouse and pen stabiliser as new in an early beta and, in a later release, note that it is disabled for the straight-line preview that Shift starts. The rest is read from the reference editor's source code: a dynamics widget with a checkbox and a slider of 0 to 64, value 16; the options `stabilizer` and `stabilizer_factor` of each tool's dynamics; the filter of the tool loop; and the exemption of the standby state. It is written here in other words.
 
-## 1. What pixel editor does
+## 1. What the reference editor does
 
 Each tool has the options `stabilizer` (a boolean) and `stabilizer_factor` (an integer) in its dynamics settings. While the option is on and the factor is above 0, every movement of the pointer during a stroke does not go to the tool as it is: a point called the centre starts at the press position and, at each movement, moves toward the pointer by one `factor`-th of the vector from the centre to the pointer. The tool receives the centre. So the drawn path trails the pointer and is a smoothed version of it; a factor of 1 follows the pointer exactly and a larger factor trails it more. The filter runs once per movement event, whatever time separates the events, so the amount of smoothing depends on the event rate of the machine; a press that begins the straight-line preview of Shift switches the filter off for that stroke.
 
@@ -19,7 +19,7 @@ The filter is a deterministic function of the sample list, in fixed point, and r
 | `editor.stabilizer` | bool | | off | The Stabilizer checkbox of the Dynamics popup |
 | `editor.stabilizer_factor` | integer | `0..=64` | 16 | The slider of the popup; 0 is "no smoothing" even when the checkbox is on, 1 follows the pointer exactly |
 
-They are user preferences of the group `editor` (`classic/part-d-preferences.md` §1.6), one pair for all tools (pixel editor keeps one pair per tool; the one global pair was decided by the owner 2026-12-12 as recommended, ADR-1260), read at the press of each gesture and then fixed for that gesture, written with `cmd:prefs.set` (`cmd:prefs.set` is the preference command of `classic/part-d-session.md`; it is not undoable and is not part of any document). The Dynamics popup shows the checkbox and the slider; the slider is disabled while the checkbox is off.
+They are user preferences of the group `editor` (`classic/part-d-preferences.md` §1.6), one pair for all tools (one pair for all tools; the one global pair was decided by the owner 2026-12-12 as recommended, ADR-1260), read at the press of each gesture and then fixed for that gesture, written with `cmd:prefs.set` (`cmd:prefs.set` is the preference command of `classic/part-d-session.md`; it is not undoable and is not part of any document). The Dynamics popup shows the checkbox and the slider; the slider is disabled while the checkbox is off.
 
 ### 2.2 The filter
 
@@ -40,7 +40,7 @@ def stabilizer.step :: int -> int -> int -> int.
 stabilizer.step(C, P, W) := C + stabilizer.div(P - C, W).
 ```
 
-`stabilizer.step(C, P, W)` is the new centre on one axis (Q16 integers `C` and `P`, factor `W` at least 1). The filter differs from the pixel editor's in two deliberate ways: Eidovra works in Q16 raster units, not in integer sprite pixels, so a slow stroke is not quantised to whole pixels before the tool sees it, and the `Up` sample is the last smoothed position, not the raw release position.
+`stabilizer.step(C, P, W)` is the new centre on one axis (Q16 integers `C` and `P`, factor `W` at least 1). The filter works in two deliberate ways: Eidovra works in Q16 raster units, not in integer sprite pixels, so a slow stroke is not quantised to whole pixels before the tool sees it, and the `Up` sample is the last smoothed position, not the raw release position.
 
 ### 2.3 Which gestures
 
@@ -48,15 +48,15 @@ The filter applies to the single-drag gestures of `navigation-picking.md` §4A.1
 
 ### 2.4 Where it lives
 
-The filter is part of the UI boundary: it runs after the validation of rules 1 to 3 and 7 and before the sample becomes a `StrokeSample` (`navigation-picking.md` §4 rule 4), and before the symmetry, brush-snap and dynamics steps, which the core applies to the samples it receives. The committed `cmd:draw.stroke` payload, and the live `qry:draw.preview` payloads, carry the smoothed positions; the core never sees the setting, `StrokeInput` has no field for it, and a stroke replayed from its payload, issued by the CLI, the SDK or an agent, or redone from history, gives the same pixels without the setting being on. The brush snap of REQ-PXL-1104 runs after the filter (as in pixel editor, where the grid snap is applied to the point the stabiliser produced).
+The filter is part of the UI boundary: it runs after the validation of rules 1 to 3 and 7 and before the sample becomes a `StrokeSample` (`navigation-picking.md` §4 rule 4), and before the symmetry, brush-snap and dynamics steps, which the core applies to the samples it receives. The committed `cmd:draw.stroke` payload, and the live `qry:draw.preview` payloads, carry the smoothed positions; the core never sees the setting, `StrokeInput` has no field for it, and a stroke replayed from its payload, issued by the CLI, the SDK or an agent, or redone from history, gives the same pixels without the setting being on. The brush snap of REQ-PXL-1104 runs after the filter (the grid snap is applied to the point the stabiliser produced).
 
 ## 3. Rules
 
 1. The setting is read at the press and fixed for the gesture; changing it during a gesture changes the next gesture.
 2. A gesture with at most one sample (a click) is the same with the Stabilizer on or off.
 3. Velocity dynamics (`symmetry-dynamics.md` §3.5) are computed by the core from the positions it receives, so with the Stabilizer on they follow the smoothed path.
-4. The filter is a pure function of the ordered list of kept samples, the factor and nothing else: not of the zoom, of the clock or of the event rate (the number of samples, which the host decides, does change the amount of smoothing, as in pixel editor).
-5. A gesture that starts as a straight line from the last drawing point (`classic-gaps/action-modifiers.md` §5.1, `snap = false` or `true`) is not filtered, whatever the settings: its samples are raw (pixel editor disables the stabilizer for the preview of a Shift line).
+4. The filter is a pure function of the ordered list of kept samples, the factor and nothing else: not of the zoom, of the clock or of the event rate (the number of samples, which the host decides, does change the amount of smoothing).
+5. A gesture that starts as a straight line from the last drawing point (`classic-gaps/action-modifiers.md` §5.1, `snap = false` or `true`) is not filtered, whatever the settings: its samples are raw (the stabilizer is off for the preview of a Shift line).
 6. The stored preference is not part of any document and not of any saved sprite.
 
 ## 4. Requirements

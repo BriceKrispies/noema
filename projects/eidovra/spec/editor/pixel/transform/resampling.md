@@ -106,8 +106,8 @@ golden suite for the same source and angle; Part B adds only the region, placeme
 
 ## 7. References
 
-- RotSprite as defined by RAS (`raster/scaling-rotation.md`, section 8.3): the algorithm family is the one pixel editor
-  documents as RotSprite on pixel-editor.org/docs/rotate/ ("widely accepted" per that page; the algorithm is not described
+- RotSprite as defined by RAS (`raster/scaling-rotation.md`, section 8.3): the algorithm family is the one the reference editor
+  documents as RotSprite ("widely accepted" per its documentation; the algorithm is not described
   there, so the RAS definition is the specification).
-- pixel editor documentation for transform options: https://www.pixel-editor.org/docs/rotate/ (Fast Rotation and RotSprite are
+- Reference editor documentation for transform options (no address kept) (Fast Rotation and RotSprite are
   named; no parameters are given).

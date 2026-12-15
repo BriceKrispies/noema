@@ -4,7 +4,7 @@ Owner: PXL (part C). Defines `cmd:tag.*` and `qry:tag.*`, the meaning of a tag's
 and the rules that keep tags consistent with frame commands. The type `Tag`, `TagName` and `TagDirection` are in
 `types.md` §9.
 
-Sources: the pixel editor Tags documentation (`https://www.pixel-editor.org/docs/tags/`): a tag marks an animation inside
+Sources: the reference editor's Tags documentation (no address kept): a tag marks an animation inside
 a sprite; created from a selected frame range (New Tag, F2); direction Forward, Reverse and Ping-pong. The repeat count is a `u16` with 0 meaning unbounded. The documentation
 page does not describe ping-pong reverse, repeat, colour or user data; their rules below are decisions (ADR-0463).
 
@@ -46,7 +46,7 @@ The played sequence of a tag is decided by its repeat count as ADR-0488 states; 
 - `repeat = 0`: the cycle repeats without bound in playback. An export of the tag (sprite sheet or animation output) writes one cycle.
 - `repeat = r` with `r >= 1`: playback plays the sequence `S_r` of `drivers.md` §5.1 once, then stops on its last entry (`timeline/playback.md` §3.3).
   For `Forward` and `Reverse` that is the cycle `r` times. For `PingPong` and `PingPongReverse` it is the cycle `floor(r / 2)` times, followed by one
-  pass in one direction when `r` is odd: repeat 1 plays one direction only, and repeat 2 plays one direction and then the reverse (the pixel editor
+  pass in one direction when `r` is odd: repeat 1 plays one direction only, and repeat 2 plays one direction and then the reverse (the reference editor's
   behaviour, `animation/references.md` §3).
 - An export of the tag writes exactly the frames that playback plays, so the exported sequence is `S_r`, or one cycle for `repeat = 0`. An export that records the repeat count writes the same value `r`.
 
