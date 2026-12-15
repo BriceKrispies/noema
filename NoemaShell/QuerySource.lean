@@ -182,7 +182,7 @@ def derive (c : DeriveCfg) : IO UInt32 := do
       let (k, b) := relSize r
       if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
     IO.eprintln s!"base built in {t1 - t0} ms (store open included)"
-  let d ← match Datalog.evaluate base prog with
+  let d ← match Derive.evaluateLowered loaded base with
     | .ok d => pure d
     | .error e => do IO.eprintln e; Sqlite.close db; return 1
   let kinds := kindTables es

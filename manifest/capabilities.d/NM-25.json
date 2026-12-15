@@ -1,0 +1,60 @@
+[
+ {
+  "capability": "Dispatch as language-neutral rules (rules/common/dispatch.dl): a call of an abstract or virtual member dispatches to the concrete repository implementations (implements_member, overrides, transitively), narrowed by a closed generic receiver to the types whose own implements/inherits reference it, or open generics whose arguments and parameter constraints fit, and by the receiver hierarchy; derives dispatches(Caller, Target, Impl, Site) lowered to calls, calls_resolved, hop rows of kind call and dispatch; near misses dispatch.no_impl and dispatch.ambiguous; delegate calls (call.delegate) and C# reflection calls (rules/csharp/call.dl, call.reflection) named; calls inside expression-tree lambdas are not hops",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive"],
+  "limitations": [
+   "A type implementing one generic interface twice is not narrowed per instantiation",
+   "Implementations inherited from a library type are not candidates",
+   "call.dynamic is not a rule: the exporter writes no row for an unbound dynamic operation, so the Lean step's dynamic unknowns stay"
+  ]
+ },
+ {
+  "capability": "Liveness and construction hops (rules/common/liveness.dl): built(T) from object creations (value_type at every creation), used(T), callback(T, M) for members of a built type that implement or override a library contract; hop rows of kind create (constructor, instance initialisers of the type and its bases, static constructor and static initialisers) and callback (contract members, method groups from resolves); near miss liveness.dead_override",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive"],
+  "limitations": [
+   "Implicit base-constructor chaining is not modelled",
+   "Types built by a container are dead_override near misses until DI rules (NM-28) derive built"
+  ]
+ },
+ {
+  "capability": "Guards, entries and bounded reachability (rules/common/guards.dl, entry.dl, reach.dl; rules/csharp/entry.dl): guarded(Fn, Alt, Cond, Polarity, Site); entry(Fn, Kind, Name, Site) from entry_role rows a binding file exports (C#: static Main and the top-level entry point); reaches(E, Fn, Depth, Bus, Site), reach_step and sink(E, Kind, Target, Fn, Site) over hop alone, depth bound 32 and keyed-hop bound 8 (reach.truncated); a sink is any reads, writes, consumes or provides edge a rule lowers in a reached function, or a call of a sql.proc",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive"],
+  "limitations": [
+   "Top-level entry points of two projects share one documentation id, so their walks merge",
+   "Rows use resolver ids (csharp.method:...), constructs use csharp-roslyn:..., so derived edges do not join the link steps' facts by name"
+  ]
+ },
+ {
+  "capability": "lowered(Rel, Src, Dst, Site) inside derive: the edges the run's own declared heads lower to, read by rules in a second pass over the first pass's relations; a lowered head that reads lowered is refused (derive.lowered_cycle), and defining lowered is refused as reserved",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive", "NoemaShell.QuerySource"],
+  "limitations": [
+   "Two passes only: the edges of a head that itself reads lowered are not offered"
+  ]
+ },
+ {
+  "capability": "noema-query reach ENTRY: for an entry point the last derive found, each sink with the rule that derived it, one shortest path of hops with the guards of every hop rendered as source text, then the near misses of the reached functions and the entry's truncated hops",
+  "status": "implemented",
+  "modules": ["Noema.Query.Reach", "NoemaShell.QueryMain"],
+  "limitations": [
+   "Reads the committed rows of the last derive; it does not evaluate rules itself"
+  ]
+ },
+ {
+  "capability": "Native imports as a rule (rules/csharp/ffi.dl): ffi_import(Fn, Library, Entry, Site) from DllImport/LibraryImport attribute rows (EntryPoint, else the method name; an extern without an import attribute by its name), lowered to consumes Fn ffi:Entry; the Lean step's ffi consumes and virtual-dispatch unknown are deleted",
+  "status": "implemented",
+  "modules": ["CsharpExport.Query"],
+  "limitations": []
+ },
+ {
+  "capability": "C# exporter rows for non-call name references: resolves at every method group (IMethodReferenceOperation), value_type at every object creation, and decl, modifier, member_type and params of the synthesized top-level entry point",
+  "status": "implemented",
+  "modules": [],
+  "limitations": [
+   "Other non-call references (a field or property named without a get) have no resolves row"
+  ]
+ }
+]

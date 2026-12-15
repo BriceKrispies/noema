@@ -243,13 +243,17 @@ What each relation holds, where the design leaves it open:
   increment are both); `add`, `remove` (`+=`/`-=` of an event, at the assignment); `base` (`base.M()` and
   `: base(...)`); `delegate` (a delegate's `Invoke`). The caller is the member of the body (anonymous functions are
   their enclosing member's). A call the compiler did not bind (`dynamic`, an anonymous type's member) has no row.
+* `resolves(Node, Sym)` holds every `call` site and its target, and (NM-25) every method group: a method named
+  without a call (`Register(Handle)`, `new Func<int>(Count)`, `AppDomain.Resolve += OnResolve`) at the reference.
+* `decl` of the synthesized entry point of top-level statements is written at the first global statement (NM-25),
+  with its `modifier`, `member_type` and `params` rows, so it is a declared method like `Main`.
 * `receiver` is the static type of the instance (an implicit `this` too); for an extension method written as a member
   call, of the receiver expression.
 * `arg(Site, I, Param, Node)`: I is the parameter's position, Param its name; an omitted optional argument has no row;
   each element of an expanded `params` argument is a row of the same I.
 * `value_type` and `const_value` are given for every argument, initialiser, assigned and returned value (implicit
   conversions removed: the type is the expression's own), and for the branches of a conditional, `??` and switch
-  expression value; `const_value` also for every literal. A constant is its invariant text: a string its text, `null`,
+  expression value, and (NM-25) for every object creation at its own node; `const_value` also for every literal. A constant is its invariant text: a string its text, `null`,
   `true`/`false`, a char itself, numbers and enum values as numbers; a `typeof` is its `tref:`.
 * `assign` Target: a member id, a `local:`, `elem:<indexer id>` or `elem:` (an array element); declarators with an
   initialiser and field and property initialisers are assignments (the site is the declarator).
