@@ -25,8 +25,8 @@ OLD = "weekendDays"
 NEW = "parseWeekendDays"
 
 
-def run(*args, refusal=None, env=None):
-    result = subprocess.run(args, cwd=REPO, capture_output=True, encoding="utf-8", env=env)
+def run(*args, refusal=None, env=None, stdin=None):
+    result = subprocess.run(args, cwd=REPO, capture_output=True, encoding="utf-8", env=env, input=stdin, timeout=120)
     if refusal is not None:
         if result.returncode == 0 or refusal not in result.stderr:
             raise ValueError(f"Expected refusal {refusal!r} for {args[:5]}, got {result.stderr}")
@@ -146,7 +146,7 @@ def regression_frozen_trial(tmp, api, source):
          "expression": "(/^[0-6]$/.test(s.trim()) ? Number(s.trim()) : NaN)"},
     ]
     checkout = tmp / "checkout"
-    api.edit(steps, "--out", checkout)
+    api.project("edit", "--plan", "-", "--out", checkout, stdin=json.dumps(steps))
     submitted = tmp / "separate-native-write"
     api.project("write", "--out", submitted)
     if contents(checkout) != contents(submitted):

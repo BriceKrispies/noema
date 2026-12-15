@@ -356,6 +356,7 @@ observe --cases FILE | census        inspect the checked project
 Examples:
   noema-ts project show --db app.db --repo app --file src/config.ts
   noema-ts project edit --db app.db --repo app --plan edits.json --out edited
+  Use --plan - to read a UTF-8 JSON array from standard input.
 
 edits.json:
   [{"op":"rename","file":"src/config.ts","symbol":"limit","name":"maxCount"},
