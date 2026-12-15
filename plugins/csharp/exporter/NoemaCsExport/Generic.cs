@@ -9,6 +9,8 @@
 //           UTF-8 SQL) run on it; the member gets the connection (an `instance` target takes it as its constructor argument);
 //   P:HEX   the connection string of a file database with the schema and the seed script: for a member that opens its
 //           own connection;
+//   G:PATH=TEXT|...   a generator initialization context with AdditionalText inputs (hex; '-' for unavailable text);
+//   g: V:HEX,...      a production context and immutable string array ('-' for no strings). See GeneratorOracle.cs.
 //   h:TOKEN a store answer for the proxy, or a kernel-only SQL answer or ambient fact.
 // A parameter passed by `out` or `ref` takes no token; the result is then `M:` and the encoded return value and out
 // values joined by `~`. A task is awaited (an exception is `x:TypeName`); the result of a task is its value.
@@ -176,8 +178,11 @@ namespace NoemaCsExport
     internal static partial class Program
     {
         internal static string WorkDir;
-        /// <summary>The effects of the member under test, in order: its SQL (`sql TEXT`) and its store calls.</summary>
+        /// <summary>The ordered effects of the member under test, including generated sources.</summary>
         internal static readonly List<string> Events = new List<string>();
+
+        private static string WithTrace(string result) =>
+            Events.Count == 0 ? result : result + " @" + string.Join("~", Events.Select(Hex));
 
         // Preserve call boundaries, actual newline bytes and ordering relative
         // to SQL and store observations. Reject unsupported writes even when
@@ -219,6 +224,9 @@ namespace NoemaCsExport
             StoreProxy.Failure = null;
             StoreProxy.Answers = new Queue<string>(f.Skip(1).Where(x => x.StartsWith("h:", StringComparison.Ordinal)
                 && !x.StartsWith("h:F.", StringComparison.Ordinal)).Select(x => x.Substring(2)));
+            if (f.Skip(1).Any(x => x.StartsWith("G:", StringComparison.Ordinal) ||
+                x.StartsWith("g:", StringComparison.Ordinal) || x.StartsWith("V:", StringComparison.Ordinal)))
+                return WithTrace(RunGeneratorOracle(type, t, f));
             try
             {
                 var args = new List<object>();
@@ -285,8 +293,7 @@ namespace NoemaCsExport
                 if (StoreProxy.Failure != null) throw new InvalidDataException("Store oracle failed", StoreProxy.Failure);
                 if (args.Contains(StoreProxyMarker) && StoreProxy.Answers.Count != 0)
                     throw new InvalidDataException("Unused store answer");
-                if (Events.Count > 0) result += " @" + string.Join("~", Events.Select(Hex));
-                return result;
+                return WithTrace(result);
             }
             finally { db?.Dispose(); }
         }

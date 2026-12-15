@@ -238,6 +238,10 @@ def effectOf (doc : String) : Option (String × Bool) :=
   else if doc == "M:System.Data.Common.DbConnection.OpenAsync" then some ("db.open", true)
   else if doc == "M:System.Data.Common.DbConnection.Open" then some ("db.open", false)
   else if doc == "M:System.Console.WriteLine(System.String)" then some ("stdout.writeLine", false)
+  else if doc == "M:Microsoft.CodeAnalysis.IncrementalGeneratorInitializationContext.RegisterSourceOutput``1(Microsoft.CodeAnalysis.IncrementalValueProvider{System.Collections.Immutable.ImmutableArray{System.String}},System.Action{Microsoft.CodeAnalysis.SourceProductionContext,System.Collections.Immutable.ImmutableArray{System.String}})" then
+    some ("generator.register", false)
+  else if doc == "M:Microsoft.CodeAnalysis.SourceProductionContext.AddSource(System.String,Microsoft.CodeAnalysis.Text.SourceText)" then
+    some ("generator.addSource", false)
   else if doc == "M:System.Environment.GetEnvironmentVariable(System.String)" then some ("host.env", false)
   else if doc == "M:System.Type.GetType(System.String)" then some ("reflect.Type.GetType", false)
   else if doc == "M:System.Activator.CreateInstance(System.Type)" then some ("reflect.Activator.CreateInstance", false)
@@ -474,6 +478,9 @@ def tExpr (c : Ctx) : Nat → Node → Except String E
     | [v] =>
       let how := n.extra.splitOn " "
       if n.ty == v.ty then tExpr c fuel v
+      else if n.ty == "Microsoft.CodeAnalysis.Text.SourceHashAlgorithm" && v.ty == "int" &&
+          v.kind == "Literal" && v.extra == "1" && how.contains "explicit" then
+        tExpr c fuel v
       else if n.ty == "long" && v.ty == "int" then do pure (.call "OP:ImplicitWidening(System.Int32,System.Int64)" [← tExpr c fuel v])
       else if n.ty == "long" && v.ty == "uint" then do pure (.call "OP:ImplicitWidening(System.UInt32,System.Int64)" [← tExpr c fuel v])
       else if n.ty == "int" && v.ty == "char" then do pure (.toInt (← tExpr c fuel v))
@@ -668,7 +675,9 @@ def tInvoke (c : Ctx) : Nat → Node → Except String E
     let recv ← match receiverOf n with
       | some r => do pure [← tExpr c fuel r]
       | none => pure []
-    let args ← argExprs c false fuel (argsOf n)
+    -- Preserve the compiler's actual checksum argument, even when omitted in C#.
+    let keepDefault := n.extra == "M:Microsoft.CodeAnalysis.Text.SourceText.From(System.String,System.Text.Encoding,Microsoft.CodeAnalysis.Text.SourceHashAlgorithm)"
+    let args ← argExprs c keepDefault fuel (argsOf n)
     let isThis := match receiverOf n with | some r => r.kind == "InstanceReference" | none => false
     let isDelegateInvoke := (n.extra.splitOn ".Invoke").length > 1 && !hasBody c n.extra
       && (match receiverOf n with | some r => isDelegateType c r.ty | none => false)

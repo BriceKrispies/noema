@@ -30,7 +30,48 @@ def test_cases():
             if p.name not in ("models.cases.tsv", "regex.cases.tsv")}
     required = {Path(p).name.removesuffix(".cases.tsv") for p in project["tools"]["CASES"]} - {"models", "regex"}
     require(set(cases) == required, "missing or unexpected Quarry member suites")
+    schema = (ROOT / "corpus/db/schema.sql").read_bytes().decode("utf-8-sig").encode().hex()
+    malformed = b"CREATE TABLE broken (id INTEGER".hex()
+    for method, prefix in [("Initialize", "G:" + b"db/schema.sql".hex() + "="), ("Emit", "g:\tV:")]:
+        name = "SchemaGenerator." + method
+        for case_id, text in [("quarry", schema), ("unbalanced", malformed)]:
+            cases[name] = cases[name].rstrip(b"\r\n") + f"\n{case_id}\t{prefix}{text}\th:F.newline=s:0d0a\n".encode()
     return cases
+
+
+def emissions(encoded):
+    """Decode the actual ordered AddSource events, including the distinction between empty and absent."""
+    if encoded == "n:":
+        return []
+    require(encoded.startswith("n: @"), "expected a successful generator return with a trace")
+    outputs = []
+    for event in encoded[4:].split("~"):
+        tag, hint, content = unhex(event).split(" ")
+        require(tag == "source", "unexpected generator effect")
+        outputs.append(dict(hint=unhex(hint), text=unhex(content)))
+    return outputs
+
+
+def check_generators(base, rows):
+    golden = json.loads((PLUGIN / "adversarial/generator.json").read_bytes())
+    generated = [(unhex(r[1]), int(r[2]), r[3]) for r in rows if r[0] == "file" and r[4] == "gen"]
+    require(generated, "no generated file in the compiler export")
+    for suite, spec in golden["suites"].items():
+        answers = records((base / (suite + ".outputs.tsv")).read_bytes())
+        require([v for k, v in answers if k == "unbalanced"] == ["x:FormatException"],
+                "the malformed schema must fail in the generator")
+        actual = {k: emissions(v) for k, v in answers if k != "unbalanced"}
+        require(len(actual) + 1 == len(answers) and set(actual) == set(spec["cases"]) | {"quarry"},
+                "generator golden inventory mismatch")
+        for name, output in spec["cases"].items():
+            require(actual[name] == golden["outputs"][output], f"{suite} {name}: unexpected emitted source")
+        for pair, changed in [("schema-edit", True), ("control", False)]:
+            a, b = spec["pairs"][pair]
+            require((actual[a] != actual[b]) == changed, f"{suite} {pair}: invalid observation pair")
+        files = [("generated/" + item["hint"], len(item["text"].encode()),
+                  hashlib.sha256(item["text"].encode()).hexdigest()) for item in actual["quarry"]]
+        require(files == generated, f"{suite}: actual schema differs from the project's generated files")
+    print("Checked generator edits, controls, and exact emitted files for the complete Quarry schema.")
 
 
 def negative(base, req):
@@ -60,6 +101,7 @@ def baseline(out):
     sources = source_files()
     data, _, results = capture(sources, out, test_cases())
     rows = records(data)
+    check_generators(out, rows)
     owners = [unhex(r[1]) for r in rows if r[0] == "body" and r[3] == "-"]
     require(len(owners) == len(set(owners)) and set(owners) == {unhex(r[1]) for r in rows if r[0] == "body"},
             "missing or ambiguous body owner")

@@ -28,6 +28,7 @@ CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPasca
                                                       "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv",
                                                       "QuarryTrace.Write.cases.tsv", "QuarryTrace.Emit.cases.tsv",
                                                       "Parse.cases.tsv", "ParseColumns.cases.tsv",
+                                                      "SchemaGenerator.Initialize.cases.tsv", "SchemaGenerator.Emit.cases.tsv",
                                                       "Tools.cases.tsv", "Render.cases.tsv", "SplitTopLevel.cases.tsv", "RetiredToolRule.Apply.cases.tsv", "LaserHoursRule.Apply.cases.tsv")]
 SCHEMA = "corpus/db/schema.sql"
 DLL = "out/exporter/NoemaCsExport.dll"
