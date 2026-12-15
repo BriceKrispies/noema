@@ -1,0 +1,279 @@
+[
+  {
+    "id": "r3-01",
+    "family": "public declarations",
+    "question": "Which runtime names are exported by the public entrypoint? Return them in lexical order.",
+    "query": {
+      "op": "valueExports",
+      "file": "src/index.ts"
+    }
+  },
+  {
+    "id": "r3-02",
+    "family": "dispatch resolution",
+    "question": "What can the checker establish about the concrete target of the callback call in withPrice for all callers? Use the public static/dynamic resolution schema.",
+    "query": {
+      "op": "callResolution",
+      "file": "src/channels.ts",
+      "anchor": "price(units)"
+    }
+  },
+  {
+    "id": "r3-03",
+    "family": "dispatch resolution",
+    "question": "For selected, enumerate the closed set of dispatch-table keys and their concrete underlying function declarations. Sort by key and resolve aliases.",
+    "query": {
+      "op": "dispatchTargets",
+      "file": "src/channels.ts",
+      "anchor": "routes[lane](units)"
+    }
+  },
+  {
+    "id": "r3-04",
+    "family": "dispatch resolution",
+    "question": "Which declaration does the direct call in preferred resolve to in the base project? Use the public resolution schema.",
+    "query": {
+      "op": "callResolution",
+      "file": "src/channels.ts",
+      "anchor": "defaultQuote(units)"
+    }
+  },
+  {
+    "id": "r3-05",
+    "family": "revision-sensitive semantics",
+    "question": "Apply only priority-default from project/variants.json. Which declaration does the revised preferred call resolve to? Use the same resolution schema.",
+    "query": {
+      "op": "callResolution",
+      "file": "src/channels.ts",
+      "anchor": "rushQuote(units)",
+      "variant": "priority-default"
+    }
+  },
+  {
+    "id": "r3-06",
+    "family": "checker types",
+    "question": "What is the inferred primitive type of chosen in describe, in the base project?",
+    "query": {
+      "op": "typeAt",
+      "file": "src/flow.ts",
+      "anchor": "const chosen = serial;",
+      "token": "chosen"
+    }
+  },
+  {
+    "id": "r3-07",
+    "family": "revision-sensitive semantics",
+    "question": "Apply only numeric-labels. What is the inferred primitive type of chosen in the same declaration?",
+    "query": {
+      "op": "typeAt",
+      "file": "src/flow.ts",
+      "anchor": "const chosen = serial;",
+      "token": "chosen",
+      "variant": "numeric-labels"
+    }
+  },
+  {
+    "id": "r3-08",
+    "family": "async behavior",
+    "question": "Which complete JSON records does audit resolve to for these invocations, including ordered notes and negative amounts?",
+    "query": {
+      "op": "runAsyncCases",
+      "file": "src/index.ts",
+      "export": "audit",
+      "cases": [
+        [
+          [
+            {
+              "kind": "note",
+              "serial": 7
+            },
+            {
+              "kind": "charge",
+              "lane": "rush",
+              "units": 2
+            },
+            {
+              "kind": "charge",
+              "lane": "regular",
+              "units": -1
+            },
+            {
+              "kind": "note",
+              "serial": "A"
+            }
+          ],
+          5
+        ],
+        [
+          [],
+          3
+        ]
+      ]
+    }
+  },
+  {
+    "id": "r3-09",
+    "family": "async behavior",
+    "question": "What summaries does digest resolve to for these invocations in the base project?",
+    "query": {
+      "op": "runAsyncCases",
+      "file": "src/index.ts",
+      "export": "digest",
+      "cases": [
+        [
+          [
+            {
+              "kind": "note",
+              "serial": 7
+            },
+            {
+              "kind": "charge",
+              "lane": "rush",
+              "units": 2
+            },
+            {
+              "kind": "charge",
+              "lane": "regular",
+              "units": -1
+            },
+            {
+              "kind": "note",
+              "serial": "A"
+            }
+          ]
+        ],
+        [
+          []
+        ]
+      ]
+    }
+  },
+  {
+    "id": "r3-10",
+    "family": "observable values",
+    "question": "Which values does quote return in the base project for these arguments?",
+    "query": {
+      "op": "runCases",
+      "file": "src/index.ts",
+      "export": "quote",
+      "cases": [
+        [
+          2
+        ],
+        [
+          0
+        ],
+        [
+          -2
+        ]
+      ]
+    }
+  },
+  {
+    "id": "r3-11",
+    "family": "revision-sensitive semantics",
+    "question": "When only priority-default is applied, which values does quote return for the same sequence?",
+    "query": {
+      "op": "runCases",
+      "file": "src/index.ts",
+      "export": "quote",
+      "cases": [
+        [
+          2
+        ],
+        [
+          0
+        ],
+        [
+          -2
+        ]
+      ],
+      "variant": "priority-default"
+    }
+  },
+  {
+    "id": "r3-12",
+    "family": "revision-sensitive semantics",
+    "question": "Apply only numeric-labels. What does the public describe function return for these invocations?",
+    "query": {
+      "op": "runCases",
+      "file": "src/index.ts",
+      "export": "describe",
+      "cases": [
+        [
+          "X"
+        ],
+        [
+          3
+        ]
+      ],
+      "variant": "numeric-labels"
+    }
+  },
+  {
+    "id": "r3-13",
+    "family": "negative diagnostics",
+    "question": "Apply invalid-price separately. Which TypeScript error diagnostics are expected? Return an array of project-relative files and numeric diagnostic codes. Do not execute the invalid variant.",
+    "query": {
+      "op": "diagnostics",
+      "variant": "invalid-price"
+    }
+  },
+  {
+    "id": "r3-14",
+    "family": "checker types",
+    "question": "Which property names are available on entry when audit reads its serial? Sort the names lexically.",
+    "query": {
+      "op": "atProperties",
+      "file": "src/jobs.ts",
+      "anchor": "describe(entry.serial)",
+      "token": "entry"
+    }
+  },
+  {
+    "id": "r3-15",
+    "family": "checker types",
+    "question": "Which property names remain on entry when audit reads its units after continue? Sort the names lexically.",
+    "query": {
+      "op": "atProperties",
+      "file": "src/jobs.ts",
+      "anchor": "entry.units",
+      "token": "entry"
+    }
+  },
+  {
+    "id": "r3-16",
+    "family": "checker types",
+    "question": "What are the sorted property names on the awaited result type of digest?",
+    "query": {
+      "op": "awaitedProperties",
+      "file": "src/desk.ts",
+      "function": "digest"
+    }
+  },
+  {
+    "id": "r3-17",
+    "family": "call relationships",
+    "question": "Which project call sites statically name the original economy function in the base project? Resolve aliases and exclude table initializers that merely store a function. Return each file and enclosing function.",
+    "query": {
+      "op": "callsTo",
+      "target": {
+        "file": "src/rates.ts",
+        "name": "economy"
+      }
+    }
+  },
+  {
+    "id": "r3-18",
+    "family": "revision-sensitive semantics",
+    "question": "Apply only priority-default. Which project call sites now statically name the original economy function? Return each file and enclosing function in source order.",
+    "query": {
+      "op": "callsTo",
+      "target": {
+        "file": "src/rates.ts",
+        "name": "economy"
+      },
+      "variant": "priority-default"
+    }
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "Q01": "ledger.ts#tally",
+  "Q02": "counter.ts#nest.tick",
+  "Q03": ["calibrate", "finish", "sweep"],
+  "Q04": "Gauge.shift",
+  "Q05": 14,
+  "Q06": ["dry", "wet"],
+  "Q07": ["brass", "linen"],
+  "Q08": "11",
+  "Q09": 2,
+  "Q10": 31,
+  "Q11": ["measure", "tally"],
+  "Q12": ["-16", "-16"]
+}
