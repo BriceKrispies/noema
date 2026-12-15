@@ -109,7 +109,7 @@ Workspace-level rules that every new or changed workspace follows:
 | Item | Rule |
 |---|---|
 | CL-M-01 | One SVG per workspace at `width="1920" height="1080"`; new ones are `mockups/x-<workspace>.svg` until phase B merges them into `<workspace>.svg` |
-| CL-M-02 | Region edges equal the 1920×1080 rectangle table of the workspace document: menu bar 24 (y 0 to 24), tool-options bar 32 (y 24 to 56), tool strip 40 wide from y 56 to 1056, status bar 24 (y 1056 to 1080), work area 1880×1000 at (40, 56), splitters 5 |
+| CL-M-02 | Region edges equal the 1920×1080 rectangle table of the workspace document: menu bar 24 (y 0 to 24), tool-options bar 32 (y 24 to 56), tool strip 48 wide from y 56 to 1056, status bar 24 (y 1056 to 1080), work area 1872×1000 at (48, 56), splitters 5 |
 | CL-M-03 | Chrome uses only the thirteen design-system values of `mockups/index.md` section 1; artwork, swatches, axis markers, meshes and sample paint are the only other fills (REQ-UI-781) |
 | CL-M-04 | The menu bar lists the shell menus in order; the active tab has the accent bar on its top; the active tool is drawn with the selection fill; a disabled control is drawn with `panel` fill and `divider` stroke |
 | CL-M-05 | Numbered callouts 1 to 10 in amber circles with `sunken` numerals; callout 1 is the primary command, callout 10 is the status bar; the callout list is written into `mockups/index.md` section 3 (a request to the architecture agent) |

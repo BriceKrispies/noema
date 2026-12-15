@@ -1,0 +1,72 @@
+size 20 20            # elliptical_marquee, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+pencil 7 5
+pencil 12 5
+line 6 6 7 6
+line 10 6 11 6
+pencil 14 6
+line 13 7 15 7
+pencil 4 8
+line 3 9 4 9
+pencil 16 10
+line 15 11 16 11
+pencil 4 12
+pencil 6 12
+pencil 5 13
+pencil 9 13
+pencil 13 13
+line 7 14 9 14
+line 12 14 13 14
+swatch 6
+pencil 6 5
+line 10 5 11 5
+pencil 3 8
+pencil 15 10
+pencil 5 12
+pencil 8 13
+pencil 12 13
+swatch 1
+line 6 4 7 4
+line 10 4 12 4
+pencil 5 5
+line 8 5 9 5
+line 13 5 14 5
+pencil 5 6
+line 8 6 9 6
+line 12 6 13 6
+pencil 15 6
+line 3 7 4 7
+line 6 7 7 7
+line 10 7 12 7
+pencil 16 7
+pencil 2 8
+pencil 5 8
+line 13 8 15 8
+pencil 2 9
+pencil 5 9
+line 15 9 16 9
+line 3 10 4 10
+pencil 14 10
+pencil 17 10
+line 4 11 6 11
+pencil 14 11
+pencil 17 11
+pencil 3 12
+line 7 12 9 12
+line 12 12 13 12
+line 15 12 16 12
+pencil 4 13
+line 6 13 7 13
+line 10 13 11 13
+pencil 14 13
+line 5 14 6 14
+line 10 14 11 14
+pencil 14 14
+line 7 15 9 15
+line 12 15 13 15

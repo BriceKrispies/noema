@@ -1,0 +1,88 @@
+size 20 20            # slice, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+pencil 11 10
+line 10 11 12 11
+line 11 12 13 12
+line 12 13 14 13
+line 13 14 15 14
+line 14 15 16 15
+pencil 15 16
+swatch 2
+pencil 3 3
+pencil 4 4
+line 5 5 6 5
+line 5 6 8 6
+line 6 7 9 7
+line 6 8 11 8
+line 7 9 11 9
+line 8 10 10 10
+line 8 11 9 11
+swatch 6
+pencil 3 2
+pencil 2 3
+pencil 4 3
+pencil 3 4
+line 5 4 6 4
+pencil 4 5
+line 7 5 8 5
+pencil 4 6
+pencil 9 6
+pencil 5 7
+line 10 7 11 7
+pencil 5 8
+pencil 12 8
+pencil 6 9
+pencil 7 10
+pencil 12 10
+pencil 7 11
+pencil 13 11
+pencil 8 12
+pencil 10 12
+pencil 14 12
+pencil 11 13
+pencil 15 13
+pencil 12 14
+pencil 16 14
+pencil 13 15
+pencil 14 16
+swatch 1
+pencil 3 1
+pencil 2 2
+pencil 4 2
+pencil 1 3
+line 5 3 6 3
+pencil 2 4
+line 7 4 8 4
+pencil 3 5
+pencil 9 5
+pencil 3 6
+line 10 6 11 6
+pencil 4 7
+pencil 12 7
+pencil 4 8
+pencil 13 8
+pencil 5 9
+pencil 12 9
+pencil 6 10
+pencil 13 10
+pencil 6 11
+pencil 14 11
+pencil 7 12
+pencil 9 12
+pencil 15 12
+pencil 8 13
+pencil 10 13
+pencil 16 13
+pencil 11 14
+pencil 17 14
+pencil 12 15
+pencil 17 15
+pencil 13 16
+pencil 16 16
+line 14 17 15 17

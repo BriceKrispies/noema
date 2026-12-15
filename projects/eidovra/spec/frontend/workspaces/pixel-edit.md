@@ -14,34 +14,34 @@ Primary panel (receives focus on open): `ui:panel.viewport`.
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(pixel_edit)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body. The rows are *cells*: each group is drawn in its frame, the cell less `ds.gutter` (4) on every side on the edge of the work area (`application-shell/docking-layout.md` section 5.5 step 5, `design-system/tokens.md` section 4.1, WG-6997), so at 1920×1080 the palettes frame is `44, 60, 316, 596` and the properties frame `1620, 60, 296, 992`.
+Derived by `index.md` section 11 from `preset(pixel_edit)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body. The rows are *cells*: each group is drawn in its frame, the cell less `ds.gutter` (4) on every side on the edge of the work area (`application-shell/docking-layout.md` section 5.5 step 5, `design-system/tokens.md` section 4.1, WG-6997), so at 1920×1080 the palettes frame is `52, 60, 316, 596` and the properties frame `1620, 60, 296, 992`.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Palettes and tilesets | 40, 56, 320, 600 | 40, 56, 320, 563 | 64, 56, 200, 560 |
-| Brushes | 40, 661, 320, 395 | 40, 624, 320, 120 | rail: 40, 56, 24, 560 |
-| DOC group | 365, 56, 1250, 837 | 365, 56, 696, 525 | 269, 56, 550, 397 |
-| Viewport | 365, 80, 1250, 813 | 365, 80, 696, 501 | 269, 80, 550, 373 |
-| Timeline | 365, 898, 1250, 158 | 365, 586, 696, 158 | 269, 458, 550, 158 |
+| Palettes and tilesets | 48, 56, 320, 600 | 48, 56, 320, 563 | 72, 56, 200, 560 |
+| Brushes | 48, 661, 320, 395 | 48, 624, 320, 120 | rail: 48, 56, 24, 560 |
+| DOC group | 373, 56, 1242, 837 | 373, 56, 688, 525 | 277, 56, 542, 397 |
+| Viewport | 373, 80, 1242, 813 | 373, 80, 688, 501 | 277, 80, 542, 373 |
+| Timeline | 373, 898, 1242, 158 | 373, 586, 688, 158 | 277, 458, 542, 158 |
 | Properties and selection properties | 1620, 56, 300, 1000 | 1066, 56, 300, 688 | 824, 56, 200, 560 |
 
-- 1920×1080: centre width `1870 − 320 − 300 = 1250`; the timeline is fitted (`V[a=*, b=fit]`): with the start-up sprite (one layer, no tags) its preferred extent is `4 + 2 + 24 + 32 + 24 × 4 = 158` (`view.timeline_fit`: gutter, border, tab strip, toolbar, the header and three row slots), below the cap `995 / 2`; DOC height `995 − 158 = 837`; the left groups are 600 and `995 − 600 = 395`.
-- 1366×768: no collapse step. Centre width `1316 − 620 = 696`; DOC height `683 − 158 = 525` (the fitted timeline, as at 1920×1080). The left dock's first group, the palettes, is `clamp(600, 120, 563) = 563` (`docking.md` section 5.2), so the brushes group is 120 high, not 83.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The brushes group is the second group of the left dock and becomes the 24-point rail outside the 200-point dock; the right dock has one group and no rail. Centre width `984 − 24 − 200 − 5 − 5 − 200 = 550`; the timeline is fitted, so step 3 leaves it at 158 (the viewport stays above 320); DOC height `560 − 158 − 5 = 397`. Splitters: x 264 to 269, x 819 to 824, y 453 to 458. The viewport is 550 × 373, above the 480×320 floor, so no overlay is needed.
+- 1920×1080: centre width `1862 − 320 − 300 = 1242`; the timeline is fitted (`V[a=*, b=fit]`): with the start-up sprite (one layer, no tags) its preferred extent is `4 + 2 + 24 + 32 + 24 × 4 = 158` (`view.timeline_fit`: gutter, border, tab strip, toolbar, the header and three row slots), below the cap `995 / 2`; DOC height `995 − 158 = 837`; the left groups are 600 and `995 − 600 = 395`.
+- 1366×768: no collapse step. Centre width `1308 − 620 = 688`; DOC height `683 − 158 = 525` (the fitted timeline, as at 1920×1080). The left dock's first group, the palettes, is `clamp(600, 120, 563) = 563` (`docking.md` section 5.2), so the brushes group is 120 high, not 83.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The brushes group is the second group of the left dock and becomes the 24-point rail outside the 200-point dock; the right dock has one group and no rail. Centre width `976 − 24 − 200 − 5 − 5 − 200 = 542`; the timeline is fitted, so step 3 leaves it at 158 (the viewport stays above 320); DOC height `560 − 158 − 5 = 397`. Splitters: x 272 to 277, x 819 to 824, y 453 to 458. The viewport is 542 × 373, above the 480×320 floor, so no overlay is needed.
 
 **The table as definitions (WG-6729).** `ws.pixel_edit.region_x(W, R)`, `region_y(H, Fit, R)`, `region_w(W, R)` and `region_h(H, Fit, R)` (`Fit` the timeline's preferred extent, `view.layout_fit`) are the columns `x`, `y`, `width` and `height` of the row
 `R` of the table above (`R` = 0 Palettes and tilesets, 1 Brushes, 2 DOC group, 3 Viewport, 4 Timeline, 5 Properties and selection properties), computed from the groups
 of `preset(pixel_edit)` (`workspaces-presets.md` section 2.0b, the definitions `preset.pixel_edit.*`); the viewport is the DOC group below its `REF_TAB_STRIP_H` strip.
 
-**Worked example, 1920 x 1080 (work area 1880 x 1000 at (40, 56)).** The root split has `avail = 1880 - 5 = 1875` and `FirstFixed(320)` with `M1 = 200`, `M2 = 405`: `left_w = clamp(320, 200, 1470) = 320`.
-`rest_w = 1875 - 320 = 1555`; its split has `avail = 1550` and `SecondFixed(300)`: `right_w = clamp(300, 200, 1410) = 300`, `centre_w = 1550 - 300 = 1250`. The centre column starts at
-`x = 40 + 320 + 5 = 365` and the right group at `x = 365 + 1250 + 5 = 1620`. The vertical splits have `avail = 1000 - 5 = 995`: `palettes_h = clamp(600, 120, 875) = 600`, `brushes_h = 995 - 600 = 395` at
-`y = 56 + 600 + 5 = 661`; `timeline_h = clamp(min(158, 497), 120, 875) = 158` (`dock.second_fit` of the start-up sprite's preferred extent), `doc_h = 995 - 158 = 837`, the timeline at `y = 56 + 837 + 5 = 898`. The rows are `40, 56, 320, 600`; `40, 661, 320, 395`; `365, 56, 1250, 837`;
-viewport `365, 80, 1250, 813`; `365, 898, 1250, 158`; `1620, 56, 300, 1000`: the column 1920 x 1080 of the table.
+**Worked example, 1920 x 1080 (work area 1872 x 1000 at (48, 56)).** The root split has `avail = 1872 - 5 = 1867` and `FirstFixed(320)` with `M1 = 200`, `M2 = 405`: `left_w = clamp(320, 200, 1462) = 320`.
+`rest_w = 1867 - 320 = 1547`; its split has `avail = 1542` and `SecondFixed(300)`: `right_w = clamp(300, 200, 1402) = 300`, `centre_w = 1542 - 300 = 1242`. The centre column starts at
+`x = 48 + 320 + 5 = 373` and the right group at `x = 373 + 1242 + 5 = 1620`. The vertical splits have `avail = 1000 - 5 = 995`: `palettes_h = clamp(600, 120, 875) = 600`, `brushes_h = 995 - 600 = 395` at
+`y = 56 + 600 + 5 = 661`; `timeline_h = clamp(min(158, 497), 120, 875) = 158` (`dock.second_fit` of the start-up sprite's preferred extent), `doc_h = 995 - 158 = 837`, the timeline at `y = 56 + 837 + 5 = 898`. The rows are `48, 56, 320, 600`; `48, 661, 320, 395`; `373, 56, 1242, 837`;
+viewport `373, 80, 1242, 813`; `373, 898, 1242, 158`; `1620, 56, 300, 1000`: the column 1920 x 1080 of the table.
 
-**Worked example, 1366 x 768 (work area 1326 x 688).** `avail = 1321`, `left_w = 320`, `rest_w = 1001`, `avail = 996`, `right_w = 300`, `centre_w = 696`; `x = 365` and `1066`. Vertically `avail = 683`:
+**Worked example, 1366 x 768 (work area 1318 x 688).** `avail = 1313`, `left_w = 320`, `rest_w = 993`, `avail = 988`, `right_w = 300`, `centre_w = 688`; `x = 373` and `1066`. Vertically `avail = 683`:
 `palettes_h = clamp(600, 120, 683 - 120 = 563) = 563`, `brushes_h = 683 - 563 = 120` at `y = 56 + 563 + 5 = 624`; `timeline_h = 158` (below the cap `683 / 2 = 341`), `doc_h = 683 - 158 = 525`, the timeline at `y = 56 + 525 + 5 = 586`; the right group is 688 high. The
-rows are `40, 56, 320, 563`; `40, 624, 320, 120`; `365, 56, 696, 525`; viewport `365, 80, 696, 501`; `365, 586, 696, 158`; `1066, 56, 300, 688`: the column 1366 x 768. The column 1024 x 640 needs the collapse steps
+rows are `48, 56, 320, 563`; `48, 624, 320, 120`; `373, 56, 688, 525`; viewport `373, 80, 688, 501`; `373, 586, 688, 158`; `1066, 56, 300, 688`: the column 1366 x 768. The column 1024 x 640 needs the collapse steps
 of `workspaces/index.md` section 10, which these definitions do not apply.
 
 ```noema ws.pixel_edit.regions
@@ -83,24 +83,35 @@ ws.pixel_edit.region_h(H, Fit, R) :=
 ## 3. Toolbar contents
 
 - **Tool-options bar (`REF_CONTEXT_BAR_H`, 32 points, top):** tool name, then the active tool's options in this order: brush shape and size, ink (`ToolSettings.ink`), dynamics, symmetry (X and Y toggles, the right-diagonal and left-diagonal toggles of REQ-PXL-870, axis fields, Reset Symmetry to Center), pixel-perfect toggle (enabled only for a 1-pixel Round or Square brush, ADR-0454), corner radius (Rectangle, Filled rectangle and Rectangular marquee), the Fill toggle (Contour and Polygon), the text options (Text: `editor/pixel/tools/text-tool.md` §2.2; the fields of `panels/tool-options.md`), tolerance (magic wand and select by colour), contiguous toggle, and the mask mode (new, add, subtract, intersect).
-- **Left tool strip (40 points wide):** one button per tool in this order: Move, Rectangle select, Ellipse select, Lasso, Polygonal lasso, Magic wand, Select by colour, Pencil, Eraser, Brush, Spray, Paint bucket, Gradient, Line, Rectangle shape, Ellipse shape, Blur, Jumble, Eyedropper, Slice, Tile draw, Pan, Zoom, Text. The list above gives the slots in the order of the strip, with Text listed after Zoom only because its slot number is the last; the strip draws `ws.pixel_edit.strip_order`. It has 24 entries, and the strip has exactly 24 buttons, one per entry. Tile draw is one of the 24 and is always present in the slot after Slice. Text is slot 23 and sits before Pan in the strip, as in the owner's reference (WG-6898): the order of the strip is the explicit list `ws.pixel_edit.strip_order`, not the slot number, because an id never encodes a position.
+- **Left tool strip (48 points wide):** one button per tool in this order: Move, Rectangle select, Ellipse select, Lasso, Polygonal lasso, Magic wand, Select by colour, Pencil, Eraser, Brush, Spray, Paint bucket, Gradient, Line, Rectangle shape, Ellipse shape, Blur, Jumble, Eyedropper, Slice, Tile draw, Pan, Zoom, Text. The list above gives the slots in the order of the strip, with Text listed after Zoom only because its slot number is the last; the strip draws `ws.pixel_edit.strip_order`. It has 24 entries, and the strip has exactly 24 buttons, one per entry. Tile draw is one of the 24 and is always present in the slot after Slice. Text is slot 23 and sits before Pan in the strip, as in the owner's reference (WG-6898): the order of the strip is the explicit list `ws.pixel_edit.strip_order`, not the slot number, because an id never encodes a position.
 - **Tile draw button:** always present in its slot after Slice. It is enabled only when the active layer is a tilemap; otherwise it is shown disabled (greyed) and a press does nothing, so no slot is removed and the strip never reflows. Both states are tested (AC-UI-661.1).
 - **Status bar (`REF_STATUS_BAR_H`, 24 points):** cursor position in canvas pixels, selection size, active frame and layer, colour mode, zoom level.
 
 **The tool strip and the tool-options bar as definitions (WG-6729).** The 24 slots of the strip are numbered `K` = 0..22 in the order of the list above, separators excluded (0 Move, 1 Rectangle select, 2 Ellipse select,
 3 Lasso, 4 Polygonal lasso, 5 Magic wand, 6 Select by colour, 7 Pencil, 8 Eraser, 9 Brush, 10 Spray, 11 Paint bucket, 12 Gradient, 13 Line, 14 Rectangle shape, 15 Ellipse shape, 16 Blur, 17 Jumble, 18 Eyedropper, 19 Slice, 20 Tile
-draw, 21 Pan, 22 Zoom, 23 Text). `ws.pixel_edit.tool_slot_y(H, P)` is the top of the button at position `P` of the strip (the slot `array.at(strip_order, P)`) in a window `H` high: the first slot is `ds.space.m` below the top of the strip, the slots are `ds.control_slot_h` high, and the pitch of every two consecutive slots is the same, `ws.pixel_edit.tool_pitch(H)`: `ds.control_slot_h + ds.space.m` (32 points) when all 24 slots and a `ds.space.m` inset at both ends fit the strip, otherwise `ds.control_slot_h` plus the largest gap *of the spacing scale* (`ds.space.s`, `xs`, `xxs`, `none`) at which they do, so the gap between two buttons is always a scale value (`design-system/tokens.md` section 4.1, WG-6997; 28 points, a gap of `xs`, at 1366 x 768, where the old rule gave an off-scale 7-point gap): slots at `y = 64, 96, 128, ..., 768` at 1920 x 1080 (ADR-1552, WG-6861). The strip has no separator gap: the two separators of the mockup added `ds.space.m` after slot 6 and after slot 18, so the gaps between slots 6 and 7 and between slots 18 and 19 were 16 points where every other gap is 8 (owner report of 2026-12-13); the groups are told apart by their buttons, not by a gap (AC-UI-661.3). `tool_label(K)` is the accessible name of the button, the name of its menu entry (section 15; `ui:tool.*` of
-`menus-tools-window-settings-help.md`) or, for the two slots that the strip labels Select by colour (6) and Brush (9), the name written here (their tools are `ToolId::SelectByColor` and `ToolId::Brush`, ADR-1552). `tool_slot(T)` is the slot that stands for tool `T`, and `active_slot(State)` is `tool_slot` of `active(tool(session(State)))`; it is the one table from the tool to the button (WG-6851, ADR-1551). A slot stands for its own tool and for the variants that its key toggles to or that classic editing groups with it: Line (slot 13) for `Line` and `Curve`, Rectangle shape (14) for `Rectangle` and `FilledRectangle`, Ellipse shape (15) for `Ellipse` and `FilledEllipse`; the Pan slot is `ToolId::Hand`; the Ellipse select slot is `ToolId::EllipticalMarquee` and the slot labelled Polygonal lasso is `ToolId::PolygonalLasso` (the slot that held `Polygon` before ADR-1181, which is a selection tool, not the drawing tool). `-1` for `Contour`, `Polygon` and `Text`, which have no slot and are reached from the Tools > Tool menu, their keys and the tool-options overflow menu: while one of them is active no strip button is selected. `slot_enabled(State, K)` says whether a click on slot `K` selects a tool: every slot is enabled but slot 20 (Tile draw), which is disabled while `tile_draw_enabled` is false (a press does nothing, and the button says so by being greyed). Slot 6 (Select by colour) is `ToolId::SelectByColor` and slot 9 (Brush) is `ToolId::Brush` (ADR-1552, `editor/pixel/tools/pencil-eraser-spray.md` section 4A and `selection/shapes-and-wand.md` section 6 rule 5a); their Brush options in the tool-options bar are the brush choice of the library (`qry:brush.list`), the ink, dynamics and symmetry, and no pixel-perfect toggle. `slot_glyph(K)` is the `ds.glyph` string of the slot's tool (`design-system/icons.md` section 7.2), a drawing for every slot (there is no placeholder glyph; slot 23 is the last branch), and the strip draws it with a `GlyphButton` (`view-models.md` section 4). A button is selected exactly when its slot is the active slot, so one button at most is selected, none while the active tool has no slot, and a click on an enabled slot selects the button it was made on (AC-UI-661.2). `tile_draw_enabled(State)` is the rule of the Tile draw
+draw, 21 Pan, 22 Zoom, 23 Text). `ws.pixel_edit.tool_slot_y(H, P)` is the top of the button at position `P` of the strip (the slot `array.at(strip_order, P)`) in a window `H` high: the first slot is `ds.space.m` below the top of the strip, the buttons are `ws.pixel_edit.tool_button` (32) points wide and `ws.pixel_edit.tool_h(H)` high, centred in the 48-point strip (`x = 8`, on the band content line of `design-system/tokens.md` section 4.1), and the pitch of every two consecutive slots is the same, `ws.pixel_edit.tool_pitch(H)`: `ws.pixel_edit.tool_button + ds.space.m` (40 points, the owner's 40-point tool cell of WG-7058) when all 24 slots and a `ds.space.m` inset at both ends fit the strip, otherwise `ws.pixel_edit.tool_button` plus the largest gap *of the spacing scale* (`ds.space.s`, `xs`, `xxs`, `none`) at which they do, so the gap between two buttons is always a scale value (`design-system/tokens.md` section 4.1, WG-6997). When the 24 buttons do not fit even with no gap (1366 x 768 and below), the gap is `none` and the buttons shrink in height to `(work height - 2 ds.space.m) / 24`, never below `ws.pixel_edit.tool_glyph_px` (20, the tool glyph's size): 28 points at 1366 x 768 and 22 at 1024 x 640, so the whole strip stays inside the work area at every size. The glyph is the 20 x 20 icon of `design-system/icons.md` section 7.5 at one cell per point. Slots are at `y = 64, 104, 144, ..., 984` at 1920 x 1080 (ADR-1552, WG-6861, ADR-1650). The strip has no separator gap: the two separators of the mockup added `ds.space.m` after slot 6 and after slot 18, so the gaps between slots 6 and 7 and between slots 18 and 19 were 16 points where every other gap is 8 (owner report of 2026-12-13); the groups are told apart by their buttons, not by a gap (AC-UI-661.3). `tool_label(K)` is the accessible name of the button, the name of its menu entry (section 15; `ui:tool.*` of
+`menus-tools-window-settings-help.md`) or, for the two slots that the strip labels Select by colour (6) and Brush (9), the name written here (their tools are `ToolId::SelectByColor` and `ToolId::Brush`, ADR-1552). `tool_slot(T)` is the slot that stands for tool `T`, and `active_slot(State)` is `tool_slot` of `active(tool(session(State)))`; it is the one table from the tool to the button (WG-6851, ADR-1551). A slot stands for its own tool and for the variants that its key toggles to or that classic editing groups with it: Line (slot 13) for `Line` and `Curve`, Rectangle shape (14) for `Rectangle` and `FilledRectangle`, Ellipse shape (15) for `Ellipse` and `FilledEllipse`; the Pan slot is `ToolId::Hand`; the Ellipse select slot is `ToolId::EllipticalMarquee` and the slot labelled Polygonal lasso is `ToolId::PolygonalLasso` (the slot that held `Polygon` before ADR-1181, which is a selection tool, not the drawing tool). `-1` for `Contour`, `Polygon` and `Text`, which have no slot and are reached from the Tools > Tool menu, their keys and the tool-options overflow menu: while one of them is active no strip button is selected. `slot_enabled(State, K)` says whether a click on slot `K` selects a tool: every slot is enabled but slot 20 (Tile draw), which is disabled while `tile_draw_enabled` is false (a press does nothing, and the button says so by being greyed). Slot 6 (Select by colour) is `ToolId::SelectByColor` and slot 9 (Brush) is `ToolId::Brush` (ADR-1552, `editor/pixel/tools/pencil-eraser-spray.md` section 4A and `selection/shapes-and-wand.md` section 6 rule 5a); their Brush options in the tool-options bar are the brush choice of the library (`qry:brush.list`), the ink, dynamics and symmetry, and no pixel-perfect toggle. `slot_glyph(K)` is the 16 x 16 `ds.glyph` string of the slot's tool (`design-system/icons.md` section 7.2), which the tool-options bar's preset chip draws, and `slot_glyph20(K)` is the 20 x 20 `ds.glyph20` string of the same tool (`design-system/icons.md` section 7.5), which the strip draws on its `FaceButton` (`view-models.md` section 4; ADR-1650). Both are a drawing for every slot (there is no placeholder glyph; slot 23 is the last branch). A button is selected exactly when its slot is the active slot, so one button at most is selected, none while the active tool has no slot, and a click on an enabled slot selects the button it was made on (AC-UI-661.2). `tile_draw_enabled(State)` is the rule of the Tile draw
 button above (enabled only when the active layer is a tilemap): no definition of the active layer exists in the specification yet, so it is `false` (ledger of WG-6729). `active_tool_name(State)` is the name of the active
 tool (the label of its `ui:tool.*` row). The four option controls of the Pencil in the tool-options bar are `chip_*`: the widths and the texts are those of the mockup, the gap between two is `ds.space.l`
 (`mockups/pixel-edit.svg`, `x = 84, 216, 288, 372`).
 
 ```noema ws.pixel_edit.tools
+def ws.pixel_edit.tool_button :: int.
+ws.pixel_edit.tool_button := 32.
+
+def ws.pixel_edit.tool_glyph_px :: int.
+ws.pixel_edit.tool_glyph_px := 20.
+
+def ws.pixel_edit.tool_h :: i32 -> int.
+ws.pixel_edit.tool_h(H) :=
+    ( ws.pixel_edit.tool_fits(H, ds.space.none) -> ws.pixel_edit.tool_button
+    ; max(ws.pixel_edit.tool_glyph_px, (shell.work_h(H) - 2 * ds.space.m) / 24) ).
+
 def ws.pixel_edit.tool_pitch :: i32 -> int.
-ws.pixel_edit.tool_pitch(H) := ds.control_slot_h + ws.pixel_edit.tool_gap(H).
+ws.pixel_edit.tool_pitch(H) := ws.pixel_edit.tool_h(H) + ws.pixel_edit.tool_gap(H).
 
 def ws.pixel_edit.tool_fits :: i32 -> int -> bool.
-ws.pixel_edit.tool_fits(H, G) := 2 * ds.space.m + 24 * ds.control_slot_h + 23 * G =< shell.work_h(H).
+ws.pixel_edit.tool_fits(H, G) := 2 * ds.space.m + 24 * ws.pixel_edit.tool_button + 23 * G =< shell.work_h(H).
 
 def ws.pixel_edit.tool_gap :: i32 -> int.
 ws.pixel_edit.tool_gap(H) :=
@@ -193,6 +204,33 @@ ws.pixel_edit.slot_glyph(K) :=
     ; K == 21 -> ds.glyph.hand
     ; K == 22 -> ds.glyph.zoom
     ; ds.glyph.text ).
+
+def ws.pixel_edit.slot_glyph20 :: int -> str.
+ws.pixel_edit.slot_glyph20(K) :=
+    ( K == 0 -> ds.glyph20.move
+    ; K == 1 -> ds.glyph20.rectangular_marquee
+    ; K == 2 -> ds.glyph20.elliptical_marquee
+    ; K == 3 -> ds.glyph20.lasso
+    ; K == 4 -> ds.glyph20.polygonal_lasso
+    ; K == 5 -> ds.glyph20.magic_wand
+    ; K == 6 -> ds.glyph20.select_by_color
+    ; K == 7 -> ds.glyph20.pencil
+    ; K == 8 -> ds.glyph20.eraser
+    ; K == 9 -> ds.glyph20.brush
+    ; K == 10 -> ds.glyph20.spray
+    ; K == 11 -> ds.glyph20.paint_bucket
+    ; K == 12 -> ds.glyph20.gradient
+    ; K == 13 -> ds.glyph20.line
+    ; K == 14 -> ds.glyph20.rectangle
+    ; K == 15 -> ds.glyph20.ellipse
+    ; K == 16 -> ds.glyph20.blur
+    ; K == 17 -> ds.glyph20.jumble
+    ; K == 18 -> ds.glyph20.eyedropper
+    ; K == 19 -> ds.glyph20.slice
+    ; K == 20 -> ds.glyph20.tile_draw
+    ; K == 21 -> ds.glyph20.hand
+    ; K == 22 -> ds.glyph20.zoom
+    ; ds.glyph20.text ).
 
 def ws.pixel_edit.with_tool :: app_state -> tool_id -> app_state.
 ws.pixel_edit.with_tool(State, T) :=
@@ -482,7 +520,7 @@ The collapse rules are those of index section 10. The rectangles of section 2 ap
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("pixel_edit")].
 do := [open_workspace("ws.pixel_edit")].
-expect := [region_rect("layers_and_tilesets", 1920, 1080) == rect(40, 56, 320, 600), region_rect("layers_and_tilesets", 1366, 768) == rect(40, 56, 320, 563), region_rect("layers_and_tilesets", 1024, 640) == rect(64, 56, 200, 560), region_rect("palette_and_brushes", 1920, 1080) == rect(40, 661, 320, 395), region_rect("palette_and_brushes", 1366, 768) == rect(40, 624, 320, 120), region_rect("palette_and_brushes", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(365, 56, 1250, 837), region_rect("doc_group", 1366, 768) == rect(365, 56, 696, 525), region_rect("doc_group", 1024, 640) == rect(269, 56, 550, 397), region_rect("viewport", 1920, 1080) == rect(365, 80, 1250, 813), region_rect("viewport", 1366, 768) == rect(365, 80, 696, 501), region_rect("viewport", 1024, 640) == rect(269, 80, 550, 373), region_rect("timeline", 1920, 1080) == rect(365, 898, 1250, 158), region_rect("timeline", 1366, 768) == rect(365, 586, 696, 158), region_rect("timeline", 1024, 640) == rect(269, 458, 550, 158), region_rect("properties_and_selection_properties", 1920, 1080) == rect(1620, 56, 300, 1000), region_rect("properties_and_selection_properties", 1366, 768) == rect(1066, 56, 300, 688), region_rect("properties_and_selection_properties", 1024, 640) == rect(824, 56, 200, 560)].
+expect := [region_rect("layers_and_tilesets", 1920, 1080) == rect(48, 56, 320, 600), region_rect("layers_and_tilesets", 1366, 768) == rect(48, 56, 320, 563), region_rect("layers_and_tilesets", 1024, 640) == rect(72, 56, 200, 560), region_rect("palette_and_brushes", 1920, 1080) == rect(48, 661, 320, 395), region_rect("palette_and_brushes", 1366, 768) == rect(48, 624, 320, 120), region_rect("palette_and_brushes", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(373, 56, 1242, 837), region_rect("doc_group", 1366, 768) == rect(373, 56, 688, 525), region_rect("doc_group", 1024, 640) == rect(277, 56, 542, 397), region_rect("viewport", 1920, 1080) == rect(373, 80, 1242, 813), region_rect("viewport", 1366, 768) == rect(373, 80, 688, 501), region_rect("viewport", 1024, 640) == rect(277, 80, 542, 373), region_rect("timeline", 1920, 1080) == rect(373, 898, 1242, 158), region_rect("timeline", 1366, 768) == rect(373, 586, 688, 158), region_rect("timeline", 1024, 640) == rect(277, 458, 542, 158), region_rect("properties_and_selection_properties", 1920, 1080) == rect(1620, 56, 300, 1000), region_rect("properties_and_selection_properties", 1366, 768) == rect(1066, 56, 300, 688), region_rect("properties_and_selection_properties", 1024, 640) == rect(824, 56, 200, 560)].
 ```
 
 #### AC-UI-660.2 — Golden
@@ -541,17 +579,17 @@ evidence := exhaustive.
 
 #### AC-UI-661.3 — Every button of the strip has the same pitch (WG-6856)
 
-- **Criterion:** The tops of the 24 positions of the strip are `ws.pixel_edit.tool_slot_y(H, P)` and the distance between the tops of every two consecutive slots is `ws.pixel_edit.tool_pitch(H)` (`ds.control_slot_h + ds.space.m`, 32 points, whenever the 24 slots fit the strip, as at 1920 x 1080; the largest pitch that fits otherwise), with no exception for a group, a separator or a disabled slot; so the gap between two buttons is the same everywhere, and the strip never reaches the status bar or the window edge at 1920 x 1080, 1366 x 768 and 1024 x 640 (REQ-UI-112). The strip node list holds the 24 `FaceButton` rectangles of the same size at those tops (`view.tool_strip`).
+- **Criterion:** The tops of the 24 positions of the strip are `ws.pixel_edit.tool_slot_y(H, P)` and the distance between the tops of every two consecutive slots is `ws.pixel_edit.tool_pitch(H)` (`ws.pixel_edit.tool_button + ds.space.m`, 40 points, whenever the 24 slots fit the strip, as at 1920 x 1080; the largest pitch that fits otherwise, `ws.pixel_edit.tool_h(H)` with no gap), with no exception for a group, a separator or a disabled slot; so the gap between two buttons is the same everywhere, and the strip never reaches the status bar or the window edge at 1920 x 1080, 1366 x 768 and 1024 x 640 (REQ-UI-112). The strip node list holds the 24 `FaceButton` rectangles of the same size at those tops (`view.tool_strip`).
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
 statement := all(H, range(int, 640, 2160), all(K, range(int, 0, 22),
         holds(ws.pixel_edit.tool_slot_y(H, K + 1) - ws.pixel_edit.tool_slot_y(H, K) == ws.pixel_edit.tool_pitch(H))))
-    & holds(ws.pixel_edit.tool_pitch(1080) == 32
-            and ws.pixel_edit.tool_slot_y(1080, 23) + ds.control_slot_h =< shell.work_y + shell.work_h(1080)
-            and ws.pixel_edit.tool_slot_y(768, 23) + ds.control_slot_h =< shell.work_y + shell.work_h(768)
-            and ws.pixel_edit.tool_slot_y(640, 23) + ds.control_slot_h =< shell.work_y + shell.work_h(640)).
+    & holds(ws.pixel_edit.tool_pitch(1080) == 40
+            and ws.pixel_edit.tool_slot_y(1080, 23) + ws.pixel_edit.tool_h(1080) =< shell.work_y + shell.work_h(1080)
+            and ws.pixel_edit.tool_slot_y(768, 23) + ws.pixel_edit.tool_h(768) =< shell.work_y + shell.work_h(768)
+            and ws.pixel_edit.tool_slot_y(640, 23) + ws.pixel_edit.tool_h(640) =< shell.work_y + shell.work_h(640)).
 evidence := [exhaustive, concrete].
 ```
 
@@ -843,7 +881,7 @@ expect := [history_length_after_choosing == 0, pixel_3_3_after_choosing == "#6B4
 
 #### AC-UI-669.1 — Viewport floor at breakpoints
 
-- **Criterion:** At 1024×640, 1280×720, 1366×768, 1600×900 and 1920×1080 the viewport is at least 480×320 and the tool strip is 40 points wide and shows all its 23 buttons in every state (Tile draw is disabled, not removed, on a layer that is not a tilemap).
+- **Criterion:** At 1024×640, 1280×720, 1366×768, 1600×900 and 1920×1080 the viewport is at least 480×320 and the tool strip is 48 points wide and shows all its 23 buttons in every state (Tile draw is disabled, not removed, on a layer that is not a tilemap).
 - **Verification:** ui-interaction
 - **Class:** exact
 
@@ -851,7 +889,7 @@ expect := [history_length_after_choosing == 0, pixel_3_3_after_choosing == "#6B4
 kind := ui_interaction.
 given := [window(1024, 640), window(1280, 720), window(1366, 768), window(1600, 900), window(1920, 1080)].
 do := [open_workspace("ws.pixel_edit")].
-expect := [width(region_rect("viewport", 1024, 640)) >= 480, height(region_rect("viewport", 1024, 640)) >= 320, width(region_rect("viewport", 1280, 720)) >= 480, height(region_rect("viewport", 1280, 720)) >= 320, width(region_rect("viewport", 1366, 768)) >= 480, height(region_rect("viewport", 1366, 768)) >= 320, width(region_rect("viewport", 1600, 900)) >= 480, height(region_rect("viewport", 1600, 900)) >= 320, width(region_rect("viewport", 1920, 1080)) >= 480, height(region_rect("viewport", 1920, 1080)) >= 320, width(region_rect("tool_strip", Size)) == 40, array.len(strip_buttons(false)) == 23, array.len(strip_buttons(true)) == 23, enabled(array.at(strip_buttons(false), 20)) == false, enabled(array.at(strip_buttons(true), 20)) == true].
+expect := [width(region_rect("viewport", 1024, 640)) >= 480, height(region_rect("viewport", 1024, 640)) >= 320, width(region_rect("viewport", 1280, 720)) >= 480, height(region_rect("viewport", 1280, 720)) >= 320, width(region_rect("viewport", 1366, 768)) >= 480, height(region_rect("viewport", 1366, 768)) >= 320, width(region_rect("viewport", 1600, 900)) >= 480, height(region_rect("viewport", 1600, 900)) >= 320, width(region_rect("viewport", 1920, 1080)) >= 480, height(region_rect("viewport", 1920, 1080)) >= 320, width(region_rect("tool_strip", Size)) == 48, array.len(strip_buttons(false)) == 23, array.len(strip_buttons(true)) == 23, enabled(array.at(strip_buttons(false), 20)) == false, enabled(array.at(strip_buttons(true), 20)) == true].
 ```
 
 ### REQ-UI-900 — Opening an expansion panel never moves the drawing layout

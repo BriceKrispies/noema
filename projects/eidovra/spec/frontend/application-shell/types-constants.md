@@ -12,7 +12,7 @@ Owner: UI. Continuation of [types.md](types.md): §9 of that file lives here wit
 /// Logical points unless the name ends in _PERMILLE or _MS or _COUNT. Points are egui logical points.
 pub struct ShellLimits;
 impl ShellLimits {
-    pub const TOOL_STRIP_W: f32 = 40.0;
+    pub const TOOL_STRIP_W: f32 = 48.0;
     pub const COLLAPSED_STRIP_H: f32 = 24.0;
     pub const COLLAPSED_STRIP_W: f32 = 24.0;   // 24-point rail of a secondary group in a side dock (ADR-0992, docking.md §10)
     pub const CLOSED_SLOTS_MAX: u32 = 64;      // DockTree::closed length bound (docking.md §2)
@@ -106,13 +106,13 @@ a density (ADR-0146 item 4, ADR-0992). It is the Compact menu bar with the Stand
 | `REF_CONTEXT_BAR_H` | 32 | `context_bar_h` at Standard |
 | `REF_STATUS_BAR_H` | 24 | `status_bar_h` at Standard |
 | `REF_TAB_STRIP_H` | 24 | `tab_strip_h` at both densities |
-| `TOOL_STRIP_W` | 40 | the constant of `ShellLimits` |
+| `TOOL_STRIP_W` | 48 | the constant of `ShellLimits` |
 
 The work area of a window of `W x H` points under the reference set is
 
-`work_area_ref(W, H) = (W - TOOL_STRIP_W, H - REF_MENU_BAR_H - REF_CONTEXT_BAR_H - REF_STATUS_BAR_H) = (W - 40, H - 80)`
+`work_area_ref(W, H) = (W - TOOL_STRIP_W, H - REF_MENU_BAR_H - REF_CONTEXT_BAR_H - REF_STATUS_BAR_H) = (W - 48, H - 80)`
 
-so the three reference windows give 1880 x 1000 (1920 x 1080), 1326 x 688 (1366 x 768) and 984 x 560 (1024 x 640), which are the work areas of the
+so the three reference windows give 1872 x 1000 (1920 x 1080), 1318 x 688 (1366 x 768) and 976 x 560 (1024 x 640), which are the work areas of the
 workspace tables. The reference set is the input of the golden images, of the preset rectangle tests (AC-UI-050.4) and of every rectangle table;
 `ShellMetrics` supplies the values the running shell draws with, and the test harness sets `ThemeTokens` so that each `ShellMetrics` function returns the
 reference value for these tests. At any other density the bars differ by at most 2, 4 and 2 points (menu bar, context bar, status bar), so the
@@ -124,11 +124,11 @@ documents name the 48 x 24 figure by these two constants.
 
 **As definitions (WG-6729).** The constants of `ShellLimits` that the layout reads (`TOOL_STRIP_W`, `SPLITTER_W`, `SIDE_DOCK_MIN_W`, `BOTTOM_DOCK_MIN_H`) and the four
 reference metrics above are the definitions `shell.<name_in_lower_case>`; `shell.work_w(W)` and `shell.work_h(H)` are the two components of `work_area_ref(W, H)`, and
-`(shell.work_x, shell.work_y)` is its origin `(40, 56)` (`workspaces/index.md` section 11). The ledger and the view use only integer points.
+`(shell.work_x, shell.work_y)` is its origin `(48, 56)` (`workspaces/index.md` section 11). The ledger and the view use only integer points.
 
 ```noema shell.constants
 def shell.tool_strip_w :: int.
-shell.tool_strip_w := 40.
+shell.tool_strip_w := 48.
 
 def shell.splitter_w :: int.
 shell.splitter_w := 5.
@@ -171,7 +171,7 @@ The enforced minimum window is 1024 x 640 points. It is the DS token pair `Panel
 checks that they are equal on every density and theme, so there is one figure and no second minimum (ADR-0022, which also records
 ADR-0992's figure). Native: the host sets it as the minimum inner size before the first frame (window-and-chrome.md section 2.1,
 docking.md section 5.4). Browser: below it the canvas stays 1024 x 640 CSS pixels and the page scrolls (AC-UI-011.3). The default
-workspace layout of every preset fits the minimum (AC-UI-050.4 allocates it at 984 x 560 work area).
+workspace layout of every preset fits the minimum (AC-UI-050.4 allocates it at 976 x 560 work area).
 
 The constants are the values the shell's tests assert. Collapse geometry is fixed by ADR-0992 and preset limits by ADR-0994;
 no other document restates these values, it cites the constant name. A change to any constant is a change to this file and

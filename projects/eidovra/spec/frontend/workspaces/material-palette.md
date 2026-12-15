@@ -14,21 +14,21 @@ Primary panel: `ui:panel.palettes`. Diagnostics is `ui:panel.log`.
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(material_palette)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(material_palette)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Palette and palette usage | 40, 56, 280, 560 | 40, 56, 280, 560 | 64, 56, 200, 560 |
-| Materials and asset browser | 40, 621, 280, 435 | 40, 621, 280, 123 | rail: 40, 56, 24, 560 |
-| DOC group | 325, 56, 1250, 695 | 325, 56, 696, 383 | 269, 56, 526, 435 |
-| Viewport | 325, 80, 1250, 671 | 325, 80, 696, 359 | 269, 80, 526, 411 |
-| Pattern editor and log | 325, 756, 1250, 300 | 325, 444, 696, 300 | 269, 496, 526, 120 |
+| Palette and palette usage | 48, 56, 280, 560 | 48, 56, 280, 560 | 72, 56, 200, 560 |
+| Materials and asset browser | 48, 621, 280, 435 | 48, 621, 280, 123 | rail: 48, 56, 24, 560 |
+| DOC group | 333, 56, 1242, 695 | 333, 56, 688, 383 | 277, 56, 518, 435 |
+| Viewport | 333, 80, 1242, 671 | 333, 80, 688, 359 | 277, 80, 518, 411 |
+| Pattern editor and log | 333, 756, 1242, 300 | 333, 444, 688, 300 | 277, 496, 518, 120 |
 | Properties and selection properties | 1580, 56, 340, 500 | 1026, 56, 340, 500 | 800, 56, 200, 560 |
 | Palette remap and revision history | 1580, 561, 340, 495 | 1026, 561, 340, 183 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 280 − 340 = 1250`; DOC height `995 − 300 = 695`; left groups 560 and `995 − 560 = 435`; right groups 500 and `995 − 500 = 495`.
-- 1366×768: no collapse step. Centre width `1316 − 620 = 696`; DOC height `683 − 300 = 383`; left groups 560 and 123; right groups 500 and `683 − 500 = 183`. No clamp applies.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters: x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the floor.
+- 1920×1080: centre width `1862 − 280 − 340 = 1242`; DOC height `995 − 300 = 695`; left groups 560 and `995 − 560 = 435`; right groups 500 and `995 − 500 = 495`.
+- 1366×768: no collapse step. Centre width `1308 − 620 = 688`; DOC height `683 − 300 = 383`; left groups 560 and 123; right groups 500 and `683 − 500 = 183`. No clamp applies.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters: x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the floor.
 
 ## 3. Toolbar contents
 
@@ -160,7 +160,7 @@ The walkthrough assumes the sprite palette has 48 entries.
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("material_palette")].
 do := [open_workspace("ws.material_palette")].
-expect := [region_rect("palette_and_palette_usage", 1920, 1080) == rect(40, 56, 280, 560), region_rect("palette_and_palette_usage", 1366, 768) == rect(40, 56, 280, 560), region_rect("palette_and_palette_usage", 1024, 640) == rect(64, 56, 200, 560), region_rect("materials_and_asset_browser", 1920, 1080) == rect(40, 621, 280, 435), region_rect("materials_and_asset_browser", 1366, 768) == rect(40, 621, 280, 123), region_rect("materials_and_asset_browser", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(325, 56, 1250, 695), region_rect("doc_group", 1366, 768) == rect(325, 56, 696, 383), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport", 1920, 1080) == rect(325, 80, 1250, 671), region_rect("viewport", 1366, 768) == rect(325, 80, 696, 359), region_rect("viewport", 1024, 640) == rect(269, 80, 526, 411), region_rect("pattern_editor_and_log", 1920, 1080) == rect(325, 756, 1250, 300), region_rect("pattern_editor_and_log", 1366, 768) == rect(325, 444, 696, 300), region_rect("pattern_editor_and_log", 1024, 640) == rect(269, 496, 526, 120), region_rect("properties_and_selection_properties", 1920, 1080) == rect(1580, 56, 340, 500), region_rect("properties_and_selection_properties", 1366, 768) == rect(1026, 56, 340, 500), region_rect("properties_and_selection_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("palette_remap_and_revision_history", 1920, 1080) == rect(1580, 561, 340, 495), region_rect("palette_remap_and_revision_history", 1366, 768) == rect(1026, 561, 340, 183), region_rect("palette_remap_and_revision_history", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("palette_and_palette_usage", 1920, 1080) == rect(48, 56, 280, 560), region_rect("palette_and_palette_usage", 1366, 768) == rect(48, 56, 280, 560), region_rect("palette_and_palette_usage", 1024, 640) == rect(72, 56, 200, 560), region_rect("materials_and_asset_browser", 1920, 1080) == rect(48, 621, 280, 435), region_rect("materials_and_asset_browser", 1366, 768) == rect(48, 621, 280, 123), region_rect("materials_and_asset_browser", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(333, 56, 1242, 695), region_rect("doc_group", 1366, 768) == rect(333, 56, 688, 383), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport", 1920, 1080) == rect(333, 80, 1242, 671), region_rect("viewport", 1366, 768) == rect(333, 80, 688, 359), region_rect("viewport", 1024, 640) == rect(277, 80, 518, 411), region_rect("pattern_editor_and_log", 1920, 1080) == rect(333, 756, 1242, 300), region_rect("pattern_editor_and_log", 1366, 768) == rect(333, 444, 688, 300), region_rect("pattern_editor_and_log", 1024, 640) == rect(277, 496, 518, 120), region_rect("properties_and_selection_properties", 1920, 1080) == rect(1580, 56, 340, 500), region_rect("properties_and_selection_properties", 1366, 768) == rect(1026, 56, 340, 500), region_rect("properties_and_selection_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("palette_remap_and_revision_history", 1920, 1080) == rect(1580, 561, 340, 495), region_rect("palette_remap_and_revision_history", 1366, 768) == rect(1026, 561, 340, 183), region_rect("palette_remap_and_revision_history", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-730.2 — Golden

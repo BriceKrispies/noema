@@ -14,20 +14,20 @@ Primary panel: `ui:panel.variations`. Diagnostics is `ui:panel.log`. The variati
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(asset_variations)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(asset_variations)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Asset browser and document hierarchy | 40, 56, 260, 1000 | 40, 56, 260, 688 | 40, 56, 200, 560 |
-| DOC group | 305, 56, 1290, 695 | 305, 56, 736, 383 | 245, 56, 550, 435 |
-| Viewport | 305, 80, 1290, 671 | 305, 80, 736, 359 | 245, 80, 550, 411 |
-| Variations contact sheet | 305, 756, 1290, 300 | 305, 444, 736, 300 | 245, 496, 550, 120 |
+| Asset browser and document hierarchy | 48, 56, 260, 1000 | 48, 56, 260, 688 | 48, 56, 200, 560 |
+| DOC group | 313, 56, 1282, 695 | 313, 56, 728, 383 | 253, 56, 542, 435 |
+| Viewport | 313, 80, 1282, 671 | 313, 80, 728, 359 | 253, 80, 542, 411 |
+| Variations contact sheet | 313, 756, 1282, 300 | 313, 444, 728, 300 | 253, 496, 542, 120 |
 | Variation set and generation parameters | 1600, 56, 320, 520 | 1046, 56, 320, 520 | 800, 56, 200, 560 |
 | Properties and diagnostics | 1600, 581, 320, 475 | 1046, 581, 320, 163 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 260 − 320 = 1290`; DOC height `995 − 300 = 695`; right groups 520 and `995 − 520 = 475`.
-- 1366×768: no collapse step. Centre width `1316 − 580 = 736`; DOC height `683 − 300 = 383`; the right groups are 520 and `683 − 520 = 163`, which satisfies the 120-point minimum, so no clamp applies.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `984 − 200 − 5 − 5 − 200 − 24 = 550`; DOC height `560 − 120 − 5 = 435`. Splitters: x 240 to 245, x 795 to 800, y 491 to 496. The viewport is 550 × 411, above the floor.
+- 1920×1080: centre width `1862 − 260 − 320 = 1282`; DOC height `995 − 300 = 695`; right groups 520 and `995 − 520 = 475`.
+- 1366×768: no collapse step. Centre width `1308 − 580 = 728`; DOC height `683 − 300 = 383`; the right groups are 520 and `683 − 520 = 163`, which satisfies the 120-point minimum, so no clamp applies.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `976 − 200 − 5 − 5 − 200 − 24 = 542`; DOC height `560 − 120 − 5 = 435`. Splitters: x 248 to 253, x 795 to 800, y 491 to 496. The viewport is 542 × 411, above the floor.
 
 ## 3. Toolbar contents
 

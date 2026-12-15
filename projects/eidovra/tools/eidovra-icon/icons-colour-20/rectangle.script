@@ -1,0 +1,83 @@
+size 20 20            # rectangle, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+line 4 5 16 5
+line 4 6 16 6
+line 4 7 5 7
+line 15 7 16 7
+line 4 8 5 8
+line 15 8 16 8
+line 4 9 5 9
+line 15 9 16 9
+line 4 10 5 10
+line 15 10 16 10
+line 4 11 5 11
+line 15 11 16 11
+line 4 12 5 12
+line 15 12 16 12
+line 4 13 5 13
+line 14 13 16 13
+line 4 14 16 14
+line 4 15 16 15
+swatch 6
+line 3 4 16 4
+pencil 3 5
+pencil 3 6
+pencil 3 7
+pencil 14 7
+pencil 3 8
+pencil 14 8
+pencil 3 9
+pencil 14 9
+pencil 3 10
+pencil 14 10
+pencil 3 11
+pencil 14 11
+pencil 3 12
+pencil 14 12
+pencil 3 13
+line 6 13 13 13
+pencil 3 14
+pencil 3 15
+swatch 1
+line 3 3 16 3
+pencil 2 4
+pencil 17 4
+pencil 2 5
+pencil 17 5
+pencil 2 6
+pencil 17 6
+pencil 2 7
+line 6 7 13 7
+pencil 17 7
+pencil 2 8
+pencil 6 8
+pencil 13 8
+pencil 17 8
+pencil 2 9
+pencil 6 9
+pencil 13 9
+pencil 17 9
+pencil 2 10
+pencil 6 10
+pencil 13 10
+pencil 17 10
+pencil 2 11
+pencil 6 11
+pencil 13 11
+pencil 17 11
+pencil 2 12
+line 6 12 13 12
+pencil 17 12
+pencil 2 13
+pencil 17 13
+pencil 2 14
+pencil 17 14
+pencil 2 15
+pencil 17 15
+line 3 16 16 16

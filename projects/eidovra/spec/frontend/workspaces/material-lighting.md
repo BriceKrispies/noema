@@ -18,21 +18,21 @@ Shared panels and their sections here (CL-W-26): `ui:panel.properties` opens on 
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(material_lighting)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(material_lighting)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Material channels and materials | 40, 56, 300, 460 | 40, 56, 300, 460 | 64, 56, 200, 560 |
-| Asset browser and palettes | 40, 521, 300, 535 | 40, 521, 300, 223 | rail: 40, 56, 24, 560 |
-| DOC group | 345, 56, 1230, 755 | 345, 56, 676, 443 | 269, 56, 526, 435 |
-| Viewport | 345, 80, 1230, 731 | 345, 80, 676, 419 | 269, 80, 526, 411 |
-| Lighting and log | 345, 816, 1230, 240 | 345, 504, 676, 240 | 269, 496, 526, 120 |
+| Material channels and materials | 48, 56, 300, 460 | 48, 56, 300, 460 | 72, 56, 200, 560 |
+| Asset browser and palettes | 48, 521, 300, 535 | 48, 521, 300, 223 | rail: 48, 56, 24, 560 |
+| DOC group | 353, 56, 1222, 755 | 353, 56, 668, 443 | 277, 56, 518, 435 |
+| Viewport | 353, 80, 1222, 731 | 353, 80, 668, 419 | 277, 80, 518, 411 |
+| Lighting and log | 353, 816, 1222, 240 | 353, 504, 668, 240 | 277, 496, 518, 120 |
 | Lights and properties | 1580, 56, 340, 480 | 1026, 56, 340, 480 | 800, 56, 200, 560 |
 | Bake, performance and revision history | 1580, 541, 340, 515 | 1026, 541, 340, 203 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 300 − 340 = 1230`; DOC height `995 − 240 = 755`; left groups 460 and `995 − 460 = 535`; right groups 480 and `995 − 480 = 515`.
-- 1366×768: no collapse step. Centre width `1316 − 640 = 676`; DOC height `683 − 240 = 443`, so the viewport is 419 high, above the 320 floor and no floor step applies; left groups 460 and `683 − 460 = 223`; right groups 480 and `683 − 480 = 203`. No clamp applies (each first group is at most `683 − 120 = 563`).
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the 480×320 floor.
+- 1920×1080: centre width `1862 − 300 − 340 = 1222`; DOC height `995 − 240 = 755`; left groups 460 and `995 − 460 = 535`; right groups 480 and `995 − 480 = 515`.
+- 1366×768: no collapse step. Centre width `1308 − 640 = 668`; DOC height `683 − 240 = 443`, so the viewport is 419 high, above the 320 floor and no floor step applies; left groups 460 and `683 − 460 = 223`; right groups 480 and `683 − 480 = 203`. No clamp applies (each first group is at most `683 − 120 = 563`).
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the 480×320 floor.
 - Tab fit: the first right group holds two tabs and the second three (Bake and links, Performance profiling, Revision history, about 300 points of strip at 12-point text), so no tab overflows at 340 points; at 200 points the group scrolls its strip with the two 20-point buttons of `docking.md` section 6.
 
 ## 3. Toolbar contents
@@ -143,7 +143,7 @@ Identical in structure. The live lit pane uses the GPU path and shows the approx
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("material_lighting")].
 do := [open_workspace("ws.material_lighting")].
-expect := [region_rect("channels_and_materials", 1920, 1080) == rect(40, 56, 300, 460), region_rect("channels_and_materials", 1366, 768) == rect(40, 56, 300, 460), region_rect("channels_and_materials", 1024, 640) == rect(64, 56, 200, 560), region_rect("asset_browser_and_palettes", 1920, 1080) == rect(40, 521, 300, 535), region_rect("asset_browser_and_palettes", 1366, 768) == rect(40, 521, 300, 223), region_rect("asset_browser_and_palettes", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(345, 56, 1230, 755), region_rect("doc_group", 1366, 768) == rect(345, 56, 676, 443), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport", 1920, 1080) == rect(345, 80, 1230, 731), region_rect("viewport", 1366, 768) == rect(345, 80, 676, 419), region_rect("viewport", 1024, 640) == rect(269, 80, 526, 411), region_rect("lighting_and_log", 1920, 1080) == rect(345, 816, 1230, 240), region_rect("lighting_and_log", 1366, 768) == rect(345, 504, 676, 240), region_rect("lighting_and_log", 1024, 640) == rect(269, 496, 526, 120), region_rect("lights_and_properties", 1920, 1080) == rect(1580, 56, 340, 480), region_rect("lights_and_properties", 1366, 768) == rect(1026, 56, 340, 480), region_rect("lights_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("bake_performance_history", 1920, 1080) == rect(1580, 541, 340, 515), region_rect("bake_performance_history", 1366, 768) == rect(1026, 541, 340, 203), region_rect("bake_performance_history", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("channels_and_materials", 1920, 1080) == rect(48, 56, 300, 460), region_rect("channels_and_materials", 1366, 768) == rect(48, 56, 300, 460), region_rect("channels_and_materials", 1024, 640) == rect(72, 56, 200, 560), region_rect("asset_browser_and_palettes", 1920, 1080) == rect(48, 521, 300, 535), region_rect("asset_browser_and_palettes", 1366, 768) == rect(48, 521, 300, 223), region_rect("asset_browser_and_palettes", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(353, 56, 1222, 755), region_rect("doc_group", 1366, 768) == rect(353, 56, 668, 443), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport", 1920, 1080) == rect(353, 80, 1222, 731), region_rect("viewport", 1366, 768) == rect(353, 80, 668, 419), region_rect("viewport", 1024, 640) == rect(277, 80, 518, 411), region_rect("lighting_and_log", 1920, 1080) == rect(353, 816, 1222, 240), region_rect("lighting_and_log", 1366, 768) == rect(353, 504, 668, 240), region_rect("lighting_and_log", 1024, 640) == rect(277, 496, 518, 120), region_rect("lights_and_properties", 1920, 1080) == rect(1580, 56, 340, 480), region_rect("lights_and_properties", 1366, 768) == rect(1026, 56, 340, 480), region_rect("lights_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("bake_performance_history", 1920, 1080) == rect(1580, 541, 340, 515), region_rect("bake_performance_history", 1366, 768) == rect(1026, 541, 340, 203), region_rect("bake_performance_history", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-1100.2 — Golden
@@ -241,7 +241,7 @@ expect := [pointer_events == 0, emitted_command_ids == ["cmd:channel.view_set", 
 - **Priority:** must
 
 #### AC-UI-1105.1 — Floor
-- **Criterion:** At 1024×640, 1366×768 and 1920×1080 the viewport is at least 480×320 (526 × 411, 676 × 419 and 1230 × 731).
+- **Criterion:** At 1024×640, 1366×768 and 1920×1080 the viewport is at least 480×320 (518 × 411, 668 × 419 and 1222 × 731).
 - **Verification:** ui-interaction
 - **Class:** exact
 

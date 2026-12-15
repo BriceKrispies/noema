@@ -80,7 +80,7 @@ Status at round 5 (conv-r5-ds): the `MIN_PANEL_W` and `MIN_PANEL_H` names of ite
 only `ShellMetrics` readings that exist. The dock-layout minima stay `SIDE_DOCK_MIN_W` (200) and `BOTTOM_DOCK_MIN_H`
 (120) of `application-shell/types.md` section 9.1; the content floors are `PanelMetrics::side_min_w` (160) and
 `bottom_min_h` (96). The viewport floor is 480 x 320 in both documents. The reference metric set of the workspace
-layout tables is the one of `application-shell/types.md` section 9.1a (work area `W - 40`, `H - 80`), as
+layout tables is the one of `application-shell/types.md` section 9.1a (work area `W - 48`, `H - 80`), as
 `tokens.md` section 6.1 states (DEF-DS-R4-701).
 
 ## Contract issues

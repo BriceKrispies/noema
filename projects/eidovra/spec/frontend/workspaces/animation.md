@@ -14,20 +14,20 @@ Primary panel: `ui:panel.timeline`. Diagnostics (events, bake results) is `ui:pa
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(animation)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(animation)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 (step 3, floor rule) | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Asset browser and document hierarchy | 40, 56, 260, 1000 | 40, 56, 260, 688 | 40, 56, 200, 560 |
-| DOC group | 305, 56, 1290, 595 | 305, 56, 736, 563 | 245, 56, 550, 435 |
-| Viewport | 305, 80, 1290, 571 | 305, 80, 736, 539 | 245, 80, 550, 411 |
-| Timeline and animation curves | 305, 656, 1290, 400 | 305, 624, 736, 120 | 245, 496, 550, 120 |
+| Asset browser and document hierarchy | 48, 56, 260, 1000 | 48, 56, 260, 688 | 48, 56, 200, 560 |
+| DOC group | 313, 56, 1282, 595 | 313, 56, 728, 563 | 253, 56, 542, 435 |
+| Viewport | 313, 80, 1282, 571 | 313, 80, 728, 539 | 253, 80, 542, 411 |
+| Timeline and animation curves | 313, 656, 1282, 400 | 313, 624, 728, 120 | 253, 496, 542, 120 |
 | Properties and animation layers | 1600, 56, 320, 500 | 1046, 56, 320, 500 | 800, 56, 200, 560 |
 | Animation states and diagnostics | 1600, 561, 320, 495 | 1046, 561, 320, 183 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 260 − 320 = 1290`; DOC height `995 − 400 = 595`, so the viewport is 571 high; right groups 500 and `995 − 500 = 495`.
-- 1366×768: step 3 applies by its floor rule (`index.md` section 10) and no other step does (the width is standard). At the template height the timeline group (400) leaves a DOC height of `683 − 400 = 283` and a viewport of `283 − 24 = 259`, below the 320-point floor. The timeline group becomes 120 high (`BOTTOM_DOCK_MIN_H`), so the DOC height is `683 − 120 = 563` and the viewport is 539 high. Centre width `1316 − 580 = 736`; right groups 500 and `683 − 500 = 183`.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `984 − 200 − 5 − 5 − 200 − 24 = 550`; DOC height `560 − 120 − 5 = 435`. Splitters: x 240 to 245, x 795 to 800, y 491 to 496. The viewport is 550 × 411, above the floor.
+- 1920×1080: centre width `1862 − 260 − 320 = 1282`; DOC height `995 − 400 = 595`, so the viewport is 571 high; right groups 500 and `995 − 500 = 495`.
+- 1366×768: step 3 applies by its floor rule (`index.md` section 10) and no other step does (the width is standard). At the template height the timeline group (400) leaves a DOC height of `683 − 400 = 283` and a viewport of `283 − 24 = 259`, below the 320-point floor. The timeline group becomes 120 high (`BOTTOM_DOCK_MIN_H`), so the DOC height is `683 − 120 = 563` and the viewport is 539 high. Centre width `1308 − 580 = 728`; right groups 500 and `683 − 500 = 183`.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `976 − 200 − 5 − 5 − 200 − 24 = 542`; DOC height `560 − 120 − 5 = 435`. Splitters: x 248 to 253, x 795 to 800, y 491 to 496. The viewport is 542 × 411, above the floor.
 
 ## 3. Toolbar contents
 
