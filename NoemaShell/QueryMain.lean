@@ -20,6 +20,7 @@ noema-query --db DB constructs                 every construct: name, kind, file
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
 noema-query --db DB batch FILE                 many questions, one per line, answered in one run
 noema-query --db DB datalog FILE... | -e TEXT  Datalog over the constructs and facts (docs/design/query-datalog.md)
+noema-query --db DB references SYMBOL | types SYMBOL   compiler references and type observations
 noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
 noema-query --db DB report NAME [SECTION]      print a stored report
 ```
@@ -86,6 +87,8 @@ def answer (ix : Index) (cmd arg : String) (depth : Nat) : Option (List String) 
   | "users" => if arg.isEmpty then none else some (users ix arg)
   | "readers" => if arg.isEmpty then none else some (readers ix arg)
   | "effects" => if arg.isEmpty then none else some (effects ix arg)
+  | "references" => if arg.isEmpty then none else some (QuerySources.answer ix "references" arg true)
+  | "types" => if arg.isEmpty then none else some (QuerySources.answer ix "type" arg false)
   | "unknowns" => some (unknowns ix)
   | "stats" => some (stats ix)
   | "check" => some (match check ix with | [] => ["check: ok"] | ps => s!"check: {ps.length} problems" :: ps)
@@ -97,7 +100,7 @@ def withSnap (c : Cfg) : IO (Option (Snapshot × Index)) := do
   let r := match head? sv with
     | some snap =>
       let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let ix := (Index.ofEntries snap.entries).widened fun p => (valueOf? snap (fileId repo p)).bind dataToTree
+      let ix := (QuerySources.index snap).widened fun p => (valueOf? snap (fileId repo p)).bind dataToTree
       some (snap, ix)
     | none => none
   Sqlite.close db
@@ -105,6 +108,9 @@ def withSnap (c : Cfg) : IO (Option (Snapshot × Index)) := do
 
 def treeOf (snap : Snapshot) (repo : String) (p : String) : Option Tree :=
   (valueOf? snap (fileId repo p)).bind dataToTree
+
+def tokensOf (snap : Snapshot) (repo path : String) : Option (Array Tok) :=
+  (QuerySources.tokens snap repo path).orElse fun _ => (treeOf snap repo path).map (treeTokens #[])
 
 def commitReport (c : Cfg) : IO UInt32 := do
   if c.rest.length < 2 then do IO.eprintln "usage: commit-report FILE..."; return 2
@@ -151,11 +157,12 @@ def main (args : List String) : IO UInt32 := do
       let repo := if c.repo.isEmpty then "quarry" else c.repo
       -- a tree of items; a tree that holds regions (nested languages) or refs, which the constructs' link steps cannot read as one tree;
       -- or a file kept as its exact bytes
+      let registered := Std.HashSet.ofList ((QuerySources.sourceFiles snap).toList.map Prod.snd)
       let form (p : String) : String :=
         if (treeOf snap repo p).isSome then "tree"
         else if (valueOf? snap (fileId repo p)).isSome then "tree-with-regions"
         else if (valueOf? snap (rawId repo p)).isSome then "bytes"
-        else "absent"
+        else if registered.contains p then "plugin-source" else "absent"
       for l in fileCensus ix form do IO.println l
       -- project configuration (build files, manifests) is held as `syn.config:` objects: bytes with a kind, no tree
       let configs := snap.entries.filterMap fun (id, _) =>
@@ -178,8 +185,7 @@ def main (args : List String) : IO UInt32 := do
     | none => do IO.eprintln "no head revision"; return 1
     | some (snap, ix) =>
       let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let toks (p : String) : Option (Array Tok) := (treeOf snap repo p).map (treeTokens #[])
-      match Datalog.run (Datalog.baseRelations ix toks) text with
+      match Datalog.run (Datalog.baseRelations ix (tokensOf snap repo)) text with
       | .error e => do IO.eprintln e; return 1
       | .ok answers =>
         for (q, rows) in answers do
@@ -192,8 +198,7 @@ def main (args : List String) : IO UInt32 := do
     | none => do IO.eprintln "no head revision"; return 1
     | some (snap, ix) =>
       let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let toks (p : String) : Option (Array Tok) := (treeOf snap repo p).map (treeTokens #[])
-      for l in literalHits ix toks (qs.map fun q => q.splitOn "|") do IO.println l
+      for l in literalHits ix (tokensOf snap repo) (qs.map fun q => q.splitOn "|") do IO.println l
       return 0
   | cmd :: more =>
     if c.db.isEmpty then do IO.eprintln "--db DB is required"; return 2
@@ -223,5 +228,5 @@ def main (args : List String) : IO UInt32 := do
     match out with
     | some ls => do for l in ls do IO.println l
                     return (if cmd == "check" && ls.length > 1 then 1 else 0)
-    | none => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
-  | [] => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+    | none => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+  | [] => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2

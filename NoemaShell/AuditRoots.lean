@@ -152,6 +152,8 @@ import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsTree
 import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsLib
+import TypeScriptPlugin.ProjectQuery
+import TypeScriptPlugin.ProjectSource
 import TypeScriptPlugin.JsLibStd
 import TypeScriptPlugin.JsRegexAgree
 import TypeScriptPlugin.JsHeap

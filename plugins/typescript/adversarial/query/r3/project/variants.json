@@ -1,0 +1,20 @@
+{
+  "priority-default": {
+    "mode": "valid",
+    "file": "src/channels.ts",
+    "find": "return defaultQuote(units);",
+    "replace": "return rushQuote(units);"
+  },
+  "numeric-labels": {
+    "mode": "valid",
+    "file": "src/flow.ts",
+    "find": "typeof serial === \"string\"",
+    "replace": "typeof serial === \"number\""
+  },
+  "invalid-price": {
+    "mode": "negative",
+    "file": "src/channels.ts",
+    "find": "return defaultQuote(units);",
+    "replace": "return \"unpriced\";"
+  }
+}

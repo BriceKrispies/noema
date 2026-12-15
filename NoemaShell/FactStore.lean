@@ -1,5 +1,6 @@
 import NoemaShell.Shell
 import Noema.Query.Engine
+import NoemaShell.QuerySources
 /-!
 # Reading and writing the objects of a query (WG-6596)
 
@@ -56,7 +57,7 @@ def commitObjects (h : Rpc.Hooks) (sv : Server) (objs : List (ObjId × SemObject
 def loadIndex (dbPath : String) : IO Noema.Query.Index := do
   let (db, sv) ← openServer dbPath
   let ix := match head? sv with
-    | some snap => Noema.Query.Index.ofEntries snap.entries
+    | some snap => QuerySources.index snap
     | none => {}
   Sqlite.close db
   return ix
