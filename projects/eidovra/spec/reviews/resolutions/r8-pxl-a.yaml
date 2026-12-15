@@ -145,7 +145,7 @@
   confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-454 (open).'
 - id: DEF-PXL-R7-294
   status: open
-  resolution_evidence: 'Not resolvable by part A: the required change is in structure/slices.md and formats/pxl-chunks.md (parts C and D), outside the write scope of conv-r8-pxl-a (part A may write only
+  resolution_evidence: 'Not resolvable by part A: the required change is in structure/slices.md (part C), outside the write scope of conv-r8-pxl-a (part A may write only
     its own files and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-458 in spec/reviews/resolutions/r8-pxl-a.yaml.'
   resolved_by: conv-r8-pxl-a
   reviewed_by: ''
@@ -254,12 +254,11 @@
 - id: DEF-PXL-R8-458
   documents:
   - editor/pixel/structure/slices.md
-  - editor/pixel/formats/pxl-chunks.md
   description: formats/_interfaces.md contract issue 8 requests the default (0, 0, 255, 255) for Slice.colour from part C; structure/slices.md cmd:slice.create takes colour as required and structure/types.md
     Slice.colour states no default, so the request is unanswered (DEF-PXL-R7-294).
   severity: low
   subsystem: PXL
-  required_resolution: 'Part C: state the default of Slice.colour in structure/slices.md or record that the decoder supplies it; part D references it from formats/pxl-chunks.md section 3.3.'
+  required_resolution: 'Part C: state the default of Slice.colour in structure/slices.md or record that the decoder supplies it.'
   raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''

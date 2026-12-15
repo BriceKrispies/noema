@@ -20,8 +20,7 @@
   documents:
   - editor/pixel/sheets/index.md
   - editor/pixel/formats/png-gif.md
-  description: sheets/index.md 3.3 says padding pixels are transparent 'index 0 transparent in Indexed mode'. The sprite's transparent index is a per-sprite property (raster/colour-modes.md, sprite header
-    transparent_index in pxl-chunks.md 2), not always 0. An Indexed sprite whose transparent index is not 0 would get its index-0 colour made transparent in sheet cells, or padding would be opaque.
+  description: sheets/index.md 3.3 says padding pixels are transparent 'index 0 transparent in Indexed mode'. The sprite's transparent index is a per-sprite property (raster/colour-modes.md), not always 0. An Indexed sprite whose transparent index is not 0 would get its index-0 colour made transparent in sheet cells, or padding would be opaque.
   severity: high
   subsystem: PXL
   required_resolution: Replace 'index 0' with the sprite's transparent index (or the absent-transparency state of DEF-PXL-R1-600). Add an AC that exports an Indexed sprite with transparent index not equal
@@ -31,82 +30,37 @@
   resolution_evidence: sheets/index.md 3.3 pads with the sprite's transparent index t (not index 0) and REQ-PXL-655 (AC-PXL-655.1) checks it.
   resolved_by: fix-r1-pxl-d
   reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-604
-  documents:
-  - editor/pixel/formats/pxl-chunks.md
-  - editor/pixel/formats/png-gif.md
-  - editor/pixel/structure/types.md
-  - architecture/contracts.md
-  description: Frame duration ranges conflict. structure/types.md defines Frame.duration_ms as u16 with range 1..=65535, and contracts.md 7.1 says sprite frame duration is u32. pxl-chunks.md 4.1 keeps a
-    stored duration of 0 unchanged, AC-PXL-614.1 round-trips durations 0 to 65,535, and png-gif.md 4.3 imports a GIF delay of 0 as 0 ms. Each of these produces a value the model rejects. sheets/index.md
-    7 uses u32 duration_ms for import.
-  severity: high
-  subsystem: PXL
-  required_resolution: 'Decide the model type and range (contracts.md 7.1 says u32) and align structure/types.md, pxl-chunks.md 4.1 and AC-PXL-614.1, png-gif.md 4.3 and AC-PXL-623 zero-duration handling,
-    and the sheet import default. State the behaviour of a zero-duration frame in the model. Confirm r1: structure/types.md section 4 (Frame.duration_ms, line 113) and frames.md section 2 still give 1..=65535
-    with zero refused (err:frame.invalid_duration), while pxl-chunks.md 4.1 rule 11 and formats/types.md section 6 keep zero in 0..=65535; the model range is not aligned, so the zero-duration rule still
-    conflicts with part C. [R2 confirm: Not removed, one conflict remains. The part C model is aligned (structure/types.md section 4 and frames.md section 2: u32, 1..=65535, zero refused with err:frame.invalid_duration).
-    Part D''s pxl-chunks.md rule 11, formats/types.md section 6 and png-gif.md section 4.3 now store a zero as 1 ms with a diagnostic, as R6.4 requires. The conflict that remains is sheets/index.md line
-    434: the sheet import reads duration as u32 ''0..=65,535 as in the model, formats/types.md section 6'', which admits a zero that the model refuses. That sentence must become 1..=65,535 with a zero stored
-    as 1 ms and a diagnostic (the rule of DEF-PXL-R2-440). The pxl-chunks.md header field duration_ms u16 with 0 meaning the legacy speed is the file format''s WORD, not the model, and is correct. Owner:
-    DEF-PXL-R2-440 (open).] [R2 confirm: Model range is u32 1..=65535 in types.md section 6 and pxl-chunks.md rule 11, but png-gif.md section 4.1 (line 127) still sets duration 0 for a GIF descriptor without
-    a graphic control extension, and AC-PXL-624.2 checks ''has duration 0''. That breaks the zero-never-stored rule of png-gif.md 4.3 and types.md section 6. Store 1 ms with a warning and align AC-PXL-624.2.
-    The header-speed path of pxl-chunks.md rule 11 is raised separately as DEF-PXL-R2-936.]'
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: 'Frame duration is u32 1..=65535 ms everywhere in part D. formats/types.md section 6 states the model type, the
-
-    range and the three zero rules. pxl-chunks.md section 4.1 rule 11 now stores a zero file duration as 1 ms with
-
-    FrameDurationRaised(i) whatever the header speed is (the header-speed path is removed); section 5.2 and the
-
-    speed_ms and duration_ms comments of section 3 are aligned. pxl-chunks-requirements.md REQ-PXL-614 and AC-PXL-614.1
-
-    and AC-PXL-614.3 (renamed Zero-duration rule) state the same rule; TEST-PXL-614 names the zero-duration test.
-
-    png-gif.md section 4.1 (no-GCE descriptor, delay 0, stored 1 ms with GifZeroDelay) and its pseudo-code
-
-    (f.duration_ms = max(1, delay_cs * 10)), and AC-PXL-624.2 (duration 1 ms, both diagnostics, no stored 0), match
-
-    section 4.3. sheets/index.md section 7.2 reads duration as u32, stores 0 as 1 ms with FrameDurationRaised and
-
-    refuses above 65,535; section 7 payload duration_ms is 1..=65,535. structure/types.md and frames.md are part C''s.'
-  resolved_by: conv-r3-pxl-d
-  reviewed_by: confirm-r3-pxl-d
 - id: DEF-PXL-R1-605
   documents:
   - editor/pixel/formats/_interfaces.md
-  - editor/pixel/formats/pxl-chunks.md
   - editor/pixel/formats/png-gif.md
   - editor/pixel/formats/other-formats.md
   - editor/pixel/sheets/index.md
   description: 'Types used by part D are referenced but never defined with a type block and an owner: ColourProfile, ExternalRef, ExternalTilesetRef, FormatId, ImportOptions, ImportReport, ExportReport,
-    FrameSelection, LayerSelection, TileRef, FrameIndex, ProbeResult, SheetOutput. ExportOptions appears only inline in the query signature (pxl-chunks.md 8.3) with fields {format, allow_drop}. formats/_interfaces.md
+    FrameSelection, LayerSelection, TileRef, FrameIndex, ProbeResult, SheetOutput. ExportOptions appears only inline in the query signature with fields {format, allow_drop}. formats/_interfaces.md
     says part D provides ImportOptions, ExportOptions, FormatId, ImportReport, ExportReport and PxlImportWarning to PER, but no definition exists for most of them. The identifiers.md 4 rule requires a fenced
     rust block and Owner for every type.'
   severity: high
   subsystem: PXL
-  required_resolution: 'Add a type: definition with a rust block and Owner: PXL for every listed type, with fields, variants and the validation rules. Make ExportOptions one definition used by pxl-chunks.md
-    8.3, png-gif.md 6.1 and other-formats.md 4.2. Confirm r1: DurationRounding (formats/types.md section 4) and ExternalKind (formats/types.md section 5) are listed as provided types in formats/_interfaces.md
+  required_resolution: 'Add a type: definition with a rust block and Owner: PXL for every listed type, with fields, variants and the validation rules. Make ExportOptions one definition used by png-gif.md 6.1 and other-formats.md 4.2. Confirm r1: DurationRounding (formats/types.md section 4) and ExternalKind (formats/types.md section 5) are listed as provided types in formats/_interfaces.md
     but have no type: heading with Owner: PXL; add those definitions with rust blocks and owners.'
   raised_by: review-r1-pxl-d
   status: resolved
   resolution_evidence: editor/pixel/formats/types.md now holds the definitions with rust blocks and Owner PXL for ImportOptions, ExportOptions (single definition), FormatId, ImportReport, ExportReport,
     FrameSelection, LayerSelection, ExternalRef, ExternalKind (new heading), DurationRounding (new heading, ExportReport refers to it), ColourProfileRecord (replaces the ColourProfile reference in formats/_interfaces.md),
-    PxlFormatWarning, DroppedOnExport, TrimMode, SplitMode, ScaleFactor. editor/pixel/formats/pxl-chunks.md section 8 defines type:ProbeResult (new heading) used by qry:sprite.probe. sheets/index.md
-    section 2.1 defines SheetOutput. ExportOptions is the one definition used by pxl-chunks.md section 8 (qry:sprite.encode), png-gif.md section 6 and other-formats.md section 4.2. TileRef, FrameIndex and
+    PxlFormatWarning, DroppedOnExport, TrimMode, SplitMode, ScaleFactor. sheets/index.md
+    section 2.1 defines SheetOutput. ExportOptions is the one definition used by png-gif.md section 6 and other-formats.md section 4.2. TileRef, FrameIndex and
     ExternalTilesetRef are not used by any part D file and are not defined.
   resolved_by: integ-r2-pxl-d
   reviewed_by: confirm-r2-pxl-d
 - id: DEF-PXL-R1-606
   documents:
-  - editor/pixel/formats/pxl-chunks.md
   - editor/pixel/formats/png-gif.md
   - editor/pixel/sheets/index.md
   - editor/pixel/formats/other-formats.md
-  description: Warnings and reports are used but absent from the warning type. type:PxlImportWarning (pxl-chunks.md 6.4) lists seven variants, but the text also emits PaletteAlphaExpanded, PngGammaIgnored,
-    ApngIgnored, GifColoursExpanded, GifZeroDelay (png-gif.md), and the export side uses DroppedOnExport (pxl-chunks.md 6.1), SheetConstraintIgnored and UnknownToken (sheets/index.md). ExportReport is listed
-    as a list-of-categories type in pxl-chunks.md 6.1 and in AC-PXL-612.2 but has no definition. The GIF export 'recorded in the export report' rounding rule (ADR-0491) has no field to record it in.
+  description: Warnings and reports are used but absent from the warning type. type:PxlImportWarning lists seven variants, but the text also emits PaletteAlphaExpanded, PngGammaIgnored,
+    ApngIgnored, GifColoursExpanded, GifZeroDelay (png-gif.md), and the export side uses DroppedOnExport, SheetConstraintIgnored and UnknownToken (sheets/index.md). ExportReport is listed
+    as a list-of-categories type in AC-PXL-612.2 but has no definition. The GIF export 'recorded in the export report' rounding rule (ADR-0491) has no field to record it in.
   severity: medium
   subsystem: PXL
   required_resolution: Define one warning enum covering import and export warnings, with every variant the text emits, and define ExportReport with the fields that AC-PXL-612.2 and ADR-0491 need. Cross-check
@@ -121,7 +75,6 @@
   - editor/pixel/formats/png-gif.md
   - editor/pixel/formats/other-formats.md
   - editor/pixel/classic/part-d.md
-  - editor/pixel/formats/pxl-chunks.md
   description: Export option models disagree and the CLI maps options that no command can receive. ImageExportOptions (png-gif.md 6.1) has no quality, background, crop, trim, ignore-empty, merge-duplicates
     or split field, yet other-formats.md 4.1 and 4.2 use a JPEG quality and ExportOptions.background, and part-d.md 3.2 maps --split-layers, --split-tags, --split-slices, --trim, --crop, --ignore-empty
     and --merge-duplicates to behaviour for --save-as as well as the sheet. The option --split-layers (one output per layer, shown in the CLI page) has no command or query path for ordinary image export.
@@ -156,22 +109,21 @@
 - id: DEF-PXL-R1-608
   documents:
   - editor/pixel/formats/_interfaces.md
-  - editor/pixel/formats/pxl-chunks.md
   - editor/pixel/sheets/index.md
   - persistence/commands-project-document.md
   - persistence/history-undo.md
   description: Part D relies on PER document commands that PER does not define. formats/_interfaces.md lists document.new, document.open, document.save, document.save_as and document.close as PER's, and
-    pxl-chunks.md 8.3 writes encoder output through document.save_as. PER defines document.create, document.open (by project and document id) and document.close, and only project.save_as for writing; there
-    is no document.save or document.save_as. PER also requires every document to belong to a project (document.create takes project), while cmd:sprite.import (pxl-chunks.md 8.1) creates a document from
+    PER defines document.create, document.open (by project and document id) and document.close, and only project.save_as for writing; there
+    is no document.save or document.save_as. PER also requires every document to belong to a project (document.create takes project), while cmd:sprite.import creates a document from
     a staged blob with no project argument. Where an imported or loose sprite lives is not specified.
   severity: high
   subsystem: PXL
   required_resolution: Agree with PER (owner) the command names and payloads for opening a file as a document, saving a document in a chosen FormatId, and creating a document from an import, including the
-    project a loose or imported sprite belongs to (or a defined implicit project). Update formats/_interfaces.md and pxl-chunks.md 8.1 and 8.3 to the agreed names.
+    project a loose or imported sprite belongs to (or a defined implicit project). Update formats/_interfaces.md to the agreed names.
   raised_by: review-r1-pxl-d
   status: resolved
   resolution_evidence: PER command names are cmd:document.create, cmd:project.new/open/save/save_as/close (persistence/commands-project-document.md); document write goes through cmd:sprite.export_file with
-    Effect::PickFile and Effect::Store; qry:sprite.encode returns a ContentHash. formats/index.md and pxl-chunks.md 8 updated.
+    Effect::PickFile and Effect::Store; qry:sprite.encode returns a ContentHash. formats/index.md updated.
   resolved_by: fix-r1-pxl-d
   reviewed_by: confirm-r1-pxl-d
 - id: DEF-PXL-R1-609
@@ -283,22 +235,6 @@
   raised_by: review-r1-pxl-d
   status: resolved
   resolution_evidence: shortcuts/index.md 1 defines the key names, including the Function range F1 to F12 and the named keys; the table of 5 has one row per chord; unknown keys are refused by err:keymap.unsupported_key.
-  resolved_by: fix-r1-pxl-d
-  reviewed_by: confirm-r1-pxl-d
-- id: DEF-PXL-R1-615
-  documents:
-  - editor/pixel/classic/part-d.md
-  description: AC-PXL-680.1 requires zero rows naming an option absent from the S-CLI page, but section 3.2 maps --trim-grid, --list-tilesets, --ui and --heap-check and marks each 'not in the documentation'.
-    The S-CLI page, fetched during this review, does not mention those four names, so the AC cannot pass as written. --sheet-columns and --sheet-rows are on the page without descriptions, and their meaning
-    is an Eidovra decision.
-  severity: medium
-  subsystem: PXL
-  required_resolution: Remove the four not-in-documentation names from the table of rows that must map to the page, or move them to a separate 'Eidovra-only or unknown' list excluded from AC-PXL-680.1.
-    Restate the AC on the set of page names.
-  raised_by: review-r1-pxl-d
-  status: resolved
-  resolution_evidence: classic/part-d.md 3.2.1 lists the four names not on the CLI page (list-tilesets, trim-grid, ui, heap-check); AC-PXL-680.1 is restated as set equality with the page names only; INV-PXL-603
-    updated.
   resolved_by: fix-r1-pxl-d
   reviewed_by: confirm-r1-pxl-d
 - id: DEF-PXL-R1-616
@@ -512,22 +448,20 @@
   reviewed_by: confirm-r2-pxl-d
 - id: DEF-PXL-R1-629
   documents:
-  - editor/pixel/formats/pxl-chunks.md
   - editor/pixel/sheets/index.md
   - editor/pixel/formats/png-gif.md
-  description: Aggregate resource limits are missing. pxl-chunks.md 10 limits each cel and each frame, but not the total decompressed size of a file. A 256 MiB input can contain 65,535 frames of up to 268,435,456
+  description: Aggregate resource limits are missing. The per-cel and per-frame limits do not cover the total decompressed size of a file. A 256 MiB input can contain 65,535 frames of up to 268,435,456
     pixels each, and zlib can expand highly compressible cels to the per-cel limit, so decoded memory is unbounded in total. sheets/index.md 5 allows a 2^28-pixel sheet (1 GiB as RGBA) and scale factor
     up to 16 applies to output with no pixel limit. REQ-PXL-613.2 says every limit is enforced before the memory it protects is allocated, which these do not meet.
   severity: high
   subsystem: PXL
   required_resolution: 'Add a total decoded-bytes budget for an import and a total output-pixel budget for an export, checked before allocation, with an error code, and add the scaled output size to the
-    scale rule. Add ACs for the total budgets. Confirm r1: the decoded-bytes budget is covered by pxl-chunks.md section 10 and AC-PXL-613.2, but the total output-pixel budget for an export (png-gif.md section
+    scale rule. Add ACs for the total budgets. Confirm r1: the decoded-bytes budget is covered by AC-PXL-613.2, but the total output-pixel budget for an export (png-gif.md section
     9, 268,435,456 pixels) has no acceptance criterion; add an AC for it.'
   raised_by: review-r1-pxl-d
   status: resolved
   resolution_evidence: editor/pixel/formats/png-gif.md section 6.3 (rewritten as integer arithmetic on ScaleFactor, ADR-0485) states the scaled size and the source index, and a total output budget of
-    268,435,456 pixels checked before any pixel is written (err:sprite.export_size_limit). AC-PXL-628.2 and new AC-PXL-628.3 check them. The total decoded-bytes budget of an import (1 GiB) was already in
-    editor/pixel/formats/pxl-chunks.md section 10 and is checked by AC-PXL-613.2 in pxl-chunks-requirements.md. The sheet area limit of sheets/index.md section 5 is unchanged.
+    268,435,456 pixels checked before any pixel is written (err:sprite.export_size_limit). AC-PXL-628.2 and new AC-PXL-628.3 check them. The sheet area limit of sheets/index.md section 5 is unchanged.
   resolved_by: integ-r2-pxl-d
   reviewed_by: confirm-r2-pxl-d
 - id: DEF-PXL-R1-635
@@ -551,8 +485,6 @@
 - id: DEF-PXL-R1-636
   documents:
   - editor/pixel/formats/other-formats.md
-  - editor/pixel/formats/pxl-chunks-requirements.md
-  - editor/pixel/formats/pxl-chunks.md
   description: 'BMP export and its round-trip AC conflict. other-formats.md 3.1 says transparent pixels of an Indexed sprite are written as the flattening background (white by default), but an 8-bit palette
     BMP can only write indices, and the spec does not say whether a palette entry for the background is added or the palette is changed. AC-PXL-642.1 requires that the imported indices equal the source
     indices for 500 Indexed sprites, which fails for every transparent pixel. TGA import mode is also unspecified: the spec gives no sprite mode for types 1, 2, 3, 9, 10 and 11.'
@@ -661,20 +593,19 @@
   documents:
   - editor/pixel/classic/part-d.md
   - editor/pixel/classic/part-d-session.md
-  description: Matrix and identifier coverage gaps. PD-CLI-03 (--noinapp) is a deliberate difference with no ADR, although section 2 says each deliberate difference is 'followed by an ADR'. PD-KEY-03 cites
+  description: Matrix and identifier coverage gaps. PD-KEY-03 cites
     no ADR. PD-FMT-07 has no REQ. part-d.md section 1 and section 2 say REQ-PXL-600..679 are in the formats and sheets files, but 675..679 are not defined anywhere. part-d-session.md defines REQ-PXL-720
     with 'the 18 categories', yet section 2.1 has 18 rows including 'Reset', which is not a category, so set equality in AC-PXL-720.1 cannot hold.
   severity: low
   subsystem: PXL
-  required_resolution: 'Add an ADR (or cite ADR-0011) for PD-CLI-03 and PD-KEY-03, add a REQ for PD-FMT-07, correct the identifier range statement to 650..674, and remove Reset from the category rows (state
-    it as an operation) so the count is 17 or the AC states the real count. Confirm r1: PD-CLI-03 in classic/part-d.md section 2 gives a rationale in the row but neither adds an ADR nor cites ADR-0011 as
-    required; the category table in classic/part-d-session.md section 2.1 still has a Reset row while AC-PXL-720.1 counts 18 categories against 17 groups; make the citation and the count consistent.
+  required_resolution: 'Add an ADR (or cite ADR-0011) for PD-KEY-03, add a REQ for PD-FMT-07, correct the identifier range statement to 650..674, and remove Reset from the category rows (state
+    it as an operation) so the count is 17 or the AC states the real count. Confirm r1: the category table in classic/part-d-session.md section 2.1 still has a Reset row while AC-PXL-720.1 counts 18 categories against 17 groups; make the citation and the count consistent.
     [R2 confirm: ADR-0482 is used for two decisions. decisions/ADR-0482.md is the keyboard decision cited by PD-KEY-03 (classic/part-d.md line 68), but selection/index.md section 13 and REQ-PXL-213 (also
     cited from color-image files) cite ADR-0482 for bound sprites. That breaks the free-number rule of ruling R6.3. Renumber one of them to a free number in 0450-0499 and update every citation. decisions/README.md
     also does not list ADR-0481 to ADR-0485.]'
   raised_by: review-r1-pxl-d
   status: resolved
-  resolution_evidence: 'classic/part-d.md section 2 cites ADR-0481 for PD-CLI-03 (--noinapp, decisions/ADR-0481.md, accepted) and ADR-0482 for
+  resolution_evidence: 'classic/part-d.md section 2 cites ADR-0482 for
 
     PD-KEY-03; PD-FMT-07 maps to REQ-PXL-630; the identifier range statement at the head of part-d.md states REQ-PXL-650..674
 

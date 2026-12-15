@@ -1,6 +1,6 @@
 # Classic pixel editing, part D: files, CLI, sheets, shortcuts, preferences, documents, undo
 
-Owner: PXL (part D). Baseline: `../baseline.md`. Identifiers: this file defines REQ-PXL-680..693 and REQ-PXL-988 (CLI) and TEST-PXL-680..693 and TEST-PXL-988. REQ-PXL-620..649 are in `formats/`, REQ-PXL-650..674 are in `sheets/requirements.md`, REQ-PXL-700..708 are in `shortcuts/index.md`, REQ-PXL-720..726 are in `classic/part-d-session.md` §2, REQ-PXL-727 is in `classic/part-d-preferences.md`, and REQ-PXL-740..773 are in `classic/part-d-session.md` §3 and §4. Decisions: ADR-0491..0499 (ADR-0498 covers preferences, ADR-0499 covers documents and undo).
+Owner: PXL (part D). Baseline: `../baseline.md`. Identifiers: this file defines REQ-PXL-680..693 (CLI) and TEST-PXL-680..693. REQ-PXL-620..649 are in `formats/`, REQ-PXL-650..674 are in `sheets/requirements.md`, REQ-PXL-700..708 are in `shortcuts/index.md`, REQ-PXL-720..726 are in `classic/part-d-session.md` §2, REQ-PXL-727 is in `classic/part-d-preferences.md`, and REQ-PXL-740..773 are in `classic/part-d-session.md` §3 and §4. Decisions: ADR-0491..0499 (ADR-0498 covers preferences, ADR-0499 covers documents and undo).
 
 Preferences are in `classic/part-d-preferences.md`; documents and undo are in `classic/part-d-session.md`.
 
@@ -65,7 +65,6 @@ Status is `specified`, or `deliberate-difference` followed by an ADR or a stated
 | PD-SHT-09 | Filename tokens and sanitisation | 666, 672 | all export commands | specified (`sheets/index.md` §6) |
 | PD-CLI-01 | Batch mode and output of every documented CLI option | 680–693 | CLI (§3) | specified; see §3.2 |
 | PD-CLI-02 | Scripting (`--script`, `--script-param`, `--shell`) | 1015, 1016 | `cmd:script.run` | specified (ADR-1244, supersedes the deliberate difference of ADR-0011); the engine is the Lua 5.4 module in WebAssembly of `classic-gaps/scripting.md` §1.1; `--script-grant` names the capabilities of a headless run (§1.2) |
-| PD-CLI-03 | Steam in-game flag (`--noinapp`) | 988 | CLI | specified (ADR-1231): accepted, no effect, because Eidovra has no launcher presence to disable |
 | PD-KEY-01 | Default tool keys | 701 | `cmd:tool.select` | specified; Pencil B (ADR-0455) |
 | PD-KEY-02 | Modifiers and hold keys | 705, 706 | tools | specified (`shortcuts/index.md` §3) |
 | PD-KEY-03 | Edit, file and view keys with no official default in the sources | 701 | owners' commands | deliberate-difference (ADR-0482, ADR-0497; the decision rows of `shortcuts/index.md` §5) |
@@ -116,7 +115,6 @@ Each row: option → Eidovra option (same name unless stated), meaning, status. 
 | `-p`, `--preview` | `--preview` | run without writing; maps to `ExecutionMode::DryRun` | specified |
 | `-v`, `--verbose` | `--verbose` | log detail to the log file | specified |
 | `--debug` | `--debug` | trace log to the log directory (not the desktop) | specified (location differs, decision) |
-| `--noinapp` | `--noinapp` | accepted in any position; there is no launcher integration, so it changes nothing and exits 0; `--batch` has the same effect (PD-CLI-03) | specified (ADR-1231) |
 | `--power-of-two-size` | `--power-of-two-size` | `SpriteSheetOptions.power_of_two` (`sheets/index.md` §2.9) | specified (ADR-1232) |
 | `-?`, `--help` | `--help` | help and exit 0 | specified |
 | `--version` | `--version` | version and exit 0 | specified |
@@ -479,34 +477,13 @@ tolerance := exact.
 expect := [mismatches == 0].
 ```
 
-### REQ-PXL-988 — `--noinapp`
-
-- **Statement:** `--noinapp` is accepted in any position, changes no output and no exit code, and with `--verbose` logs one line that states there is no launcher presence to disable; `--batch` behaves the same.
-- **Priority:** must
-
-#### AC-PXL-988.1 — Accepted with no effect
-
-- **Criterion:** For 200 generated invocations that contain `--noinapp` at a random position, the exit code, the output files with their hashes and stdout equal those of the same invocation without it; with `--verbose` the log holds exactly one line naming `--noinapp`. Zero differences.
-- **Verification:** unit
-- **Class:** exact
-
-```formal
-statement := all(I, pxl_invocation_case,
-        holds(pxl.has_noinapp(I))
-        => (holds(exit_code(pxl.cli_run(I)) == exit_code(pxl.cli_run(pxl.without_noinapp(I))))
-            & holds(files(pxl.cli_run(I)) == files(pxl.cli_run(pxl.without_noinapp(I))))
-            & holds(stdout(pxl.cli_run(I)) == stdout(pxl.cli_run(pxl.without_noinapp(I))))
-            & (holds(pxl.has_verbose(I)) => holds(array.count(log_lines(pxl.cli_run(I)), L => pxl.names_noinapp(L)) == 1)))).
-evidence := sampled(gen.InvocationWithNoinapp, 200).
-```
-
 ## 4. Testing and verification gates
 
 | Gate | Content | Tests |
 |---|---|---|
 | Format gate | round-trip, fuzz (`formats/`) | TEST-PXL-620..649, TEST-PXL-980..986, 989, 990 |
 | Sheet gate | layouts, JSON, import (`sheets/requirements.md`) | TEST-PXL-650..674, TEST-PXL-987 |
-| CLI gate | option table, order, exits | TEST-PXL-680..693, TEST-PXL-988 |
+| CLI gate | option table, order, exits | TEST-PXL-680..693 |
 | Keymap gate | defaults, resolution, validation (`shortcuts/index.md`) | TEST-PXL-700..708 |
 | Preference gate | categories and per-option table | TEST-PXL-720..727 |
 | Session gate | documents, undo | TEST-PXL-740..773 |
@@ -568,10 +545,6 @@ Test identifiers for the CLI are listed here:
 ### TEST-PXL-693 — Verification of AC-PXL-693.1
 - **Verifies:** AC-PXL-693.1
 - **Method:** golden hashes over repeated runs.
-
-### TEST-PXL-988 — Verification of AC-PXL-988.1
-- **Verifies:** AC-PXL-988.1
-- **Method:** paired runs with and without the flag.
 
 ## 5. Platform, security and interaction
 

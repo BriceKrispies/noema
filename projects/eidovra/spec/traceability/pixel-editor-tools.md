@@ -151,7 +151,6 @@ The per-option rows of the CLI are in `pixel-editor-cli.md`; the grouped rows be
 | Stdout data, `--data=""` and `--data -` (CLI) | REQ-PXL-691 | CLI | specified |
 | Scripting: `--script`, `--script-param`, `--shell`, the scripting API, script folders, `app.useTool` | REQ-PXL-1000 to REQ-PXL-1019 | `cmd:script.run` | specified (`classic-gaps/scripting.md`; ADR-1237) |
 | Extensions: add, disable, uninstall, open folder (Extensions, Preferences) | REQ-PXL-724, REQ-PXL-1020 to REQ-PXL-1039 | `cmd:extension.*` | specified (`classic-gaps/extensions.md`; ADR-1239, ADR-1244) |
-| Steam in-game flag, `--noinapp` (CLI) | REQ-PXL-988 | none | specified-with-difference: accepted with no effect (ADR-1231) |
 | Eidovra additions `--json`, `--continue`, `--dry-run` | REQ-PXL-687, REQ-PXL-692 | CLI | specified (`part-d.md` §3.4) |
 
 ## 8. Preferences

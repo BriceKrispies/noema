@@ -3265,8 +3265,6 @@ criterion.harness-name	AC-PXL-987.1	gen.SpriteSheetPlan
 criterion.harness-name	AC-PXL-987.1	pxl_sheet_case
 criterion.harness-name	AC-PXL-987.2	gen.SpriteSheetPlan
 criterion.harness-name	AC-PXL-987.2	pxl_sheet_case
-criterion.harness-name	AC-PXL-988.1	gen.InvocationWithNoinapp
-criterion.harness-name	AC-PXL-988.1	pxl_invocation_case
 criterion.harness-name	AC-PXL-989.1	gen.PixelScaleValue
 criterion.harness-name	AC-RAS-002.1	gen.EmptyBufferCoordinate
 criterion.harness-name	AC-RAS-003.1	gen.BufferWith1000Tiles

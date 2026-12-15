@@ -858,8 +858,7 @@
   - editor/pixel/classic/part-b.md
   - editor/pixel/selection/state.md
   - decisions/ADR-0481.md
-  description: classic/part-b.md line 27 cites ADR-0481 as the deliberate-difference decision for the combine modifiers (Shift Add, secondary-drag Subtract, Shift with secondary Intersect). ADR-0481 is the
-    --noinapp decision (the Steam flag). The combine modifiers are stated in selection/state.md (MaskCombine), and no ADR in part B records them.
+  description: classic/part-b.md line 27 cites ADR-0481 as the deliberate-difference decision for the combine modifiers (Shift Add, secondary-drag Subtract, Shift with secondary Intersect). The combine modifiers are stated in selection/state.md (MaskCombine), and no ADR in part B records them.
   severity: medium
   subsystem: PXL
   required_resolution: Either record the combine-modifier decision in an ADR of the PXL range (free numbers as listed in decisions/README.md) and cite it in part-b.md, or cite selection/state.md as the
@@ -1823,9 +1822,7 @@
   subsystem: PXL
   required_resolution: 'Add the command and requirement for assigning and converting a colour profile, naming the PLAT boundary that performs the
 
-    conversion (formats/pxl-chunks.md section 3), the rule for pixel values after a conversion, and an acceptance criterion. [R4: Reopened by confirm-r4-classic. Stored gamma representation conflicts: editor/pixel/formats/pxl-chunks.md
-    (key table) defines eidovra.colour_profile.gamma as Float, while classic-gaps/transfer-profile.md type:ColourProfile uses a 16.16 u32 and REQ-PXL-815 AC-PXL-815.1 requires the stored key to equal the
-    payload. The stored value type and its conversion (for example Float equal to gamma/65536) must be stated in pxl-chunks.md or in the requirement. The profile-of-none case also cannot carry a gamma,
+    conversion, the rule for pixel values after a conversion, and an acceptance criterion. [R4: Reopened by confirm-r4-classic. The profile-of-none case also cannot carry a gamma,
     so the err:sprite.profile_invalid_gamma row ''or is given with a profile that has none'' is unreachable.]'
   raised_by: write-r3-classic
   status: resolved
@@ -1839,7 +1836,7 @@
 
     section 7 is reworded). The converting boundary is stated (core tables, no PLAT boundary, ADR-1153). ADR-1155. Raised
 
-    DEF-PXL-R5-825 for the pxl-chunks key table to cite this rule.'
+    DEF-PXL-R5-825.'
   resolved_by: conv-r5-classic
   reviewed_by: confirm-r5-classic
 - id: DEF-PXL-R3-912
@@ -2111,10 +2108,9 @@
 - id: DEF-PXL-R3-949
   documents:
   - traceability/pixel-editor.md
-  - editor/pixel/formats/pxl-chunks-requirements.md
   description: 'The matrix row "Color profile assign and convert (Color Profile)" cites no requirement, and gap G7 says no requirement covers
 
-    the feature. REQ-PXL-609 ("Colour profile", pxl-chunks-requirements.md) already covers the colour-profile chunk: it maps the
+    the feature. REQ-PXL-609 ("Colour profile") already covers the colour-profile chunk: it maps the
 
     chunk to reserved keys and requires round-trip for none and sRGB with gamma, with ICC profiles marked lossy and warned. That is
 
@@ -2669,7 +2665,7 @@
   severity: high
   subsystem: PXL
   required_resolution: 'Add a classic-editing row for Tiled Mode to classic/part-a.md with either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference
-    status with an ADR. [R4: Reopened. Part A''s classic-editing row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in
+    status with an ADR. [R4: Reopened. Part A''s classic-editing row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 are in
     place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts
     the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner.]'
   raised_by: review-r3-prd

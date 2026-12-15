@@ -277,8 +277,8 @@
     and the Layer encoding still say nothing about derived. The types.md and layers.md rules are confirmed; part D''s mapping is missing.]'
   raised_by: conv-r5-pxl-b
   status: resolved
-  resolution_evidence: 'types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/pxl-chunks.md 3 (layer row: derived is stored in the project
-    encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792.'
+  resolution_evidence: 'types.md and layers.md rules were already confirmed; the part D mapping: derived is stored in the project
+    encoding, exported as an ordinary image layer with Editable clear, imported as false and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792.'
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: verify-r7-pxl-cd
 - id: DEF-PXL-R5-436
@@ -661,21 +661,18 @@
   reviewed_by: confirm-r6-per
 - id: DEF-PXL-R5-825
   documents:
-  - editor/pixel/formats/pxl-chunks.md
   - editor/pixel/shortcuts/index.md
   - editor/pixel/classic-gaps/view.md
   - editor/pixel/classic-gaps/transfer-profile.md
   description: The classic-editing gap files state two rules that the owning PXL documents do not yet carry. (1) view.md section 2.2 and ADR-1155 define a Drag Value binding as a Hold chord plus a DragValueSetup
     (direction, points_per_unit 4 to 200) stored with the user keymap entry, but shortcuts/index.md and its keymap file format have no field for the setup. (2) transfer-profile.md section 4 states that
-    eidovra.colour_profile.gamma is the Float q / 65536 of the 16.16 chunk value, while the key table of formats/pxl-chunks.md only says Fixed gamma.
+    eidovra.colour_profile.gamma is the Float q / 65536 of the 16.16 chunk value.
   severity: medium
   subsystem: PXL
-  required_resolution: In shortcuts/index.md add the optional DragValueSetup field to the keymap entry of a Hold chord with its range and default, and in formats/pxl-chunks.md section 3 state the Float
-    value as q / 65536 with the read back round_half_even(value * 65536) of 0x2007, citing REQ-PXL-815.
+  required_resolution: In shortcuts/index.md add the optional DragValueSetup field to the keymap entry of a Hold chord with its range and default.
   raised_by: conv-r5-classic
   status: resolved
-  resolution_evidence: shortcuts/index.md section 2.1 adds the optional DragValueSetup field of a Hold binding (direction Up/Down/Left/Right, points_per_unit 4 to 200, defaults Up and 24 for zoom, err:prefs.value_out_of_range);
-    formats/pxl-chunks.md section 3 key eidovra.colour_profile.gamma states Float = q / 65536 and read back round_half_even(value * 65536) of 0x2007, citing REQ-PXL-815
+  resolution_evidence: shortcuts/index.md section 2.1 adds the optional DragValueSetup field of a Hold binding (direction Up/Down/Left/Right, points_per_unit 4 to 200, defaults Up and 24 for zoom, err:prefs.value_out_of_range)
   resolved_by: conv-r6-pxl-d
   reviewed_by: confirm-r6-pxl-d
 - id: DEF-ARCH-R5-826

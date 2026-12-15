@@ -605,8 +605,7 @@
   - editor/pixel/index.md
   - editor/pixel/tools/navigation-picking.md
   description: 'The classic-editing matrix does not meet its own format (index.md, ''Parity-matrix format''). Status must be specified or deliberate-difference with an ADR, but rows read ''not offered: no documented
-    feature'' (Symmetry: diagonal), ''out of scope: a UI setting'' (Stabilizer) and ''-'' with no REQ or cmd (Stabilizer, Symmetry diagonal, Hand, Zoom). Filled Rectangle cites ''S8 (second U press)'',
-    but baseline S8 lists Rectangle U with no second press. Ellipse cites S2 (Shift+U) while navigation-picking.md section 6 calls the same key an Eidovra decision. Filled Ellipse and ''Colour mode conversion''
+    feature'' (Symmetry: diagonal), ''out of scope: a UI setting'' (Stabilizer) and ''-'' with no REQ or cmd (Stabilizer, Symmetry diagonal, Hand, Zoom). Filled Ellipse and ''Colour mode conversion''
     are marked deliberate-difference although the source is silent, and no difference is recorded. Custom brush from selection is marked specified although the spec implements a rectangle
     (see DEF-PXL-R1-009).'
   severity: medium

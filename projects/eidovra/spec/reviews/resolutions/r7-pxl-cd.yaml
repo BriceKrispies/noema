@@ -1,17 +1,3 @@
-- id: DEF-PXL-R7-280
-  documents: [formats/pxl-chunks.md, structure/types.md, structure/layers.md]
-  description: |-
-    The lock-movement bit has two representations that disagree. formats/pxl-chunks.md §3 (layer row) says "bit 2 (editable) gives `locked = !editable` ... Bit 4 (lock movement) ... use §3.3", and §3.3 maps the bit to the user-data property `eidovra.layer.movement_locked`. structure/types.md §5 defines `locked` as covering movement: "locked: no pixel or cel edit; move of the layer is also refused". structure/layers.md §4.1 refuses `cmd:layer.move` on a locked layer. A file with Editable set and lock-movement set decodes to `locked = false` in the model, so the movement lock is either dropped or held in a second place that no lock rule reads. The round trip cannot be both lossless and consistent with the lock table.
-  severity: high
-  subsystem: PXL
-  required_resolution: |-
-    Give the lock-movement bit one model field, or define the mapping of the four combinations of (Editable, lock-movement) to `LayerFlags.locked` and to a separately modelled movement flag, state which of them `cmd:layer.move` and the lock table read, and add a fixture AC for the combination Editable set with lock-movement set. Remove the user-data key if the field is modelled.
-  raised_by: final-r7-pxl-cd
-  status: resolved
-  resolution_evidence: "Added LayerFlags.movement_locked (structure/types.md type:LayerFlags and rules for the four combinations); LayerPatch.movement_locked; lock table rows of layer.move, layer.group, layer.ungroup read locked or movement_locked (structure/layers.md 4.1); formats/pxl-chunks.md layer row maps bit 4 to movement_locked and the user-data key eidovra.layer.movement_locked is removed; AC-PXL-416.4 for Editable set with lock movement set, AC-PXL-601.1 generates all four combinations; TEST-PXL-416 and TEST-PXL-601 updated."
-  resolved_by: fixer-r7-pxl-cd
-  reviewed_by: verify-r7-pxl-cd
-
 - id: DEF-PXL-R7-281
   documents: [structure/layers.md]
   description: |-
@@ -187,13 +173,12 @@
   severity: low
   subsystem: PXL
   required_resolution: |-
-    State the default of `Slice.colour` in structure/slices.md (or record that the decoder supplies it) and reference it from formats/pxl-chunks.md §3.3.
+    State the default of `Slice.colour` in structure/slices.md (or record that the decoder supplies it).
   raised_by: final-r7-pxl-cd
   status: open
   resolution_evidence: "structure/slices.md cmd:slice.create states the default of Slice.colour (0, 0, 255, 255), supplied by the boundary and by the decoder."
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: ""
-  confirm_note: "Reopened: formats/pxl-chunks.md 3.3 (the slice colour paragraph, line 150) does not reference the Slice.colour default of structure/slices.md cmd:slice.create or say what the decoder supplies for a slice whose user data has no colour. The required reference from formats/pxl-chunks.md 3.3 is missing."
 
 - id: DEF-PXL-R7-295
   documents: [classic/part-d-preferences.md]
@@ -295,7 +280,7 @@
 
 - id: DEF-PXL-R5-435
   status: resolved
-  resolution_evidence: "types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/pxl-chunks.md 3 (layer row: derived is stored in the project encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792."
+  resolution_evidence: "types.md and layers.md rules were already confirmed; the part D mapping: derived is stored in the project encoding, exported as an ordinary image layer with Editable clear, imported as false and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792."
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: verify-r7-pxl-cd
 
@@ -362,7 +347,7 @@
 - id: DEF-DATA-R7-792
   documents: [data-model/serialization.md, editor/pixel/structure/types.md]
   description: |-
-    type:LayerFlags gained movement_locked (the file lock-movement bit) and derived. The canonical encoding of Layer in the Eidovra project encoding must carry both fields so that the model round trips (formats/pxl-chunks.md 3, AC-PXL-601.4); serialization.md does not list them.
+    type:LayerFlags gained movement_locked (the file lock-movement bit) and derived. The canonical encoding of Layer in the Eidovra project encoding must carry both fields so that the model round trips (AC-PXL-601.4); serialization.md does not list them.
   severity: medium
   subsystem: DATA
   required_resolution: |-

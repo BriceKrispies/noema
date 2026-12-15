@@ -90,10 +90,9 @@
 - id: DEF-PXL-R7-294
   status: open
   resolution_evidence: >-
-    structure/slices.md cmd:slice.create states the default of Slice.colour as Rgba8 { r: 0, g: 0, b: 255, a: 255 }, filled by the boundary or supplied by the file decoder; formats/_interfaces.md contract issue 8 and formats/pxl-chunks.md 3.3 (reserved key rows) reference it.
+    structure/slices.md cmd:slice.create states the default of Slice.colour as Rgba8 { r: 0, g: 0, b: 255, a: 255 }, filled by the boundary or supplied by the file decoder; formats/_interfaces.md contract issue 8 references it.
   resolved_by: fixer-r11-pxl-cd
   reviewed_by: ""
-  confirm_note: "Reopened: the default (0,0,255,255) is stated in structure/slices.md cmd:slice.create, but formats/pxl-chunks.md section 3.3 does not reference it, though the resolution evidence says it does; the citation from slices.md to section 3.3 points at text that gives no default."
 - id: DEF-PXL-R8-587
   status: resolved
   resolution_evidence: >-

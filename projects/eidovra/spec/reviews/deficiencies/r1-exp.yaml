@@ -966,7 +966,7 @@
   required_resolution: 'Make cmd:sheet.export a command that builds an ExportTarget::Atlas (or a one-target profile) and calls cmd:export.compile and cmd:export.write, or remove it. Remove the Effect::Store
     sheet writes and the JobKind::SheetExport. Record the ownership split in both files. [R2 confirm: Remnants of the removed sheet job remain: sheets/index.md section 11 (line 483) says sheet rendering
     is the CanonicalRender job; sheets/requirements.md REQ-PXL-667 (line 214) says rendered by the CanonicalRender job; formats/index.md line 45 says the sprite export writes bytes through Effect::Store,
-    while pxl-chunks.md section 8 uses Effect::WriteFiles; formats/_interfaces.md line 39 lists Effect::Store for encoded file writes. Change each to cmd:export.compile and cmd:export.write.]'
+    formats/_interfaces.md line 39 lists Effect::Store for encoded file writes. Change each to cmd:export.compile and cmd:export.write.]'
   raised_by: review-r1-exp
   status: resolved
   resolution_evidence: 'cmd:sheet.export (sheets/index.md section 3, Build line) builds ExportTarget::Atlas and calls cmd:export.compile

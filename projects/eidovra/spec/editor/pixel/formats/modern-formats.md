@@ -1,6 +1,6 @@
 # QOI, WebP, CSS, FLI and FLC export, SVG options, Export for Twitter (PXL part D)
 
-Owner: PXL (part D). Identifiers: REQ-PXL-980..986, 989, 990, AC-PXL-980.1 onward, TEST-PXL-980..986, 989, 990. REQ-PXL-987 (power-of-two sheet size) is in `sheets/requirements.md`, REQ-PXL-988 (`--noinapp`) is in `classic/part-d.md`. Decisions: ADR-1229 (format set; supersedes ADR-0493), ADR-1230 (Export for Twitter), ADR-1233 (SVG options). Shared types: `formats/types.md`.
+Owner: PXL (part D). Identifiers: REQ-PXL-980..986, 989, 990, AC-PXL-980.1 onward, TEST-PXL-980..986, 989, 990. REQ-PXL-987 (power-of-two sheet size) is in `sheets/requirements.md`, Decisions: ADR-1229 (format set; supersedes ADR-0493), ADR-1230 (Export for Twitter), ADR-1233 (SVG options). Shared types: `formats/types.md`.
 
 This file closes the audit rows F05 to F09 and F14 of `docs/pixel-editor-coverage.md` (WG-6836). It adds to `other-formats.md`; the rules of `other-formats.md` §2 (common rules), §4.2 (flattening) and §7 (errors) apply here unchanged.
 

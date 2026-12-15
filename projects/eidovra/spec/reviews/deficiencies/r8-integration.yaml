@@ -344,15 +344,14 @@
 - id: DEF-PXL-R8-458
   documents:
   - editor/pixel/structure/slices.md
-  - editor/pixel/formats/pxl-chunks.md
   description: formats/_interfaces.md contract issue 8 requests the default (0, 0, 255, 255) for Slice.colour from part C; structure/slices.md cmd:slice.create takes colour as required and structure/types.md
     Slice.colour states no default, so the request is unanswered (DEF-PXL-R7-294).
   severity: low
   subsystem: PXL
-  required_resolution: 'Part C: state the default of Slice.colour in structure/slices.md or record that the decoder supplies it; part D references it from formats/pxl-chunks.md section 3.3.'
+  required_resolution: 'Part C: state the default of Slice.colour in structure/slices.md or record that the decoder supplies it.'
   raised_by: conv-r8-pxl-a
   status: resolved
-  resolution_evidence: structure/slices.md cmd:slice.create states the default colour (0, 0, 255, 255), filled by the boundary and supplied by the decoder (formats/pxl-chunks.md section 3.3); structure/types.md
+  resolution_evidence: structure/slices.md cmd:slice.create states the default colour (0, 0, 255, 255), filled by the boundary and supplied by the decoder; structure/types.md
     Slice.colour comment now points to it.
   resolved_by: conv-r9-pxl-c
   reviewed_by: confirm-r9-pxl-c

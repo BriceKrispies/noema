@@ -196,7 +196,6 @@ row marked *deviation* is recorded in the classic-editing matrix.
 | `-v`, `--verbose`, `--debug` | `--log-level info|debug` | Diagnostics |
 | `-p`, `--preview` | `--dry-run` | Show effects, do not execute |
 | `--version`, `-?`, `--help` | `version`, `--help` | |
-| `--noinapp` | `--noinapp` (accepted in any position) | The classic command line's Steam option (no Steam connection, no "in game" status, no playtime). This product has no launcher presence, so the flag changes nothing and the exit code stays 0; `--batch` has the same effect (ADR-1231; PXL `classic/part-d.md` REQ-PXL-988) |
 | `--power-of-two-size` | `export --power-of-two-size` | Round the sheet width and height up to powers of two (`SpriteSheetOptions.power_of_two`, ADR-1232; PXL `sheets/index.md` §2.9, REQ-PXL-987) |
 
 Per-file option repetition, positional file semantics and the `--ui` flag are not provided; each is a usage error with a

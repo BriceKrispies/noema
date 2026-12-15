@@ -398,7 +398,7 @@ Rows of `docs/pixel-editor-coverage.md` closed here: P02, P07, P12, P13, P16, P1
 | P16 | Eidovra offers HSL palette gradients (the audit row says RGB or HSL). |
 | P17 | Eidovra offers a button to reload palette presets and a pin icon on the Palette presets. |
 | P19 | Eidovra copies palette colors as hex values into the native clipboard. |
-| P22 | The preferences option "Draw palette separation" exists (S-PREFS). Swatch size and separation ranges are decisions. |
+| P22 | The preferences option "Draw palette separation" exists. Swatch size and separation ranges are decisions. |
 | P23 | Eidovra picks colors from the desktop. |
 | P27 | Eidovra offers slice copy & paste and duplication. |
 | P28 | Eidovra offers a "Transform" checkbox to move slices with its content (slice tool context bar). |
@@ -468,7 +468,7 @@ Nothing is left unspecified except the two owner questions above.
 ### Ledger WG-6836 slot d1: formats, sheets, CLI (audit rows F05 to F09, F14, F20, F24)
 
 Task: WG-6836. Identifiers used: REQ-PXL-980 to 990, AC-PXL-980.1 onward, TEST-PXL-980 to 990, ADR-1229 to 1233.
-New decisions superseding exclusions: ADR-1229 (supersedes ADR-0493 for the format set), ADR-1231 (supersedes ADR-0481), ADR-1230 (replaces the unnumbered PD-FMT-08 exclusion), ADR-1232 (new option), ADR-1233 (SVG options).
+New decisions superseding exclusions: ADR-1229 (supersedes ADR-0493 for the format set), ADR-1230 (replaces the unnumbered PD-FMT-08 exclusion), ADR-1232 (new option), ADR-1233 (SVG options).
 
 ## Verification summary
 
@@ -481,7 +481,6 @@ New decisions superseding exclusions: ADR-1229 (supersedes ADR-0493 for the form
 | F09 CSS | CSS save only | specified: §4, REQ-PXL-983 (export only) |
 | F14 Export for Twitter | the option applies to GIF and PNG export | specified: §7, REQ-PXL-986 |
 | F20 power-of-two sheet | CLI `--power-of-two-size` and UI option | specified: `sheets/index.md` §2.9, REQ-PXL-987 |
-| F24 `--noinapp` | CLI flag: no Steam connection, no "in game", no playtime | specified as accepted no-op: ADR-1231, REQ-PXL-988 |
 
 ## Owner decisions (decided 2026-12-12, owner: as recommended)
 
@@ -514,12 +513,12 @@ No other item of this slot touches a stored byte format of the project, an MCP t
 11. **SVG export** adopts a greedy rectangle merge and a pixel scale (ADR-1233); the document layout of `other-formats.md` §6 stays.
 12. **Export for Twitter** on an output other than Png and Gif is refused (`err:sprite.export_option_unsupported`) instead of ignored.
 13. **Power-of-two sheet** for `Packed` sets the atlas `pot`, so EXP's size search picks the sides.
-14. **`--noinapp`** is accepted in any position, with no effect and exit code 0, and logs one line under `--verbose`. `--batch` has the same effect. `--power-of-two-size` is added under the same name.
+14. **`--power-of-two-size`** is added under the same name.
 
 ## Not closed
 
 - The import rules of `other-formats.md` §5 (provisional until VER checks them) are not changed by this slot.
-- The coordinator edits: `docs/pixel-editor-coverage.md` sections 7 to 9 (the exclusion list rows for `--noinapp`, Export for Twitter, QOI/WebP/CSS and FLI/FLC export/SVG import are now closed or not exclusions), the generated `spec/decisions/README.md` and `spec/traceability/registry.json`, and the requirement counts of `implementation/dependency-graph.md` (WP-25 requirements 44 to 53 and gate tests 45 to 54, WP-26 25 to 26 and 25 to 26, WP-43 34 to 35 and 36 to 37, total 2069 to 2080), which will conflict when several slots add requirements.
+- The coordinator edits: `docs/pixel-editor-coverage.md` sections 7 to 9 (the exclusion list rows for Export for Twitter, QOI/WebP/CSS and FLI/FLC export/SVG import are now closed or not exclusions), the generated `spec/decisions/README.md` and `spec/traceability/registry.json`, and the requirement counts of `implementation/dependency-graph.md` (WP-25 requirements 44 to 53 and gate tests 45 to 54, WP-26 25 to 26 and 25 to 26, WP-43 34 to 35 and 36 to 37, total 2069 to 2080), which will conflict when several slots add requirements.
 
 
 ---
@@ -691,7 +690,7 @@ Numbers: REQ-PXL-1040 to 1079, AC-PXL-1040.n to 1079.n, TEST-PXL-1040 to 1079, A
 - Option B: a reserved sprite key `eidovra.colour_profile.icc` (Blob) holds the bytes; PNG `iCCP` is written from them.
 - Option C: B plus a project-level profile library shared by sprites.
 - Recommendation: B (the cost is one reserved key and a Blob property type check).
-- Waits: AC-PXL-1054.3, the stored-form clauses of `classic-gaps/colour-management.md` section 2, `formats/pxl-chunks.md` rows 0x2007 and `eidovra.colour_profile`, REQ-PXL-609 clause on ICC, `formats/types.md` mapping row. Everything else specified holds for every option.
+- Waits: AC-PXL-1054.3, the stored-form clauses of `classic-gaps/colour-management.md` section 2, REQ-PXL-609 clause on ICC, `formats/types.md` mapping row. Everything else specified holds for every option.
 
 ### WG-6836-e-2: a colour-management library for lookup-table profiles (security and supply chain: new dependency)
 

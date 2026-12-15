@@ -140,7 +140,7 @@
   subsystem: PXL
   required_resolution: |-
     Add the command and requirement for assigning and converting a colour profile, naming the PLAT boundary that performs the
-    conversion (formats/pxl-chunks.md section 3), the rule for pixel values after a conversion, and an acceptance criterion.
+    conversion, the rule for pixel values after a conversion, and an acceptance criterion.
   raised_by: write-r3-classic
   status: open
   resolution_evidence: ""
@@ -353,10 +353,9 @@
 - id: DEF-PXL-R3-949
   documents:
     - traceability/pixel-editor.md
-    - editor/pixel/formats/pxl-chunks-requirements.md
   description: |-
     The matrix row "Color profile assign and convert (Color Profile)" cites no requirement, and gap G7 says no requirement covers
-    the feature. REQ-PXL-609 ("Colour profile", pxl-chunks-requirements.md) already covers the colour-profile chunk: it maps the
+    the feature. REQ-PXL-609 ("Colour profile") already covers the colour-profile chunk: it maps the
     chunk to reserved keys and requires round-trip for none and sRGB with gamma, with ICC profiles marked lossy and warned. That is
     import and export of stored profile data, which is partial coverage of the Color Profile page. The gap is the assignment and
     conversion command only. Reporting the whole feature as absent overstates G7 and would send an implementer to re-specify
