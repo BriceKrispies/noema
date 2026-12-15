@@ -1,0 +1,36 @@
+{
+  "slug": "dotnet-depot-web-routes",
+  "title": "Attribute routes, conventional route tables, areas, minimal APIs, filters, validation",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/HomeController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/WorkOrdersController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/AssetsController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/TechniciansController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/StockController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/AuditActionFilter.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Models/OpenWorkOrderForm.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Route templates are assembled from controller prefixes, action templates, token replacement, ~ overrides, conventional patterns with defaults and area constraints, and nested MapGroup prefixes; filters attach globally, per controller and per group.",
+  "expected": [
+    "WorkOrdersController (attribute routes): GET work-orders/{id:int} -> Details; POST work-orders -> Open; POST work-orders/{id:int}/close -> Close; POST work-orders/{id:int}/assign -> Assign; GET work-orders/overdue/{days:int=14} -> Overdue.",
+    "AssetsController ([ApiController], [Route(\"api/[controller]\")] -> api/assets): GET api/assets/{id:int} -> Get (route name GetAsset); GET api/service-due -> ServiceDue (the ~ drops the prefix); POST api/assets/powered -> AddPowered; PUT api/assets/{id:int}/retire -> Retire; GET and HEAD api/assets/{id:int}/exists -> Exists.",
+    "StockController (area Admin, attribute routes): GET admin/stock/sorted/{column}; POST admin/stock/reorder/{partNumber}; POST admin/stock/withdraw/{partNumber}.",
+    "Conventional route table, in order: areas {area:exists}/{controller=Home}/{action=Index}/{id?}; admin_technicians admin/staff/{action=Index}/{id?} (area Admin, controller Technicians); default {controller=Home}/{action=Index}/{id?}.",
+    "HomeController (no attribute routes) is reached by default: Home/Index (also /) and Home/Shortages, any verb. Banner is NonAction and is not a route.",
+    "TechniciansController (area Admin, conventional): Admin/Technicians/Index and admin/staff/Index (any verb); ArchiveOrder is POST only.",
+    "Minimal APIs: GET /api/parts/{id:int}; GET /api/parts/stock/{partNumber}; POST /api/parts/ (method group CreatePart); GET /api/parts/shortages/; POST /api/parts/shortages/check (method group CheckShortages); GET /health.",
+    "The /api/parts group's endpoint filter (a lambda) runs for every /api/parts endpoint, including the nested /shortages group.",
+    "AuditActionFilter is a global MVC filter (Filters.AddService): OnActionExecuting and OnActionExecuted run around every controller action, not around minimal API endpoints.",
+    "RequireDepotKeyAttribute applies to every AssetsController action; OnActionExecutionAsync can short-circuit with 401.",
+    "Model-binding validation: WorkOrdersController.Open binds OpenWorkOrderForm from the body; its Range and StringLength attributes and IValidatableObject.Validate run before the action, which checks ModelState.IsValid. AssetsController gets automatic 400 responses from [ApiController]."
+  ]
+}

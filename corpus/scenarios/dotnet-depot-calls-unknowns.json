@@ -1,0 +1,30 @@
+{
+  "slug": "dotnet-depot-calls-unknowns",
+  "title": "Delegates, reflection, dynamic and expression trees as named unknowns",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Services/ReorderPolicy.cs",
+    "dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs",
+    "dotnet-depot/Quarry.Depot.Data/Sql/StockReports.cs",
+    "dotnet-depot/Quarry.Depot.Data/WorkOrderQueries.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs"
+  ],
+  "category": "dynamic-eval",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "A delegate field, an event, a MethodInfo.Invoke, dynamic member access and a compiled expression each hide the callee; an ingestor must name each as an unknown with its kind instead of dropping it or guessing, and must not treat an Expression<> lambda body as executed code.",
+  "expected": [
+    "ReorderPolicy.Check invokes the field _isLow: a delegate-invocation unknown whose candidates are the two lambdas assigned in the ReorderPolicy constructor.",
+    "ReorderPolicy.Check raises the event Low (Low?.Invoke): a delegate-invocation unknown; PartsEndpoints.CheckShortages subscribes one lambda to it.",
+    "StockReports invokes the Func<IDbConnection> field _open in every method; its only value is the constructor lambda creating SqlConnection.",
+    "ReportPluginLoader.Render calls Type.GetType, Activator.CreateInstance and MethodInfo.Invoke: reflection unknowns; the target type comes from the setting Depot:Plugins:ReportFormatter.",
+    "ReportPluginLoader.Summary binds Count and Short on a dynamic ExpandoObject: dynamic-binding unknowns.",
+    "ReorderPolicy.OpenOlderThan returns an Expression<Func<WorkOrder,bool>> lambda; its body is data, not a call made by OpenOlderThan. ReorderPolicy.ForBay builds one with Expression.Property/Equal/Lambda.",
+    "ReorderPolicy.Describe calls Expression<>.Compile and invokes the result: an expression-compile unknown.",
+    "WorkOrderQueries.MatchingAsync passes an Expression<> to Queryable.Where; it is translated by the provider, not executed.",
+    "RequireDepotKeyAttribute.OnActionExecutionAsync invokes the ActionExecutionDelegate parameter next: a delegate unknown supplied by the framework."
+  ]
+}

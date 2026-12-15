@@ -1,0 +1,35 @@
+{
+  "slug": "dotnet-depot-liveness",
+  "title": "What is live without a direct caller",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/Clock.cs",
+    "dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/HomeController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerModule.cs",
+    "dotnet-depot/Quarry.Depot.Data/DepotContext.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Global.asax.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/ReportsAreaRegistration.cs",
+    "dotnet-depot/Quarry.Depot.Web/Models/OpenWorkOrderForm.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Almost nothing here has a source caller: handlers, consumers, filters, validation, model building and the Global.asax methods are invoked by frameworks, and some types are only constructed by DI or reflection, so a caller-based dead-code pass would report most of the app dead.",
+  "expected": [
+    "Live as framework callbacks (they override or implement an out-of-scope contract): every Consume(ConsumeContext<T>) of an IConsumer<T>, every Handle of IRequestHandler<,>/INotificationHandler<>/IPipelineBehavior<,>/IRequestExceptionHandler<,,>, every Process of IRequestPreProcessor<>/IRequestPostProcessor<,>, AuditActionFilter.OnActionExecuting/OnActionExecuted, RequireDepotKeyAttribute.OnActionExecutionAsync, OpenWorkOrderForm.Validate, DepotContext.OnModelCreating, LegacyDepotContext.OnModelCreating, WorkerModule.Load, ReportsAreaRegistration.RegisterArea and AreaName, CounterAuditAttribute.OnActionExecuting/OnActionExecuted.",
+    "CounterApplication.Application_Start and Application_Error are live only by naming convention of the ASP.NET host: they implement no interface and override nothing.",
+    "SystemClock, PartsCatalog, EfRepository<T>, RepairScheduler, LogNotifier and PagerNotifier are constructed only by a DI container, never by a new expression in source.",
+    "CsvReportFormatter and CsvReportFormatter.Render are reached only by reflection from configuration; statically they have no constructor call.",
+    "HomeController.Banner is public but marked NonAction: it is not an action and has no caller.",
+    "ToolRetiredConsumer is live as a framework callback but no message ever reaches it (see dotnet-depot-bus-consumers).",
+    "QuoteFormatter is constructed by the registration lambda but IQuoteFormatter is never resolved, so QuoteFormatter.Format is unreachable.",
+    "CachingBehavior<,> implements IPipelineBehavior<,> but is registered nowhere: implementing the contract does not make it live.",
+    "The static readonly Log fields (log4net, Serilog ForContext) run their initialisers when their type is first used.",
+    "Members with no caller and no framework contract (dead): WorkOrderQueries.MatchingAsync, OutOfStock, SetStatusAsync and ArchiveClosed; ReorderPolicy.OpenOlderThan, ForBay and Describe; StockReports.PurgeAudit; QuoteCache.Get."
+  ]
+}

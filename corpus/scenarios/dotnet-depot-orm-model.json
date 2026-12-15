@@ -1,0 +1,40 @@
+{
+  "slug": "dotnet-depot-orm-model",
+  "title": "EF Core and EF6 model inventory: tables, keys, navigations, many-to-many, TPT",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Data/DepotContext.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/Assets.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/WorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/Technician.cs",
+    "dotnet-depot/Quarry.Depot.Data/WorkOrderQueries.cs",
+    "dotnet-depot/Quarry.Depot.Data/Repositories.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/AssetsController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/TechniciansController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/LegacyDepotContext.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/LegacyEntities.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/CounterRepository.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Table names come from three places (a [Table] attribute, a fluent ToTable call, a convention), a many-to-many join table may have no name in source at all, and table-per-type spreads one entity over two tables; OnModelCreating is configuration, so none of its calls are data access.",
+  "expected": [
+    "DepotContext DbSets: Assets (Asset), PoweredTools (PoweredTool), HandTools (HandTool), WorkOrders (WorkOrder), Parts (Part), Technicians (Technician), Certifications (Certification).",
+    "Tables by [Table]: PoweredTool -> powered_tools, WorkOrder -> work_orders, Part -> parts. By fluent ToTable: Asset -> assets, HandTool -> hand_tools, Technician -> technicians, Certification -> certifications.",
+    "Asset uses table-per-type (UseTptMappingStrategy): PoweredTool rows span assets + powered_tools, HandTool rows span assets + hand_tools, joined on Id.",
+    "Keys: Asset.Id (HasKey), Technician.Id (HasKey), WorkOrder.Id ([Key]), Part.Id and Certification.Id by convention; unique index on Part.PartNumber.",
+    "Navigations: WorkOrder.Asset -> Asset (FK AssetId, required), WorkOrder.Technician -> Technician (FK TechnicianId, optional), inverses Asset.WorkOrders and Technician.WorkOrders.",
+    "Many-to-many: Technician.Certifications <-> Certification.Technicians through technician_certifications (named by UsingEntity); WorkOrder.Parts <-> Part.WorkOrders through a join table with no name in source (the runtime model calls it PartWorkOrder).",
+    "Include paths: WorkOrderQueries.LoadAsync includes Asset, Parts, Technician and Technician.Certifications (ThenInclude); TechniciansController.Index includes Certifications.",
+    "SaveChanges flushes: EfRepository<T>.AddAsync, WorkOrderQueries.CloseAsync, AssetsController.Retire (all SaveChangesAsync).",
+    "DepotContext.OnModelCreating is model configuration: no call in it is a read or write sink.",
+    "EF6 LegacyDepotContext DbSets: Items (CounterItem), Members, Skills, Loans; connection string name LegacyDepot.",
+    "EF6 tables: CounterItem -> counter_items, LoanableTool -> loanable_tools, Consumable -> consumables (TPT by ToTable on each type); members, skills, loans by [Table]; Member.Skills <-> Skill.Members through member_skills (MemberId, SkillId) by Map.",
+    "EF6 Loan key is LoanId ([Key]); Loan.Tool -> LoanableTool (FK ToolId), Loan.Member -> Member (FK MemberId).",
+    "EF6 include paths: CounterRepository.OpenLoans includes Tool (string path) and Member.Skills (lambda); SaveChanges flushes in CheckOut, Return and CatalogController.Restock."
+  ]
+}

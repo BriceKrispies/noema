@@ -1,0 +1,25 @@
+{
+  "slug": "dotnet-depot-change-impact",
+  "title": "An edit to one query changes the sink sets of three entry points",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/changes/shortages-join-work-orders.patch",
+    "dotnet-depot/Quarry.Depot.Data/Sql/StockReports.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/PartsCatalog.cs",
+    "dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/HomeController.cs"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "The second snapshot differs in one method body; only the entry points whose reachable sinks pass through that method should be reported, and the new table read must appear in their sink sets.",
+  "expected": [
+    "Apply changes/shortages-join-work-orders.patch (git apply -p1 inside dotnet-depot) to get the second snapshot.",
+    "Changed member: Quarry.Depot.Data.Sql.StockReports.BelowReorderLevel. No other member changes.",
+    "Its SQL now reads parts and PartWorkOrder (before: parts only).",
+    "Entry points whose sink sets change (they gain a read of PartWorkOrder): GET /api/parts/shortages/, POST /api/parts/shortages/check, Home/Shortages.",
+    "Entry points not affected include POST work-orders, every admin/stock route, every legacy route and every worker entry point."
+  ]
+}

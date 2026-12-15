@@ -1,0 +1,29 @@
+{
+  "slug": "dotnet-depot-mediator",
+  "title": "Requests to handlers, notifications fan out, one request has no handler",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/GetWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/WorkOrderOpened.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/MediatorRegistration.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/WorkOrdersController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/TechniciansController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Scheduling/ScheduleRepair.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Send and Publish take the request as an argument; the handler is the class whose IRequestHandler<TRequest,...> type argument equals the argument's static type, so the edge exists only by matching generic arguments across the assembly.",
+  "expected": [
+    "OpenWorkOrder (IRequest<int>, ICommand) -> OpenWorkOrderHandler.Handle; sent by WorkOrdersController.Open through IMediator.Send.",
+    "GetWorkOrder (IRequest<WorkOrderView?>) -> GetWorkOrderHandler.Handle; sent by WorkOrdersController.Details.",
+    "CloseWorkOrder (IRequest<bool>, ICommand) -> CloseWorkOrderHandler.Handle; sent by WorkOrdersController.Close.",
+    "ArchiveWorkOrder (IRequest, ICommand) has no handler: it is an unhandled request, sent by TechniciansController.ArchiveOrder through ISender.Send.",
+    "ScheduleRepair (IRequest<string>) -> ScheduleRepairHandler.Handle in the worker; sent by RepairRequestedConsumer.Consume through ISender.Send.",
+    "WorkOrderOpened (INotification) is published by OpenWorkOrderHandler.Handle through IPublisher.Publish and fans out to PublishRepairRequest.Handle and CacheOpeningQuote.Handle. Notifications do not pass through pipeline behaviors."
+  ]
+}
