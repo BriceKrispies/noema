@@ -1,14 +1,26 @@
 import Noema.Query.Datalog.Eval
 import Noema.Query.Census
+import Noema.Query.Relations
+import Noema.Query.SynRel
+import Noema.Query.Derived
 import Noema.Graph.Hash
 /-!
 # Datalog over the query index: the base relations
 
-The relations a program reads, taken from the index of one snapshot and the tokens of its layer-1 trees
-(`docs/design/query-datalog.md`). Pure: the tokens of a file are given by the caller.
+The relations a program reads (`docs/design/query-datalog.md`, `docs/design/extractors-as-rules.md`), taken from one
+snapshot: its index (constructs, facts, files), the tokens and trees of its layer-1 files, the resolver rows
+(`q.Rows`, `Noema.Query.Relations`) and the rows of the last derivation (`q.Derived`). Every one of them is reserved: a
+program cannot define it.
+
+Relations are materialised on demand: a program gets the rows of the relations it names, and those its built-ins read
+(`eval_string` reads `const_value`, `literal`, the template texts, `child`, `text`, `resolves` and `assign`; `inside`
+reads `node`). When every `node` literal of a program names its kind, only nodes of those kinds are made, and `langs`
+keeps the syntax relations to the files of those grammars. The index of a relation on the positions a literal binds
+(`node` by kind, `child` by parent and by child) is built when first asked for (`Db.index`). Pure: the caller gives
+the tokens and the walked trees of a file.
 -/
 namespace Noema.Query.Datalog
-open Noema.Query Noema.Hash
+open Noema.Query Noema.Hash Noema.Layer1
 
 /-- The last part of a construct key: its name as written in the source, without a `#n` duplicate mark. -/
 def shortName (key : String) : String :=
@@ -26,32 +38,179 @@ def bodyHash (c : Construct) (toks : Array Tok) : String :=
 
 def s (x : String) : Val := .str x
 
-/-- Every base relation of an index. -/
-def baseRelations (ix : Index) (toksOf : String → Option (Array Tok)) : List (String × Rel) :=
-  let constructs := ix.constructs.map fun c => [s c.name, s c.kind, s c.file, .nat c.sl, .nat c.el]
-  let facts := ix.facts.filterMap fun
-    | .edge rel src dst how a => some [s rel, s src, s dst, s how, s a.file, .nat a.sl]
-    | .unknown .. => none
-  let unknowns := ix.facts.filterMap fun
-    | .unknown rel src hint reason a => some [s rel, s src, s hint, s reason, s a.file, .nat a.sl]
-    | .edge .. => none
-  let byFile : Std.HashMap String (Array Construct) := ix.constructs.foldl (fun m c =>
-    if c.file.isEmpty || c.sl == 0 then m else m.insert c.file ((m.getD c.file #[]).push c)) {}
-  let bodies := byFile.fold (fun acc file cs =>
-    match toksOf file with
-    | none => acc
-    | some toks => cs.foldl (fun acc c => acc.push [s c.name, s (bodyHash c toks)]) acc) #[]
-  [("construct", constructs), ("fact", facts), ("unknown", unknowns), ("body", bodies),
-   ("file", ix.files.map fun f => [s f])]
+/-- The syntax relations, each made from the layer-1 trees. -/
+def syntaxNames : List String := ["node", "child", "text", "literal", "region", "encloses"]
 
-/-- Rules every program starts with. -/
+/-- Every reserved base relation. -/
+def reservedNames : List String :=
+  ["construct", "fact", "unknown", "body", "file", "derived", "derived_unknown", "fired"] ++ syntaxNames ++
+    Relations.names
+
+/-- Where the base relations come from. -/
+structure Source where
+  ix : Index
+  toksOf : String → Option (Array Tok)
+  /-- the walked trees of a layer-1 file, its own first (`SynRel.fileTrees`); `[]` for a file kept as bytes -/
+  treesOf : String → Except String (List SynRel.STree) := fun _ => .ok []
+  /-- a grammar's literal form -/
+  literalForm : String → LiteralForm := fun _ => {}
+  rowSets : List Relations.RowSet := []
+  derived : List DFact := []
+  /-- the stored `fired` counts of the last derivation -/
+  fired : List (String × Nat) := []
+  /-- keep the syntax relations to files of these grammars -/
+  langs : Option (List String) := none
+
+/-- The predicates a program names, and those its built-ins read. -/
+def namedPreds (rules : List Rule) : List String :=
+  let lits := rules.flatMap fun r => r.body
+  let atoms := lits.flatMap fun
+    | .simple (.pos a) => [a.pred]
+    | .simple (.neg a) => [a.pred]
+    | .simple (.cmp ..) => []
+    | .agg _ _ _ body => body.filterMap fun | .pos a => some a.pred | .neg a => some a.pred | .cmp .. => none
+  let extra := (if atoms.contains "eval_string" then
+      ["const_value", "literal", "@template", "child", "text", "resolves", "assign", "node"] else []) ++
+    (if atoms.contains "inside" then ["node"] else [])
+  (atoms ++ extra).eraseDups
+
+/-- The kinds every `node` literal names, `none` when one leaves the kind open (or a built-in needs every node). -/
+def nodeKinds (rules : List Rule) : Option (List String) := Id.run do
+  let lits := rules.flatMap fun r => r.body
+  let atoms : List Atom := lits.flatMap fun
+    | .simple (.pos a) => [a]
+    | .simple (.neg a) => [a]
+    | .simple (.cmp ..) => []
+    | .agg _ _ _ body => body.filterMap fun | .pos a => some a | .neg a => some a | .cmp .. => none
+  if atoms.any (fun a => a.pred == "eval_string" || a.pred == "inside") then return none
+  let mut ks : List String := []
+  for a in atoms do
+    if a.pred == "node" then
+      match a.args[1]? with
+      | some (Term.val (Val.str k)) => ks := ks ++ [k]
+      | _ => return none
+  return some ks.eraseDups
+
+/-- The syntax rows a program needs, the grammar of each file, and the files whose trees could not be read. -/
+def syntaxRows (src : Source) (w : SynRel.Want) : SynRel.Rows × Std.HashMap String String × List String := Id.run do
+  let mut byFile : Std.HashMap String (Array SynRel.Span) := {}
+  for c in src.ix.constructs do
+    if !c.file.isEmpty && c.sl > 0 then
+      byFile := byFile.insert c.file ((byFile.getD c.file #[]).push ⟨c.name, c.sl, c.sc, c.el, c.ec⟩)
+  let mut rows : SynRel.Rows := {}
+  let mut gs : Std.HashMap String String := {}
+  let mut bad : List String := []
+  for path in src.ix.files do
+    match src.treesOf path with
+    | .error e => bad := bad ++ [s!"{path}: {e}"]
+    | .ok ts =>
+      match ts.head? with
+      | some h => gs := gs.insert path h.grammar
+      | none => pure ()
+      for t in ts do
+        if (src.langs.map (·.contains t.grammar)).getD true then
+          -- an embedded tree is held where its region node is in the host
+          let at_ := if t.file == path then none else
+            (SynRel.spanOf ts (SynRel.topId t.file)).map fun n => (n.sl, n.sc, n.el, n.ec)
+          rows := rows.add w (src.literalForm t.grammar) (byFile.getD path #[]) path at_ t
+  return (rows, gs, bad)
+
+/-- The base relations a program needs from a source, every other reserved relation empty; and the files whose trees
+could not be read. -/
+def baseFor (src : Source) (rules : List Rule) : List (String × Rel) × List String := Id.run do
+  let ix := src.ix
+  let want := namedPreds rules
+  let has (p : String) := want.contains p
+  let mut out : List (String × Rel) := []
+  if has "construct" then
+    out := out ++ [("construct", ix.constructs.map fun c => [s c.name, s c.kind, s c.file, .nat c.sl, .nat c.el])]
+  if has "fact" then
+    out := out ++ [("fact", ix.facts.filterMap fun
+      | .edge rel src dst how a => some [s rel, s src, s dst, s how, s a.file, .nat a.sl]
+      | .unknown .. => none)]
+  if has "unknown" then
+    out := out ++ [("unknown", ix.facts.filterMap fun
+      | .unknown rel src hint reason a => some [s rel, s src, s hint, s reason, s a.file, .nat a.sl]
+      | .edge .. => none)]
+  if has "body" then
+    let byFile : Std.HashMap String (Array Construct) := ix.constructs.foldl (fun m c =>
+      if c.file.isEmpty || c.sl == 0 then m else m.insert c.file ((m.getD c.file #[]).push c)) {}
+    out := out ++ [("body", byFile.fold (fun acc file cs =>
+      match src.toksOf file with
+      | none => acc
+      | some toks => cs.foldl (fun acc c => acc.push [s c.name, s (bodyHash c toks)]) acc) #[])]
+  if has "file" then out := out ++ [("file", ix.files.map fun f => [s f])]
+  if has "derived" then
+    out := out ++ [("derived", src.derived.toArray.filterMap fun
+      | ⟨.edge rel a b how at_, _, _⟩ => some [s rel, s a, s b, s how, s at_.file, .nat at_.sl]
+      | _ => none)]
+  if has "derived_unknown" then
+    out := out ++ [("derived_unknown", src.derived.toArray.filterMap fun
+      | ⟨.unknown rel a h r at_, _, _⟩ => some [s rel, s a, s h, s r, s at_.file, .nat at_.sl]
+      | _ => none)]
+  if has "fired" then out := out ++ [("fired", src.fired.toArray.map fun (r, n) => [s r, .nat n])]
+  -- resolver rows
+  let rowsOf (rel : String) : Rel := match Relations.spec? rel with
+    | none => #[]
+    | some sp => src.rowSets.foldl (fun acc rs => if rs.rel == rel then
+        rs.rows.foldl (fun acc cols => acc.push (Relations.tupleOf sp cols)) acc else acc) #[]
+  for rel in Relations.names do
+    if has rel && rel != "resolves" then out := out ++ [(rel, rowsOf rel)]
+  if has "resolves" then
+    let calls := (rowsOf "call").filterMap fun t => match t with | [site, _, target, _] => some [site, target] | _ => none
+    out := out ++ [("resolves", rowsOf "resolves" ++ calls)]
+  -- syntax rows
+  -- literals the resolver cooks need the kinds of the nodes its constants sit on
+  let fromResolver := has "literal" && src.rowSets.any (·.rel == "const_value")
+  let w : SynRel.Want := {
+    node := has "node" || fromResolver, kinds := (if has "node" then nodeKinds rules else some []),
+    child := has "child", text := has "text", literal := has "literal", region := has "region",
+    encloses := has "encloses", template := has "@template" }
+  let mut bad : List String := []
+  if syntaxNames.any has || has "@template" then
+    let (rows, gs, b) := syntaxRows src (if fromResolver && !has "node" then { w with kinds := none } else w)
+    bad := b
+    -- a literal the resolver cooks (`LiteralForm.fromResolver`) is its `const_value`
+    let resolverLits : Rel := if !fromResolver then #[] else Id.run do
+      let kinds : Std.HashMap String String := rows.node.foldl (fun m t => match t with
+        | [.str id, .str k, _, _, _] => m.insert id k | _ => m) {}
+      let mut ls : Rel := #[]
+      for t in rowsOf "const_value" do
+        match t with
+        | [.str id, v] =>
+          let lf := src.literalForm (gs.getD ((id.splitOn "#").headD id) "")
+          let ok := lf.fromResolver && lf.strings.contains (kinds.getD id "")
+          if ok then ls := ls.push [s id, v]
+        | _ => pure ()
+      return ls
+    let nodes := if has "node" then
+      (match w.kinds with | some ks => rows.node.filter (fun t => match t[1]? with | some (Val.str k) => ks.contains k | _ => false)
+                          | none => rows.node) else #[]
+    out := out ++ [("node", nodes), ("child", rows.child), ("text", rows.text), ("literal", rows.literal ++ resolverLits),
+      ("region", rows.region), ("encloses", rows.encloses), ("@template", rows.template)]
+  let named := out.map (·.1)
+  return (out ++ (reservedNames.filter (!named.contains ·)).map (·, #[]), bad)
+
+/-- Every base relation of an index and its tokens (no syntax, resolver or derived rows). -/
+def baseRelations (ix : Index) (toksOf : String → Option (Array Tok)) : List (String × Rel) :=
+  (baseFor { ix, toksOf } [{
+    head := ⟨"q", []⟩, line := 0,
+    body := ["construct", "fact", "unknown", "body", "file"].map (fun p => Lit.simple (.pos ⟨p, []⟩)) }]).1
+
+/-- Rules every query program starts with: the link steps' facts and the derived ones together. -/
 def prelude : String := "
 calls(A, B) :- fact(\"calls\", A, B, _, _, _).
+calls(A, B) :- derived(\"calls\", A, B, _, _, _).
 effect(A, E) :- fact(\"effect\", A, E, _, _, _).
+effect(A, E) :- derived(\"effect\", A, E, _, _, _).
 consumes(A, E) :- fact(\"consumes\", A, E, _, _, _).
+consumes(A, E) :- derived(\"consumes\", A, E, _, _, _).
 provides(A, E) :- fact(\"provides\", A, E, _, _, _).
+provides(A, E) :- derived(\"provides\", A, E, _, _, _).
 reads(A, X) :- fact(\"reads\", A, X, _, _, _).
+reads(A, X) :- derived(\"reads\", A, X, _, _, _).
 writes(A, X) :- fact(\"writes\", A, X, _, _, _).
+writes(A, X) :- derived(\"writes\", A, X, _, _, _).
 lines(F, L) :- construct(F, _, _, S, E), S > 0, L = E - S + 1.
 "
 
@@ -67,14 +226,19 @@ private def demo : List (String × Rel) :=
   [("construct", #[[s "f", s "fn", s "a.ts", .nat 1, .nat 3], [s "g", s "fn", s "b.ts", .nat 1, .nat 9],
                    [s "h", s "fn", s "b.ts", .nat 10, .nat 12]]),
    ("fact", #[[s "calls", s "g", s "f", s "", s "b.ts", .nat 2], [s "calls", s "h", s "f", s "", s "b.ts", .nat 11]]),
+   ("derived", #[[s "calls", s "f", s "g", s "rule:x.dl:1@q.rule:0", s "a.ts", .nat 2]]),
    ("unknown", #[]), ("body", #[[s "f", s "x"], [s "h", s "x"]]), ("file", #[[s "a.ts"], [s "b.ts"]])]
 
 #guard (run demo "hot(F, N) :- construct(F, _, _, _, _), N = count A : (calls(A, F)), N > 0. ? hot(F, N).").toOption.map
-  (·.map fun (_, rows) => rows.map Tuple.line) == some [["f\t2"]]
+  (·.map fun (_, rows) => rows.map Tuple.line) == some [["f\t2", "g\t1"]]
 #guard (run demo "dup(A, B) :- body(A, H), body(B, H), A < B. ? dup(A, B).").toOption.map
   (·.map fun (_, rows) => rows.map Tuple.line) == some [["f\th"]]
 #guard (run demo "long(F, L) :- lines(F, L), L > 5. ? long(F, L).").toOption.map
   (·.map fun (_, rows) => rows.map Tuple.line) == some [["g\t9"]]
 #guard shortName "ts:src/a.ts:Outer.inner#2" == "inner"
+-- a resolver relation is reserved even when the program does not read it
+#guard (match evaluate (baseFor { ix := {}, toksOf := fun _ => none } []).1 (({ rules := [{ head := ⟨"call", []⟩, body := [], line := 1 }] } : Program)) with
+  | .error e => e.startsWith "datalog.reserved" | .ok _ => false)
+#guard nodeKinds [{ head := ⟨"p", [.var "X"]⟩, line := 1, body := [.simple (.pos ⟨"node", [.var "X", .val (.str "call_expression"), .var "_", .var "_", .var "_"]⟩)] }] == some ["call_expression"]
 
 end Noema.Query.Datalog
