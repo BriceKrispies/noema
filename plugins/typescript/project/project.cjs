@@ -85,9 +85,9 @@ function scalarEdit(ts,before,texts,stored,file,symbol,value) {
 }
 function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
-    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name"].map(k=>[k,{type:"string"}]))});
-  if (!["ingest","write","set-constant","rename","verify"].includes(cmd) || !o.db || !o.repo)
-    throw Error("usage: node project.cjs ingest|write|verify|set-constant|rename --db DB --repo NAME");
+    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases"].map(k=>[k,{type:"string"}]))});
+  if (!["ingest","write","set-constant","rename","verify","observe"].includes(cmd) || !o.db || !o.repo)
+    throw Error("usage: node project.cjs ingest|write|verify|set-constant|rename|observe --db DB --repo NAME");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
   const stored=JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo]));
@@ -96,7 +96,8 @@ function main(args) {
     if (!o.out || !stored.files.length) throw Error("write requires an existing project and a new destination");
     writeTree(stored.files,path.resolve(o.out)); return;
   }
-  const tools=toolchain(o.tslib || process.env.TSLIB || path.join(process.env.APPDATA || "","npm/node_modules/typescript/lib"));
+  const lib=path.resolve(o.tslib || process.env.TSLIB || path.join(process.env.APPDATA || "","npm/node_modules/typescript/lib"));
+  const tools=toolchain(lib);
   let texts;
   if (cmd==="ingest") {
     if (!o.root) throw Error("ingest requires --root");
@@ -130,7 +131,18 @@ function main(args) {
       const crypto=require("node:crypto");
       envelope.expected=Object.fromEntries(result.files.map(f=>[f.path,crypto.createHash("sha256").update(texts.get(f.path)).digest("hex")]));
       fs.writeFileSync(input,JSON.stringify(envelope));
-      process.stdout.write(native(exe,[cmd==="verify"?"project-verify":"project-commit","--db",db,input]));
+      const verify=cmd==="verify" || cmd==="observe";
+      const receipt=native(exe,[verify?"project-verify":"project-commit","--db",db,input]);
+      if(cmd==="observe") {
+        if(!o.cases) throw Error("observe requires --cases FILE");
+        const root=path.join(staged,"source"), exp=path.join(staged,"checked.tsx1");
+        writeTree(stored.files,root);
+        native(process.execPath,[path.resolve(__dirname,"../export/tsexport.cjs"),"--tslib",lib,
+          "--project",path.join(root,"tsconfig.json"),"--out",exp]);
+        process.stdout.write(native(exe,["js-observe",exp,root,path.resolve(o.cases)]));
+        return;
+      }
+      process.stdout.write(receipt);
     }
     console.log(JSON.stringify({files:result.files.length,symbols:result.query.symbols.length,facts:result.query.facts.length,
       outputs:Object.fromEntries(result.products),...(change ? {old:change.old,value:change.value} : {})}));
