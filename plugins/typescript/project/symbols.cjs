@@ -3,7 +3,7 @@
 function facts(ts,program,files) {
   const checker = program.getTypeChecker();
   const owned = new Set(files);
-  const symbols = new Map(), rows = [], keys = new Map();
+  const symbols = new Map(), rows = [], keys = new Map(), constants = new Map();
   const fileName = sf => sf.fileName.slice("/project/".length);
   const position = (sf,n) => {
     const {line,character} = sf.getLineAndCharacterOfPosition(n);
@@ -55,6 +55,20 @@ function facts(ts,program,files) {
     rows.push(row);
   }
   const typeText = (t,n) => checker.typeToString(t,n,ts.TypeFormatFlags.NoTruncation);
+  function constant(node,value) {
+    const symbol=subject(node);
+    add("constant",symbol,JSON.stringify(value),node.name);
+    let kind=typeof value, encoded=String(value);
+    if(kind==="number") {
+      const bits=Buffer.alloc(8);
+      bits.writeDoubleBE(value);
+      kind="f64"; encoded=bits.toString("hex");
+    }
+    // Noema strings consist of Unicode scalar values. Retain a spelling in
+    // the syntax tree for literals with lone surrogates; they need a JS string value.
+    if(kind==="string" && Buffer.from(encoded).toString("utf8")!==encoded) return;
+    constants.set(symbol,{symbol,kind,value:encoded});
+  }
   function walk(n,scope) {
     if (ts.isFunctionLike(n) || ts.isClassLike(n) || ts.isModuleDeclaration(n)) scope = subject(n);
     if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) {
@@ -82,12 +96,15 @@ function facts(ts,program,files) {
       const signature = subject(sig);
       if (signature) add("signature",scope,signature,n);
     }
-    if (ts.isVariableDeclaration(n) && n.initializer && ts.isIdentifier(n.name) &&
-        (n.parent.flags & ts.NodeFlags.Const) && (ts.isStringLiteral(n.initializer) || ts.isNumericLiteral(n.initializer)))
-      add("constant",subject(n),JSON.stringify(ts.isStringLiteral(n.initializer) ? n.initializer.text : Number(n.initializer.text)),n.name);
+    if (ts.isVariableDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && (n.parent.flags & ts.NodeFlags.Const)) {
+      const v=n.initializer;
+      if(ts.isStringLiteral(v)) constant(n,v.text);
+      else if(ts.isNumericLiteral(v)) constant(n,Number(v.text));
+      else if(v.kind===ts.SyntaxKind.TrueKeyword || v.kind===ts.SyntaxKind.FalseKeyword) constant(n,v.kind===ts.SyntaxKind.TrueKeyword);
+    }
     if (ts.isEnumMember(n)) {
       const value=checker.getConstantValue(n);
-      if (value!==undefined) add("constant",subject(n),JSON.stringify(value),n.name);
+      if (value!==undefined) constant(n,value);
     }
     ts.forEachChild(n,c => walk(c,scope));
   }
@@ -106,6 +123,6 @@ function facts(ts,program,files) {
       add(value ? "exports-value" : "exports-type",root,dest,sf,"outside-project",exp.getName());
     }
   }
-  return {symbols:[...symbols.values()],facts:rows};
+  return {symbols:[...symbols.values()],facts:rows,constants:[...constants.values()]};
 }
 module.exports = {facts};

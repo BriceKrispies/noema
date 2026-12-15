@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import struct
 import tempfile
 import zipfile
 
@@ -29,7 +30,6 @@ def main():
     pins = json.loads((repo / "plugins/typescript/pins.json").read_text())["typescript"]["files"]
     if digest((lib / "tsc.js").read_bytes()) != pins["lib/tsc.js"]:
         raise ValueError("reference compiler differs from its reviewed pin")
-    js = repo / "plugins/typescript/project/project.cjs"
     packed = subprocess.check_output(["git", "-C", repo, "archive", "--format=zip", "HEAD", "corpus/web"])
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -37,8 +37,8 @@ def main():
             archive.extractall(tmp)
         original = tmp / "corpus/web"
         db = tmp / "project.db"
-        cmd = ["node", js]
-        flags = ["--repo", "quarry-web", "--db", db, "--bin", prefix, "--tslib", lib]
+        cmd = [prefix, "project"]
+        flags = ["--repo", "quarry-web", "--db", db, "--tslib", lib]
 
         def use(action, *extra, ok=True):
             return run(*cmd, action, *flags, *extra, ok=ok)
@@ -46,6 +46,41 @@ def main():
         def compile_project(root, out):
             run("node", lib / "tsc.js", "-p", root / "tsconfig.json", "--outDir", out)
             return {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+
+        def scalar(id_suffix):
+            shell = binary / ("noema.exe" if os.name == "nt" else "noema")
+            def rpc(method, args):
+                return json.loads(run(shell, "--db", db, "call", method, json.dumps(args)))["result"]
+            objects = rpc("object.list", {"prefix": "ts.project.constant:quarry-web:src/fees/flags.ts",
+                                          "limit": 100})["objects"]
+            oid, = [row["id"] for row in objects if row["id"].endswith(id_suffix)]
+            result = rpc("expr.eval", {"expr": {"ref": [oid, []]}})["result"]
+            if result["outcome"] != "value":
+                raise ValueError(result)
+            return struct.unpack(">d", result["value"]["f64bits"].to_bytes(8, "big"))[0]
+
+        cases = tmp / "enum-cases.tsv"
+        cases.write_text("".join(f"case-{v}\tsrc/fees/flags.ts:toolClassName\tnum:{struct.pack('>d',v).hex()}\n"
+                                 for v in (3,7)), encoding="ascii")
+
+        def machine(expected, include_corpus=False):
+            inputs = cases
+            if include_corpus:
+                agreement = repo / "plugins/typescript/agreement"
+                inputs = tmp / "project-cases.tsv"
+                inputs.write_bytes((agreement / "web.cases.tsv").read_bytes().rstrip(b"\r\n") + b"\n" + cases.read_bytes())
+            rows = [json.loads(s) for s in use("observe", "--cases", inputs).splitlines()]
+            if include_corpus:
+                golden = [line.split("\t", 1) for line in (agreement / "web.node.tsv").read_text(encoding="utf8").splitlines()]
+                observed = [[r["id"], r["outcome"]] for r in rows[:-2]]
+                if observed != golden:
+                    differences = [(a[0], b[0]) for a, b in zip(observed, golden) if a != b]
+                    raise ValueError(("stored corpus differs from recorded Node", len(observed), len(golden), differences[:12]))
+                print(f"Stored corpus matched all {len(golden)} recorded Node cases.", flush=True)
+                rows = rows[-2:]
+            want = ["str:" + s.encode("utf-16-be").hex() for s in expected]
+            if [row["outcome"] for row in rows] != want or [row["id"] for row in rows] != ["case-3", "case-7"]:
+                raise ValueError(("lowered function disagrees with Node", rows, expected))
 
         result = json.loads(use("ingest", "--root", original).splitlines()[-1])
         original_js = compile_project(original, tmp / "initial-js")
@@ -63,6 +98,9 @@ def main():
         if compile_project(baseline, tmp / "baseline-js") != original_js:
             raise ValueError("tsc emitted different bytes from the reconstructed project")
         use("verify")
+        if scalar("Weekend") != 1 or scalar("Plasma") != 3:
+            raise ValueError("reference machine did not reproduce original enum values")
+        machine(["Plasma", "class 7"], include_corpus=True)
         callers = run(query, "--db", db, "callers", "allSlots")
         if "slotGrid" not in callers:
             raise ValueError(("missing direct caller", callers))
@@ -72,6 +110,9 @@ def main():
         use("set-constant", "--file", flags_path, "--symbol", "FeeFlag.Weekend", "--value", "8")
         use("set-constant", "--file", flags_path, "--symbol", "ToolClassId.Plasma", "--value", "7")
         use("verify")
+        if scalar("Weekend") != 8 or scalar("Plasma") != 7:
+            raise ValueError("reference machine did not reproduce edited enum values")
+        machine(["class 3", "Plasma"])
         edited = tmp / "edited"
         use("write", "--out", edited)
         for f in files:
