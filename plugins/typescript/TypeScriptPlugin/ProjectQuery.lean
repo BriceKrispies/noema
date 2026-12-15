@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Noema.Api.Json
 import Noema.Query.Model
+import NoemaShell.CallSites
 
 /-! Publish project-local compiler symbols, references, inferred types and
 resolved signatures into the ordinary cross-language query graph. -/
@@ -8,7 +9,7 @@ namespace TypeScriptPlugin.ProjectQuery
 open Noema Noema.Layer1 Noema.Query
 abbrev J := Lean.Json
 abbrev Pos := Nat × Nat
-abbrev Positions := Std.HashMap Pos Pos
+abbrev Positions := Std.HashMap Pos (Pos × Nat)
 private def dialect := "ts-project"
 private def symbolTy := "ts.project.Symbol"
 def fileKey (project path : String) := "ts.project.file:" ++ project ++ ":" ++ path
@@ -36,13 +37,14 @@ private def convert (text : String) (wanted : Std.HashSet Pos) : Except String P
   let mut sc := 1
   let mut bl := 1
   let mut bc := 1
+  let mut offset := 0
   let mut result : Positions := {}
   let mut precedingCR := false
   for c in text.toSlice do
     if precedingCR && c != '\n' then
       sl := sl + 1
       sc := 1
-    if wanted.contains (sl,sc) then result := result.insert (sl,sc) (bl,bc)
+    if wanted.contains (sl,sc) then result := result.insert (sl,sc) ((bl,bc),offset)
     precedingCR := c == '\r'
     if c == '\n' || c.toNat == 0x2028 || c.toNat == 0x2029 then
       sl := sl + 1
@@ -52,17 +54,18 @@ private def convert (text : String) (wanted : Std.HashSet Pos) : Except String P
       bl := bl + 1
       bc := 1
     else bc := bc + c.utf8Size
+    offset := offset + c.utf8Size
   if precedingCR then
     sl := sl + 1
     sc := 1
-  if wanted.contains (sl,sc) then result := result.insert (sl,sc) (bl,bc)
+  if wanted.contains (sl,sc) then result := result.insert (sl,sc) ((bl,bc),offset)
   unless result.size == wanted.size do throw "TypeScript span is outside the source or splits a surrogate pair"
   return result
 
 private def site (p : String) (positions : Std.HashMap String Positions) (a : At) : Except String Site := do
   let some ps := positions[a.file]? | throw s!"missing TypeScript source {a.file}"
-  let some (sl,sc) := ps[a.startPos]? | throw "missing checked span start"
-  let some (el,ec) := ps[a.endPos]? | throw "missing checked span end"
+  let some ((sl,sc),_) := ps[a.startPos]? | throw "missing checked span start"
+  let some ((el,ec),_) := ps[a.endPos]? | throw "missing checked span end"
   return ⟨fileKey p a.file,a.file,sl,sc,el,ec⟩
 
 private def nonempty (j : J) (k : String) : Except String String := do
@@ -81,6 +84,7 @@ private def textRelations := ["type","export-name","constant","type-member","bin
 /-- Only the named project's products can be removed or replaced on its next
 commit. Standard schemas are shared and checked for identical contents. -/
 def owned (project id : String) : Bool :=
+  id == NoemaShell.CallSites.key project ||
   ["ts.project.file:" ++ project ++ ":", "ts.project.symbol:" ++ project ++ ":",
     "ts.project.constant:" ++ project ++ ":", "q.tokens:" ++ project ++ ":",
     "l2.link:" ++ scope project, "q.source:ts.project.file:" ++ project ++ ":"].any (id.startsWith ·) ||
@@ -109,8 +113,12 @@ def objects (p : String) (files : Std.HashMap String String) (query : J) :
   unless validName p do throw "invalid TypeScript project name"
   let symbols ← query.getObjValAs? (Array J) "symbols"
   let facts ← query.getObjValAs? (Array J) "facts"
+  let table := (query.getObjVal? "identifierCalls").toOption
+  let calls ← match table with
+    | some doc => doc.getObjValAs? (Array J) "calls"
+    | none => pure #[]
   let mut wanted : Std.HashMap String (Std.HashSet Pos) := {}
-  for row in symbols ++ facts do
+  for row in symbols ++ facts ++ calls do
     let a ← atOf row
     unless files.contains a.file do throw s!"unknown TypeScript project file {a.file}"
     wanted := wanted.insert a.file (((wanted.getD a.file {}).insert a.startPos).insert a.endPos)
@@ -119,6 +127,7 @@ def objects (p : String) (files : Std.HashMap String String) (query : J) :
     let some text := files[path]? | throw s!"missing project file {path}"
     positions := positions.insert path (← (convert text points).mapError (fun e => path ++ ": " ++ e))
   let mut names : Std.HashMap String String := {}
+  let mut symbolFiles : Std.HashMap String String := {}
   let mut out := (Noema.Layer2.typeObjects ++ Noema.Query.typeObjects ++ [
     (symbolTy,SemObject.type ⟨0,[⟨"Symbol",[.str,.str,.str,.str]⟩]⟩)]).toArray
   for s in symbols do
@@ -130,9 +139,50 @@ def objects (p : String) (files : Std.HashMap String String) (query : J) :
     -- A length prefix separates an arbitrary compiler identity from its display name.
     let key := p ++ ":" ++ toString id.utf8ByteSize ++ ":" ++ id ++ ":" ++ name
     names := names.insert id (dialect ++ ":" ++ key)
+    symbolFiles := symbolFiles.insert id a.file
     let v : DataVal := .con symbolTy 0 [strD id,strD name,strD kind,strD a.file]
     let link : Noema.Layer2.Link := ⟨dialect,kind,key,[.node a.site 3 a.sl a.sc a.el a.ec]⟩
     out := (out.push ("ts.project.symbol:" ++ key,.value ⟨.adt symbolTy [],v⟩)).push link.object
+  if let some doc := table then
+    unless (← doc.getObjValAs? Nat "version") == 1 do throw "unsupported TypeScript identifier call-site version"
+    let mut entries := #[]
+    let mut declarations : Std.HashSet String := {}
+    for b in (← doc.getObjValAs? (Array J) "bindings") do
+      let id ← nonempty b "declaration"
+      let file ← nonempty b "file"
+      let some declaration := names[id]? | throw s!"missing compiler binding {id}"
+      unless symbolFiles[id]? == some file && !declarations.contains id do throw s!"invalid binding declaration {id}"
+      declarations := declarations.insert id
+      let target ← match b.getObjVal? "target" with
+        | .error _ => pure ""
+        | .ok j => do
+          let raw ← j.getStr?
+          let some t := names[raw]? | throw s!"missing compiler target {raw}"
+          pure t
+      entries := entries.push (NoemaShell.CallSites.binding file (← nonempty b "name") declaration target)
+    let bytes := Std.HashMap.ofList (files.toList.map (fun (path,s) => (path,s.toUTF8)))
+    let mut seen : Std.HashSet (String × Pos) := {}
+    for call in calls do
+      let at_ ← atOf call
+      let some ps := positions[at_.file]? | throw "missing call-site file"
+      let some (_,lo) := ps[at_.startPos]? | throw "missing call-site start"
+      let some (_,hi) := ps[at_.endPos]? | throw "missing call-site end"
+      let some source := bytes[at_.file]? | throw "missing call-site source"
+      let written ← nonempty call "callee"
+      unless at_.startPos.1 == at_.endPos.1 && source.extract lo hi == written.toUTF8 do
+        throw s!"identifier call spelling differs from stored source in {at_.file}"
+      if seen.contains (at_.file,at_.startPos) then throw "duplicate identifier call site"
+      seen := seen.insert (at_.file,at_.startPos)
+      let (known,evidence) ← match call.getObjVal? "target",call.getObjVal? "reason" with
+        | .ok t,.error _ => do
+          let raw ← t.getStr?
+          let some target := names[raw]? | throw s!"missing identifier call binding {raw}"
+          pure (true,target)
+        | .error _,.ok _ => pure (false,← nonempty call "reason")
+        | _,_ => throw "identifier call requires a binding or a reason"
+      entries := entries.push (NoemaShell.CallSites.occurrence at_.file at_.startPos.1 at_.startPos.2
+        written (← nonempty call "name") evidence known)
+    out := (out.push NoemaShell.CallSites.schema).push (NoemaShell.CallSites.object p entries)
   for f in facts do
     let rel ← nonempty f "rel"
     unless symbolRelations.contains rel || textRelations.contains rel do throw s!"unsupported compiler relation {rel}"
