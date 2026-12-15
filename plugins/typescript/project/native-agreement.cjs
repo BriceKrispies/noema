@@ -6,6 +6,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const {spawnSync} = require("node:child_process");
 const {span} = require("../export/telemetry.cjs");
+const {parseTagged} = require("./native-direct.mjs");
 const hash = data => crypto.createHash("sha256").update(data).digest("hex");
 const pin = require("../pins.json").node.files["node.exe"];
 
@@ -20,6 +21,10 @@ function lines(text) {
   return rows;
 }
 const tsv = rows => rows.map(c => c.line + "\n").join("");
+function tagged(s, mode, id) {
+  try { return parseTagged(s,mode); }
+  catch (e) { throw Error("native agreement: " + id + ": " + e.message); }
+}
 function readCases(text, seen = new Set()) {
   return lines(text).map(line => {
     const [id,key,...args] = line.split("\t");
@@ -30,8 +35,33 @@ function readCases(text, seen = new Set()) {
     if (turns) args.pop();
     check(!args.some(a => !a || a.startsWith("host:") || a === "turns") &&
       !tape.includes("") && (!turns || tape.length), "ambiguous host fields for " + id);
-    return {line,id,key,args,turns,tape};
+    const constructors = [];
+    for (const a of args) {
+      tagged(a,key.startsWith("lib:") ? "library" : "argument",id);
+      if (a.startsWith("new:")) {
+        const cls = Buffer.from(a.slice(4,a.indexOf("(")),"hex").swap16().toString("utf16le");
+        constructors.push("new:" + cls);
+      }
+    }
+    for (const a of tape) {
+      check(turns || !a.startsWith("event:"), "host event outside turns for " + id);
+      tagged(a,"answer",id);
+    }
+    return {line,id,key,args,turns,tape,constructors};
   });
+}
+
+function validateOutcome(c, output, trace) {
+  if (output !== "nohost") tagged(output,"outcome",c.id);
+  const log = trace === undefined ? [] : trace.split(";");
+  const stop = output === "nohost";
+  check(stop ? log.length === c.tape.length + 1 : log.length <= c.tape.length,
+    "host trace does not match tape for " + c.id);
+  for (const [i,request] of log.entries()) {
+    const op = tagged(request,"trace",c.id);
+    if (i < c.tape.length) check((op === "promiseWait") === c.tape[i].startsWith("event:"),
+      "host event out of order for " + c.id);
+  }
 }
 
 // Check count, all IDs, ordering and native entry keys before any lookup.
@@ -42,21 +72,26 @@ function results(rows, text, label, native = false) {
     const c = rows[i];
     if (native) {
       const row = JSON.parse(line);
-      check(row.id === c.id && row.key === c.key && typeof row.outcome === "string" &&
-        !Object.hasOwn(row,"refusal"), label + " invalid or refused row for " + c.id);
+      check(row?.id === c.id && row.key === c.key && typeof row.outcome === "string" &&
+        Object.keys(row).length === 3 && JSON.stringify(row) === line, label + " invalid or refused row for " + c.id);
       return row.outcome;
     }
     const [id,output,trace,...extra] = line.split("\t");
     check(id === c.id && output && trace !== "" && !extra.length, label + " invalid result for " + c.id);
+    validateOutcome(c,output,trace);
     return trace === undefined ? output : output + "\t" + trace;
   });
 }
 
-function plan(cases, changes, key, regression) {
+function plan(cases, changes, key, regression, witness) {
+  check(typeof witness === "boolean", "witness must be a boolean");
+  check(!witness || regression, "witness mode requires a regression bundle");
+  check(!regression || typeof regression.importMap === "string", "missing regression import map");
   const seen = new Set();
   const rows = readCases(cases,seen);
   const oracle = regression ? readCases(regression.cases) : [];
   check(oracle.every((r,i) => r.line === rows[i]?.line), "regression inputs changed or missing");
+  check(!witness || (oracle.length && rows.length === oracle.length), "witness requires recorded project cases only");
   const baseline = regression ? results(oracle,regression.baseline,"recording") : [];
   const stops = oracle.filter((_,i) => baseline[i].startsWith("nohost\t"));
   const extra = readCases(regression?.supplemental ?? "",seen);
@@ -68,7 +103,7 @@ function plan(cases, changes, key, regression) {
       c.tape.every((a,j) => x.tape[j] === a), "invalid completion for " + c.id);
   }
   check(rows.slice(oracle.length).every(c => c.key === key), "non-target case without regression recording");
-  const direct = rows.filter(c => c.key === key);
+  const direct = witness ? [] : rows.filter(c => c.key === key);
   check(direct.every(c => !c.tape.length && !c.turns), "target must be directly callable without host replay");
   check(changes && typeof changes === "object" && !Array.isArray(changes), "invalid declared changes");
   const declared = new Map(Object.entries(changes));
@@ -77,9 +112,12 @@ function plan(cases, changes, key, regression) {
       pair.every(s => typeof s === "string" && s.length > 0) && pair[0] !== pair[1],
       "unknown or invalid declared change " + id);
   }
-  const controls = direct.filter(c => !declared.has(c.id));
-  check(controls.length && direct.some(c => declared.has(c.id)), "need a changed target and an unchanged target control");
-  return {rows,all:rows.concat(extra),replay:oracle.concat(extra),baseline,direct,declared,controls,stops};
+  const complete = witness ? oracle.filter(c => !c.key.startsWith("lib:") && !stops.includes(c)) : direct;
+  const controls = complete.filter(c => !declared.has(c.id));
+  const changed = complete.filter(c => declared.has(c.id));
+  check(controls.length && changed.length, witness ?
+    "need changed and unchanged completed project observations" : "need a changed target and an unchanged target control");
+  return {rows,all:rows.concat(extra),replay:oracle.concat(extra),baseline,direct,declared,controls,stops,changed};
 }
 
 function sandboxRun(launcher, dir, args, writable) {
@@ -105,16 +143,54 @@ function write(dir, name, contents) {
   return file;
 }
 
-function emit(ts, project, file, symbol, dir) {
-  const {program,products} = project;
-  const source = program.getSourceFile("/project/" + file);
+// The emitted path alone does not identify a binding. Reject aliases, merged
+// declarations and inherited members. Only the regression driver adds exports
+// for top-level internal functions and classes.
+function checkEntry(ts, program, key, direct) {
+  const construct = key.startsWith("new:");
+  const parts = (construct ? key.slice(4) : key).split(":");
+  const source = program.getSourceFile("/project/" + parts[0]);
+  check(parts.length === 2 && source?.fileName === "/project/" + parts[0], "missing entry source " + key);
   const checker = program.getTypeChecker();
-  const mod = source && checker.getSymbolAtLocation(source);
-  const member = mod && checker.getExportsOfModule(mod).find(x => x.name === symbol);
-  const fn = member?.valueDeclaration;
-  check(fn && ts.isFunctionDeclaration(fn) && fn.parent === source && fn.name?.text === symbol &&
-    fn.modifiers?.some(x => x.kind === ts.SyntaxKind.ExportKeyword) &&
-    !fn.modifiers.some(x => x.kind === ts.SyntaxKind.DefaultKeyword), "expected direct named export " + file + ":" + symbol);
+  let container = source, mod = checker.getSymbolAtLocation(source);
+  const names = parts[1].split(".");
+  const fail = (direct ? "expected direct named export " : "ambiguous regression entry ") + key;
+  for (const [i,name] of names.entries()) {
+    const exports = mod ? checker.getExportsOfModule(mod) : [];
+    check(i || !exports.some(x => x.name === "then"), "thenable module namespace " + key);
+    const member = exports.find(x => x.name === name);
+    let decl = member?.valueDeclaration;
+    if (!direct && !member && names.length === 1) {
+      const internal = source.statements.filter(d => (ts.isFunctionDeclaration(d) || ts.isClassDeclaration(d)) &&
+        d.name?.text === name && !d.modifiers?.some(m => m.kind === ts.SyntaxKind.DefaultKeyword));
+      check(internal.length === 1,fail);
+      decl = internal[0];
+    } else {
+      check(decl && member.declarations?.length === 1 && decl.name?.text === name,fail);
+      const stmt = ts.isVariableDeclaration(decl) ? decl.parent.parent : decl;
+      check(stmt.parent === container && stmt.modifiers?.some(x => x.kind === ts.SyntaxKind.ExportKeyword) &&
+        !stmt.modifiers.some(x => x.kind === ts.SyntaxKind.DefaultKeyword),fail);
+    }
+    if (i+1 < names.length) {
+      check(ts.isModuleDeclaration(decl) && decl.body && ts.isModuleBlock(decl.body),fail);
+      container = decl.body;
+      mod = member;
+    } else if (construct) check(!direct && ts.isClassDeclaration(decl),fail);
+    else check((ts.isFunctionDeclaration(decl) && decl.body) ||
+      (ts.isVariableDeclaration(decl) && (decl.parent.flags & ts.NodeFlags.Const) && decl.initializer &&
+        (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))),fail);
+  }
+}
+
+function emit(ts, project, file, dir, direct, replay) {
+  const {program,products} = project;
+  if (direct.length) checkEntry(ts,program,direct[0].key,true);
+  for (const key of new Set(replay.flatMap(c => [c.key,...c.constructors]))) {
+    if (key.startsWith("lib:")) {
+      check(/^lib:[A-Za-z]\w*$/.test(key) && !Object.hasOwn(Object.prototype,key.slice(4)),
+        "invalid library entry " + key);
+    } else checkEntry(ts,program,key,false);
+  }
   const mapping = new Map(), paths = new Set();
   const output = program.getCompilerOptions().outDir ?? "/project";
   const done = program.emit(undefined,(p,s,bom,_onError,inputs) => {
@@ -151,9 +227,9 @@ function inventory(root, prefix = "") {
   return files;
 }
 
-function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,work,exe,boundary,regression}) {
+function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,work,exe,boundary,regression,witness=false}) {
   const key = file + ":" + symbol;
-  const {rows,all,direct,replay,declared,baseline,controls,stops} = plan(cases,changes,key,regression);
+  const {rows,all,direct,replay,declared,baseline,controls,stops,changed} = plan(cases,changes,key,regression,witness);
   const launcher = path.join(path.dirname(exe),"noema-sandbox-demo.exe");
   check(hash(fs.readFileSync(process.execPath)) === pin, "Node executable differs from pin");
   const directSrc = fs.readFileSync(path.join(__dirname,"native-direct.mjs"));
@@ -164,13 +240,16 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
   function observe(side,project) {
     const dir = fs.mkdtempSync(path.join(work,"agreement-"));
     const dist = path.join(dir,"dist");
-    const {mapping,entry,output} = emit(ts,project,file,symbol,dist);
+    const {mapping,entry,output} = emit(ts,project,file,dist,direct,replay);
     const run = (args,writable) => sandboxRun(launcher,dir,args,writable);
     const native = results(all,runNative(side,inputs),side + " native",true);
-    const calls = write(dir,"direct.json",JSON.stringify({entry:path.join(dist,entry),name:symbol,
-      files:[...mapping.values()].map(f => path.join(dist,f)),calls:direct.map(({id,args}) => ({id,args}))}));
-    const plain = results(direct,run([write(dir,"direct.mjs",directSrc),calls]),side + " direct");
-    const observed = new Map(direct.map((c,i) => [c.id,plain[i]]));
+    const observed = new Map();
+    if (direct.length) {
+      const calls = write(dir,"direct.json",JSON.stringify({entry:path.join(dist,entry),name:symbol,
+        files:[...mapping.values()].map(f => path.join(dist,f)),calls:direct.map(({id,args}) => ({id,args}))}));
+      const plain = results(direct,run([write(dir,"direct.mjs",directSrc),calls]),side + " direct");
+      direct.forEach((c,i) => observed.set(c.id,plain[i]));
+    }
     let instrumented;
     if (replay.length) {
       const driver = write(dir,"driver.mjs",driverSrc);
@@ -193,9 +272,13 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
       const outcome = native[i];
       check(observed.get(id) === outcome, side + " Node and native disagree at " + id);
       if (negative.has(id)) check(outcome === baseline[i], "changed host boundary stop at " + id);
-      else check(/^(?:undef$|null$|bool:|num:|big:|str:|arr:|set:|rec:|err:|throw:|hostfn:)/.test(outcome.split("\t")[0]) &&
-        !outcome.includes("?") && !outcome.includes("fail:"), "invalid execution at " + id + ": " + outcome.slice(0,100));
+      else check(!outcome.startsWith("nohost\t"), "incomplete execution at " + id);
     });
+    for (const c of stops) {
+      const prefix = observed.get(c.id).split("\t")[1];
+      const completed = observed.get(c.id + ".complete").split("\t")[1];
+      check(completed === prefix || completed?.startsWith(prefix + ";"), "completion changed host trace at " + c.id);
+    }
     return {native,evidence:{module:path.posix.join(output,entry),symbol,emitted:hash(fs.readFileSync(path.join(dist,entry))),
       mapping:hash(JSON.stringify([...mapping])),instrumented,outcomes:hash(JSON.stringify(native))}};
   }
@@ -208,7 +291,8 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
     check(pair ? a.native[i] === pair[0] && b.native[i] === pair[1] : a.native[i] === b.native[i],
       (pair ? "incorrect declared change " : "undeclared change ") + id);
   });
-  return {cases:rows.length,changed:[...declared.keys()],direct:direct.length,controls:controls.length,
+  return {mode:witness ? "witness" : "direct",cases:rows.length,changed:[...declared.keys()],
+    witnesses:witness ? changed.map(({id,key}) => ({id,key})) : [],direct:direct.length,controls:controls.length,
     hostReplay:all.filter((c,i) => !negative.has(c.id) && a.native[i].includes("\t")).length,
     boundaryStops:[...negative],supplemental:all.length-rows.length,
     node:pin,directDriver:hash(directSrc),regressionDriver:hash(driverSrc),sandbox:hash(fs.readFileSync(launcher)),
