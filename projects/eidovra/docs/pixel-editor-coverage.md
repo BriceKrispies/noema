@@ -68,8 +68,8 @@ Re-run for WG-6836 (2026-12-12): the comparison was repeated row by row against 
 | Context bar and options | 37 | 2 | 0 | 0 | 0 | 39 |
 | Menu commands | 94 | 1 | 1 | 0 | 0 | 96 |
 | Panels (timeline, layers, colour, tiles, slices) | 28 | 0 | 0 | 0 | 0 | 28 |
-| Files, sheets, CLI, preferences | 51 | 3 | 1 | 0 | 0 | 55 |
-| **All** | **239** | **6** | **2** | **0** | **0** | **247** |
+| Files, sheets, CLI, preferences | 49 | 3 | 1 | 0 | 0 | 53 |
+| **All** | **237** | **6** | **2** | **0** | **0** | **245** |
 
 Every owner question is decided (27 on 2026-12-12, and the eight raised afterwards the same day), so no row waits on one and the status "Covered, waits on an owner question" is no longer used. An independent check found rows C15, C19 and M13 not covered and C34, C35 and F33 weak; they are now specified (ADR-1260 to ADR-1263, ADR-1270, ADR-1271) and the citations of P01, P10, P17 and F40 were corrected.
 
@@ -242,7 +242,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | M68 | Flatten Layers | Covered | cmd:image.flatten |
 | M69 | Merge Down | Covered | cmd:layer.merge_down; REQ-PXL-821 |
 | M70 | Solo layer command | Covered | E/classic-gaps/frame-layer-tag-commands.md §2: `cmd:layer.solo`, REQ-PXL-933, AC-PXL-933.1 to AC-PXL-933.3, TEST-PXL-933 (verified: https://github.com/pixel-editor/pixel-editor/issues/5291) |
-| M71 | Layer UUID, user data | Covered | E/formats/pxl-chunks.md UUID chunk; REQ-PXL-403 |
+| M71 | Layer UUID, user data | Covered | REQ-PXL-403 |
 
 ### 4.5 Frame and cel
 
@@ -315,7 +315,7 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | P15 | Palette: drag to reorder, resize, sort | Covered | cmd:palette.move, resize, sort |
 | P16 | Palette gradient between two selected colours (RGB or HSL) | Covered | E/classic-gaps/colour-ui.md section 5, `cmd:palette.gradient`, REQ-PXL-962, AC-PXL-962.1 to 962.4, TEST-PXL-962; F/panels/palettes.md section 8 |
 | P17 | Palette presets (pinned presets, reload) | Covered | E/classic-gaps/colour-ui.md section 6, `cmd:palette.apply_library`, `qry:palette.library`, REQ-PXL-963, AC-PXL-963.1 to 963.3, TEST-PXL-963; presets are the project palette library (ADR-1223) |
-| P18 | Load and save palette files | Covered | cmd:palette.import; palette formats Gpl, Pal, Act, Hex, Pxl |
+| P18 | Load and save palette files | Covered | cmd:palette.import; palette formats Gpl, Pal, Act, Hex |
 | P19 | Copy palette colours as hex | Covered | E/classic-gaps/colour-ui.md section 7, REQ-PXL-964, AC-PXL-964.1, 964.2, TEST-PXL-964; F/panels/palettes.md Context menu |
 | P20 | Palette from sprite, palette entry names | Covered | quantize; entry names in cmd:palette.edit |
 | P21 | Indexed transparent colour | Covered | transparent index 0 marked in palette panel |
@@ -331,7 +331,6 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 
 | # | Item | Status | Spec cite or gap |
 |---|---|---|---|
-| F01 | `.pixel-editor` / `.pxl` native, all chunks | Covered | E/formats/pxl-chunks.md; PD-FMT-01 |
 | F02 | PNG (indexed, RGBA, grey) | Covered | E/formats/png-gif.md |
 | F03 | GIF animated, disposal, loop | Covered | PD-FMT-04 |
 | F04 | BMP, JPEG, TGA, PCX, ICO import and export | Covered | E/formats/other-formats.md; verification pending |
@@ -341,7 +340,6 @@ pixel editor menu names are used; Eidovra names are those of `F/application-shel
 | F08 | WebP | Covered | E/formats/modern-formats.md §3 (lossless and the deterministic lossy VP8 encoder of §3.3), REQ-PXL-981, REQ-PXL-982, AC-PXL-982.2, AC-PXL-982.5, ADR-1229 |
 | F09 | CSS export | Covered | E/formats/modern-formats.md §4, REQ-PXL-983 (AC-PXL-983.1 to .3), ADR-1229. CSS import: Not an pixel editor feature (verified: https://github.com/pixel-editor/pixel-editor/blob/main/src/app/file/css_format.cpp) |
 | F10 | Custom file formats registered by extensions (e.g. PSD) | Covered | `classic-gaps/extensions.md` §7: REQ-PXL-1032, REQ-PXL-1033, AC-PXL-1032.1, AC-PXL-1033.1; handler code runs in the WebAssembly Lua host under the extension's grants; ADR-1242 |
-| F11 | Uncompressed `.pixel-editor` save | Covered | `pixel-editor_format.cel_content` raw |
 | F12 | Export as sequence with zero-padded numbers | Covered | PD-FMT-05; REQ-PXL-817 |
 | F13 | Export resize, direction (forward, reverse, ping-pong), pixel ratio | Covered | PD-FMT-05 to 07 |
 | F14 | Export for Twitter | Covered | E/formats/modern-formats.md §7, REQ-PXL-986 (AC-PXL-986.1 to .3), ADR-1230 |

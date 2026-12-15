@@ -266,7 +266,7 @@ and prove no behaviour claim.
 - `Unchanged(since: "<expect name>")`: the bytes equal those at an earlier snapshot.  For "saving a session setting does
   not write it to the document".
 - `Decoded(decoder, facts)`:
-  - decoders: `png`, `pixel-editor`, `gif`, `pack`, `json`;
+  - decoders: `png`, `gif`, `pack`, `json`;
   - facts: `Size(w, h)`, `LayerNames([...])`, `FrameCount(n)`, `PaletteHas(colour)`, and `Pixels(frame, layer, region,
     assert)`.
 
@@ -367,7 +367,7 @@ expect agrees with the application by construction and proves nothing.  So:
 | **C1. Expectations are literals.** An expected label, value, count, order, colour, pixel position, file fact or title is written in the record as data, never as an expression | the record type has no expression fields (section 3); the reader refuses a term where a literal is due |
 | **C2. No reference to a definition.** A scenario's `ref` fields may name claims, criteria, capabilities and other scenarios, nothing else | reader: the target kind of each `ref` |
 | **C3. The UI is named only by address.** Addresses come from the names the view declares, an interface contract like a menu's label.  Resolving one proves only that the element exists, and `Element(at, [])` with no facts proves nothing. | landing: `scenario.vacuous` for an observation with no fact; the `exists`-on-`needs` rule of `e2e.md` 4.1 carries over |
-| **C4. Oracles and decoders are independent code.** Line, rectangle and ellipse rasterisation, and the PNG, GIF and pixel editor decoders, are the runner's own Python, written from the published algorithm or format, never generated from or importing the spec | `tools/eidovra-e2e` imports nothing from `tools/eidovra-spec` or the emitted crates (a landing grep).  Each oracle and decoder has fixed vectors from the reference application in its self-test. |
+| **C4. Oracles and decoders are independent code.** Line, rectangle and ellipse rasterisation, and the PNG, GIF and pack decoders, are the runner's own Python, written from the published algorithm or format, never generated from or importing the spec | `tools/eidovra-e2e` imports nothing from `tools/eidovra-spec` or the emitted crates (a landing grep).  Each oracle and decoder has fixed vectors from the reference application in its self-test. |
 | **C5. Expectations are written before they are seen.** An author writes them from the claim's text and, for pixel editor parity, from the reference application, then runs | each `Expect` names its `basis` (section 3); a `FromReference` basis must name a capture with a provenance record; `status: Unrun` until a run shows them (`e2e.md` 3.1 rule 7).  A change to an expectation in the same commit as a change to the application, or a change of an `Unrun` scenario's literals in the commit that makes it `Active`, is listed for review with the run's evidence beside it. |
 | **C6. Fixtures are not made by the application under test** | provenance record (section 4) |
 | **C7. Setup goes through the interface.** A scenario reaches its state by user actions or a fixture opened by user actions, never by writing state, commands or settings | the action type has no such constructor |
@@ -562,7 +562,7 @@ record SCN-UI-0102 :: scenario{
         Do(CanvasClick("canvas", (2, 2), Primary, [])),
         Do(Menu("menu:file/item:save-as")),
         Expect("stroke-went-to-c", [
-            File("rows.pixel-editor", Decoded(pixel-editor, [
+            File("rows.eidovra", Decoded(pack, [
                  Pixels(0, "C", rect(2, 2, 1, 1), [set([px(2, 2, "333333ff")])]),
                  Pixels(0, "A", rect(0, 0, 64, 64), [empty]),
                  Pixels(0, "B", rect(0, 0, 64, 64), [empty]),
@@ -585,7 +585,7 @@ record SCN-UI-0102 :: scenario{
         Expect("range", [
             Order("layers/layer[selected]", ["A", "B", "C"], [AC-UI-2687.3]),
             Element("layers/layer[label='D']", [NotState(selected)], [AC-UI-2687.3]) ]) ],
-    picks: [pick("rows.pixel-editor")], inert: [], status: Unrun }.
+    picks: [pick("rows.eidovra")], inert: [], status: Unrun }.
 ```
 
 Notes:

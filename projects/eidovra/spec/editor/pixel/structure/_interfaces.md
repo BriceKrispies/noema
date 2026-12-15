@@ -10,11 +10,11 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 
 | Kind | Range used by part C | Note |
 |---|---|---|
-| Requirements | REQ-PXL-400 to REQ-PXL-578 | Within 400 to 599 |
+| Requirements | REQ-PXL-400 to REQ-PXL-579 | Within 400 to 599 |
 | Acceptance criteria | AC-PXL-4xx.n, AC-PXL-5xx.n with the number of their requirement | Same numbers as their requirement |
-| Tests | TEST-PXL-400 to TEST-PXL-578 | Numbers equal to the requirements they verify where practical |
+| Tests | TEST-PXL-400 to TEST-PXL-579 | Numbers equal to the requirements they verify where practical |
 | Invariants | INV-PXL-400 to INV-PXL-408 | `structure/types.md` §11, `tilemaps/tilesets.md` §8 |
-| Decisions | ADR-0457 to ADR-0466, ADR-0483, ADR-0488 | `decisions/`; ADR-0483 is the frame-duration decision (`structure/frames.md` §2); ADR-0488 (sprite-tag playback) supersedes the repeat sentence of ADR-0463. No other number of 0450 to 0499 is claimed by part C; ADR-0470 and ADR-0479 to ADR-0480 are part B, ADR-0481, ADR-0482, ADR-0484 and ADR-0485 part D, ADR-0486 and ADR-0487 part B and ADR-0490 to ADR-0499 part D, as recorded in the one ADR table of `editor/pixel/_interfaces.md` (Partition of the PXL area) |
+| Decisions | ADR-0457 to ADR-0466, ADR-0483, ADR-0488 | `decisions/`; ADR-0483 is the frame-duration decision (`structure/frames.md` §2); ADR-0488 (sprite-tag playback) supersedes the repeat sentence of ADR-0463. No other number of 0450 to 0499 is claimed by part C; ADR-0470 and ADR-0479 to ADR-0480 are part B, ADR-0481, ADR-0482, ADR-0484 and ADR-0485 part D, ADR-0486 and ADR-0487 part B and ADR-0491 to ADR-0499 part D, as recorded in the one ADR table of `editor/pixel/_interfaces.md` (Partition of the PXL area) |
 
 ## Consumes
 
@@ -48,8 +48,6 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 | PART B | `err:image.tileset_present` (`decisions/ADR-0470.md` item 3) | Refusal of `sprite.resize_canvas` on sprites with tilesets or tilemap layers (`structure/sprite.md` §1) |
 | PART B | `cmd:image.canvas_size` (`color-image/canvas-and-size.md` §2.1, the part B rule) delegates its size and offset change to `cmd:sprite.resize_canvas` with `CanvasPlacement::Insets`, and its pixel selection follows the same offset | One owner of canvas resizing (DEF-PXL-R1-409); Contract issue 6 |
 | PART B | `mask.*`, the palette edit and the colour mode conversion of a sprite | Sprite colour mode change is part B's command, not defined here (see Provides) |
-| PART D | File format of sprites (`.pxl` chunks) and the layer, cel, tag, slice and tileset encodings | Mapping of the flags and bit values of §Provides; the codec used by `REQ-PXL-578` fixtures |
-| PART D | Committed pixel editor v1.3.18 fixtures with provenance (`classic/part-c.md` §3) | Golden comparisons of REQ-PXL-578 |
 | EXP | Sprite sheets are `ExportTarget::Atlas` built from `sheet.*` (rulings-r1 R6.1); PNG and GIF codecs (R6.2) | Outside this part; the tag sequences of `structure/tags.md` §3 are the frames an export of a tag writes |
 | SEC | `Capability` for structure and timeline commands (`security/`) | MCP permission for each command namespace |
 | MCP | Generated tool names from commands (ADR-0800: `<ns>_<verb>`) | Tools named `sprite_*`, `frame_*`, `layer_*`, `cel_*`, `tag_*`, `slice_*`, `tileset_*`, `tilemap_*`, `grid_*`, `guide_*`, `onion_*` |
@@ -58,7 +56,6 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 | UI | Menu, tool and panel ids named in `Surfaces`: `ui:menu.cel.link`, `ui:menu.cel.unlink`, `ui:menu.cel.new_cel`, `ui:menu.cel.clear`, `ui:menu.slice.new_key`, `ui:menu.slice.delete_key`, `ui:menu.slice.delete`, `ui:menu.tileset.remove_unused` (rows of `frontend/application-shell/menus-sprite-generate-geometry-rig.md`); `ui:menu.view.grid_settings`, `ui:menu.view.grid_reset`, `ui:menu.view.clear_guides` (rows of `frontend/application-shell/menus-file-edit-view-image-layer-select.md`); `ui:tool.slice`, `ui:tool.tile_draw` (rows of `frontend/application-shell/menus-tools-window-settings-help.md`); the preview window `ui:panel.preview` (row of `frontend/application-shell/panel-registry.md` §1) | Named in `Surfaces`; each id is defined by the shell's menu, tool and panel tables (DEF-PXL-R3-627 corrected this line). Contract issue 8 records the remaining UI check |
 | UI | Selection of frames, layers and cels (`selection.*`) | Arguments of commands; not document state (rulings-r1 R4.4) |
 | PLAT | Timer precision (`platforms/`) | Frame timing jitter, handled by the viewport |
-| VER | Golden-image harness for `REQ-PXL-578` fixtures (`verification/`) | Runs the comparisons of §Provides |
 
 ## Provides
 
@@ -76,11 +73,11 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 | PART A | `Tileset` tile write rules (`tilesets.md` §4.2, §5.1) | Tile pixels are written through `cmd:tileset.write_tile` |
 | PART B | `Sprite.palette` and `Sprite.colour_mode` as data | Part B edits them with its own commands |
 | PART B | `cmd:sprite.resize_canvas` with `CanvasPlacement` as the single canvas-size owner | Part B's canvas operation delegates to it (Consumes) |
-| PART D | Flag and bit definitions: `LayerFlags` (`locked` as the inverse of the file's Editable bit), `TileCell` bits 29 to 31 and the index mask, `TagDirection` codes 0 to 3, `SliceKey` zero-width as `Hidden`, `base_index` as export offset, `Frame.duration_ms` as the WORD value, `Layer.background_colour` as the background layer's colour | Encoding and decoding mapping; part D owns the byte layout |
+| PART D | `base_index` as export offset, `Layer.background_colour` as the background layer's colour | Export and sheet commands |
 | EXP | `qry:sprite.info`, `qry:frame.list`, `qry:cel.list`, `qry:slice.list` with frame, `qry:tag.list`, `qry:tileset.list` | Data for sprite sheets, JSON and atlas exports |
 | UI | `qry:frame.playback_at`, `qry:onion.plan`, `qry:grid.snap`, `qry:layer.tree` | Viewport and timeline data, pure |
 | MCP | Payload schemas of every command of this part | Generated MCP and CLI schemas |
-| VER | Golden suites: sprites from generated command sequences (TEST-PXL-400), flatten tests (TEST-PXL-416), tile rotation (TEST-PXL-566), pixel editor fixtures (TEST-PXL-578) | Cross-platform hash suites |
+| VER | Golden suites: sprites from generated command sequences (TEST-PXL-400), flatten tests (TEST-PXL-416), tile rotation (TEST-PXL-566) | Cross-platform hash suites |
 
 ## Contract issues
 
@@ -100,7 +97,7 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 9. **Shared sprite-tag test.** `TEST-PXL-531` compares `qry:frame.playback_at` with the ANI clip made from the same tag (AC-PXL-531.2). The clip side is
    ANI's test, which must exist for the same generated tags. **Open, ANI:** DEF-ANI-R2-433.
 10. **Sprite-tag playback owner.** Resolved by ADR-0488: the played sequence of a tag with a repeat count is ANI's table (`animation/drivers.md` §5.1), and the
-    repeat count is the file format's pass count. The `PlaybackState` type is ANI's (rulings-r1 R8). The ADR-0463 status and the ADR-0466 amendment are
+    repeat count is the pixel editor pass count. The `PlaybackState` type is ANI's (rulings-r1 R8). The ADR-0463 status and the ADR-0466 amendment are
     recorded in the decision files by their owner: **Open, PXL:** DEF-PXL-R3-342 (ADR-0463 and ADR-0466 files).
 11. **Receipts.** Resolved in this part (rulings-r1 R2.12): `cmd:frame.play`, `cmd:frame.stop` and `cmd:frame.seek` return `FrameReceipt` with `playback`, and
     `cmd:layer.delete` returns `LayerReceipt` with `removed` and `removed_cels`. `LayerDeleteReceipt` is no longer defined. ARCH's `CommandReceipt` has one

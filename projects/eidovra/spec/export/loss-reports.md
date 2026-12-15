@@ -1,12 +1,12 @@
 # Loss reports: exporting richer documents to formats that cannot represent everything
 
 Owner: EXP. Decisions: ADR-1473 (loss is a value computed before writing, never an after-the-fact log), ADR-1474 (refuse by default, report on consent; one policy for every target).
-Requirements: REQ-EXP-150 to REQ-EXP-154. Generalises the `allow_drop` rule of ADR-0490 (`editor/pixel/formats/pxl-chunks.md` §6.1) from the pixel editor format to every export target.
+Requirements: REQ-EXP-150 to REQ-EXP-154. Gives every export target one rule for data the output cannot represent.
 
 ## 1. Terms
 
 - **Loss** (`term:export-loss`): A piece of authored data of the exported sources that the output cannot represent, so a reader of the output cannot recover it.
-- **Loss category** (`term:loss-category`): A named kind of loss with a stable id, for example `scene.structure_flattened`, `pxl.tile_layers`, `gif.partial_alpha`.
+- **Loss category** (`term:loss-category`): A named kind of loss with a stable id, for example `scene.structure_flattened`, `png.layers_flattened`, `gif.partial_alpha`.
 - **Loss policy** (`term:loss-policy`): The decision a request carries for what to do when a loss exists: refuse, or report and write.
 
 ## 2. Types
@@ -24,7 +24,7 @@ pub enum LossPolicy {
 }
 ```
 
-`ExportRequest` gains `loss: LossPolicy` (appended; request CR-EXP-1), default `Refuse`. `ExportProfile` gains `loss: LossPolicy` as the profile's stored default. The pixel editor-specific `allow_drop` of PXL is the `Report` policy with every `pxl.` category accepted: PXL's `ExportReport.dropped` is this file's `LossReport` restricted to the `pxl.` categories (request CR-PXL-1 asks PXL to take its categories from the table of §3).
+`ExportRequest` gains `loss: LossPolicy` (appended; request CR-EXP-1), default `Refuse`. `ExportProfile` gains `loss: LossPolicy` as the profile's stored default.
 
 ### type:LossReport
 
@@ -65,15 +65,13 @@ The table is the closed set. A target adds a category only through this table.
 
 | Category id | Target kinds | Lost data | Weight |
 |---|---|---|---|
-| `pxl.eidovra_only` | `.pixel-editor` sprite export | the Eidovra-only categories of ADR-0490 | one per category present |
-| `pxl.tile_layers` | `.pixel-editor` | environment tile layers of a scene (sprite tilemaps map to Tilemap chunks and are not lost) | cells |
 | `png.layers_flattened` | `Png`, `Atlas` | layers, blend modes and layer effects flattened into one image | layers |
 | `png.animation_dropped` | `Png` | frames beyond the selection | frames |
 | `gif.partial_alpha` | `Gif` | partial transparency (GIF has 1-bit transparency) | pixels |
 | `gif.palette_reduced` | `Gif` | colours above 256 per frame | colours |
 | `scene.structure_flattened` | `SceneImage`, `SceneSequence`, `SceneSheet` | nested scenes, groups, overlays, instance identity (only pixels remain) | objects |
 | `scene.timeline_baked` | scene sequence and sheet | tracks and markers become frames | tracks |
-| `scene.tile_rules_resolved` | scene image, `.pixel-editor`, runtime package without tile data | terrain intent and rules become resolved tiles | cells |
+| `scene.tile_rules_resolved` | scene image, runtime package without tile data | terrain intent and rules become resolved tiles | cells |
 | `scene.collision_dropped` | image targets | colliders and sensors | colliders |
 | `scene.custom_properties` | image targets, atlas | custom properties of objects and scenes | properties |
 | `scene.camera_dropped` | targets that cannot carry a camera | cameras and the active camera | cameras |
@@ -87,13 +85,13 @@ The table is the closed set. A target adds a category only through this table.
 | `anim.markers_audio_dropped` | formats without markers or audio | timeline markers and audio placements | items |
 | `anim.instances_flattened` | any clip target | clip instances, flattened into their channels | instances |
 | `anim.timelapse_palette` | timelapse GIF | palette quantisation of the recording frames (REQ-ANI-143) | colours |
-| `fx.state_flattened` | `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas`, `.pixel-editor` (unless the owner picks the extension chunk, edit question Q2) | effects, masks, clones, smart objects, vector and text layers and colour cycles flattened to evaluated pixels (`qry:fx.export_loss`) | layers |
+| `fx.state_flattened` | `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas` | effects, masks, clones, smart objects, vector and text layers and colour cycles flattened to evaluated pixels (`qry:fx.export_loss`) | layers |
 | `derived.corrections_flattened` | any raster target | corrections over generated or baked output flattened into the evaluated pixels (`architecture/derived-content.md` §6) | pixels |
 | `derived.unbaked_rendered` | any raster target | products not baked, rendered at export time | products |
 | `derived.stamps_dropped` | any target | `BakeStamp` records and pinned bases | stamps |
 | `view.read_only_opaque` | any target of a view-mode project | opaque unknown items (`persistence/evolution.md` §2) | items |
 
-An existing hard error of EXP (`err:export.collider_unsupported`, `err:export.generated_unsupported`, `err:sprite.export_would_drop_data`) remains the result under `Refuse`, so the existing codes keep their meaning; under a `Report` policy that accepts the category the compile continues and the item is in the report. No category ever changes the bytes of anything the output does represent: loss is omission, never alteration.
+An existing hard error of EXP (`err:export.collider_unsupported`, `err:export.generated_unsupported`) remains the result under `Refuse`, so the existing codes keep their meaning; under a `Report` policy that accepts the category the compile continues and the item is in the report. No category ever changes the bytes of anything the output does represent: loss is omission, never alteration.
 
 ## 4. Remedies
 
@@ -186,17 +184,17 @@ do := [compile_accepting_one(), loss_policy_set(["no.such"]), loss_policy_set(["
 expect := [error_categories(1) == ["gif.palette_reduced"], error_code(2) == "export.loss_category_unknown", policy_after(3) == accept("gif.partial_alpha"), policy_after(4) == default_policy].
 ```
 
-### REQ-EXP-153 — Omission only, and the pixel editor path is unchanged
-- **Statement:** Loss omits data and never alters represented data; the pixel editor `allow_drop` behaviour of ADR-0490 is the `pxl.*` categories of this table with identical bytes and errors.
+### REQ-EXP-153 — Omission only, and the other formats are unchanged
+- **Statement:** Loss omits data and never alters represented data.
 - **Priority:** must
 
 #### AC-EXP-153.1 — Represented data identical
-- **Criterion:** For 1,000 generated documents, the bytes of every output with `Report` accepting all categories equal the bytes of the same output from the sources with the lossy data removed beforehand, and the `.pixel-editor` output with all `pxl.*` accepted equals the output of ADR-0490's `allow_drop = true`.
+- **Criterion:** For 1,000 generated documents, the bytes of every output with `Report` accepting all categories equal the bytes of the same output from the sources with the lossy data removed beforehand.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(E, export_loss_case, holds(exp.output_bytes(E) == exp.output_bytes_of_stripped_sources(E)) & holds(exp.pxl_output_bytes(E) == exp.pxl_allow_drop_bytes(E))).
+statement := all(E, export_loss_case, holds(exp.output_bytes(E) == exp.output_bytes_of_stripped_sources(E))).
 evidence := sampled(gen.ExportLossCase, 1000).
 ```
 

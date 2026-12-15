@@ -1,7 +1,7 @@
 # Resource limits as a security control
 
 Owner: SEC. Index: [index.md](index.md). The limits here are the security ceilings of untrusted input and of work
-requested by untrusted actors. Owners state their own working limits (PXL §10, DATA `limits.md`, SYN `ResourceLimits`,
+requested by untrusted actors. Owners state their own working limits (PXL, DATA `limits.md`, SYN `ResourceLimits`,
 PERF budgets); each owner's value must be at most the ceiling set here, and a conflict is a deficiency against the owner.
 Decisions: [ADR-1005](../decisions/ADR-1005.md) (fuel and byte budgets are deterministic, never wall-clock),
 [ADR-1006](../decisions/ADR-1006.md) (untrusted parsers allocate only after a bound is checked).
@@ -12,7 +12,7 @@ Decisions: [ADR-1005](../decisions/ADR-1005.md) (fuel and byte budgets are deter
    no clock (contracts §8) and a time limit would make results depend on the machine. Edge deadlines (header read, body
    read, unpaired idle) are boundary policy of the host edge, named and valued in host-hardening.md §6, and they never
    enter the core.
-2. A bound is checked before the memory it protects is allocated (PXL §10 applies this rule to all nine of its limits).
+2. A bound is checked before the memory it protects is allocated (PXL applies this rule to all of its limits).
 3. Exceeding a limit is an ordinary typed error (contracts §16). It never panics, never truncates silently and never
    produces a partial value that a caller could mistake for a complete one.
 4. Limits are the same on native and browser builds (contracts §10). A browser build has the same ceilings; its
@@ -24,7 +24,7 @@ Decisions: [ADR-1005](../decisions/ADR-1005.md) (fuel and byte budgets are deter
 
 | Name | Value | Applies to | Enforced by |
 |---|---|---|---|
-| `INPUT_BYTES_MAX` | 268,435,456 (256 MiB) | any `.pxl`/`.pixel-editor`, PNG or GIF byte input | the decoder's first step |
+| `INPUT_BYTES_MAX` | 268,435,456 (256 MiB) | any image or sprite file byte input (PNG, GIF and the other import formats) | the decoder's first step |
 | `COMMAND_PAYLOAD_BYTES_MAX` | 4,194,304 (4 MiB) | canonical JSON of one command (DATA `MAX_COMMAND_PAYLOAD_BYTES`) | command ingestion |
 | `OBJECT_BYTES_MAX` | 67,108,864 (64 MiB) | one encoded store object (DATA `MAX_OBJECT_BYTES`) | object decoding |
 | `FRAME_MESSAGE_BYTES_MAX` | 4,194,304 (4 MiB) | one bridge or pairing frame (MCP) | frame reader |
@@ -40,8 +40,7 @@ Decisions: [ADR-1005](../decisions/ADR-1005.md) (fuel and byte budgets are deter
 |---|---|---|
 | `CANVAS_SIDE_MAX` | 65,535 px | width and height of a decoded sprite, PNG, GIF |
 | `PIXELS_PER_FRAME_MAX` | 268,435,456 | `width × height` of one frame, checked as 64-bit multiplication before use |
-| `FRAMES_MAX` | 65,535 | frames of an `.pxl` file, GIF image descriptors |
-| `CHUNKS_PER_FRAME_MAX` | 1,048,576 | `.pxl` chunks in one frame (PXL §10) |
+| `FRAMES_MAX` | 65,535 | GIF image descriptors |
 | `PNG_CHUNKS_MAX` | 4,096 | PNG chunks in one file |
 | `PNG_ANCILLARY_BYTES_MAX` | 1,048,576 | sum of ancillary chunk payloads in one PNG |
 | `PNG_TEXT_CHUNK_BYTES_MAX` | 65,536 | each `tEXt`, `zTXt` or `iTXt` payload |
@@ -57,7 +56,6 @@ counted against `PNG_ANCILLARY_BYTES_MAX`.
 | Name | Value |
 |---|---|
 | `IMPORT_OUTPUT_BYTES_MAX` | 1,073,741,824 (1 GiB) total decoded pixel and metadata bytes per import job |
-| Per-cel decode bound | `w × h × bpp` of the cel (PXL §4.2); a stream producing one byte more is refused |
 | PNG `IDAT` bound | total inflated bytes must equal `height × (1 + row_bytes)` of IHDR; any excess is refused |
 
 The import job sums every decoded byte it allocates. The sum is checked before each allocation: an allocation that would
@@ -152,8 +150,7 @@ or generator. The mapping is fixed here:
 
 | Refusal | Area | Code (owner) |
 |---|---|---|
-| `INPUT_BYTES_MAX`, `CANVAS_SIDE_MAX`, `PIXELS_PER_FRAME_MAX`, `FRAMES_MAX`, `CHUNKS_PER_FRAME_MAX` for `.pxl` | PXL | `err:sprite.format_limit_exceeded` (PXL `pxl-chunks.md` §10) |
-| Decompressed bytes above a cel's bound (`.pxl`) | PXL | `err:sprite.format_zlib` |
+| `INPUT_BYTES_MAX`, `CANVAS_SIDE_MAX`, `PIXELS_PER_FRAME_MAX`, `FRAMES_MAX` | PXL | `err:sprite.format_limit_exceeded` (PXL `formats/commands.md`) |
 | Any PNG limit, bad PNG structure | PXL (`png-gif.md`) | `err:sprite.format_png_invalid` |
 | Any GIF limit or structure failure | PXL (`png-gif.md`) | the GIF code named in `png-gif.md` |
 | `IMPORT_FUEL_MAX`, `IMPORT_OUTPUT_BYTES_MAX` | the importing area | its limit code; when none exists, `err:sprite.format_limit_exceeded` |

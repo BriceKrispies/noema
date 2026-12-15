@@ -1,6 +1,6 @@
 # Preferences: per-option table (PXL part D)
 
-Owner: PXL (part D). Identifiers: REQ-PXL-727, TEST-PXL-727. The category mapping, the `pixel-editor_format` group and the requirements REQ-PXL-720..726 are in `classic/part-d-session.md` §2 (ADR-0498 cites §2.1 and §2.3 there). This file is the complete per-option table that §2.1 summarises.
+Owner: PXL (part D). Identifiers: REQ-PXL-727, TEST-PXL-727. The category mapping, the requirements REQ-PXL-720..726 are in `classic/part-d-session.md` §2 (ADR-0498 cites §2.1 and §2.3 there). This file is the complete per-option table that §2.1 summarises.
 
 Keys are `prefs.<group>.<key>` in the UI preferences file (`contracts.md` §9.2). Column "Basis" is `S-PREFS` where the pixel editor preferences page states the default, and `decision` otherwise. A value of "UI-stored" means the value is held by the UI and its behaviour belongs to the owner named in `part-d-session.md` §2.1.
 
@@ -127,7 +127,7 @@ No named options on the page. Pressure and pen-button settings are PLAT input (`
 | `grid.pixel_colour` | colour | RGBA8 | `(0, 0, 0, 255)` | decision |
 | `guides.layer_edge_colour` | colour | RGBA8 | `(255, 0, 0, 255)` | decision |
 | `guides.auto_colour` | colour | RGBA8 | `(0, 255, 255, 255)` | decision |
-| `slices.default_colour` | colour | RGBA8 | `(0, 0, 255, 255)` | AC-PXL-606.3 of `formats/pxl-chunks-requirements.md` |
+| `slices.default_colour` | colour | RGBA8 | `(0, 0, 255, 255)` | decision |
 | `slices.transform` | bool | | off | decision (`classic-gaps/slice-ops.md` §6) |
 
 ### 1.11 Undo (`undo`, behaviour in `part-d-session.md` §4)
@@ -146,12 +146,6 @@ No named options on the page. Pressure and pen-button settings are PLAT input (`
 | `theme.font` | DS token | `ThemeTokens` font ids | DS default | decision |
 | `theme.mini_font` | DS token | `ThemeTokens` font ids | DS default | decision |
 | `theme.custom` | option of content reference | an enabled theme contribution (`classic-gaps/extensions.md` §4.1) or none | none | decision |
-
-### 1.13 pixel editor format (`pixel-editor_format`)
-
-| Key | Type | Range | Default | Basis |
-|---|---|---|---|---|
-| `pixel-editor_format.cel_content` | enum | `compressed`, `raw` | `compressed` | decision (ADR-0498) |
 
 ### 1.14 Extensions and experimental
 

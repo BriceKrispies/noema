@@ -41,7 +41,6 @@ Release notes of the pre-releases `v1.3.18-beta2` and `v1.3.18-beta3` are not us
 | S6 | pixel editor docs: Dynamics | https://www.pixel-editor.org/docs/dynamics/ | Pressure column (pen only), velocity column (pen or mouse); sensor thresholds; min/max; rows for size, shape and gradient | Fetched 2026-12-07 |
 | S7 | pixel editor docs: Symmetry | https://www.pixel-editor.org/docs/symmetry/ | View > Symmetry Options; horizontal and vertical toggles; draggable axis handle; Reset Symmetry to Center; no diagonal mode documented on the page (the diagonal modes are in the release notes of v1.3.11-beta1: REQ-PXL-870, ADR-1197) | Fetched 2026-12-07 |
 | S8 | pixel editor docs: Keyboard shortcuts | https://www.pixel-editor.org/docs/keyboard-shortcuts/ | Pencil P (conflicts with S2 B), Rectangle U, Hand H, Eyedropper Alt; Ctrl (⌘) with Move selects the layer under the cursor; other tools not listed | Fetched 2026-12-07 |
-| S9 | pixel editor file format specification | https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md | Part D only (not used by Part A) | Not fetched by Part A |
 | S10 | pixel editor command-line documentation | https://www.pixel-editor.org/docs/cli/ | Part D only | Not fetched by Part A |
 | S11 | pixel editor scripting API documentation | https://www.pixel-editor.org/api/ | Parity of scripted tool calls (ADR-1237) | Fetched 2026-12-12 by `classic-gaps/scripting.md` |
 | S12 | Zingl, "A Rasterizing Algorithm for Drawing Curves" (2012) | https://zingl.github.io/bresenham.html | Curve family reference only. Eidovra does not use a Zingl algorithm: outlines are Bresenham connections and sampled Béziers (`tools/shapes.md` §3) | Not fetched on 2026-12-07; cited for context only; no algorithm is copied or adapted |
@@ -139,6 +138,5 @@ and cites its URL; it does not quote more than a short phrase.
 
 - pixel editor documentation index: https://www.pixel-editor.org/docs/
 - pixel editor blog, v1.3.18: https://blog.pixel-editor.org/2026/07/22/pixel-editor-v1318/
-- pixel editor file format specification: https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md
 - Zingl, A. (2012). A Rasterizing Algorithm for Drawing Curves. https://zingl.github.io/bresenham.html
 - Bresenham, J. E. (1965). Algorithm for computer control of a digital plotter. IBM Systems Journal 4(1), 25–30. https://doi.org/10.1147/sj.41.0025

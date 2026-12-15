@@ -275,7 +275,6 @@ The requirements of this subsystem and their files:
 | REQ-VER-021 | Property catalogue: domain | [property-catalogue.md](property-catalogue.md) |
 | REQ-VER-022 | Traceability of criteria to tests | [traceability.md](traceability.md) |
 | REQ-VER-023 | Validator rules per area | [traceability.md](traceability.md) |
-| REQ-VER-024 | pixel editor 1.3.18 recorded fixtures | [test-data.md](test-data.md) |
 
 Decisions of this subsystem are recorded as ADR-1100 (tooling), ADR-1101 (tiers and stacks), ADR-1102
 (exhaustive domains), ADR-1103 (golden storage), ADR-1104 (conformance and fuzz platforms), ADR-1105

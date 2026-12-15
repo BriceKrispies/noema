@@ -51,4 +51,3 @@ same frame (`contracts.md` §8).
 - pixel editor Timeline documentation: https://www.pixel-editor.org/docs/timeline/ (fetched 2026-12-07; linked pages not readable).
 - pixel editor Onion Skinning documentation: https://www.pixel-editor.org/docs/onion-skinning/ (fetched 2026-12-07).
 - pixel editor Tags documentation: https://www.pixel-editor.org/docs/tags/ (fetched 2026-12-07).
-- pixel editor file format specification (tag directions, repeat): https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (fetched 2026-12-07).

@@ -52,10 +52,10 @@ domain (property-catalogue.md §6).
 - **Verifies:** AC-VER-021.8, AC-VER-021.9
 - **Method:** property. Derived identifiers of entities that keep their structural role after a parameter change, and generator outputs within the `ResourceLimits` of the instance, on generated graphs.
 
-### TEST-VER-079 — Export and pixel editor file round trips
+### TEST-VER-079 — Export round trips
 
-- **Verifies:** AC-VER-021.10, AC-VER-021.11, AC-VER-021.16
-- **Method:** round-trip, property. Each export format read back after writing, atlas packings checked for disjoint placements inside the stated bounds, and pixel editor files read back after writing, on generated sprites and the sample asset files.
+- **Verifies:** AC-VER-021.10, AC-VER-021.11
+- **Method:** round-trip, property. Each export format read back after writing, and atlas packings checked for disjoint placements inside the stated bounds, on generated sprites and the sample asset files.
 
 ### TEST-VER-080 — Rendering properties
 

@@ -48,7 +48,7 @@ This document pins every external technology the application uses, records the c
 | `rmcp` | `=3.12.1` | 1.88 | `eidovra-mcp-host` (MCP SDK) | Newest stable on crates.io. `mcp/protocol.md` cites 3.6.0; that citation is out of date (Contract issue C-PLAT-03). MCP specification `2025-11-25` is the current published version (§5.3) |
 | `png` | `=0.18.1` | 1.73 | `eidovra-pixel` / `eidovra-export` PNG codec (PNG rules in `editor/pixel/formats/png-gif.md`) | Version only; decode and encode APIs **not verified** |
 | `gif` | `=0.14.2` | 1.62 | GIF codec (`editor/pixel/formats/png-gif.md`) | Version only |
-| `miniz_oxide` | `=0.9.1` | none declared | `eidovra-export`, through the `png` codec route and `flate2` (ADR-0120, ADR-0143), and `eidovra-pixel` as a direct dependent for pixel editor zlib cels, deflate and inflate (`crate-graph.md` §4, `enforcement-lints.md` §5, `editor/pixel/formats/pxl-chunks.md` §5.6, ADR-1156) | Pure Rust; version pin required by export determinism rules |
+| `miniz_oxide` | `=0.9.1` | none declared | `eidovra-export`, through the `png` codec route and `flate2` (ADR-0120, ADR-0143) | Pure Rust; version pin required by export determinism rules |
 | `getrandom` | `=0.4.4` | 1.85 | boundary only: `eidovra-app-native`, `eidovra-app-web`, `eidovra-cli`; OS entropy for `ReplicaId` and root seeds (contracts §12, ADR-0120); its `rand_core` route is ADR-0143 | Newest entry of the local crates.io index cache read 2026-12-08 (version 0.4.4, not yanked, `rust_version` 1.85). The wasm32 entropy feature set is **not verified**; TEST-PLAT-001 checks it at pin time |
 | `sha2` | `=0.11.0` | 1.85 | `eidovra-export`, `eidovra-conformance` (SHA-256 of exported files, ADR-0914); `eidovra-platform-model` (the digest rule of `FileWriteRequest::validate`, ADR-0922, effective when crate-graph §4 names it) | crates.io metadata read 2026-12-07: published 2026-03-25; normal dependencies `digest ^0.11`, `cfg-if ^1`, `cpufeatures ^0.3` |
 | `tungstenite` | `=0.30.0` | 1.85 | `eidovra-mcp-host`, `eidovra-mcp-bridge` (ADR-0010) | Version only |
@@ -230,7 +230,7 @@ Verified on 2026-12-13 from the official pages named in ADR-1640 (decision 2 and
 
 - `architecture/crate-graph.md` §4 must gain rows for `libm` (already named), `miniz_oxide`, `png`, `gif`, `schemars`, `rmcp`, `arboard`, `rfd`, `open`, `egui_dock` and `winit`, or these crates are forbidden by the allow-list. Recorded as Consumes ARCH in `_interfaces.md`.
 - `mcp/protocol.md` must cite `rmcp` 3.12.1 (Contract issue C-PLAT-03).
-- `export/raster-maps.md` cites `miniz_oxide` by PLAT pin, which §2.2 satisfies. `editor/pixel/formats/pxl-chunks.md` places the pixel editor zlib cel codec in `eidovra-pixel`, which the allow-list routes directly to `miniz_oxide` (ADR-1156).
+- `export/raster-maps.md` cites `miniz_oxide` by PLAT pin, which §2.2 satisfies.
 
 ## 8. References
 

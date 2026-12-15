@@ -103,21 +103,6 @@ statement := all(C, pxl_playback_case,
 evidence := sampled(gen.PlaybackCase, 3000).
 ```
 
-#### AC-PXL-1080.2 — Recorded pixel editor sequences
-
-- **Criterion:** For the 40 recorded sequences of the fixture set (each: a tag layout, the three options, the start frame and the first 60 frames shown by pixel editor 1.3.x), the machine produces the recorded frames. Zero differences.
-- **Verification:** golden-image
-- **Class:** exact
-
-```test
-kind := golden_image.
-given := [corpus("pixel-editor playback sequences", 40)].
-golden := "recorded frame sequences".
-tolerance := exact.
-do := [run_machine_for_each_recorded_case()].
-expect := [differing_frames == 0].
-```
-
 ### REQ-PXL-1081 — The playback options, menu rows and stop rule
 
 - **Statement:** The options `play_once`, `play_all` and `play_subtags` choose the mode and start tag by section 1, the three menu rows toggle them and show their state, and stop returns to the start frame when `play_once` or `rewind_on_stop` holds.
@@ -157,8 +142,8 @@ expect := [interval_at_half_speed_ms == 200, interval_at_double_speed_ms == 50, 
 
 ### TEST-PXL-1080 — Verification of the machine
 
-- **Verifies:** AC-PXL-1080.1, AC-PXL-1080.2
-- **Method:** property test against a direct port of `doc::Playback`; the recorded corpus is produced once from pixel editor and stored as a fixture.
+- **Verifies:** AC-PXL-1080.1
+- **Method:** property test against the reference machine of AC-PXL-1080.1.
 
 ### TEST-PXL-1081 — Verification of options
 

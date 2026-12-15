@@ -42,7 +42,7 @@ replay rules; the containment of file paths for exports and roots; numeric ceili
 fuzz requirements; the audit chain and secret handling; dependency policy; unsafe code policy; the browser sandbox properties and
 the native process properties; the threat model.
 
-Out of scope: the wire format of MCP frames and tools (MCP); the format layouts of pixel editor, PNG, GIF and the store (PXL, DATA,
+Out of scope: the wire format of MCP frames and tools (MCP); the format layouts of PNG, GIF and the store (PXL, DATA,
 PER); the working limits of each owner (each owner, against the ceilings here); the UI surfaces of grants (UI, read-only); the
 platform toolchain pins and the bootstrap files (PLAT); verification infrastructure and fuzz harness code (VER).
 
@@ -394,7 +394,7 @@ Verified on 2026-12-07 unless marked as cited from another area's document.
 - Chrome Developers, Local Network Access (coverage of fetch, subresource and subframe requests to loopback and private addresses; WebSocket not gated in Chrome 138; permission prompt): https://developer.chrome.com/blog/local-network-access
 - cargo-deny, advisories configuration (`yanked`, `unmaintained`, `unsound`, `ignore`): https://embarkstudios.github.io/cargo-deny/checks/advisories/cfg.html
 - cargo-vet, documentation (audits, exemptions, imported audits): https://mozilla.github.io/cargo-vet/
-- Cited from PXL `formats/pxl-chunks.md` and `formats/png-gif.md` (not re-verified here): RFC 1950 zlib, https://www.rfc-editor.org/rfc/rfc1950; RFC 1951 DEFLATE, https://www.rfc-editor.org/rfc/rfc1951
+- Cited from PXL `formats/png-gif.md` (not re-verified here): RFC 1950 zlib, https://www.rfc-editor.org/rfc/rfc1950; RFC 1951 DEFLATE, https://www.rfc-editor.org/rfc/rfc1951
 - BLAKE3 derive-key mode, as used by contracts §12 and this area's token and audit hashes: the context string is the first input of the derivation (contracts §12 and ADR-0012 cite the construction; no external claim beyond it is made here).
 - Rust standard library, `std::time::Instant` (checked 2026-12-07: a monotonically nondecreasing measurement that may jump forward and is not guaranteed steady; used for token expiry in host-hardening.md §2.3, where a forward jump can only expire a token earlier): https://doc.rust-lang.org/std/time/struct.Instant.html
 - Microsoft Learn, `BY_HANDLE_FILE_INFORMATION` (checked 2026-12-07: `nNumberOfLinks` is the number of links to the file, always 1 on FAT and possibly more on NTFS): cited above for rule F-SEC-09.

@@ -117,7 +117,7 @@ Brushes are in section 2. Tilemaps follow.
 | Tileset Stack, Space+3 (Tilemap) | REQ-PXL-564 | cmd:tileset.write_tile | specified (`tilesets.md` §4.2) |
 | Auto removes unused tiles (Tilemap) | REQ-PXL-566 | cmd:tileset.remove_unused | specified |
 | Tileset in use cannot be deleted (silent) | REQ-PXL-562 | cmd:tileset.delete | specified |
-| Tile flips and rotation bits (file format masks) | REQ-PXL-568, REQ-PXL-578 | cmd:tilemap.set_cells | specified-with-difference: rotation is a flag combination (ADR-0464; fixture AC-PXL-578.5) |
+| Tile flips and rotation bits (file format masks) | REQ-PXL-568 | cmd:tilemap.set_cells | specified-with-difference: rotation is a flag combination (ADR-0464) |
 | Tileset base index (silent) | REQ-PXL-563 | cmd:tileset.set_properties | specified-with-difference: the base index is an export offset (ADR-0464) |
 | Convert layer to tilemap (Tilemap, Layer > Convert To) | REQ-PXL-576 | cmd:layer.convert_to_tilemap | specified (`tilemaps/tilemap-edit.md` §3) |
 | Export tilesets of visible tilemap layers (CLI `--export-tileset`) | REQ-PXL-680 | CLI | specified-with-difference: referenced to the tileset part (`part-d.md` §3.2) |
@@ -133,7 +133,7 @@ Brushes are in section 2. Tilemaps follow.
 | Slice name and user information, Slice Properties (Slices) | REQ-PXL-503 | cmd:slice.set_properties | specified (unique names, ADR-0465) |
 | Nine-slice centre (Slices) | REQ-PXL-501 | cmd:slice.set_key | specified (relative centre, ADR-0465) |
 | Slice pivot (Slices) | REQ-PXL-501 | cmd:slice.set_key | specified (inside bounds, ADR-0465) |
-| Slice keys per frame (Slices, file format) | REQ-PXL-500, REQ-PXL-502, REQ-PXL-578 | cmd:slice.set_key, cmd:slice.delete_key | specified (fixture AC-PXL-578.4) |
+| Slice keys per frame (Slices, file format) | REQ-PXL-500, REQ-PXL-502 | cmd:slice.set_key, cmd:slice.delete_key | specified |
 | Slice export: split slices, data, JSON name, colour, keys (Slices, CLI) | REQ-PXL-662, REQ-PXL-667 | cmd:sheet.export | specified (`part-d.md` §3.2 `--split-slices`) |
 
 ## 7. Scripting and CLI
@@ -165,7 +165,7 @@ Keys, types, ranges and defaults are in `editor/pixel/classic/part-d-preferences
 | General (UI mode, theme, screen and UI scaling, language, crash data) | REQ-PXL-720, REQ-PXL-721 | none (UI prefs) | specified (the macOS-only menu bar option is inert elsewhere) |
 | Tablet (no named options on the page) | REQ-PXL-720 | none | specified (pressure and pen buttons are PLAT input) |
 | Files (default extensions, recent items, recover files) | REQ-PXL-720, REQ-PXL-721, REQ-PXL-802, REQ-PXL-801 | none | specified; the recover interval default is 60 s and equals the PER default (the documented default is 2 minutes); closed-document retention is `files.closed_retention_min` (REQ-PXL-801) |
-| Color (alpha and opacity ranges, colour management) | REQ-PXL-720 | none | specified (colour management is PLAT, ICC handling in `formats/pxl-chunks.md` §3) |
+| Color (alpha and opacity ranges, colour management) | REQ-PXL-720 | none | specified (colour management is PLAT) |
 | Alerts (don't show again, per alert id) | REQ-PXL-720 | none | specified |
 | Editor (zoom and pan options, downsampling, right click) | REQ-PXL-720, REQ-PXL-721 | none | specified; zoom and pan are viewport state |
 | Selection (adjust mode, keep after delete, snap, RotSprite on right angles) | REQ-PXL-720 | none | specified; behaviours belong to part B |
@@ -177,7 +177,6 @@ Keys, types, ranges and defaults are in `editor/pixel/classic/part-d-preferences
 | Undo (limit, go to modified, non-linear history, tooltip) | REQ-PXL-720, REQ-PXL-771, REQ-PXL-773 | none | specified; non-linear history is off by default (ADR-0499) |
 | Theme (font, mini font) | REQ-PXL-720 | none | specified (design-system tokens) |
 | Extensions | REQ-PXL-724, REQ-PXL-1023 | none | specified (the group runs `cmd:extension.*`, ADR-1244) |
-| pixel editor Format (cel content format) | REQ-PXL-720, REQ-PXL-725 | none | specified (compressed by default; decision in ADR-0498) |
 | Experimental (no named options) | REQ-PXL-720 | none | specified as an empty group; feature flags belong to UI |
 | Reset of one group to its defaults (Preferences, reset) | REQ-PXL-722 | cmd:prefs.reset (one scope) | specified. The full reset, `ui:menu.settings.reset_preferences` (cmd:prefs.reset, scope All), is REQ-PXL-806: it rewrites the preferences file with defaults and does not delete it (ADR-1150) |
 | Keymap customisation (Keyboard Shortcuts page, Action Modifiers) | REQ-PXL-702, REQ-PXL-703, REQ-PXL-704, REQ-PXL-707, REQ-PXL-708 | UI prefs | specified (`shortcuts/index.md`; ADR-0497) |

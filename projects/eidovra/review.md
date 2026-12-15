@@ -9,10 +9,6 @@ Evidence:
 - The full window: `scratchpad/wg-6997/shots3/startup-1920x1080.png` (1920 x 1080, timeline group 365, 816, 1250 x 240).
 - The pixel editor reference: `scratchpad/wg7007-pxl/pixel-editor-timeline-crop-2x.png` (2 layers x 3 frames) and
   `scratchpad/wg7007-pxl/pixel-editor-empty-timeline-2x.png` (new sprite). The full windows are next to them.
-- The annotated current-against-proposed sheet: `review-images/timeline-current-vs-proposed.png`.
-
-![current and proposed](review-images/timeline-current-vs-proposed.png)
-
 ## 0. What the owner is looking at
 
 The panel's body draws three rows: `Timeline: Sprite`, then an empty 16 px strip, then `Layers` with a `1` to its

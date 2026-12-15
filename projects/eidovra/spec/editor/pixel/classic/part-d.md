@@ -1,6 +1,6 @@
 # pixel editor parity, part D: files, CLI, sheets, shortcuts, preferences, documents, undo
 
-Owner: PXL (part D). Baseline: pixel editor v1.3.18 (`../baseline.md`). Identifiers: this file defines REQ-PXL-680..693 and REQ-PXL-988 (CLI) and TEST-PXL-680..693 and TEST-PXL-988. REQ-PXL-600..649 are in `formats/`, REQ-PXL-650..674 are in `sheets/requirements.md`, REQ-PXL-700..708 are in `shortcuts/index.md`, REQ-PXL-720..726 are in `classic/part-d-session.md` §2, REQ-PXL-727 is in `classic/part-d-preferences.md`, and REQ-PXL-740..773 are in `classic/part-d-session.md` §3 and §4. Decisions: ADR-0490..0499 (ADR-0498 covers preferences, ADR-0499 covers documents and undo).
+Owner: PXL (part D). Baseline: pixel editor v1.3.18 (`../baseline.md`). Identifiers: this file defines REQ-PXL-680..693 and REQ-PXL-988 (CLI) and TEST-PXL-680..693 and TEST-PXL-988. REQ-PXL-620..649 are in `formats/`, REQ-PXL-650..674 are in `sheets/requirements.md`, REQ-PXL-700..708 are in `shortcuts/index.md`, REQ-PXL-720..726 are in `classic/part-d-session.md` §2, REQ-PXL-727 is in `classic/part-d-preferences.md`, and REQ-PXL-740..773 are in `classic/part-d-session.md` §3 and §4. Decisions: ADR-0491..0499 (ADR-0498 covers preferences, ADR-0499 covers documents and undo).
 
 Preferences are in `classic/part-d-preferences.md`; documents and undo are in `classic/part-d-session.md`.
 
@@ -10,18 +10,18 @@ Preferences are in `classic/part-d-preferences.md`; documents and undo are in `c
 |---|---|---|
 | 1 | Purpose | Make every pixel editor file, sheet, CLI, shortcut, preference, document and undo behaviour of part D reproducible in Eidovra, with the pixel editor behaviour as the baseline where a source states it. |
 | 2 | Scope | The table of §2 below. Out of scope: the pixel tools (part A), selection, transform and clipboard (part B), layers, cels, frames, tags and tilesets (part C), the viewport (UI), the export of engine packages (EXP). |
-| 3 | Responsibilities | Import and export of `.pixel-editor`, PNG, GIF and the other formats (`formats/`); sheet export and import (`sheets/`); keymap data and defaults (`shortcuts/`); CLI option mapping (§3); preference categories (`classic/part-d-preferences.md`); document set and undo policy (`classic/part-d-session.md`). |
+| 3 | Responsibilities | Import and export of PNG, GIF and the other formats (`formats/`); sheet export and import (`sheets/`); keymap data and defaults (`shortcuts/`); CLI option mapping (§3); preference categories (`classic/part-d-preferences.md`); document set and undo policy (`classic/part-d-session.md`). |
 | 4 | Explicit non-responsibilities | Rendering pixels (RAS, REN); the file dialogs and browser file access (PLAT, UI); the storage of revisions and branches (PER); the script engine, which is the Lua 5.4 module in WebAssembly hosted by a wasm runtime (`classic-gaps/scripting.md` §1.1). |
 | 5 | Dependencies | `formats/_interfaces.md`. |
 | 6 | Data structures | `SpriteSheetOptions`, `SheetPlan`, `Keymap`, `KeymapEntry`, `ExportOptions`, `FormatId`, `ImportReport`, `ExportReport`, `CliOption`, `CliMapping`, all in their files. |
 | 7 | Public interfaces | `cmd:sprite.import`, `qry:sprite.probe`, `qry:sprite.encode`, `cmd:sprite.export_file`, `cmd:sheet.export`, `qry:sheet.plan`, `cmd:sheet.import` (see `formats/` and `sheets/`). |
 | 8 | Functional transformations | Decode and encode of each format; layout; trim; merge; keymap resolution. |
-| 9 | Algorithms | Chunk decoding (`formats/pxl-chunks.md` §4), GIF composition (`formats/png-gif.md` §4.1), sheet arrangement and packing (`export/atlas-sheet.md` §2 and §4, ADR-0760, through `sheets/index.md` §2.4), keymap resolution (`shortcuts/index.md` §2.2). |
+| 9 | Algorithms | GIF composition (`formats/png-gif.md` §4.1), sheet arrangement and packing (`export/atlas-sheet.md` §2 and §4, ADR-0760, through `sheets/index.md` §2.4), keymap resolution (`shortcuts/index.md` §2.2). |
 | 10 | State transitions | Import creates a document; export changes no document; keymap edits change the user's keymap, not the document. |
 | 11 | Mathematical semantics | Integer scaling and rounding rules as stated per file; `round_half_even` as `contracts.md` §10.7. |
 | 12 | Invariants | INV-PXL-600..602 (`sheets/index.md` §10); INV-PXL-603 below. |
 | 13 | Error behaviour | Codes in each file; errors are values (`contracts.md` §16). |
-| 14 | Edge cases | Per file (zero-size, empty frames, unknown chunks, trailing bytes, PingPong with one frame). |
+| 14 | Edge cases | Per file (zero-size, empty frames, trailing bytes, PingPong with one frame). |
 | 15 | Resource constraints | Per file; the CLI limits in §3.4. |
 | 16 | Platform considerations | All codecs and the CLI are identical on native and wasm32 (where a CLI exists); the browser has no CLI. |
 | 17 | Security considerations | Inputs are untrusted; no path or process is named by a payload; the CLI reads only the paths of its arguments through PLAT. |
@@ -47,7 +47,6 @@ Status is `specified`, or `deliberate-difference` followed by an ADR or a stated
 
 | Row | Feature | pixel editor source | REQ | cmd / qry | Status |
 |---|---|---|---|---|---|
-| PD-FMT-01 | Native `.pixel-editor` import and export, all documented chunks | S-PXL-SPEC | 600–619 | `cmd:sprite.import`, `qry:sprite.probe`, `qry:sprite.encode` | specified (ADR-0490) |
 | PD-FMT-02 | Legacy and other formats (BMP, JPEG, TGA, PCX, ICO, FLI/FLC import, SVG export) | S-SAVE, third-party list | 640–649 | `cmd:sprite.import`, `qry:sprite.encode` | specified; verification pending (ADR-0493, superseded by ADR-1229 for the format set) |
 | PD-FMT-03 | PNG import and export, indexed, RGBA, grayscale | S-EXP | 620–622 | same | specified (ADR-0492) |
 | PD-FMT-04 | GIF import and export, disposal, centisecond timing | S-EXP | 623–626 | same | specified (ADR-0491, ADR-0492) |
@@ -56,7 +55,6 @@ Status is `specified`, or `deliberate-difference` followed by an ADR or a stated
 | PD-FMT-07 | Apply pixel ratio on export | S-EXP | 630 | `qry:sprite.encode` | specified; default off (decision; `png-gif.md` §6.2) |
 | PD-FMT-08 | Export for Twitter (GIF delay rule, PNG last-pixel alpha, dialog size hint) | S-EXP, S-SRC | 986 | `qry:sprite.encode`, `cmd:sprite.export_file` | specified (ADR-1230; `formats/modern-formats.md` §7) |
 | PD-FMT-09 | QOI, WebP and CSS import and export, FLI and FLC export, SVG pixel scale; no SVG or CSS import (pixel editor has none) | S-REL, S-SRC | 980–985, 989 | `cmd:sprite.import`, `qry:sprite.encode` | specified (ADR-1229, ADR-1233; `formats/modern-formats.md`) |
-| PD-FMT-10 | Export of the sprite as native data with Eidovra-only data refused by default | S-PXL-SPEC, `contracts.md` §3.1 | 612 | `qry:sprite.encode` | deliberate-difference (ADR-0490): Eidovra data is dropped only on request |
 | PD-SHT-01 | Sprite sheet layouts horizontal, vertical, rows, columns, packed | S-CLI, S-SHEET | 650–654 | `cmd:sheet.export`, `qry:sheet.plan` | specified (ADR-0495) |
 | PD-SHT-02 | Border, shape and inner padding | S-CLI | 659 | `cmd:sheet.export` | specified |
 | PD-SHT-03 | Extrude | S-CLI | 658 | `cmd:sheet.export` | specified (ADR-0495) |
@@ -130,7 +128,7 @@ the fetched CLI page or in the release notes of 1.3.18 (S-REL) appear here (INV-
 | `--version` | `--version` | version and exit 0 | specified |
 | `--shell` | `script --shell` | scripting REPL | specified, PD-CLI-02, REQ-PXL-1016 |
 | `--save-as <file>` | `--save-as <file>` | save in the format of the extension or the filename tokens | specified (`formats/`) |
-| `--palette <file>` | `--palette <file>` | replace the sprite palette with a palette file in a `PaletteFormat` (`raster/palette-formats.md`: Gpl, JascPal, Act, Hex, PxlPalette); unknown extension exit 2 | specified |
+| `--palette <file>` | `--palette <file>` | replace the sprite palette with a palette file in a `PaletteFormat` (`raster/palette-formats.md`: Gpl, JascPal, Act, Hex); unknown extension exit 2 | specified |
 | `--scale <f>` | `--scale <f>` | nearest-neighbour resize of previously opened sprites (`png-gif.md` §6.3). `<f>` is a decimal of at most six places, converted exactly to the `ScaleFactor` rational (`formats/types.md` §3); any other value exits 2 | specified (ADR-0485) |
 | `--color-mode <m>` | `--color-mode <m>` | `rgb`, `grayscale` or `indexed` (part C command `cmd:image.convert_mode`) | specified |
 | `--dithering-algorithm <a>` | `--dithering-algorithm <a>` | `none`, `ordered`, `old` for RGB to Indexed conversion (RAS `raster/dithering.md`) | specified |
@@ -512,7 +510,7 @@ evidence := sampled(gen.InvocationWithNoinapp, 200).
 
 | Gate | Content | Tests |
 |---|---|---|
-| Format gate | round-trip, fuzz, golden corpus (`formats/`) | TEST-PXL-600..649, TEST-PXL-980..986, 989, 990 |
+| Format gate | round-trip, fuzz (`formats/`) | TEST-PXL-620..649, TEST-PXL-980..986, 989, 990 |
 | Sheet gate | layouts, JSON, import (`sheets/requirements.md`) | TEST-PXL-650..674, TEST-PXL-987 |
 | CLI gate | option table, order, exits | TEST-PXL-680..693, TEST-PXL-988 |
 | Keymap gate | defaults, resolution, validation (`shortcuts/index.md`) | TEST-PXL-700..708 |
@@ -599,7 +597,6 @@ See `formats/_interfaces.md`. Summary of part D's commands and queries: `cmd:spr
 
 - S-CLI: https://www.pixel-editor.org/docs/cli/ (fetched 2026-12-07; options table with defaults where stated)
 - S-SHEET: https://www.pixel-editor.org/docs/sprite-sheet/ (fetched 2026-12-07)
-- S-PXL-SPEC: https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (fetched 2026-12-07)
 - S-REL: pixel editor release notes, https://www.pixel-editor.org/release-notes/ (fetched 2026-12-12; `-noinapp` 1.3.5 and 1.3.15.5, `-power-of-two-size` 1.3.18-beta2)
 - S-SRC: pixel editor source, https://github.com/pixel-editor/pixel-editor (read 2026-12-12; `src/app/file/*_format.cpp`, `src/app/cli/app_options.cpp`, `src/app/ui/export_file_window.cpp`)
 - S-SCRIPT: https://www.pixel-editor.org/docs/scripting/ (fetched 2026-12-12; `classic-gaps/scripting.md` lists the pages it read)
@@ -634,7 +631,6 @@ pub enum PxlRefusedOption {
 ```rust
 /// The formats of the support table of `formats/other-formats.md` section 1 and `formats/types.md` section 1.1 that have export.
 pub enum PxlSupportExtension {
-    Pxl,
     Png,
     Gif,
     Bmp,

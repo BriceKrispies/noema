@@ -28,7 +28,7 @@ The release notes (https://www.pixel-editor.org/release-notes/) do not mention a
 
 ## 2. Save Copy As (REQ-PXL-930)
 
-`cmd:sprite.export_file` (`formats/pxl-chunks.md` §8.4) is Eidovra's Save Copy As. It encodes the sprite in the format of `ExportOptions.format` (every exportable format of `formats/types.md` §1.1, so a native `.pixel-editor` copy, PNG, GIF and the others) and writes the bytes to a destination chosen by the user. It never
+`cmd:sprite.export_file` (`formats/commands.md`) is Eidovra's Save Copy As. It encodes the sprite in the format of `ExportOptions.format` (every exportable format of `formats/types.md` §1.1, so PNG, GIF and the others) and writes the bytes to a destination chosen by the user. It never
 changes the document: the project, the document location, the checked-out head, the dirty state and the history are all as they were. This is the difference from `cmd:project.save_as`, which rebinds the project to the new location.
 The File menu row is `ui:menu.file.save_copy_as` (label "Save copy as…", action `cmd:sprite.export_file` with a file pick, enabled by `sprite_active`), with the existing default chord `Mod+E` of `shortcuts/index.md` §5; the pixel editor's chord Ctrl+Alt+Shift+S is not bound, because `Mod+E` is the chord of the same command in the table of §5. The row is requested in WG-6967 (the menu tables are numbered by position, so this file does not edit them).
 On success the command also writes the `LastExport` record of §3, so Repeat Last Export has something to repeat. [checks: PC-C1-37, PC-C1-38, PC-C1-39, PC-C1-40]
@@ -139,12 +139,12 @@ The documents close in tab order, and each closed document is retained for reope
 
 ### REQ-PXL-930 — Save Copy As leaves the document unchanged
 
-- **Statement:** `cmd:sprite.export_file` writes a copy of the sprite in the chosen export format and leaves the project, the document location, the checked-out head, the dirty state and the history of the document unchanged; a native `.pixel-editor` copy is among its formats.
+- **Statement:** `cmd:sprite.export_file` writes a copy of the sprite in the chosen export format and leaves the project, the document location, the checked-out head, the dirty state and the history of the document unchanged.
 - **Priority:** must
 
 #### AC-PXL-930.1 — No change to the document
 
-- **Criterion:** For 300 generated documents (clean and dirty, each of the formats `Pxl`, `Png`, `Gif`, `Bmp`, `Tga`, `Ico`, `Jpeg`, `Pcx` and `Svg` for which the sprite is exportable), a successful `cmd:sprite.export_file` returns a state in which the document's saved head, checked-out head, dirty flag, project location and undo stack equal their values before. Zero differences.
+- **Criterion:** For 300 generated documents (clean and dirty, each of the formats `Png`, `Gif`, `Bmp`, `Tga`, `Ico`, `Jpeg`, `Pcx` and `Svg` for which the sprite is exportable), a successful `cmd:sprite.export_file` returns a state in which the document's saved head, checked-out head, dirty flag, project location and undo stack equal their values before. Zero differences.
 - **Verification:** integration
 - **Class:** exact
 
@@ -155,23 +155,8 @@ do := [cmd("cmd:sprite.export_file")].
 expect := [saved_head_after == saved_head_before, checked_out_head_after == checked_out_head_before, dirty_after == dirty_before, project_location_after == project_location_before, undo_stack_after == undo_stack_before].
 ```
 
-#### AC-PXL-930.2 — A native copy decodes to the same sprite
-
-- **Criterion:** For 100 generated sprites, the bytes written by `cmd:sprite.export_file` with `format: Pxl` decode (`cmd:sprite.import`) to a sprite equal by `PartialEq` to the exported sprite. Zero differences.
-- **Verification:** round-trip
-- **Class:** exact
-
-```test
-kind := round_trip.
-given := [generated(100, "sprites")].
-forward := cmd("cmd:sprite.export_file").
-backward := cmd("cmd:sprite.import").
-expect := [sprite_after_roundtrip == sprite_before].
-samples := 100.
-```
-
 #### AC-PXL-930.3 — Save copy as writes the chosen format to the chosen destination
-- **Criterion:** For each exportable format of `formats/types.md` section 1.1 (a native `Pxl` copy, `Png`, `Gif` and the others), `cmd:sprite.export_file` with that format and a destination chosen by the user writes the encoded bytes of the sprite to that destination in that format. Fails when the bytes are written to another destination or are not encoded in the chosen format.
+- **Criterion:** For each exportable format of `formats/types.md` section 1.1 (`Png`, `Gif` and the others), `cmd:sprite.export_file` with that format and a destination chosen by the user writes the encoded bytes of the sprite to that destination in that format. Fails when the bytes are written to another destination or are not encoded in the chosen format.
 - **Verification:** integration
 - **Class:** exact
 
@@ -203,7 +188,7 @@ expect := [bytes_equal(repeated_bytes, fresh_export_bytes_of_edited_sprite_with_
 
 #### AC-PXL-931.2 — Refusals and enablement
 
-- **Criterion:** A document with no completed export returns `err:sprite.no_last_export` from `cmd:sprite.repeat_last_export` with the state unchanged and `qry:sprite.last_export` returns `None`; an unknown document returns `err:document.not_found`; after a refused export (`err:sprite.export_would_drop_data`) the previous record is unchanged; after the document closes the record is gone. 100 of 100 runs.
+- **Criterion:** A document with no completed export returns `err:sprite.no_last_export` from `cmd:sprite.repeat_last_export` with the state unchanged and `qry:sprite.last_export` returns `None`; an unknown document returns `err:document.not_found`; after a refused export (`err:sprite.format_limit_exceeded`) the previous record is unchanged; after the document closes the record is gone. 100 of 100 runs.
 - **Verification:** unit
 - **Class:** exact
 
@@ -244,14 +229,14 @@ expect := [dialogs_shown_equals_expected_by_retention == true, bytes_written_to_
 ```
 
 #### AC-PXL-931.5 — A refused export keeps the record
-- **Criterion:** For every open document of 100 generated sessions, when `cmd:sprite.export_file` returns `err:sprite.export_would_drop_data` for that document, `qry:sprite.last_export` of that document after the command equals its value before the command. Zero differences.
+- **Criterion:** For every open document of 100 generated sessions, when `cmd:sprite.export_file` returns `err:sprite.format_limit_exceeded` for that document, `qry:sprite.last_export` of that document after the command equals its value before the command. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
 statement := all(S, app_state,
         holds(array.all(export.documents(S), D =>
-            ( command.result(cmd:sprite.export_file(S, export.request(D))) == Err("sprite.export_would_drop_data")
+            ( command.result(cmd:sprite.export_file(S, export.request(D))) == Err("sprite.format_limit_exceeded")
               -> qry:sprite.last_export(state_of(cmd:sprite.export_file(S, export.request(D))), D) == qry:sprite.last_export(S, D)
               ; true )))).
 evidence := sampled(gen.RepeatExportSession, 100).
@@ -642,8 +627,8 @@ expect := [close_all_commands_run == 0].
 
 ### TEST-PXL-930 — Verification of Save Copy As
 
-- **Verifies:** AC-PXL-930.1, AC-PXL-930.2, AC-PXL-930.3
-- **Method:** integration test over generated documents with a before and after comparison of the session state, and a round-trip test through `cmd:sprite.import`.
+- **Verifies:** AC-PXL-930.1, AC-PXL-930.3
+- **Method:** integration test over generated documents with a before and after comparison of the session state.
 
 ### TEST-PXL-931 — Verification of Repeat Last Export
 
@@ -705,12 +690,12 @@ pub enum ExportArea {
 - **Limits:** limit.pxl_encode_output_max
 - **Payload:** `SpriteExportAreaRequest { document: Id<Document>, sprite: Id<Sprite>, area: ExportArea, options: ExportOptions }`. `options` is the `ExportOptions` of `formats/types.md` §2 with `crop` at `None`.
 - **Result:** `SpriteExportFileResult { report: ExportReport }`, the result of the `cmd:sprite.export_file` it runs.
-- **Errors:** err:document.not_found, err:sprite.not_found, err:sprite.export_area_no_selection, err:sprite.export_area_crop_set, err:sheet.crop_outside_canvas, err:sprite.export_would_drop_data, err:sprite.format_limit_exceeded, err:sprite.export_option_unsupported, err:sprite.export_frame_range, err:sprite.export_layer_not_found.
+- **Errors:** err:document.not_found, err:sprite.not_found, err:sprite.export_area_no_selection, err:sprite.export_area_crop_set, err:sheet.crop_outside_canvas, err:sprite.format_limit_exceeded, err:sprite.export_option_unsupported, err:sprite.export_frame_range, err:sprite.export_layer_not_found.
 - **Undo:** none. The document is not changed.
 - **Surfaces:** UI: `ui:menu.file.export_area` (section 9.2); MCP tool `sprite_export_area`; CLI `eidovra sprite export-area (--selection | --rect <x,y,w,h>) --save-as <file>` with the option flags of `--save-as` (`classic/part-d.md` §3); the CLI option `--crop` of REQ-PXL-820 is the same rule for the one-shot command line.
 [checks: PC-C1-56, PC-C1-57, PC-C1-58, PC-C1-59, PC-C1-60, PC-C1-61, PC-C1-62, AC-PXL-1120.5, AC-PXL-1120.6]
 
-**Decision predicates of §9.** `export_area.document_exists(State, Document)` and `export_area.sprite_exists(State, Document, Sprite)` hold when the document is open and the sprite belongs to it. `export_area.crop_set(Options)` holds when `Options.crop` is `Some`. `export_area.no_selection(State, Document, Sprite, Area)` holds when `Area` is `Selection` and `MaskInfo.bounds` of `qry:mask.get` for the pair is `None`. `export_area.rect_invalid(State, Sprite, Area)` holds when `Area` is `Rect(r)` and `r` has a width or height of 0 or is not wholly inside the canvas. `export_area.rect_of(State, Document, Sprite, Area)` is `MaskInfo.bounds` for `Selection` and `r` for `Rect(r)`. `export_area.effective(State, Document, Sprite, Area, Options)` is `Options` with `crop` set to `Some(export_area.rect_of(State, Document, Sprite, Area))`; rows 6 to 10 apply the guards of `cmd:sprite.export_file` (`formats/pxl-chunks.md` §8.3, same predicates) to it. `export_area.exported_state(State, Sprite, Options)`, `export_area.exported_result(State, Sprite, Options)`, `export_area.pick(Sprite, Options)` and `export_area.write(State, Sprite, Options)` are the state, the result, the `FilePickRequest` and the `FileWriteRequest` of `cmd:sprite.export_file` run on `{ sprite, options }`.
+**Decision predicates of §9.** `export_area.document_exists(State, Document)` and `export_area.sprite_exists(State, Document, Sprite)` hold when the document is open and the sprite belongs to it. `export_area.crop_set(Options)` holds when `Options.crop` is `Some`. `export_area.no_selection(State, Document, Sprite, Area)` holds when `Area` is `Selection` and `MaskInfo.bounds` of `qry:mask.get` for the pair is `None`. `export_area.rect_invalid(State, Sprite, Area)` holds when `Area` is `Rect(r)` and `r` has a width or height of 0 or is not wholly inside the canvas. `export_area.rect_of(State, Document, Sprite, Area)` is `MaskInfo.bounds` for `Selection` and `r` for `Rect(r)`. `export_area.effective(State, Document, Sprite, Area, Options)` is `Options` with `crop` set to `Some(export_area.rect_of(State, Document, Sprite, Area))`; rows 6 to 10 apply the guards of `cmd:sprite.export_file` (`formats/commands.md`, same predicates) to it. `export_area.exported_state(State, Sprite, Options)`, `export_area.exported_result(State, Sprite, Options)`, `export_area.pick(Sprite, Options)` and `export_area.write(State, Sprite, Options)` are the state, the result, the `FilePickRequest` and the `FileWriteRequest` of `cmd:sprite.export_file` run on `{ sprite, options }`.
 
 **Decision table.**
 
@@ -721,17 +706,16 @@ pub enum ExportArea {
 | 3 | `export_area.crop_set(Options)` | `err:sprite.export_area_crop_set` | `REQ-PXL-1120` |
 | 4 | `export_area.no_selection(State, Document, Sprite, Area)` | `err:sprite.export_area_no_selection` | `REQ-PXL-1120` |
 | 5 | `export_area.rect_invalid(State, Sprite, Area)` | `err:sheet.crop_outside_canvas` | `REQ-PXL-1120` |
-| 6 | `options_allow_drop(export_area.effective(State, Document, Sprite, Area, Options)) == false and eidovra_only_data_present(State, Sprite)` | `err:sprite.export_would_drop_data` | `REQ-PXL-1120` |
-| 7 | `encoded_output_bytes(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)) > limit.pxl_encode_output_max` | `err:sprite.format_limit_exceeded` | `REQ-PXL-1120` |
-| 8 | `option_unsupported(export_area.effective(State, Document, Sprite, Area, Options), format(Options))` | `err:sprite.export_option_unsupported` | `REQ-PXL-1120` |
-| 9 | `frame_selection_invalid(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options))` | `err:sprite.export_frame_range` | `REQ-PXL-1120` |
-| 10 | `layer_selection_not_unique(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options))` | `err:sprite.export_layer_not_found` | `REQ-PXL-1120` |
-| 11 | `true` | `ok(export_area.exported_state(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)), export_area.exported_result(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)), [PickFile(export_area.pick(Sprite, export_area.effective(State, Document, Sprite, Area, Options))), WriteFiles(export_area.write(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)))])` | `REQ-PXL-1120` |
+| 6 | `encoded_output_bytes(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)) > limit.pxl_encode_output_max` | `err:sprite.format_limit_exceeded` | `REQ-PXL-1120` |
+| 7 | `option_unsupported(export_area.effective(State, Document, Sprite, Area, Options), format(Options))` | `err:sprite.export_option_unsupported` | `REQ-PXL-1120` |
+| 8 | `frame_selection_invalid(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options))` | `err:sprite.export_frame_range` | `REQ-PXL-1120` |
+| 9 | `layer_selection_not_unique(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options))` | `err:sprite.export_layer_not_found` | `REQ-PXL-1120` |
+| 10 | `true` | `ok(export_area.exported_state(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)), export_area.exported_result(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)), [PickFile(export_area.pick(Sprite, export_area.effective(State, Document, Sprite, Area, Options))), WriteFiles(export_area.write(State, Sprite, export_area.effective(State, Document, Sprite, Area, Options)))])` | `REQ-PXL-1120` |
 
 **Semantics.**
 
 1. **The area rule.** `Selection` is the bounding rectangle of the selection at the moment the command runs (`MaskInfo.bounds`, always inside the canvas because a selection is clipped to it, `selection/commands.md` section on `qry:mask.get`). The rectangle is the area, not the mask: pixels inside the bounds that the selection does not cover are exported as they are, and the shape of the selection never cuts the image. With no selection the command is refused with `err:sprite.export_area_no_selection`; it never falls back to the whole sprite. `Rect(r)` is used as given and must lie wholly inside the canvas with a width and height of at least 1, the rule of the CLI `--crop` (`classic-gaps/sequence-cli.md` §5); a rectangle outside the canvas is `err:sheet.crop_outside_canvas`.
-2. **The export.** The command is `cmd:sprite.export_file` run with `crop` set to the area rectangle, so the crop applies before trim and scale as `formats/types.md` §2 and `sheets/index.md` §2.6 state. Everything else in `options` is used as given: the format and its options (a format that refuses `crop`, the `.pixel-editor` format among them, returns `err:sprite.export_option_unsupported` with detail `crop`), the frame selection (default every frame, each cropped to the same rectangle, because the selection belongs to the sprite and not to a frame), the layer selection, the direction, the scale, the trim and the file name pattern.
+2. **The export.** The command is `cmd:sprite.export_file` run with `crop` set to the area rectangle, so the crop applies before trim and scale as `formats/types.md` §2 and `sheets/index.md` §2.6 state. Everything else in `options` is used as given: the format and its options (a format that refuses `crop` returns `err:sprite.export_option_unsupported` with detail `crop`), the frame selection (default every frame, each cropped to the same rectangle, because the selection belongs to the sprite and not to a frame), the layer selection, the direction, the scale, the trim and the file name pattern.
 3. **A caller's crop.** `options.crop` must be `None`: a second rectangle is `err:sprite.export_area_crop_set`, so the area is never ambiguous.
 4. **Effects.** The effect list is that of `cmd:sprite.export_file`: `PickFile` for the destination (the dialog is the Export As dialog, with its fields of `formats/modern-formats.md` §10 and the area shown as a read-only line giving the rectangle) and `WriteFiles`, gated by the capability `export.write`. The command never names a path.
 5. **Record.** A successful export replaces the `LastExport` record of the document (section 3) with kind `File` and the options that include the computed `crop`. Repeat Last Export therefore repeats the same rectangle, not the selection at the time of the repeat.
@@ -768,13 +752,13 @@ expect := [bytes_equal(area_bytes, file_bytes_with_crop_equal_to_mask_bounds) ==
 
 ##### AC-PXL-1120.2 — Refusals leave the state unchanged
 
-- **Criterion:** In 300 generated cases the command returns `err:sprite.export_area_no_selection` for `Selection` with no selection, `err:sheet.crop_outside_canvas` for a `Rect` that is empty or not wholly inside the canvas, `err:sprite.export_area_crop_set` when `options.crop` is `Some`, `err:sprite.export_option_unsupported` for `format: Pxl`, `err:document.not_found` and `err:sprite.not_found` for unknown ids, each with the state equal by `PartialEq` before and after and no effect emitted. Zero differences.
+- **Criterion:** In 300 generated cases the command returns `err:sprite.export_area_no_selection` for `Selection` with no selection, `err:sheet.crop_outside_canvas` for a `Rect` that is empty or not wholly inside the canvas, `err:sprite.export_area_crop_set` when `options.crop` is `Some`, `err:sprite.export_option_unsupported` for a format that refuses `crop`, `err:document.not_found` and `err:sprite.not_found` for unknown ids, each with the state equal by `PartialEq` before and after and no effect emitted. Zero differences.
 - **Verification:** integration
 - **Class:** exact
 
 ```test
 kind := integration.
-given := [generated(300, "export area requests with no selection, an empty or outside rectangle, a set crop, the Pxl format and unknown ids")].
+given := [generated(300, "export area requests with no selection, an empty or outside rectangle, a set crop, a format that refuses crop and unknown ids")].
 do := [cmd("cmd:sprite.export_area")].
 expect := [error_code_equals_decision_table_row == true, state_after == state_before, effects_emitted == 0].
 ```
@@ -805,14 +789,14 @@ do := [open_menu("ui:menu.file")].
 expect := [export_area_row_enabled_equals_selection_present == true, export_area_row_payload_names_active_document_and_sprite == true].
 ```
 
-##### AC-PXL-1120.5 — Format limit and dropped data are refused unchanged
-- **Criterion:** For 100 generated export area requests whose effective options hit `err:sprite.format_limit_exceeded` or `err:sprite.export_would_drop_data`, `cmd:sprite.export_area` returns exactly that code and the state is unchanged. Fails when a different code is returned or the state changes.
+##### AC-PXL-1120.5 — Format limit and unsupported options are refused unchanged
+- **Criterion:** For 100 generated export area requests whose effective options hit `err:sprite.format_limit_exceeded` or `err:sprite.export_option_unsupported`, `cmd:sprite.export_area` returns exactly that code and the state is unchanged. Fails when a different code is returned or the state changes.
 - **Verification:** integration
 - **Class:** exact
 
 ```test
 kind := integration.
-given := [generated(100, "export area requests whose encoded output exceeds the format limit or whose options would drop eidovra-only data")].
+given := [generated(100, "export area requests whose encoded output exceeds the format limit or whose options the format refuses")].
 do := [cmd("cmd:sprite.export_area")].
 expect := [error_code_equals_expected_code == true, state_after == state_before].
 ```
@@ -830,7 +814,7 @@ expect := [error_code_equals_expected_code == true, state_after == state_before]
 ```
 
 ##### AC-PXL-1120.7 — A format that refuses crop reports the detail crop
-- **Criterion:** For every format that refuses `crop`, including `format: Pxl`, `cmd:sprite.export_area` returns `Err("sprite.export_option_unsupported")` with the detail `crop`. Fails when the code differs or the detail is any other value.
+- **Criterion:** For every format that refuses `crop`, `cmd:sprite.export_area` returns `Err("sprite.export_option_unsupported")` with the detail `crop`. Fails when the code differs or the detail is any other value.
 - **Verification:** unit
 - **Class:** exact
 

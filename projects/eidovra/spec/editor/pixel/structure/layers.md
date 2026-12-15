@@ -6,9 +6,8 @@ rules, the background and reference layer semantics, and the blend and opacity o
 
 pixel editor references: the Layers documentation page (`https://www.pixel-editor.org/docs/layers/`: layer types background,
 transparent, group and tilemap; options name, visible, locked, continuous; the move, copy and group pages are linked
-from it and were not readable on 2026-12-07). The file format layer flags (visible, editable, lock movement,
-background, prefer linked cels, group collapsed, reference) and the layer blend mode codes are from the
-pixel editor file format specification `https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`.
+from it and were not readable on 2026-12-07). The layer flags (visible, editable, lock movement,
+background, prefer linked cels, group collapsed, reference) follow the pixel editor behaviour.
 Decisions the documentation does not state are marked **decision** and given a rationale.
 
 **Limits table.**
@@ -838,7 +837,7 @@ evidence := exhaustive.
 
 #### AC-PXL-416.4 — Editable with lock movement set
 
-- **Criterion:** For a layer decoded from a layer chunk with the Editable bit set and the lock-movement bit set (`locked` false, `movement_locked` true): `cmd:layer.move`, `cmd:layer.group` (as a member) and `cmd:layer.ungroup` (as a child or the group) return `err:layer.locked` and leave the state equal by `PartialEq`; `cmd:cel.create`, a part A draw command on its cel and `cmd:layer.set_properties` patching `opacity` succeed; a hidden layer of the same flags is still paintable. Encoding the layer writes bit 2 set and bit 4 set. Zero tolerance.
+- **Criterion:** For a layer with `locked` false and `movement_locked` true: `cmd:layer.move`, `cmd:layer.group` (as a member) and `cmd:layer.ungroup` (as a child or the group) return `err:layer.locked` and leave the state equal by `PartialEq`; `cmd:cel.create`, a part A draw command on its cel and `cmd:layer.set_properties` patching `opacity` succeed; a hidden layer of the same flags is still paintable. Zero tolerance.
 - **Verification:** unit
 - **Class:** exact
 
@@ -850,9 +849,7 @@ statement := holds(cmd:layer.move(document(pxl.lock_movement_fixture()), sprite(
               and case(cmd:cel.create(document(pxl.lock_movement_fixture()), sprite(pxl.lock_movement_fixture()), layer(pxl.lock_movement_fixture()), frame(pxl.lock_movement_fixture()), Position(0, 0), Empty((1, 1)), replica(pxl.lock_movement_fixture()), state(pxl.lock_movement_fixture())), [Ok(_) => true, Err(_) => false])
               and case(pxl.paint_call(pxl.lock_movement_fixture()), [Ok(_) => true, Err(_) => false])
               and case(cmd:layer.set_properties(document(pxl.lock_movement_fixture()), sprite(pxl.lock_movement_fixture()), layer(pxl.lock_movement_fixture()), layer.patch_of("opacity", 128), state(pxl.lock_movement_fixture())), [Ok(_) => true, Err(_) => false])
-              and case(pxl.paint_call(pxl.lock_movement_hidden_fixture()), [Ok(_) => true, Err(_) => false])
-              and layer.chunk_flags(layer.of(state(pxl.lock_movement_fixture()), document(pxl.lock_movement_fixture()), sprite(pxl.lock_movement_fixture()), layer(pxl.lock_movement_fixture()))) /\ 2 == 2
-              and layer.chunk_flags(layer.of(state(pxl.lock_movement_fixture()), document(pxl.lock_movement_fixture()), sprite(pxl.lock_movement_fixture()), layer(pxl.lock_movement_fixture()))) /\ 4 == 4).
+              and case(pxl.paint_call(pxl.lock_movement_hidden_fixture()), [Ok(_) => true, Err(_) => false])).
 evidence := concrete.
 ```
 

@@ -41,7 +41,6 @@ a target.
 |---|---|---|---|---|
 | `fuzz_store_object` | `decode_object` (U1) | Bytes | PER, DATA | No panic; kind checked before body decode (REQ-PER-003); on `Ok`, `encode_object` equals the input bytes |
 | `fuzz_pack_read` | `read_pack` (U1) | Bytes | PER | No panic; every record checksum is verified; a torn tail is refused with `err:store.corrupt` (PER REQ-PER-015); an accepted record re-encodes to the same bytes |
-| `fuzz_pxl_decode` | `decode_pxl` (U2) | Bytes | PXL | No panic; output, when `Ok`, satisfies the sprite invariants; allocation stays within the reader's `ResourceLimits`; every error is a code of the `err:` catalogue; re-encoding the subset the writer writes gives the same bytes |
 | `fuzz_png_decode` | `decode_png` (U3) | Bytes | PXL (`png-gif.md`) | No panic; on `Ok`, pixel count and palette bounds hold (png-gif.md §2); a CRC failure is refused |
 | `fuzz_gif_decode` | `decode_gif` (U4) | Bytes | PXL (`png-gif.md`) | No panic; frame count and sizes are bounded by `ResourceLimits`; LZW code widths never exceed 12 |
 | `fuzz_archive_read` | `read_archive` (U5) | Bytes | EXP | Resource limits of resource-limits.md §4 hold; every archive name passes `contain` before any write |
@@ -54,7 +53,7 @@ a target.
 | `fuzz_preferences` | `load_preferences` (U10) | Bytes of the preference file | SEC, PLAT | `load_preferences` either refuses or returns a value that passes the `set_policy` rules and the ranges of host-hardening.md §2.2 and §3.1; no `host.*` or `Write(permission)` in any profile |
 | `fuzz_batch_ndjson` | `decode_batch_line` (U11) | Bytes, one line per command | AUTO | Every `Ok` line equals its canonical command form (the `fuzz_command_json` oracle); a bad line refuses only that line and the batch reports its index |
 | `fuzz_file_frame` | `read_file_frame` (U12) | Bytes of a browser `file` frame | SEC, EXP | The declared length and the byte count agree; a path that fails `contain_text` is refused before any byte is written |
-| `fuzz_palette` | `decode_palette` (U13), with the readers of ADR-0355 (`.gpl`, JASC-PAL, `.act`, `.hex`, `.pxl-palette`) | Bytes | RAS | No panic; the 1 MiB limit is checked before parsing; on `Ok`, the palette has at most 256 entries and every entry is in range; a format that stores the palette's data re-encodes to the same bytes |
+| `fuzz_palette` | `decode_palette` (U13), with the readers of ADR-0355 (`.gpl`, JASC-PAL, `.act`, `.hex`) | Bytes | RAS | No panic; the 1 MiB limit is checked before parsing; on `Ok`, the palette has at most 256 entries and every entry is in range; a format that stores the palette's data re-encodes to the same bytes |
 | `fuzz_clipboard_image` | `decode_clipboard_image` (U14) | Bytes | PLAT | No panic; `Ok` image satisfies `CANVAS_SIDE_MAX`, `PIXELS_PER_FRAME_MAX` and `INPUT_BYTES_MAX` |
 | `fuzz_bmp_decode` | BMP reader (other-formats.md §3.1) | Bytes | PXL | No panic; on `Ok`, width, height and row stride are within the format's limits; the byte count of the pixel data is consistent with the header |
 | `fuzz_tga_decode` | TGA reader (other-formats.md §3.2) | Bytes | PXL | No panic; on `Ok`, pixel count is within `ResourceLimits`; the RLE packet lengths never read past the input |

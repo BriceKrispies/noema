@@ -91,7 +91,6 @@ ADR-0350 to ADR-0359 as before; ADR-0360 (resource limits, job boundary, RotSpri
 | EXP | PNG codec | decodes PNG to the RGBA input of `palette_from_rgba` and encodes `palette_to_rgba` output |
 | UI | `ui:panel.palettes`, `ui:menu.file.import_palette` | the surfaces named in `palette.md` §6.5; both are defined by UI (`frontend/panels/palettes.md`, `frontend/application-shell/menus-file-edit-view-image-layer-select.md`) |
 | MCP and AUTO | generated tool and CLI names | every `palette.*` command is exposed as an MCP tool and a CLI subcommand (ADR-0010) |
-| VER | pixel editor 1.3.18 fixtures | recorded outputs for `Addition`, `Subtract`, `Divide` (AC-RAS-035.2), the opacity order (AC-RAS-035.3) and the palette chunk (AC-RAS-025.1 extension); the parity states of `palette-formats.md` §7 |
 | VER | test budget | one suite per stack, within the Eidovra test plan (`testing.md` §19.1) |
 | SEC | capability for file access | palette import bytes come from `Effect::PickFile` under SEC permissions |
 

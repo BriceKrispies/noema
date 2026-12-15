@@ -1,6 +1,6 @@
 # Reference scenarios: SCN-04 Traditional pixel art, requirements, tests and traceability
 
-This file continues [SCN-04-traditional-pixel-art.md](SCN-04-traditional-pixel-art.md), which holds the definition of `SCN-04` (its fields, the fixed identifiers and the steps). The requirements below are this scenario's end-to-end obligations. Each acceptance criterion is exact (`Class: exact`): the scenario has no tolerance, because the pixel pipeline of the sprite editor is integer and the export is deterministic (REQ-PXL-610).
+This file continues [SCN-04-traditional-pixel-art.md](SCN-04-traditional-pixel-art.md), which holds the definition of `SCN-04` (its fields, the fixed identifiers and the steps). The requirements below are this scenario's end-to-end obligations. Each acceptance criterion is exact (`Class: exact`): the scenario has no tolerance, because the pixel pipeline of the sprite editor is integer and the export is deterministic (REQ-PXL-622).
 
 Golden files of this scenario are written under `crates/eidovra-conformance/goldens/scn-04/`, and their manifest entries (`type:GoldenManifestEntry`, VER) go in `crates/eidovra-conformance/goldens/manifest.bin`. Each entry names the file and its BLAKE3 digest (ADR-1103). The digests are recorded when the golden is blessed. The goldens are:
 
@@ -587,7 +587,7 @@ expect := [fs.file_names(fs.chosen_folder()) == ["traditional_pixel_art.json", "
 
 #### AC-SCN-408.4 — Export is deterministic and leaves the document unchanged
 
-- **Criterion:** Two exports of the same sprite with the same options, each to an empty folder, write byte-identical PNG and JSON files (REQ-PXL-610). The document head after the export of step 36 equals HEAD35, the head read after step 35 (REQ-PXL-668).
+- **Criterion:** Two exports of the same sprite with the same options, each to an empty folder, write byte-identical PNG and JSON files (REQ-PXL-622). The document head after the export of step 36 equals HEAD35, the head read after step 35 (REQ-PXL-668).
 - **Verification:** replay
 - **Class:** exact
 

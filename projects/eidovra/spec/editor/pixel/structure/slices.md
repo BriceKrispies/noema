@@ -5,8 +5,8 @@ The types `Slice`, `SliceKey`, `SliceBounds`, `NineSliceCentre` and `SliceName` 
 
 Sources: the pixel editor Slices documentation (`https://www.pixel-editor.org/docs/slices/`): the slice tool (Shift+C), slice
 properties (bounds, 9-slice, pivot), and the JSON export with a `keys` array holding a frame, bounds and centre per key.
-The file format slice chunk (`https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md`): flag 1 nine-patch,
-flag 2 has pivot, a key per frame with origin, size (zero size hides the slice from that frame), centre and pivot. The
+Slice keys: a nine-patch flag,
+a pivot flag, a key per frame with origin, size (zero size hides the slice from that frame), centre and pivot. The
 documentation does not state how the UI creates a key on a later frame, or whether the nine-slice centre is relative to
 the bounds origin; those rules are decisions (ADR-0465).
 
@@ -23,7 +23,7 @@ the bounds origin; those rules are decisions (ADR-0465).
 - A key applies from its frame up to, not including, the next key's frame in `frame_order`, and from the last key to the end of the sprite.
 - Before the first key, the slice does not exist (it is not visible and is absent from the frame's slice list). A slice is created with
   one key, so it has a first key at creation.
-- A key whose `bounds` is `SliceBounds::Hidden` hides the slice from its frame onward (the file format's zero-size key).
+- A key whose `bounds` is `SliceBounds::Hidden` hides the slice from its frame onward (a zero-size key).
 
 ## 2. Keys and frames
 
@@ -68,7 +68,7 @@ The variants `Copy`, `Paste`, `Duplicate` and `Move` are defined in `classic-gap
 - **Effects:** none
 - **Limits:** limit.slice_count_max, limit.slice_name_max
 - **Generator:** gen.SliceCreate
-- **Payload:** `SliceCreate { document: Id<Document>, sprite: Id<Sprite>, name: SliceName, colour: Rgba8, frame: Id<Frame>, key: SliceKeyInput, user_data: UserData }` where `SliceKeyInput { bounds: SliceBounds, nine_slice: Option<NineSliceCentre>, pivot: Option<Position> }`. The default of `colour` is `Rgba8 { r: 0, g: 0, b: 255, a: 255 }`: the boundary (UI, MCP, CLI) fills it when the caller gives none, and the file decoder supplies it for a slice whose user data chunk carries no colour (`formats/pxl-chunks.md` §3.3).
+- **Payload:** `SliceCreate { document: Id<Document>, sprite: Id<Sprite>, name: SliceName, colour: Rgba8, frame: Id<Frame>, key: SliceKeyInput, user_data: UserData }` where `SliceKeyInput { bounds: SliceBounds, nine_slice: Option<NineSliceCentre>, pivot: Option<Position> }`. The default of `colour` is `Rgba8 { r: 0, g: 0, b: 255, a: 255 }`: the boundary (UI, MCP, CLI) fills it when the caller gives none.
 - **Result:** `SliceReceipt { slice: Id<Slice>, key_frame: Id<Frame> }` (type §4).
 - **Errors:** err:sprite.not_found, err:frame.not_found, err:slice.name_taken, err:slice.invalid_name, err:slice.invalid_bounds, err:slice.invalid_nine_slice, err:slice.invalid_pivot, err:slice.limit_exceeded, err:document.not_found, err:validate.id_exhausted
 - **Undo:** Undoable as one entry: removes the slice.

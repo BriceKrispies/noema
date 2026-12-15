@@ -113,7 +113,7 @@ The command does not change tags, cels or any other frame property, and one hist
 ## 5. Tag groups (REQ-PXL-936)
 
 The release notes say only that tags are now separated into groups in the timeline, and the docs page on focus-tag calls a timeline row in which several tags are grouped a tag band. No source says whether a group is stored, how a tag joins one, or what the separation looks like. Eidovra decision (ADR-1215), taken as the choice that keeps the stored state and every file format unchanged: a tag group is a derived presentation, computed from the tag ranges and stored nowhere.
-This is a rule decided by the owner on 2026-12-12 (as recommended): groups are derived and nothing is stored. `Tag` has no group field, no list of named groups is saved, no display order of rows is saved, and a user cannot name groups or assign a tag to one; the `.pixel-editor` tag chunk and user data are unchanged. A group is recomputed from the tag ranges every time it is needed, so two states with the same tags have the same groups.
+This is a rule decided by the owner on 2026-12-12 (as recommended): groups are derived and nothing is stored. `Tag` has no group field, no list of named groups is saved, no display order of rows is saved, and a user cannot name groups or assign a tag to one; the tag user data is unchanged. A group is recomputed from the tag ranges every time it is needed, so two states with the same tags have the same groups.
 
 ### type:TagGroup
 
@@ -202,7 +202,7 @@ pub enum DropZone {
 | 14 | `drop.authored_after(State, Document, Sprite, Files, Zone) > limit.authored_pixels_max` | `err:sprite.pixel_budget_exceeded` | `REQ-PXL-499` |
 | 15 | `true` | `ok(drop.imported_state(State, Document, Sprite, Files, Zone), drop.receipt(State, Document, Sprite, Files, Zone), [])` | `REQ-PXL-937` |
 
-The rows follow the `Errors` line with `err:document.not_found` first. The decode errors of a file (`err:sprite.format_magic` and the others of `formats/`) are returned by the decode of row 5, before any change. Rows 4 and 5 are the two missing-item refusals, and the later rows follow the order of the `Errors` line.
+The rows follow the `Errors` line with `err:document.not_found` first. The decode errors of a file (the format codes of `formats/commands.md` §2) are returned by the decode of row 5, before any change. Rows 4 and 5 are the two missing-item refusals, and the later rows follow the order of the `Errors` line.
 
 **Semantics (decision ADR-1215; the sources do not specify them).**
 
@@ -341,7 +341,7 @@ evidence := sampled(gen.TagRanges, 500).
 
 #### AC-PXL-936.2 — Derived, not stored
 
-- **Criterion:** For 300 generated sequences of tag and frame commands, the groups after each command equal the groups computed from the tag ranges after it, `qry:tag.groups` leaves the session state equal by `PartialEq`, and the saved bytes of the sprite (`format Pxl`) of two sprites with equal tags are equal. Zero differences.
+- **Criterion:** For 300 generated sequences of tag and frame commands, the groups after each command equal the groups computed from the tag ranges after it, `qry:tag.groups` leaves the session state equal by `PartialEq`. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
@@ -359,13 +359,13 @@ evidence := sampled(gen.TagCommandRun, 300).
 
 #### AC-PXL-937.1 — Each zone
 
-- **Criterion:** For each of the 3 zones and each of the 5 import formats `Pxl`, `Png`, `Gif`, `Bmp` and `Jpeg`, with 20 generated sprites of each of the 3 colour modes as the target (180 cases per zone), the target after the command holds the layers, frames or cel image that §6 rules 3 to 5 give, equal by `PartialEq` to the reference built by `cmd:sprite.transfer` or by the cel replacement, and the history grows by exactly one entry. Zero differences.
+- **Criterion:** For each of the 3 zones and each of the 4 import formats `Png`, `Gif`, `Bmp` and `Jpeg`, with 20 generated sprites of each of the 3 colour modes as the target (180 cases per zone), the target after the command holds the layers, frames or cel image that §6 rules 3 to 5 give, equal by `PartialEq` to the reference built by `cmd:sprite.transfer` or by the cel replacement, and the history grows by exactly one entry. Zero differences.
 - **Verification:** integration
 - **Class:** exact
 
 ```test
 kind := integration.
-given := [generated(180, "target sprites in each colour mode", "dropped files of formats Pxl, Png, Gif, Bmp, Jpeg", "zones AsLayers, AsFrames, OnCel")].
+given := [generated(180, "target sprites in each colour mode", "dropped files of formats Png, Gif, Bmp, Jpeg", "zones AsLayers, AsFrames, OnCel")].
 do := [cmd("cmd:sprite.import_drop")].
 expect := [target_equals_reference_for_zone == true, history_entries_added == 1].
 ```

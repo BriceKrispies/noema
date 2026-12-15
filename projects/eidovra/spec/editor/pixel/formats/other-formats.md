@@ -35,7 +35,7 @@ criteria of this file.
 
 - Each format is a pure codec in the core, given bytes in and a model out, or the reverse. Codecs use
   the pure-Rust decoders and encoders chosen by PLAT (`platforms/technology-baseline.md`).
-- Every import passes through the limits of `pxl-chunks.md` §10 and returns `ImportReport` (`formats/types.md` §4).
+- Every import passes through the limits of `commands.md` §2 and returns `ImportReport` (`formats/types.md` §4).
 - Output colour: an RGBA or Grayscale sprite exported to a format without alpha is flattened over
   `ExportOptions.background` (§4.2). An Indexed sprite exported to a format with a palette writes the
   sprite palette, with the transparency rule of §3.1.
@@ -146,13 +146,13 @@ Speed and duration (verified against the published description, S-FLIC):
 
 - FLI: the header `speed` field is in jiffies (1/70 s). Every frame has that duration:
   `ms = round_half_even(jiffies * 1000 / 70)`. A result of 0 ms (speed 0) is stored as 1 ms with
-  `FrameDurationRaised` (ruling R6.4, `formats/types.md` §6), the same rule as the FLC paragraph below. A result
+  `FrameDurationRaised` (ruling R6.4, `formats/types.md` §5), the same rule as the FLC paragraph below. A result
   above 65,535 ms (speed above 4,587, since `round_half_even(4587 * 1000 / 70)` is 65,529 and speed 4,588 gives 65,543)
   is refused with `err:sprite.format_invalid_field`; no duration is clamped silently.
 - FLC: the header `speed` field is in milliseconds. Every frame has that duration. A frame header
   `delay` in milliseconds overrides it when non-zero; a zero delay keeps the header speed. The FLIC timing rule is
   the format's own. A frame whose effective duration is still 0 (header speed 0 and no delay) is stored as 1 ms
-  with `FrameDurationRaised` (ruling R6.4, `formats/types.md` §6), so no stored duration is 0.
+  with `FrameDurationRaised` (ruling R6.4, `formats/types.md` §5), so no stored duration is 0.
 
 Palette: colour chunks are expanded to 8-bit: 64-level values `v` become `round_half_even(v * 255 / 63)`.
 The sprite palette is the union of the colours of the visible pixels of all displayed frames, in first
@@ -194,7 +194,6 @@ SVG import is not offered because pixel editor has none (verified in its source,
 | `err:sprite.format_jpeg_invalid` | decoder rejects the stream, or CMYK input |
 | `err:sprite.format_pcx_invalid` | bad header, RLE overrun, or a palette trailer length mismatch |
 | `err:sprite.format_fli_invalid` | bad magic, colour depth not 8, or frame chunk overrun |
-| `err:sprite.format_unsupported` | an import of Svg or of Css |
 | `err:sprite.export_size_limit` | ICO side above 256, or SVG rect count above 1,000,000 |
 | `err:sprite.export_background_alpha` | the flattening background has alpha below 255 |
 | `err:sprite.export_palette_full` | BMP or PCX export of an Indexed sprite whose palette has 256 entries and no entry for the background colour (§3.1) |
@@ -565,7 +564,7 @@ evidence := sampled_each(gen.MutatedCodecInput, 1000000).
 
 ## 10. Resource constraints
 
-Input and pixel limits as `pxl-chunks.md` §10. ICO sides at most 256. SVG rects at most 1,000,000.
+Input and pixel limits as `commands.md` §2. ICO sides at most 256. SVG rects at most 1,000,000.
 JPEG quality 1..=100. Flattening background alpha 255 only for formats without alpha.
 
 ## 11. Platform, security and interaction notes
@@ -581,7 +580,6 @@ JPEG quality 1..=100. Flattening background alpha 255 only for formats without a
 - S-SAVE: pixel editor save page, https://www.pixel-editor.org/docs/save/ (fetched 2026-12-07; names PNG, GIF and `.pixel-editor` only)
 - S-EXP: pixel editor exporting, https://www.pixel-editor.org/docs/exporting/ (fetched 2026-12-07)
 - S-FLIC: Autodesk Animator FLIC format description, https://www.compuphase.com/flic.htm (fetched 2026-12-07; magic values, speed units, chunk types, palette depths)
-- S-PXL-SPEC: https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (fetched 2026-12-07; `.pixel-editor` only)
 - Third-party format list, pixel editor documentation mirror, https://mintlify.wiki/pixel-editor/pixel-editor/import-export/file-formats (not authoritative; used only for the candidate list of §1)
 - Format list, encyclopaedia entry for pixel editor, https://en.wikipedia.org/wiki/pixel editor (candidate list only)
 - BMP: Microsoft Windows bitmap structures (BITMAPINFOHEADER, BITMAPV4HEADER, BITMAPV5HEADER)

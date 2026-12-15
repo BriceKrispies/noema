@@ -217,9 +217,6 @@ Target rules:
 - A `Gif` target whose sprite is not Indexed fails with `err:sprite.export_colour_mode_unsupported`
   (raised by PXL; EXP does not convert the sprite silently). This is the only colour-mode error of the export area; EXP
   defines no code of its own for a colour mode.
-- Every `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas` and `Palette` source whose sprite holds Eidovra-only data is passed to PXL
-  with `allow_drop = false` (ADR-0490). PXL's `err:sprite.export_would_drop_data` therefore propagates as the compile error;
-  EXP never drops data.
 - `Depth`, `Normal`, `MaterialIndex` and `MaterialMask` require the binding's `output.channels` to contain the channel
   (`ChannelSet::DEPTH`, `NORMAL`, `PART|MATERIAL`); else `err:export.channel_not_rendered`.
 - `MaterialMask.material` is in `1..=4095`; any other value is `err:export.target_invalid` (reason `material_index`).
@@ -457,7 +454,7 @@ pub struct CompiledFile {
     pub sha256: [u8; 32],                             // SHA-256 of bytes (ADR-0751)
 }
 
-pub enum MediaType { Png, Gif, Apng, Json, Binary, PaletteGpl, PalettePal, PaletteAct, PaletteHex, PxlPalette, NativeObject, Mask1Bit }
+pub enum MediaType { Png, Gif, Apng, Json, Binary, PaletteGpl, PalettePal, PaletteAct, PaletteHex, NativeObject, Mask1Bit }
 ```
 
 ### type:PackagePath
@@ -628,7 +625,7 @@ two decimal digits (`png-00`). The label is unique by construction.
 | Material index | `{t}/{frame:W}.part.bin`, `{t}/{frame:W}.material.bin`, sidecar `{t}.json` (`MaterialTable`) |
 | Material mask | `{t}/{frame:W}.material-{material:04}.mask.bin`, sidecar `{t}/material-{material:04}.json` |
 | Collision mask | `{t}/{frame:W}.mask.bin`, sidecar `{t}.json` (`MaskSpec`) |
-| Palettes | `{t}.gpl`, `{t}.pal`, `{t}.act`, `{t}.hex`, `{t}.pxl-palette` |
+| Palettes | `{t}.gpl`, `{t}.pal`, `{t}.act`, `{t}.hex` |
 | Runtime package | `{t}/erf.json`, `{t}/buffers/{index:04}.bin`, `{t}/textures/{index:04}.png` |
 | Native package | `{t}.eidpkg/package.json`, `{t}.eidpkg/objects/<hex>.bin` |
 
@@ -858,7 +855,7 @@ The rows follow the validation table of `type:ExportProfile` as the create comma
   requested, details `requested` and `supported`), `err:export.package_too_large`,
   `err:export.material_unresolved`, `err:export.package_not_self_contained`, `err:export.generated_unavailable`,
   `err:export.generated_unsupported`, and the sprite error
-  `err:sprite.export_colour_mode_unsupported` and `err:sprite.export_would_drop_data` of PXL (section 4.1).
+  `err:sprite.export_colour_mode_unsupported` of PXL (section 4.1).
 - **Undo:** none. Compilation changes no project state (DOM C7). Recorded in the job log only.
 - **Surfaces:** `ui:menu.file.export`, `ui:shortcut.export.compile`, `ui:control.export_settings.compile` (the Compile control),
   MCP `export_compile`, CLI `eidovra export compile`.
@@ -889,35 +886,34 @@ The rows follow the validation table of `type:ExportProfile` as the create comma
 | 20 | `atlas.input_side_exceeds(stored_profile(State, Profile))` | `err:export.atlas_input_too_large` | `REQ-EXP-001` |
 | 21 | `atlas.option_out_of_range(stored_profile(State, Profile))` | `err:export.atlas_option_invalid` | `REQ-EXP-001` |
 | 22 | `profile.gif_sprite_not_indexed(State, stored_profile(State, Profile))` | `err:sprite.export_colour_mode_unsupported` | `REQ-EXP-001` |
-| 23 | `sprite.would_drop_data(State, stored_profile(State, Profile))` | `err:sprite.export_would_drop_data` | `REQ-EXP-001` |
-| 24 | `rig.skeleton_violation(stored_profile(State, Profile))` | `err:export.skeleton_invalid` | `REQ-EXP-001` |
-| 25 | `rig.skin_violation(stored_profile(State, Profile))` | `err:export.skin_invalid` | `REQ-EXP-001` |
-| 26 | `rig.mesh_violation(stored_profile(State, Profile))` | `err:export.mesh_invalid` | `REQ-EXP-001` |
-| 27 | `rig.clip_violation(stored_profile(State, Profile))` | `err:export.clip_invalid` | `REQ-EXP-001` |
-| 28 | `rig.scene_violation(stored_profile(State, Profile))` | `err:export.scene_invalid` | `REQ-EXP-001` |
-| 29 | `rig.collider_unencodable(stored_profile(State, Profile))` | `err:export.collider_unsupported` | `REQ-EXP-001` |
-| 30 | `rig.constraint_unencodable(stored_profile(State, Profile))` | `err:export.constraint_unsupported` | `REQ-EXP-001` |
-| 31 | `package.value_not_finite(stored_profile(State, Profile))` | `err:export.value_not_finite` | `REQ-EXP-002` |
-| 32 | `profile.material_unresolved(State, stored_profile(State, Profile))` | `err:export.material_unresolved` | `REQ-EXP-001` |
-| 33 | `package.not_self_contained(stored_profile(State, Profile))` | `err:export.package_not_self_contained` | `REQ-EXP-001` |
-| 34 | `generated.unavailable(State, stored_profile(State, Profile))` | `err:export.generated_unavailable` | `REQ-EXP-001` |
-| 35 | `generated.unsupported(State, stored_profile(State, Profile))` | `err:export.generated_unsupported` | `REQ-EXP-001` |
-| 36 | `encode.internal_failure(stored_profile(State, Profile))` | `err:export.encode_failed` | `REQ-EXP-001` |
-| 37 | `output.path_rule_failed(stored_profile(State, Profile)) or output.path_bytes(stored_profile(State, Profile)) > limit.exp_path_bytes_max or output.max_segment_bytes(stored_profile(State, Profile)) > limit.exp_path_segment_max` | `err:export.path_invalid` | `REQ-EXP-005` |
-| 38 | `output.names_collide(stored_profile(State, Profile))` | `err:export.name_collision` | `REQ-EXP-005` |
-| 39 | `output.file_count(stored_profile(State, Profile)) > limit.exp_files_max` | `err:export.resource_limit` | `REQ-EXP-006` |
-| 40 | `output.max_file_bytes(stored_profile(State, Profile)) > limit.exp_file_bytes_max` | `err:export.resource_limit` | `REQ-EXP-006` |
-| 41 | `output.manifest_bytes(stored_profile(State, Profile)) > limit.exp_manifest_bytes_max` | `err:export.resource_limit` | `REQ-EXP-006` |
-| 42 | `output.max_frames(stored_profile(State, Profile)) > limit.exp_frames_max` | `err:export.resource_limit` | `REQ-EXP-006` |
-| 43 | `output.max_image_pixels(stored_profile(State, Profile)) > limit.exp_image_pixels_max` | `err:export.resource_limit` | `REQ-EXP-006` |
-| 44 | `scatter.max_placements(stored_profile(State, Profile)) > limit.exp_scatter_placements_max` | `err:export.resource_limit` | `REQ-EXP-006` |
-| 45 | `scatter.max_members(stored_profile(State, Profile)) > limit.exp_scatter_members_max` | `err:export.resource_limit` | `REQ-EXP-006` |
-| 46 | `output.total_bytes(stored_profile(State, Profile)) > limit.exp_package_bytes_max` | `err:export.package_too_large` | `REQ-EXP-006` |
-| 47 | `true` | `ok(State, compile.result(export.request_hash(State, Profile)), [Job(compile, export.request_hash(State, Profile), IncludeUnaccepted)])` | `REQ-EXP-001`, `REQ-EXP-002` |
+| 23 | `rig.skeleton_violation(stored_profile(State, Profile))` | `err:export.skeleton_invalid` | `REQ-EXP-001` |
+| 24 | `rig.skin_violation(stored_profile(State, Profile))` | `err:export.skin_invalid` | `REQ-EXP-001` |
+| 25 | `rig.mesh_violation(stored_profile(State, Profile))` | `err:export.mesh_invalid` | `REQ-EXP-001` |
+| 26 | `rig.clip_violation(stored_profile(State, Profile))` | `err:export.clip_invalid` | `REQ-EXP-001` |
+| 27 | `rig.scene_violation(stored_profile(State, Profile))` | `err:export.scene_invalid` | `REQ-EXP-001` |
+| 28 | `rig.collider_unencodable(stored_profile(State, Profile))` | `err:export.collider_unsupported` | `REQ-EXP-001` |
+| 29 | `rig.constraint_unencodable(stored_profile(State, Profile))` | `err:export.constraint_unsupported` | `REQ-EXP-001` |
+| 30 | `package.value_not_finite(stored_profile(State, Profile))` | `err:export.value_not_finite` | `REQ-EXP-002` |
+| 31 | `profile.material_unresolved(State, stored_profile(State, Profile))` | `err:export.material_unresolved` | `REQ-EXP-001` |
+| 32 | `package.not_self_contained(stored_profile(State, Profile))` | `err:export.package_not_self_contained` | `REQ-EXP-001` |
+| 33 | `generated.unavailable(State, stored_profile(State, Profile))` | `err:export.generated_unavailable` | `REQ-EXP-001` |
+| 34 | `generated.unsupported(State, stored_profile(State, Profile))` | `err:export.generated_unsupported` | `REQ-EXP-001` |
+| 35 | `encode.internal_failure(stored_profile(State, Profile))` | `err:export.encode_failed` | `REQ-EXP-001` |
+| 36 | `output.path_rule_failed(stored_profile(State, Profile)) or output.path_bytes(stored_profile(State, Profile)) > limit.exp_path_bytes_max or output.max_segment_bytes(stored_profile(State, Profile)) > limit.exp_path_segment_max` | `err:export.path_invalid` | `REQ-EXP-005` |
+| 37 | `output.names_collide(stored_profile(State, Profile))` | `err:export.name_collision` | `REQ-EXP-005` |
+| 38 | `output.file_count(stored_profile(State, Profile)) > limit.exp_files_max` | `err:export.resource_limit` | `REQ-EXP-006` |
+| 39 | `output.max_file_bytes(stored_profile(State, Profile)) > limit.exp_file_bytes_max` | `err:export.resource_limit` | `REQ-EXP-006` |
+| 40 | `output.manifest_bytes(stored_profile(State, Profile)) > limit.exp_manifest_bytes_max` | `err:export.resource_limit` | `REQ-EXP-006` |
+| 41 | `output.max_frames(stored_profile(State, Profile)) > limit.exp_frames_max` | `err:export.resource_limit` | `REQ-EXP-006` |
+| 42 | `output.max_image_pixels(stored_profile(State, Profile)) > limit.exp_image_pixels_max` | `err:export.resource_limit` | `REQ-EXP-006` |
+| 43 | `scatter.max_placements(stored_profile(State, Profile)) > limit.exp_scatter_placements_max` | `err:export.resource_limit` | `REQ-EXP-006` |
+| 44 | `scatter.max_members(stored_profile(State, Profile)) > limit.exp_scatter_members_max` | `err:export.resource_limit` | `REQ-EXP-006` |
+| 45 | `output.total_bytes(stored_profile(State, Profile)) > limit.exp_package_bytes_max` | `err:export.package_too_large` | `REQ-EXP-006` |
+| 46 | `true` | `ok(State, compile.result(export.request_hash(State, Profile)), [Job(compile, export.request_hash(State, Profile), IncludeUnaccepted)])` | `REQ-EXP-001`, `REQ-EXP-002` |
 
-Every `stored_profile(State, Profile)` of the table is the stored profile, which the compile re-validates (step 1); `Profile` and `IncludeUnaccepted` are the payload fields. Rows 2 to 15 are the rules of the validation table of `type:ExportProfile`, row 16 is step 2, rows 17 and 18 are steps 2a and of the command validation, rows 19 to 46 are the steps 3 to 6 of section 4.1 that the Errors field lists, and row 47 is the request of step 7 of the job form. Row 1 of the validation table (`name`) is not a row: `err:export.name_invalid` is not in the Errors field of this command, and a stored name is not re-checked, because a stored name is valid by `REQ-EXP-004`. Each limit of rows 39 to 46 is checked as soon as its measure is known (`REQ-EXP-006`): the measures are known after the assembly of step 6 and before the encoding of the file they bound, so no file is encoded past a limit that its measure already exceeds.
+Every `stored_profile(State, Profile)` of the table is the stored profile, which the compile re-validates (step 1); `Profile` and `IncludeUnaccepted` are the payload fields. Rows 2 to 15 are the rules of the validation table of `type:ExportProfile`, row 16 is step 2, rows 17 and 18 are steps 2a and of the command validation, rows 19 to 45 are the steps 3 to 6 of section 4.1 that the Errors field lists, and row 46 is the request of step 7 of the job form. Row 1 of the validation table (`name`) is not a row: `err:export.name_invalid` is not in the Errors field of this command, and a stored name is not re-checked, because a stored name is valid by `REQ-EXP-004`. Each limit of rows 38 to 45 is checked as soon as its measure is known (`REQ-EXP-006`): the measures are known after the assembly of step 6 and before the encoding of the file they bound, so no file is encoded past a limit that its measure already exceeds.
 
-Helper atoms of the table (each a predicate of the cited text; the profile helpers of `cmd:export.profile_create` apply here unchanged). `profile.target_rule_failed(V)` includes the material index check `1..=limit.exp_material_index_max` of a `MaterialMask` target, whose error is `err:export.target_invalid` with reason `material_index`. `request.values_mismatch(V)`: the resolved values differ from `request.sources` in count, order or canonical hash (step 2). `profile.has_unaccepted_asset(S, V)`: an asset source of `V` whose root node has an acceptance state other than `Accepted`, `Draft` when the component is absent (step 2a). `profile.schema_unsupported(V)`: `runtime` is `Some` and its `format_version` is not `{1, 0}`, the only version the exporter writes (runtime-format.md section 7.1). `atlas.overflow(V)`, `atlas.input_side_exceeds(V)` and `atlas.option_out_of_range(V)` are the conditions of atlas-sheet.md section 2.8 and its option rules. `sprite.would_drop_data(S, V)`: an PXL sprite of a `Png`, `LayeredPng`, `Gif`, `Apng`, `Atlas` or `Palette` source holds Eidovra-only data and PXL refuses it with `allow_drop = false` (ADR-0490). `rig.skeleton_violation(V)`, `rig.clip_violation(V)` and `rig.scene_violation(V)` are the rules of rig-physics-scene.md sections 2, 7 and 8; `rig.skin_violation(V)` is INV-EXP-003; `rig.mesh_violation(V)` is the GEO bounds and deformable rules. `rig.collider_unencodable(V)` and `rig.constraint_unencodable(V)`: a PHY collider or constraint kind has no ERF encoding. `package.value_not_finite(V)`: a NaN or infinite value is written (section 6.1, rule 3). `profile.material_unresolved(S, V)`: a material name does not resolve in the project library (section 4). `package.not_self_contained(V)`, `generated.unavailable(S, V)` and `generated.unsupported(S, V)`: the conditions of runtime-format.md and generated-sources.md named by their codes. `encode.internal_failure(V)`: an encoder returns an internal failure; row 36 is an internal-invariant guard that valid input does not reach (the Rust encoders return the code for such a failure). `output.path_rule_failed(V)` is a path rule of sections 4 and 5; `output.path_bytes(V)` and `output.max_segment_bytes(V)` are the byte lengths of section 7. `output.names_collide(V)`: two outputs share a path case-insensitively (step 4). `output.file_count(V)`, `output.max_file_bytes(V)`, `output.manifest_bytes(V)`, `output.max_frames(V)`, `output.max_image_pixels(V)` and `output.total_bytes(V)` are the measures of section 7, counted before encoding where possible. `scatter.max_placements(V)` and `scatter.max_members(V)` are the measures of section 7 for scatter rules. `compile.result(H)` is `{ request_hash: H }`. `export.request_hash(S, P)` is the `ContentHash` of the `ExportRequest` of section 3. The head `Job(compile, H, I)` is the flattened `JobRequest` of `JobKind::Compile` (section 4.2): `H` is the request hash, which names the `CompileInput` value of the profile, and `I` is `IncludeUnaccepted` (flattening of D12).
+Helper atoms of the table (each a predicate of the cited text; the profile helpers of `cmd:export.profile_create` apply here unchanged). `profile.target_rule_failed(V)` includes the material index check `1..=limit.exp_material_index_max` of a `MaterialMask` target, whose error is `err:export.target_invalid` with reason `material_index`. `request.values_mismatch(V)`: the resolved values differ from `request.sources` in count, order or canonical hash (step 2). `profile.has_unaccepted_asset(S, V)`: an asset source of `V` whose root node has an acceptance state other than `Accepted`, `Draft` when the component is absent (step 2a). `profile.schema_unsupported(V)`: `runtime` is `Some` and its `format_version` is not `{1, 0}`, the only version the exporter writes (runtime-format.md section 7.1). `atlas.overflow(V)`, `atlas.input_side_exceeds(V)` and `atlas.option_out_of_range(V)` are the conditions of atlas-sheet.md section 2.8 and its option rules. `rig.skeleton_violation(V)`, `rig.clip_violation(V)` and `rig.scene_violation(V)` are the rules of rig-physics-scene.md sections 2, 7 and 8; `rig.skin_violation(V)` is INV-EXP-003; `rig.mesh_violation(V)` is the GEO bounds and deformable rules. `rig.collider_unencodable(V)` and `rig.constraint_unencodable(V)`: a PHY collider or constraint kind has no ERF encoding. `package.value_not_finite(V)`: a NaN or infinite value is written (section 6.1, rule 3). `profile.material_unresolved(S, V)`: a material name does not resolve in the project library (section 4). `package.not_self_contained(V)`, `generated.unavailable(S, V)` and `generated.unsupported(S, V)`: the conditions of runtime-format.md and generated-sources.md named by their codes. `encode.internal_failure(V)`: an encoder returns an internal failure; row 36 is an internal-invariant guard that valid input does not reach (the Rust encoders return the code for such a failure). `output.path_rule_failed(V)` is a path rule of sections 4 and 5; `output.path_bytes(V)` and `output.max_segment_bytes(V)` are the byte lengths of section 7. `output.names_collide(V)`: two outputs share a path case-insensitively (step 4). `output.file_count(V)`, `output.max_file_bytes(V)`, `output.manifest_bytes(V)`, `output.max_frames(V)`, `output.max_image_pixels(V)` and `output.total_bytes(V)` are the measures of section 7, counted before encoding where possible. `scatter.max_placements(V)` and `scatter.max_members(V)` are the measures of section 7 for scatter rules. `compile.result(H)` is `{ request_hash: H }`. `export.request_hash(S, P)` is the `ContentHash` of the `ExportRequest` of section 3. The head `Job(compile, H, I)` is the flattened `JobRequest` of `JobKind::Compile` (section 4.2): `H` is the request hash, which names the `CompileInput` value of the profile, and `I` is `IncludeUnaccepted` (flattening of D12).
 
 ### cmd:export.write — Write a compiled package to a destination
 

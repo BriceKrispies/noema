@@ -119,7 +119,7 @@ pub enum TiledMode { Off, Both, XAxis, YAxis }
 | 3 | `true` | `ok(tool.tiled_mode_of(State, Document, Sprite))` | `REQ-PXL-809` |
 
 The mode is session state per sprite, `SessionState.tiled_mode`, an `OrdMap` keyed by `TiledKey = (Id<Document>, Id<Sprite>)` (`architecture/state-model.md` §2, rule S18); an absent key is `Off`. It is not written to
-the `.pixel-editor` file, not stored in any revision, and is `Off` when a sprite is opened or created.
+any file, not stored in any revision, and is `Off` when a sprite is opened or created.
 
 ### 3.2 Display rule
 

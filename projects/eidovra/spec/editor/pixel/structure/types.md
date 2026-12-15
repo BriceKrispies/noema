@@ -95,7 +95,7 @@ analogue, §7.2). Onion-skin settings are not part of the sprite: they are sessi
 pub struct SpriteName(pub SmolStr);              // 1..=128 bytes UTF-8, no control characters (U+0000..U+001F, U+007F)
 
 pub struct SpriteSize { pub width: u32, pub height: u32 }
-// Limits: 1 <= width <= 65535 and 1 <= height <= 65535 (the file format's WORD range), and
+// Limits: 1 <= width <= 65535 and 1 <= height <= 65535 (the `u16` range), and
 // width * height <= 16_777_216 (4096 x 4096), the same area as one image cel (cels.md §11), so a
 // canvas-sized cel of any allowed sprite is a valid cel (cels.md §11). Violations are err:sprite.invalid_size.
 
@@ -175,8 +175,8 @@ pub struct LayerFlags {
 }
 ```
 
-`locked` is the inverse of the file format's `Editable` bit (bit 2), and `movement_locked` is the file format's lock-movement bit (bit 4); the bit mapping belongs to part D (`formats/pxl-chunks.md` §3). The four combinations are all valid and all round trip: (editable, movement free) is `locked` false and `movement_locked` false; (editable, movement locked) is `locked` false and `movement_locked` true, which refuses `cmd:layer.move`, `cmd:layer.group` and `cmd:layer.ungroup` for the layer but allows pixel edits (AC-PXL-416.4); a layer with `locked` true refuses every row of the lock table of `layers.md` §4.1 whatever `movement_locked` is. `cmd:layer.move` reads `locked || movement_locked`. `movement_locked` has no meaning on a reference or background layer beyond the rules above and is not constrained by them.
-`collapsed` is stored because the file format stores it; it has no effect on any operation.
+`locked` and `movement_locked` are independent flags. The four combinations are all valid and all round trip: (editable, movement free) is `locked` false and `movement_locked` false; (editable, movement locked) is `locked` false and `movement_locked` true, which refuses `cmd:layer.move`, `cmd:layer.group` and `cmd:layer.ungroup` for the layer but allows pixel edits (AC-PXL-416.4); a layer with `locked` true refuses every row of the lock table of `layers.md` §4.1 whatever `movement_locked` is. `cmd:layer.move` reads `locked || movement_locked`. `movement_locked` has no meaning on a reference or background layer beyond the rules above and is not constrained by them.
+`collapsed` is stored so that a group keeps its state; it has no effect on any operation.
 
 `derived` is the flag of part B's derived layer (`selection/derived-layers.md` §2, `cmd:image.create_derived_layer`). Rules, each checked by
 AC-PXL-410.2: (1) `cmd:layer.create` always creates a layer with `derived` false, and a `LayerCreate.flags` with `derived` true is refused with
@@ -184,7 +184,7 @@ AC-PXL-410.2: (1) `cmd:layer.create` always creates a layer with `derived` false
 nor cleared by it; (3) `derived` true implies `kind` is `Image` and `reference` is false, and a layer that violates this is invalid (INV-PXL-408
 is unchanged; `qry:sprite.validate` reports it as `err:sprite.corrupt_structure`); (4) `cmd:layer.delete` removes a derived layer like any other layer
 (`layers.md` §2), which is the only way a sprite stops having one; (5) `cmd:layer.duplicate` copies every flag except `derived`, which is false on the copy,
-so a sprite never holds two derived layers through duplication. The file format has no bit for `derived`; its mapping is part D's (DEF-PXL-R6-450).
+so a sprite never holds two derived layers through duplication.
 
 ### type:Layer
 
@@ -311,8 +311,7 @@ impl TileCell {
 ```
 
 Rotation is not a separate bit. A rotation is a combination of the three flags (`tilemaps/tilemap-edit.md` §3.2).
-The bit values are Eidovra's storage encoding of a tile cell. Their mapping to the file format's tilemap
-masks is part D's (`_interfaces.md` Provides).
+The bit values are Eidovra's storage encoding of a tile cell.
 
 ## 9. Tags, slices, grid, guides
 
@@ -347,8 +346,8 @@ Tags store frame ids, not indices, so inserting or moving frames keeps a tag on 
 pub enum TagDirection { Forward, Reverse, PingPong, PingPongReverse }
 ```
 
-The direction of a tag (`tags.md` §2 gives the cycle of each variant). The file format stores it as the code `Forward` 0, `Reverse` 1, `PingPong` 2,
-`PingPongReverse` 3 (the Tags chunk byte; part D encodes it, `formats/_interfaces.md`). Other owners name this type by its identifier.
+The direction of a tag (`tags.md` §2 gives the cycle of each variant). The codes are `Forward` 0, `Reverse` 1, `PingPong` 2,
+`PingPongReverse` 3. Other owners name this type by its identifier.
 
 ### type:Slice
 
@@ -372,7 +371,7 @@ pub struct SliceKey {
 }
 
 pub enum SliceBounds {
-    Hidden,                     // the slice does not show from this frame on (the file format's zero width)
+    Hidden,                     // the slice does not show from this frame on (zero width)
     Rect(RasterRect),           // RAS type; w >= 1 and h >= 1
 }
 
@@ -451,7 +450,7 @@ pub enum PropertyValue {
     Int(i64),
     Float(f64),                                       // finite; NaN and infinities are rejected (contracts §10.4)
     Text(String),                                     // at most 4096 bytes
-    Blob(Vec<u8>),                                    // 1..=4_194_304 bytes; appended as the fifth variant (index 4), encoded as the varint index, the varint byte length and the raw bytes (`data-model/serialization.md` §2; ADR-1272); only under the sprite key `eidovra.colour_profile.icc` (formats/pxl-chunks.md §3.3); any other key with a Blob is refused
+    Blob(Vec<u8>),                                    // 1..=4_194_304 bytes; appended as the fifth variant (index 4), encoded as the varint index, the varint byte length and the raw bytes (`data-model/serialization.md` §2; ADR-1272); only under the sprite key `eidovra.colour_profile.icc` (formats/types.md §7); any other key with a Blob is refused
 }
 ```
 

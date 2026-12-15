@@ -23,7 +23,7 @@ SVG import is not an pixel editor feature. The format table keeps SVG import as 
 
 Import and export. Specification: the QOI format version 1.0 (https://qoiformat.org/qoi-specification.pdf).
 
-**Import.** Header: magic `qoif`, width and height (u32 big-endian, both at least 1), channels (3 or 4), colour space byte. The chunk stream is decoded as the specification states and must end with the 8-byte end marker (seven `0x00` bytes and `0x01`); a decoded pixel count different from `width * height`, a missing end marker, a header value outside range, or a size above the limits of `pxl-chunks.md` §10 is `err:sprite.format_qoi_invalid`. Bytes after the end marker are ignored with `TrailingBytes(n)`.
+**Import.** Header: magic `qoif`, width and height (u32 big-endian, both at least 1), channels (3 or 4), colour space byte. The chunk stream is decoded as the specification states and must end with the 8-byte end marker (seven `0x00` bytes and `0x01`); a decoded pixel count different from `width * height`, a missing end marker, a header value outside range, or a size above the limits of `commands.md` §2 is `err:sprite.format_qoi_invalid`. Bytes after the end marker are ignored with `TrailingBytes(n)`.
 
 The sprite is RGBA, one layer, one frame. With 3 channels every pixel has alpha 255; with 4 channels alpha is read. Colour space byte 0 gives colour profile `Srgb { gamma: None }`, byte 1 gives `None`, any other value leaves the profile `None` (as pixel editor does; the QOI specification calls the byte informative).
 
@@ -377,9 +377,9 @@ evidence := sampled(gen.WebpExport, 200).
 kind := golden_image.
 given := [generated(200, sprites(colour_mode_any(), alpha_values(0, 255))), pixel_scale(1, 2, 10), css_with_variables(false, true)].
 do := [fmt.export_bytes(Css(), S)].
-golden := css.pixel-editor_reference_text(S).
+golden := css.reference_text(S).
 tolerance := exact.
-expect := [fmt.export_bytes(Css(), S) == css.pixel-editor_reference_text(S), fmt.export_bytes(Css(), S) == css.reference_text(S)].
+expect := [fmt.export_bytes(Css(), S) == css.reference_text(S)].
 ```
 
 #### AC-PXL-983.2 — Translucent colours
@@ -584,7 +584,7 @@ expect := [shown_option_rows(F) == export_dialog.rows_of_format(F), twitter_box_
 
 ## 10. Export dialog fields
 
-The dialog is the surface of `cmd:sprite.export_file` (`pxl-chunks.md` §8.3). Fields common to every raster format are those of `png-gif.md` §6. Fields added per format:
+The dialog is the surface of `cmd:sprite.export_file` (`commands.md` §1). Fields common to every raster format are those of `png-gif.md` §6. Fields added per format:
 
 | Format | Option rows |
 |---|---|
@@ -594,7 +594,7 @@ The dialog is the surface of `cmd:sprite.export_file` (`pxl-chunks.md` §8.3). F
 | `WebP` | Type (Simple, Lossless, Lossy), Loop, Compression and Image hint (Lossless), Quality and Preset (Lossy) |
 | `Svg` | Pixel scale |
 | `Css` | Pixel scale, Gutter, Use variables, Generate HTML file |
-| `Qoi`, `Bmp`, `Tga`, `Ico`, `Pcx`, `Fli`, `Flc`, `Pxl` | none |
+| `Qoi`, `Bmp`, `Tga`, `Ico`, `Pcx`, `Fli`, `Flc` | none |
 
 The values chosen are kept for the session per format (the remembered export options of `SessionState`, `formats/_interfaces.md`) and are not stored in a project or a preference file.
 

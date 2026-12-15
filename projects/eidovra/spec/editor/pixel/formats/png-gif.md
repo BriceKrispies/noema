@@ -65,9 +65,9 @@ them only as a warned, reported loss.
 
 | Chunk | Classification | Treatment |
 |---|---|---|
-| `sRGB` | used | `eidovra.colour_profile` = `srgb` (`formats/pxl-chunks.md` §3.3) |
+| `sRGB` | used | `eidovra.colour_profile` = `srgb` (`formats/types.md` §7) |
 | `gAMA` (without sRGB, iCCP or cHRM) | used | the profile sRGB with gamma `round_half_even(65536 / g)`, `g = gAMA / 100000`, when that is in `1..=limit.profile_gamma_max`, else no profile and warning `PngGammaIgnored`; the file policy of `classic-gaps/colour-management.md` §7.1 then applies; pixels are never converted by the decoder |
-| `iCCP` | used | an `Icc` profile of the decompressed bytes (at most `limit.icc_profile_bytes_max`; zlib failure or invalid bytes: no profile and warning `IccProfileInvalid`); the bytes are stored as the sprite key `eidovra.colour_profile.icc` (`pxl-chunks.md` §3.3) |
+| `iCCP` | used | an `Icc` profile of the decompressed bytes (at most `limit.icc_profile_bytes_max`; zlib failure or invalid bytes: no profile and warning `IccProfileInvalid`); the bytes are stored as the sprite key `eidovra.colour_profile.icc` (`formats/types.md` §7) |
 | `cHRM` | used | with or without `gAMA` the synthesised `Icc` profile of `colour-management.md` §7.3 (stored as `iCCP` is) |
 | `sBIT`, `bKGD`, `hIST`, `tIME`, `sPLT` | skipped | ignored silently; no pixel or document change |
 | `pHYs` | skipped | ignored silently; the pixel ratio is not taken from `pHYs` |
@@ -85,7 +85,7 @@ The rule of `untrusted-input.md` P9 that asks for a closed list is met by this t
 
 | Code | When |
 |---|---|
-| `err:sprite.format_png_invalid` | signature mismatch, bad chunk CRC, missing `IHDR`, `IHDR` values outside §2.1, missing or oversized `PLTE`, zlib failure, short image data, width or height 0, or a pixel count above `pxl-chunks.md` §10 |
+| `err:sprite.format_png_invalid` | signature mismatch, bad chunk CRC, missing `IHDR`, `IHDR` values outside §2.1, missing or oversized `PLTE`, zlib failure, short image data, width or height 0, or a pixel count above the canvas limit of `structure/types.md` §3.2 |
 
 A CRC mismatch is an error. A chunk with an unknown critical bit (uppercase first letter) is an error;
 an unknown ancillary chunk is skipped.
@@ -231,7 +231,7 @@ outside is `err:sprite.format_gif_invalid`.
 Export rounds each frame delay to whole centiseconds:
 
 ```text
-cs(ms) = round_half_even(ms / 10)        // ms in 1..=65535 (formats/types.md §6); exact rational arithmetic
+cs(ms) = round_half_even(ms / 10)        // ms in 1..=65535 (formats/types.md §5); exact rational arithmetic
 if cs == 0: cs = 1                       // a frame never gets zero delay (ruling R6.4)
 ```
 
@@ -746,16 +746,16 @@ evidence := sampled(gen.PixelRatioCase, 500).
 
 | Limit | Value |
 |---|---|
-| Maximum PNG or GIF input bytes | 256 MiB (`pxl-chunks.md` §10) |
+| Maximum PNG or GIF input bytes | 256 MiB (`commands.md` §2) |
 | Maximum GIF frames | 65,535 image descriptors |
 | Maximum scale factor | 16.0 |
-| Maximum output pixels per image (after §6.2 and §6.3) | 67,108,864 (the canvas limit of `pxl-chunks.md` §10) |
+| Maximum output pixels per image (after §6.2 and §6.3) | 67,108,864 (the canvas limit of `structure/types.md` §3.2) |
 | Maximum total output pixels per export | 268,435,456 (2^28), checked before rendering |
 
 ## 10. Platform, security and interaction notes
 
 - Platform: all arithmetic of this file is integer (§6.3, ADR-0485); output is identical on native and wasm32.
-- Security: decoders observe the bounds of `pxl-chunks.md` §10. A GIF LZW stream that produces more indices than the frame rectangle needs is an error.
+- Security: decoders observe the bounds of `commands.md` §2. A GIF LZW stream that produces more indices than the frame rectangle needs is an error.
 - Interaction: the export dialog exposes the options of `formats/types.md` §2 for the chosen format; Frames offers All, Range, Tag and Selected, as the official export dialog does. Apply pixel ratio is off by default.
 
 ## 11. References

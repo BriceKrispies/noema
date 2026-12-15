@@ -8,8 +8,8 @@ ANI owns (ADR-0488). Frame durations are in `structure/frames.md` §2. The state
 
 Sources: the pixel editor Animation and Loop documentation, linked from the timeline page
 (`https://www.pixel-editor.org/docs/timeline/`); those pages were not readable on 2026-12-07. The loop and play-once
-behaviour below is a decision (ADR-0466, ADR-0488); the tag direction and repeat semantics are those of the pixel editor file
-specification as quoted in `animation/references.md` §3 and applied by `animation/drivers.md` §5.1.
+behaviour below is a decision (ADR-0466, ADR-0488); the tag direction and repeat semantics are those of pixel editor
+as quoted in `animation/references.md` §3 and applied by `animation/drivers.md` §5.1.
 
 ## 1. Principle
 

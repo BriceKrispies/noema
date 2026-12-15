@@ -40,15 +40,8 @@ status. The preference key is `prefs.<group>.<key>` in the UI preferences file.
 | Undo | `undo` | PER, UI | undo limit; go to modified frame or layer; allow non-linear history; show undo tooltip | specified; §4 |
 | Theme | `theme` | DS (design system) | font; mini font | specified; fonts are DS tokens (`ThemeTokens`) |
 | Extensions | `extensions` | none | add, disable, uninstall, open folder | specified: the group runs `cmd:extension.*` and holds no preference keys (REQ-PXL-724, REQ-PXL-1023, ADR-1244) |
-| pixel editor Format | `pixel-editor_format` | PXL part D | cel content format | specified; see §2.2 |
+| pixel editor Format | `pixel-editor_format` | UI | no options | specified as an empty group; the page names a cel content option that Eidovra does not keep |
 | Experimental | `experimental` | UI | no named options | specified as an empty group; feature flags are UI's |
-
-### 2.2 pixel editor Format group
-
-`prefs.pixel-editor_format.cel_content` has two values: `compressed` (default) and `raw`. `compressed`
-writes every cel as cel type 2 (`formats/pxl-chunks.md` §5.3). `raw` writes type 0. The page gives
-no description of the option, so the mapping and its default are decided here (ADR-0498). Linked
-cels follow the layer flag, not this preference.
 
 ### 2.3 Defaults
 
@@ -72,7 +65,6 @@ Defaults that the pixel editor page states are copied; the rest are Eidovra deci
 | `files.recent_limit` | 16 | decision (ADR-1150) |
 | `files.closed_retention_min` | 15 | decision (ADR-1150; equals the documented Data Recovery default) |
 | `files.recover_interval_s` | 60 | decision (`part-d-preferences.md` §1.3; pixel editor documents 2 minutes) |
-| `pixel-editor_format.cel_content` | `compressed` | decision |
 
 ### 2.4 Requirements
 
@@ -165,24 +157,6 @@ statement := all(K, pxl_command_case,
         holds(cmd.apply(state(K), command(K)) == Err("prefs.value_out_of_range"))
         & holds(pxl.app_hash(cmd.after(state(K), command(K))) == pxl.app_hash(state(K)))).
 evidence := sampled(gen.ExtensionsGroupCommand, 100).
-```
-
-### REQ-PXL-725 — Cel content format
-
-- **Statement:** `pixel-editor_format.cel_content` selects the cel type of §2.2 for export.
-- **Priority:** must
-
-#### AC-PXL-725.1 — Cel types
-
-- **Criterion:** For 200 sprites exported with each value, every cel's type equals §2.2 (type 2 for compressed, type 0 for raw, linked cels only where the layer flag applies). Zero differences.
-- **Verification:** unit
-- **Class:** exact
-
-```formal
-statement := all(C, pxl_export_cel_case,
-        all(E, cel, holds(array.any(pxl.exported_cels(C), Same(E)))
-            => holds(pxl.exported_cel_type(C, E) == pxl.expected_cel_type(C, E)))).
-evidence := sampled(gen.SpriteExport, 200).
 ```
 
 ### REQ-PXL-726 — Keymap storage
@@ -783,10 +757,6 @@ expect := [tooltip_text == entry_label_of_4_1_at_cursor, mismatches == 0].
 - **Verifies:** AC-PXL-724.1
 - **Method:** unit tests on refusals of keys in the group.
 
-### TEST-PXL-725 — Verification of AC-PXL-725.1
-- **Verifies:** AC-PXL-725.1
-- **Method:** unit tests on exported cel types.
-
 ### TEST-PXL-726 — Verification of AC-PXL-726.1
 - **Verifies:** AC-PXL-726.1
 - **Method:** ui-interaction scripts.
@@ -950,19 +920,6 @@ pub enum PxlPreferenceGroup {
 pub struct PxlCrossPasteCase {
     pub state: AppState,
     pub commands: Vec<Command>,
-}
-```
-
-
-### type:PxlExportCelCase
-
-- **Owner:** PXL
-
-```rust
-/// A sprite exported with the cel content format on or off.
-pub struct PxlExportCelCase {
-    pub sprite: Sprite,
-    pub compressed: bool,
 }
 ```
 
