@@ -675,7 +675,18 @@ lean_lib TypeScriptPlugin where
   srcDir := "plugins/typescript"
   globs := #[.submodules `TypeScriptPlugin]
 
+-- TypeScriptMain embeds these inputs in the binary with include_str.
+input_dir tsProjectFrontend where
+  path := "plugins/typescript/project"
+
+input_dir tsExporter where
+  path := "plugins/typescript/export"
+
+input_file tsCompilerPins where
+  path := "plugins/typescript/pins.json"
+
 lean_exe noemats where
+  needs := #[tsProjectFrontend, tsExporter, tsCompilerPins]
   exeName := "noema-ts"
   root := `TypeScriptMain
   srcDir := "plugins/typescript"

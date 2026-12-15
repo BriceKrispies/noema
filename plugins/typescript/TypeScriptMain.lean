@@ -78,47 +78,8 @@ private def prepare (j : Lean.Json) (snap : Snapshot) (rev : Nat) : Except Strin
 private def verifyChanges (ops : List Noema.Json.J) : IO Unit := do
   unless ops.isEmpty do throw (IO.userError s!"stored project differs from compiler output ({ops.length} object changes)")
 
-private def readEnvelope (file : String) : IO Lean.Json := do
+private def readEnvelope (file : String) : IO Lean.Json := Telemetry.span "ts.project.read-envelope" do
   IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
-
-private def checkOrCommit (db file : String) (verify : Bool) (edited? : Option String := none) : IO Unit := do
-  let initial ← readEnvelope file
-  let (handle,sv) ← openServer db
-  try
-    let (rev,snap) ← IO.ofExcept (head sv)
-    let mut j := initial
-    if let some edited := edited? then
-      let version ← Sqlite.query handle "PRAGMA data_version" #[]
-      let (name,changes,_) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.verify-original") fun _ => prepare initial snap rev)
-      verifyChanges changes
-      -- The compiler checks each edit concurrently with original verification.
-      -- EOF cancels. Only its explicit success signal can start a transaction.
-      let decision ← (← IO.getStdin).getLine
-      if decision.isEmpty then return
-      unless decision.trimAscii == "commit" do throw (IO.userError "invalid checked edit decision")
-      unless (← Sqlite.query handle "PRAGMA data_version" #[]) == version do
-        throw (IO.userError "store changed during checked edit")
-      j ← readEnvelope edited
-      unless name == (← IO.ofExcept (j.getObjValAs? String "project")) do
-        throw (IO.userError "base verification belongs to a different project")
-    let (name,ops,authority) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.prepare") fun _ => prepare j snap rev)
-    if verify then
-      verifyChanges ops
-      IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("verified",.bool true)]).render
-      return
-    if ops.isEmpty then
-      IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("changed",.bool false)]).render
-      return
-    let params := Noema.Json.J.obj [("base",.num rev),("message",.str ("TypeScript compiler project " ++ name)),
-      ("ops",.arr ops),("authorizedChanges",.arr (authority.map Noema.Json.J.str))]
-    let (_,reply) ← Rpc.step (dbHooks handle) sv (FactStore.req 1 "txn.commit" params)
-    let result ← IO.ofExcept (Lean.Json.parse reply)
-    if let .ok err := result.getObjVal? "error" then throw (IO.userError err.compress)
-    let body ← IO.ofExcept (result.getObjVal? "result")
-    unless ← IO.ofExcept (body.getObjValAs? Bool "committed") do throw (IO.userError "compiler transaction refused")
-    let r ← IO.ofExcept (body.getObjValAs? Nat "rev")
-    IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num r),("changed",.bool true)]).render
-  finally Sqlite.close handle
 
 private def readFiles (db name : String) (file? : Option String) (withRows : Bool) : IO (Nat × Array Lean.Json) := do
   unless validName name do throw (IO.userError "invalid TypeScript project name")
@@ -143,9 +104,60 @@ private def readFiles (db name : String) (file? : Option String) (withRows : Boo
     return (rev,files)
   finally Sqlite.close handle
 
-private def readProject (db name : String) (file? : Option String := none) (withRows := true) : IO Unit := do
-  let (rev,files) ← readFiles db name file? withRows
-  IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
+private def readProject (db name : String) (file? : Option String := none) (withRows := true) : IO Unit :=
+  Telemetry.span "ts.project.read-source" do
+    let (rev,files) ← readFiles db name file? withRows
+    IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
+
+private def commitReceipt (db name : String) (rev : Nat) (changed readback : Bool) : IO Unit := do
+  IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("changed",.bool changed)]).render
+  if readback then
+    try Telemetry.span "ts.project.persisted-readback" do
+      -- Use fresh persisted headers and verified objects, even on a no-op edit.
+      let (current,files) ← readFiles db name none false
+      unless current == rev do throw (IO.userError s!"store advanced to revision {current}")
+      IO.println (Lean.Json.arr files).compress
+    catch err => throw (IO.userError s!"edit committed at revision {rev}; checkout failed: {err}")
+
+private def checkOrCommit (db file : String) (verify : Bool) (edited? : Option String := none)
+    (readback := false) : IO Unit := do
+  let initial ← readEnvelope file
+  let (handle,sv) ← openServer db
+  try
+    let (rev,snap) ← IO.ofExcept (head sv)
+    let mut j := initial
+    if let some edited := edited? then
+      let version ← Sqlite.query handle "PRAGMA data_version" #[]
+      let (name,changes,_) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.verify-original") fun _ => prepare initial snap rev)
+      verifyChanges changes
+      -- The compiler checks each edit concurrently with original verification.
+      -- EOF cancels. Only its explicit success signal can start a transaction.
+      let decision ← Telemetry.span "ts.project.wait-for-compiler" do (← IO.getStdin).getLine
+      if decision.isEmpty then return
+      unless decision.trimAscii == "commit" do throw (IO.userError "invalid checked edit decision")
+      unless (← Sqlite.query handle "PRAGMA data_version" #[]) == version do
+        throw (IO.userError "store changed during checked edit")
+      j ← readEnvelope edited
+      unless name == (← IO.ofExcept (j.getObjValAs? String "project")) do
+        throw (IO.userError "base verification belongs to a different project")
+    let (name,ops,authority) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.prepare") fun _ => prepare j snap rev)
+    if verify then
+      verifyChanges ops
+      IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("verified",.bool true)]).render
+      return
+    if ops.isEmpty then
+      commitReceipt db name rev false readback
+      return
+    let params := Noema.Json.J.obj [("base",.num rev),("message",.str ("TypeScript compiler project " ++ name)),
+      ("ops",.arr ops),("authorizedChanges",.arr (authority.map Noema.Json.J.str))]
+    let (_,reply) ← Rpc.step (dbHooks handle) sv (FactStore.req 1 "txn.commit" params)
+    let result ← IO.ofExcept (Lean.Json.parse reply)
+    if let .ok err := result.getObjVal? "error" then throw (IO.userError err.compress)
+    let body ← IO.ofExcept (result.getObjVal? "result")
+    unless ← IO.ofExcept (body.getObjValAs? Bool "committed") do throw (IO.userError "compiler transaction refused")
+    let r ← IO.ofExcept (body.getObjValAs? Nat "rev")
+    commitReceipt db name r true readback
+  finally Sqlite.close handle
 
 /-- Render a single verified source directly. Other option forms go through
 the project's usual parser (including its diagnostics). -/
@@ -179,6 +191,8 @@ def run (args : List String) : IO UInt32 := do
     | ["project-commit","--db",db,file] => checkOrCommit db file false
     | ["project-checked-edit","--db",db,original,edited] =>
       checkOrCommit db original false (some edited)
+    | ["project-checked-edit","--db",db,original,edited,"--readback"] =>
+      checkOrCommit db original false (some edited) true
     | ["project-verify","--db",db,file] => checkOrCommit db file true
     | ["project-read","--db",db,"--repo",name] => readProject db name
     | ["project-read","--db",db,"--repo",name,"--file",file] => readProject db name (some file)
@@ -380,19 +394,20 @@ def batch (args : List String) : IO UInt32 := do
 
 end TsQueryCmd
 
-private def projectFrontend (args : List String) : IO UInt32 := IO.FS.withTempDir fun dir => do
-  let files : List (String × String) := [
-    ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
-    ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
-    ("project/expression.cjs",include_str "project/expression.cjs"),
-    ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
-    ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
-  IO.FS.createDirAll (dir / "project")
-  IO.FS.createDirAll (dir / "export")
-  for (p,src) in files do IO.FS.writeFile (dir / p) src
-  let child ← IO.Process.spawn {cmd := "node",args := #[(dir / "project/project.cjs").toString] ++
-    args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
-  child.wait
+private def projectFrontend (args : List String) : IO UInt32 :=
+  NoemaShell.Telemetry.span "ts.project.launch-frontend" <| IO.FS.withTempDir fun dir => do
+    let files : List (String × String) := [
+      ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
+      ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
+      ("project/expression.cjs",include_str "project/expression.cjs"),
+      ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
+      ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
+    IO.FS.createDirAll (dir / "project")
+    IO.FS.createDirAll (dir / "export")
+    for (p,src) in files do IO.FS.writeFile (dir / p) src
+    let child ← IO.Process.spawn {cmd := "node",args := #[(dir / "project/project.cjs").toString] ++
+      args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
+    child.wait
 
 private def projectHelp : String := r#"noema-ts project COMMAND --db DB --repo NAME [--base REV]
 
