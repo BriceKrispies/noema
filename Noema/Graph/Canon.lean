@@ -1438,17 +1438,16 @@ def decCmdSchemaDecl : Dec CmdSchemaDecl := fun bs => do
 /-! ### Ingested sources and censuses (WG-6539) -/
 
 def encSourceDecl (d : SourceDecl) : Bytes :=
-  encStr d.repo ++ encStr d.commit ++ encStr d.path ++ encStr d.mode ++ encStr d.gitBlob ++ encStr d.sha256 ++
+  encStr d.repo ++ encStr d.path ++ encStr d.mode ++ encStr d.gitBlob ++ encStr d.sha256 ++
     encList encU8 d.bytes
 def decSourceDecl : Dec SourceDecl := fun bs => do
   let (repo, r) ← decStr bs
-  let (commit, r) ← decStr r
   let (path, r) ← decStr r
   let (mode, r) ← decStr r
   let (gitBlob, r) ← decStr r
   let (sha256, r) ← decStr r
   let (bytes, r) ← decList decU8 r
-  some (⟨repo, commit, path, mode, gitBlob, sha256, bytes⟩, r)
+  some (⟨repo, path, mode, gitBlob, sha256, bytes⟩, r)
 @[simp] theorem decSourceDecl_enc (d : SourceDecl) (rest : Bytes) :
     decSourceDecl (encSourceDecl d ++ rest) = some (d, rest) := by
   cases d; simp [encSourceDecl, decSourceDecl, List.append_assoc]
@@ -1468,12 +1467,12 @@ def decCensusEntry : Dec CensusEntry := fun bs => do
 @[simp] theorem rt_censusEntry : RT encCensusEntry decCensusEntry := decCensusEntry_enc
 
 def encCensusDecl (d : CensusDecl) : Bytes :=
-  encStr d.repo ++ encStr d.commit ++ encList encCensusEntry d.entries
+  encStr d.repo ++ encStr d.tree ++ encList encCensusEntry d.entries
 def decCensusDecl : Dec CensusDecl := fun bs => do
   let (repo, r) ← decStr bs
-  let (commit, r) ← decStr r
+  let (tree, r) ← decStr r
   let (entries, r) ← decList decCensusEntry r
-  some (⟨repo, commit, entries⟩, r)
+  some (⟨repo, tree, entries⟩, r)
 @[simp] theorem decCensusDecl_enc (d : CensusDecl) (rest : Bytes) :
     decCensusDecl (encCensusDecl d ++ rest) = some (d, rest) := by
   cases d; simp [encCensusDecl, decCensusDecl, List.append_assoc]

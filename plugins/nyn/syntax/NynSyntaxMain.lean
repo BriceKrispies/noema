@@ -316,7 +316,7 @@ def commit (c : Cfg) : IO UInt32 := do
         nItems := nItems + 1
       if (fileParts? skel).isNone then do IO.eprintln s!"{f}: skeleton does not read back"; return 1
       let sid := Layer1.sourceIdOfBytes c.repo "100644" f b
-      if (existing sid).isNone then objs := objs.push (sid, Layer1.sourceObject c.repo c.commit "100644" f b)
+      if (existing sid).isNone then objs := objs.push (sid, Layer1.sourceObject c.repo "100644" f b)
       objs := objs.push (fileId c.repo f, .value ⟨.adt Layer1.tFile [], skel⟩)
       nFiles := nFiles + 1
       srcBytes := srcBytes + b.size
@@ -343,7 +343,7 @@ def commit (c : Cfg) : IO UInt32 := do
   for pf in packageFiles do
     let b ← IO.FS.readBinFile (c.base ++ "/" ++ pf)
     let sid := Layer1.sourceIdOfBytes c.repo "100644" pf b
-    if (existing sid).isNone then pkgs := pkgs.push (sid, Layer1.sourceObject c.repo c.commit "100644" pf b)
+    if (existing sid).isNone then pkgs := pkgs.push (sid, Layer1.sourceObject c.repo "100644" pf b)
     pkgs := pkgs.push (Layer1.configId c.repo pf, .value ⟨.adt Layer1.tConfig [], Layer1.configD "nyn-package" sid b⟩)
   let ops := pkgs.toList.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
   for (id, o) in pkgs do

@@ -82,7 +82,7 @@ private def read (c : Contract) (_ : SourceInputs) (_ : String) (bytes : ByteArr
 
 def plugin : NoemaShell.Plugin where
   name := "lean-checked-source"
-  elaborators := contracts.map fun c => {claims := (· == c.path), read := read c, writer, inputs :=
+  elaborators := contracts.map fun c => {name := s!"lean-checked:{c.module}", claims := (· == c.path), read := read c, writer, inputs :=
     (c.sources.map (fun (path,digest) => (path,matchesText digest)))}
 where
   matchesText (digest : String) (b : ByteArray) : Bool :=

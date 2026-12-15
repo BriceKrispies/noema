@@ -48,7 +48,7 @@ def main():
         if not report["ok"] or report["levels"]["meaning"] != 1 or report["exactWrites"] != 1:
             raise ValueError(report)
         dest = Path(tmp) / "reconstructed"
-        run([*base, "checkout", original_rev, dest, "--writers-only"])
+        run([*base, "checkout", original_rev, dest, "--root", tree, "--path", "Noema/Lib", "--writers-only"])
         if (dest / file.name).read_bytes() != original:
             raise ValueError("stored model did not reproduce Git source")
         names = {d["name"] for d in rpc("lean.declarations", module=MODULE)}
@@ -85,7 +85,7 @@ def main():
         if together["levels"]["meaning"] != 2 or together["exactWrites"] != 2:
             raise ValueError(together)
         checkout = Path(tmp) / "two-modules"
-        run([*base, "checkout", revision, checkout, "--writers-only"])
+        run([*base, "checkout", revision, checkout, "--root", tree, "--path", "Noema/Lib", "--writers-only"])
         if (checkout / "Str.lean").read_bytes() != order_bytes or (checkout / file.name).read_bytes() != original:
             raise ValueError("combined checkout changed a module")
         print(f"{order}: {len(order_bytes)} exact Git bytes; both module writers verified", flush=True)

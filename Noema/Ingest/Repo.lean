@@ -8,9 +8,10 @@ in as `FileIn`; this module decides object identities, levels and reasons, which
 writes, what a checkout prints and what verification compares. It performs no I/O.
 
 Identity. A source object is named by repository, git mode, git blob id and path, not by its commit, so an
-unchanged file is the same object at every commit and is never written twice. Its `commit` field records
-the commit whose ingest stored it. A census is named by repository and commit (with the subtree path when
-the tree is not the repository root).
+unchanged file is the same object, with the same content, at every commit and is never written twice. The
+census of `noema ingest` names a tree, not a commit, and is named by its own content (`Noema.Ingest.Steps`,
+WG-7042); only the ingest's root names the commit. `censusId` is the commit-named census of the separate
+layer-1 pipeline (`noema-syntax commit`), until that pipeline becomes a step of `noema ingest`.
 -/
 namespace Noema.Ingest
 
@@ -25,42 +26,32 @@ structure FileIn where
 def sourceId (repo mode gitBlob path : String) : ObjId :=
   s!"source:{repo}:{mode}:{gitBlob}:{path}"
 
-/-- The identity of the census of a commit. `commit` is the commit, with `:path` when the tree is a subtree. -/
+/-- The commit-named census of the separate layer-1 pipeline (`noema-syntax commit`). -/
 def censusId (repo commit : String) : ObjId :=
   s!"census:{repo}:{commit}"
 
 /-- A file's level and reason: bytes not understood unless a plugin claims it. A claimed file is still
 bytes until its plugin exports a syntax tree (WG-6475). -/
-def levelOf (cs : List Claimer) (path : String) (bytes : List UInt8) : Level × String :=
-  match classify cs path bytes with
+def levelOf (cs : List Claimer) (path : String) : Level × String :=
+  match classify cs path with
   | none => (.bytes, "bytes, not understood")
   | some c => (.bytes, s!"claimed by {c.name}; no syntax export yet (WG-6475)")
 
-/-- The source object of a file read at `commit`. -/
-def sourceOf (repo commit : String) (f : FileIn) : SourceDecl :=
-  { repo, commit, path := f.path, mode := f.mode, gitBlob := f.gitBlob,
+/-- The source object of a file. -/
+def sourceOf (repo : String) (f : FileIn) : SourceDecl :=
+  { repo, path := f.path, mode := f.mode, gitBlob := f.gitBlob,
     sha256 := Hash.sha256Hex f.bytes, bytes := f.bytes }
 
-/-- The census of a tree: one entry per file, in the order given (git's tree order). -/
-def censusOf (repo commit : String) (cs : List Claimer) (files : List FileIn) : CensusDecl :=
-  { repo, commit, entries := files.map fun f =>
-      let (lvl, why) := levelOf cs f.path f.bytes
+/-- The census of a tree before any step: one entry per file, in the order given (git's tree order), at the level
+its claimer gives it. `tree` is the tree's key. -/
+def censusOf (repo tree : String) (cs : List Claimer) (files : List FileIn) : CensusDecl :=
+  { repo, tree, entries := files.map fun f =>
+      let (lvl, why) := levelOf cs f.path
       { path := f.path, source := sourceId repo f.mode f.gitBlob f.path, level := lvl.name, reason := why } }
 
 /-- The source object identities of a tree, from the tree listing alone (no bytes needed). -/
 def sourceIds (repo : String) (files : List FileIn) : List ObjId :=
   files.map fun f => sourceId repo f.mode f.gitBlob f.path
-
-/-- The objects one commit's ingest writes, given the identities already stored: the source objects not yet
-stored, then the census when it is new. A commit whose census is stored writes nothing. -/
-def newObjects (stored : ObjId → Bool) (repo commit : String) (cs : List Claimer) (files : List FileIn) :
-    List (ObjId × SemObject) :=
-  let cid := censusId repo commit
-  if stored cid then []
-  else
-    (files.filter (fun f => !stored (sourceId repo f.mode f.gitBlob f.path))).map
-        (fun f => (sourceId repo f.mode f.gitBlob f.path, SemObject.source (sourceOf repo commit f)))
-      ++ [(cid, SemObject.census (censusOf repo commit cs files))]
 
 /-- A path a checkout may write: relative, no empty, `.` or `..` component, no drive or backslash. -/
 def safePath (p : String) : Bool :=

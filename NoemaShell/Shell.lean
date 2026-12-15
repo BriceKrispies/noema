@@ -130,6 +130,20 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
       Sqlite.close db
       pure r
 
+/-- Run `k` holding the ingest lock of the store (WG-7042): an exclusive OS lock on `<db>.ingest.lock`, named from the
+database's absolute path (lower-cased on Windows, so two spellings of one file take one lock). A second ingest of the same
+store is refused by name; the OS releases the lock when the process ends, so a killed ingest leaves no stale lock. -/
+def withIngestLock (db? : Option String) (k : IO UInt32) : IO UInt32 := do
+  let some db := db? | k
+  let abs ← try IO.FS.realPath db catch _ => do
+    let cwd ← IO.currentDir
+    pure (if (System.FilePath.mk db).isAbsolute then System.FilePath.mk db else cwd / db)
+  let name := (if System.Platform.isWindows then abs.toString.toLower else abs.toString) ++ ".ingest.lock"
+  let h ← IO.FS.Handle.mk name .append
+  unless ← h.tryLock do
+    throw (IO.userError s!"another ingest holds the store lock {name}")
+  try k finally h.unlock
+
 def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Policy) (pp : Primitive.Policy := {}) : List String → IO UInt32
   | ["rpc"] => runWith ps db? (permitted := permitted) (primPolicy := pp) (lazy := true) fun h sv => do discard <| Rpc.serve h sv; pure 0
   | "bench" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Bench.cli (Plugin.benchExtension ps).flags h sv rest
@@ -149,7 +163,7 @@ def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Pol
   | "telemetry" :: "profile" :: rest => TelProfile.profile rest
   | "runs" :: rest => RunsCli.cli rest
   | "units" :: rest => BuildUnits.cli rest
-  | "ingest" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliIngest h sv rest
+  | "ingest" :: rest => withIngestLock db? (runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliIngest h sv rest)
   | "checkout" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCheckout h sv rest
   | "census" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCensus h sv rest
   | "toolchain" :: rest => Toolchain.cli rest

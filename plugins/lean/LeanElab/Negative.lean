@@ -64,6 +64,7 @@ private def writer : SourceWriter := fun snap _ sha => do
 def plugin : NoemaShell.Plugin where
   name := "lean-expected-audit"
   elaborators := [{
+    name := "lean-expected-audit"
     claims := (· == path), writer
     inputs := sources.map (fun (p,h) => (p,fun b => (String.fromUTF8? b).any fun s => Hash.sha256HexBA s.crlfToLf.toUTF8 == h))
     read := fun _ _ bytes => IO.FS.withTempFile fun h p => do

@@ -1,7 +1,9 @@
 import NoemaShell.Rpc
 import NoemaShell.Plugin
 import Noema.Ingest.Repo
+import Noema.Ingest.Steps
 import NoemaShell.GitDir
+import NoemaShell.Telemetry
 /-!
 # Repository ingest in the shell (WG-6539)
 
@@ -16,7 +18,7 @@ Changes to the store go through the pure transaction pipeline: a method returns 
 commits it (`NoemaShell.Rpc.step`).
 -/
 namespace NoemaShell.Repo
-open Noema Noema.Api Noema.Json Noema.Ingest Noema.Git
+open Noema Noema.Api Noema.Json Noema.Ingest Noema.Git Noema.Layer1
 
 /-- A commit of a repository, or a subtree of one, as the ingest sees it. -/
 structure Target where
@@ -81,17 +83,65 @@ def errOf {α : Type} (code : Int) (msg : String) : Except (Int × String × J) 
 def ioErr {α : Type} (x : IO α) : IO (Except (Int × String × J) α) := do
   try pure (.ok (← x)) catch e => pure (errOf eRejected (toString e))
 
-/-- The ingest counts of a target against a store: sources already stored, sources new, census stored. -/
-def counts (stored : ObjId → Bool) (t : Target) (files : List FileIn) : Nat × Nat × Bool :=
-  let ids := sourceIds t.repo files
-  let fresh := (ids.filter fun i => !stored i).length
-  (ids.length - fresh, fresh, stored (censusId t.repo t.key))
+/-! ## The toolchain, roots and the run snapshot (WG-7042) -/
 
-def planJson (t : Target) (files : List FileIn) (stored : ObjId → Bool) : J :=
-  let (reused, fresh, cs) := counts stored t files
-  .obj [("repo", .str t.repo), ("commit", .str t.key), ("files", .num files.length),
-        ("newSources", .num fresh), ("reusedSources", .num reused), ("censusStored", .bool cs),
-        ("wouldWrite", .num (if cs then 0 else fresh + 1))]
+/-- The identity of the running ingest: the SHA-256 of its executable, which holds the core and every plugin. -/
+def toolSha : IO String := do
+  pure (Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath)))
+
+/-- Every ingest root of a snapshot (a scan of the store: for status, checkout and verification, not for ingest). -/
+def roots (snap : Snapshot) : List (ObjId × RootRec) :=
+  snap.entries.filterMap fun (id, o) =>
+    if id.startsWith "ingest.root:" then (RootRec.ofObject o).map (id, ·) else none
+
+/-- The roots of a tree key (a prefix of it is enough), one per census. A root names no commit: a commit is
+resolved to its tree key with the git reader first (`keyOf`). -/
+def rootsOfKey (snap : Snapshot) (k : String) : List (ObjId × RootRec) :=
+  let rs := (roots snap).filter fun (_, r) => r.tree.startsWith k
+  rs.foldl (fun acc (i, r) => if acc.any (·.2.census == r.census) then acc else acc ++ [(i, r)]) []
+
+/-- The trusted foundation: what a fresh store holds before any ingest. -/
+def genesisSnap : Snapshot :=
+  ((Noema.Api.genesisStore.head Noema.Store.mainBranch).bind Noema.Api.genesisStore.getRev).map (·.snapshot)
+    |>.getD Snapshot.empty
+
+def contentHex (o : SemObject) : String := (Hash.contentIdOfBA o).hex
+
+/-- The step records of the root a head names, grouped by step identity: the candidates for reuse. -/
+def previousSteps (snap : Snapshot) (hid : ObjId) : Std.HashMap String (Array (ObjId × StepRec)) := Id.run do
+  let some root := (snap.get? hid).bind headRoot? |>.bind snap.get? |>.bind RootRec.ofObject | return {}
+  let mut m : Std.HashMap String (Array (ObjId × StepRec)) := {}
+  for sid in root.steps do
+    if let some s := (snap.get? sid).bind StepRec.ofObject then
+      m := m.insert s.identity ((m.getD s.identity #[]).push (sid, s))
+  return m
+
+/-- The result of one step: what it read, what it produced, and the file's level and reason. -/
+structure StepOut where
+  reads : List Read := []
+  outputs : List (ObjId × SemObject) := []
+  level : String
+  reason : String
+
+/-- One step of the run, run or reused: its record id, the file it is about (its census index and full path), its
+name, outputs, level and reason, and its new record when it ran. -/
+structure Done where
+  sid : ObjId
+  index : Nat
+  path : String
+  name : String
+  outputs : List (ObjId × SemObject)
+  level : String
+  reason : String
+  ran : Option SemObject
+
+/-! ## `ingest.plan`, `ingest.run` -/
+
+/-- The tree key of a target: the git tree id of the whole tree, with `:path` for a subtree. The whole tree, not the
+subtree's own id: a step reads any file of the tree by its full path, so a subtree's result depends on the whole tree
+(an edit outside the subtree can change it). Steps are still reused by their traces. -/
+def treeKeyOf (src : Noema.Git.Source IO) (t : Target) : IO String := do
+  pure ((← GitDir.run (treeAt src t.commit "")) ++ (if t.path.isEmpty then "" else ":" ++ t.path))
 
 def planH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
@@ -101,110 +151,37 @@ def planH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let files ← readTree t (fun _ => false)
       let snap := (headSnapshot sv).getD Snapshot.empty
-      pure (planJson t files (fun i => (snap.get? i).isSome))
+      let fresh := (sourceIds t.repo files).filter fun i => (snap.get? i).isNone
+      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) (← toolSha)
+      pure (.obj [("repo", .str t.repo), ("commit", .str t.key), ("files", .num files.length),
+        ("newSources", .num fresh.length), ("reusedSources", .num (files.length - fresh.length)),
+        ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
 
-/-- Apply a source format to each file it owns, including sources stored by an
-older ingest. Only advance the census when the typed model reproduces the blob. -/
-private def formatObjects (formats : List SourceFormat) (snap : Snapshot) (t : Target)
-    (files : List FileIn) (c : CensusDecl) : List (ObjId × SemObject) × CensusDecl := Id.run do
-  let mut added := #[]
-  let mut ids : Std.HashSet String := {}
-  let mut entries := #[]
-  for (f, e) in files.zip c.entries do
-    let some fmt := formats.find? (fun fmt => fmt.claims f.path)
-      | entries := entries.push e
-        continue
-    let (digest, bytes) := match snap.get? (sourceId t.repo f.mode f.gitBlob f.path) with
-      | some (.source src) => (src.sha256, src.bytes.toByteArray)
-      | _ => (Hash.sha256Hex f.bytes, f.bytes.toByteArray)
-    let key := fmt.key digest
-    -- Another ingestor may already have established a deeper level for this file.
-    let record := fun level reason => if e.level == "bytes" then {e with level, reason} else e
-    let model : Except String ValueDecl := match snap.get? key with
-      | some (.value v) => .ok v
-      | some _ => .error "stored file model has the wrong type"
-      | none => fmt.read bytes
-    match model with
-    | .error why =>
-      entries := entries.push (record "bytes" s!"{fmt.name}: {why}")
-    | .ok v =>
-      if fmt.write v != some bytes then
-        entries := entries.push (record "bytes" s!"{fmt.name}: writer differs from Git blob")
-        continue
-      for (id, obj) in fmt.types ++ [(key, SemObject.value v)] do
-        unless ids.contains id || (snap.get? id).isSome do
-          ids := ids.insert id
-          added := added.push (id, obj)
-      entries := entries.push (record "syntax" s!"{fmt.name}: parsed source model and exact writer")
-  return (added.toList, {c with entries := entries.toList})
+/-- The level order: a file's level is the highest any of its steps reached. -/
+def levelRank (l : String) : Nat := (["bytes", "syntax", "semantics", "meaning"].idxOf? l).getD 0
 
-private def sourceInputs (t : Target) (files : List FileIn) : IO SourceInputs := do
-  let src ← GitDir.openRepo t.root
-  let regular := fun (m : String) => m == "100644" || m == "100755"
-  let pairs ← if t.path.isEmpty then pure ((files.filter (fun f => regular f.mode)).map (fun f => (f.path, f.gitBlob))).toArray
-    else do
-      let all ← GitDir.run (listCommit src t.commit "")
-      pure ((all.filter (fun e => e.kind == "blob" && regular e.mode)).map fun e => (e.path, e.id))
-  let blobs := pairs.foldl (fun (m : Std.HashMap String String) (p,id) => m.insert p id) {}
-  return {paths := pairs.map (·.1), bytes := fun p => do
-    let some id := blobs[p]? | return .error s!"missing input {p}"
-    try
-      let obj ← GitDir.run (readObj src chainFuel id)
-      return if obj.kind == .blob then .ok obj.content else .error s!"{p} is not a blob"
-    catch e => return .error e.toString}
-
-private def checkInputs (inputs : SourceInputs) (compiler : SourceElaborator) : IO (Except String Unit) := do
-  for (path, agrees) in compiler.inputs do
-    match ← inputs.bytes path with
-    | .error reason => return .error reason
-    | .ok b => unless agrees b do return .error s!"compiler input differs from Git: {path}"
-  return .ok ()
-
-private def elaborateSources (es : List SourceElaborator) (snap : Snapshot) (t : Target)
-    (files : List FileIn) (models : List (ObjId × SemObject)) (c : CensusDecl) :
-    IO (List (ObjId × SemObject) × CensusDecl) := do
-  let full := fun (f : FileIn) => if t.path.isEmpty then f.path else t.path ++ "/" ++ f.path
-  unless files.any (fun f => es.any (fun e => e.claims (full f))) do return (models,c)
-  let inputs ← sourceInputs t files
-  let mut working : Snapshot := ⟨models.foldl (fun m (id,o) => m.insert id o) snap.map⟩
-  let mut added := models.toArray
-  let mut entries := #[]
-  for (f, entry) in files.zip c.entries do
-    let path := full f
-    let some compiler := es.find? (fun x => x.claims path) | entries := entries.push entry; continue
-    if let .error reason ← checkInputs inputs compiler then
-      entries := entries.push {entry with level := "bytes", reason}
-      continue
-    let bytes := match snap.get? entry.source with
-      | some (.source s) => s.bytes.toByteArray
-      | _ => f.bytes.toByteArray
-    let digest := Hash.sha256HexBA bytes
-    if entry.level == "meaning" then
-      if let some (.ok rendered) := compiler.writer working path digest then
-        if rendered == bytes then
-          entries := entries.push entry
-          continue
-    let result ← compiler.read inputs path bytes
-    let checked : Except String (SourceElaboration × Snapshot × Array (ObjId × SemObject)) := result.bind fun r => do
-      let mut next := working
-      let mut delta := #[]
-      for (id,obj) in r.objects do
-        if let some old := next.get? id then
-          unless old == obj do throw s!"conflicting stored object {id}"
-        else
-          next := ⟨next.map.insert id obj⟩
-          delta := delta.push (id,obj)
-      let some rendered := compiler.writer next path digest | throw "compiler model has no writer"
-      unless (← rendered) == bytes do throw "compiler writer differs from Git"
-      return (r, next, delta)
-    match checked with
-    | .ok (r, next, delta) =>
-      working := next
-      added := added ++ delta
-      entries := entries.push {entry with level := r.level.name, reason := r.reason}
-    | .error reason =>
-      entries := entries.push {entry with level := "bytes", reason := s!"compiler: {reason}"}
-  return (added.toList, {c with entries := entries.toList})
+/-- Run `go`, or reuse a stored record of the same step whose every read still holds and whose outputs are still
+stored as recorded. A step's result depends only on its trace: `go` sees the trusted foundation, never the store. -/
+private def step (snap : Snapshot) (prev : Std.HashMap String (Array (ObjId × StepRec)))
+    (holds : Read → Bool) (tool name path mode blob : String) (index : Nat) (go : IO StepOut) : IO Done := do
+  let ident := stepIdentity name tool path mode blob
+  let stored := fun ((i, c) : ObjId × String) => match snap.get? i with
+    | some o => contentHex o == c && o.deps.all (fun d => (snap.get? d).isSome)
+    | none => false
+  match (prev.getD ident #[]).find? (fun (_, s) => s.reads.all holds && s.outputs.all stored) with
+  | some (sid, s) =>
+    let outputs := s.outputs.filterMap fun (i, _) => (snap.get? i).map (i, ·)
+    pure { sid, index, path, name, outputs, level := s.level, reason := s.reason, ran := none }
+  | none =>
+    let r ← Telemetry.span "ingest.step" do
+      Telemetry.attr "step" (fun _ => name)
+      Telemetry.attr "path" (fun _ => path)
+      go
+    let rec_ : StepRec :=
+      { name, tool, path, mode, blob, reads := r.reads,
+        outputs := r.outputs.map (fun (i, o) => (i, contentHex o)), level := r.level, reason := r.reason }
+    pure { sid := rec_.id, index, path, name, outputs := r.outputs, level := r.level, reason := r.reason,
+           ran := some rec_.toValue }
 
 def runH (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
@@ -213,60 +190,223 @@ def runH (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElab
     ioErr do
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
-      let stored : ObjId → Bool := fun i => (snap.get? i).isSome
-      let censusDone := stored (censusId t.repo t.key)
-      let files ← readTree t (fun f => !censusDone && !stored (sourceId t.repo f.mode f.gitBlob f.path))
-      let cid := censusId t.repo t.key
-      let mut objs := newObjects stored t.repo t.key cs files
-      let mut replace := false
-      unless formats.isEmpty && es.isEmpty do
-        let initial := match snap.get? cid with
-          | some (.census c) => c
-          | _ => censusOf t.repo t.key cs files
-        let (syntaxModels, syntaxCensus) := formatObjects formats snap t files initial
-        let (models, census) ← elaborateSources es snap t files syntaxModels syntaxCensus
-        if census != initial then
-          replace := censusDone
-          objs := (objs.filter (·.1 != cid)) ++ models ++ [(cid, .census census)]
-        else
-          objs := objs ++ models
-      let (reused, fresh, census) := counts stored t files
-      let base : List (String × J) :=
-        [("repo", .str t.repo), ("gitCommit", .str t.commit), ("files", .num files.length),
-         ("written", .num objs.length), ("reused", .num reused), ("newSources", .num fresh),
-         ("census", .str (censusId t.repo t.key)), ("censusStored", .bool census)]
-      if objs.isEmpty then pure (.obj (base ++ [("commit", .str t.key)]))
+      let tool ← toolSha
+      let src ← GitDir.openRepo t.root
+      let treeKey ← treeKeyOf src t
+      let rid := rootId t.repo treeKey tool
+      let hid := headId t.repo t.path
+      let gitCache ← IO.mkRef ({} : Noema.Git.Cache)
+      let blobBytes := fun (id : String) => Telemetry.span "ingest.blob" do
+        let o ← GitDir.runIn gitCache (readObj src chainFuel id)
+        pure o.content
+      let mut puts : Array (ObjId × SemObject) := #[]
+      let mut changed : Array ObjId := #[]
+      let mut stats : List (String × J) := []
+      if (snap.get? rid).isSome then
+        stats := [("files", .num 0), ("stepsRun", .num 0), ("stepsReused", .num 0), ("newSources", .num 0)]
       else
-        let ops := objs.map fun (id, o) => J.obj [("put", .arr [.str id, encObject o])]
-        let commit := J.obj ([("ops", .arr ops), ("author", .str "noema-ingest"),
-          ("message", .str s!"ingest {t.repo} at {t.key}")] ++
-          (if replace then [("authorizedChanges", .arr [.str cid])] else []))
+        let listed ← Telemetry.span "ingest.list" (GitDir.run (listCommit src t.commit t.path))
+        for e in listed do
+          if e.kind != "blob" then
+            throw (IO.userError s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested")
+        let files : List FileIn := listed.toList.map fun e => { path := e.path, mode := e.mode, gitBlob := e.id, bytes := [] }
+        let fullOf := fun (f : String) => if t.path.isEmpty then f else t.path ++ "/" ++ f
+        -- the whole tree at this commit, as a step reads it (regular files, full repository paths)
+        let regular := fun (m : String) => m == "100644" || m == "100755"
+        let whole ← if t.path.isEmpty then pure listed else GitDir.run (listCommit src t.commit "")
+        let entries : List (String × String × String) :=
+          (whole.filter fun e => e.kind == "blob" && regular e.mode).toList.map fun e => (e.path, e.mode, e.id)
+        let atMap : Std.HashMap String (String × String) := entries.foldl (fun m (p, md, b) => m.insert p (md, b)) {}
+        let at_ := fun (q : String) => atMap.getD q ("", "")
+        let prev ← Telemetry.spanPure (fun _ => "ingest.previous") fun _ => previousSteps snap hid
+        -- each walk a recorded read names, digested once for the run
+        let mut walks : Std.HashMap (String × String) String := {}
+        for (_, rs) in prev.toList do
+          for (_, s) in rs do
+            for r in s.reads do
+              if let .walk pre flt _ := r then
+                unless walks.contains (pre, flt) do walks := walks.insert (pre, flt) (walkDigest entries pre flt)
+        let wmap := walks
+        let holds : Read → Bool := Read.holds at_ (fun pre flt => wmap.getD (pre, flt) (walkDigest entries pre flt))
+        -- ids the previous head's steps produced: the only stored ids this run may rewrite
+        let owned : Std.HashSet ObjId := prev.fold (fun acc _ rs => rs.foldl (fun acc (_, s) =>
+          s.outputs.foldl (fun acc (i, _) => acc.insert i) acc) acc) {}
+        let mut census : Array CensusEntry := #[]
+        let mut done : Array Done := #[]
+        let mut fresh := 0
+        let mut index := 0
+        for f in files do
+          let sid := sourceId t.repo f.mode f.gitBlob f.path
+          if (snap.get? sid).isNone then
+            fresh := fresh + 1
+            let b ← blobBytes f.gitBlob
+            let so ← Telemetry.spanPure (fun _ => "ingest.source") fun _ => SemObject.source (sourceOf t.repo { f with bytes := b.toList })
+            puts := puts.push (sid, so)
+          let path := fullOf f.path
+          let (lvl0, why0) ← Telemetry.spanPure (fun _ => "ingest.claim") fun _ => levelOf cs path
+          census := census.push { path := f.path, source := sid, level := lvl0.name, reason := why0 }
+          if let some fmt := formats.find? (·.claims path) then
+            done := done.push (← step snap prev holds tool s!"format:{fmt.name}" path f.mode f.gitBlob index do
+              let bytes ← blobBytes f.gitBlob
+              pure <| match fmt.read bytes with
+                | .error why => { level := "bytes", reason := s!"{fmt.name}: {why}" }
+                | .ok v =>
+                  if fmt.write v != some bytes then { level := "bytes", reason := s!"{fmt.name}: writer differs from Git blob" }
+                  else { outputs := fmt.types ++ [(fmt.key (Hash.sha256HexBA bytes), .value v)], level := "syntax",
+                         reason := s!"{fmt.name}: parsed source model and exact writer" })
+          if let some compiler := es.find? (·.claims path) then
+            done := done.push (← step snap prev holds tool s!"elaborator:{compiler.name}" path f.mode f.gitBlob index do
+              let trace ← IO.mkRef (#[] : Array Read)
+              let inputs : SourceInputs := {
+                list := fun pre => do
+                  trace.modify (·.push (.walk pre "**" (walkDigest entries pre "**")))
+                  pure ((entries.filter fun (q, _, _) => q.startsWith pre && walkMatches "**" q).map (·.1)).toArray
+                bytes := fun q => do
+                  let (md, id) := at_ q
+                  trace.modify (·.push (.blob q md id))
+                  if id.isEmpty then pure (.error s!"missing input {q}")
+                  else do
+                    let b ← blobBytes id
+                    pure (.ok b) }
+              let mut failed : Option String := none
+              for (q, agrees) in compiler.inputs do
+                if failed.isNone then
+                  match ← inputs.bytes q with
+                  | .error why => failed := some why
+                  | .ok b => unless agrees b do failed := some s!"compiler input differs from Git: {q}"
+              if let some why := failed then
+                return { reads := (← trace.get).toList, level := "bytes", reason := why }
+              let bytes ← blobBytes f.gitBlob
+              let result ← compiler.read inputs path bytes
+              let reads := (← trace.get).toList
+              let checked : Except String (SourceElaboration × List (ObjId × SemObject)) := result.bind fun r => do
+                let mut next := genesisSnap
+                for (id, obj) in r.objects do
+                  if let some old := next.get? id then
+                    unless old == obj do throw s!"conflicting object {id}"
+                  else
+                    next := ⟨next.map.insert id obj⟩
+                let some rendered := compiler.writer next path (Hash.sha256HexBA bytes) | throw "compiler model has no writer"
+                unless (← rendered) == bytes do throw "compiler writer differs from Git"
+                return (r, r.objects)
+              pure <| match checked with
+                | .ok (r, outs) => { reads, outputs := outs, level := r.level.name, reason := r.reason }
+                | .error why => { reads, level := "bytes", reason := s!"compiler: {why}" })
+          index := index + 1
+        -- the run's outputs, merged in canonical order (full path, then step name): an id two steps produce with
+        -- different content, or that another producer already stored, holds the files at bytes
+        let order := done.qsort fun a b => a.path < b.path || (a.path == b.path && a.name < b.name)
+        let mut merged : Std.HashMap ObjId (SemObject × Nat) := {}
+        let mut refused : Std.HashMap Nat String := {}
+        for d in order do
+          for (i, o) in d.outputs do
+            match merged[i]? with
+            | some (o', k) =>
+              unless o' == o do
+                refused := (refused.insert d.index s!"conflicting output {i}").insert k s!"conflicting output {i}"
+            | none =>
+              merged := merged.insert i (o, d.index)
+              if let some old := snap.get? i then
+                if old != o && !owned.contains i then
+                  refused := refused.insert d.index s!"output {i} is stored by another producer"
+        -- one level per file: the highest any step reached (ties: claim, then format, then elaborator)
+        for d in done do
+          census := census.modify d.index fun e =>
+            if levelRank d.level >= levelRank e.level then { e with level := d.level, reason := d.reason } else e
+        for (k, why) in refused.toList do
+          census := census.modify k fun e => { e with level := "bytes", reason := why }
+        for d in order do
+          if let some r := d.ran then puts := puts.push (d.sid, r)
+          unless refused.contains d.index do
+            for (i, o) in d.outputs do
+              if let some old := snap.get? i then
+                if old != o then
+                  puts := puts.push (i, o)
+                  changed := changed.push i
+              else puts := puts.push (i, o)
+        let c : CensusDecl := { repo := t.repo, tree := treeKey, entries := census.toList }
+        let cid := censusIdOf c
+        let rootRec : RootRec :=
+          { repo := t.repo, path := t.path, tree := treeKey, census := cid,
+            tool := toolId tool, steps := (order.map (·.sid)).toList }
+        -- the step record types only with a step record that uses them (otherwise nothing would reach them)
+        let anyRan := done.any (·.ran.isSome)
+        let types := recordTypes.filter fun (i, _) => anyRan || !([stepTyId, readTyId, outTyId].contains i)
+        puts := types.toArray ++ #[(toolId tool, toolValue tool Lean.versionString)] ++ puts ++
+          #[(cid, .census c), (rid, rootRec.toValue)]
+        stats := [("files", .num files.length), ("stepsRun", .num (done.filter (·.ran.isSome)).size),
+          ("stepsReused", .num (done.filter (·.ran.isNone)).size), ("newSources", .num fresh), ("census", .str cid)]
+      if snap.get? hid != some (headValue rid) then
+        puts := puts.push (hid, headValue rid)
+        if (snap.get? hid).isSome then changed := changed.push hid
+      -- only what the store does not hold already
+      let ops ← Telemetry.spanPure (fun _ => "ingest.encode") fun _ => Id.run do
+        let mut seen : Std.HashSet ObjId := {}
+        let mut ops := #[]
+        for (id, o) in puts do
+          if seen.contains id then continue
+          seen := seen.insert id
+          if snap.get? id != some o then ops := ops.push (J.obj [("put", .arr [.str id, encObject o])])
+        return ops
+      let base : List (String × J) :=
+        [("repo", .str t.repo), ("gitCommit", .str t.commit), ("commit", .str t.key), ("tree", .str treeKey),
+         ("root", .str rid)] ++ stats ++ [("written", .num ops.size)]
+      if ops.isEmpty then pure (.obj base)
+      else
+        let commit := J.obj [("ops", .arr ops.toList), ("author", .str "noema-ingest"),
+          ("message", .str s!"ingest {t.repo} at {t.key}"), ("authorizedChanges", .arr (changed.toList.map J.str))]
         pure (.obj (base ++ [("_commit", commit)]))
+
+/-! ## Status, verification, reachability -/
 
 /-- Census summary as JSON: counts by level and by reason. -/
 def censusSummary (c : CensusDecl) : J :=
   let (lv, rs) := tally c
   let pairs (xs : List (String × Nat)) : J := .obj (xs.map fun (k, n) => (k, .num n))
-  .obj [("repo", .str c.repo), ("commit", .str c.commit), ("files", .num c.entries.length),
+  .obj [("repo", .str c.repo), ("tree", .str c.tree), ("files", .num c.entries.length),
         ("levels", pairs lv), ("reasons", pairs rs)]
 
 def censusEntries (c : CensusDecl) : J :=
   .arr (c.entries.map fun e => .obj [("path", .str e.path), ("source", .str e.source),
     ("level", .str e.level), ("reason", .str e.reason)])
 
+/-- The tree key a request names: `commit` resolved with the git reader when `root` (a repository directory) is
+given, else `commit` taken as a tree key or a prefix of one. -/
+def keyOf (p : J) (k : String) : IO String := do
+  match param? p "root" with
+  | some root =>
+    let t ← resolve (System.FilePath.mk root) k (strParam p "path" "")
+    treeKeyOf (← GitDir.openRepo t.root) t
+  | none => pure k
+
+def withCensus (snap : Snapshot) (rs : List (ObjId × RootRec)) : List (RootRec × CensusDecl) :=
+  rs.filterMap fun (_, r) => match snap.get? r.census with
+    | some (.census c) => some (r, c)
+    | _ => none
+
 def statusH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   let snap := (headSnapshot sv).getD Snapshot.empty
   match param? p "commit" with
-  | none => pure (.ok (.obj [("censuses", .arr ((censuses snap).map censusSummary))]))
+  | none => pure (.ok (.obj [("censuses", .arr ((withCensus snap (roots snap)).map fun (_, c) => censusSummary c))]))
   | some k =>
-    match (censuses snap).filter (fun c => c.commit == k || c.commit.startsWith (k ++ ":") || c.commit.startsWith k) with
-    | [] => pure (errOf eNotFound s!"no census for commit '{k}'")
-    | [c] => pure (.ok (.obj [("census", censusSummary c), ("entries", censusEntries c)]))
-    | _ => pure (errOf eParams s!"commit '{k}' names more than one census")
+    ioErr do
+      match withCensus snap (rootsOfKey snap (← keyOf p k)) with
+      | [] => throw (IO.userError s!"no census for '{k}'")
+      | [(_, c)] => pure (.obj [("census", censusSummary c), ("entries", censusEntries c)])
+      | _ => throw (IO.userError s!"'{k}' names more than one census")
 
 def writeSource (writers : List SourceWriter) (snap : Snapshot) (path sha : String) :
     Option (Except String ByteArray) :=
   writers.findSome? fun write => write snap path sha
+
+/-- What verification finds wrong with a root's step records: an output no longer stored with the content the step
+produced (another toolchain overwrote it), or a step record missing. -/
+def staleSteps (snap : Snapshot) (r : RootRec) : List String :=
+  r.steps.flatMap fun sid => match (snap.get? sid).bind StepRec.ofObject with
+    | none => [s!"step record '{sid}' is not stored"]
+    | some s => s.outputs.filterMap fun (i, c) => match snap.get? i with
+      | some o => if contentHex o == c then none else some s!"'{s.path}': output '{i}' of step {s.name} is stale"
+      | none => some s!"'{s.path}': output '{i}' of step {s.name} is not stored"
 
 def verifyH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   match param? p "root" with
@@ -290,10 +430,15 @@ def verifyH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (In
         | _ => throw (IO.userError "allowShallow must be an array of directories")
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
       let snap := (headSnapshot sv).getD Snapshot.empty
-      match snap.get? (censusId t.repo t.key) with
-      | some (.census c) =>
+      let key ← treeKeyOf (← GitDir.openRepo t.root) t
+      let rid := rootId t.repo key (← toolSha)
+      let found : Option RootRec := match (snap.get? rid).bind RootRec.ofObject with
+        | some r => some r
+        | none => ((roots snap).find? fun ((_, r) : ObjId × RootRec) => r.repo == t.repo && r.tree == key).map (·.2)
+      match found, found.bind (fun (r : RootRec) => snap.get? r.census) with
+      | some r, some (.census c) =>
         let get : ObjId → Option SemObject := fun i => snap.get? i
-        let mut problems := verifyStored get c
+        let mut problems := verifyStored get c ++ staleSteps snap r
         let files ← readTree t (fun _ => true)
         -- the census lists exactly the tree's files, with the same modes and blobs
         let want := files.map fun f => (f.path, f.mode, f.gitBlob)
@@ -324,14 +469,30 @@ def verifyH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (In
         let requiredEntries := measured.filter fun e => !exempt.any (fun dir => (base ++ e.path).startsWith dir)
         let unmet := requiredEntries.filter fun e =>
           !(levels.idxOf? e.level).any (· ≥ required) || (requested == "meaning" && !exact.contains e.path)
-        pure (.obj [("commit", .str t.key), ("files", .num files.length), ("depth", .str requested),
+        pure (.obj [("commit", .str t.key), ("tree", .str key), ("files", .num files.length), ("depth", .str requested),
           ("requiredFiles", .num requiredEntries.length),
           ("levels", .obj (levels.map fun l => (l, .num (requiredEntries.filter (·.level == l)).length))),
           ("exactWrites", .num (requiredEntries.filter fun e => exact.contains e.path).length),
           ("ok", .bool (problems.isEmpty && unmet.isEmpty)),
           ("belowDepth", .arr (unmet.map fun e => .obj [("path", .str (base ++ e.path)), ("level", .str e.level),
             ("exactWrite", .bool (exact.contains e.path)), ("reason", .str e.reason)])), ("problems", .arr (problems.map .str))])
-      | _ => throw (IO.userError s!"no census for {t.key}: ingest it first")
+      | _, _ => throw (IO.userError s!"no census for {t.key}: ingest it first")
+
+/-- The objects a store holds beyond the trusted foundation, as `(content id, id)` sorted by id: every object
+(`all`), what the ingest heads reach (`closure`), or what every ingest root reaches (`roots`). -/
+def idListing (snap : Snapshot) (what : String) : Except String (List (String × ObjId)) := do
+  let g := genesisSnap
+  let beyond := fun (id : ObjId) (o : SemObject) => g.get? id != some o
+  let fuel := snap.map.size + 1
+  let pick (from_ : List ObjId) : List (String × ObjId) :=
+    let reach := closure (fun i => snap.get? i) fuel from_
+    (snap.entries.filter fun (id, o) => reach.contains id && beyond id o).map fun (id, o) => (contentHex o, id)
+  match what with
+  | "all" => pure ((snap.entries.filter fun (id, o) => beyond id o).map fun (id, o) => (contentHex o, id))
+  | "closure" => pure (pick ((snap.entries.filter (·.1.startsWith "ingest.head:")).map (·.1)))
+  | "roots" => pure (pick ((snap.entries.filter (·.1.startsWith "ingest.root:")).map (·.1) ++
+      (snap.entries.filter (·.1.startsWith "ingest.head:")).map (·.1)))
+  | w => throw s!"unknown listing '{w}' (all, closure, roots)"
 
 /-- Write the files of a checkout. The directory must be absent or empty: nothing is overwritten or removed. -/
 def writeCheckout (dir : System.FilePath) (files : List (String × String × List UInt8)) : IO Unit := do
@@ -344,13 +505,25 @@ def writeCheckout (dir : System.FilePath) (files : List (String × String × Lis
     if let some par := full.parent then IO.FS.createDirAll par
     IO.FS.writeBinFile full (ByteArray.mk bs.toArray)
 
+/-- Two census paths that a case-insensitive file system cannot hold side by side, if any. Refused on every platform,
+so a checkout never depends on the host. -/
+def caseCollision (c : CensusDecl) : Option (String × String) := Id.run do
+  let mut seen : Std.HashMap String String := {}
+  for e in c.entries do
+    let k := e.path.toLower
+    if let some other := seen[k]? then return some (other, e.path)
+    seen := seen.insert k e.path
+  return none
+
 def checkoutH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   let snap := (headSnapshot sv).getD Snapshot.empty
   match param? p "commit", param? p "dir" with
   | some k, some dir =>
-    match (censuses snap).filter (fun c => c.commit == k || c.commit.startsWith (k ++ ":") || c.commit.startsWith k) with
-    | [c] =>
-      ioErr do
+    ioErr do
+      match withCensus snap (rootsOfKey snap (← keyOf p k)) with
+      | [(_, c)] =>
+        if let some (a, b) := caseCollision c then
+          throw (IO.userError s!"checkout: '{a}' and '{b}' differ only in case")
         let only := p.get? "writersOnly" matches some (.bool true)
         let rendered ← c.entries.mapM fun entry => do
           let path := entry.path
@@ -366,9 +539,9 @@ def checkoutH (writers : List SourceWriter) (sv : Server) (p : J) : IO (Except (
             if only then throw (IO.userError s!"{path}: missing exact source writer")
             return (path, s.mode, s.bytes)
         writeCheckout (System.FilePath.mk dir) rendered
-        pure (.obj [("commit", .str c.commit), ("dir", .str dir), ("files", .num rendered.length)])
-    | [] => pure (errOf eNotFound s!"no census for commit '{k}': ingest it first")
-    | _ => pure (errOf eParams s!"commit '{k}' names more than one census")
+        pure (.obj [("tree", .str c.tree), ("dir", .str dir), ("files", .num rendered.length)])
+      | [] => throw (IO.userError s!"no census for '{k}': ingest it first")
+      | _ => throw (IO.userError s!"'{k}' names more than one census")
   | _, _ => pure (errOf eParams "checkout.print: 'commit' and 'dir' are required")
 
 def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (formats : List SourceFormat := [])
@@ -377,13 +550,13 @@ def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (format
   [
   ("ingest.plan", "Plan an ingest of a repository tree without writing: files, sources already stored and new, whether the census is stored. Params: root, rev (default HEAD), path (subtree).",
     fun sv p => planH sv p),
-  ("ingest.run", "Ingest a repository tree at a commit: every file becomes a source object (exact bytes, provenance, SHA-256), each file is claimed by a plugin or stays bytes, not understood, and the census is stored. Re-ingesting writes nothing new. Params: root, rev, path.",
+  ("ingest.run", "Ingest a repository tree at a commit (docs/design/incremental-ingest.md): every file becomes a source object, each plugin step runs or is reused when every read it recorded still holds, and the census, the root and the head are committed in one transaction. Params: root, rev, path.",
     fun sv p => runH cs formats es sv p),
-  ("ingest.status", "The census of a commit (levels and reasons, every entry) or, without 'commit', the censuses of the store. Params: commit (optional).",
+  ("ingest.status", "The census of a tree (levels and reasons, every entry) or, without 'commit', the censuses of the store. Params: commit (a tree key or a prefix; with root, a revision of that repository), root, path.",
     fun sv p => statusH sv p),
   ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check).",
     fun sv p => verifyH writers sv p),
-  ("checkout.print", "Print a stored commit to an absent or empty directory. Set writersOnly to require every file to be reconstructed by its writer. Params: commit, dir, writersOnly.",
+  ("checkout.print", "Print a stored tree to an absent or empty directory. Set writersOnly to require every file to be reconstructed by its writer. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly.",
     fun sv p => checkoutH writers sv p)]
 
 /-- Run one method through the RPC loop and print its result (`--json`: the whole response line). -/
@@ -423,6 +596,10 @@ structure Flags where
   json : Bool := false
   plan : Bool := false
   verify : Bool := false
+  /-- `--ids all|closure|roots` (or several, comma-separated): list objects beyond the trusted foundation (`idListing`). -/
+  ids : Option String := none
+  /-- `--root DIR`: the repository a `--commit` or checkout revision is resolved in. -/
+  repoRoot : Option String := none
 
 def parseFlags : List String → Flags → Except String Flags
   | [], f => .ok { f with positional := f.positional.reverse }
@@ -434,17 +611,32 @@ def parseFlags : List String → Flags → Except String Flags
   | "--json" :: rest, f => parseFlags rest { f with json := true }
   | "--plan" :: rest, f => parseFlags rest { f with plan := true }
   | "--verify" :: rest, f => parseFlags rest { f with verify := true }
+  | "--ids" :: v :: rest, f => parseFlags rest { f with ids := some v }
+  | "--root" :: v :: rest, f => parseFlags rest { f with repoRoot := some v }
   | a :: rest, f =>
     if a.startsWith "--" then .error s!"unknown flag {a}"
     else parseFlags rest { f with positional := a :: f.positional }
 
-/-- `noema ingest <root> [--rev R] [--path P] [--depth L] [--plan | --verify] [--json]`. -/
+/-- `noema ingest <root> [--rev R] [--path P] [--depth L] [--plan | --verify] [--json]`, or `noema ingest --ids WHAT`. -/
 def cliIngest (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
   match parseFlags args {} with
   | .error e => do IO.eprintln s!"noema ingest: {e}"; pure 2
   | .ok f =>
-    match f.positional with
-    | [root] =>
+    match f.ids, f.positional with
+    | some what, [] =>
+      -- several listings (`all,closure`) from one load of the store, each line prefixed with its listing
+      let snap := (headSnapshot sv).getD Snapshot.empty
+      let names := (what.splitOn ",").filter (· != "")
+      let out ← IO.getStdout
+      for w in names do
+        match idListing snap w with
+        | .error e => do IO.eprintln s!"noema ingest: {e}"; return 2
+        | .ok rows =>
+          for (cid, id) in rows do
+            out.putStrLn (if !what.contains ',' then s!"{cid}\t{id}" else s!"{w}\t{cid}\t{id}")
+      pure 0
+    | some _, _ => do IO.eprintln "noema ingest --ids takes no repository"; pure 2
+    | none, [root] =>
       if (!f.allowShallow.isEmpty || f.depth.isSome) && (!f.verify || f.plan) then
         IO.eprintln "Use --verify with --depth or --allow-shallow to check stored coverage."
         return 2
@@ -455,7 +647,7 @@ def cliIngest (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := 
         (if f.allowShallow.isEmpty then [] else [("allowShallow", .arr (f.allowShallow.map .str))])
       let m := if f.plan then "ingest.plan" else if f.verify then "ingest.verify" else "ingest.run"
       cliCall h sv m (.obj base) f.json
-    | _ => do IO.eprintln "usage: noema ingest <root> [--rev R] [--path P] [--plan | --verify [--depth LEVEL] [--allow-shallow DIR]...] [--json]"; pure 2
+    | none, _ => do IO.eprintln "usage: noema ingest <root> [--rev R] [--path P] [--plan | --verify [--depth LEVEL] [--allow-shallow DIR]...] [--json]\n       noema ingest --ids all|closure|roots"; pure 2
 
 /-- `noema checkout <rev> <dir>`. -/
 def cliCheckout (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
@@ -464,16 +656,19 @@ def cliCheckout (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 :
   | .error e => do IO.eprintln s!"noema checkout: {e}"; pure 2
   | .ok f =>
     match f.positional with
-    | [rev, dir] => cliCall h sv "checkout.print" (.obj [("commit", .str rev), ("dir", .str dir),
-        ("writersOnly", .bool only)]) f.json
-    | _ => do IO.eprintln "usage: noema checkout <rev> <dir> [--writers-only] [--json]"; pure 2
+    | [rev, dir] => cliCall h sv "checkout.print" (.obj ([("commit", .str rev), ("dir", .str dir),
+        ("writersOnly", .bool only)] ++ (match f.repoRoot with | some r => [("root", .str r)] | none => []) ++
+        (match f.path with | some r => [("path", .str r)] | none => []))) f.json
+    | _ => do IO.eprintln "usage: noema checkout <tree-or-rev> <dir> [--root REPO [--path P]] [--writers-only] [--json]"; pure 2
 
 /-- `noema census [--commit C] [--json]`. -/
 def cliCensus (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
   match parseFlags args {} with
   | .error e => do IO.eprintln s!"noema census: {e}"; pure 2
   | .ok f =>
-    let params : J := match f.commit with | some c => .obj [("commit", .str c)] | none => .obj []
+    let params : J := .obj ((match f.commit with | some c => [("commit", .str c)] | none => []) ++
+      (match f.repoRoot with | some r => [("root", .str r)] | none => []) ++
+      (match f.path with | some r => [("path", .str r)] | none => []))
     cliCall h sv "ingest.status" params f.json
 
 end NoemaShell.Repo

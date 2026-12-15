@@ -51,13 +51,17 @@ structure SourceElaboration where
   level : Noema.Ingest.Level
   reason : String
 
-/-- Input blobs from the pinned revision. Paths remain repository-relative when
-only a subtree is being ingested. -/
+/-- The repository at the ingested commit, as an elaborator may read it (WG-7042). Paths are repository-relative
+even when only a subtree is ingested. Every read is recorded in the step's trace with the value it saw, so the
+step is reused only while all of them still hold: `list pre` (the paths under `pre`, sorted) and `bytes path` (a
+missing path is a read too, recorded as absent). An elaborator reads the repository only through these. -/
 structure SourceInputs where
-  paths : Array String
+  list : String → IO (Array String)
   bytes : String → IO (Except String ByteArray)
 
 structure SourceElaborator where
+  /-- The step's name: part of every step identity, so two elaborators never share a cached result. -/
+  name : String
   claims : String → Bool
   /-- Repository inputs the compiler's oracle was built against, relative to the Git root. -/
   inputs : List (String × (ByteArray → Bool)) := []

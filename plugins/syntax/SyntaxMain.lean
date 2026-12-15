@@ -213,7 +213,7 @@ def commit (c : Cfg) : IO UInt32 := do
         if let some t := kindTexts.get? g then pending := pending.push (kindsId g, SemObject.value ⟨namesTy, namesD (kindNames t)⟩)
     -- the source object is named by repository, mode, blob id and path: one already stored is the same object
     -- (it keeps the commit that first stored it) and is not written again
-    if (snap.bind (·.get? sid)).isNone then pending := pending.push (sid, sourceObject c.repo c.commit mode path bytes)
+    if (snap.bind (·.get? sid)).isNone then pending := pending.push (sid, sourceObject c.repo mode path bytes)
     pending := pending.push (cl.id, .value ⟨cl.ty, cl.value⟩)
     -- the child trees of the regions of a parsed file (WG-6540): one object each, keyed by their blob's content id
     if let .parsed _ _ := cl.verdict then
@@ -264,7 +264,7 @@ def commit (c : Cfg) : IO UInt32 := do
       | .error e => do IO.eprintln s!"commit failed: {e}"; Sqlite.close db; return 1
       | .ok _ => st := st'
   -- the census names every file, so it goes last, with whatever is still pending
-  pending := pending.push (Ingest.censusId c.repo c.commit, .census { repo := c.repo, commit := c.commit, entries := census.toList })
+  pending := pending.push (Ingest.censusId c.repo c.commit, .census { repo := c.repo, tree := c.commit, entries := census.toList })
   let cspan ← Telemetry.enter "syntax.census"
   Telemetry.memAttrs "mem.begin"
   Telemetry.attrNat "files" (fun _ => census.size)
@@ -300,7 +300,7 @@ def valueOf? (snap : Snapshot) (id : ObjId) : Option DataVal :=
 def censusEntries (snap : Snapshot) (repo commit : String) :
     Except String (String × List (String × String × String × String × String)) := do
   let cs := snap.entries.filterMap fun (_, o) => match o with
-    | .census d => if d.repo == repo && (commit.isEmpty || d.commit == commit) then some d else none
+    | .census d => if d.repo == repo && (commit.isEmpty || d.tree == commit) then some d else none
     | _ => none
   let d ← match cs with
     | [d] => pure d
@@ -310,7 +310,7 @@ def censusEntries (snap : Snapshot) (repo commit : String) :
     let obj := ([fileId repo e.path, rawId repo e.path, configId repo e.path].find? fun i => (snap.get? i).isSome).getD
       (rawId repo e.path)
     (e.path, e.level, e.reason, obj, e.source)
-  return (d.commit, rows)
+  return (d.tree, rows)
 
 /-! ## print -/
 
@@ -333,12 +333,12 @@ def printBack (c : Cfg) : IO UInt32 := do
   for (id, _) in cands do
     if c.commit.isEmpty || id == pre then
       if let some (.census d) ← orFail (read id) then
-        if d.repo == c.repo && (c.commit.isEmpty || d.commit == c.commit) then cs := cs.push d
+        if d.repo == c.repo && (c.commit.isEmpty || d.tree == c.commit) then cs := cs.push d
   let d ← match cs.toList with
     | [d] => pure d
     | [] => do IO.eprintln s!"no census for {c.repo}"; return 1
     | _ => do IO.eprintln s!"{c.repo} has several censuses: name one with --commit"; return 1
-  let commit := d.commit
+  let commit := d.tree
   let mut same := 0
   let mut nsyntax := 0
   let mut bytesOnly := 0

@@ -105,7 +105,7 @@ def allKinds : List (ObjId × SemObject) :=
    ("k.primitive3", .primitive ⟨⟨0, .int, .lit (.int 0)⟩, some (.prim .intAdd), none⟩),
    ("k.cmdschema", .cmdschema ⟨[⟨"timer.wake_at", [⟨"at", .int⟩, ⟨"name", .str⟩, ⟨"to", .path⟩]⟩, ⟨"timer.cancel", []⟩]⟩),
    ("k.value", .value ⟨.adt "k.type" [.int], .con "k.type" 1 [.lit (.int 7), .con "k.type" 0 []]⟩),
-   ("k.source", .source ⟨"repo", "c0ffee", "a/b.rs", "100644", "blob", "sha", [0, 255, 16]⟩),
+   ("k.source", .source ⟨"repo", "a/b.rs", "100644", "blob", "sha", [0, 255, 16]⟩),
    ("k.census", .census ⟨"repo", "c0ffee", [⟨"a/b.rs", "k.source", "syntax", ""⟩, ⟨"c.bin", "k.source", "bytes", "refused: x"⟩]⟩),
    ("odd id with spaces: and 'quotes'", .note "k.defn" ""),
    ("Capital.start", .note "k.defn" "x"),
