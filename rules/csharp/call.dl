@@ -1,0 +1,14 @@
+% exports: unknown_reflection
+% languages: csharp
+% task: NM-25
+% The .NET members that choose code at run time by name, type or compiled expression: a call of one has no static
+% target. Matched by documentation id, whatever assembly the reference names.
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Activator.CreateInstance").
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Reflection.MethodBase.Invoke(").
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Reflection.PropertyInfo.GetValue(").
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Reflection.PropertyInfo.SetValue(").
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Type.InvokeMember(").
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Delegate.DynamicInvoke(").
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Linq.Expressions.Expression`1.Compile").
+reflective(M) :- call(_, _, M, _), contains(M, ":M:System.Linq.Expressions.LambdaExpression.Compile").
+unknown_reflection(F, M, S) :- call(S, F, M, _), reflective(M).

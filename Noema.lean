@@ -171,3 +171,4 @@ import Noema.Query.Relations
 import Noema.Query.SynRel
 import Noema.Query.Derived
 import Noema.Query.Derive
+import Noema.Query.Reach

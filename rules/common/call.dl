@@ -1,0 +1,6 @@
+% exports: unknown_delegate
+% languages: csharp
+% task: NM-25
+% A call through a delegate value: the function it runs was chosen where the delegate was made, so the call has no
+% static target. The hint is the delegate's invoke member.
+unknown_delegate(F, D, S) :- call(S, F, D, "delegate").
