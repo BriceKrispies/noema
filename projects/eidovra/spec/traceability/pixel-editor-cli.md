@@ -11,7 +11,6 @@ the requirement column names the requirement that states the behaviour. Round 3 
 | `-p, --preview` | REQ-PXL-692 | specified |
 | `-v, --verbose` | REQ-PXL-680 | specified |
 | `--debug` | REQ-PXL-680 | specified-with-difference: the trace log goes to the log directory, not the desktop |
-| `--noinapp` | REQ-PXL-988 | specified-with-difference: accepted with no effect, because there is no launcher presence to disable; ADR-1231 |
 | `-?, --help` | REQ-PXL-680 | specified |
 | `--version` | REQ-PXL-680 | specified |
 | `--shell` | REQ-PXL-1016 | specified (`script --shell`; ADR-1244) |

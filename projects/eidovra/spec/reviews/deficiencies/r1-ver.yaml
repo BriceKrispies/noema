@@ -800,10 +800,8 @@
 - id: DEF-VER-R1-841
   documents:
   - verification/test-data.md
-  - editor/pixel/formats/pxl-chunks-requirements.md
   - editor/pixel/formats/other-formats.md
-  description: Other areas use golden-image for corpora that VER does not define. pxl-chunks-requirements.md specifies a golden corpus of 50 files "with hashes recorded from the reference product", and
-    other-formats.md a golden corpus of 20 files. test-data.md section 1 defines golden locations only for ART reference scenes, and section 2 refuses third-party data unless a reviewer accepts its licence.
+  description: Other areas use golden-image for corpora that VER does not define. other-formats.md a golden corpus of 20 files. test-data.md section 1 defines golden locations only for ART reference scenes, and section 2 refuses third-party data unless a reviewer accepts its licence.
     Hashes recorded from a third-party product are third-party data, and the golden model of VER does not cover non-scene corpora.
   severity: low
   subsystem: VER

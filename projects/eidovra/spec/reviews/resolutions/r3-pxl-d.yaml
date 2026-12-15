@@ -1,20 +1,6 @@
 # Round 3 resolutions for area PXL part D (ids 600-799). Written only by conv-r3-pxl-d.
 # Part B: the 20 open deficiencies of the work list. Part C: new deficiencies for other owners.
 
-- id: DEF-PXL-R1-604
-  status: resolved
-  resolution_evidence: |-
-    Frame duration is u32 1..=65535 ms everywhere in part D. formats/types.md section 6 states the model type, the
-    range and the three zero rules. pxl-chunks.md section 4.1 rule 11 now stores a zero file duration as 1 ms with
-    FrameDurationRaised(i) whatever the header speed is (the header-speed path is removed); section 5.2 and the
-    speed_ms and duration_ms comments of section 3 are aligned. pxl-chunks-requirements.md REQ-PXL-614 and AC-PXL-614.1
-    and AC-PXL-614.3 (renamed Zero-duration rule) state the same rule; TEST-PXL-614 names the zero-duration test.
-    png-gif.md section 4.1 (no-GCE descriptor, delay 0, stored 1 ms with GifZeroDelay) and its pseudo-code
-    (f.duration_ms = max(1, delay_cs * 10)), and AC-PXL-624.2 (duration 1 ms, both diagnostics, no stored 0), match
-    section 4.3. sheets/index.md section 7.2 reads duration as u32, stores 0 as 1 ms with FrameDurationRaised and
-    refuses above 65,535; section 7 payload duration_ms is 1..=65,535. structure/types.md and frames.md are part C's.
-  resolved_by: conv-r3-pxl-d
-  reviewed_by: confirm-r3-pxl-d
 - id: DEF-PXL-R1-607
   status: open
   resolution_evidence: |-
@@ -62,20 +48,10 @@
     section 5.2. The row cmd:mask.select_layer_content is unbound with that reason (Ctrl at a canvas press is the temporary
     Move). The rules of section 5 gain a bullet on modifiers at a canvas press. AC-PXL-701.4 (new) checks that every row
     with an Alt chord is Alt+N or a Hold row and that no row is a combine modifier; TEST-PXL-701 names it. Note: the
-    deficiency cited ADR-0481 as the combine-modifier decision; ADR-0481 is the --noinapp decision, so the citation is the
+    deficiency cited ADR-0481 as the combine-modifier decision, so the citation is the
     selection state file.
   resolved_by: conv-r3-pxl-d
   reviewed_by: confirm-r3-pxl-d
-- id: DEF-PXL-R2-440
-  status: open
-  resolution_evidence: |-
-    sheets/index.md section 7.2 (duration bullet) and section 7 payload (duration_ms) state the 1..=65,535 range and the
-    stored-1 ms rule with FrameDurationRaised. formats/types.md section 6 names the three import paths (PXL, GIF, sheet
-    data). png-gif.md section 4.3 keeps 1 ms for GIF delay 0. AC-PXL-614.1, AC-PXL-614.3 (pxl-chunks-requirements.md) and
-    AC-PXL-623.1 and AC-PXL-624.2 (png-gif.md) use the same rule. No part-D file keeps a stored zero.
-  resolved_by: conv-r3-pxl-d
-  reviewed_by: ""
-  confirm_note: "The claim 'No part-D file keeps a stored zero' is false. other-formats.md section 5 (FLI) and AC-PXL-647.2 give every FLI frame duration round_half_even(S*1000/70) for S in 0..=65,535, so FLI header speed 0 stores 0 ms. Add to the FLI paragraph of section 5 the rule the FLC paragraph has (a still-zero effective duration is stored as 1 ms with FrameDurationRaised) and state it in AC-PXL-647.2."
 - id: DEF-PXL-R2-937
   status: resolved
   resolution_evidence: |-
@@ -148,8 +124,7 @@
 - id: DEF-PXL-R2-403
   status: resolved
   resolution_evidence: |-
-    formats/_interfaces.md Consumes PART B row maps the legacy 0x2016 mask record to type:MaskState saved slots (pxl-chunks.md
-    section 3) and the save, load and select commands; type:Mask, cmd:mask.clear and cmd:clear are removed; the palette
+    formats/_interfaces.md Consumes PART B row maps the legacy 0x2016 mask record to type:MaskState saved slots and the save, load and select commands; type:Mask, cmd:mask.clear and cmd:clear are removed; the palette
     commands are attributed to RAS, not part B. The clear is raised as DEF-PXL-R2-461 (part B).
   resolved_by: conv-r3-pxl-d
   reviewed_by: confirm-r3-pxl-d
@@ -185,7 +160,7 @@
 - id: DEF-PXL-R1-643
   status: resolved
   resolution_evidence: |-
-    classic/part-d.md section 2 cites ADR-0481 for PD-CLI-03 (--noinapp, decisions/ADR-0481.md, accepted) and ADR-0482 for
+    classic/part-d.md section 2 cites ADR-0482 for
     PD-KEY-03; PD-FMT-07 maps to REQ-PXL-630; the identifier range statement at the head of part-d.md states REQ-PXL-650..674
     for sheets and REQ-PXL-600..649 for formats. classic/part-d-session.md section 2.1 has no Reset row (Reset is an operation,
     REQ-PXL-722), and AC-PXL-720.1 counts 17 categories. The remaining parts of this deficiency are in other areas and are
@@ -264,7 +239,7 @@
   - decisions/ADR-0481.md
   description: >-
     classic/part-b.md line 27 cites ADR-0481 as the deliberate-difference decision for the combine modifiers (Shift Add,
-    secondary-drag Subtract, Shift with secondary Intersect). ADR-0481 is the --noinapp decision (the Steam flag). The
+    secondary-drag Subtract, Shift with secondary Intersect). The
     combine modifiers are stated in selection/state.md (MaskCombine), and no ADR in part B records them.
   severity: medium
   subsystem: PXL

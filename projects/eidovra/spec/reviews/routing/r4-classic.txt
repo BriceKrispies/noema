@@ -40,7 +40,7 @@ shortcut row in shortcuts/index.md.
 profile. Part D's undo table lists a Color Profile edit class, and the preference color.colour_management
 exists, but no command or requirement performs the assignment or the conversion, and the boundary that does the ICC conversion
 is not named. Gap G7 of the classic-editing matrix. || REQUIRED: Add the command and requirement for assigning and converting a colour profile, naming the PLAT boundary that performs the
-conversion (formats/pxl-chunks.md section 3), the rule for pixel values after a conversion, and an acceptance criterion.
+conversion, the rule for pixel values after a conversion, and an acceptance criterion.
 - DEF-PXL-R3-947 [high] docs=['traceability/pixel-editor.md', 'traceability/pixel-editor-tools.md', 'editor/pixel/tools/navigation-picking.md']: Tiled Mode is a drawing helper beside Preview Window and Symmetry. No requirement, command, ui row or
 matrix row in the specification names Tiled Mode (a search for "tiled mode", "tile mode" and "tiled preview" across editor/,
 frontend/ and raster/ finds nothing for it). The feature is neither specified nor excluded with a decision, so the matrix is
@@ -87,8 +87,8 @@ missing from the submenu. The hold-key zoom is not mentioned in the UI rows eith
 into the presets (specified-with-difference, stating the chord each preset uses and the two missing presets 16 and 32, or a
 requirement that adds them) and hold-key zoom (still a gap). Name the decision for the bare keys 1 to 6 in shortcuts/index.md
 with an ADR number, since ADR-0497 covers only the verified tool keys.
-- DEF-PXL-R3-949 [medium] docs=['traceability/pixel-editor.md', 'editor/pixel/formats/pxl-chunks-requirements.md']: The matrix row "Color profile assign and convert (Color Profile)" cites no requirement, and gap G7 says no requirement covers
-the feature. REQ-PXL-609 ("Colour profile", pxl-chunks-requirements.md) already covers the colour-profile chunk: it maps the
+- DEF-PXL-R3-949 [medium] docs=['traceability/pixel-editor.md']: The matrix row "Color profile assign and convert (Color Profile)" cites no requirement, and gap G7 says no requirement covers
+the feature. REQ-PXL-609 ("Colour profile") already covers the colour-profile chunk: it maps the
 chunk to reserved keys and requires round-trip for none and sRGB with gamma, with ICC profiles marked lossy and warned. That is
 import and export of stored profile data, which is partial coverage of the Color Profile page. The gap is the assignment and
 conversion command only. Reporting the whole feature as absent overstates G7 and would send an implementer to re-specify

@@ -87,12 +87,12 @@
     cmd:sprite.assign_profile, cmd:sprite.convert_profile, type:ColourProfile, REQ-PXL-815 and REQ-PXL-816 (AC-PXL-815.1,
     AC-PXL-816.1 exhaustive table check, AC-PXL-816.2) in editor/pixel/classic-gaps/transfer-profile.md section 4. The
     boundary question is answered: no PLAT boundary converts, because Eidovra stores only none, sRGB and a fixed gamma
-    (REQ-PXL-609, formats/pxl-chunks.md section 3) and RAS applies no profile; conversion is a core table lookup between
+    (REQ-PXL-609) and RAS applies no profile; conversion is a core table lookup between
     sRGB and gamma 1.0, 1.8 and 2.2, ICC is not offered; pixel values after conversion are the table composition, alpha
     and the transparent index unchanged. ADR-1153. REQ-PXL-609 is named as already present (DEF-PXL-R3-949).
   resolved_by: conv-r4-classic
   reviewed_by: ""
-  confirm_note: "Reopened by confirm-r4-classic. Stored gamma representation conflicts: editor/pixel/formats/pxl-chunks.md (key table) defines eidovra.colour_profile.gamma as Float, while classic-gaps/transfer-profile.md type:ColourProfile uses a 16.16 u32 and REQ-PXL-815 AC-PXL-815.1 requires the stored key to equal the payload. The stored value type and its conversion (for example Float equal to gamma/65536) must be stated in pxl-chunks.md or in the requirement. The profile-of-none case also cannot carry a gamma, so the err:sprite.profile_invalid_gamma row 'or is given with a profile that has none' is unreachable."
+  confirm_note: "Reopened by confirm-r4-classic. The profile-of-none case also cannot carry a gamma, so the err:sprite.profile_invalid_gamma row 'or is given with a profile that has none' is unreachable."
 
 - id: DEF-PXL-R3-947
   status: resolved

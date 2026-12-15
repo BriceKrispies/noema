@@ -643,9 +643,7 @@
   required_resolution: Map the legacy mask record to MaskState.current and the clear to cmd:mask.deselect, remove cmd:clear, and attribute cmd:palette.* to RAS.
   raised_by: integ-r2-pxl-b
   status: resolved
-  resolution_evidence: 'formats/_interfaces.md Consumes PART B row maps the legacy 0x2016 mask record to type:MaskState saved slots (pxl-chunks.md
-
-    section 3) and the save, load and select commands; type:Mask, cmd:mask.clear and cmd:clear are removed; the palette
+  resolution_evidence: 'formats/_interfaces.md Consumes PART B row maps the legacy 0x2016 mask record to type:MaskState saved slots and the save, load and select commands; type:Mask, cmd:mask.clear and cmd:clear are removed; the palette
 
     commands are attributed to RAS, not part B. The clear is raised as DEF-PXL-R2-461 (part B).'
   resolved_by: conv-r3-pxl-d
@@ -673,7 +671,7 @@
 
     with an Alt chord is Alt+N or a Hold row and that no row is a combine modifier; TEST-PXL-701 names it. Note: the
 
-    deficiency cited ADR-0481 as the combine-modifier decision; ADR-0481 is the --noinapp decision, so the citation is the
+    deficiency cited ADR-0481 as the combine-modifier decision, so the citation is the
 
     selection state file.'
   resolved_by: conv-r3-pxl-d
@@ -906,34 +904,6 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-PXL-R2-440
-  documents:
-  - editor/pixel/formats/pxl-chunks.md
-  - editor/pixel/formats/types.md
-  - editor/pixel/formats/png-gif.md
-  - editor/pixel/sheets/index.md
-  description: Residual of DEF-PXL-R1-604, which part C resolves for the model. Part D's files still keep a stored frame duration of 0 (pxl-chunks.md section 4.1 rule 11 and formats/types.md section 6,
-    range 0..=65535), import a GIF delay of 0 as 0 ms (png-gif.md section 4.3), and use u32 for import (sheets/index.md section 7). The model refuses 0 with err:frame.invalid_duration.
-  severity: high
-  subsystem: PXL
-  required_resolution: 'Set the part D range to 1..=65535 in the model-facing types and state that a 0 ms import stores 1 ms with a diagnostic (rulings-r1 R6.4). Align AC-PXL-614.1 and AC-PXL-623 with the
-    same rule. [R3: The claim ''No part-D file keeps a stored zero'' is false. other-formats.md section 5 (FLI) and AC-PXL-647.2 give every FLI frame duration round_half_even(S*1000/70) for S in 0..=65,535,
-    so FLI header speed 0 stores 0 ms. Add to the FLI paragraph of section 5 the rule the FLC paragraph has (a still-zero effective duration is stored as 1 ms with FrameDurationRaised) and state it in AC-PXL-647.2.]'
-  raised_by: integ-r2-pxl-c
-  status: resolved
-  resolution_evidence: 'formats/other-formats.md section 5 (FLI paragraph): a speed-0 FLI frame with a 0 ms result is stored as 1 ms with
-
-    FrameDurationRaised (the FLC rule), and a computed duration above 65,535 ms (speed above 4,587) is refused with
-
-    err:sprite.format_invalid_field. AC-PXL-647.2 states both. formats/png-gif.md section 4.3: a 0 cs GIF delay is stored
-
-    as 1 ms with GifZeroDelay, and a delay above 6,553 cs is clamped to 65,535 ms with the new GifDelayClamped warning
-
-    (formats/types.md section 4). AC-PXL-623.3 (new) states the zero-delay import rule. formats/types.md section 6 lists
-
-    the FLI rule. pxl-chunks.md section 4.1 rule 11 and AC-PXL-614.1 already state the 1..=65535 range. Part D keeps no stored zero.'
-  resolved_by: conv-r4-pxl-d
-  reviewed_by: confirm-r4-pxl-d
 - id: DEF-DOM-R2-438
   documents:
   - domain/concepts.md

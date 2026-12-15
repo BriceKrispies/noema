@@ -3614,7 +3614,6 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 6181	spec/decisions/ADR-0478.md	3	decisions	list	1675	process	n/a	n/a	
 6183	spec/decisions/ADR-0479.md	3	decisions	list	1327	process	n/a	n/a	
 6185	spec/decisions/ADR-0480.md	3	decisions	list	1178	process	n/a	n/a	
-6187	spec/decisions/ADR-0481.md	3	decisions	list	827	process	n/a	n/a	
 6189	spec/decisions/ADR-0482.md	3	decisions	list	1003	process	n/a	n/a	
 6191	spec/decisions/ADR-0483.md	3	decisions	list	1471	process	n/a	n/a	
 6193	spec/decisions/ADR-0484.md	3	decisions	list	1248	process	n/a	n/a	
@@ -4036,7 +4035,6 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 7025	spec/decisions/ADR-1225.md	3	decisions	list	1356	interaction	partial	yes	Layer mode click cycle and tag handle drag in words
 7027	spec/decisions/ADR-1229.md	3	decisions	list	1939	behaviour	partial	yes	Format support and CSS or SVG import refusal stated in words
 7029	spec/decisions/ADR-1230.md	3	decisions	list	1241	behaviour	partial	yes	Twitter GIF delay and PNG alpha rules in words
-7031	spec/decisions/ADR-1231.md	3	decisions	list	1002	behaviour	partial	yes	Noinapp flag exit and verbose log rule in words
 7033	spec/decisions/ADR-1232.md	3	decisions	list	1144	behaviour	partial	yes	Power-of-two sheet rounding stated in words; cites sheets section
 7035	spec/decisions/ADR-1233.md	3	decisions	list	725	behaviour	partial	yes	SVG pixel scale and greedy rectangle merge in words
 7037	spec/decisions/ADR-1237.md	3	decisions	list	2752	behaviour	partial	yes	Script API binding and permission model stated in words
@@ -6993,8 +6991,6 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 12599	spec/editor/pixel/classic/part-d.md	459	editor	list	219	criterion	partial	yes	Preview plan equals sheet plan query: query named only
 12601	spec/editor/pixel/classic/part-d.md	472	editor	list	99	behaviour	none	yes	Repeated batch runs identical bytes: prose only
 12603	spec/editor/pixel/classic/part-d.md	477	editor	list	171	criterion	none	yes	Identical SHA-256 across runs: prose only
-12605	spec/editor/pixel/classic/part-d.md	492	editor	list	231	behaviour	none	yes	Noinapp accepted with no effect: prose only
-12607	spec/editor/pixel/classic/part-d.md	497	editor	list	331	criterion	none	yes	Noinapp no-effect equality: prose only
 12609	spec/editor/pixel/classic/part-d.md	513	editor	table	551	mapping	formal	yes	
 12610	spec/editor/pixel/classic/part-d.md	522	editor	paragraph	45	navigation	n/a	n/a	
 12612	spec/editor/pixel/classic/part-d.md	525	editor	list	128	navigation	n/a	n/a	

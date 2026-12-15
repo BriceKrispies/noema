@@ -7127,7 +7127,7 @@
   "id": "AC-AUTO-001.1",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 306,
+  "line": 305,
   "title": "Full reachability",
   "fields": {
    "Criterion": "For every identifier of the registry that \u00a74.7 does not list, `schema <id>` succeeds, and `cmd`/`query` with a generated valid payload exits 0 or 2 (typed error), never 1 for a valid payload and never 8. For each identifier that \u00a74.7 lists, the run exits with the code and error that its row gives, in 100 of 100 runs. Zero exceptions outside \u00a74.7.",
@@ -7143,7 +7143,7 @@
   "id": "AC-AUTO-001.2",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 318,
+  "line": 317,
   "title": "Document subcommands run the PER commands",
   "fields": {
    "Criterion": "In 100 runs each, `document activate` of an open document exits 0 and the `active_document` of `qry:app.status`, read by a second line of the batch of \u00a76 in the same run, names it, of a closed document exits 2 with `err:document.not_open`; `document revert --confirmed` of a dirty document exits 0 and the document hash equals the saved head's, of a clean document exits 2 with `err:document.not_dirty`; and `document revert` without `--confirmed` exits 4 with `err:store.confirmation_required` and an unchanged document hash. Zero deviations.",
@@ -7159,7 +7159,7 @@
   "id": "AC-AUTO-002.1",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 290,
+  "line": 289,
   "title": "Equality with MCP for queries and dry runs",
   "fields": {
    "Criterion": "For every generated query tool and every generated command tool in dry run, and 200 random argument sets each, the CLI JSON and the MCP `structuredContent` are byte-equal after canonicalization, on the same state. Zero differences.",
@@ -7174,7 +7174,7 @@
   "id": "AC-AUTO-003.1",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 360,
+  "line": 359,
   "title": "Outcome to code table",
   "fields": {
    "Criterion": "For 500 generated runs covering each outcome of cli.md \u00a73 (success, usage error, command error, precondition failure, I/O failure, interrupt, refusal, unreachable host, job timeout, and no project open, which exits 1), the exit code equals the table entry. Zero deviations on Windows, macOS and Linux.",
@@ -7189,7 +7189,7 @@
   "id": "AC-AUTO-003.2",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 372,
+  "line": 371,
   "title": "Precedence and job timeout",
   "fields": {
    "Criterion": "For 200 generated runs that produce two outcomes at once (for example a permission refusal, exit 6, and a precondition failure, exit 3), the exit code is the one earlier in the precedence order of \u00a73 (6 here). A run with `--timeout-ms 0` whose job is running exits 9 and prints the job id, in 100 of 100 runs. Zero violations.",
@@ -7205,7 +7205,7 @@
   "id": "AC-AUTO-004.1",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 251,
+  "line": 250,
   "title": "One result per line; first failure decides the exit code",
   "fields": {
    "Criterion": "For 200 generated batch files of 1 to 500 lines with one failing line at a random index, the result file has the number of lines equal to the input (with `--continue`) or to the failing index plus one (with `--stop-on-error`), in input order. For 100 files with two failing lines whose exit codes differ, under `--continue` the run exit code is the one earlier in the precedence order of cli.md \u00a73 (for example a precondition failure, exit 3, on an earlier line and a permission refusal, exit 6, on a later line give 6); under `--stop-on-error` the later line is never applied and the run exit code is the earlier line's. Zero violations.",
@@ -7221,7 +7221,7 @@
   "id": "AC-AUTO-005.1",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 267,
+  "line": 266,
   "title": "All or nothing",
   "fields": {
    "Criterion": "For 500 generated atomic batches with one failing command at index i, the document hash after the run equals the hash before, and the failing line is reported with exit 2. For successful batches the revision count increases by exactly 1. Zero violations.",
@@ -7236,7 +7236,7 @@
   "id": "AC-AUTO-006.1",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 209,
+  "line": 208,
   "title": "No silent ignore",
   "fields": {
    "Criterion": "For each option row of \u00a75 that is implemented, a test run with the option set to a non-default value changes the output in the expected way; for each refused row, the run exits with code 1 and the error code that the row names (for example `err:agent.unsupported_option`). Zero silent ignores over the table.",
@@ -7391,7 +7391,7 @@
   "id": "AC-AUTO-013.1",
   "kind": "AC",
   "file": "automation/cli.md",
-  "line": 334,
+  "line": 333,
   "title": "No duplicate (actor, CommandId) across runs",
   "fields": {
    "Criterion": "For 100 sequential runs and 20 concurrent runs (each with 5 commands) against one project, all (actor, CommandId) pairs in the history are distinct, the ids of each run are consecutive, and each run's first id is one more than the previous run's last id. Zero duplicates.",
@@ -71037,7 +71037,7 @@
   "id": "AC-PXL-680.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 228,
+  "line": 226,
   "title": "Complete table",
   "fields": {
    "Criterion": "The set of option names written in \u00a73.1, \u00a73.3 and \u00a73.4 equals the set of option names in \u00a73.2 (set equality), with zero missing rows. Zero names of \u00a73.2.1 appear in \u00a73.2.",
@@ -71052,7 +71052,7 @@
   "id": "AC-PXL-681.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 245,
+  "line": 243,
   "title": "Binding",
   "fields": {
    "Criterion": "For 1,000 generated argument lists with random order of file and output options, each option takes effect on exactly the sprite \u00a73.1 names. Zero differences.",
@@ -71067,7 +71067,7 @@
   "id": "AC-PXL-682.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 262,
+  "line": 260,
   "title": "Equivalence",
   "fields": {
    "Criterion": "For 500 generated option sets, the CLI argument form and the API payload produce byte-identical sheet outputs. Zero differences.",
@@ -71082,7 +71082,7 @@
   "id": "AC-PXL-683.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 282,
+  "line": 280,
   "title": "Format selection",
   "fields": {
    "Criterion": "For each extension in the support table of `formats/other-formats.md` \u00a71, `--save-as` writes the supported formats byte-identically to the API. For unknown extensions, exit is 2. Zero exceptions.",
@@ -71097,7 +71097,7 @@
   "id": "AC-PXL-684.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 301,
+  "line": 299,
   "title": "Order effect",
   "fields": {
    "Criterion": "For 200 generated command sequences of these options followed by `--save-as`, the saved file equals the API sequence of the same operations. Zero differences.",
@@ -71112,7 +71112,7 @@
   "id": "AC-PXL-685.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 321,
+  "line": 319,
   "title": "Layer order and no file",
   "fields": {
    "Criterion": "For 500 generated sprites, `--list-layers` prints the layers bottom to top with the names of the model, and `--json` output parses to the same list. For 200 invocations of a listing option with `--data`, exit is 2 and no file is written. Zero differences.",
@@ -71127,7 +71127,7 @@
   "id": "AC-PXL-686.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 341,
+  "line": 339,
   "title": "Exit code",
   "fields": {
    "Criterion": "For each option of \u00a73.2 whose status is deliberate-difference, and each name of \u00a73.2.1, 100 invocations exit with code 2, print the replacement text, and write no file. Zero exceptions.",
@@ -71142,7 +71142,7 @@
   "id": "AC-PXL-687.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 361,
+  "line": 359,
   "title": "Codes",
   "fields": {
    "Criterion": "For 1,000 generated invocations spanning success, command error, `--continue` with one failing file, usage error (including more than 256 inputs and an unknown `--palette` extension), and read error, the exit code equals \u00a73.4. With `--json`, the stderr object parses to the \u00a73.4 shape in 200 of 200 error cases. Zero differences.",
@@ -71157,7 +71157,7 @@
   "id": "AC-PXL-688.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 380,
+  "line": 378,
   "title": "Selection",
   "fields": {
    "Criterion": "For 500 generated sprites and selections, the output frame set equals the API selection. Zero differences.",
@@ -71172,7 +71172,7 @@
   "id": "AC-PXL-689.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 397,
+  "line": 395,
   "title": "Group paths",
   "fields": {
    "Criterion": "For 500 generated group hierarchies, `head/hat` selects the layer at that path and no other. Zero differences.",
@@ -71187,7 +71187,7 @@
   "id": "AC-PXL-690.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 414,
+  "line": 412,
   "title": "Token parity",
   "fields": {
    "Criterion": "The CLI expansion equals the API expansion for 500 generated patterns. Zero differences.",
@@ -71202,7 +71202,7 @@
   "id": "AC-PXL-691.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 431,
+  "line": 429,
   "title": "Stdout purity",
   "fields": {
    "Criterion": "For 200 invocations, stdout parses as JSON and equals the file output of the same invocation. Zero differences.",
@@ -71217,7 +71217,7 @@
   "id": "AC-PXL-692.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 449,
+  "line": 447,
   "title": "No writes",
   "fields": {
    "Criterion": "For 200 invocations with `--preview`, the file-system write count through PLAT is zero, and the printed plan equals `qry:sheet.plan` output. Zero differences.",
@@ -71232,7 +71232,7 @@
   "id": "AC-PXL-693.1",
   "kind": "AC",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 467,
+  "line": 465,
   "title": "Repeat identity",
   "fields": {
    "Criterion": "For 200 invocations, two runs produce identical SHA-256 hashes for every output file. Zero mismatches.",
@@ -76962,21 +76962,6 @@
   },
   "referenced_from": [
    "editor/pixel/sheets/requirements.md"
-  ]
- },
- {
-  "id": "AC-PXL-988.1",
-  "kind": "AC",
-  "file": "editor/pixel/classic/part-d.md",
-  "line": 487,
-  "title": "Accepted with no effect",
-  "fields": {
-   "Criterion": "For 200 generated invocations that contain `--noinapp` at a random position, the exit code, the output files with their hashes and stdout equal those of the same invocation without it; with `--verbose` the log holds exactly one line naming `--noinapp`. Zero differences.",
-   "Verification": "unit",
-   "Class": "exact"
-  },
-  "referenced_from": [
-   "editor/pixel/classic/part-d.md"
   ]
  },
  {
@@ -118830,25 +118815,6 @@
   ]
  },
  {
-  "id": "ADR-0481",
-  "kind": "ADR",
-  "file": "decisions/ADR-0481.md",
-  "line": 1,
-  "title": "The Steam in-game flag `--noinapp` is a deliberate difference with no behaviour",
-  "fields": {
-   "Status": "superseded by ADR-1231",
-   "Context": "Eidovra has no Steam integration. The feature matrix row PD-CLI-03 (`classic/part-d.md` \u00a72) gave a rationale but no decision record, and `classic/part-d.md` \u00a72 requires each deliberate difference to be followed by an ADR (review DEF-PXL-R1-643).",
-   "Decision": "`--noinapp` is not implemented. The option is recognised so that its use is reported, and the CLI exits with code 2 with a message that names the flag and states that Eidovra has no in-game overlay. No format, command or query changes.",
-   "Consequences": "PD-CLI-03 cites this ADR. AUTO implements the exit code of `classic/part-d.md` \u00a73.4. The row is closed unless Eidovra gains an overlay, which would need its own ADR."
-  },
-  "referenced_from": [
-   "decisions/ADR-1231.md",
-   "editor/pixel/_interfaces.md",
-   "editor/pixel/formats/_interfaces.md",
-   "editor/pixel/structure/_interfaces.md"
-  ]
- },
- {
   "id": "ADR-0482",
   "kind": "ADR",
   "file": "decisions/ADR-0482.md",
@@ -127484,27 +127450,6 @@
    "editor/pixel/formats/modern-formats.md",
    "editor/pixel/formats/types.md",
    "traceability/pixel-editor.md"
-  ]
- },
- {
-  "id": "ADR-1231",
-  "kind": "ADR",
-  "file": "decisions/ADR-1231.md",
-  "line": 1,
-  "title": "`--noinapp` is an accepted flag; this product has no platform presence to disable",
-  "fields": {
-   "Status": "accepted (owner decision of 2026-12-12, WG-6836)",
-   "Context": "ADR-0481 made `--noinapp` a deliberate difference that exits with code 2. The flag `-noinapp` makes the Steam build not connect to the Steam client, not show the \"in game\" status and not count playtime; `-batch` has the same effect. The flag is a no-op on a build without Steam.",
-   "Decision": "`--noinapp` is accepted in any position, exits 0 when everything else succeeds and changes no output. Eidovra has no launcher integration, so the behaviour it selects (no connection to a launcher, no presence status, no playtime) is the only behaviour there is. With `--verbose` the CLI logs one line naming the flag and stating that there is nothing to disable. `--batch` has the same effect (nothing).",
-   "Consequences": "ADR-0481 is superseded. `classic/part-d.md` PD-CLI-03, the \u00a73.2 row, REQ-PXL-686 and `automation/cli.md` change; `--noinapp` leaves the refused-option list."
-  },
-  "referenced_from": [
-   "automation/cli.md",
-   "decisions/ADR-0481.md",
-   "editor/pixel/classic/part-d.md",
-   "editor/pixel/formats/_interfaces.md",
-   "traceability/pixel-editor-cli.md",
-   "traceability/pixel-editor-tools.md"
   ]
  },
  {
@@ -140635,7 +140580,7 @@
   "id": "REQ-AUTO-001",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 302,
+  "line": 301,
   "title": "Every command and query is reachable from the CLI",
   "fields": {
    "Statement": "Every `cmd:` and `qry:` identifier is runnable through `cmd` or `query` (or is host-only and refused with exit 1 as an unknown identifier), with the payload accepted from JSON.",
@@ -140654,7 +140599,7 @@
   "id": "REQ-AUTO-002",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 286,
+  "line": 285,
   "title": "CLI JSON equals MCP structured content for queries and dry runs",
   "fields": {
    "Statement": "For every query, and for every dry run of a command whose outcome contains no id allocated by the caller, the `--json` output of the CLI equals the `structuredContent` of the MCP tool with the same arguments on the same state (byte-equal canonical JSON). Applied outcomes are not compared, because they carry ids allocated from the caller's replica and actor (DEF-AUTO-R1-006).",
@@ -140673,7 +140618,7 @@
   "id": "REQ-AUTO-003",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 356,
+  "line": 355,
   "title": "Exit codes match the table, with the precedence rule",
   "fields": {
    "Statement": "Each run exits with the code of cli.md \u00a73 for its outcome; when several outcomes apply, the first in the precedence order of cli.md \u00a73 decides. The code is the same on every platform for the same outcome.",
@@ -140689,7 +140634,7 @@
   "id": "REQ-AUTO-004",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 247,
+  "line": 246,
   "title": "Batch results are ordered and complete",
   "fields": {
    "Statement": "The batch produces exactly one result line per input line, in input order, and applies lines in order under the stop rule of BF-2.",
@@ -140705,7 +140650,7 @@
   "id": "REQ-AUTO-005",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 263,
+  "line": 262,
   "title": "Atomic batch is one transaction",
   "fields": {
    "Statement": "With `--atomic`, either every command line applies or none does, and the undo history gains one revision for the batch.",
@@ -140720,7 +140665,7 @@
   "id": "REQ-AUTO-006",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 205,
+  "line": 204,
   "title": "Every classic option in the table is mapped or refused",
   "fields": {
    "Statement": "Every option row of \u00a75 is either implemented with the stated meaning or refused with `err:agent.unsupported_option` (exit 1), and no option is silently ignored.",
@@ -140792,7 +140737,7 @@
   "id": "REQ-AUTO-010",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 346,
+  "line": 345,
   "title": "Withdrawn",
   "fields": {
    "Statement": "Withdrawn. The CLI's agent-session subcommands and the `--actor` option of the first draft are removed (ADR-0811); the replacement requirements are REQ-AUTO-013 and cli.md \u00a72 and \u00a74.3. The identifier is kept so that the number is not reused.",
@@ -140842,7 +140787,7 @@
   "id": "REQ-AUTO-013",
   "kind": "REQ",
   "file": "automation/cli.md",
-  "line": 330,
+  "line": 329,
   "title": "CLI commands allocate CommandIds from the project history under the write lock",
   "fields": {
    "Statement": "A writing CLI run is the actor `cli` and takes its first CommandId as one more than the highest CommandId recorded for `cli` in the project's history, read after the write lock is taken; each further command of the run takes the next id. The CommandId of each applied command is recorded with its revision by PER (DEF-PER-R11-860). No two writing runs against one project ever produce an equal (actor, CommandId) pair.",
@@ -166610,7 +166555,7 @@
   "id": "REQ-PXL-680",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 223,
+  "line": 221,
   "title": "Option coverage",
   "fields": {
    "Statement": "Every option of the CLI has exactly one row in \u00a73.2, and every row's status is one of the allowed values. Names in \u00a73.2.1 are not options.",
@@ -166630,7 +166575,7 @@
   "id": "REQ-PXL-681",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 240,
+  "line": 238,
   "title": "Option order",
   "fields": {
    "Statement": "Options bind to files and outputs as \u00a73.1 states.",
@@ -166646,7 +166591,7 @@
   "id": "REQ-PXL-682",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 257,
+  "line": 255,
   "title": "Sheet options",
   "fields": {
    "Statement": "The sheet options produce the same `SpriteSheetOptions` as the Rust API.",
@@ -166663,7 +166608,7 @@
   "id": "REQ-PXL-683",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 277,
+  "line": 275,
   "title": "Save formats",
   "fields": {
    "Statement": "`--save-as` writes the format of its extension or filename token, for every format of `formats/other-formats.md` \u00a71 and `formats/types.md` \u00a71.1 that has export. An extension that names no known format exits 2.",
@@ -166681,7 +166626,7 @@
   "id": "REQ-PXL-684",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 296,
+  "line": 294,
   "title": "Scale, colour mode and palette",
   "fields": {
    "Statement": "`--scale`, `--color-mode`, `--palette` and dithering options apply to earlier sprites in written order.",
@@ -166697,7 +166642,7 @@
   "id": "REQ-PXL-685",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 316,
+  "line": 314,
   "title": "Listing output",
   "fields": {
    "Statement": "Listing output follows \u00a73.3: it prints only, lists layers bottom to top, and a `--data` given with a listing option is refused.",
@@ -166713,14 +166658,13 @@
   "id": "REQ-PXL-686",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 336,
+  "line": 334,
   "title": "Unsupported options",
   "fields": {
    "Statement": "Options marked deliberate-difference, and names of \u00a73.2.1, exit with code 2 and a message that names the replacement, and never run partially.",
    "Priority": "must"
   },
   "referenced_from": [
-   "decisions/ADR-1231.md",
    "implementation/work-packages-3.md",
    "traceability/pixel-editor-cli.md"
   ]
@@ -166729,7 +166673,7 @@
   "id": "REQ-PXL-687",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 356,
+  "line": 354,
   "title": "Exit codes",
   "fields": {
    "Statement": "Exit codes follow \u00a73.4, and the JSON error object has the shape of \u00a73.4.",
@@ -166744,7 +166688,7 @@
   "id": "REQ-PXL-688",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 375,
+  "line": 373,
   "title": "Frame and tag selection",
   "fields": {
    "Statement": "`--frame-range`, `--tag` and `--oneframe` select frames as the sheet and export options do.",
@@ -166761,7 +166705,7 @@
   "id": "REQ-PXL-689",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 392,
+  "line": 390,
   "title": "Layer selection",
   "fields": {
    "Statement": "`--layer`, `--ignore-layer` and `--all-layers` select layers as \u00a73.2 states, with group paths.",
@@ -166778,7 +166722,7 @@
   "id": "REQ-PXL-690",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 409,
+  "line": 407,
   "title": "Filename tokens in the CLI",
   "fields": {
    "Statement": "`--filename-format` expands the tokens of `sheets/index.md` \u00a76 and \u00a76.1 sanitisation.",
@@ -166793,7 +166737,7 @@
   "id": "REQ-PXL-691",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 426,
+  "line": 424,
   "title": "Data to stdout",
   "fields": {
    "Statement": "`--data=\"\"` and `--data -` write the JSON to stdout with no other output on stdout.",
@@ -166809,7 +166753,7 @@
   "id": "REQ-PXL-692",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 444,
+  "line": 442,
   "title": "Dry run",
   "fields": {
    "Statement": "`--preview` and `--dry-run` write no file and print the planned outputs.",
@@ -166825,7 +166769,7 @@
   "id": "REQ-PXL-693",
   "kind": "REQ",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 462,
+  "line": 460,
   "title": "Determinism of batch output",
   "fields": {
    "Statement": "Repeating a batch invocation produces identical output bytes.",
@@ -169121,26 +169065,6 @@
    "editor/pixel/formats/modern-formats.md",
    "editor/pixel/sheets/requirements.md",
    "implementation/work-packages-2.md"
-  ]
- },
- {
-  "id": "REQ-PXL-988",
-  "kind": "REQ",
-  "file": "editor/pixel/classic/part-d.md",
-  "line": 482,
-  "title": "`--noinapp`",
-  "fields": {
-   "Statement": "`--noinapp` is accepted in any position, changes no output and no exit code, and with `--verbose` logs one line that states there is no launcher presence to disable; `--batch` behaves the same.",
-   "Priority": "must"
-  },
-  "referenced_from": [
-   "automation/cli.md",
-   "editor/pixel/classic/part-d.md",
-   "editor/pixel/formats/_interfaces.md",
-   "editor/pixel/formats/modern-formats.md",
-   "implementation/work-packages-3.md",
-   "traceability/pixel-editor-cli.md",
-   "traceability/pixel-editor-tools.md"
   ]
  },
  {
@@ -218444,7 +218368,7 @@
   "id": "TEST-PXL-680",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 516,
+  "line": 493,
   "title": "Verification of AC-PXL-680.1",
   "fields": {
    "Verifies": "AC-PXL-680.1, INV-PXL-603",
@@ -218459,7 +218383,7 @@
   "id": "TEST-PXL-681",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 520,
+  "line": 497,
   "title": "Verification of AC-PXL-681.1",
   "fields": {
    "Verifies": "AC-PXL-681.1",
@@ -218473,7 +218397,7 @@
   "id": "TEST-PXL-682",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 524,
+  "line": 501,
   "title": "Verification of AC-PXL-682.1",
   "fields": {
    "Verifies": "AC-PXL-682.1",
@@ -218487,7 +218411,7 @@
   "id": "TEST-PXL-683",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 528,
+  "line": 505,
   "title": "Verification of AC-PXL-683.1",
   "fields": {
    "Verifies": "AC-PXL-683.1",
@@ -218501,7 +218425,7 @@
   "id": "TEST-PXL-684",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 532,
+  "line": 509,
   "title": "Verification of AC-PXL-684.1",
   "fields": {
    "Verifies": "AC-PXL-684.1",
@@ -218515,7 +218439,7 @@
   "id": "TEST-PXL-685",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 536,
+  "line": 513,
   "title": "Verification of AC-PXL-685.1",
   "fields": {
    "Verifies": "AC-PXL-685.1",
@@ -218529,7 +218453,7 @@
   "id": "TEST-PXL-686",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 540,
+  "line": 517,
   "title": "Verification of AC-PXL-686.1",
   "fields": {
    "Verifies": "AC-PXL-686.1",
@@ -218543,7 +218467,7 @@
   "id": "TEST-PXL-687",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 544,
+  "line": 521,
   "title": "Verification of AC-PXL-687.1",
   "fields": {
    "Verifies": "AC-PXL-687.1",
@@ -218557,7 +218481,7 @@
   "id": "TEST-PXL-688",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 548,
+  "line": 525,
   "title": "Verification of AC-PXL-688.1",
   "fields": {
    "Verifies": "AC-PXL-688.1",
@@ -218571,7 +218495,7 @@
   "id": "TEST-PXL-689",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 552,
+  "line": 529,
   "title": "Verification of AC-PXL-689.1",
   "fields": {
    "Verifies": "AC-PXL-689.1",
@@ -218585,7 +218509,7 @@
   "id": "TEST-PXL-690",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 556,
+  "line": 533,
   "title": "Verification of AC-PXL-690.1",
   "fields": {
    "Verifies": "AC-PXL-690.1",
@@ -218599,7 +218523,7 @@
   "id": "TEST-PXL-691",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 560,
+  "line": 537,
   "title": "Verification of AC-PXL-691.1",
   "fields": {
    "Verifies": "AC-PXL-691.1",
@@ -218613,7 +218537,7 @@
   "id": "TEST-PXL-692",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 564,
+  "line": 541,
   "title": "Verification of AC-PXL-692.1",
   "fields": {
    "Verifies": "AC-PXL-692.1",
@@ -218627,7 +218551,7 @@
   "id": "TEST-PXL-693",
   "kind": "TEST",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 568,
+  "line": 545,
   "title": "Verification of AC-PXL-693.1",
   "fields": {
    "Verifies": "AC-PXL-693.1",
@@ -220516,21 +220440,6 @@
    "editor/pixel/classic/part-d.md",
    "editor/pixel/sheets/requirements.md",
    "implementation/work-packages-2.md"
-  ]
- },
- {
-  "id": "TEST-PXL-988",
-  "kind": "TEST",
-  "file": "editor/pixel/classic/part-d.md",
-  "line": 572,
-  "title": "Verification of AC-PXL-988.1",
-  "fields": {
-   "Verifies": "AC-PXL-988.1",
-   "Method": "paired runs with and without the flag."
-  },
-  "referenced_from": [
-   "editor/pixel/classic/part-d.md",
-   "implementation/work-packages-3.md"
   ]
  },
  {
@@ -240472,9 +240381,9 @@
   "title": "Command-line, SDK and batch export",
   "fields": {
    "Scope": "`eidovra-cli` (binary `eidovra-headless`) with its command-line, batch and stdio MCP modes, `eidovra-sdk` (in-process typed client), the headless operation rules, and the batch sprite export command set of PXL part D (`--batch`-style options, exit codes, dry run, deterministic batch output). CLI and SDK actors take Human trust with no host capability (rulings-r1 R7.4). The two application binaries, which are composition roots with no application logic (crate-graph \u00a72.2, ADR-0002): `eidovra-app-native` (native desktop binary, composing `eidovra-runtime`, `eidovra-jobs`, `eidovra-store-fs`, `eidovra-platform-native`, `eidovra-ui`, `eidovra-gpu`, `eidovra-mcp-host` and `eidovra-core`; window creation, title and first-frame show) and `eidovra-app-web` (browser binary for `wasm32-unknown-unknown`, composing the same set with `eidovra-store-opfs`, `eidovra-platform-web` and `eidovra-mcp-bridge`; bundle file set, bootstrap line limits, size limits and build id). They are delivered here because they compose crates of WP-03, WP-10, WP-29, WP-36, WP-39 and WP-41 that precede this package in dependency order; WP-39 delivers the platform crates only. The completion gate builds and starts each host (TEST-PLAT-005 starts the native host and checks its window; TEST-PLAT-056 builds `dist/` and starts the browser host, comparing its `build_id` and each worker's `Ready`; TEST-PLAT-015, TEST-PLAT-024 and TEST-PLAT-035 check the browser bundle).",
-   "Requirements": "REQ-PXL-680, REQ-PXL-681, REQ-PXL-682, REQ-PXL-683, REQ-PXL-684, REQ-PXL-685, REQ-PXL-686, REQ-PXL-687, REQ-PXL-688, REQ-PXL-689, REQ-PXL-690, REQ-PXL-691, REQ-PXL-692, REQ-PXL-693, REQ-PXL-988, REQ-AUTO-001, REQ-AUTO-002, REQ-AUTO-003, REQ-AUTO-004, REQ-AUTO-005, REQ-AUTO-006, REQ-AUTO-007, REQ-AUTO-008, REQ-AUTO-009, REQ-AUTO-010, REQ-AUTO-011, REQ-AUTO-012, REQ-AUTO-013, REQ-AUTO-015, REQ-PXL-820, REQ-AUTO-016, REQ-AUTO-017, REQ-PLAT-003, REQ-PLAT-020, REQ-PLAT-021, REQ-PXL-1000, REQ-PXL-1001, REQ-PXL-1002, REQ-PXL-1003, REQ-PXL-1004, REQ-PXL-1005, REQ-PXL-1006, REQ-PXL-1007, REQ-PXL-1008, REQ-PXL-1009, REQ-PXL-1010, REQ-PXL-1011, REQ-PXL-1012, REQ-PXL-1013, REQ-PXL-1014, REQ-PXL-1015, REQ-PXL-1016, REQ-PXL-1017, REQ-PXL-1018, REQ-PXL-1019.",
+   "Requirements": "REQ-PXL-680, REQ-PXL-681, REQ-PXL-682, REQ-PXL-683, REQ-PXL-684, REQ-PXL-685, REQ-PXL-686, REQ-PXL-687, REQ-PXL-688, REQ-PXL-689, REQ-PXL-690, REQ-PXL-691, REQ-PXL-692, REQ-PXL-693, REQ-AUTO-001, REQ-AUTO-002, REQ-AUTO-003, REQ-AUTO-004, REQ-AUTO-005, REQ-AUTO-006, REQ-AUTO-007, REQ-AUTO-008, REQ-AUTO-009, REQ-AUTO-010, REQ-AUTO-011, REQ-AUTO-012, REQ-AUTO-013, REQ-AUTO-015, REQ-PXL-820, REQ-AUTO-016, REQ-AUTO-017, REQ-PLAT-003, REQ-PLAT-020, REQ-PLAT-021, REQ-PXL-1000, REQ-PXL-1001, REQ-PXL-1002, REQ-PXL-1003, REQ-PXL-1004, REQ-PXL-1005, REQ-PXL-1006, REQ-PXL-1007, REQ-PXL-1008, REQ-PXL-1009, REQ-PXL-1010, REQ-PXL-1011, REQ-PXL-1012, REQ-PXL-1013, REQ-PXL-1014, REQ-PXL-1015, REQ-PXL-1016, REQ-PXL-1017, REQ-PXL-1018, REQ-PXL-1019.",
    "Depends on": "WP-03, WP-10, WP-25, WP-26, WP-29, WP-36, WP-39, WP-41, WP-42, WP-50.",
-   "Completion gate": "TEST-PXL-680, TEST-PXL-681, TEST-PXL-682, TEST-PXL-683, TEST-PXL-684, TEST-PXL-685, TEST-PXL-686, TEST-PXL-687, TEST-PXL-688, TEST-PXL-689, TEST-PXL-690, TEST-PXL-691, TEST-PXL-692, TEST-PXL-693, TEST-PXL-988, TEST-PXL-820, TEST-AUTO-001, TEST-AUTO-002, TEST-AUTO-003, TEST-AUTO-004, TEST-AUTO-005, TEST-AUTO-006, TEST-AUTO-007, TEST-AUTO-008, TEST-AUTO-009, TEST-AUTO-011, TEST-AUTO-012, TEST-AUTO-013, TEST-AUTO-014, TEST-AUTO-015, TEST-AUTO-016, TEST-AUTO-018, TEST-PLAT-005, TEST-PLAT-015, TEST-PLAT-024, TEST-PLAT-035, TEST-PLAT-056, TEST-PXL-1000, TEST-PXL-1001, TEST-PXL-1002, TEST-PXL-1003, TEST-PXL-1004, TEST-PXL-1005, TEST-PXL-1006, TEST-PXL-1007, TEST-PXL-1008, TEST-PXL-1009, TEST-PXL-1010, TEST-PXL-1011, TEST-PXL-1012, TEST-PXL-1013, TEST-PXL-1014, TEST-PXL-1015, TEST-PXL-1016, TEST-PXL-1017, TEST-PXL-1018, TEST-PXL-1019."
+   "Completion gate": "TEST-PXL-680, TEST-PXL-681, TEST-PXL-682, TEST-PXL-683, TEST-PXL-684, TEST-PXL-685, TEST-PXL-686, TEST-PXL-687, TEST-PXL-688, TEST-PXL-689, TEST-PXL-690, TEST-PXL-691, TEST-PXL-692, TEST-PXL-693, TEST-PXL-820, TEST-AUTO-001, TEST-AUTO-002, TEST-AUTO-003, TEST-AUTO-004, TEST-AUTO-005, TEST-AUTO-006, TEST-AUTO-007, TEST-AUTO-008, TEST-AUTO-009, TEST-AUTO-011, TEST-AUTO-012, TEST-AUTO-013, TEST-AUTO-014, TEST-AUTO-015, TEST-AUTO-016, TEST-AUTO-018, TEST-PLAT-005, TEST-PLAT-015, TEST-PLAT-024, TEST-PLAT-035, TEST-PLAT-056, TEST-PXL-1000, TEST-PXL-1001, TEST-PXL-1002, TEST-PXL-1003, TEST-PXL-1004, TEST-PXL-1005, TEST-PXL-1006, TEST-PXL-1007, TEST-PXL-1008, TEST-PXL-1009, TEST-PXL-1010, TEST-PXL-1011, TEST-PXL-1012, TEST-PXL-1013, TEST-PXL-1014, TEST-PXL-1015, TEST-PXL-1016, TEST-PXL-1017, TEST-PXL-1018, TEST-PXL-1019."
   },
   "referenced_from": [
    "implementation/dependency-edges.md",
@@ -308772,7 +308681,7 @@
   "id": "type:PxlCliSelectionCase",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 678,
+  "line": 651,
   "title": "",
   "fields": {
    "Owner": "PXL",
@@ -309698,7 +309607,7 @@
   "id": "type:PxlGroupHierarchyCase",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 707,
+  "line": 680,
   "title": "",
   "fields": {
    "Owner": "PXL",
@@ -309934,7 +309843,7 @@
   "id": "type:PxlInvocationCase",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 640,
+  "line": 613,
   "title": "",
   "fields": {
    "Owner": "PXL",
@@ -309947,7 +309856,7 @@
   "id": "type:PxlJsonErrorCase",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 653,
+  "line": 626,
   "title": "",
   "fields": {
    "Owner": "PXL",
@@ -310090,7 +309999,7 @@
   "id": "type:PxlListingCase",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 665,
+  "line": 638,
   "title": "",
   "fields": {
    "Owner": "PXL",
@@ -311265,7 +311174,7 @@
   "id": "type:PxlRefusedOption",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 598,
+  "line": 571,
   "title": "",
   "fields": {
    "Owner": "PXL",
@@ -311460,7 +311369,7 @@
   "id": "type:PxlSelectionCase",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 692,
+  "line": 665,
   "title": "",
   "fields": {
    "Owner": "PXL",
@@ -312062,7 +311971,7 @@
   "id": "type:PxlSupportExtension",
   "kind": "type",
   "file": "editor/pixel/classic/part-d.md",
-  "line": 616,
+  "line": 589,
   "title": "",
   "fields": {
    "Owner": "PXL",

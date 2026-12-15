@@ -312,7 +312,6 @@ Classic editing menu names are used; Eidovra names are those of `F/application-s
 | F21 | Sheet import (offset, size, padding, columns and rows, type) | Covered | cmd:sheet.import; PD-SHT-08 |
 | F22 | CLI: batch, preview, verbose, debug, version, help | Covered | PD-CLI-01; part-d.md section 3.2 |
 | F23 | CLI: Lua `--script`, `--script-param`, `--shell` | Covered | `classic-gaps/scripting.md` §7, REQ-PXL-1015, REQ-PXL-1016, AC-PXL-1015.1, AC-PXL-1016.1, `automation/cli.md` §4.5 and §5; ADR-1244 supersedes PD-CLI-02 |
-| F24 | CLI: `--noinapp` | Covered | classic/part-d.md PD-CLI-03, REQ-PXL-988 (AC-PXL-988.1), ADR-1231; accepted, no effect |
 | F25 | CLI: save-as, palette, scale, color-mode, dithering options | Covered | part-d.md section 3.2 |
 | F26 | CLI: sheet, split, trim, crop, slice, filename formats, list options | Covered | part-d.md section 3.2; REQ-PXL-817 to 820 |
 | F27 | Lua scripting API, Dialog, Timer, app.* | Covered | `classic-gaps/scripting.md` §1 and §3 to §5: REQ-PXL-1000 to REQ-PXL-1014, REQ-PXL-1017 to REQ-PXL-1019, `app.command` table in §5.3, classic editing names with `app.apiVersion` 41; ADR-1237, ADR-1238 |
@@ -381,7 +380,6 @@ Ranking is a judgement about typical use, not a measurement.
 | Feature | Closed by | Where |
 |---|---|---|
 | Lua scripting, `--shell`, extensions | ADR-1237 (supersedes ADR-0011), ADR-1244 | E/classic-gaps/scripting.md, extensions.md; Lua 5.4 in WebAssembly with capability grants (owner decisions 2026-12-12) |
-| `--noinapp` | ADR-1231 (supersedes ADR-0481) | E/classic/part-d.md PD-CLI-03, REQ-PXL-988 |
 | Export for Twitter | ADR-1230 | E/formats/modern-formats.md section 7 |
 | QOI, WebP, CSS | ADR-1229 (supersedes ADR-0493) | E/formats/modern-formats.md |
 | FLI/FLC export | ADR-1229 | modern-formats.md section 5 |

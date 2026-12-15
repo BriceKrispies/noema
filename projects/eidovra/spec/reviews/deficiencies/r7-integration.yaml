@@ -1369,21 +1369,6 @@
   resolution_evidence: Both parenthesised identifiers (DEF-046 and DEF-003) removed from brushes.md.
   resolved_by: fixer-r7-pxl-ab
   reviewed_by: verify-r7-pxl-ab
-- id: DEF-PXL-R7-280
-  documents:
-  - editor/pixel/transform/transform.md
-  description: REQ-PXL-232 states "the default pivot is chosen by the boundary as the centre of the scope bounds". Its only acceptance criterion, AC-PXL-232.1, checks that a Scale about a given pivot fixes
-    that pivot. No criterion checks the default pivot or the centre rule, so the requirement's default-pivot statement has no verifiable acceptance.
-  severity: medium
-  subsystem: PXL
-  required_resolution: Add an AC that, for random scopes, the boundary-built default pivot equals the centre of the scope bounds, and name its verification method and class.
-  raised_by: final-r7-pxl-ab
-  status: resolved
-  resolution_evidence: Added LayerFlags.movement_locked (structure/types.md type:LayerFlags and rules for the four combinations); LayerPatch.movement_locked; lock table rows of layer.move, layer.group,
-    layer.ungroup read locked or movement_locked (structure/layers.md 4.1); formats/pxl-chunks.md layer row maps bit 4 to movement_locked and the user-data key eidovra.layer.movement_locked is removed;
-    AC-PXL-416.4 for Editable set with lock movement set, AC-PXL-601.1 generates all four combinations; TEST-PXL-416 and TEST-PXL-601 updated.
-  resolved_by: fixer-r7-pxl-cd
-  reviewed_by: verify-r7-pxl-cd
 - id: DEF-PXL-R7-281
   documents:
   - editor/pixel/transform/resampling.md
@@ -1683,7 +1668,7 @@
     colour from the user data chunk, so the default is needed only for a file without one, but the request is unanswered.'
   severity: low
   subsystem: PXL
-  required_resolution: 'State the default of `Slice.colour` in structure/slices.md (or record that the decoder supplies it) and reference it from formats/pxl-chunks.md §3.3. [R8: Not resolved by part A:
+  required_resolution: 'State the default of `Slice.colour` in structure/slices.md (or record that the decoder supplies it). [R8: Not resolved by part A:
     the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-458 (open).]'
   raised_by: final-r7-pxl-cd
   status: open
@@ -1831,7 +1816,7 @@
   - data-model/serialization.md
   - editor/pixel/structure/types.md
   description: type:LayerFlags gained movement_locked (the file lock-movement bit) and derived. The canonical encoding of Layer in the Eidovra project encoding must carry both fields
-    so that the model round trips (formats/pxl-chunks.md 3, AC-PXL-601.4); serialization.md does not list them.
+    so that the model round trips (AC-PXL-601.4); serialization.md does not list them.
   severity: medium
   subsystem: DATA
   required_resolution: List every LayerFlags field including movement_locked and derived in the canonical encoding of Layer, with a default of false when absent for old data.

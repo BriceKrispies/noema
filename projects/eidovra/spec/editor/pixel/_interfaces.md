@@ -14,16 +14,15 @@ This is the partition of rulings-r1 R6.3 for REQ, AC, INV and TEST numbers, and 
 | A (this part) | 001–199 (in use: REQ 002–054, TEST 001–076) | 0450–0456, 0471–0472, 0489, 1156, 1158 |
 | B | 200–399 | 0467–0470, 0473–0480, 0486–0487, 1159 |
 | C | 400–599 | 0457–0466, 0483, 0488 |
-| D | 600–799 | 0481–0482, 0484–0485, 0490–0499, 1150–1155, 1157 |
+| D | 600–799 | 0482, 0484–0485, 0490–0499, 1150–1155, 1157 |
 
-Every ADR number 0450–0499 and every overflow number 1150–1159 (identifiers.md section 1.1) is in exactly one row above; ADR-1152 (the Tiled Mode session setting, `classic-gaps/view.md`; superseded by ADR-1201 where it excluded drawing into the copies) is part D's and ADR-1158 (it amended ADR-0489 items 1 and 2; superseded by ADR-1201) is part A's, ADR-1197 to ADR-1202 (diagonal symmetry, the gradient dynamic, brush slots, the space-key brush transform, Tiled Mode drawing, the View > Show toggles) are part A's, ADR-1159 (OpScope names cels by `CelTarget`, amending ADR-0473 item 4) is part B's, and every number of that range has a file on disk. The ranges
+Every ADR number 0450–0499 and every overflow number 1150–1159 (identifiers.md section 1.1) is in exactly one row above; ADR-1152 (the Tiled Mode session setting, `classic-gaps/view.md`; superseded by ADR-1201 where it excluded drawing into the copies) is part D's and ADR-1158 (it amended ADR-0489 items 1 and 2; superseded by ADR-1201) is part A's, ADR-1197 to ADR-1202 (diagonal symmetry, the gradient dynamic, brush slots, the space-key brush transform, Tiled Mode drawing, the View > Show toggles) are part A's, ADR-1159 (OpScope names cels by `CelTarget`, amending ADR-0473 item 4) is part B's, and every number of that range has a file on disk except one number, retired with the option it decided and not reused. The ranges
 are taken from the decision files in `decisions/` and from the citations of each part's documents:
-ADR-0483 (frame duration, rulings-r1 R6.4) is cited by `structure/frames.md` and is part C's; ADR-0481 (the Steam flag),
-ADR-0482 (keyboard rows without an official default), ADR-0484 (sheet packing, EXP's compiler) and ADR-0485 (the export
+ADR-0483 (frame duration, rulings-r1 R6.4) is cited by `structure/frames.md` and is part C's; ADR-0482 (keyboard rows without an official default), ADR-0484 (sheet packing, EXP's compiler) and ADR-0485 (the export
 scale) are cited by `formats/`, `sheets/`, `shortcuts/` and `classic/part-d.md` and are part D's; ADR-0489 (Tiled Mode,
 REQ-PXL-053; superseded by ADR-1201) is part A's. ADR-0470 (canvas size) is part B's and is cited by part C's `structure/` files. Part B's
 `selection/` files cite ADR-0483 for the clipboard limits, whose decision is ADR-0487 (DEF-PXL-R4-480, part B corrects
-the citation). `structure/_interfaces.md` still assigns ADR-0481 and ADR-0482 to part A and must say part D (raised as
+the citation). `structure/_interfaces.md` still assigns ADR-0482 to part A and must say part D (raised as
 DEF-PXL-R5-420). The zero-byte file `decisions/ADR-0464` (no extension) is not an ADR; `decisions/ADR-0464.md` is part
 C's decision. Its deletion is a file outside this part's write scope and remains with DEF-PXL-R3-302 for the
 coordinator. ADR-0471 and ADR-0472 are part A's records (R2.8 and tool state).

@@ -10,7 +10,7 @@ Companion of `editor/pixel/_interfaces.md` (part A). The part A file is not edit
 | REQ-PXL | 600–799, as assigned by the coordinator | Part D's own sub-ranges are listed below. Contract issue 3. |
 | TEST-PXL | 600–799 (same) | |
 | INV-PXL | 600–605 | `sheets/index.md` §10 (600–602), `classic/part-d.md` (603), `classic/part-d-session.md` §6 (604, 605) |
-| ADR | 0481–0499 | 0490–0499 are accepted and cited by this part. 0481–0483 are new in round 2 (ADR-0481, ADR-0482, ADR-0483). Ruling R6.3. ADR-1229 to ADR-1233 (WG-6836: format set, Export for Twitter, `--noinapp`, power-of-two sheet size, SVG options) are part D's. |
+| ADR | 0482–0499 | 0490–0499 are accepted and cited by this part. 0482–0483 are new in round 2 (ADR-0482, ADR-0483). Ruling R6.3. ADR-1229 to ADR-1233 (WG-6836: format set, Export for Twitter, power-of-two sheet size, SVG options) are part D's. |
 
 Part D's identifiers, by file:
 
@@ -20,7 +20,6 @@ Part D's identifiers, by file:
 | `formats/other-formats.md` | REQ-PXL-640..649 |
 | `formats/modern-formats.md` | REQ-PXL-980..986, 989, 990 (WG-6836) |
 | `sheets/requirements.md` (power-of-two sheet size) | REQ-PXL-987 (WG-6836) |
-| `classic/part-d.md` (`--noinapp`) | REQ-PXL-988 (WG-6836) |
 | `sheets/requirements.md` | REQ-PXL-650..674 |
 | `classic/part-d.md` | REQ-PXL-680..693 |
 | `shortcuts/index.md` | REQ-PXL-700..708 |
@@ -93,7 +92,7 @@ Each item is the outcome of a principal ruling (`architecture/rulings-r1.md`) or
    DEF-UI-R2-460): `cmd:prefs.keymap_bind` lists `err:keymap.unsupported_key` in its Errors. Unbinding is its `chord: None` form and reset is `cmd:prefs.reset` with scope `keymap` (both in UI's file), so no further `prefs` command is requested.
 3. **Identifier partition (ruling R6.3).** Accepted: REQ-PXL and TEST-PXL 600–799 are part D's. Parts A to C use 001–599.
 4. **ADR range (ruling R6.3).** ADR-0491..0499 are accepted and cited. The decisions of this part are
-   ADR-0481 (`--noinapp`, PD-CLI-03; superseded by ADR-1231), ADR-0482 (keyboard rows without an official default, PD-KEY-03), ADR-0483 (zero frame
+   ADR-0482 (keyboard rows without an official default, PD-KEY-03), ADR-0483 (zero frame
    duration on import, ruling R6.4), ADR-0485 (export scale is an exact rational, ADR-0016). The single export-options type and its honour rule
    (`formats/types.md` §2.1, DEF-PXL-R1-607) need no new decision and take no ADR number. Sheet packing belongs to EXP under ADR-0760 (ruling R6.1).
    The sheet export path is ADR-0760 and the sheet metadata key set is ADR-0757, owned by EXP.

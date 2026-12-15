@@ -8,7 +8,7 @@
   reviewed_by: ""
 - id: DEF-PXL-R3-867
   status: open
-  confirm_note: "Reopened. Part A's classic-editing row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner."
+  confirm_note: "Reopened. Part A's classic-editing row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 are in place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner."
   resolution_evidence: "editor/pixel/classic/part-a.md section 2: new row 'Tiled Mode' (source S2, REQ-PXL-053, cmd/qry none, status deliberate-difference ADR-0489); the Preview Window row is added with source S2 in place of 'silent'. New REQ-PXL-053 and AC-PXL-053.1 in classic/part-a.md section 4. New decisions/ADR-0489.md (accepted): Tiled Mode is UI viewport state, no part-A command carries a tiled setting, drawing into repeated copies is not offered. editor/pixel/baseline.md section 2 row S2 lists Preview Window, Tiled Mode and Symmetry by name. The display of repeated copies belongs to UI and is raised as DEF-UI-R4-450. ADR-0489 is listed in decisions/README.md under DEF-PXL-R4-451."
   resolved_by: conv-r4-pxl-a
   reviewed_by: ""

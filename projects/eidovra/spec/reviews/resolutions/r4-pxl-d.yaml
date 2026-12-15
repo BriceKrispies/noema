@@ -16,18 +16,6 @@
   resolved_by: conv-r4-pxl-d
   reviewed_by: confirm-r4-pxl-d
 
-- id: DEF-PXL-R2-440
-  status: resolved
-  resolution_evidence: |-
-    formats/other-formats.md section 5 (FLI paragraph): a speed-0 FLI frame with a 0 ms result is stored as 1 ms with
-    FrameDurationRaised (the FLC rule), and a computed duration above 65,535 ms (speed above 4,587) is refused with
-    err:sprite.format_invalid_field. AC-PXL-647.2 states both. formats/png-gif.md section 4.3: a 0 cs GIF delay is stored
-    as 1 ms with GifZeroDelay, and a delay above 6,553 cs is clamped to 65,535 ms with the new GifDelayClamped warning
-    (formats/types.md section 4). AC-PXL-623.3 (new) states the zero-delay import rule. formats/types.md section 6 lists
-    the FLI rule. pxl-chunks.md section 4.1 rule 11 and AC-PXL-614.1 already state the 1..=65535 range. Part D keeps no stored zero.
-  resolved_by: conv-r4-pxl-d
-  reviewed_by: confirm-r4-pxl-d
-
 - id: DEF-PXL-R3-348
   status: resolved
   resolution_evidence: |-

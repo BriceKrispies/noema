@@ -642,8 +642,7 @@
   required_resolution: In classic/part-b.md, add the Shift+H and Shift+V defaults of shortcuts/index.md section 5 to the cmd:transform.flip row.
   raised_by: conv-r4-pxl-d
   status: resolved
-  resolution_evidence: classic/part-b.md cmd:transform.flip row now cites Shift+H (axis Horizontal) and Shift+V (axis Vertical) with source W17 (verified 2026-12-07), added to the
-    source table; keys match shortcuts/index.md section 5.
+  resolution_evidence: classic/part-b.md cmd:transform.flip row now cites Shift+H (axis Horizontal) and Shift+V (axis Vertical); keys match shortcuts/index.md section 5.
   resolved_by: conv-r5-pxl-b
   reviewed_by: confirm-r5-pxl-b
 - id: DEF-UI-R4-498

@@ -222,7 +222,7 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-40 | Security capabilities and isolation | L6 security | 40 | WP-01, WP-02, WP-04, WP-50 | none | 85 |
 | WP-41 | MCP protocol, tools and hosting | L7 integration | 27 | WP-02, WP-39, WP-40, WP-50 | none | 31 |
 | WP-42 | MCP agent sessions and permissions | L7 integration | 18 | WP-37, WP-40, WP-41, WP-50 | none | 30 |
-| WP-43 | Command-line, SDK and batch export | L7 integration | 55 | WP-03, WP-10, WP-25, WP-26, WP-29, WP-36, WP-39, WP-41, WP-42, WP-50 | none | 57 |
+| WP-43 | Command-line, SDK and batch export | L7 integration | 54 | WP-03, WP-10, WP-25, WP-26, WP-29, WP-36, WP-39, WP-41, WP-42, WP-50 | none | 56 |
 | WP-44 | Asset compilation and raster export | L7 export | 24 | WP-03, WP-06, WP-07, WP-08, WP-09, WP-50 | none | 17 |
 | WP-45 | Engine formats and interoperability | L7 export | 26 | WP-14, WP-15, WP-16, WP-17, WP-44, WP-50 | none | 16 |
 | WP-46 | Performance budgets and measurement | L7 performance | 36 | WP-03, WP-09, WP-10, WP-18, WP-36, WP-50 | none | 34 |
@@ -245,7 +245,7 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-63 | Live editing: rooms, ordered relay, presence and per-actor undo | L7 integration | 18 | WP-02, WP-03, WP-36, WP-37, WP-38, WP-39, WP-41, WP-60, WP-50 | none | 4 |
 | WP-64 | Hosted service: accounts, storage, sync, sharing, hosted agents and abuse controls | L7 integration | 21 | WP-36, WP-37, WP-39, WP-41, WP-42, WP-60, WP-63, WP-50 | none | 3 |
 
-Requirement total: 2940 (the 2566 requirements defined by the area files other than REQ-PRD and REQ-SCN, plus REQ-IMPL-001; section 12). Gate tests are distinct within a package; one test may appear in more than one gate
+Requirement total: 2939 (the 2565 requirements defined by the area files other than REQ-PRD and REQ-SCN, plus REQ-IMPL-001; section 12). Gate tests are distinct within a package; one test may appear in more than one gate
 when it verifies acceptance criteria owned by two packages.
 
 ## 6. Subsystem dependencies

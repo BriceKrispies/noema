@@ -10,7 +10,7 @@
   reviewed_by: confirm-r9-pxl-c
 - id: DEF-PXL-R8-458
   status: resolved
-  resolution_evidence: "structure/slices.md cmd:slice.create states the default colour (0, 0, 255, 255), filled by the boundary and supplied by the decoder (formats/pxl-chunks.md section 3.3); structure/types.md Slice.colour comment now points to it."
+  resolution_evidence: "structure/slices.md cmd:slice.create states the default colour (0, 0, 255, 255), filled by the boundary and supplied by the decoder; structure/types.md Slice.colour comment now points to it."
   resolved_by: conv-r9-pxl-c
   reviewed_by: confirm-r9-pxl-c
 - id: DEF-PXL-R8-781

@@ -14,7 +14,7 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 | Acceptance criteria | AC-PXL-4xx.n, AC-PXL-5xx.n with the number of their requirement | Same numbers as their requirement |
 | Tests | TEST-PXL-400 to TEST-PXL-579 | Numbers equal to the requirements they verify where practical |
 | Invariants | INV-PXL-400 to INV-PXL-408 | `structure/types.md` §11, `tilemaps/tilesets.md` §8 |
-| Decisions | ADR-0457 to ADR-0466, ADR-0483, ADR-0488 | `decisions/`; ADR-0483 is the frame-duration decision (`structure/frames.md` §2); ADR-0488 (sprite-tag playback) supersedes the repeat sentence of ADR-0463. No other number of 0450 to 0499 is claimed by part C; ADR-0470 and ADR-0479 to ADR-0480 are part B, ADR-0481, ADR-0482, ADR-0484 and ADR-0485 part D, ADR-0486 and ADR-0487 part B and ADR-0491 to ADR-0499 part D, as recorded in the one ADR table of `editor/pixel/_interfaces.md` (Partition of the PXL area) |
+| Decisions | ADR-0457 to ADR-0466, ADR-0483, ADR-0488 | `decisions/`; ADR-0483 is the frame-duration decision (`structure/frames.md` §2); ADR-0488 (sprite-tag playback) supersedes the repeat sentence of ADR-0463. No other number of 0450 to 0499 is claimed by part C; ADR-0470 and ADR-0479 to ADR-0480 are part B, ADR-0482, ADR-0484 and ADR-0485 part D, ADR-0486 and ADR-0487 part B and ADR-0491 to ADR-0499 part D, as recorded in the one ADR table of `editor/pixel/_interfaces.md` (Partition of the PXL area) |
 
 ## Consumes
 
@@ -81,7 +81,7 @@ Rulings-r1 R6.3 fixes the partition of the area code `PXL`: part A 001 to 199, p
 
 ## Contract issues
 
-1. **Identifier partition.** Resolved. The one table is the partition of `editor/pixel/_interfaces.md` (Partition of the PXL area), which gives every ADR number of 0450 to 0499 to exactly one part. Part C holds REQ, AC, INV and TEST numbers 400 to 599 (rulings-r1 R6.3) and the ADR numbers 0457 to 0466, 0483 (frame duration) and 0488 (sprite-tag playback). ADR-0467 to ADR-0470 are part B (ADR-0470 is canvas and size), ADR-0481, ADR-0482 and ADR-0484 (sheet packing) are part D. This file's Partition table repeats that row and adds no number of its own.
+1. **Identifier partition.** Resolved. The one table is the partition of `editor/pixel/_interfaces.md` (Partition of the PXL area), which gives every ADR number of 0450 to 0499 to exactly one part. Part C holds REQ, AC, INV and TEST numbers 400 to 599 (rulings-r1 R6.3) and the ADR numbers 0457 to 0466, 0483 (frame duration) and 0488 (sprite-tag playback). ADR-0467 to ADR-0470 are part B (ADR-0470 is canvas and size), ADR-0482 and ADR-0484 (sheet packing) are part D. This file's Partition table repeats that row and adds no number of its own.
 2. **Guide prefix.** Resolved: `data-model/prefixes.md` has the row `gde` for `Guide` (rulings-r1 R3.5). `Id<Guide>` can be created.
 3. **Onion command namespace.** Resolved. `architecture/commands.md` lists `Onion(OnionCommand)` (`onion.*`, PXL) and `architecture/queries.md` lists
    `Onion(OnionQuery)`, so `cmd:onion.set` and `qry:onion.*` route through the command enum.

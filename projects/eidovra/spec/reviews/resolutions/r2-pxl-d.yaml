@@ -19,7 +19,7 @@
   status: open
   confirm_note: "classic/part-d-session.md line 310 still names the palette commands as part B ('Palette edits (palette.*, part B)'). Part B does not own palette; the deficiency asked for palette to be removed from part B and cited to RAS. Correct that row."
   resolution_evidence: |-
-    editor/pixel/formats/_interfaces.md Consumes (PART B row) now lists type:MaskState with its saved slots, cmd:mask.save, cmd:mask.load, cmd:mask.select_rect, cmd:mask.select_all, cmd:mask.deselect and the clipboard commands; cmd:clear, cmd:clipboard.paste_in_place and cmd:palette.* are removed (palette commands are RAS's and unused here). editor/pixel/formats/pxl-chunks.md section 3 (chunk 0x2016 row) maps the legacy mask record to one MaskState.saved slot, the state that cmd:mask.save produces. The Delete key clear command is not in part B and is raised as DEF-PXL-R2-461.
+    editor/pixel/formats/_interfaces.md Consumes (PART B row) now lists type:MaskState with its saved slots, cmd:mask.save, cmd:mask.load, cmd:mask.select_rect, cmd:mask.select_all, cmd:mask.deselect and the clipboard commands; cmd:clear, cmd:clipboard.paste_in_place and cmd:palette.* are removed (palette commands are RAS's and unused here). The Delete key clear command is not in part B and is raised as DEF-PXL-R2-461.
   resolved_by: integ-r2-pxl-d
   reviewed_by: ""
 
@@ -30,18 +30,10 @@
   resolved_by: integ-r2-pxl-d
   reviewed_by: confirm-r2-pxl-d
 
-- id: DEF-PXL-R1-604
-  status: open
-  confirm_note: "Model range is u32 1..=65535 in types.md section 6 and pxl-chunks.md rule 11, but png-gif.md section 4.1 (line 127) still sets duration 0 for a GIF descriptor without a graphic control extension, and AC-PXL-624.2 checks 'has duration 0'. That breaks the zero-never-stored rule of png-gif.md 4.3 and types.md section 6. Store 1 ms with a warning and align AC-PXL-624.2. The header-speed path of pxl-chunks.md rule 11 is raised separately as DEF-PXL-R2-936."
-  resolution_evidence: |-
-    Model rule (ruling R6.4, ADR-0483): formats/types.md section 6 states Frame.duration_ms as u32 in 1..=65535 and never stores zero; formats/types.md section 4 adds warning FrameDurationRaised. Import rule: formats/pxl-chunks.md section 4.1 rule 11 (zero takes header speed, then 1 ms with warning) and section 5.2 (every written duration is non-zero). GIF: formats/png-gif.md section 4.3 (delay 0 gives 1 ms, GifZeroDelay) and section 5.3 (cs rounding, never zero; range 1..=65,535 ms). pxl-chunks-requirements.md REQ-PXL-614 and AC-PXL-614.1 state the same range and the 0 to 1 ms case. AC-PXL-623.1 and AC-PXL-623.2 in png-gif.md use 1..=65,535 ms. sheets/index.md section 7 import default is u32 and consistent. The part C model still says u16 and is raised as DEF-PXL-R2-462.
-  resolved_by: integ-r2-pxl-d
-  reviewed_by: ""
-
 - id: DEF-PXL-R1-605
   status: resolved
   resolution_evidence: |-
-    editor/pixel/formats/types.md now holds the definitions with rust blocks and Owner PXL for ImportOptions, ExportOptions (single definition), FormatId, ImportReport, ExportReport, FrameSelection, LayerSelection, ExternalRef, ExternalKind (new heading), DurationRounding (new heading, ExportReport refers to it), ColourProfileRecord (replaces the ColourProfile reference in formats/_interfaces.md), PxlFormatWarning, DroppedOnExport, TrimMode, SplitMode, ScaleFactor. editor/pixel/formats/pxl-chunks.md section 8 defines type:ProbeResult (new heading) used by qry:sprite.probe. sheets/index.md section 2.1 defines SheetOutput. ExportOptions is the one definition used by pxl-chunks.md section 8 (qry:sprite.encode), png-gif.md section 6 and other-formats.md section 4.2. TileRef, FrameIndex and ExternalTilesetRef are not used by any part D file and are not defined.
+    editor/pixel/formats/types.md now holds the definitions with rust blocks and Owner PXL for ImportOptions, ExportOptions (single definition), FormatId, ImportReport, ExportReport, FrameSelection, LayerSelection, ExternalRef, ExternalKind (new heading), DurationRounding (new heading, ExportReport refers to it), ColourProfileRecord (replaces the ColourProfile reference in formats/_interfaces.md), PxlFormatWarning, DroppedOnExport, TrimMode, SplitMode, ScaleFactor. sheets/index.md section 2.1 defines SheetOutput. ExportOptions is the one definition used by png-gif.md section 6 and other-formats.md section 4.2. TileRef, FrameIndex and ExternalTilesetRef are not used by any part D file and are not defined.
   resolved_by: integ-r2-pxl-d
   reviewed_by: confirm-r2-pxl-d
 
@@ -98,7 +90,7 @@
 - id: DEF-PXL-R1-629
   status: resolved
   resolution_evidence: |-
-    editor/pixel/formats/png-gif.md section 6.3 (rewritten as integer arithmetic on ScaleFactor, ADR-0485) states the scaled size and the source index, and a total output budget of 268,435,456 pixels checked before any pixel is written (err:sprite.export_size_limit). AC-PXL-628.2 and new AC-PXL-628.3 check them. The total decoded-bytes budget of an import (1 GiB) was already in editor/pixel/formats/pxl-chunks.md section 10 and is checked by AC-PXL-613.2 in pxl-chunks-requirements.md. The sheet area limit of sheets/index.md section 5 is unchanged.
+    editor/pixel/formats/png-gif.md section 6.3 (rewritten as integer arithmetic on ScaleFactor, ADR-0485) states the scaled size and the source index, and a total output budget of 268,435,456 pixels checked before any pixel is written (err:sprite.export_size_limit). AC-PXL-628.2 and new AC-PXL-628.3 check them. The sheet area limit of sheets/index.md section 5 is unchanged.
   resolved_by: integ-r2-pxl-d
   reviewed_by: confirm-r2-pxl-d
 
@@ -114,15 +106,15 @@
   status: open
   confirm_note: "ADR-0482 is used for two decisions. decisions/ADR-0482.md is the keyboard decision cited by PD-KEY-03 (classic/part-d.md line 68), but selection/index.md section 13 and REQ-PXL-213 (also cited from color-image files) cite ADR-0482 for bound sprites. That breaks the free-number rule of ruling R6.3. Renumber one of them to a free number in 0450-0499 and update every citation. decisions/README.md also does not list ADR-0481 to ADR-0485."
   resolution_evidence: |-
-    ADR-0481 (PD-CLI-03, --noinapp) and ADR-0482 (PD-KEY-03) are new and cited in editor/pixel/classic/part-d.md section 2. PD-FMT-07 cites REQ-PXL-630 (AC-PXL-630.1), which exists. The identifier range statement in part-d.md (REQ-PXL-650..674 in sheets/requirements.md; 675..679 unassigned, formats/_interfaces.md) is consistent. editor/pixel/classic/part-d-session.md section 2.1: the Reset row is removed (Reset is the operation of REQ-PXL-722 on each group), and REQ-PXL-720 and AC-PXL-720.1 state 17 categories, which equals the number of rows.
+    ADR-0482 (PD-KEY-03) is new and cited in editor/pixel/classic/part-d.md section 2. PD-FMT-07 cites REQ-PXL-630 (AC-PXL-630.1), which exists. The identifier range statement in part-d.md (REQ-PXL-650..674 in sheets/requirements.md; 675..679 unassigned, formats/_interfaces.md) is consistent. editor/pixel/classic/part-d-session.md section 2.1: the Reset row is removed (Reset is the operation of REQ-PXL-722 on each group), and REQ-PXL-720 and AC-PXL-720.1 state 17 categories, which equals the number of rows.
   resolved_by: integ-r2-pxl-d
   reviewed_by: ""
 
 - id: DEF-PXL-R1-701
   status: open
-  confirm_note: "Remnants of the removed sheet job remain: sheets/index.md section 11 (line 483) says sheet rendering is the CanonicalRender job; sheets/requirements.md REQ-PXL-667 (line 214) says rendered by the CanonicalRender job; formats/index.md line 45 says the sprite export writes bytes through Effect::Store, while pxl-chunks.md section 8 uses Effect::WriteFiles; formats/_interfaces.md line 39 lists Effect::Store for encoded file writes. Change each to cmd:export.compile and cmd:export.write."
+  confirm_note: "Remnants of the removed sheet job remain: sheets/index.md section 11 (line 483) says sheet rendering is the CanonicalRender job; sheets/requirements.md REQ-PXL-667 (line 214) says rendered by the CanonicalRender job; formats/index.md line 45 says the sprite export writes bytes through Effect::Store, formats/_interfaces.md line 39 lists Effect::Store for encoded file writes. Change each to cmd:export.compile and cmd:export.write."
   resolution_evidence: |-
-    editor/pixel/sheets/index.md section 3: cmd:sheet.export builds one ExportTarget::Atlas per sheet, calls cmd:export.compile and cmd:export.write (export/compile-pipeline.md; export/atlas-sheet.md). The JobKind::CanonicalRender job and the two Effect::Store writes per sheet are removed. editor/pixel/formats/pxl-chunks.md section 8 (cmd:sprite.export_file) writes through PickFile for the destination token and Effect::WriteFiles(FileWriteRequest) (ruling R2.6). The ownership split is recorded in sheets/index.md section 2.4 and sheets/requirements.md REQ-PXL-653, and in ADR-0484. The EXP and PLAT confirmations are raised as DEF-EXP-R2-460 and DEF-PLAT-R2-460.
+    editor/pixel/sheets/index.md section 3: cmd:sheet.export builds one ExportTarget::Atlas per sheet, calls cmd:export.compile and cmd:export.write (export/compile-pipeline.md; export/atlas-sheet.md). The JobKind::CanonicalRender job and the two Effect::Store writes per sheet are removed. cmd:sprite.export_file writes through PickFile for the destination token and Effect::WriteFiles(FileWriteRequest) (ruling R2.6). The ownership split is recorded in sheets/index.md section 2.4 and sheets/requirements.md REQ-PXL-653, and in ADR-0484. The EXP and PLAT confirmations are raised as DEF-EXP-R2-460 and DEF-PLAT-R2-460.
   resolved_by: integ-r2-pxl-d
   reviewed_by: ""
 
