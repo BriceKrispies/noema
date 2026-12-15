@@ -1,0 +1,111 @@
+"use strict";
+
+function facts(ts,program,files) {
+  const checker = program.getTypeChecker();
+  const owned = new Set(files);
+  const symbols = new Map(), rows = [], keys = new Map();
+  const fileName = sf => sf.fileName.slice("/project/".length);
+  const position = (sf,n) => {
+    const {line,character} = sf.getLineAndCharacterOfPosition(n);
+    return [line+1,character+1];
+  };
+  const span = (sf,n) => [...position(sf,n.getStart(sf)),...position(sf,n.end)];
+  function segment(n) {
+    return ts.SyntaxKind[n.kind] + (n.name ? ":" + n.name.getText(n.getSourceFile()) : "");
+  }
+  function key(n) {
+    if (keys.has(n)) return keys.get(n);
+    const sf = n.getSourceFile();
+    let id = fileName(sf);
+    if (n !== sf) {
+      const label = segment(n);
+      let ordinal = 0;
+      ts.forEachChild(n.parent,c => {
+        if (c === n) return true;
+        if (segment(c) === label) ordinal++;
+      });
+      id = key(n.parent) + "/" + encodeURIComponent(label) + (ordinal ? "#" + ordinal : "");
+    }
+    keys.set(n,id);
+    return id;
+  }
+  function subject(n) {
+    if (!n || !owned.has(n.getSourceFile())) return undefined;
+    const id = key(n);
+    if (!symbols.has(id)) {
+      const sf = n.getSourceFile();
+      symbols.set(id,{id,name:n.name?.getText(sf) || (n === sf ? fileName(sf) : ts.SyntaxKind[n.kind]),
+        kind:ts.SyntaxKind[n.kind],file:fileName(sf),span:span(sf,n.name || n)});
+    }
+    return id;
+  }
+  function unalias(s) {
+    return s && s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s;
+  }
+  function preferred(s) {
+    if (!s) return;
+    return s.valueDeclaration || s.declarations?.[0];
+  }
+  function add(rel,src,dst,n,reason,hint) {
+    if (!src) return;
+    const sf = n.getSourceFile();
+    const row = {rel,src,file:fileName(sf),span:span(sf,n)};
+    if (dst !== undefined) row.dst=dst;
+    else Object.assign(row,{reason,hint:hint || ""});
+    rows.push(row);
+  }
+  const typeText = (t,n) => checker.typeToString(t,n,ts.TypeFormatFlags.NoTruncation);
+  function walk(n,scope) {
+    if (ts.isFunctionLike(n) || ts.isClassLike(n) || ts.isModuleDeclaration(n)) scope = subject(n);
+    if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) {
+      const original = unalias(checker.getSymbolAtLocation(n));
+      const decl = preferred(original);
+      const dest = subject(decl);
+      add("references",scope,dest,n,original ? "outside-project-or-implicit" : "no-checker-symbol",n.text);
+      if (dest !== undefined) {
+        const t = checker.getTypeAtLocation(n);
+        add("type",dest,typeText(t,n),n);
+        if (t.isUnion()) for (const part of t.types) add("type-member",dest,typeText(part,n),n);
+      }
+    }
+    if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+      const expr = n.expression;
+      const ref = ts.isPropertyAccessExpression(expr) ? expr.name : expr;
+      const sym = unalias(checker.getSymbolAtLocation(ref));
+      const decl = preferred(sym);
+      const sig = checker.getResolvedSignature(n)?.declaration;
+      const target = subject(decl);
+      let exact = !!decl && (ts.isFunctionDeclaration(decl) || ts.isClassDeclaration(decl));
+      if (decl && ts.isVariableDeclaration(decl) && (decl.parent.flags & ts.NodeFlags.Const) && decl.initializer)
+        exact = ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer);
+      add("calls",scope,exact ? target : undefined,n,exact ? "outside-project" : "dynamic-dispatch",expr.getText());
+      const signature = subject(sig);
+      if (signature) add("signature",scope,signature,n);
+    }
+    if (ts.isVariableDeclaration(n) && n.initializer && ts.isIdentifier(n.name) &&
+        (n.parent.flags & ts.NodeFlags.Const) && (ts.isStringLiteral(n.initializer) || ts.isNumericLiteral(n.initializer)))
+      add("constant",subject(n),JSON.stringify(ts.isStringLiteral(n.initializer) ? n.initializer.text : Number(n.initializer.text)),n.name);
+    if (ts.isEnumMember(n)) {
+      const value=checker.getConstantValue(n);
+      if (value!==undefined) add("constant",subject(n),JSON.stringify(value),n.name);
+    }
+    ts.forEachChild(n,c => walk(c,scope));
+  }
+  for (const sf of files) {
+    const root = subject(sf);
+    walk(sf,root);
+    const mod = checker.getSymbolAtLocation(sf);
+    for (const exp of mod ? checker.getExportsOfModule(mod) : []) {
+      const original = unalias(exp);
+      const decl = preferred(original);
+      const isTypeOnly = ((exp.flags & ts.SymbolFlags.Alias) && checker.getTypeOnlyAliasDeclaration?.(exp)) ||
+        exp.declarations?.some(d => ts.isExportSpecifier(d) && (d.isTypeOnly || d.parent.parent.isTypeOnly));
+      const value = original && (original.flags & ts.SymbolFlags.Value) && !isTypeOnly;
+      const dest = subject(decl);
+      if (value) add("export-name",root,exp.getName(),sf);
+      add(value ? "exports-value" : "exports-type",root,dest,sf,"outside-project",exp.getName());
+    }
+  }
+  return {symbols:[...symbols.values()],facts:rows};
+}
+module.exports = {facts};
