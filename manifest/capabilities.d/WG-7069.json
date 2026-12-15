@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Edit a native TypeScript function result through a checked project transaction and recover its source through the exact writer.",
+    "status": "implemented",
+    "modules": ["TypeScriptPlugin.NativeEdit", "TypeScriptPlugin.JsCensus", "TypeScriptPlugin.ProjectSource", "TypeScriptMain"],
+    "limitations": [
+      "One directly bound string parameter read in a named synchronous exported return tree, with strict null checking and a supported inverse.",
+      "Requires a complete translatable project, the pinned compiler and the sandboxed Node runner. Runtime evidence covers the supplied cases and replayed host answers."
+    ]
+  }
+]
