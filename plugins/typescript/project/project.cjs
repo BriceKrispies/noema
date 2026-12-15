@@ -88,7 +88,7 @@ function scalarEdit(ts,before,texts,stored,file,symbol,value) {
 
 function editPlan(file) {
   if (!file) throw Error("edit requires --plan FILE");
-  const steps = JSON.parse(fs.readFileSync(file, "utf8"));
+  const steps = JSON.parse(fs.readFileSync(file === "-" ? 0 : file, "utf8").replace(/^\uFEFF/, ""));
   if (!Array.isArray(steps) || !steps.length) throw Error("edit plan must be a nonempty array");
   for (const [i, step] of steps.entries()) {
     if (!step || !["rename", "replace-expression"].includes(step.op))
