@@ -14,6 +14,7 @@
 //! canvas 60000 3 4          # click canvas 60000 at its pixel (3, 4)
 //! stroke 60000 0 0 7 0 7 7  # press on canvas 60000 at the first pixel, move through each following pixel, release at the last
 //! hold 101                  # move onto widget 101 and press the primary button, without releasing
+//! hover 101                 # move onto widget 101 and press nothing (hover fills, tooltips)
 //! release                   # release the primary button where the pointer is
 //! key Enter                 # press and release a key (egui names); modifiers before it: key ctrl shift S
 //! wait 500                  # let 500 ms of program time pass (empty frames)
@@ -65,6 +66,7 @@ fn button_state(ns: &[Node], id: u32) -> Option<(bool, bool)> {
     ns.iter().find_map(|n| match n {
         Node::Button { id: b, enabled, selected, .. } | Node::IconButton { id: b, enabled, selected, .. }
         | Node::GlyphButton { id: b, enabled, selected, .. } | Node::FaceButton { id: b, enabled, selected, .. }
+        | Node::CellButton { id: b, enabled, selected, .. }
         | Node::Tab { id: b, enabled, selected, .. } if *b == id => Some((*enabled, *selected)),
         Node::TabStrip { tabs, selected, .. } if tabs.iter().any(|t| t.id == id) =>
             tabs.iter().position(|t| t.id == id).map(|i| (tabs[i].enabled, i as u32 == *selected)),
@@ -125,6 +127,8 @@ pub fn dump_view(nodes: &[crate::model::Node]) -> String {
                 Node::Hint { rect, label, .. } => ln(out, "hint", None, *rect, "", label.as_str(), "-"),
                 Node::Panel { rect, .. } => ln(out, "panel", None, *rect, "", "", "-"),
                 Node::FaceButton { id, rect, label, face, enabled, selected, .. } => ln(out, "face_button", Some(*id), *rect, &fl(*enabled, *selected),
+                    &format!("{}\t{}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" }), face.pic.name()),
+                Node::CellButton { id, rect, label, face, enabled, selected, .. } => ln(out, "cell_button", Some(*id), *rect, &fl(*enabled, *selected),
                     &format!("{}\t{}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" }), face.pic.name()),
                 Node::Tab { id, rect, label, face, selected, enabled, .. } => ln(out, "tab", Some(*id), *rect, &fl(*enabled, *selected),
                     &format!("{}\t{}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" }), face.pic.name()),
@@ -237,6 +241,12 @@ fn action<P: Program>(s: &mut Session<P>, line: &str) -> Result<(), String> {
             let (x, y) = s.center(id).ok_or(format!("widget {id} is not on screen"))?;
             frame(s, vec![Input::Move(x, y)])?;
             frame(s, vec![Input::Down(x, y)])
+        }
+        "hover" => {
+            let id: u32 = num(it.next(), "id")?;
+            let (x, y) = s.center(id).ok_or(format!("widget {id} is not on screen"))?;
+            frame(s, vec![Input::Move(x, y)])?;
+            frame(s, vec![])
         }
         "release" => {
             let (x, y) = s.pointer().ok_or("release with no pointer position")?;

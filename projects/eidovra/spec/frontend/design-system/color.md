@@ -58,6 +58,7 @@ pub struct ThemeColors {
     pub grid_line: Color32,         // 1 pt line of a cell grid (the timeline), at least 4.5:1 on raised (ADR-1648)
     pub grid_cross: Color32,        // tint of a cell grid's current column and active row, distinct from hover (ADR-1648)
     pub cel_active: Color32,        // fill of a cell grid's active cell, lighter than grid_cross (ADR-1648 item 12a)
+    pub grid_field: Color32,        // the field beside and below a cell grid's cells, set apart from the cells' raised (ADR-1648 item 13)
     // Text
     pub text_primary: Color32,
     pub text_secondary: Color32,
@@ -90,9 +91,9 @@ pub struct ThemeColors {
 | `menu_bar` | `#141619` | `#D3D7DD` |
 | `viewport_checker_a` | `#2E3238` | `#D5D9E0` |
 | `viewport_checker_b` | `#383D45` | `#E8EBF0` |
-| `hover` | `#2F343C` | `#E2E6EC` |
+| `hover` | `#383F4A` | `#E2E6EC` |
 | `menu_hover` | `#3C4350` | `#B0B8C4` |
-| `pressed` | `#343A43` | `#D6DBE3` |
+| `pressed` | `#3F4655` | `#D6DBE3` |
 | `pressed_edge_dark` | `#16181C` | `#7A808B` |
 | `pressed_edge_light` | `#4B525D` | `#FFFFFF` |
 | `control_fill` | `#2F343C` | `#E2E6EC` |
@@ -103,6 +104,7 @@ pub struct ThemeColors {
 | `grid_line` | `#969CA8` | `#646A74` |
 | `grid_cross` | `#434D5F` | `#C8D0DD` |
 | `cel_active` | `#626D84` | `#9AA7BC` |
+| `grid_field` | `#373D47` | `#EDEFF3` |
 | `text_primary` | `#E6E8EB` | `#1A1D22` |
 | `text_secondary` | `#A3A9B3` | `#4A5059` |
 | `text_disabled` | `#5F6670` | `#9AA1AB` |
@@ -120,7 +122,7 @@ pub struct ThemeColors {
 | `info` | `#6CB6F5` | `#1864A8` |
 
 **Grid, selection and icon contrast (ADR-1648).** Three tokens carry rules rather than looks. `grid_line` is the 1-point line of a
-cell grid (the timeline): at least 4.5:1 on `raised`, the grid's table fill, and at least 3:1 on the `hover` and `selection_bg` tints its
+cell grid (the timeline): at least 4.5:1 on `raised`, the grid's table fill, and at least 3:1 on the `hover`, `selection_bg` and `grid_field` tints its
 lines cross, so a grid reads as a table and not as faint scoring (`control_border` is 3.49:1 and stays the border of controls).
 A grid's selection is one family with the tabs' (the tab rule of ADR-1649): surfaces stay neutral and the accent is a 2-point bar or edge. `grid_cross` is the
 muted slate of a grid's current column and active row (the cross-hair), its current item's header cell and its selected row's name cell, which
@@ -135,9 +137,18 @@ section 4.2.
 `accent_hover` changed from `#4C9AE6` to `#448FDB` (dark) so that white glyphs on it pass 3:1
 (section 4.2). Light `accent_hover` is unchanged.
 
-`control_fill` has the same values as `hover` in both themes. It is a separate token so that the workspace
-controls (tool buttons and option fields, `frontend/workspaces/`) name their resting fill by role. Its
-luminances are those of `hover` (section 4.2), so its contrast ratios are those of `hover`.
+`control_fill` has the values `hover` had before ADR-1648 item 13 (`#2F343C` dark, `#E2E6EC` light): its light value equals `hover`'s, its dark
+value is the previous dark `hover`, so the resting fill of the workspace controls (tool buttons and option fields, `frontend/workspaces/`)
+does not change when the dark `hover` is raised to be visible on a frameless grid cell. It is a separate token so that those controls name
+their resting fill by role. Its luminances are the previous `hover`'s (section 4.2), so its contrast ratios are the previous `hover`'s.
+
+**Hover, pressed and the field of a grid (ADR-1648 item 13).** A cell control with no frame (`CellButton`, `chrome.md` section 2.3) shows
+hover and pressed only by its fill, so the dark `hover` and `pressed` are lighter than they were: `hover` `#383F4A` is 1.28:1 on
+`raised` (was 1.09:1) and `pressed` `#3F4655` is 1.44:1 (was 1.19:1); the light values are unchanged (1.25:1 and 1.39:1). `grid_field`
+is the colour of the field beside and below a grid's cells: a grey set apart from the cells' `raised` (1.25:1 dark, lighter than the
+cells; 1.15:1 light, where it is darker than the white cells, because nothing is lighter than white), with the hint text
+(`text_secondary`) at least 4.5:1 on it and `grid_line` at least 3:1 on it. The consequence of the lighter dark `hover` and `pressed` is
+in section 4.2: `text_secondary` and `error` are no longer placed on them.
 
 Selection text is `text_primary` in both themes. Selected text on `selection_bg` is therefore the
 same colour token as unselected text.
@@ -172,10 +183,10 @@ def theme.dark.menu_hover :: ui.color.
 theme.dark.menu_hover := Color(60, 67, 80, 255).
 
 def theme.dark.hover :: ui.color.
-theme.dark.hover := Color(47, 52, 60, 255).
+theme.dark.hover := Color(56, 63, 74, 255).
 
 def theme.dark.pressed :: ui.color.
-theme.dark.pressed := Color(52, 58, 67, 255).
+theme.dark.pressed := Color(63, 70, 85, 255).
 
 def theme.dark.pressed_edge_dark :: ui.color.
 theme.dark.pressed_edge_dark := Color(22, 24, 28, 255).
@@ -230,6 +241,9 @@ theme.dark.grid_cross := Color(67, 77, 95, 255).
 
 def theme.dark.cel_active :: ui.color.
 theme.dark.cel_active := Color(98, 109, 132, 255).
+
+def theme.dark.grid_field :: ui.color.
+theme.dark.grid_field := Color(55, 61, 71, 255).
 
 def theme.dark.icon_disabled :: ui.color.
 theme.dark.icon_disabled := Color(124, 130, 140, 255).
@@ -338,6 +352,9 @@ theme.light.grid_cross := Color(200, 208, 221, 255).
 def theme.light.cel_active :: ui.color.
 theme.light.cel_active := Color(154, 167, 188, 255).
 
+def theme.light.grid_field :: ui.color.
+theme.light.grid_field := Color(237, 239, 243, 255).
+
 def theme.light.icon_disabled :: ui.color.
 theme.light.icon_disabled := Color(134, 140, 150, 255).
 
@@ -445,6 +462,9 @@ theme.grid_cross(T) := ( T == 0 -> theme.dark.grid_cross ; theme.light.grid_cros
 def theme.cel_active :: int -> ui.color.
 theme.cel_active(T) := ( T == 0 -> theme.dark.cel_active ; theme.light.cel_active ).
 
+def theme.grid_field :: int -> ui.color.
+theme.grid_field(T) := ( T == 0 -> theme.dark.grid_field ; theme.light.grid_field ).
+
 def theme.icon_disabled :: int -> ui.color.
 theme.icon_disabled(T) := ( T == 0 -> theme.dark.icon_disabled ; theme.light.icon_disabled ).
 
@@ -491,7 +511,7 @@ theme.info(T) := ( T == 0 -> theme.dark.info ; theme.light.info ).
 | Warning | unchanged | `warning` for the message | unchanged |
 | Checked toggle | `accent` | `on_accent` glyph | `accent` |
 | Checked toggle hover | `accent_hover` | `on_accent` glyph | `accent_hover` |
-| Destructive button label | `raised`, `hover` or `pressed` | `error` in default and hover; `text_primary` when pressed | `control_border` |
+| Destructive button label | `raised`, `hover` or `pressed` | `error` in default (on `raised`); `text_primary` when hovered or pressed | `control_border` |
 | Text field caret | n/a | caret `accent` 1 pt wide | n/a |
 
 Chrome surfaces not listed use the surface hierarchy: `app_background` behind docks, `panel` for
@@ -533,7 +553,7 @@ rounded to two decimals only for display.
 ### 4.2 Computed ratios
 
 Dark theme. Luminances: app_background 0.01219, sunken 0.00908, panel 0.01829, raised 0.02703,
-selection_bg 0.05590, hover 0.03385, pressed 0.04160, text_primary 0.80515, text_secondary 0.39442,
+selection_bg 0.05590, hover 0.04890, pressed 0.06093, control_fill 0.03385, grid_field 0.04605, text_primary 0.80515, text_secondary 0.39442,
 text_disabled 0.13102, accent 0.24448, accent_hover 0.2599, error 0.32901, warning 0.42001,
 success 0.33600, info 0.43220, control_border 0.21877, menu_bar 0.00793, menu_hover 0.05554, grid_line 0.33088,
 accent_fill 0.18114, icon_disabled 0.22144, grid_cross 0.07327, cel_active 0.15200.
@@ -544,23 +564,23 @@ accent_fill 0.18114, icon_disabled 0.22144, grid_cross 0.07327, cel_active 0.152
 | text_primary on sunken | 14.47 | 4.5 | pass |
 | text_primary on panel | 12.52 | 4.5 | pass |
 | text_primary on raised | 11.10 | 4.5 | pass |
-| text_primary on hover | 10.20 | 4.5 | pass |
+| text_primary on hover | 8.65 | 4.5 | pass |
 | text_primary on menu_bar | 14.77 | 4.5 | pass |
 | text_secondary on menu_bar | 7.67 | 4.5 | pass |
 | text_primary on menu_hover | 8.10 | 4.5 | pass |
-| text_primary on pressed | 9.34 | 4.5 | pass |
+| text_primary on pressed | 7.71 | 4.5 | pass |
 | text_primary on control_fill | 10.20 | 4.5 | pass |
 | control_border on control_fill | 3.21 | 3.0 | pass |
 | text_primary on selection_bg | 8.08 | 4.5 | pass |
 | text_secondary on sunken | 7.52 | 4.5 | pass |
 | text_secondary on panel | 6.51 | 4.5 | pass |
 | text_secondary on raised | 5.77 | 4.5 | pass |
-| text_secondary on hover | 5.30 | 4.5 | pass |
-| text_secondary on pressed | 4.85 | 4.5 | pass |
+| text_secondary on hover | 4.49 | 4.5 | fail: not a permitted placement (section 4.3) |
+| text_secondary on pressed | 4.00 | 4.5 | fail: not a permitted placement (section 4.3) |
 | error on panel | 5.55 | 4.5 | pass |
 | error on raised | 4.92 | 4.5 | pass |
-| error on hover | 4.52 | 4.5 | pass |
-| error on pressed | 4.14 | 4.5 | fail: not a permitted placement (section 4.3) |
+| error on hover | 3.83 | 4.5 | fail: not a permitted placement (section 4.3) |
+| error on pressed | 3.42 | 4.5 | fail: not a permitted placement (section 4.3) |
 | warning on panel | 6.88 | 4.5 | pass |
 | success on panel | 5.65 | 4.5 | pass |
 | info on panel | 7.06 | 4.5 | pass |
@@ -571,14 +591,14 @@ accent_fill 0.18114, icon_disabled 0.22144, grid_cross 0.07327, cel_active 0.152
 | control_border on raised | 3.49 | 3.0 | pass |
 | control_border on panel | 3.94 | 3.0 | pass |
 | grid_line on raised | 4.94 | 4.5 | pass (ADR-1648: a cell grid line is held to the text threshold) |
-| grid_line on hover | 4.54 | 3.0 | pass |
+| grid_line on hover | 3.85 | 3.0 | pass |
 | grid_line on selection_bg | 3.59 | 3.0 | pass |
 | on_accent on accent_fill | 4.54 | 4.5 | pass, text allowed |
 | accent_fill on raised | 3.00 | 3.0 | pass |
 | icon_disabled on raised | 3.52 | 3.0 | pass |
 | icon_disabled on panel | 3.97 | 3.0 | pass |
 | grid_cross on raised | 1.60 | tint | the cross-hair tint, a muted slate told from the `raised` field (ADR-1648 item 12b) |
-| grid_cross on hover | 1.47 | tint | told from `hover` |
+| grid_cross on hover | 1.25 | tint | told from `hover` |
 | grid_line on grid_cross | 3.09 | 3.0 | pass |
 | text_primary on grid_cross | 6.94 | 4.5 | pass, text allowed (the active layer's name, a cel dot on a tinted crossing) |
 | accent on raised | 3.83 | 3.0 | pass (the playback head; the 2 pt bars stand against `raised` on one side) |
@@ -589,9 +609,17 @@ accent_fill 0.18114, icon_disabled 0.22144, grid_cross 0.07327, cel_active 0.152
 | raised on panel | 1.13 | surface | the timeline's field below its toolbar (ADR-1648 item 11b) |
 | text_disabled on raised | 2.35 | faint | the ring of an empty crossing, faint on purpose (ADR-1648 item 11a) |
 | text_disabled on panel | 2.65 | exempt | information |
+| hover on raised | 1.28 | fill | a hovered frameless cell is told from the cell at rest (ADR-1648 item 13) |
+| pressed on raised | 1.44 | fill | a held or latched frameless cell |
+| pressed on grid_cross | 1.11 | fill | a held cell in the active row barely changes; the held state is short and the glyph does not move (ADR-1648 item 13) |
+| grid_field on raised | 1.25 | surface | the field beside and below the cells, lighter than the cells (ADR-1648 item 13) |
+| grid_field on grid_cross | 1.28 | tint | the cross-hair is told from the field |
+| text_primary on grid_field | 8.91 | 4.5 | pass |
+| text_secondary on grid_field | 4.62 | 4.5 | pass (the empty-state hint on the field) |
+| grid_line on grid_field | 3.97 | 3.0 | pass |
 
 Light theme. Luminances: app_background 0.82850, panel 0.92091, raised 1.00000, sunken 0.74324,
-hover 0.78823, pressed 0.70506, selection_bg 0.75100, text_primary 0.01211, text_secondary 0.07918,
+hover 0.78823, pressed 0.70506, grid_field 0.86209, selection_bg 0.75100, text_primary 0.01211, text_secondary 0.07918,
 text_disabled 0.35316, accent 0.16290, error 0.11061, warning 0.12711, success 0.14656,
 info 0.12125, control_border 0.21436, menu_bar 0.67670, menu_hover 0.47497, grid_line 0.14278, accent_fill 0.16264,
 icon_disabled 0.26027, grid_cross 0.62612, cel_active 0.38138.
@@ -643,6 +671,11 @@ icon_disabled 0.26027, grid_cross 0.62612, cel_active 0.38138.
 | raised on panel | 1.08 | surface | the timeline's field below its toolbar |
 | text_disabled on raised | 2.61 | faint | the ring of an empty crossing |
 | text_disabled on panel | 2.41 | exempt | information |
+| grid_field on raised | 1.15 | surface | the field is darker than the white cells: nothing is lighter than white (ADR-1648 item 13) |
+| grid_field on grid_cross | 1.35 | tint | the cross-hair is told from the field |
+| text_primary on grid_field | 14.68 | 4.5 | pass |
+| text_secondary on grid_field | 7.06 | 4.5 | pass (the empty-state hint on the field) |
+| grid_line on grid_field | 4.73 | 3.0 | pass |
 
 No accent text pair exists: `accent` is not a text colour (section 1). The light minimum text ratio
 for `text_primary`, `text_secondary` and the four state colours on a placed surface is 4.94
@@ -652,10 +685,11 @@ for `text_primary`, `text_secondary` and the four state colours on a placed surf
 
 The text colour placements that the component documents make are exactly the pairs of section 4.2
 whose text token is one of `text_primary`, `text_secondary`, `error`, `warning`, `success`, `info`,
-and whose surface is `panel`, `raised`, `sunken`, `hover`, `pressed`, `control_fill`, `selection_bg` or
-`app_background`. A component may place `error` text only on `panel`, `raised` or `hover`. Error
-text on `pressed` is not a placement, so the Destructive button label changes to `text_primary`
-when pressed (section 3).
+and whose surface is `panel`, `raised`, `sunken`, `hover`, `pressed`, `control_fill`, `selection_bg`,
+`grid_field` or `app_background`, and whose ratio passes (a pair marked fail in section 4.2 is not a placement). A component may place
+`error` text only on `panel` or `raised`, and `text_secondary` text only on surfaces other than the dark `hover` and `pressed`. Error text on
+`hover` or `pressed` is not a placement, so the Destructive button label changes to `text_primary` when hovered or pressed
+(section 3; ADR-1648 item 13).
 
 Non-text glyphs use the 3:1 rule of SC 1.4.11 against the fill they sit on: the checked-toggle glyph
 `on_accent` on `accent` (3.57:1 dark, 4.93:1 light) and on `accent_hover` (3.39:1 dark).

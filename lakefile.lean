@@ -682,11 +682,14 @@ input_dir tsProjectFrontend where
 input_dir tsExporter where
   path := "plugins/typescript/export"
 
+input_file tsAgreementDriver where
+  path := "plugins/typescript/agreement/driver.mjs"
+
 input_file tsCompilerPins where
   path := "plugins/typescript/pins.json"
 
 lean_exe noemats where
-  needs := #[tsProjectFrontend, tsExporter, tsCompilerPins]
+  needs := #[tsProjectFrontend, tsExporter, tsCompilerPins, tsAgreementDriver]
   exeName := "noema-ts"
   root := `TypeScriptMain
   srcDir := "plugins/typescript"

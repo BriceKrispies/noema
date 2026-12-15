@@ -1467,6 +1467,14 @@ pub fn describe(n: &Node) -> Option<(&model::At, Role, States, String, String, u
             enabled,
             selected,
             ..
+        }
+        | Node::CellButton {
+            id,
+            at,
+            label,
+            enabled,
+            selected,
+            ..
         } => (
             at,
             button_role(at.role),
@@ -1576,6 +1584,7 @@ pub fn node_rect(n: &Node) -> Option<model::Rect> {
         | Node::Surface { rect, .. }
         | Node::Panel { rect, .. }
         | Node::FaceButton { rect, .. }
+        | Node::CellButton { rect, .. }
         | Node::Dropdown { rect, .. }
         | Node::Checkbox { rect, .. }
         | Node::Spin { rect, .. }

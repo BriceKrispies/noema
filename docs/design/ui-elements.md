@@ -74,6 +74,11 @@ Event: `Click(id)` (existing). `selected` draws the `open`/pressed look and sets
 Host drawing: the widget visuals of the state (`rect` with `corner_radius`, `bg_stroke`), then the face centred in the
 content box. Theme tokens: `Style.widgets`, `Style.pressed`, `Style.controls` (section 9).
 
+### 4.1a `CellButton`: a frameless cell control (WG-7007)
+
+`CellButton` has the fields of `FaceButton` and paints no frame: nothing at rest, the rectangle filled on hover, hold and `selected`.
+It is for a control in a cell of a grid. See `ui-cell-button.md`.
+
 ### 4.2 `Dropdown`: combobox with an option list
 
 ```text

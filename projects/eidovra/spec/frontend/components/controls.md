@@ -100,10 +100,10 @@ The width is the label width plus padding, clamped to the minimum width. A label
 - `DefaultAction` (dialog button that Enter activates): as `Default` plus a 1 pt `accent` border
   replacing `control_border` (item 12 of the accent-role list). No accent fill is used, because white
   text on the dark accent is 3.57:1 and fails the 4.5:1 text rule (`color.md` section 4.2).
-- `Destructive`: as `Default` with label `error` in the default and hover states (`error` on `raised`
-  is 6.54:1 light and 4.92:1 dark; `error` on `hover` is 4.52:1 dark). When pressed the label is
-  `text_primary`, because `error` on `pressed` is 4.14:1 dark and is not a permitted placement
-  (`color.md` section 4.3). The Destructive border is `control_border` in every state.
+- `Destructive`: as `Default` with label `error` in the default state (`error` on `raised`
+  is 6.54:1 light and 4.92:1 dark). When hovered or pressed the label is
+  `text_primary`, because `error` on `hover` is 3.83:1 dark and on `pressed` 3.42:1 dark and neither is a permitted placement
+  (`color.md` section 4.3, ADR-1648 item 13). The Destructive border is `control_border` in every state.
 
 **States:** section 1.2. The pressed state is shown from pointer down until release.
 
@@ -438,7 +438,7 @@ expect := [dispatch_count_after_space == 1, dispatch_count_after_enter == 1, dis
 
 #### AC-UI-202.3 — Destructive label
 
-- **Criterion:** A Destructive button's label is `error` in the default and hover states and `text_primary` in the pressed state, in both themes (golden pixel sampling of the glyph interiors).
+- **Criterion:** A Destructive button's label is `error` in the default state and `text_primary` in the hover and pressed states, in both themes (golden pixel sampling of the glyph interiors).
 - **Verification:** golden-image
 - **Class:** exact
 
@@ -446,9 +446,9 @@ expect := [dispatch_count_after_space == 1, dispatch_count_after_enter == 1, dis
 kind := golden_image.
 given := [button(role(Destructive())), themes([Dark(), Light()]), states([Default(), Hover(), Pressed()])].
 do := [render_button_and_sample_glyph_interiors()].
-golden := expected_label_colour(default("error"), hover("error"), pressed("text_primary")).
+golden := expected_label_colour(default("error"), hover("text_primary"), pressed("text_primary")).
 tolerance := exact.
-expect := [label_colour(Default()) == "error", label_colour(Hover()) == "error", label_colour(Pressed()) == "text_primary"].
+expect := [label_colour(Default()) == "error", label_colour(Hover()) == "text_primary", label_colour(Pressed()) == "text_primary"].
 ```
 
 ### REQ-UI-203 — Icon buttons and toggles

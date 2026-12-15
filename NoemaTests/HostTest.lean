@@ -271,7 +271,7 @@ def checks (write : Bool) : IO Nat := do
        "SurfacePointer(u32,i64,i64,u8,u8,u8,u32)", "Toggled(u32,bool)", "Choice(u32,u32)"])
     "std.app.Event lists the host's results with their types, then Started, the commits, Wheel, Key, Fault, SurfacePointer, Toggled and Choice" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
-      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group", "Scoped", "NamedText", "TabStrip"])
+      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group", "Scoped", "NamedText", "TabStrip", "CellButton"])
     "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton, Hint, Surface, the elements of WG-6898 and the addressed scopes and texts of WG-6968 (owner decisions A1 WG-6830, WG-6857, WG-6874, 2026-12-13; WG-6968 2026-12-14)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot

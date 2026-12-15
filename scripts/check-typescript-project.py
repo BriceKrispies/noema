@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import struct
 import tempfile
@@ -39,9 +40,8 @@ def main():
         original = tmp / "corpus/web"
         db = tmp / "project.db"
         cmd = [prefix, "project"]
-        flags = ["--repo", "quarry-web", "--db", db, "--tslib", lib]
-
         def use(action, *extra, ok=True):
+            flags = ["--repo", "quarry-web", "--db", db, "--tslib", lib]
             return run(*cmd, action, *flags, *extra, ok=ok)
 
         def compile_project(root, out):
@@ -84,6 +84,13 @@ def main():
                 raise ValueError(("lowered function disagrees with Node", rows, expected))
 
         result = json.loads(use("ingest", "--root", original).splitlines()[-1])
+        # Everything below runs against a new store populated from native
+        # clauses. The old database never supplies a source file to the writer.
+        restore = runpy.run_path(str(repo / "plugins/typescript/adversarial/semantic/restore.py"))["restore_project"]
+        restored = tmp / "restored.db"
+        report = restore(binary, db, restored, tmp / "clauses")
+        db = restored
+        print("Restored Quarry from native clauses.", report.splitlines()[0], flush=True)
         original_js = compile_project(original, tmp / "initial-js")
         emitted = {"/project/dist/" + name: digest(data) for name, data in original_js.items()}
         if emitted != result["outputs"]:

@@ -1,0 +1,169 @@
+{
+  "initial": {
+    "1": {
+      "q1": "tariff.ts#overage",
+      "q2": "4",
+      "q3": "number",
+      "probe": [
+        7,
+        7,
+        10,
+        14,
+        20,
+        32,
+        56
+      ],
+      "files": {
+        "src/index.ts": "cabab50d1447fb8710d1ad46c4ebf66bed069f4ba1a9d05368a21a12e62ff983",
+        "src/invoice.ts": "87f64b859e7fe39d8a17528e06d972a44641634b3f223fba26bb567a09f73245",
+        "src/plan.ts": "630f335e1e475d129047ec4ae74005e4636bc65e4d18ea8b9cb181baf84b9130",
+        "src/tariff.ts": "547ff2ff6c869fa4f82a6b42cca9d854a2090b7c5a2299d45bfff7509cc90da8",
+        "tsconfig.json": "729243d1ee5973250d534eb8763637b4f24de9c27fdfce1604fda998c3c8ffac"
+      }
+    },
+    "2": {
+      "q1": [
+        "index.ts#forecast",
+        "invoice.ts#invoice"
+      ],
+      "q2": "invoice.ts#net.overage",
+      "q3": "invoice.ts#invoice.units",
+      "probe": [
+        7,
+        7,
+        10,
+        14,
+        20,
+        32,
+        56
+      ],
+      "files": {
+        "src/index.ts": "cabab50d1447fb8710d1ad46c4ebf66bed069f4ba1a9d05368a21a12e62ff983",
+        "src/invoice.ts": "9843ca4d17d34c77e212ee5ea1b55a907b0f957096fa119c88bc2cfe133f964c",
+        "src/plan.ts": "e609de5c07acfa610f8e67e718fda25a2964ab7068814bd3a6bbc65c9b682228",
+        "src/tariff.ts": "df43f11c86945945e7ec53eb501e4b18439d4397607c2c67fcd940f1e1309c20",
+        "tsconfig.json": "729243d1ee5973250d534eb8763637b4f24de9c27fdfce1604fda998c3c8ffac"
+      }
+    },
+    "3": {
+      "q1": [
+        "index.ts#forecast->tariff.ts#excessFee",
+        "index.ts#probe->index.ts#forecast",
+        "index.ts#probe->invoice.ts#invoice",
+        "invoice.ts#invoice->tariff.ts#excessFee"
+      ],
+      "q2": {
+        "base": "number",
+        "usage.billed": "number",
+        "usage.units": "number"
+      },
+      "q3": [
+        7,
+        0,
+        0,
+        3,
+        10
+      ],
+      "probe": [
+        7,
+        9,
+        13,
+        21,
+        29,
+        45,
+        77
+      ],
+      "files": {
+        "src/index.ts": "ede0335626abd32ded94df57b97d598823463c7d4dab05a439ce271361bda061",
+        "src/invoice.ts": "9843ca4d17d34c77e212ee5ea1b55a907b0f957096fa119c88bc2cfe133f964c",
+        "src/plan.ts": "e609de5c07acfa610f8e67e718fda25a2964ab7068814bd3a6bbc65c9b682228",
+        "src/tariff.ts": "e1c1758f0e051b2caf05fd658b6c6adebd5c40b36056eb19932ee0be6835f346",
+        "tsconfig.json": "729243d1ee5973250d534eb8763637b4f24de9c27fdfce1604fda998c3c8ffac"
+      }
+    }
+  },
+  "variant": {
+    "1": {
+      "q1": "tariff.ts#overage",
+      "q2": "4",
+      "q3": "number",
+      "probe": [
+        7,
+        7,
+        10,
+        14,
+        20,
+        32,
+        56
+      ],
+      "files": {
+        "src/index.ts": "cabab50d1447fb8710d1ad46c4ebf66bed069f4ba1a9d05368a21a12e62ff983",
+        "src/invoice.ts": "8b36cb80c92e5e754ab8f2c1422f15141246e50e2381d2d8879fa7841e45f9d4",
+        "src/plan.ts": "630f335e1e475d129047ec4ae74005e4636bc65e4d18ea8b9cb181baf84b9130",
+        "src/tariff.ts": "547ff2ff6c869fa4f82a6b42cca9d854a2090b7c5a2299d45bfff7509cc90da8",
+        "tsconfig.json": "729243d1ee5973250d534eb8763637b4f24de9c27fdfce1604fda998c3c8ffac"
+      }
+    },
+    "2": {
+      "q1": [
+        "index.ts#forecast",
+        "invoice.ts#invoice"
+      ],
+      "q2": "invoice.ts#net.overage",
+      "q3": "invoice.ts#invoice.units",
+      "probe": [
+        7,
+        7,
+        10,
+        14,
+        20,
+        32,
+        56
+      ],
+      "files": {
+        "src/index.ts": "cabab50d1447fb8710d1ad46c4ebf66bed069f4ba1a9d05368a21a12e62ff983",
+        "src/invoice.ts": "3cd844a6532c0dfe4bb8124dd042cf6bbb8f9539de4056aeeab9e51fd8deba8f",
+        "src/plan.ts": "e609de5c07acfa610f8e67e718fda25a2964ab7068814bd3a6bbc65c9b682228",
+        "src/tariff.ts": "df43f11c86945945e7ec53eb501e4b18439d4397607c2c67fcd940f1e1309c20",
+        "tsconfig.json": "729243d1ee5973250d534eb8763637b4f24de9c27fdfce1604fda998c3c8ffac"
+      }
+    },
+    "3": {
+      "q1": [
+        "index.ts#forecast->tariff.ts#excessFee",
+        "index.ts#probe->index.ts#forecast",
+        "index.ts#probe->invoice.ts#invoice",
+        "invoice.ts#invoice->tariff.ts#excessFee"
+      ],
+      "q2": {
+        "base": "number",
+        "usage.billed": "number",
+        "usage.meter.channel": "string",
+        "usage.units": "number"
+      },
+      "q3": [
+        7,
+        0,
+        0,
+        3,
+        10
+      ],
+      "probe": [
+        7,
+        9,
+        13,
+        21,
+        29,
+        45,
+        77
+      ],
+      "files": {
+        "src/index.ts": "ede0335626abd32ded94df57b97d598823463c7d4dab05a439ce271361bda061",
+        "src/invoice.ts": "3cd844a6532c0dfe4bb8124dd042cf6bbb8f9539de4056aeeab9e51fd8deba8f",
+        "src/plan.ts": "e609de5c07acfa610f8e67e718fda25a2964ab7068814bd3a6bbc65c9b682228",
+        "src/tariff.ts": "e1c1758f0e051b2caf05fd658b6c6adebd5c40b36056eb19932ee0be6835f346",
+        "tsconfig.json": "729243d1ee5973250d534eb8763637b4f24de9c27fdfce1604fda998c3c8ffac"
+      }
+    }
+  }
+}

@@ -54,6 +54,7 @@ pub fn name_of(n: &Node) -> String {
         Node::Canvas { id, label, .. } => q("Canvas", *id, label.as_str()),
         Node::Surface { id, label, .. } => q("Surface", *id, label.as_str()),
         Node::FaceButton { id, label, .. } => q("FaceButton", *id, label.as_str()),
+        Node::CellButton { id, label, .. } => q("CellButton", *id, label.as_str()),
         Node::Tab { id, label, .. } => q("Tab", *id, label.as_str()),
         Node::Dropdown { id, label, .. } => q("Dropdown", *id, label.as_str()),
         Node::Checkbox { id, label, .. } => q("Checkbox", *id, label.as_str()),
@@ -72,7 +73,7 @@ fn space_rect(n: &Node) -> Option<Rect> {
     match n {
         Node::Button { rect, .. } | Node::IconButton { rect, .. } | Node::GlyphButton { rect, .. } | Node::Number { rect, .. }
         | Node::Field { rect, .. } | Node::Canvas { rect, .. } | Node::Surface { rect, .. } | Node::Text { rect, .. } | Node::NamedText { rect, .. }
-        | Node::FaceButton { rect, .. } | Node::Tab { rect, .. } | Node::Dropdown { rect, .. } | Node::Checkbox { rect, .. }
+        | Node::FaceButton { rect, .. } | Node::CellButton { rect, .. } | Node::Tab { rect, .. } | Node::Dropdown { rect, .. } | Node::Checkbox { rect, .. }
         | Node::Spin { rect, .. } | Node::Slider { rect, .. } | Node::Image { rect, .. } | Node::TabStrip { rect, .. } => Some(*rect),
         _ => None,
     }
@@ -139,7 +140,7 @@ pub fn text_overflow(n: &Node, c: &Controls, pad: (f32, f32), measure: &dyn Fn(&
             let s = one(text);
             ((c.check_size as f32 + c.text_gap as f32 + s.0, s.1.max(c.check_size as f32)), (rect.w as f32, rect.h as f32), name_of(n))
         }
-        Node::FaceButton { rect, face, .. } | Node::Tab { rect, face, .. } | Node::Dropdown { rect, face, .. } => {
+        Node::FaceButton { rect, face, .. } | Node::CellButton { rect, face, .. } | Node::Tab { rect, face, .. } | Node::Dropdown { rect, face, .. } => {
             if !face.show_text { return None; }
             let fs = crate::ui::controls::face_size(measure, face, c);
             ((fs.w, fs.h), (rect.w as f32, rect.h as f32), name_of(n))
