@@ -34,10 +34,10 @@ area edits a source row.
 
 | Source | One capability per | Id form | Why this grain |
 |---|---|---|---|
-| Classic-editing parity matrix, parts A to D | row of the `Feature` (part D: `Row`, `Feature`) table | `cap:pxl.<part>.<slug of the feature>` | The owner's request is full classic-editing parity; a row is the finest unit the matrices state |
+| Classic-editing matrix, parts A to D | row of the `Feature` (part D: `Row`, `Feature`) table | `cap:pxl.<part>.<slug of the feature>` | The owner's request is full coverage of classic editing; a row is the finest unit the matrices state |
 | Part D preferences and part D session | file | `cap:pxl.part-d-preferences`, `cap:pxl.part-d-session` | Lists of settings and session fields; one proof that they take effect and persist, not one per setting |
-| Parity gap files (`editor/pixel/classic-gaps/*.md`) | file | `cap:pxl.gap.<stem>` | Each file is one themed group of gap rows |
-| Product requirements of brief sections 5 to 7 and 9 to 17 | `REQ-PRD` of the coverage table of `requirements/product.md` that some criterion shows by a method a person can drive | `cap:prd.<number>` | Brief sections 1 to 4 and 18 to 24 are architecture, process, performance and verification obligations; section 8 is the parity rows. A requirement all of whose criteria use `inspection`, `static-analysis`, `perf-regression`, `fuzz`, `property`, `exhaustive` or `numerical` is not driven by a person |
+| Classic-editing gap files (`editor/pixel/classic-gaps/*.md`) | file | `cap:pxl.gap.<stem>` | Each file is one themed group of gap rows |
+| Product requirements of brief sections 5 to 7 and 9 to 17 | `REQ-PRD` of the coverage table of `requirements/product.md` that some criterion shows by a method a person can drive | `cap:prd.<number>` | Brief sections 1 to 4 and 18 to 24 are architecture, process, performance and verification obligations; section 8 is the classic-editing rows. A requirement all of whose criteria use `inspection`, `static-analysis`, `perf-regression`, `fuzz`, `property`, `exhaustive` or `numerical` is not driven by a person |
 | Panels | file of `frontend/panels/` that defines a `ui:` element | `cap:ui.panel.<stem>` | One proof that the panel opens and its primary control changes what the person sees |
 | Workspaces | file of `frontend/workspaces/` that defines a `ui:` element | `cap:ui.workspace.<stem>` | One proof that the workspace is reachable and shows its panels |
 | Journey variants | entry of the journey table of section 2.3 | `cap:journey.<slug>` | One full save, close, relaunch, load, edit, save lifecycle per distinct save or load path (section 3.5) |
@@ -45,11 +45,11 @@ area edits a source row.
 A slug is the lower-case feature name with every run of other characters replaced by `-`, cut at 56 characters; a repeated slug in one part
 takes `-2`, `-3` in file order, so a row inserted above a repeated one moves the suffixes: a reviewer rereads every scenario of a `-N` id when rows above it change (the owner decision on a stable row key is open, section 12). Renaming a row changes its id, which uncovers its scenario: that is intended, the scenario is reread against the new row.
 
-**Overlap.** One person action can be the subject of a parity row, a product requirement and a panel at once. They stay separate capabilities, each proved by its own check on its own claim, and one scenario may list them together as `primary` (section 6 rule 2); there is no second gesture for the second row.
+**Overlap.** One person action can be the subject of a classic-editing row, a product requirement and a panel at once. They stay separate capabilities, each proved by its own check on its own claim, and one scenario may list them together as `primary` (section 6 rule 2); there is no second gesture for the second row.
 
 **Capabilities no input verb can produce.** Right button, middle button, modifier-held drags, pen pressure, drops from the operating system, an external clipboard, a restart (for the session and preferences files) and several windows are not in the verb list of section 3.1. A capability that needs one is never left out: its scenario is authored, names the missing input in `requires_host`, and is `not-built` until the host has it.
 
-At the time of writing `python -I tools/e2e_inventory.py` lists 437 capabilities: 240 parity rows, 2 part-D files, 28 gap files, 74 product requirements, 78 panels and 15 workspaces.
+At the time of writing `python -I tools/e2e_inventory.py` lists 437 capabilities: 240 classic-editing rows, 2 part-D files, 28 gap files, 74 product requirements, 78 panels and 15 workspaces.
 
 ### 2.3 Journey variants
 
@@ -82,7 +82,7 @@ prints, per journey, the capabilities that share it; a capability may share at m
 ### 2.2 What the inventory leaves out, and why that is not a coverage gap
 
 - **Commands and queries are not capabilities.** 798 commands and 329 queries are the vocabulary of the core, each tested by the generated command suite. A capability names what a person does; the rows above name the commands they send in their `cmd / qry` and `Surfaces` fields, so a scenario's checks show a command's effect through the interface and need no list of commands of their own.
-- **Menus are not listed entry by entry.** A menu entry is the surface of a parity row or a panel; the scenario of that capability opens it through the menu (the intent verb `menu`).
+- **Menus are not listed entry by entry.** A menu entry is the surface of a classic-editing row or a panel; the scenario of that capability opens it through the menu (the intent verb `menu`).
 - **Non-driven requirements** (the list in section 2.1) keep their own tiers.
 
 ## 3. Scenario format
@@ -340,7 +340,7 @@ of [validator-fixtures.md](validator-fixtures.md) for this rule run in `error` m
 
 Agents author, run and check first; then everything is a script. For one capability (or a small group of related ones):
 
-1. **Read** the capability's sources (the parity row and its cited files, or the product requirement and its criteria, or the panel file) and find the widget ids and the visible result the specification states, and derive each expected value from them before running anything.
+1. **Read** the capability's sources (the classic-editing row and its cited files, or the product requirement and its criteria, or the panel file) and find the widget ids and the visible result the specification states, and derive each expected value from them before running anything.
 2. **Write** the intent as a person would do the task from the start-up document, and `needs` from the ids it uses.
 3. **Run** it with the runner on the real application (`run --only <id>`), inspect the evidence files, and decide whether the application did the right thing by the specification, not by what it did.
 4. **If the application is wrong or the capability is not built:** a missing widget is `not-built` and is left that way (the scenario is committed with `unrun: true`, its intent and checks, so that it flips to `unreviewed` when the capability is built and is reviewed then). A wrong result is an application defect: diagnose it as a flaw of the specification (an under-specified rule, an inconsistent table), fix it in the specification at the root, regenerate; never patch the scenario to agree with the defect, never weaken a check. A flaw outside the author's area is filed with the check that shows it, as a task.
@@ -480,8 +480,8 @@ expect := [ver.e2e_verdict(J) == "pass", ver.e2e_paths_confined(J), ver.e2e_load
 ## 12. Limits and open points
 
 - The inventory has 437 rows at the time of writing and the rows that the specification gains are added by the generator, not by hand.
-- The grain of the parity rows (240 capabilities from the matrices) is the owner's reading of "every capability". It is a parameter of `inventory()`: changing it to one capability per matrix section changes no scenario file format, only which ids exist.
+- The grain of the classic-editing rows (240 capabilities from the matrices) is the owner's reading of "every capability". It is a parameter of `inventory()`: changing it to one capability per matrix section changes no scenario file format, only which ids exist.
 - A capability that no person can drive at the application's current state is `not-built`; the count of `not-built` scenarios is the programme's measure of how much of the specification the application has.
-- Open for the owner: a stable row key for repeated slugs; the grain of the part-D preferences and session files and of each parity-gap file (one capability each, so one scenario must hold one check per setting group or gap row, which a reviewer enforces and the validator cannot); a capability that needs a restart has no `start` other than `startup`.
+- Open for the owner: a stable row key for repeated slugs; the grain of the part-D preferences and session files and of each classic-editing gap file (one capability each, so one scenario must hold one check per setting group or gap row, which a reviewer enforces and the validator cannot); a capability that needs a restart has no `start` other than `startup`.
 - The decoders of the `file` check (`pack`, `gif`) are written from the format specifications when the first journey of that format is authored; a journey whose decoder is missing is `not-built`.
 - The `view`, `cli`, `mcp` and `file` kinds are specified here and wait for the host and the application (section 9).

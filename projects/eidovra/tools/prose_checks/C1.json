@@ -794,7 +794,7 @@
   "claim_no": 6,
   "source_file": "spec/editor/pixel/classic-gaps/file-commands.md",
   "source_line": 59,
-  "source_text": "The record is session state and is lost at the end of the session.",
+  "source_text": "(the reference page says only that the dialog remembers the latest options)",
   "type": "unchecked",
   "evaluator": "pending-runner",
   "target_file": "",
@@ -803,7 +803,7 @@
   "must_not_contain": [],
   "check": "",
   "falsifier": "",
-  "reason": "Unchecked: restates the session-state rule of the record; no repository target is named for it."
+  "reason": "It describes external product behaviour, which is not in the repository, so no repository target can confirm it."
  },
  {
   "id": "PC-C1-42",
@@ -1051,7 +1051,7 @@
   "claim_no": 2,
   "source_file": "spec/editor/pixel/classic-gaps/file-commands.md",
   "source_line": 132,
-  "source_text": "Eidovra's modal of `frontend/application-shell/documents-and-fullscreen.md` §3.5 lists the dirty documents once, in tab order",
+  "source_text": "This differs from the reference editor, which asks per document and stops at the first Cancel:",
   "type": "unchecked",
   "evaluator": "pending-runner",
   "target_file": "",
@@ -1060,7 +1060,7 @@
   "must_not_contain": [],
   "check": "",
   "falsifier": "",
-  "reason": "Unchecked: restates the dirty-document listing of the Eidovra modal; no repository target is named for it."
+  "reason": "It describes how external product behaves (asks per document and stops at the first Cancel); the source is not in the repository."
  },
  {
   "id": "PC-C1-56",
@@ -1488,7 +1488,7 @@
    "the visible layers only decide which cells match"
   ],
   "must_not_contain": [],
-  "check": "fill.visible_sample defines the visible-layers sample that is the reference of the reference editor's Paint Bucket.",
+  "check": "fill.visible_sample defines the visible-layers sample used by the Paint Bucket.",
   "falsifier": "the definition is changed to use only the active layer, or removed."
  },
  {
@@ -1854,7 +1854,7 @@
   "anchor": "",
   "must_contain": [
    "- **Status:** accepted",
-   "Gradient dithering was recorded as not offered",
+   "gradient dithering is not offered",
    "`ToolSettings.gradient_dither`"
   ],
   "must_not_contain": [],

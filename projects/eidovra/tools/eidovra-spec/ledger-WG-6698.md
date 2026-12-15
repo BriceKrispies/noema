@@ -342,7 +342,7 @@ Other derived readings (kind `derive`, each stated in the prose beside its table
 
 ## Group E
 
-## Ledger fragment E (WG-6698): mechanical forms for the colour-image and parity-gap commands
+## Ledger fragment E (WG-6698): mechanical forms for the colour-image and classic-editing gap commands
 
 Files: `spec/editor/pixel/color-image/` (adjustments, canvas-and-size, convert-replace, filters) and `spec/editor/pixel/classic-gaps/` (layer-merge, sequence-cli, session-help, transfer-profile, view). Worktree `C:\dev\eidovra-wt\e1`. The 26 `cmd:` and `qry:` sections of the group each gained a `**Decision table.**`, `Gating`, `Effects` (cmd only) and `Limits` fields. `python tools/specval.py --check` reports no error in these nine files; `noema_forms.py --selftest` is ok.
 

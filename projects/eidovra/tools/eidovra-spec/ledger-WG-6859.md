@@ -11,9 +11,9 @@ Known gaps: `tools/eidovra-e2e/known-gaps.yaml`.
 
 | Source | Rows |
 |---|---|
-| Parity matrix of the reference editor, parts A to D (feature rows) | 240 |
+| Classic-editing matrix, parts A to D (feature rows) | 240 |
 | Part D files (preferences, session) | 2 |
-| Parity-gap files | 28 |
+| Classic-editing gap files | 28 |
 | PRD requirements with at least one driven acceptance criterion (brief sections 5 to 7, 9 to 17) | 74 |
 | Panel files (each defines a `ui:` element) | 78 |
 | Workspace files | 15 |
@@ -51,7 +51,7 @@ Verdicts of the last run of each scenario (headless, seeded, `--screen 1920x1080
 | filled-rectangle-tool | filled rectangle | not-built | needs `submenu-intent`: the tool strip has no filled-rectangle button, only Tool > Filled rectangle (14007) |
 | eraser-tool | eraser | not-built | known gap: eraser deferred by the first slice, outcome `draw.slice.tool.eraser` |
 | tool-keys-line | tool keys | not-built | known gap: `std.app.Event` has no key variant, so no shortcut reaches the application |
-| journey-native-project-save, journey-classic-sprite-file, journey-png-flat | journeys | not-built | host lacks `pick-script`, `read-file`, `binary-write` |
+| journey-native-project-save, journey-png-flat | journeys | not-built | host lacks `pick-script`, `read-file`, `binary-write` |
 
 Result: 7 pass (below the 10 the brief asked for: the other pilot capabilities are not built in the app, so they report not-built, which the design treats as the true verdict) with stored mutants that fail the checks, 9 not-built, 0 fail (each of the 7 passes was run once by the batch; the runs are kept as run directories 2, 3 and 5 because a heavy-slot wait and scenario fixes interrupted the single batch). Passing scenarios were verified by the runner alone
 (record, replay of the recorded trace giving the same transcript, canvas decode, oracle asserts, mutant runs) with no human in the loop.
@@ -88,11 +88,11 @@ Application and spec:
 
 Noema host:
 - a read operation for a granted file (`read_file`), with the same grant discipline as `write_file`;
-- binary write: `write_file` takes `&str`, so a pack, classic-sprite or png file cannot be written byte-exactly;
+- binary write: `write_file` takes `&str`, so a pack or png file cannot be written byte-exactly;
 - a repeatable `--pick PATH` flag so `record` answers each `PickFile` in order (it has one fixed scripted answer today), with answers recorded in the trace;
 - `--grant-read DIR` and `--grant-write DIR` on `record` (the runner already passes them);
 - a view dump (`--view-dump`) so a restart check can read widget text if needed.
-Runner: decoders for pack and classic-sprite (the png decoder exists).
+Runner: decoders for pack (the png decoder exists).
 Picker equivalence: the scripted double and the native dialog return one `PickResult` through one `file_picked` path; one `human` check per release
 records the native dialog (e2e.md section 3.5).
 
@@ -103,12 +103,12 @@ and the bootstrap loop of e2e.md section 8 (write, run, read the canvas image, t
 run suites; the coordinator runs each batch once. Because most capabilities beyond the strip are not built, most scenarios will report not-built until
 the app grows; they are still authored in full so they run the day the capability lands.
 
-1. Parity part A (tools and drawing): remaining rows, about 60 (select, move, gradient, text, shapes with options, symmetry, tiled mode).
-2. Parity part B (layers, frames, tags, cels, timeline): about 70.
-3. Parity part C (sprite, canvas, colour mode, filters, effects): about 60.
-4. Parity part D and part-D files (preferences, session, file handling): about 50.
-5. Parity-gap files: 28, one scenario each, many `human`-free.
-6. PRD rows: 74, grouped by brief section; those already covered by a parity scenario are `also`, not primary.
+1. Classic-editing part A (tools and drawing): remaining rows, about 60 (select, move, gradient, text, shapes with options, symmetry, tiled mode).
+2. Classic-editing part B (layers, frames, tags, cels, timeline): about 70.
+3. Classic-editing part C (sprite, canvas, colour mode, filters, effects): about 60.
+4. Classic-editing part D and part-D files (preferences, session, file handling): about 50.
+5. Classic-editing gap files: 28, one scenario each, many `human`-free.
+6. PRD rows: 74, grouped by brief section; those already covered by a classic-editing scenario are `also`, not primary.
 7. Panels (78) and workspaces (15): one scenario per panel proving the panel's primary affordance.
 8. Journeys: 10 remaining of 13 variants (single file vs project, each format, save vs save as, export, autosave and crash recovery, linked assets).
 

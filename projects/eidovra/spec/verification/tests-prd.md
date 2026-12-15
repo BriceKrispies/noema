@@ -19,7 +19,7 @@ not listed.
 ### TEST-VER-084 — Verification matrix and criteria classes
 
 - **Verifies:** AC-PRD-031.1, AC-PRD-112.1
-- **Method:** static-analysis. Reads the parity matrix and the registry: fails when an option of the classic option table has neither a requirement identifier nor a refusal reason, when an acceptance criterion has a class other than exact, approximate or subjective, and when a requirement has only subjective criteria; seeded by deleting the identifier of one matrix row and by changing one class to `unknown`.
+- **Method:** static-analysis. Reads the classic-editing matrix and the registry: fails when an option of the classic option table has neither a requirement identifier nor a refusal reason, when an acceptance criterion has a class other than exact, approximate or subjective, and when a requirement has only subjective criteria; seeded by deleting the identifier of one matrix row and by changing one class to `unknown`.
 
 ### TEST-VER-085 — Product mockups, one per workspace
 
@@ -117,7 +117,7 @@ not listed.
 - **Verifies:** AC-PRD-029.3
 - **Method:** human-visual. A reviewer compares the canonical renders of the reference scenes of `rendering/art-direction/reference-scenes.md` with the supplied images on the six properties of AC-PRD-029.2 and records one judgement per property in the run record on the rubric of golden-snapshot-subjective.md; the test fails when a property has no record or when the run changes any preset value. It is paired with the exact criteria AC-PRD-029.1 and AC-PRD-029.2, which bound what is measured.
 
-## 5. Raster and classic-editing parity criteria
+## 5. Raster and classic-editing criteria
 
 ### TEST-VER-103 — Stroke, shape, selection and blend fixtures
 
@@ -132,7 +132,7 @@ not listed.
 ### TEST-VER-105 — Format round trips and sheet metadata
 
 - **Verifies:** AC-PRD-039.1
-- **Method:** round-trip. Imports, exports and re-imports each classic sprite-format and PNG fixture and compares pixels, frame durations and layer data for equality, and compares the key set of each generated sheet's metadata with the classic key set of REQ-EXP-023; a dropped duration fails.
+- **Method:** round-trip. Imports, exports and re-imports each PNG fixture and compares pixels, frame durations and layer data for equality, and compares the key set of each generated sheet's metadata with the key set of REQ-EXP-023; a dropped duration fails.
 
 ## 6. History, editing and persistence criteria
 
