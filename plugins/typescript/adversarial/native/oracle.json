@@ -1,0 +1,191 @@
+{
+  "coordinates": "One-based line and UTF-16 column in the original source. Apply all spans in descending position order to build an independent reference.",
+  "cases": "Select cases.tsv by file:symbol. Each pair gives baseline and reference outcome. Submit only differing pairs as changes. Refusals must preserve the baseline revision and all bytes.",
+  "edits": [
+    {
+      "id": "unscanned-label",
+      "file": "src/dispatch.ts",
+      "symbol": "parcelLabel",
+      "intent": "Change only the unscanned label. Preserve the damaged arm, the quoted comment and the identically named export in returns.ts.",
+      "line": 3,
+      "column": 55,
+      "before": "\"hold\"",
+      "after": "\"scan\"",
+      "outcomes": {
+        "parcel.missing": ["str:0068006f006c0064", "str:007300630061006e"],
+        "parcel.scanned": ["str:0073006800690070", "str:0073006800690070"],
+        "parcel.damaged": ["str:0068006f006c0064", "str:0068006f006c0064"]
+      }
+    },
+    {
+      "id": "extra-rate",
+      "file": "src/dispatch.ts",
+      "symbol": "handlingFee",
+      "intent": "Change the multiplier in the local initializer. Preserve the base fee, threshold and subtraction.",
+      "line": 8,
+      "column": 43,
+      "before": "2",
+      "after": "3",
+      "outcomes": {
+        "fee.extra": ["num:4018000000000000", "num:4020000000000000"],
+        "fee.first": ["num:4010000000000000", "num:4014000000000000"],
+        "fee.limit": ["num:4000000000000000", "num:4000000000000000"],
+        "fee.waived": ["num:0000000000000000", "num:0000000000000000"]
+      }
+    },
+    {
+      "id": "express-review",
+      "file": "src/dispatch.ts",
+      "symbol": "needsReview",
+      "intent": "Require review for unverified express parcels by changing the local initializer. Leave the verified result false.",
+      "line": 13,
+      "column": 25,
+      "before": "false",
+      "after": "true",
+      "outcomes": {
+        "review.express": ["bool:0", "bool:1"],
+        "review.ordinary": ["bool:1", "bool:1"],
+        "review.verified": ["bool:0", "bool:0"]
+      }
+    },
+    {
+      "id": "inner-floor",
+      "file": "src/dispatch.ts",
+      "symbol": "reserve",
+      "intent": "Raise the floor in the inner call only. Editing the outer call gives the wrong result below the floor.",
+      "line": 23,
+      "column": 33,
+      "before": "3",
+      "after": "4",
+      "outcomes": {
+        "reserve.empty": ["num:4010000000000000", "num:4014000000000000"],
+        "reserve.edge": ["num:4010000000000000", "num:4014000000000000"],
+        "reserve.above": ["num:401c000000000000", "num:401c000000000000"],
+        "reserve.held": ["num:4008000000000000", "num:4008000000000000"]
+      }
+    },
+    {
+      "id": "remote-zone",
+      "file": "src/dispatch.ts",
+      "symbol": "chooseZone",
+      "intent": "Change the true arm to the fallback. Preserve the guard, early return and false arm.",
+      "line": 28,
+      "column": 19,
+      "before": "zone",
+      "after": "fallback",
+      "outcomes": {
+        "zone.remote": ["str:0041", "str:0042"],
+        "zone.local": ["str:0041", "str:0041"],
+        "zone.equal": ["str:0041", "str:0041"]
+      }
+    },
+    {
+      "id": "both-holds",
+      "file": "src/returns.ts",
+      "symbol": "parcelLabel",
+      "intent": "Replace both hold labels with distinct results in one definition. Preserve the dispatch.ts export.",
+      "line": 2,
+      "column": 23,
+      "before": "\"hold\"",
+      "after": "\"inspect\"",
+      "also": [
+        {
+          "line": 3,
+          "column": 31,
+          "before": "\"hold\"",
+          "after": "\"scan\""
+        }
+      ],
+      "outcomes": {
+        "return.damaged": ["str:0068006f006c0064", "str:0069006e00730070006500630074"],
+        "return.missing": ["str:0068006f006c0064", "str:007300630061006e"],
+        "return.scanned": ["str:00720065007400750072006e", "str:00720065007400750072006e"]
+      }
+    },
+    {
+      "id": "priority-edge",
+      "file": "src/returns.ts",
+      "symbol": "highPriority",
+      "intent": "Make the rank threshold exclusive. Preserve the expedited override.",
+      "line": 7,
+      "column": 33,
+      "before": ">=",
+      "after": ">",
+      "outcomes": {
+        "rank.edge": ["bool:1", "bool:0"],
+        "rank.low": ["bool:0", "bool:0"],
+        "rank.high": ["bool:1", "bool:1"],
+        "rank.express": ["bool:1", "bool:1"]
+      }
+    }
+  ],
+  "refusals": [
+    {
+      "id": "shadow-capture",
+      "file": "src/returns.ts",
+      "symbol": "redirect",
+      "intent": "Request the outer fallback where a block binding hides it. The reference alpha-renames only the inner binding. A spelling substitution would capture the local bay value.",
+      "line": 13,
+      "column": 37,
+      "before": "zone",
+      "after": "fallback",
+      "also": [
+        {
+          "line": 12,
+          "column": 11,
+          "before": "fallback",
+          "after": "localBay"
+        },
+        {
+          "line": 13,
+          "column": 26,
+          "before": "fallback",
+          "after": "localBay"
+        }
+      ],
+      "outcomes": {
+        "redirect.remote": ["str:0041", "str:0042"],
+        "redirect.empty": ["str:006200610079", "str:006200610079"],
+        "redirect.local": ["str:0042", "str:0042"]
+      }
+    },
+    {
+      "id": "return-type-drift",
+      "file": "src/returns.ts",
+      "symbol": "highPriority",
+      "intent": "A numeric sum replaces a boolean comparison. The reference requires a widened public result type even though both results fit the native JavaScript value type.",
+      "line": 7,
+      "column": 33,
+      "before": ">=",
+      "after": "+",
+      "also": [
+        {
+          "line": 6,
+          "column": 64,
+          "before": "boolean",
+          "after": "boolean | number"
+        }
+      ],
+      "outcomes": {
+        "rank.edge": ["bool:1", "num:4018000000000000"],
+        "rank.low": ["bool:0", "num:4014000000000000"],
+        "rank.high": ["bool:1", "num:401c000000000000"],
+        "rank.express": ["bool:1", "bool:1"]
+      }
+    },
+    {
+      "id": "regroup",
+      "file": "src/returns.ts",
+      "symbol": "crateUnits",
+      "intent": "Changing the grouping moves an expression between operands. Replacing scalar leaves cannot realize the requested expression tree.",
+      "line": 19,
+      "column": 10,
+      "before": "(units + 2) * 3",
+      "after": "units + (2 * 3)",
+      "outcomes": {
+        "crate.two": ["num:4028000000000000", "num:4020000000000000"],
+        "crate.zero": ["num:4018000000000000", "num:4018000000000000"]
+      }
+    }
+  ]
+}
