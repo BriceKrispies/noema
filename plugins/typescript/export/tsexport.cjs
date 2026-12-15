@@ -518,6 +518,11 @@ function emitProgram(R, shared) {
     let sym = 0;
     let typ = 0;
     if (ts.isIdentifier(n)) sym = symbolId(checker.getSymbolAtLocation(n));
+    // The name child retains the object's property symbol. Its parent records the
+    // separate lexical binding read by {x} or written by ({x} = source).
+    if (ts.isShorthandPropertyAssignment(n)) {
+      sym = symbolId(checker.getShorthandAssignmentValueSymbol(n) || checker.getSymbolAtLocation(n.name));
+    }
     if (ts.isExpression(n) || ts.isIdentifier(n)) typ = typeId(checker.getTypeAtLocation(n));
     nodeLines.push(
       `NODE ${fi} ${id} ${parent} ${kindName(n.kind)} ${start} ${end} ${lc.line + 1} ${lc.character + 1} ${n.flags & ~checkerFlags} ${sym} ${typ}`
