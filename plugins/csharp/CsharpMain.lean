@@ -8,6 +8,7 @@ import CsharpExport.Claims
 import CsharpExport.Query
 import CsharpExport.Effects
 import CsharpExport.Routes
+import CsharpExport.Rows
 import NoemaShell.FactStore
 /-!
 # `noema-csharp`: checks and reads a C# semantic export (WG-6542)
@@ -32,9 +33,11 @@ def load (path : String) : IO (List CsharpExport.Rec) := do
   | .ok r => pure r
   | .error e => throw (IO.userError e)
 
-def facts (path prefix_ : String) : IO UInt32 := do
+def facts (path prefix_ : String) (rows : Bool) : IO UInt32 := do
   let recs ← load path
-  for l in CsharpExport.Query.facts recs prefix_ do IO.println l
+  for l in CsharpExport.Query.facts recs prefix_ rows do IO.println l
+  if rows then
+    IO.println s!"# resolver rows of files outside the repository (SDK and generator output), not written: {(CsharpExport.Rows.lines recs prefix_).2}"
   return 0
 
 def l2 (path db repo prefix_ : String) : IO UInt32 := do
@@ -154,12 +157,16 @@ def run : List String → IO UInt32
     | .ok recs =>
       let exact := encodeFile recs == s
       let problems := censusProblems recs
+      let rowProblems := CsharpExport.Rows.problems recs
       report recs
       for f in findings recs do IO.println f
+      for (rel, n) in CsharpExport.Rows.counts recs do IO.println s!"rows {rel}\t{n}"
       IO.println s!"round trip: {if exact then "identical" else "DIFFERENT"}"
       IO.println s!"census: {if problems.isEmpty then "consistent" else "inconsistent"}"
       for p in problems do IO.println s!"  {p}"
-      return if exact && problems.isEmpty then 0 else 1
+      IO.println s!"rows: {if rowProblems.isEmpty then "well-formed" else "MALFORMED"}"
+      for p in rowProblems.take 20 do IO.println s!"  {p}"
+      return if exact && problems.isEmpty && rowProblems.isEmpty then 0 else 1
   | ["census", path] => do
     let recs ← match decodeFile (← IO.FS.readFile path) with
       | .ok r => pure r
@@ -219,7 +226,8 @@ def run : List String → IO UInt32
     IO.println "refused members:"
     for (m, why) in refused do IO.println s!"  {why}  {m}"
     return 0
-  | "facts" :: path :: rest => CsharpQueryCmd.facts path ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet")
+  | "facts" :: path :: rest =>
+    CsharpQueryCmd.facts path ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet") (!rest.contains "--no-rows")
   | "route-facts" :: rest =>
     CsharpQueryCmd.routeFacts ((CsharpQueryCmd.flagOf rest "--db").getD "") ((CsharpQueryCmd.flagOf rest "--repo").getD "quarry")
   | "l2" :: path :: rest =>
@@ -235,7 +243,8 @@ end CsharpMain
 # `noema-csharp l2` and `noema-csharp facts` (WG-6596)
 
     noema-csharp l2 EXPORT --db DB --repo NAME --prefix DIR    commit the constructs and their l2.link objects
-    noema-csharp facts EXPORT --prefix DIR                    print the facts, for `noema-query commit-facts`
+    noema-csharp facts EXPORT --prefix DIR [--no-rows]        print the facts and the resolver rows (NM-21), for
+                                                              `noema-query commit-facts`
 
 `DIR` is where the exported projects lie in the ingested repository (`dotnet`).
 -/

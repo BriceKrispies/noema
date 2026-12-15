@@ -1,7 +1,7 @@
 // The C# semantic exporter (WG-6542, layer 2 of the C# dialect).
 // Usage: NoemaCsExport --load ENTRY [--root DIR] [--configuration NAME] [--property NAME=VALUE ...] [--no-restore]
 //        [--no-build] --out FILE. ENTRY (.sln, .slnx or a project) is loaded through the SDK's MSBuild (Loader.cs);
-// FILE is NSEM 2 (plugins/csharp/FORMAT.md). Output is deterministic and holds no absolute path.
+// FILE is NSEM 3 (plugins/csharp/FORMAT.md). Output is deterministic and holds no absolute path.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -124,9 +124,12 @@ namespace NoemaCsExport
 
             Loader.RegisterSdk(opts.Entry);
             var load = Loader.Load(opts);
+            foreach (var lp in load.Projects)
+                RepoAssemblies.Add(CSharpCommandLineParser.Default.Parse(lp.CscArgs, lp.Dir, sdkDirectory: null).CompilationName is string cn
+                    ? cn : lp.Name);
 
             var sb = new StringBuilder();
-            sb.Append("nsem\t2\n");
+            sb.Append("nsem\t3\n");
             sb.Append("load\t").Append(load.EntryKind.Length == 0 ? "file" : load.EntryKind).Append('\t').Append(Hex(Anchors.Of(opts.Entry)))
               .Append('\t').Append(Hex(opts.Configuration)).Append('\n');
             // the build's source path, as the build of this program stated it (buildroot.txt beside it)
@@ -779,6 +782,9 @@ namespace NoemaCsExport
                     }
                 }
             }
+
+            // the resolver relations (NM-21)
+            new Rows(sb, Count, compilation, fullOf).All();
 
             foreach (var kv in census)
                 sb.Append("census\t").Append(Hex(kv.Key)).Append('\t').Append(kv.Value).Append('\n');

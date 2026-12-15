@@ -1,6 +1,6 @@
 # NSEM: the C# semantic export (WG-6542)
 
-The exporter (`plugins/csharp/exporter/NoemaCsExport`, compiled against the selected SDK's own Roslyn) writes one text file per run: `nsem 2`, then one
+The exporter (`plugins/csharp/exporter/NoemaCsExport`, compiled against the selected SDK's own Roslyn) writes one text file per run: `nsem 3`, then one
 record per line, tab-separated fields. `plugins/csharp/CsharpExport/Model.lean` decodes it (every field checked against
 its class) and encodes it back; a file is exact when its records encode to its bytes (`noema-csharp check`). The record
 shapes are the `schema` list in `Model.lean`.
@@ -194,3 +194,73 @@ The layer-3 kernel gained a heap: `ref n` values point at cells (a captured loca
   and `noema-csharp agree EXPORT regex.cases.tsv OUTPUTS [--mutate]` compares the .NET dialect of the shared regex
   engine (`CsharpExport.Regex`) with them. A pattern the dialect refuses is reported `REFUSED id name`, never as
   agreeing; the mutant exchanges greedy and lazy quantifiers and must disagree.
+
+## Resolver rows (NM-21, NSEM 3)
+
+Version 3 adds the `row` record: the resolver relations of `docs/design/csharp-parity.md` ("The resolver relations"),
+with the names and columns of `Noema/Query/Relations.lean`. A record is `row`, the relation, the file (hex), the byte
+range the row is keyed by (two nats, `LO HI`, `HI` excluded), then one hex field per column. A node column is the byte
+range `bLO-HI` of a node in the same file. Byte offsets count the file's UTF-8 bytes, a byte-order mark included. Rows
+follow the `text` records of their project, keyed by the tree that holds them; a project's identical rows are written
+once and counted in its census as `row.<relation>`. `noema-csharp check` checks each row's column kinds
+(`CsharpExport.Rows`), and `noema-csharp facts` writes the rows of the repository's own files (`file` records of kind
+`src`) as `row` lines of the fact file, for `noema-query commit-facts`; rows of SDK-generated and source-generated files
+are counted in a comment line, since those files are not in layer 1 (`--no-rows` leaves the rows out).
+
+Ids:
+
+* a repository symbol is `csharp.<object>:<documentation id>`, where the object is `type`, `method` (methods,
+  operators, destructors and the synthesized entry point of top-level statements), `ctor`, `property` (indexers too),
+  `field`, `event` or `namespace`; the documentation id is the original definition's (a constructed member's
+  definition; an extension method's static form). A symbol is in the repository when its assembly is one the entry
+  loads; every other symbol is `lib:<assembly>:<documentation id>`;
+* a local function is `csharp.method:<documentation id of its member>#<name>@<byte offset of its name>`;
+* a local or parameter is `local:<owner id>#<name>@<byte offset of its name>` (`@-` when it has no place in the
+  sources); the owner is the member whose body declares it (an anonymous function's enclosing member, an accessor's
+  property or event, a local function itself);
+* a type use is `tref:` and Roslyn's fully qualified display (`global::`, keywords for the special types, `T?` for a
+  nullable value type, arguments separated by `, `); a tuple is its `ValueTuple` type; a type parameter is `!<n>` of a
+  type or `!!<n>` of a method; an unbound generic type (`typeof(X<,>)`) is its definition, `X<!0, !1>`; a type the
+  compilation cannot resolve is `?<name>` and has no `type_ref`. Each file writes `type_ref` and `type_ref_arg` for every
+  type use it holds (arguments included), keyed at the first use;
+* assembly and module attributes take the symbol `asm:<assembly>`.
+
+What each relation holds, where the design leaves it open:
+
+* `decl` Kind: `namespace type method ctor property field event indexer operator local_function`. A namespace
+  declaration `namespace A.B` declares `A` and `A.B`. A primary constructor is declared by the parameter list, a
+  record's positional property by its parameter. Name is the metadata name (`.ctor`, `op_Addition`, `this[]`).
+  `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_param`, `type_param_constraint` and
+  `implements_member` are written once per type, at its first declaration (by file, then position).
+* `modifier` is the symbol's: accessibility (`protected internal` is two rows, `private protected` too), `static`,
+  `abstract` (interface members and interfaces are abstract), `virtual`, `override`, `sealed` (structs and enums are),
+  `extern`, `async`, `readonly` (fields, readonly structs and members), `const`; `partial` and `new` from the
+  declaration's own keywords.
+* `implements_member(Member, IfaceMember)`: for every interface of every class, struct and record, the member
+  `FindImplementationForInterfaceMember` gives (it may be a base's, a library's), for every abstract or virtual
+  method, property and event of the interface.
+* `call` Kind: `invoke`; `create`; `get` and `set` (properties, indexers and fields: a compound assignment and an
+  increment are both); `add`, `remove` (`+=`/`-=` of an event, at the assignment); `base` (`base.M()` and
+  `: base(...)`); `delegate` (a delegate's `Invoke`). The caller is the member of the body (anonymous functions are
+  their enclosing member's). A call the compiler did not bind (`dynamic`, an anonymous type's member) has no row.
+* `receiver` is the static type of the instance (an implicit `this` too); for an extension method written as a member
+  call, of the receiver expression.
+* `arg(Site, I, Param, Node)`: I is the parameter's position, Param its name; an omitted optional argument has no row;
+  each element of an expanded `params` argument is a row of the same I.
+* `value_type` and `const_value` are given for every argument, initialiser, assigned and returned value (implicit
+  conversions removed: the type is the expression's own), and for the branches of a conditional, `??` and switch
+  expression value; `const_value` also for every literal. A constant is its invariant text: a string its text, `null`,
+  `true`/`false`, a char itself, numbers and enum values as numbers; a `typeof` is its `tref:`.
+* `assign` Target: a member id, a `local:`, `elem:<indexer id>` or `elem:` (an array element); declarators with an
+  initialiser and field and property initialisers are assignments (the site is the declarator).
+* `attribute` Value: as `const_value`; a `typeof` argument is its `tref:`, an empty array argument a row named `#k[]`.
+* `metric`: `loc` (the lines of the declaration) for methods, constructors, operators, properties, indexers, events
+  with accessors and local functions; `complexity` (conditional blocks of the body's control-flow graph, plus one; a
+  property's accessors added) where a body has a graph.
+* `guard(Site, Alt, Cond, Polarity)` for every `call` and `assign` site: the path conditions from the entry (and from
+  each catch, filter and finally region) to the site's block of Roslyn's control-flow graph, back edges cut, as an OR
+  of ANDs, simplified (absorption, and two alternatives that differ in one condition's outcome merged); a condition the
+  site does not depend on (the site post-dominates it, also through the conditions it does depend on) is dropped, so a
+  site after an `if` or a loop is unguarded. Cond is the branch value's node; a `??` or `?.` condition is its operand,
+  with polarity 1 meaning "is null". An unconditional site has no rows. Past 8 conditions or 6 alternatives the site
+  has the row `unknown(guard, Caller, Site, guard.capped)` instead, written as an `unknown` fact.

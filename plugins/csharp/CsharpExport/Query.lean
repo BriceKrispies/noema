@@ -1,4 +1,5 @@
 import CsharpExport.Layer2
+import CsharpExport.Rows
 import Noema.Query.Link
 import Noema.Query.Facts
 /-!
@@ -12,13 +13,13 @@ From the Roslyn export (`nsem`) this writes what the query layer reads, with the
 * **facts** (`Noema.Query.Facts`), each with the site of the operation in the export:
   * `calls`: an `Invocation`, an `ObjectCreation` or a `PropertyReference` whose target is a member of the export.
     The model's resolution is the evidence (`roslyn-semantic-model`).  A call of an interface member is also an
-    unknown `calls` (the implementation is chosen at run time: `virtual-dispatch`).
-  * `consumes`: an extern method imported from a native library consumes the C ABI symbol `ffi:<name>` (evidence
-    `csharp-pinvoke`).
+    unknown `calls` (the implementation is chosen at run time: `virtual-dispatch`); its implementations are the
+    `implements_member` rows, which rules match (NM-25), not guessed here.
+  * `consumes`: an extern method imported from a native library consumes the C ABI symbol `ffi:<entry point>`, the
+    entry point the import attribute names (else the method's name; evidence `csharp-pinvoke`).
+  * `row`: the resolver rows (NM-21, `CsharpExport.Rows`), with `--rows`.
   * `unknown`: reflection, `dynamic` use and run-time compiled expressions, as the export's `effect` records name them,
     with their reason; and every operation the export refused (`analysis`), so a query over a construct that holds one says so.
-* **provides**: the minimal-API routes (`MapGet`, `MapPost`, ...) are registered in top-level statements, which the export
-  has no member for; they are unknowns of relation `provides` naming the route, never edges.
 
 Everything here is pure; `QueryCmd` moves the bytes.
 -/
@@ -64,79 +65,73 @@ def unknownLine (rel src hint reason path : String) (sl sc el ec : Nat) : String
 
 def nameOf (key : String) : String := dialect.name ++ ":" ++ key
 
-/-- The facts of an export, one line each, in the export's order. -/
-def facts (recs : List Rec) (prefix_ : String) : List String := Id.run do
-  let members : List String := (constructs recs).filter (·.kind != "type") |>.map (·.key)
-  let ifaceTypes : List String := recs.filterMap fun r =>
-    if r.tag == "type" && r.toks.getD 1 "" == "Interface" then some (unhex (r.toks.getD 0 "")) else none
+/-- The entry point a native import names: the third field of a `DllImport`/`LibraryImport` effect detail
+(`attribute|library|entry point`, the member's own name when the attribute gives none); an `extern` without an import
+attribute is bound by its own name. -/
+def ffiEntry (owner detail : String) : String :=
+  match detail.splitOn "|" with
+  | [_, _, entry] => if entry.isEmpty then (((owner.splitOn "(").headD owner).splitOn ".").getLast?.getD owner else entry
+  | _ => (((owner.splitOn "(").headD owner).splitOn ".").getLast?.getD owner
+
+#guard ffiEntry "M:A.Native.Version" "System.Runtime.InteropServices.DllImportAttribute|fees|fee_version" == "fee_version"
+#guard ffiEntry "M:A.Native.Quote(System.Int32)" "extern" == "Quote"
+
+/-- The facts of an export, one line each, in the export's order. Only sites in the repository's own files are written
+(`file` records of kind `src`): SDK-generated and source-generated files are not in layer 1. With `rows`, the resolver
+rows follow (`CsharpExport.Rows`). -/
+def facts (recs : List Rec) (prefix_ : String) (rows : Bool := true) : List String := Id.run do
+  let members : Std.HashSet String := (constructs recs).foldl (fun s c => if c.kind != "type" then s.insert c.key else s) {}
+  let ifaceTypes : Std.HashSet String := recs.foldl (fun s r =>
+    if r.tag == "type" && r.toks.getD 1 "" == "Interface" then s.insert (unhex (r.toks.getD 0 "")) else s) {}
+  let src := Rows.srcFiles recs
   -- the owner type of a member: `M:A.B.C.m(..)` belongs to `T:A.B.C`
   let ownerType (doc : String) : String :=
     let body := (doc.drop 2).toString
     let head := (body.splitOn "(").headD body
     "T:" ++ (".".intercalate ((head.splitOn ".").dropLast))
-  let isIfaceMember (doc : String) : Bool := ifaceTypes.contains (ownerType doc)
-  -- the members of other types with the interface member's name and parameter list: the implementations in the export
-  let implementors (doc : String) : List String :=
-    let tail := (doc.drop (ownerType doc).length).toString
-    members.filter fun m => m != doc && m.endsWith tail && !isIfaceMember m
-  -- the body records by owner, to read a route's literal argument
-  let bodies := recs.filter (·.tag == "body")
-  let mut out : List String := []
+  let mut out : Array String := #[]
   for r in recs do
     match r.tag with
     | "body" =>
       let owner := unhex (r.toks.getD 0 "")
       let kind := r.toks.getD 3 ""
-      let path := prefix_ ++ "/" ++ unhex (r.toks.getD 6 "")
+      let file := unhex (r.toks.getD 6 "")
+      let path := prefix_ ++ "/" ++ file
       let (sl, sc, el, ec) := spanAt r 7
       let extra := unhex (r.toks.getD 11 "")
-      if kind == "Invocation" || kind == "ObjectCreation" || kind == "PropertyReference" then
-        if members.contains extra then
-          out := out ++ [edgeLine "calls" (nameOf owner) (nameOf extra) "roslyn-semantic-model" path sl sc el ec]
-          if isIfaceMember extra then
-            let impls := implementors extra
-            out := out ++ [unknownLine "calls" (nameOf owner) (";".intercalate (impls.map nameOf))
-              s!"virtual dispatch: {extra} is an interface member, its implementation is chosen at run time (candidates: the same member of {impls.length} other types of the export)" path sl sc el ec]
-        else if kind == "Invocation" && extra.startsWith "M:Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.Map" then
-          -- the route is the first literal argument: a child `Argument` of this invocation holding a `Literal`
-          let lit := bodies.findSome? fun b =>
-            if unhex (b.toks.getD 0 "") == owner && b.toks.getD 3 "" == "Literal" && b.toks.getD 2 "" != "-" then
-              let (a, c, _, _) := spanAt b 7
-              if (a > sl || (a == sl && c ≥ sc)) && a ≤ el then
-                let t := unhex (b.toks.getD 11 "")
-                if t.startsWith "/" then some t else none
-              else none
-            else none
-          let verb := ((extra.drop 70).toString.splitOn "(").headD ""
-          match lit with
-          | some route =>
-            out := out ++ [unknownLine "provides" (nameOf owner) ("http:" ++ verb.toUpper ++ " " ++ Noema.Query.normRoute route)
-              s!"route registered in a top-level statement (no member of the export holds it): {verb} {route}" path sl sc el ec]
-          | none => out := out ++ [unknownLine "provides" (nameOf owner) "http:*" "route registration with a route that is not a literal" path sl sc el ec]
+      if src.contains file && (kind == "Invocation" || kind == "ObjectCreation" || kind == "PropertyReference") && members.contains extra then
+        out := out.push (edgeLine "calls" (nameOf owner) (nameOf extra) "roslyn-semantic-model" path sl sc el ec)
+        -- the implementations are the `implements_member` and `overrides` rows, matched by rules (NM-25)
+        if ifaceTypes.contains (ownerType extra) then
+          out := out.push (unknownLine "calls" (nameOf owner) ""
+            s!"virtual dispatch: {extra} is an interface member, its implementation is chosen at run time" path sl sc el ec)
     | "effect" =>
       let owner := unhex (r.toks.getD 0 "")
       let kind := r.toks.getD 1 ""
       let detail := unhex (r.toks.getD 2 "")
-      let path := prefix_ ++ "/" ++ unhex (r.toks.getD 3 "")
+      let file := unhex (r.toks.getD 3 "")
+      let path := prefix_ ++ "/" ++ file
       let (sl, sc, el, ec) := spanAt r 4
-      if kind == "pinvoke" && (detail.contains '|' || detail == "extern") then
-        let name := (((owner.splitOn "(").headD owner).splitOn ".").getLast?.getD owner
-        out := out ++ [edgeLine "consumes" (nameOf owner) ("ffi:" ++ name) "csharp-pinvoke" path sl sc el ec]
+      if !src.contains file then pure ()
+      else if kind == "pinvoke" && (detail.contains '|' || detail == "extern") then
+        out := out.push (edgeLine "consumes" (nameOf owner) ("ffi:" ++ ffiEntry owner detail) "csharp-pinvoke" path sl sc el ec)
       else if kind == "pinvoke" then
-        out := out ++ [unknownLine "calls" (nameOf owner) "" s!"pinvoke: {detail}, the native boundary, the target is chosen at run time" path sl sc el ec]
+        out := out.push (unknownLine "calls" (nameOf owner) "" s!"pinvoke: {detail}, the native boundary, the target is chosen at run time" path sl sc el ec)
       else if kind == "reflection" || kind == "expression-compile" then
-        out := out ++ [unknownLine "calls" (nameOf owner) "" s!"{kind}: {detail}, the target is chosen at run time" path sl sc el ec]
+        out := out.push (unknownLine "calls" (nameOf owner) "" s!"{kind}: {detail}, the target is chosen at run time" path sl sc el ec)
       else if kind == "dynamic" then
-        out := out ++ [unknownLine "calls" (nameOf owner) "" s!"dynamic binding ({detail}), the member is chosen at run time" path sl sc el ec]
+        out := out.push (unknownLine "calls" (nameOf owner) "" s!"dynamic binding ({detail}), the member is chosen at run time" path sl sc el ec)
       else
-        out := out ++ [edgeLine "effect" (nameOf owner) s!"effect:{kind}:{detail}" "roslyn-effect-record" path sl sc el ec]
+        out := out.push (edgeLine "effect" (nameOf owner) s!"effect:{kind}:{detail}" "roslyn-effect-record" path sl sc el ec)
     | "refusal" =>
       let owner := unhex (r.toks.getD 0 "")
       let why := unhex (r.toks.getD 1 "")
-      let path := prefix_ ++ "/" ++ unhex (r.toks.getD 2 "")
+      let file := unhex (r.toks.getD 2 "")
       let (sl, sc, el, ec) := spanAt r 3
-      out := out ++ [unknownLine "analysis" (nameOf owner) "*" s!"the export does not cover {why}" path sl sc el ec]
+      if src.contains file then
+        out := out.push (unknownLine "analysis" (nameOf owner) "*" s!"the export does not cover {why}" (prefix_ ++ "/" ++ file) sl sc el ec)
     | _ => pure ()
-  return out
+  if rows then out := out ++ (Rows.lines recs prefix_).1
+  return out.toList
 
 end CsharpExport.Query
