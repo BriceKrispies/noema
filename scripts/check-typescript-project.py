@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import struct
 import tempfile
@@ -101,6 +102,16 @@ def main():
         if compile_project(baseline, tmp / "baseline-js") != original_js:
             raise ValueError("tsc emitted different bytes from the reconstructed project")
         use("verify")
+        print(f"{len(files)} exact project inputs, {len(original_js)} identical compiler outputs.", flush=True)
+        census = use("census").splitlines()
+        def counts(prefix):
+            row, = [s for s in census if s.startswith(prefix + " ")]
+            return {k: int(v) for k, v in re.findall(r"([\w-]+)=(\d+)", row)}
+        program, evidence, nodes = [counts(k) for k in ("CENSUS", "EVIDENCE", "NODES")]
+        if (sum(nodes.values()) != program["nodes"] or sum(evidence.values()) != program["constructs"]
+                or program["translated"] + program["refused"] != program["functions"]):
+            raise ValueError(("inconsistent language coverage", program, evidence, nodes))
+        print("Stored runtime coverage:", json.dumps({"program": program, "evidence": evidence, "nodes": nodes}), flush=True)
         if scalar("Weekend") != 1 or scalar("Plasma") != 3:
             raise ValueError("reference machine did not reproduce original enum values")
         machine(["Plasma", "class 7"], include_corpus=True)
