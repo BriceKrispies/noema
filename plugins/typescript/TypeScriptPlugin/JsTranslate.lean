@@ -221,7 +221,7 @@ structure Ctx where
   heap : Bool := false
   /-- The classes of the program (empty when it has none). -/
   cls : JsClasses.Table := {}
-  /-- The variables that live in heap cells: captured by a closure and assigned somewhere. -/
+  /-- Captured variables held in cells, including a local const arrow's self binding. -/
   boxed : Std.HashSet Nat := {}
   /-- Inside an inline callback of a function that threads the heap: property reads go through the heap variable of the
   environment (the heap when the callback was made; a pure callback does not change it). -/
@@ -552,6 +552,22 @@ def rootIdentF : Nat → Tree → NodeRec → Option NodeRec
 
 def rootIdent (t : Tree) (n : NodeRec) : Option NodeRec := rootIdentF t.nodes.size t n
 
+/-- The shorthand name in the translation tree denotes the lexical binding, independently of the
+original property symbol declared at the shorthand itself. -/
+def shorthandResolved (t : Tree) (m nm : NodeRec) : Bool :=
+  nm.kind == "Identifier" && nm.sym != 0 && (m.sym == 0 || nm.sym == m.sym) &&
+    (t.syms[nm.sym - 1]?).any (fun s => !(s.declFile == m.file && s.declPos == m.start))
+
+/-- The exact lexical targets in a flat object assignment pattern, as accepted by `destructAssign`. -/
+def shorthandTargets (t : Tree) (lhs : NodeRec) : List Nat :=
+  if lhs.kind != "ObjectLiteralExpression" then [] else
+  (t.children lhs.id).filterMap fun m =>
+    if m.kind == "ShorthandPropertyAssignment" && m.sym != 0 then
+      match t.children m.id with
+      | [nm] => if shorthandResolved t m nm then some nm.sym else none
+      | _ => none
+    else none
+
 /-- The symbols assigned (or mutated through a method) within a node. -/
 def assignedIn (t : Tree) (id : Nat) : List Nat :=
   (descendants t id).flatMap fun n =>
@@ -567,7 +583,7 @@ def assignedIn (t : Tree) (id : Nat) : List Nat :=
         if assignOps.contains op.kind then
           match rootIdent t l with
           | some r => [r.sym]
-          | none => []
+          | none => shorthandTargets t l
         else []
       | _ => []
     | "PrefixUnaryExpression" =>
@@ -663,7 +679,7 @@ def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
       | some d =>
         if JsModules.isAlias d.kind then
           match JsModules.resolveAlias256 c.t d with
-          | .decl x => c.t.node? x
+          | .decl x => (c.t.node? x).map c.t.implOf
           | .ns sf => c.t.node? sf
           | _ => none
         else some (c.t.implOf d)
@@ -977,7 +993,9 @@ def reboundAt (t : Tree) (n : NodeRec) : List Nat :=
   match n.kind with
   | "BinaryExpression" =>
     match t.children n.id with
-    | [l, op, _] => if assignOps.contains op.kind && l.kind == "Identifier" && l.sym != 0 then [l.sym] else []
+    | [l, op, _] =>
+      if assignOps.contains op.kind && l.kind == "Identifier" && l.sym != 0 then [l.sym]
+      else if op.kind == "EqualsToken" then shorthandTargets t l else []
     | _ => []
   | "PostfixUnaryExpression" =>
     match t.children n.id with
@@ -991,12 +1009,47 @@ def reboundAt (t : Tree) (n : NodeRec) : List Nat :=
     else []
   | _ => []
 
-/-- The variables that live in heap cells: captured by a closure and rebound somewhere (a closure that only reads a
-variable never rebound captures its value). -/
+/-- The binding initialized by this arrow itself. An arrow nested inside a call or other expression
+is excluded because evaluating that expression may already invoke the arrow. -/
+def directConstArrowBinding? (t : Tree) (arrow : NodeRec) : Option Nat := do
+  guard (arrow.kind == "ArrowFunction")
+  let decl ← t.node? arrow.parent
+  guard (decl.kind == "VariableDeclaration")
+  let ds ← t.node? decl.parent
+  guard (ds.kind == "VariableDeclarationList" && ds.flags % 4 == 2)
+  let [nm, init] := valueKids t decl.id | none
+  guard (nm.kind == "Identifier" && nm.sym != 0 && init.id == arrow.id)
+  return nm.sym
+
+/-- Unchecked JavaScript may try to overwrite the const. Refuse such a binding, including
+destructuring and iteration targets, rather than treating its internal cell as writable JS state. -/
+def mayWriteBinding (t : Tree) (owner sym : Nat) : Bool :=
+  (descendants t owner).any fun n =>
+    let target : Option NodeRec :=
+      match n.kind, t.children n.id with
+      | "BinaryExpression", [lhs, op, _] =>
+        if assignOps.contains op.kind ||
+            ["AsteriskAsteriskEqualsToken", "LessThanLessThanEqualsToken", "GreaterThanGreaterThanEqualsToken",
+             "GreaterThanGreaterThanGreaterThanEqualsToken", "AmpersandEqualsToken", "CaretEqualsToken", "BarEqualsToken"].contains op.kind
+        then some lhs else none
+      | "ForInStatement", lhs :: _ | "ForOfStatement", lhs :: _ =>
+        if lhs.kind == "VariableDeclarationList" then none else some lhs
+      | "PostfixUnaryExpression", [lhs] => some lhs
+      | "PrefixUnaryExpression", [lhs] =>
+        if unitAt t n 0 == unitAt t n 1 && [some (UInt16.ofNat 43), some (UInt16.ofNat 45)].contains (unitAt t n 0)
+        then some lhs else none
+      | _, _ => none
+    target.any fun lhs => (lhs :: descendants t lhs.id).any (fun use => use.kind == "Identifier" && use.sym == sym)
+
+/-- Captures share cells when their binding is rebound or when the arrow being created is
+the binding's initial value. The latter must capture a location before it has a value. -/
 def boxedSyms (t : Tree) : Std.HashSet Nat :=
   let reb : Std.HashSet Nat := t.nodes.foldl (fun s n => (reboundAt t n).foldl (fun s x => s.insert x) s) {}
   t.nodes.foldl (fun s n =>
-    if isClosureT t n then (freeVarsOf t n).foldl (fun s x => if reb.contains x then s.insert x else s) s else s) {}
+    if isClosureT t n then
+      let self := directConstArrowBinding? t n
+      (freeVarsOf t n).foldl (fun s x => if reb.contains x || self == some x then s.insert x else s) s
+    else s) {}
 
 /-- Whether the checker types a node as an instance of a class of the program. -/
 def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
@@ -1026,12 +1079,19 @@ def valueCallee? (t : Tree) (callee : NodeRec) : Option NodeRec :=
   if ["FunctionExpression", "ArrowFunction", "CallExpression", "ConditionalExpression", "BinaryExpression"].contains s.kind
   then some s else none
 
-/-- Whether the identifier `nm` of the shorthand property `m` carries the symbol of the binding it reads, as
-`JsTree.resolveShorthands` gives it, rather than the property's own symbol (declared at `m`). -/
-def shorthandResolved (t : Tree) (m nm : NodeRec) : Bool :=
-  match t.syms[nm.sym - 1]? with
-  | some r => !(r.declFile == m.file && r.declPos == m.start)
-  | none => false
+/-- A shorthand assignment target must be a mutable local declaration or a parameter. In particular an
+import alias cannot confer write access to the declaration it names. -/
+def mutableShorthandTarget (c : Ctx) (m nm : NodeRec) : Bool := Id.run do
+  let t := c.t
+  unless m.sym != 0 && nm.sym == m.sym && shorthandResolved t m nm do return false
+  let some s := t.syms[nm.sym - 1]? | return false
+  unless s.declFile == nm.file do return false
+  if let some d := (c.decls.get? (s.declFile, s.declPos)).bind t.node? then
+    return d.kind == "VariableDeclaration" && (t.nameSym? d.id == some nm.sym) &&
+      (t.node? d.parent).any (fun ds => ds.kind == "VariableDeclarationList" && ds.flags % 4 != 2) &&
+      !(enclosingFnsF 256 t d.parent).isEmpty
+  return t.nodes.any fun p => p.kind == "Parameter" && p.file == s.declFile &&
+    p.start == s.declPos && t.nameSym? p.id == some nm.sym
 
 /-- Whether the checker types a node as an array (through its type-only wrappers). -/
 def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
@@ -2431,6 +2491,19 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
     let body ← k ((dest, Sh.val) :: envB)
     return .letE (.var 0) body
 
+/-- Creating a direct arrow evaluates none of its body or parameter defaults. Its fresh cell is
+private until the single closure has captured it and has been stored into it. -/
+def initSelfArrow (c : Ctx) (env : Env) (decl arrow : NodeRec) (sym : Nat) (k : Cont) : TM Expr := do
+  let t := c.t
+  if t.identBefore sym decl.file decl.start then refuse "js.refused.lexical-use-before-declaration" decl.id
+  let some owner := (enclosingFnsF 256 t arrow.parent).head? | refuse "js.refused.closure-capture" arrow.id
+  if mayWriteBinding t owner.id sym then refuse "js.refused.const-assignment" arrow.id
+  let dest := preSlot arrow.id
+  let body ← cellAlloc c ((sym, Sh.val) :: env) sym arrow.id fun envCell =>
+    closureEff c envCell arrow dest fun envArrow => do
+      cellWrite c envArrow sym (← slotE envArrow dest arrow.id) arrow.id k
+  return .letE undefV body
+
 /-- The iterators `syms` of the enclosing protocol loops closed in order (`IteratorClose` of a normal completion), then `k`. -/
 def closeAll (c : Ctx) (env : Env) (syms : List Nat) (node : Nat) (k : Env → TM Expr) : TM Expr :=
   match syms with
@@ -2996,18 +3069,10 @@ def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh)
           | "ShorthandPropertyAssignment" =>
             match t.children m.id with
             | [nm] =>
-              -- the checker gives the property's own symbol here, so the value is found by name among the locals
-              let name := t.symName nm.sym
-              let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
-              match hit with
-              | some (i, (_, sh)) =>
-                acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal (.var i) sh)
-              | none =>
-                -- a module binding the tree resolved the shorthand to (`JsTree.resolveShorthands`): read as the identifier
-                if shorthandResolved t m nm then
-                  let (ve, vsh) ← expr fuel c env nm.id
-                  acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits name)) (toVal ve vsh)
-                else refuse "js.refused.shorthand-property-assignment" m.id
+              unless shorthandResolved t m nm do refuse "js.refused.shorthand-property-assignment" m.id
+              let some symbol := t.syms[nm.sym - 1]? | refuse "js.refused.shorthand-property-assignment" m.id
+              let (ve, vsh) ← expr fuel c env nm.id
+              acc := libApp3 "js.lib.setProp" acc (strLitE symbol.name) (toVal ve vsh)
             | _ => refuse "js.refused.shorthand-property-assignment" m.id
           | "SpreadAssignment" =>
             match valueKids t m.id with
@@ -4164,13 +4229,9 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
             | "ShorthandPropertyAssignment" =>
               match t.children m.id with
               | [nm] =>
-                let name := t.symName nm.sym
-                let hit := ((List.range env.length).zip env).find? fun (p : Nat × (Nat × Sh)) => p.2.1 != 0 && t.symName p.2.1 == name
-                match hit with
-                | some (i, (_, sh)) => step (strLitE (asciiUnits name)) (fun kv => kv env (toVal (.var i) sh)) false
-                | none =>
-                  if shorthandResolved t m nm then step (strLitE (asciiUnits name)) (nodeValue nm) false
-                  else refuse "js.refused.shorthand-property-assignment" m.id
+                unless shorthandResolved t m nm do refuse "js.refused.shorthand-property-assignment" m.id
+                let some symbol := t.syms[nm.sym - 1]? | refuse "js.refused.shorthand-property-assignment" m.id
+                step (strLitE symbol.name) (nodeValue nm) false
               | _ => refuse "js.refused.shorthand-property-assignment" m.id
             | "SpreadAssignment" =>
               match valueKids t m.id with
@@ -4515,7 +4576,9 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
             else refuse "js.refused.uninitialized" d.id
           | [nm, ini] =>
             if nm.kind == "Identifier" then
-              if c.boxed.contains nm.sym then do
+              if c.boxed.contains nm.sym && directConstArrowBinding? t ini == some nm.sym && (freeVarsOf t ini).contains nm.sym then
+                initSelfArrow c env d ini nm.sym (fun env' => declChain fuel c env' rest k)
+              else if c.boxed.contains nm.sym then do
                 bindValue fuel c env ini.id nm.sym (some .val) d.id (fun env' =>
                   cellAlloc c env' nm.sym d.id (fun env'' => declChain fuel c env'' rest k))
               else
@@ -4980,12 +5043,12 @@ def destructAssign (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (vs : Op
         let src := 9680000 + e.id
         let isArr := l.kind == "ArrayLiteralExpression"
         -- (target variable, property key text, default) of each element
-        let mut elems : List (Nat × Nat × Option String × Option NodeRec) := []
+        let mut elems : List (Nat × Nat × Option JsStr × Option NodeRec) := []
         let mut idx : Nat := 0
         for m in t.children l.id do
           if m.kind == "OmittedExpression" then idx := idx + 1
           else
-            let (tgt, key, ini) : NodeRec × Option String × Option NodeRec ←
+            let (tgt, key, ini) : NodeRec × Option JsStr × Option NodeRec ←
               if isArr then
                 if m.kind == "Identifier" then pure (m, none, none)
                 else if m.kind == "BinaryExpression" then
@@ -4998,7 +5061,11 @@ def destructAssign (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (vs : Op
               else
                 if m.kind == "ShorthandPropertyAssignment" then
                   match t.children m.id with
-                  | [x] => if x.kind == "Identifier" then pure (x, some (t.symName x.sym), none) else refuse "js.refused.destructuring-assignment" m.id
+                  | [x] => do
+                    unless x.kind == "Identifier" && mutableShorthandTarget c m x do
+                      refuse "js.refused.destructuring-assignment" m.id
+                    let some symbol := t.syms[x.sym - 1]? | refuse "js.refused.destructuring-assignment" m.id
+                    pure (x, some symbol.name, none)
                   | _ => refuse "js.refused.destructuring-assignment" m.id
                 else if m.kind == "PropertyAssignment" then
                   match t.children m.id with
@@ -5006,8 +5073,8 @@ def destructAssign (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (vs : Op
                     if kn.kind != "Identifier" && kn.kind != "StringLiteral" then refuse "js.refused.destructuring-assignment" m.id
                     else
                       let kt ← match ← memberKey t kn with
-                        | .name s => pure s
-                        | .num _ s => pure s
+                        | .name s => pure (asciiUnits s)
+                        | .num _ s => pure (asciiUnits s)
                       if x.kind == "Identifier" then pure (x, some kt, none)
                       else if x.kind == "BinaryExpression" then
                         match valueKids t x.id with
@@ -5018,15 +5085,8 @@ def destructAssign (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (vs : Op
                       else refuse "js.refused.destructuring-assignment" m.id
                   | _ => refuse "js.refused.destructuring-assignment" m.id
                 else refuse "js.refused.destructuring-assignment" m.id
-            -- a shorthand name carries the property's own symbol: the variable is found by name among the locals
-            let varSym : Nat :=
-              if m.kind == "ShorthandPropertyAssignment" then
-                match env.find? fun (p : Nat × Sh) => p.1 != 0 && t.symName p.1 == t.symName tgt.sym with
-                | some p => p.1
-                | none => 0
-              else tgt.sym
-            if (lookupVar env varSym).isNone then refuse "js.refused.module-mutation" m.id
-            elems := elems ++ [(idx, varSym, key, ini)]
+            if (lookupVar env tgt.sym).isNone then refuse "js.refused.module-mutation" m.id
+            elems := elems ++ [(idx, tgt.sym, key, ini)]
             idx := idx + 1
         bindValue fuel c env r.id src (some .val) e.id fun envS => destructGo fuel c envS e src vs elems k
   termination_by structural fuel
@@ -5034,7 +5094,7 @@ def destructAssign (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (vs : Op
 /-- The elements of a destructuring assignment, in order: each is read from the source bound at `src` and assigned to its
 variable (a default replaces `undefined`); then the value of the expression, the source. -/
 def destructGo (fuel : Nat) (c : Ctx) (envA : Env) (e : NodeRec) (src : Nat) (vs : Option Nat)
-    (es : List (Nat × Nat × Option String × Option NodeRec)) (k : Cont) : TM Expr :=
+    (es : List (Nat × Nat × Option JsStr × Option NodeRec)) (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
@@ -5049,7 +5109,7 @@ def destructGo (fuel : Nat) (c : Ctx) (envA : Env) (e : NodeRec) (src : Nat) (vs
           let srcE ← slotE envA src e.id
           let raw : Expr ←
             match key with
-            | some kt => propGet c envA srcE (strLitE (asciiUnits kt))
+            | some kt => propGet c envA srcE (strLitE kt)
             | none =>
               match bitsOfInt (i : Int) with
               | some b =>

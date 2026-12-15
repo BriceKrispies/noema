@@ -1,0 +1,10 @@
+{
+  "Q01": ["leaf", "rim", "spine"],
+  "Q02": ["leaf", "rim", "seam"],
+  "Q03": "number | undefined",
+  "Q04": "press.ts#tilt",
+  "Q05": "forms.ts#crease.nudge",
+  "Q06": ["ochre", "indigo"],
+  "Q07": 7,
+  "Q08": ["-8", "8"]
+}

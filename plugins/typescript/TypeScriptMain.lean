@@ -6,10 +6,16 @@ import TypeScriptPlugin.JsAgree
 import TypeScriptPlugin.JsRegexAgree
 import TypeScriptPlugin.JsHeapVectors
 import TypeScriptPlugin.Query
+import TypeScriptPlugin.ProjectQuery
+import TypeScriptPlugin.ProjectSource
 import NoemaShell.FactStore
 import NoemaShell.Telemetry
 /-!
 # `noema-ts`: the TypeScript checker export, decoded and checked (WG-6541)
+
+    noema-ts project-commit --db DB FILE   atomically publish project source objects and compiler query facts
+    noema-ts project-verify --db DB FILE   compare the current revision with the checked project envelope
+    noema-ts project-read --db DB --repo NAME   print the stored source models, writer outputs and revision
 
     noema-ts roundtrip EXPORT    decode, check the references, re-encode: the bytes must be identical
     noema-ts census EXPORT PROJECT
@@ -27,6 +33,111 @@ Both exit 1 when the export is not canonical or not well formed.
 -/
 open TypeScriptPlugin.Export TypeScriptPlugin.Census
 open TypeScriptPlugin.JsTree TypeScriptPlugin.JsTranslate TypeScriptPlugin.JsCensus TypeScriptPlugin.JsAgree
+
+/-! A compiler project and its query graph share one Noema revision. All
+replacement authority is derived from the project namespace. Concurrent writers
+must commit against the exact main-branch revision passed by the caller. -/
+namespace TypeScriptPlugin.ProjectCommand
+open Noema NoemaShell
+open ProjectQuery
+
+private def head (sv : Api.Server) : Except String (Nat × Snapshot) := do
+  let some r := sv.api.store.head Noema.Store.mainBranch | throw "missing main branch"
+  let some revision := sv.api.store.getRev r | throw "missing main revision"
+  return (r,revision.snapshot)
+
+private def prepare (j : Lean.Json) (snap : Snapshot) (rev : Nat) : Except String (String × List Noema.Json.J × List String) := do
+  let name ← j.getObjValAs? String "project"
+  unless validName name do throw "invalid TypeScript project name"
+  let base ← j.getObjValAs? Nat "base"
+  unless base == rev do throw s!"stale project base {base}, current revision {rev}"
+  let sourceObjects ← ProjectSource.encode j
+  let rows ← j.getObjValAs? (Array Lean.Json) "files"
+  let lookup := Std.HashMap.ofList sourceObjects
+  let mut files : Std.HashMap String String := {}
+  let mut tokenObjects := #[QuerySources.tokenSchema]
+  for row in rows do
+    let path ← row.getObjValAs? String "path"
+    if files.contains path then throw s!"duplicate TypeScript project path {path}"
+    let some obj := lookup[fileKey name path]? | throw s!"missing encoded TypeScript source {path}"
+    let (text,tokens) ← ProjectSource.querySource obj
+    files := files.insert path text
+    tokenObjects := tokenObjects.push (QuerySources.tokenObject name path tokens)
+  let graph ← objects name files (← j.getObjVal? "query")
+  let existing := Std.HashMap.ofList snap.entries
+  let mut contents : Std.HashMap ObjId SemObject := {}
+  let mut ops := #[]
+  let mut authority := #[]
+  let anchors := files.toList.map fun (path,_) => QuerySources.object (fileKey name path) path
+  for (id,obj) in sourceObjects ++ graph ++ tokenObjects.toList ++ (QuerySources.typeObject :: anchors) do
+    if let some previous := contents[id]? then
+      unless previous == obj do throw s!"conflicting TypeScript compiler products for {id}"
+      continue
+    contents := contents.insert id obj
+    if let some previous := existing[id]? then
+      if previous == obj then continue
+      unless owned name id do throw s!"shared schema changed: {id}"
+      authority := authority.push id
+    ops := ops.push (Noema.Json.J.obj [("put",.arr [.str id,Api.encObject obj])])
+  for (id,_) in snap.entries do
+    if owned name id && !contents.contains id then
+      authority := authority.push id
+      ops := ops.push (.obj [("remove",.str id)])
+  return (name,ops.toList,authority.toList)
+
+private def checkOrCommit (db file : String) (verify : Bool) : IO Unit := do
+  let j ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+  let (handle,sv) ← openServer db
+  try
+    let (rev,snap) ← IO.ofExcept (head sv)
+    let (name,ops,authority) ← IO.ofExcept (prepare j snap rev)
+    if verify then
+      unless ops.isEmpty do throw (IO.userError s!"stored project differs from compiler output ({ops.length} object changes)")
+      IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("verified",.bool true)]).render
+      return
+    if ops.isEmpty then
+      IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("changed",.bool false)]).render
+      return
+    let params := Noema.Json.J.obj [("base",.num rev),("message",.str ("TypeScript compiler project " ++ name)),
+      ("ops",.arr ops),("authorizedChanges",.arr (authority.map Noema.Json.J.str))]
+    let (_,reply) ← Rpc.step (dbHooks handle) sv (FactStore.req 1 "txn.commit" params)
+    let result ← IO.ofExcept (Lean.Json.parse reply)
+    if let .ok err := result.getObjVal? "error" then throw (IO.userError err.compress)
+    let body ← IO.ofExcept (result.getObjVal? "result")
+    unless ← IO.ofExcept (body.getObjValAs? Bool "committed") do throw (IO.userError "compiler transaction refused")
+    let r ← IO.ofExcept (body.getObjValAs? Nat "rev")
+    IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num r),("changed",.bool true)]).render
+  finally Sqlite.close handle
+
+private def readProject (db name : String) : IO Unit := do
+  unless validName name do throw (IO.userError "invalid TypeScript project name")
+  let (handle,sv) ← openServer db
+  try
+    let (rev,snap) ← IO.ofExcept (head sv)
+    let pre := fileKey name ""
+    let mut files := #[]
+    for (id,obj) in snap.entries do
+      unless id.startsWith pre do continue
+      let path := (id.drop pre.length).toString
+      let row ← IO.ofExcept (ProjectSource.decode path obj)
+      let text ← IO.ofExcept (ProjectSource.render obj)
+      files := files.push (row.setObjVal! "rendered" (.str text))
+    IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
+  finally Sqlite.close handle
+
+def run (args : List String) : IO UInt32 := do
+  try
+    match args with
+    | ["project-commit","--db",db,file] => checkOrCommit db file false
+    | ["project-verify","--db",db,file] => checkOrCommit db file true
+    | ["project-read","--db",db,"--repo",name] => readProject db name
+    | _ => throw (IO.userError "usage: noema-ts project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME")
+    return 0
+  catch err =>
+    IO.eprintln s!"TypeScript project: {err}"
+    return 1
+
+end TypeScriptPlugin.ProjectCommand
 
 namespace TsTel
 open NoemaShell
@@ -216,8 +327,24 @@ def batch (args : List String) : IO UInt32 := do
 
 end TsQueryCmd
 
+private def projectFrontend (args : List String) : IO UInt32 := IO.FS.withTempDir fun dir => do
+  let files : List (String × String) := [
+    ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
+    ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
+    ("project/expression.cjs",include_str "project/expression.cjs"),
+    ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
+    ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
+  IO.FS.createDirAll (dir / "project")
+  IO.FS.createDirAll (dir / "export")
+  for (p,src) in files do IO.FS.writeFile (dir / p) src
+  let child ← IO.Process.spawn {cmd := "node",args := #[(dir / "project/project.cjs").toString] ++
+    args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
+  child.wait
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
+  | "project" :: rest => projectFrontend rest
+  | "project-read" :: _ | "project-commit" :: _ | "project-verify" :: _ => TypeScriptPlugin.ProjectCommand.run args
   | ["roundtrip", path] =>
     match ← loadDoc path with
     | .error e =>
@@ -308,6 +435,26 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
       IO.FS.writeFile out (String.join (lines.map (· ++ "\n")))
       IO.println s!"JS-DEFS-OK definitions={defs.length} wrote {out}"
       pure 0
+  | ["js-observe", exp, proj, cases] =>
+    match ← loadTree exp proj with
+    | .error e => IO.eprintln e; pure 1
+    | .ok t =>
+      let lowered ← TsTel.runTimed t
+      let defs := defsOf lowered
+      let P := program defs
+      for line in caseLines (← IO.FS.readFile cases) do
+        let some c := parseCase line | IO.eprintln "invalid observation input"; return 1
+        let result := runCall P c.key c.args c.answers
+        let extra : List (String × Noema.Json.J) := Id.run do
+          unless result == "stuck:unknown definition" do return []
+          let key := if c.key.startsWith "new:" then (c.key.drop 4).toString else c.key
+          for (construct,r) in lowered.rows do
+            if construct.key == key then
+              if let .error e := r then
+                return [("refusal",.str e.name),("location",.str (TypeScriptPlugin.JsCensus.locate t e.node))]
+          return []
+        IO.println (Noema.Json.J.obj ([("id",.str c.id),("key",.str c.key),("outcome",.str result)] ++ extra)).render
+      return 0
   | ["js-agree", exp, proj, cases, expected] =>
     match ← loadTree exp proj with
     | .error e =>
@@ -348,5 +495,5 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   | "query-facts" :: r => TsQueryCmd.run r false
   | "query-batch" :: r => TsQueryCmd.batch r
   | _ =>
-    IO.eprintln "usage: noema-ts roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv | query-l2/query-facts --db DB --repo R --export E --prefix P | query-batch --db DB --repo R --list LIST --out DIR"
+    IO.eprintln "usage: noema-ts project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME | roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv | query-l2/query-facts --db DB --repo R --export E --prefix P | query-batch --db DB --repo R --list LIST --out DIR"
     pure 2
