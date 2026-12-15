@@ -20,6 +20,7 @@ noema-query --db DB constructs                 every construct: name, kind, file
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
 noema-query --db DB batch FILE                 many questions, one per line, answered in one run
 noema-query --db DB datalog FILE... | -e TEXT  Datalog over the constructs and facts (docs/design/query-datalog.md)
+noema-query --db DB references SYMBOL | types SYMBOL   compiler references and type observations
 noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
 noema-query --db DB report NAME [SECTION]      print a stored report
 ```
@@ -86,6 +87,8 @@ def answer (ix : Index) (cmd arg : String) (depth : Nat) : Option (List String) 
   | "users" => if arg.isEmpty then none else some (users ix arg)
   | "readers" => if arg.isEmpty then none else some (readers ix arg)
   | "effects" => if arg.isEmpty then none else some (effects ix arg)
+  | "references" => if arg.isEmpty then none else some (QuerySources.answer ix "references" arg true)
+  | "types" => if arg.isEmpty then none else some (QuerySources.answer ix "type" arg false)
   | "unknowns" => some (unknowns ix)
   | "stats" => some (stats ix)
   | "check" => some (match check ix with | [] => ["check: ok"] | ps => s!"check: {ps.length} problems" :: ps)
@@ -97,7 +100,7 @@ def withSnap (c : Cfg) : IO (Option (Snapshot × Index)) := do
   let r := match head? sv with
     | some snap =>
       let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let ix := (Index.ofEntries snap.entries).widened fun p => (valueOf? snap (fileId repo p)).bind dataToTree
+      let ix := (QuerySources.index snap).widened fun p => (valueOf? snap (fileId repo p)).bind dataToTree
       some (snap, ix)
     | none => none
   Sqlite.close db
@@ -223,5 +226,5 @@ def main (args : List String) : IO UInt32 := do
     match out with
     | some ls => do for l in ls do IO.println l
                     return (if cmd == "check" && ls.length > 1 then 1 else 0)
-    | none => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
-  | [] => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+    | none => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+  | [] => do IO.eprintln "usage: noema-query --db DB (callers|references|types|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
