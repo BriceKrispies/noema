@@ -1,0 +1,39 @@
+% exports: reaches, reach_step, sink, unknown_truncated
+% schema: reaches(Entry: str, Fn: str, Depth: nat, Bus: nat, Site: node)
+% schema: reach_step(Entry: str, From: str, To: str, Kind: str, Depth: nat, Site: node)
+% schema: sink(Entry: str, Kind: str, Target: str, Fn: str, Site: node)
+% languages: csharp
+% task: NM-25
+% Bounded reachability from each entry point over one relation, hop(From, To, Kind, Site), which every rule that makes
+% a step derives: "call", "dispatch", "create", "callback" (common/dispatch.dl, common/liveness.dl) and "registry",
+% "pipeline", "keyed" (the role rules). A walk takes at most max_depth hops, and at most max_bus "keyed" hops (a message
+% to its consumers, a route to its handler). What a reached function reads, writes, consumes or provides, as any rule
+% lowers it to the edge vocabulary, is a sink of the entry, and so is a call of a stored procedure.
+
+max_depth(32).
+max_bus(8).
+
+at(E, E, 0, 0) :- entry(E, _, _, _).
+at(E, T, D1, B) :- at(E, F, D, B), max_depth(X), D < X, hop(F, T, K, _), K != "keyed", D1 = D + 1.
+at(E, T, D1, B1) :- at(E, F, D, B), max_depth(X), D < X, max_bus(Y), B1 = B + 1, B1 < Y, hop(F, T, "keyed", _),
+  D1 = D + 1.
+reached(E, F) :- at(E, F, _, _).
+
+% the fewest hops to a function, and the fewest keyed hops
+depth(E, F, D) :- reached(E, F), D = min X : at(E, F, X, _).
+bus(E, F, B) :- reached(E, F), B = min Y : at(E, F, _, Y).
+reaches(E, F, D, B, N) :- depth(E, F, D), bus(E, F, B), decl(F, _, _, _, N).
+
+% the hops of the shortest walks: each sink's evidence is a chain of them back to the entry
+reach_step(E, F, T, K, D1, S) :- depth(E, F, D), hop(F, T, K, S), depth(E, T, D1), D1 = D + 1.
+
+% a hop the bounds cut, to a function no other walk reaches
+unknown_truncated(E, T, S) :- at(E, F, X, _), max_depth(X), hop(F, T, _, S), !reached(E, T).
+unknown_truncated(E, T, S) :- at(E, F, _, B), max_bus(Y), B + 1 >= Y, hop(F, T, "keyed", S), !reached(E, T).
+
+sink_edge("reads").
+sink_edge("writes").
+sink_edge("consumes").
+sink_edge("provides").
+sink(E, K, X, F, S) :- reached(E, F), lowered(K, F, X, S), sink_edge(K).
+sink(E, "calls", X, F, S) :- reached(E, F), lowered("calls", F, X, S), starts_with(X, "sql.proc:").

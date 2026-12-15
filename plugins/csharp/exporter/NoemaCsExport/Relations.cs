@@ -260,6 +260,7 @@ namespace NoemaCsExport
 
             private void Declarations(SyntaxNode root)
             {
+                if (root is CompilationUnitSyntax cu) TopLevel(cu);
                 foreach (var node in root.DescendantNodes())
                 {
                     switch (node)
@@ -470,6 +471,19 @@ namespace NoemaCsExport
                 if (kind != "ctor" && m.MethodKind != MethodKind.Destructor) Row("member_type", k, id, Tref(m.ReturnType));
                 Params(id, m.Parameters, k);
                 if (m.OverriddenMethod != null && SymId(m.OverriddenMethod) is string b) Row("overrides", k, id, b);
+            }
+
+            /// <summary>The entry point the compiler synthesizes for top-level statements, declared by the first statement.</summary>
+            private void TopLevel(CompilationUnitSyntax cu)
+            {
+                var first = cu.Members.OfType<GlobalStatementSyntax>().FirstOrDefault();
+                if (first == null || !(_model.GetEnclosingSymbol(first.Statement.SpanStart) is IMethodSymbol m)) return;
+                var id = SymId(m);
+                if (id == null) return;
+                Decl(m, id, "method", first);
+                Modifiers(m, id, first);
+                Row("member_type", first.Span, id, Tref(m.ReturnType));
+                Params(id, m.Parameters, first.Span);
             }
 
             private void PropertyDecl(SyntaxNode node, IPropertySymbol p)
@@ -696,6 +710,13 @@ namespace NoemaCsExport
                     }
                     case IObjectCreationOperation oc when oc.Constructor != null:
                         Call(oc, oc.Constructor, "create", null, oc.Arguments, ImmutableArray<ITypeSymbol>.Empty);
+                        // the type built, also when its constructor is implicit and has no declaration
+                        if (oc.Type != null) { _cur = oc.Syntax.Span; Row("value_type", oc.Syntax.Span, S(oc.Syntax), Tref(oc.Type)); }
+                        break;
+                    case IMethodReferenceOperation mr when SymId(mr.Method) is string mid:
+                        // a method group: named without being called (a delegate made from it, a handler passed on)
+                        _cur = mr.Syntax.Span;
+                        Row("resolves", mr.Syntax.Span, S(mr.Syntax), mid);
                         break;
                     case IPropertyReferenceOperation pr:
                         foreach (var k in AccessKinds(pr))

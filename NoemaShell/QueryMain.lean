@@ -4,6 +4,7 @@ import Noema.Layer1.Query
 import Noema.Query.Census
 import Noema.Query.Report
 import Noema.Query.Datalog.Base
+import Noema.Query.Reach
 /-!
 # `noema-query`: queries across languages, answered from the store only (WG-6596)
 
@@ -19,6 +20,8 @@ noema-query --db DB commit-facts --repo R FILE...   commit fact files (`Noema.Qu
 noema-query --db DB derive --repo R [--rules DIR] [--check | --write-expected] [--stats]
                                                evaluate every rule file (`rules/`) and commit the derived rows (`Noema.Query.Derive`);
                                                `--check` compares each file's rows with its `.expected` fixture instead
+noema-query --db DB [--repo R] reach ENTRY     an entry point's sinks, each with its rule, one shortest path and the guards on it,
+                                               then the near misses of what it reaches (`Noema.Query.Reach`; reads the last derive)
 noema-query --db DB file-census [--repo R]     per file of layer 1: its form, its constructs, the facts and unknowns sited in it (WG-6553)
 noema-query --db DB constructs                 every construct: name, kind, file, extent (widened to the layer-1 item), the reason it has no node
 noema-query --db DB literals N|M ...           the constructs whose extent holds a number of every alternative; numbers in strings count
@@ -228,6 +231,27 @@ def main (args : List String) : IO UInt32 := do
           for r in rows do IO.println (Datalog.Tuple.line r)
           IO.println s!"({rows.length} rows)"
         return 0
+  | "reach" :: arg :: _ =>
+    let (db, sv) ← openServer c.db
+    let repo := if c.repo.isEmpty then "quarry" else c.repo
+    let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
+    Sqlite.close db
+    let src := QuerySource.sourceOf snap es ix repo (wide := true)
+    let rowsOf (rel : String) : List WRow := src.wide.flatMap fun w => if w.schema.name == rel then w.rows else []
+    let rows : Reach.Rows := { entry := rowsOf "entry", reaches := rowsOf "reaches", steps := rowsOf "reach_step",
+                               sinks := rowsOf "sink", guarded := rowsOf "guarded", derived := src.derived }
+    -- a condition's text is its node's source, layout collapsed
+    let kinds := QuerySource.kindTables es
+    let text (id : String) : String :=
+      let path := (id.splitOn "#").headD id
+      match QuerySource.treesOf snap kinds repo path with
+      | .ok ts =>
+        match ts.findSome? (fun t => if id.startsWith t.pre then ((id.drop t.pre.length).toString.toNat?).map (t, ·) else none) with
+        | some (t, i) => Reach.collapse (SynRel.subtreeText ({} : LiteralForm) t.ns i)
+        | none => id
+      | .error _ => id
+    for l in Reach.answer rows text arg do IO.println l
+    return 0
   | "literals" :: qs =>
     match ← withSnap c with
     | none => do IO.eprintln "no head revision"; return 1
@@ -264,5 +288,5 @@ def main (args : List String) : IO UInt32 := do
     match out with
     | some ls => do for l in ls do IO.println l
                     return (if cmd == "check" && ls.length > 1 then 1 else 0)
-    | none => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
-  | [] => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+    | none => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | reach ENTRY | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
+  | [] => do IO.eprintln "usage: noema-query --db DB (callers|users|readers|effects) NAME | reach ENTRY | unknowns | stats | check | commit-facts --repo R FILE..."; return 2
