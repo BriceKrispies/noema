@@ -54,6 +54,28 @@
     <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.SchemaGen\Quarry.SchemaGen.csproj" />
     <ProjectReference Include="..\..\..\..\corpus\dotnet\Quarry.Service\Quarry.Service.csproj" />
     <ProjectReference Include="..\..\fixture\Semantics\Semantics.csproj" />
+    <ProjectReference Update="@(ProjectReference)">
+      <AdditionalProperties>EmitCompilerGeneratedFiles=true;CompilerGeneratedFilesOutputPath=$(MSBuildProjectDirectory)\obj\sdk\%(Filename);CustomAfterMicrosoftCommonTargets=$(MSBuildProjectDirectory)\NoemaCapture.targets</AdditionalProperties>
+    </ProjectReference>
   </ItemGroup>
+
+  <!-- Use the implementation produced by the actual SDK compiler. Its analyzers
+       can require a newer Roslyn ABI than the pinned semantic exporter. -->
+  <Target Name="NoemaGeneratedSources" AfterTargets="ResolveProjectReferences" BeforeTargets="PrepareResourceNames">
+    <ItemGroup>
+      <CapturedDefines Include="obj\defines\*.txt" />
+      <EmbeddedResource Include="@(CapturedDefines)">
+        <LogicalName>noema-defines/%(CapturedDefines.Filename)</LogicalName>
+        <WithCulture>false</WithCulture>
+        <Type>Non-Resx</Type>
+      </EmbeddedResource>
+      <SdkGenerated Include="obj\sdk\**\*.cs" />
+      <EmbeddedResource Include="@(SdkGenerated)">
+        <LogicalName>noema-sdk/%(SdkGenerated.RecursiveDir)%(SdkGenerated.Filename)%(SdkGenerated.Extension)</LogicalName>
+        <WithCulture>false</WithCulture>
+        <Type>Non-Resx</Type>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -91,6 +91,7 @@ namespace NoemaCsExport
             }
             catch (Exception e)
             {
+                Console.Error.WriteLine(e);
                 for (int i = 0; i + 1 < args.Length; i++)
                     if (args[i] == "--out") File.WriteAllText(args[i + 1] + ".err", e.ToString());
                 return 3;
@@ -196,11 +197,11 @@ namespace NoemaCsExport
                     else if (target != null) result = RunGeneric(target, f);
                     else result = name == "models.cases.tsv" ? Model(f[1], f.Skip(2).ToArray()) : Enc(Call(asm, name.Substring(0, name.IndexOf(".cases.tsv", StringComparison.Ordinal)), f.Skip(1).ToArray()));
                 }
-                catch (TargetInvocationException e)
+                catch (TargetInvocationException e) when (target == null && e.InnerException != null)
                 {
                     result = "x:" + e.InnerException?.GetType().Name;
                 }
-                catch (Exception e)
+                catch (Exception e) when (e is not OracleEncodingException && (name == "regex.cases.tsv" || name == "models.cases.tsv"))
                 {
                     result = "x:" + e.GetType().Name;
                 }
@@ -261,12 +262,20 @@ namespace NoemaCsExport
             }
         }
 
+        internal static ConstructorInfo ExactConstructor(Type type, params Type[] signature) =>
+            type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .Single(c => c.GetParameters().Select(p => p.ParameterType).SequenceEqual(signature));
+
+        private static ConstructorInfo SqlTableConstructor(Assembly asm) =>
+            ExactConstructor(asm.GetType("Quarry.SchemaGen.SqlTable", true), typeof(string),
+                typeof(IReadOnlyList<>).MakeGenericType(asm.GetType("Quarry.SchemaGen.SqlColumn", true)));
+
         /// <summary>A list of SqlTable: tables `hexname:col,col` separated by `;`, a column `hexname.hextype.0|1`.</summary>
         private static object SqlTableList(string v)
         {
             var asm = Assembly.Load("Quarry.SchemaGen");
             var tableType = asm.GetType("Quarry.SchemaGen.SqlTable", true);
-            var ctor = tableType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)[0];
+            var ctor = SqlTableConstructor(asm);
             var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(tableType));
             if (v.Length == 0) return list;
             foreach (var item in v.Split(';'))
@@ -281,7 +290,7 @@ namespace NoemaCsExport
         private static object SqlColumnList(string v)
         {
             var colType = Assembly.Load("Quarry.SchemaGen").GetType("Quarry.SchemaGen.SqlColumn", true);
-            var ctor = colType.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) });
+            var ctor = ExactConstructor(colType, typeof(string), typeof(string), typeof(bool));
             var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(colType));
             if (v.Length == 0) return list;
             foreach (var item in v.Split(';'))
@@ -293,7 +302,23 @@ namespace NoemaCsExport
             return list;
         }
 
+        private sealed class OracleEncodingException : Exception
+        {
+            public OracleEncodingException(Type type, Exception cause)
+                : base("Cannot encode oracle value of type " + type, cause) { }
+        }
+
         internal static string Enc(object r)
+        {
+            if (r == null) return "n:";
+            // Reflection getters and enumeration can throw too. Such failures are
+            // oracle errors, never exceptions observed from the member under test.
+            try { return EncValue(r); }
+            catch (Exception e) when (e is not OracleEncodingException)
+            { throw new OracleEncodingException(r.GetType(), e); }
+        }
+
+        private static string EncValue(object r)
         {
             switch (r)
             {
@@ -304,18 +329,22 @@ namespace NoemaCsExport
                 case long l: return "i:" + l.ToString(CultureInfo.InvariantCulture);
                 case bool b: return "b:" + (b ? "1" : "0");
                 case double dd: return "f:" + BitConverter.DoubleToInt64Bits(dd).ToString("x16", CultureInfo.InvariantCulture);
-                case string[] arr: return "as:" + (arr.Length == 0 ? "-" : string.Join(",", arr.Select(Hex)));
+                case string[] arr:
+                    if (arr.Any(x => x == null)) throw new NotSupportedException("Null string array element");
+                    return "as:" + (arr.Length == 0 ? "-" : string.Join(",", arr.Select(Hex)));
                 case IEnumerable seq when !(seq is string):
                     return "L:" + string.Join(";", seq.Cast<object>().Select(Enc));
                 default:
                     // a SchemaGen object: its readable properties, by name, each encoded as a value (kernel `obj`)
-                    if (r != null && r.GetType().Namespace != null && r.GetType().Namespace.StartsWith("Quarry.", StringComparison.Ordinal))
+                    if (r.GetType().Namespace?.StartsWith("Quarry.", StringComparison.Ordinal) == true)
                     {
                         var props = r.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                            .Where(p => p.CanRead).OrderBy(p => p.Name, StringComparer.Ordinal);
+                            .Where(p => p.CanRead).OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
+                        if (props.Length == 0 || props.Select(p => p.Name).Distinct().Count() != props.Length)
+                            throw new NotSupportedException("Missing or ambiguous record properties");
                         return "r:" + string.Join("|", props.Select(p => p.Name + "=" + Enc(p.GetValue(r))));
                     }
-                    return "n:";
+                    throw new NotSupportedException("Unsupported oracle result");
             }
         }
 
@@ -331,15 +360,14 @@ namespace NoemaCsExport
                 var args0 = toks.Select(Arg).ToArray();
                 var colType0 = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
                 if (fn == "SqlColumn.ctor")
-                    return colType0.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) }).Invoke(args0);
-                return asm.GetType("Quarry.SchemaGen.SqlTable", true)
-                    .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)[0].Invoke(args0);
+                    return ExactConstructor(colType0, typeof(string), typeof(string), typeof(bool)).Invoke(args0);
+                return SqlTableConstructor(asm).Invoke(args0);
             }
             var args = toks.Select(Arg).ToArray();
             if (fn == "ClrType")
             {
                 var colType = asm.GetType("Quarry.SchemaGen.SqlColumn", true);
-                var col = colType.GetConstructor(new[] { typeof(string), typeof(string), typeof(bool) })
+                var col = ExactConstructor(colType, typeof(string), typeof(string), typeof(bool))
                     .Invoke(new object[] { "c", args[0], args[1] });
                 return asm.GetType("Quarry.SchemaGen.SchemaGenerator", true)
                     .GetMethod("ClrType", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new[] { col });
@@ -540,7 +568,14 @@ namespace NoemaCsExport
             }
             sources = sources.OrderBy(s => s.rel, StringComparer.Ordinal).ToList();
 
-            var parseOpts = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Diagnose);
+            var exporter = Assembly.GetExecutingAssembly();
+            using var defines = exporter.GetManifestResourceStream("noema-defines/" + name)
+                ?? throw new InvalidDataException("missing compiler defines for " + name);
+            using var reader = new StreamReader(defines, Encoding.UTF8);
+            var symbols = reader.ReadToEnd().Split(new[] { ';', ',', ' ', '\t', '\r', '\n' },
+                StringSplitOptions.RemoveEmptyEntries);
+            var parseOpts = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Diagnose,
+                preprocessorSymbols: symbols);
             var trees = new List<SyntaxTree>();
             foreach (var s in sources)
                 trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(s.full, Encoding.UTF8), parseOpts, path: s.rel));
@@ -553,11 +588,27 @@ namespace NoemaCsExport
             if (synthText != null)
                 trees.Add(CSharpSyntaxTree.ParseText(synthText, parseOpts, path: synthRel));
 
-            var opts = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable,
+            // Preserve the project's executable semantics (top-level statements
+            // cannot be checked as a library). Reject ambiguous configurations.
+            var projectFile = Directory.GetFiles(projDir, "*.csproj").Single();
+            var project = System.Xml.Linq.XDocument.Load(projectFile);
+            var kinds = project.Descendants().Where(e => e.Name.LocalName == "OutputType").ToArray();
+            if (kinds.Any(e => e.AncestorsAndSelf().Any(a => a.Attribute("Condition") != null)))
+                throw new InvalidDataException("conditional OutputType requires evaluated build properties");
+            var outputKind = kinds.SingleOrDefault()?.Value.Trim().ToLowerInvariant() switch
+            {
+                "exe" => OutputKind.ConsoleApplication,
+                "winexe" => OutputKind.WindowsApplication,
+                null when (string)project.Root.Attribute("Sdk") == "Microsoft.NET.Sdk.Web" => OutputKind.ConsoleApplication,
+                "library" or null => OutputKind.DynamicallyLinkedLibrary,
+                _ => throw new InvalidDataException("unknown project OutputType")
+            };
+            var opts = new CSharpCompilationOptions(outputKind, nullableContextOptions: NullableContextOptions.Enable,
                 allowUnsafe: true, checkOverflow: false);
             var compilation = CSharpCompilation.Create(name, trees, refs, opts);
 
             var generatedFiles = new List<(string hint, string gen, string input, string text)>();
+            var generatedPaths = new Dictionary<SyntaxTree, string>();
             if (schemaPath != null)
             {
                 var gen = new Quarry.SchemaGen.SchemaGenerator();
@@ -566,16 +617,44 @@ namespace NoemaCsExport
                     additionalTexts: ImmutableArray.Create<AdditionalText>(new SchemaText(schemaPath)),
                     parseOptions: parseOpts);
                 driver = (CSharpGeneratorDriver)driver.RunGeneratorsAndUpdateCompilation(compilation, out var outComp, out var diags);
+                if (diags.Any(d => d.Severity == DiagnosticSeverity.Error) ||
+                    driver.GetRunResult().Results.Any(r => r.Exception != null))
+                    throw new InvalidDataException("source generator failed: " + string.Join("; ", diags));
                 compilation = (CSharpCompilation)outComp;
                 foreach (var r in driver.GetRunResult().Results)
                     foreach (var g in r.GeneratedSources)
+                    {
+                        generatedPaths.Add(g.SyntaxTree, "generated/" + g.HintName);
                         generatedFiles.Add((g.HintName, gen.GetType().FullName, "schema.sql", g.SourceText.ToString()));
+                    }
             }
 
+            // The reference pack supplies the compiler's LibraryImport implementation.
+            // Bind against it as an SDK input, keeping the source declaration and
+            // its native effect as the one member identity in the exported model.
+            var sdkTrees = new HashSet<SyntaxTree>();
+            var sdkPrefix = "noema-sdk/" + name + "/";
+            foreach (var resource in exporter.GetManifestResourceNames().OrderBy(x => x, StringComparer.Ordinal))
+            {
+                var path = resource.Replace('\\', '/');
+                if (!path.StartsWith(sdkPrefix + "Microsoft.Interop.LibraryImportGenerator/", StringComparison.Ordinal)) continue;
+                using var input = exporter.GetManifestResourceStream(resource);
+                var text = SourceText.From(input, Encoding.UTF8);
+                var tree = CSharpSyntaxTree.ParseText(text, parseOpts, path: path.Substring(sdkPrefix.Length));
+                sdkTrees.Add(tree);
+                compilation = compilation.AddSyntaxTrees(tree);
+            }
             var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToList();
             foreach (var e in errors.Take(20)) Console.Error.WriteLine(name + ": " + e);
+            if (errors.Count != 0) throw new InvalidDataException("refusing a compilation with errors: " + name);
 
-            sb.Append("project\t").Append(Hex(name)).Append('\t').Append(sources.Count + generatedFiles.Count + (synthText != null ? 1 : 0)).Append('\n');
+            sb.Append("project\t").Append(Hex(name)).Append('\t').Append(sources.Count + generatedFiles.Count + sdkTrees.Count + (synthText != null ? 1 : 0)).Append('\n');
+            foreach (var tree in sdkTrees.OrderBy(t => t.FilePath, StringComparer.Ordinal))
+            {
+                var bytes = Encoding.UTF8.GetBytes(tree.GetText().ToString());
+                sb.Append("file\t").Append(Hex(name + "/obj/" + tree.FilePath.Replace('\\', '/'))).Append('\t')
+                  .Append(bytes.Length).Append('\t').Append(Sha256Hex(bytes)).Append("\tsdk\t-\t-\n");
+            }
             foreach (var s in sources)
             {
                 var bytes = File.ReadAllBytes(s.full);
@@ -597,13 +676,16 @@ namespace NoemaCsExport
 
             var census = new SortedDictionary<string, int>(StringComparer.Ordinal);
             void Count(string key) { census.TryGetValue(key, out var n); census[key] = n + 1; }
+            string SourcePath(SyntaxTree tree) => generatedPaths.TryGetValue(tree, out var path) ? path :
+                sdkTrees.Contains(tree) ? name + "/obj/" + tree.FilePath.Replace('\\', '/') : tree.FilePath;
 
             foreach (var tree in compilation.SyntaxTrees)
             {
+                if (sdkTrees.Contains(tree)) continue;
                 var model = compilation.GetSemanticModel(tree);
-                var rel = tree.FilePath;
+                var rel = SourcePath(tree);
                 var root0 = tree.GetRoot();
-                var isGenerated = generatedFiles.Any(g => "generated/" + g.hint == rel) || rel.StartsWith("generated/", StringComparison.Ordinal);
+                var isGenerated = generatedPaths.ContainsKey(tree);
                 foreach (var node in root0.DescendantNodes())
                 {
                     switch (node)
@@ -637,6 +719,11 @@ namespace NoemaCsExport
                         {
                             var sym = model.GetDeclaredSymbol(m) as IMethodSymbol;
                             if (sym == null) break;
+                            // The implementing declaration supplies the executable body and
+                            // parameter names. For an SDK stub the source declaration still
+                            // carries the foreign-call boundary and is the sole exported member.
+                            if (sym.PartialImplementationPart is { } impl &&
+                                impl.DeclaringSyntaxReferences.Any(d => !sdkTrees.Contains(d.SyntaxTree))) break;
                             // a partial method with no implementation (WG-6696): ECMA-334 removes its calls, arguments included
                             if (sym.IsPartialDefinition && sym.PartialImplementationPart == null)
                                 sb.Append("const\t").Append(Hex(DocId(sym))).Append("\tpartial-no-impl\t").Append(Hex("void")).Append('\t')
@@ -738,7 +825,7 @@ namespace NoemaCsExport
             foreach (var tree in compilation.SyntaxTrees)
             {
                 var model = compilation.GetSemanticModel(tree);
-                var rel = tree.FilePath;
+                var rel = SourcePath(tree);
                 foreach (var node in tree.GetRoot().DescendantNodes())
                 {
                     string sink = SqlSink(model, node);
@@ -840,7 +927,9 @@ namespace NoemaCsExport
             count("op." + kind);
             string cls;
             string extra = parent < 0 ? rootExtra : "";
-            var file = op.Syntax?.SyntaxTree?.FilePath ?? fileRel;
+            // fileRel is the exported path of the declaring syntax tree. A
+            // generator driver's private FilePath differs from its hint name.
+            var file = fileRel;
             var span = op.Syntax == null ? "0\t0\t0\t0" : LineSpan(op.Syntax);
 
             // dynamic and reflection effects: recorded, not refused

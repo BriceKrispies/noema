@@ -9,13 +9,14 @@
 //           UTF-8 SQL) run on it; the member gets the connection (an `instance` target takes it as its constructor argument);
 //   P:HEX   the connection string of a file database with the schema and the seed script: for a member that opens its
 //           own connection;
-//   h:TOKEN the host's answer to an effect: for the kernel only, ignored here.
+//   h:TOKEN a store answer for the proxy, or a kernel-only SQL answer or ambient fact.
 // A parameter passed by `out` or `ref` takes no token; the result is then `M:` and the encoded return value and out
 // values joined by `~`. A task is awaited (an exception is `x:TypeName`); the result of a task is its value.
 // When the member sent SQL, the result ends with ` @` and the statements the engine traced (their parameters expanded,
 // as `sqlite3_trace` reports them), each in hex, joined by `~`.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -108,25 +109,65 @@ namespace NoemaCsExport
     public class StoreProxy : DispatchProxy
     {
         public static Queue<string> Answers = new Queue<string>();
+        internal static Exception Failure;
+
+        private static long Integer(string token, bool allowLongTag)
+        {
+            // i: is also the historical spelling of Int64 store answers.
+            if (!(token.StartsWith("i:", StringComparison.Ordinal) ||
+                  (allowLongTag && token.StartsWith("l:", StringComparison.Ordinal))) ||
+                !long.TryParse(token.Substring(2), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ||
+                value.ToString(CultureInfo.InvariantCulture) != token.Substring(2))
+                throw new InvalidDataException("Invalid store integer");
+            return value;
+        }
+
+        private static bool Boolean(string token) => token switch
+        {
+            "b:0" => false,
+            "b:1" => true,
+            _ => throw new InvalidDataException("Invalid store boolean")
+        };
 
         protected override object Invoke(MethodInfo m, object[] args)
+        {
+            // A bad host answer is a broken oracle, even if the caller catches it.
+            try { return Answer(m, args); }
+            catch (Exception e) { Failure = e; throw; }
+        }
+
+        private static object Answer(MethodInfo m, object[] args)
         {
             Program.Events.Add("store " + m.Name + "(" + string.Join(",", args.Select(Program.Enc)) + ")");
             var tok = Answers.Dequeue();
             var rt = m.ReturnType;
-            if (rt == typeof(long)) return long.Parse(tok.Substring(2), System.Globalization.CultureInfo.InvariantCulture);
-            if (rt == typeof(bool)) return tok.Substring(2) == "1";
+            if (rt == typeof(long)) return Integer(tok, true);
+            if (rt == typeof(bool)) return Boolean(tok);
+            if (!tok.StartsWith("R:", StringComparison.Ordinal) || !rt.IsGenericType ||
+                rt.GetGenericTypeDefinition() != typeof(IReadOnlyList<>))
+                throw new InvalidDataException("Expected a store row list");
             // a list of ToolFact: rows `Id=i:N|Name=s:HEX|ToolClass=i:N|Retired=b:0|1`, separated by `;`
             var elem = rt.GetGenericArguments()[0];
-            var ctor = elem.GetConstructors()[0];
+            if (elem.FullName != "Quarry.Abstractions.ToolFact")
+                throw new InvalidDataException("Unsupported store row type");
+            var ctor = Program.ExactConstructor(elem, typeof(long), typeof(string), typeof(int), typeof(bool));
             var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(elem));
             var body = tok.Substring(2);
             if (body.Length == 0) return list;
             foreach (var row in body.Split(';'))
             {
-                var fields = row.Split('|').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1]);
-                list.Add(ctor.Invoke(new object[] { long.Parse(fields["Id"].Substring(2)), Program.Hexs(fields["Name"].Substring(2)),
-                    int.Parse(fields["ToolClass"].Substring(2)), fields["Retired"].Substring(2) == "1" }));
+                var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var field in row.Split('|'))
+                {
+                    var pair = field.Split('=');
+                    if (pair.Length != 2 || !fields.TryAdd(pair[0], pair[1]))
+                        throw new InvalidDataException("Malformed or duplicate store field");
+                }
+                if (fields.Count != 4 || !fields["Name"].StartsWith("s:", StringComparison.Ordinal))
+                    throw new InvalidDataException("Invalid store record");
+                var name = new UTF8Encoding(false, true).GetString(Convert.FromHexString(fields["Name"].Substring(2)));
+                list.Add(ctor.Invoke(new object[] { Integer(fields["Id"], true), name,
+                    checked((int)Integer(fields["ToolClass"], false)), Boolean(fields["Retired"]) }));
             }
             return list;
         }
@@ -138,7 +179,36 @@ namespace NoemaCsExport
         /// <summary>The effects of the member under test, in order: its SQL (`sql TEXT`) and its store calls.</summary>
         internal static readonly List<string> Events = new List<string>();
 
+        // Preserve call boundaries, actual newline bytes and ordering relative
+        // to SQL and store observations. Reject unsupported writes even when
+        // the target catches a writer exception.
+        private sealed class ObservedOutput : TextWriter
+        {
+            public bool Unsupported { get; private set; }
+            public override Encoding Encoding => Encoding.UTF8;
+            public override void WriteLine(string value) => Events.Add("stdout " + value + NewLine);
+            public override void Write(char value)
+            {
+                Unsupported = true;
+                throw new NotSupportedException("unsupported console write");
+            }
+        }
+
         private static string RunGeneric(string target, string[] f)
+        {
+            var original = Console.Out;
+            var writer = new ObservedOutput { NewLine = original.NewLine };
+            Console.SetOut(writer);
+            try
+            {
+                var answer = InvokeGeneric(target, f);
+                if (writer.Unsupported) throw new InvalidDataException("unsupported console output");
+                return answer;
+            }
+            finally { Console.SetOut(original); }
+        }
+
+        private static string InvokeGeneric(string target, string[] f)
         {
             var t = target.Split(' ');
             var type = Assembly.Load(t[0]).GetType(t[1], true);
@@ -146,7 +216,9 @@ namespace NoemaCsExport
             OracleDb db = null;
             ApplyStartup();
             Events.Clear();
-            StoreProxy.Answers = new Queue<string>(f.Skip(1).Where(x => x.StartsWith("h:", StringComparison.Ordinal)).Select(x => x.Substring(2)));
+            StoreProxy.Failure = null;
+            StoreProxy.Answers = new Queue<string>(f.Skip(1).Where(x => x.StartsWith("h:", StringComparison.Ordinal)
+                && !x.StartsWith("h:F.", StringComparison.Ordinal)).Select(x => x.Substring(2)));
             try
             {
                 var args = new List<object>();
@@ -154,7 +226,7 @@ namespace NoemaCsExport
                 foreach (var tok in f.Skip(1))
                 {
                     if (tok.StartsWith("h:", StringComparison.Ordinal)) continue;
-                    if (tok.StartsWith("S:", StringComparison.Ordinal)) { args.Add(StoreProxyMarker); continue; }
+                    if (tok == "S:") { args.Add(StoreProxyMarker); continue; }
                     if (tok.StartsWith("D:", StringComparison.Ordinal))
                     {
                         db = OracleDb.Memory(Hexs(tok.Substring(2)));
@@ -168,8 +240,12 @@ namespace NoemaCsExport
                     else args.Add(Arg(tok));
                 }
                 var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
-                var m = type.GetMethods(flags).First(x => x.Name == t[2] && x.GetParameters().Count(p => !p.IsOut) == args.Count);
-                object receiver = instance ? Activator.CreateInstance(type, flags, null, ctorArg == null ? new object[0] : new[] { ctorArg }, null) : null;
+                var m = type.GetMethods(flags | BindingFlags.DeclaredOnly).Single(x =>
+                    x.Name == t[2] && x.IsStatic != instance && x.GetParameters().Count(p => !p.IsOut) == args.Count);
+                object receiver = instance
+                    ? ExactConstructor(type, ctorArg == null ? Type.EmptyTypes : new[] { ctorArg.GetType() })
+                        .Invoke(ctorArg == null ? Array.Empty<object>() : new[] { ctorArg })
+                    : null;
                 var ps = m.GetParameters();
                 var call = new object[ps.Length];
                 int ai = 0;
@@ -178,21 +254,24 @@ namespace NoemaCsExport
                     call[i] = ps[i].IsOut ? null : args[ai++];
                     // the store of a rule: a proxy of the interface the parameter has
                     if (ReferenceEquals(call[i], StoreProxyMarker))
-                        call[i] = typeof(DispatchProxy).GetMethods().First(x => x.Name == "Create" && x.IsGenericMethodDefinition).MakeGenericMethod(ps[i].ParameterType, typeof(StoreProxy)).Invoke(null, null);
+                        call[i] = typeof(DispatchProxy).GetMethods().Single(x => x.Name == "Create" && x.IsGenericMethodDefinition &&
+                            x.GetGenericArguments().Length == 2 && x.GetParameters().Length == 0)
+                            .MakeGenericMethod(ps[i].ParameterType, typeof(StoreProxy)).Invoke(null, null);
                 }
                 object ret;
                 string failed = null;
                 try
                 {
                     ret = m.Invoke(receiver, call);
-                    if (ret is Task task)
-                    {
-                        task.GetAwaiter().GetResult();
-                        ret = m.ReturnType.IsGenericType ? m.ReturnType.GetProperty("Result").GetValue(ret) : null;
-                    }
                 }
-                catch (TargetInvocationException e) { ret = null; failed = e.InnerException?.GetType().Name; }
-                catch (Exception e) { ret = null; failed = e.GetType().Name; }
+                catch (TargetInvocationException e) when (e.InnerException != null)
+                { ret = null; failed = e.InnerException.GetType().Name; }
+                if (ret is Task task)
+                {
+                    try { task.GetAwaiter().GetResult(); }
+                    catch (Exception e) { failed = e.GetType().Name; }
+                    ret = failed == null && m.ReturnType.IsGenericType ? m.ReturnType.GetProperty("Result").GetValue(ret) : null;
+                }
                 string result;
                 if (failed != null) result = "x:" + failed;
                 else if (ps.Any(p => p.ParameterType.IsByRef))
@@ -202,6 +281,10 @@ namespace NoemaCsExport
                     result = "M:" + string.Join("~", items);
                 }
                 else result = Enc(ret);
+                // Encoding may itself enumerate a deferred result from the store.
+                if (StoreProxy.Failure != null) throw new InvalidDataException("Store oracle failed", StoreProxy.Failure);
+                if (args.Contains(StoreProxyMarker) && StoreProxy.Answers.Count != 0)
+                    throw new InvalidDataException("Unused store answer");
                 if (Events.Count > 0) result += " @" + string.Join("~", Events.Select(Hex));
                 return result;
             }

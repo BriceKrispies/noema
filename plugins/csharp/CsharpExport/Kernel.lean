@@ -13,8 +13,9 @@ either `thrown` (a C# exception, the .NET type's name, which the state survives)
 what happens: a disagreement, never a silent pass). Statements have the C# flows: normal, `break`, `continue` and
 `return`; `throw` and the exceptions of the models are failures. Loops take fuel.
 
-Effects (`E.effect`) are the host: a SQLite statement, opening and closing a connection. The body asks, the trace
-records it, the host answers from `host`. `await` is the sequential case of continuation passing: every await is a
+Effects (`E.effect`) include SQLite statements, connection operations and console writes. The trace records them in
+order. Queries consume host answers. A successful console write records the text and the host newline and returns
+unit. `await` is the sequential case of continuation passing: every await is a
 sequence point at which the awaited task, already completed by the host, resumes the body (or rethrows its fault).
 Interleaving of tasks (an un-awaited call of an async member, `Task.WhenAll`) is refused by the translation.
 
@@ -1307,6 +1308,17 @@ def doEffect (kind : String) (async : Bool) (args : List V) : M V := do
         hostAnswer
     | "db.open", [_] => do logEffect "db.open"; pure .unit
     | "db.close", [_] => do logEffect "db.close"; pure .unit
+    | "stdout.writeLine", [value] => do
+        -- The captured writer uses the host newline. Keep each write as a single
+        -- ordered event, including embedded line breaks and the final terminator.
+        let text ← match value with
+          | .str s => pure s
+          | .null => pure ""
+          | _ => stuck "Console.WriteLine(string) requires a string or null"
+        let some (.str newline) := (← get).facts.lookup "newline"
+          | stuck "Console.WriteLine(string) requires the host newline"
+        logEffect ("stdout " ++ text ++ newline)
+        pure .unit
     | k, _ =>
       if k.startsWith "store." then
         -- a call of the database store a rule is given: the host answers; the call is recorded with its arguments

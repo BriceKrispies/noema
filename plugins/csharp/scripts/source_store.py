@@ -90,7 +90,11 @@ def store(sources: dict[str, bytes], dest: Path) -> dict[str, bytes]:
         kinds = export / "kinds"
         kinds.mkdir(parents=True)
         bundle, refusals = export / "sources.nsyb", export / "refusals.tsv"
-        _sandbox(nsyn, ["kinds", "--grammar", "csharp", "--out-dir", kinds], write=kinds)
+        table = _sandbox(nsyn, ["kinds", "--grammar", "csharp"], write=kinds)
+        rows = [s for s in table.splitlines() if re.match(r"^\d+\t", s)]
+        if not rows or any(int(s.split("\t", 1)[0]) != i for i, s in enumerate(rows)):
+            raise ValueError("missing or non-contiguous C# grammar table")
+        (kinds / "csharp.tsv").write_bytes(("\n".join(rows) + "\n").encode())
         _sandbox(nsyn, ["bundle", "--base", temp / "base", "--list", temp / "files.txt",
                         "--out", bundle, "--refusals", refusals], read=temp, write=export)
         if refusals.stat().st_size:
@@ -102,6 +106,23 @@ def store(sources: dict[str, bytes], dest: Path) -> dict[str, bytes]:
                  read=temp, write=dest, lean=True)
         report = _sandbox(syntax, ["print", *common, "--out", printed], read=temp, write=dest, lean=True)
 
+    return _checked_print(sources, dest, printed, revision, report)
+
+
+def reopen(sources: dict[str, bytes], dest: Path) -> dict[str, bytes]:
+    """Read the committed tree again, using the expected files only for comparison."""
+    dest = dest.resolve(strict=True)
+    with TemporaryDirectory(dir=dest.parent, prefix="cs-read-") as directory:
+        temp = Path(directory)
+        revision = _stage(sources, temp)
+        printed = temp / "printed"
+        report = _sandbox(_syntax(), ["print", "--db", dest / "store.db", "--repo", "quarry-csharp",
+                           "--commit", revision, "--base", temp / "base", "--out", printed],
+                          read=dest, write=temp, lean=True)
+        return _checked_print(sources, dest, printed, revision, report)
+
+
+def _checked_print(sources, dest, printed, revision, report):
     count, size = len(sources), sum(map(len, sources.values()))
     expected = (f"print: census of quarry-csharp at {revision}: {count} files, "
                 f"{count} identical to the originals ({size} bytes; {count} from syntax trees, "

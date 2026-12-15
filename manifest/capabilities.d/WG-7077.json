@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Check reversible C# string edits at an identified Roslyn operation against the stored Quarry syntax, a fresh compiler export and ordered runtime observations. Model the console string WriteLine overload and include its output in the effect trace.",
+    "status": "partial",
+    "modules": ["CsharpMain", "CsharpExport.Layer3", "CsharpExport.Translate", "CsharpExport.Kernel"],
+    "limitations": [
+      "The writer accepts a unique ordinary single-line UTF-8 string token with an exact UTF-16 span. It rejects edits with additional semantic changes outside the predicted operation and shifted spans.",
+      "Each state has its own store. The C# operation interpreter executes a supported subset. It does not provide a general inverse for native Noema language clauses.",
+      "Only members with recorded cases have direct observation evidence. The body count excludes implicit and top-level code without a body record. Dynamic and external effects can remain unresolved.",
+      "The build requires the staged Windows SDK, AppContainer, the offline feed and the pinned Roslyn exporter. The project model covers the Quarry build and the C# fixtures."
+    ]
+  }
+]
