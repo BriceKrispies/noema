@@ -41,7 +41,11 @@ an object of the heap, `TypeScriptPlugin.JsHeap`: the index of the object), `big
 and `hostcb` 16 (WG-6643: a host's answer that calls back into the program: the index of the function among the request's
 arguments and the arguments of the call; only ever an answer of the host effect, never a value of the program), `hostnew`
 17 (the host constructs the request's argument `i` with the arguments) and `hostcall` 18 (the host calls the method, by
-name, of the instance of the program it holds as the handle, with the arguments); both answers only; `date` 19 (WG-6651: a Date object, its time value; `TypeScriptPlugin.JsDate`). `arr`, `rec` and `set` are values: code that
+name, of the instance of the program it holds as the handle, with the arguments); both answers only; `date` 19 (WG-6651: a Date object, its time value; `TypeScriptPlugin.JsDate`).
+`hostevent` 20 is a recorded answer to a suspended promise wait. It carries the function previously
+handed to the host and the arguments with which the event invokes it. The internal job values
+`resume` 21 and `resumeHost` 22 take a completion and the heap at resumption.
+`suspend` 23 pairs an awaited promise with its continuation until the async boundary binds it. `arr`, `rec` and `set` are values: code that
 observes identity or aliasing uses `ref` objects of the heap instead (`docs/proposals/js-layer3-synthesis.md`, D1 option
 (b)). -/
 def valueDecl : TypeDecl :=
@@ -51,7 +55,11 @@ def valueDecl : TypeDecl :=
        ⟨"prom", [valueTy]⟩, ⟨"rej", [valueTy]⟩, ⟨"ref", [.int]⟩, ⟨"big", [.int]⟩,
        ⟨"kont", [.arrow (.adt "js.Heap" []) [] (.arrow valueTy [] (.arrow valueTy [] (.adt "js.Res" [])))]⟩,
        ⟨"hostcb", [.int, .array valueTy]⟩, ⟨"hostnew", [.int, .array valueTy]⟩,
-       ⟨"hostcall", [valueTy, .bytes, .array valueTy]⟩, ⟨"date", [.f64]⟩]⟩
+       ⟨"hostcall", [valueTy, .bytes, .array valueTy]⟩, ⟨"date", [.f64]⟩,
+       ⟨"hostevent", [valueTy, .array valueTy]⟩,
+       ⟨"resume", [.arrow valueTy [] (.arrow (.adt "js.Heap" []) [] (.adt "js.Res" []))]⟩,
+       ⟨"resumeHost", [.arrow valueTy ["js.host"] (.arrow (.adt "js.Heap" []) ["js.host"] (.adt "js.Res" []))]⟩,
+       ⟨"suspend", [valueTy, valueTy]⟩]⟩
 
 def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 

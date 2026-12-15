@@ -125,6 +125,7 @@ def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
   t.nodes.foldl (fun m n =>
     if n.kind == "FunctionDeclaration" || n.kind == "VariableDeclaration" || n.kind == "EnumDeclaration"
         || n.kind == "ClassDeclaration" || n.kind == "ModuleDeclaration"
+        || n.kind == "MethodDeclaration" || n.kind == "PropertyAssignment"
         -- an import or export alias: the checker's symbol of an imported name declares here (JsModules.resolveAlias)
         || JsModules.isAlias n.kind then m.insert (n.file, n.start) n.id else m) {}
 

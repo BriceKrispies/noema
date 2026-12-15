@@ -221,7 +221,7 @@ its export; an alias that names no export is `unresolved-import`. Refused by nam
 |---|---|
 | `dynamic-import` | `import(specifier)` in a position the effect sequencing does not reach (a pure callback: `callback-effect`; elsewhere `host-access-position`); in a sequenced position it is the modelled module-load effect below (WG-6979) |
 | `import-open` | an ownerless computed `import(specifier)` keyword (no translated construct contains it); inside a translated construct a computed specifier loads exactly as a literal one does |
-| `import-meta` | `import.meta`: the module's URL is the host's |
+| `import-meta` | use of the `import.meta` object outside the supported direct `import.meta.url` read (see the module URL request below) |
 | `external-module` | a binding of a module outside the project that the host boundary does not carry (a package, a library file, an ambient module a host import names is a host-boundary entry instead, WG-6978) |
 | `unresolved-import` | an imported name the imported project module does not export (or an ambiguous star export) |
 | `namespace-object` | a namespace import (`import * as N`) used as a value; `N.x` members are resolved |
@@ -230,7 +230,8 @@ its export; an alias that names no export is `unresolved-import`. Refused by nam
 | `module-binding` | a module-level binding that is not a translated constant: a `let`, a call result, a class, or a constant read before its module has evaluated (a reference that would throw a ReferenceError at run time) |
 
 Module constants are evaluated in `JsModules.evalOrder`: a module after the modules it requests, a module still being
-evaluated skipped (a cycle). Top-level statements are translated as pieces of module evaluation (WG-6636, WG-6979
+evaluated skipped (a cycle). An explicit `import type` or `export type` contributes no runtime
+dependency. Top-level statements are translated as pieces of module evaluation (WG-6636, WG-6979
 below): `js.mod.eval:<file>` runs the import closure's pieces in the entry module's own evaluation order before a
 call, and a refused piece refuses the evaluation by name. A write to a module-level binding outside its evaluation
 is a cell write (`module-mutation` names the unmodelled remainder).
@@ -242,7 +243,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `class-declaration`, `host-subclass`, `this-keyword`, `constructor`, ... | class semantics beyond the class model (decorators and host heritage are modelled since WG-6980, below) |
 | `free-identifier` | an identifier no local binding, host-boundary entry or model names (a builtin given as a value, such as `Number` to `map`, is one) |
 | `module-binding` | a module binding that is not a translated constant table or enum (a call result, a class, a `let`) |
-| `new-expression` | a constructor other than the modelled ECMAScript constructors (`Set`, `Map`, `Date`, the error constructors, `ArrayBuffer`, the typed arrays) and the host constructors of the boundary (`URLSearchParams`, `Worker`, ..., WG-6978); `new Promise(executor)` is `promise-interleave` |
+| `new-expression` | a constructor outside the modelled ECMAScript constructors and the declared host boundary. The ECMAScript constructor family includes `new Promise(executor)`. |
 | `property-write` | `o.k = v` on anything but a local record (DOM and host objects) |
 | `callee-refused` | a call of a function that did not translate, or a global with no model |
 | `function-value` | a function used as a value other than a callback of `map`/`filter` |
@@ -252,7 +253,7 @@ By construct, the translation refuses (with the named reason), as of WG-6576:
 | `rest-parameter`, `rest-pattern`, `spread-element`, `spread-assignment` | rest and spread beyond arrays and records of values |
 | `computed-property-name`, `object-key` | object keys beyond names and canonical indexes |
 | `increment`, `loose-equality` | operators beyond the models (`x++` in an expression, `==` beyond `== null`); the definite-assignment `!` is type-only and erased (WG-6618); `<` on strings is IsLessThan on UTF-16 code units (WG-6624) |
-| `promise-interleave` | a `Promise` static other than `resolve`, `reject` and `all` (`Promise.race`, `Promise.any`, ...); `Promise.all`, `Promise.reject` and the `then`/`catch`/`finally` reactions are modelled over settled promises (see "Promise reactions (WG-6976)" below) |
+| `promise-interleave` | an unmodelled `Promise` static such as `Promise.race` or `Promise.any`. See “Promise jobs and async functions” for construction, `resolve`, `reject`, `all` and prototype reactions. |
 | `generator`, `labelled-break`, `labelled-continue`, `var-declaration` | forms beyond the typed subset |
 | `callback-effect`, `callback-async`, `callback-arity`, `closure-captures-mutable` | a callback that is not a pure closure over immutable captures |
 | `mutation-in-expression`, `nested-mutation`, `table-mutated`, `module-mutation` | in-place mutation outside the alias discipline (a local mutated in place has a fresh initializer) |
@@ -276,9 +277,9 @@ exact on its domain and a named refusal outside it:
 | `iterElemsV`, `iterElemsH` (host iteration) | a host handle answered with its recorded elements as an array value (a set or string answer as its elements), walked in order; any other value as `iterArr` walks it | an answer that is none of those is `js.refused.not-iterable`; inside a pure callback, `js.refused.host-iteration` |
 | `getProp`, `idxGet`, `setProp`, `recMerge`, `recGet` | records (own properties in insertion order, no integer-like keys), arrays, strings (`length`), sets (`size`), errors (`name`, `message`) | `js.refused.property-of-host-value`, `js.refused.set-property` (a read of `undefined` or `null` is a TypeError, WG-6633) |
 | `setFrom`, `setHas` | arrays (and undefined, null) as the source; SameValueZero with `-0` stored as `+0` | `js.refused.set-source`, `js.refused.not-a-set` |
-| `awaitV`, `finishAsync` | the sequential `await` of a value, promise or rejection | a thenable operand is adopted only as `promiseResolve` adopts it (below) |
-| `promiseResolveV`, `promiseThenV`, `promiseFinallyV`, `promiseAllV` | the value forms of promise resolution and the reactions over settled promises (`TypeScriptPlugin.JsPromise`): a settled promise as it is, a thrown completion as a rejection, primitives and value objects fulfilled, `then` reactions at registration with handler results adopted, `finally` passing the original settlement through a fulfilled adoption, `Promise.all` values in iteration order with the first rejection in that order | `js.refused.promise-thenable` (a heap reference or a callable `then`), `js.refused.promise-resolve-value` (a host handle), `js.refused.promise-receiver` (a receiver that is not a settled promise) |
-| `js.heap.promiseThen`, `js.heap.promiseFinally`, `js.heap.promiseAll` | the heap forms: the handler is a function value called through `js.heap.invoke` (the host-lifted `.host` copies through `invokeH`), adoption by `js.heap.promiseResolve`, `Promise.all` resolving each element in iteration order | the same refusals as the value forms; a handler that is neither a function reference nor a host handle is the pass-through, and a host handle handler is `js.refused.not-callable` at run time |
+| `awaitV`, `finishAsync` | unwrap or construct a settled `prom`/`rej` value | heap-backed suspension and scheduling use the operations below |
+| `promiseResolveV`, `promiseThenV`, `promiseFinallyV`, `promiseAllV` | pure operations on settled values, including handler completion and ordered aggregation | `js.refused.promise-thenable`, `js.refused.promise-resolve-value`, `js.refused.promise-receiver` |
+| `js.heap.promiseNew`, `promiseThen`, `promiseFinally`, `promiseAll`, `promiseSuspend` | promise capabilities, reaction registration and await continuations sharing a heap-wide FIFO | arbitrary thenable adoption is `js.refused.promise-thenable`. An invalid reaction receiver is `js.refused.promise-receiver` or `js.refused.promise-thenable`. |
 
 The translator's own limit is its depth fuel (`fuelOf`: eight nested calls per node of the program): past it a
 function is refused with `js.refused.depth`.
@@ -289,8 +290,9 @@ Arguments and outputs, one `js.Value` each: `undef`, `null`, `bool:0|1`, `num:<1
 `str:<hex units>`, `arr:[v,...]`, `set:[v,...]`, `rec:{<hex key>=v,...}` (insertion order; no integer-like keys),
 `err:<hex name>:<hex message>`, `hostfn:<hex name>`, `prom:v`, `rej:v`. Library models take raw arguments: `rf:<16 hex>`
 (binary64), `rs:<hex units>` (string), `rb:0|1`. A case may end with `host:a|a|...`, the answers to the host requests
-in order (see "The host boundary (WG-6643)" below); the expectation line then carries the host log
-(`[op,operand,...]`, `;`-separated) after a tab. A rejected promise or a thrown error is `throw:<hex name>:<hex message>`.
+in order (see “The host boundary” below). A separate `turns` field enables recorded external turns in the Node driver.
+The expectation line carries the host log (`[op,operand,...]`, separated by `;`) after a tab. A thrown or rejected
+error is `throw:<hex name>:<hex message>`. A non-error reason is `throw:value:<value>`.
 
 `agreement/web.cases.tsv` and `agreement/web.node.tsv` (from `make_web_cases.py`) hold the recorded cases and Node's
 answers for the translated functions of `corpus/web` and for the library models. To produce the Node side, emit the web
@@ -894,7 +896,7 @@ against declare and Noema does not model. Nothing in the translation or the agre
   not a host global.
 * **Requests.** A host access is the effect `js.host` with an array request whose first element is the operation:
   `[global,name]` (a host global variable read), `[get,h,key]`, `[set,h,key,v]`, `[apply,f,this,args...]`,
-  `[new,f,args...]`, `[clock]` (the host clock, WG-6978), and the reports of a call-back `[ret,v]` and `[thrown,v]`. A method call `o.m(args)` is a `get`
+  `[new,f,args...]`, `[clock]`, `[moduleURL,path]`, `[promiseWait]` and callback reports `[ret,v]` and `[thrown,v]`. A method call `o.m(args)` is a `get`
   made before the arguments are evaluated, then an `apply` with `this` the receiver (ECMA-262 13.3.6.1). A host global function or class and a host module binding are constant
   handles (`hostfn:<name>`, `hostfn:<module>.<export>`); reading them is not a request. Handles are identical exactly
   when their names are. On a value of the program (a record the host answered), `js.host.getV/getH`, `setV/setH` and
@@ -905,6 +907,16 @@ against declare and Noema does not model. Nothing in the translation or the agre
   `call:<v>.<hex method>(v,...)` (the host calls the method of the instance of the program that holds the handle `v`).
   The program's result of the last three is reported as `[ret,v]` or `[thrown,v]`, and the next answer continues the
   original request. When the answers run out the output is `nohost`, on both sides.
+* **Recorded events.** A `turns` case can deliver a callback on a later turn. Once the ready promise jobs have run,
+  a pending entry result requests `[promiseWait]`. Its answer `event:<k>(v,...)` invokes the program function
+  previously logged as `fn:<k>` with the supplied arguments and the current heap. Function IDs start at one.
+  The callback can settle a different promise or leave the entry result pending. Its return or throw generates
+  `[ret,v]` or `[thrown,v]`. Supply `undef` to acknowledge that report. The driver drains ready jobs before the
+  next wait. An event must name a previously recorded function and can appear only in answer to `[promiseWait]`.
+* **Module URL.** Each direct `import.meta.url` read requests `[moduleURL,path]` at that expression. For
+  `src/worker.ts` the path operand is the JavaScript string `worker.js`. The translation strips a leading
+  `src/` and changes a trailing `.ts` to `.js`. The Node driver installs a getter on that module’s `import.meta`
+  using its emitted relative path. Supply the loader’s URL as the recorded string answer. The read is host-relative.
 * **Logs.** Both sides log every request: the operation's name as text, each operand in the value form, a function of
   the program as `fn:<k>` (the order in which the case's requests first name it). A case agrees only when the output and
   the log are both identical.
@@ -997,11 +1009,10 @@ JS/BOM names and their declared signatures (nothing is keyed by a project, a fil
   where its request cannot be sequenced, is refused by that position's name (`js.refused.callback-effect` where the
   pure-callback rule is what refuses it); a construction where its request cannot be sequenced is
   `js.refused.host-access-position`; a member the declarations do not give to the host on a value of the program
-  keeps its builtin refusal (`js.refused.method-<name>`). ECMAScript constructors stay modelled, not host: `Set`,
-  `Map`, `Date`, the error constructors, `ArrayBuffer` and the typed arrays, `Proxy`. `new Promise(executor)` is
-  `js.refused.promise-interleave`: pending settlement from a later turn and promise jobs are the promise family's
-  model (only the sequential `await` and `Promise.resolve` of a settled value are modelled). Fixtures:
-  `host-boundary/src/ctors.ts` (Blob, URLSearchParams, URL, CSSStyleSheet, TextDecoder, FormData, Worker).
+  keeps its builtin refusal (`js.refused.method-<name>`). ECMAScript constructors include `Set`, `Map`, `Date`,
+  the error constructors, `ArrayBuffer`, typed arrays, `Proxy` and `Promise`. A Promise executor runs in the program
+  and can register a callback with the host. The host-constructor examples are in `host-boundary/src/ctors.ts`
+  (Blob, URLSearchParams, URL, CSSStyleSheet, TextDecoder, FormData, Worker).
 * **The Date clock.** `new Date()` and `Date.now()` with no argument are the request `[clock]`
   (`js.host.clockV`/`clockH`), answered by a number of milliseconds from the case. For `new Date()` the answer goes
   through the modelled one-argument constructor (`js.date.fromValue`); for `Date.now()` through `js.date.clip` of its
@@ -1104,8 +1115,9 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   with `this` undefined (ECMA-262 13.3.6.1: the callee is not a Reference to a property; a module is strict code). A
   function written in place is exactly that closure; any other value is called through the host-capable invoker. A value
   that is not callable is refused at run time (`js.refused.not-callable`), and a callee that is a member under parentheses,
-  `(o.f)()`, or an element access, `o[k]()`, is still refused (`js.refused.call-expression`). A function expression that
-  reads `this` is a closure the translation refuses (`js.refused.closure-this`). Fixture `value-call`.
+  `(o.f)()`, or an element access, `o[k]()`, is still refused (`js.refused.call-expression`). Ordinary lifted functions and object
+  methods bind the invocation receiver. An arrow retains its lexical `this`. Property calls read the function
+  before evaluating arguments, even when an argument changes the property. Fixtures `value-call` and `effect-order`.
 * **A class that implements a host interface** (`class R extends Body implements Response`): only the `extends` clause
   makes a base class, so an `implements` clause, which names a type and is erased, no longer makes the class a host
   subclass (`js.refused.host-subclass` stays for an `extends` of a host class). Fixture `implements-host`.
@@ -1136,49 +1148,46 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   generator nor async. Any other function declaration in a body is a function construct of its own, as before, and a
   capture there stays refused by name (`js.refused.module-mutation`, `js.refused.free-identifier`, ...). Fixture
   `closure-function` (its last case is the negative one).
-* **`Promise.resolve(v)`** (`js.heap.promiseResolve`, in a function that threads the heap): a promise is answered as it
-  is, a primitive is fulfilled, and an object is read for `then` through the invoker (synchronously, as the resolve
-  function does): without one it is fulfilled with the object, with one it would be adopted through a promise job, which
-  the model does not run (`js.refused.promise-thenable` at run time). A value-model object or a host handle is refused
-  (`js.refused.promise-resolve-value`), and so is `Promise.resolve` where the heap is not threaded
-  (`js.refused.promise-resolve`). The identity of promises is not modelled: `===` on them stays
-  `js.refused.object-identity`. Fixture `promise-resolve` (its last case is the negative one).
+* **`Promise.resolve(v)`** in a heap-threading function returns an existing modelled promise, fulfils
+  `undefined`, `null`, a boolean, a number or a string, and reads `then` synchronously on an ordinary heap object.
+  This static operation fulfils the object when the
+  read yields `undefined`. A different `then` value gives `js.refused.promise-thenable`. Value-model objects
+  and host handles outside its supported inputs give `js.refused.promise-resolve-value`.
 
-## Promise reactions (WG-6976)
+## Promise jobs and async functions (WG-6976, WG-7056)
 
-* **The settled model.** A promise is a settled value (`prom`/`rej`, as `awaitV` and `finishAsync` already had
-  them); there is no pending promise. `p.then(onF, onR)`, `p.catch(onR)` and `p.finally(onF)` (ECMA-262
-  27.2.5.3/4/6) on a receiver the checker types `Promise<...>` are translated to the typed operations of
-  `TypeScriptPlugin.JsPromise` (`js.lib.promiseThenV`/`promiseFinallyV` over values, `js.heap.promiseThen`/
-  `promiseFinally` with the heap, the lifted `.host` copies where a handler may make host requests). The reaction
-  runs at registration — for a settled promise, the order in which the specification enqueues its reactions — a
-  thrown completion from the handler rejects the derived promise, a non-callable handler passes the settlement
-  through, and any other result is adopted through promise resolution (`js.heap.promiseResolve`, or
-  `js.lib.promiseResolveV` without the heap). `finally` runs its handler on either settlement and passes the
-  original settlement through a fulfilled adoption. `Promise.all(iterable)` resolves each element in iteration
-  order, collects the fulfilled values in that order, and keeps the first rejection in that order — that choice is
-  the specification's time-order rule specialised to settled promises, since every element is already settled
-  when `Promise.all` runs and its reactions therefore enqueue in iteration order (pending promises, thenables and
-  `new Promise` settlement are refused by name, so no temporal race is approximated); `Promise.reject`
-  is a rejected promise of its reason as it is. A reaction on a host promise (`fetch(url).then(...)`) is the same
-  local operation after the receiver's request: it is not a `get`/`apply` pair of requests. The bound is the
-  sequential one `await` already had, stated precisely: reactions run at registration, not as microtasks after
-  the synchronous turn, so the exact domain excludes every program in which synchronous code between a `.then()`
-  registration and the `await` (or other observation) of its derived promise has an observable side effect that
-  would order against the handler — for example a handler that pushes to an array or increments a captured
-  variable while intervening synchronous code also writes that array or variable, or reads it before the
-  handler's write would have run in Node. In such a program the model's order (handler at registration) differs
-  from Node's (handler as a microtask after the synchronous turn); the fixtures claim only cases outside that
-  shape.
-* **Refused by name.** A receiver typed `PromiseLike<...>`, a union, or anything but `Promise<...>` is not a
-  reaction dispatch (the method refusal stands); a receiver that is not a settled promise value at run time is
-  `js.refused.promise-receiver`, and a thenable heap object (whose `then` would be adopted through a promise job)
-  is `js.refused.promise-thenable`, as in `Promise.resolve`. A handler that is not an inline closure (heap) or a
-  pure inline closure or a named non-heap function (value), and an async handler closure, are refused by name
-  (`js.refused.function-value`, `js.refused.callback-async`); an inline handler that throws in a pure callback is
-  `js.refused.callback-effect`. `Promise` statics other than `resolve`/`reject`/`all` stay
-  `js.refused.promise-interleave`, and `Promise.reject`/`Promise.resolve` outside a heap-threading function are
-  `js.refused.promise-reject`/`js.refused.promise-resolve`.
+* **Construction.** `new Promise(executor)` calls the executor synchronously with two callable heap references
+  for resolve and reject. They share one promise and one settlement lock. The first call locks the outcome,
+  even if it adopts another pending promise. A throw before settlement rejects the promise with the thrown
+  value. Later calls and throws leave its outcome intact. Self-resolution rejects with a `TypeError`.
+* **Reaction order.** `then`, `catch` and `finally` return a fresh derived promise. A pending receiver stores its
+  reactions in registration order. On settlement they enter a FIFO shared by all promises on the heap.
+  Registration on an already settled receiver goes straight to that queue. The entry driver drains it after
+  the synchronous turn, including when the entry returned an ordinary value or threw. Jobs added by a running
+  handler go behind jobs already queued. A host-provided `prom:v` or `rej:v` uses the same heap reaction path.
+* **Handler results.** `then` selects the handler for the settlement and passes its payload. An absent or
+  non-callable handler propagates that settlement. A handler’s throw rejects the derived promise. A returned
+  promise is adopted through queued jobs. `catch` supplies the rejection handler. `finally` calls its handler
+  without arguments and preserves the original settlement after a fulfilled result. A throw or a rejected
+  result from `finally` replaces the original settlement.
+* **Async suspension.** A heap-threading async function runs synchronously to its first `await`, registers a
+  continuation on the operand and returns its promise to the caller. Even an already fulfilled operand queues
+  the continuation. It resumes with the current heap, receiving the fulfilment value or a thrown completion
+  for a rejection. Successive awaits resume the same async invocation and preserve its result promise.
+  Explicitly returning another promise from the body adopts it through promise resolution. The host driver can deliver a recorded event once the
+  ready queue is empty and the entry result is still pending.
+* **Aggregation.** `Promise.all` registers an indexed reaction for each supported input element. Each
+  fulfilment fills its original index. The last fulfilment resolves the aggregate with values in input order.
+  The first rejection job to run rejects the aggregate, even when an earlier input is still pending.
+  An empty input fulfils with an empty array. `Promise.reject(reason)` keeps the reason as supplied.
+* **Bounds.** Prototype reaction dispatch uses the checker’s native `Promise`/`Promise<...>` receiver type.
+  `PromiseLike`, unions and unrelated methods still follow their own dispatch rules. A callable `then` on an
+  arbitrary object is `js.refused.promise-thenable`. `Promise.race`, `Promise.any` and other unsupported statics
+  give `js.refused.promise-interleave`. Construction requires one executor (`js.refused.promise-executor` for
+  other arities). Handler closures remain subject to the closure and pure-callback rules, including refusals
+  for async closures and for effects in a pure callback. The value-only library helpers operate on already
+  settled `prom`/`rej` values with pure handlers. Those values carry no heap identity. The exact entry drain
+  gives `js.refused.promise-pending` if it reaches an unresolved promise that requires a host turn.
 * **Interface methods.** A method call on a receiver the checker types as an interface the program declares, with
   a method signature of that name, is the property's function value applied through the invoker with the receiver
   as `this` (`ifaceMethod`), in an effect position like a class member's, and such a call threads the heap
@@ -1196,7 +1205,10 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   parameter promise, `catch` and a handler's throw, `finally` on fulfilment and on throw, `Promise.all` order,
   plain elements and first-rejection, and the pure-value `Promise.all`. `fixtures/host-boundary` c020/c021 (renumbered at stack merge):
   a reaction on a host promise and on a program promise whose handler makes a host request, both
-  `HOST-RELATIVE` with the same host log as Node.
+  `HOST-RELATIVE` with the same host log as Node. `fixtures/promise-constructor` covers first settlement,
+  executor throws, deferred fulfilment and rejection through a recorded callback, exhausted event inputs,
+  ordering between nested awaits and reactions, pending reaction chains and out-of-order `Promise.all` inputs.
+
 ## Array.find and host iteration (WG-6977)
 
 * **`a.find(pred[, thisArg])`** (ECMA-262 23.1.3.9), two forms by the predicate, as `map` and `filter`:

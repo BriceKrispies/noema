@@ -167,6 +167,24 @@ end
 
 def parseArg (s : String) : Option Value := (parseV (s.length + 1) s.toList).bind fun (v, r) => if r.isEmpty then some v else none
 
+/-- A later-turn event names a function by its order in the host log. Its heap reference is determined during replay. -/
+inductive HostAnswer where
+  | value (v : Value)
+  | event (index : Nat) (args : Array Value)
+
+def parseHostAnswer (s : String) : Option HostAnswer := do
+  if s.startsWith "event:" then
+    let chars := (dropStr s 6).toList
+    let (name, tail) := chars.span (· != '(')
+    let id ← (String.ofList name).toNat?
+    if id == 0 then none else
+      match tail with
+      | '(' :: rest =>
+        let (args, []) ← parseList (s.length + 1) ')' false rest [] | none
+        some (.event (id - 1) args.toArray)
+      | _ => none
+  else return .value (← parseArg s)
+
 /-- The UTF-16 code units of a little-endian byte list. -/
 def bytesUnits : List UInt8 → List Nat
   | a :: b :: rest => (a.toNat + 256 * b.toNat) :: bytesUnits rest
@@ -399,10 +417,23 @@ def renderRequest (arg : Value) (fns : List Int) : String × List Int :=
     ("[" ++ ",".intercalate parts ++ "]", fns')
   | _ => ("[?]", fns)
 
+def HostAnswer.toValue (answer : HostAnswer) (request : Value) (fns : List Int) : Option Value := do
+  let waits : Bool := match request with
+    | .con _ 5 [.arr es] => match es.toList with
+      | [.con _ 4 [.lit (.bytes op)]] => keyChars op == "promiseWait".toList
+      | _ => false
+    | _ => false
+  match answer with
+  | .value v => if waits then none else some v
+  | .event index args =>
+    guard waits
+    let ref ← fns[index]?
+    return mkV 20 [mkV 13 [.lit (.int ref)], .arr args]
+
 /-- Run a configuration, answering each host request with the next answer: the final value (or the text of the run's
 failure: a kernel failure, `nohost` when the answers run out), the answers left, the host log and the functions it named. -/
-def driveV (P : Program) (c : Config) (answers : List Value) (log : List String) (fns : List Int) :
-    Except String Value × List Value × List String × List Int :=
+def driveV (P : Program) (c : Config) (answers : List HostAnswer) (log : List String) (fns : List Int) :
+    Except String Value × List HostAnswer × List String × List Int :=
   match (Noema.run P 2000000 c).1 with
   | .value v => (.ok v, answers, log, fns)
   | .failed msg => (.error ("fail:" ++ msg), answers, log, fns)
@@ -411,7 +442,9 @@ def driveV (P : Program) (c : Config) (answers : List Value) (log : List String)
   | .request _ arg k =>
     let (line, fns') := renderRequest arg fns
     match answers with
-    | a :: rest => driveV P (resume k a) rest (log ++ [line]) fns'
+    | a :: rest => match a.toValue arg fns' with
+      | some v => driveV P (resume k v) rest (log ++ [line]) fns'
+      | none => (.error "invalid-host-event", rest, log ++ [line], fns')
     | [] => (.error "nohost", [], log ++ [line], fns')
 
 /-- The output of a run: its result in the textual form (a `js.Res` read through its heap). -/
@@ -530,10 +563,21 @@ def importAll (P : Program) : List Value → Array Value → List Value × Array
       let (rest', o2) := importAll P rest objs1
       (x' :: rest', o2)
 
+/-- The driver renders a synchronous return before the turn checkpoint, but
+observes a promise's settlement after running jobs. -/
+def promiseResult (v h : Value) : Bool :=
+  match v, h with
+  | .con _ 11 _, _ | .con _ 12 _, _ => true
+  | .con _ 13 [.lit (.int i)], .con _ 0 [.arr objs] =>
+    match objs[i.toNat]? with
+    | some (.con _ 0 (.lit (.int cls) :: _)) => cls == JsPromise.promiseClass
+    | _ => false
+  | _, _ => false
+
 /-- Run a translated function (or `lib:<name>`) on the reference machine with the given arguments and host answers. A
 function that threads the heap takes the starting heap as its last argument, and its record and array arguments are
 objects of that heap. -/
-def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Value) : String :=
+def runCall (P : Program) (key0 : String) (args : List Value) (answers : List HostAnswer) : String :=
   -- a key `new:<class key>` runs the class's constructor definition (`new C(args)`, as `newEff` does), its result the
   -- instance; the constructor threads the heap like a method, so the arguments and the heap follow the usual path
   let key := if key0.startsWith "new:" then dropStr key0 4 else key0
@@ -562,8 +606,19 @@ def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Va
     let n := argsH.length
     let target : Expr := .ref dId []
     let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-    let (r, _, log2, _) := driveV P (.eval e argsH.reverse []) ans1 log1 fns1
-    withLog (outputOf (errIndexOf start) r) log2
+    let (r, ans2, log2, fns2) := driveV P (.eval e argsH.reverse []) ans1 log1 fns1
+    -- Jobs left by a synchronous return still contribute host requests and
+    -- failures, even though that result has already been observed.
+    match r with
+    | .ok (.con ty 0 [pr, h]) =>
+      if ty != JsHeap.resId then withLog (outputOf (errIndexOf start) r) log2 else
+      let wait := Expr.app (.app (.ref "js.host.promiseAwait" []) (.var 1)) (.var 0)
+      let (settled, _, log3, _) := driveV P (.eval wait [h, pr] []) ans2 log2 fns2
+      let observed := match settled with
+        | .ok _ => if promiseResult pr h then settled else r
+        | .error _ => settled
+      withLog (outputOf (errIndexOf start) observed) log3
+    | _ => withLog (outputOf (errIndexOf start) r) log2
   | _ => withLog (outputOf (errIndexOf (startObjs P)) modR) log1
 
 /-- One case: its id, its construct key, its arguments and its host answers. -/
@@ -571,15 +626,15 @@ structure Case where
   id : String
   key : String
   args : List Value
-  answers : List Value
+  answers : List HostAnswer
 
 def parseCase (line : String) : Option Case :=
   match line.splitOn "\t" with
   | id :: key :: rest =>
-    let (hostF, argF) := rest.partition (·.startsWith "host:")
+    let (hostF, argF) := (rest.filter (· != "turns")).partition (·.startsWith "host:")
     (argF.mapM parseArg).bind fun args =>
       let ans := match hostF with
-        | [h] => (dropStr h 5).splitOn "|" |>.filter (· != "") |>.mapM parseArg
+        | [h] => (dropStr h 5).splitOn "|" |>.filter (· != "") |>.mapM parseHostAnswer
         | _ => some []
       ans.map fun answers => { id := id, key := key, args := args, answers := answers }
   | _ => none

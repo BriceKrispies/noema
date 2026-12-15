@@ -1,0 +1,18 @@
+p01	src/deferred.ts:firstSettlement	bool:0
+p02	src/deferred.ts:firstSettlement	bool:1
+p03	src/deferred.ts:executorThrows
+p04	src/deferred.ts:throwAfterResolve
+p05	src/deferred.ts:scheduled	turns	host:undef|undef|event:1(num:4024000000000000)|undef
+p06	src/deferred.ts:scheduled	turns	host:undef|undef|event:2(num:4024000000000000)|undef
+p07	src/deferred.ts:awaited	turns	host:undef|undef|event:1(num:4024000000000000)|undef
+p08	src/deferred.ts:adopted	turns	host:undef|undef|event:1(num:4024000000000000)|undef
+p09	src/deferred.ts:scheduled	turns	host:undef|undef
+p10	src/deferred.ts:nestedOrder
+p11	src/deferred.ts:registrationOrder	turns	host:undef|undef|event:1(num:4024000000000000)|undef
+p12	src/deferred.ts:pendingChain	turns	host:undef|undef|event:1(num:4024000000000000)|undef
+p13	src/deferred.ts:pendingChain	turns	host:undef|undef|event:2(num:4024000000000000)|undef
+p14	src/deferred.ts:aggregate	turns	host:undef|undef|undef|undef|event:3(num:4010000000000000)|undef|event:1(num:4020000000000000)|undef
+p15	src/deferred.ts:aggregate	turns	host:undef|undef|undef|undef|event:4(num:4033000000000000)|undef
+p16	src/deferred.ts:consecutive
+p17	src/deferred.ts:rejectedAwait
+p18	src/deferred.ts:syncTurn	host:undef
