@@ -86,9 +86,9 @@ kind := <the verification word, `-` written `_`>.
 `given`, `do` and `expect` are non-empty lists `[a, b]`. What each holds:
 
 - `given`: the inputs and fixtures the text names (a document of N assets, "a fixture with one slice", 1,000 generated sessions as `generated(1000, ..)`), with every count and range of the text. `do`: the script, in order, by widget id (`click("ui:panel.layers")`, `key("Mod+N")`, `drag(..)`, `type(..)`), or the calls made. `expect`: each observed value or property the text requires, one list entry each, as a boolean term (`envelopes_sent == 0`) or a call (`bytes_equal(A, B)`).
-- `golden` is the reference the output is compared with (a file, the other build, the pixel editor's output). `tolerance` is `exact` when the text says zero tolerance, exactly, bit for bit or byte for byte, and otherwise the stated bound (`abs(1.0e-12)`, `max_channel_diff(1)`); a tolerance is never left out and never invented.
+- `golden` is the reference the output is compared with (a file, the other build, the reference output). `tolerance` is `exact` when the text says zero tolerance, exactly, bit for bit or byte for byte, and otherwise the stated bound (`abs(1.0e-12)`, `max_channel_diff(1)`); a tolerance is never left out and never invented.
 - `workload` and `hardware` are the `WL-` and `HW-` strings of the text; `percentile` is the integer of the percentile, or a list `[95, 99]` when the text states a bound at each of several percentiles, in which case `threshold` is a list of the same length paired element-wise; `threshold` is the bound or the id of the criterion that states it (`bound(cold_scatter, "AC-PERF-018.4")`); `pass_share` is the share of runs that must pass, when the text says one.
-- `reference` of a conformance criterion is what the output is compared with (`native_build`, `pixel-editor("1.3.18")`).
+- `reference` of a conformance criterion is what the output is compared with (`native_build`, `reference_output`).
 - `procedure` of an inspection or a human judgement is the steps of the review in order, with who reviews and what is scored; `expect` is the pass rule.
 - Identifiers are strings: `"ui:panel.palette_usage"`, `"AC-PERF-018.4"`, `"WL-FOR-M"`, `"HW-A"`. Each must be defined in the specification; the validator checks.
 - Numbers, names and codes are copied from the text exactly. A count the text gives ("20 rows", "100 completed jobs", "3 cases") is in the block.
@@ -227,10 +227,10 @@ expect := [envelopes_sent == 0].
 ```test
 kind := golden_image.
 given := [fixture("slice", one_slice(flags([nine_slice, pivot]), keys(2)), key(zero_width))].
-do := [decode(pixel-editor_slice_chunk)].
-golden := pixel-editor_keys(fields([frame, bounds, centre, pivot])).
+do := [decode(classic_slice_chunk)].
+golden := classic_keys(fields([frame, bounds, centre, pivot])).
 tolerance := exact.
-expect := [decoded_keys == pixel-editor_keys, decoded_zero_width_key == Hidden()].
+expect := [decoded_keys == classic_keys, decoded_zero_width_key == Hidden()].
 ```
 
 **`perf_regression`** (`AC-ENV-120.1`, `environments/requirements-spatial-lod.md`): workload, hardware, percentile, the two thresholds by the criteria that state them, and the share of runs:

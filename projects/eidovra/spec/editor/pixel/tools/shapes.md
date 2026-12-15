@@ -6,8 +6,8 @@ filled ellipse are area tools: they write cells directly (§4). Contour and Poly
 (§4.2, REQ-PXL-831), and Rectangle and FilledRectangle have rounded corners when `corner_radius` is not 0 (§4.3, REQ-PXL-832).
 All of them produce their change through `cmd:draw.stroke`, so one shape is one undo step (REQ-PXL-004). [checks: PC-C2-34, PC-C2-35, PC-C2-36]
 
-Sources of REQ-PXL-831 and REQ-PXL-832 (read 2026-12-12): the pixel editor Context Bar page lists Corner Radius, in pixels, for the rectangle tools and the Rectangular Marquee, with the key `C` held during the drag
-(https://www.pixel-editor.org/docs/context-bar/); release 1.3.17-beta1 added rounded rectangles (https://www.pixel-editor.org/release-notes/); the tool definitions of the pixel editor's `data/gui.xml` give Contour and Polygon the
+Sources of REQ-PXL-831 and REQ-PXL-832 (read 2026-12-12): the Context Bar page lists Corner Radius, in pixels, for the rectangle tools and the Rectangular Marquee, with the key `C` held during the drag
+(reference documentation, no address kept); a release added rounded rectangles (release notes, no address kept); the tool definitions of the menu data give Contour and Polygon the
 attribute `fill="always"` (and the rectangle tool `optional`, `filled_rectangle` `always`), so they are filled shapes and single tools. The Drawing page names only "Countour (D key)" and "Polygon (Shift+D key)" and says nothing of fill;
 the fill rule, the pass order and the rounding rule below are therefore Eidovra decisions (ADR-1182, ADR-1183).
 
@@ -66,9 +66,9 @@ pub enum ShapeConstraint { None, Square, Centred, SquareCentred }
 ```
 
 - `Square` (Shift on Rectangle, FilledRectangle): the second corner moves so that
-  `|dx| = |dy| = min(|dx|, |dy|)` on the integer cell offsets, keeping the sign of each component (ADR-1246; pixel editor takes the smaller extent, and the rule before ADR-1246 took the larger).
+  `|dx| = |dy| = min(|dx|, |dy|)` on the integer cell offsets, keeping the sign of each component (ADR-1246; classic editing takes the smaller extent, and the rule before ADR-1246 took the larger).
 - `Square` on Ellipse and FilledEllipse makes a circle with the same rule.
-- Shift on Line (and on Gradient): the second point is snapped to one of five directions per quadrant by the pixel editor's thresholds (`classic-gaps/action-modifiers.md` §6, `gesture.snap_point`, ADR-1245); the rule before ADR-1245 was the nearest multiple of 45°, which pixel editor does not have. The snapped point is a cell, and the payload carries its centre.
+- Shift on Line (and on Gradient): the second point is snapped to one of five directions per quadrant by the classic thresholds (`classic-gaps/action-modifiers.md` §6, `gesture.snap_point`, ADR-1245); the rule before ADR-1245 was the nearest multiple of 45°. The snapped point is a cell, and the payload carries its centre.
 - `Centred` (Ctrl on Rectangle and Ellipse): the first point is the centre and the second point is a
   corner relative to it; the boundary sends the corners `c − (p2 − c)` and `p2`, where `c = p1`.
 - `SquareCentred` is the combination.

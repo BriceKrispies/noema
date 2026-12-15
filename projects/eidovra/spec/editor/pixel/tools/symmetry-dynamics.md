@@ -35,11 +35,11 @@ pub struct SymmetrySettings {
 }
 ```
 
-The toggle naming follows S7 (the pixel editor's horizontal and vertical toggles). A toggle named `horizontal`
+The toggle naming follows S7 (the horizontal and vertical toggles). A toggle named `horizontal`
 mirrors **left to right**, that is it reflects x, matching the documented control. The two diagonal toggles are
-the pixel editor's symmetry modes `right_diagonal` and `left_diagonal` (pixel editor 1.3.11-beta1, "diagonal symmetry"; the four
-modes are named in the application's `gui.xml` menu definition, https://github.com/pixel-editor/pixel-editor/blob/main/data/gui.xml,
-and the release note is at https://www.pixel-editor.org/release-notes/; the Symmetry documentation page names neither, so the
+the symmetry modes `right_diagonal` and `left_diagonal` (a release added "diagonal symmetry"; the four
+modes are named in the menu definition (no address kept),
+and the release notes record it (no address kept); the Symmetry documentation page names neither, so the
 geometry of §2.2.1 is an Eidovra decision, ADR-1197). The four toggles are independent and may all be on together.
 
 Axis positions are stored doubled so that the axis may sit in the middle of a pixel (S7). `None` means
@@ -138,11 +138,11 @@ is `cmd:tool.set_symmetry` with the `None` value of both axes; the drag of an ax
 
 ### 2.7 Moving the axes by their handles (REQ-PXL-1105)
 
-The Symmetry page (S7) says that, with a symmetry on, the axis is moved by dragging its handle on the canvas and can be placed in the middle of a pixel. The size, position and limits below are read from the pixel editor's source (https://github.com/pixel-editor/pixel-editor, `src/app/ui/editor/standby_state.cpp` for the handles and `moving_symmetry_state.cpp` for the drag, read 2026-12-12) and written in other words; pixel editor stores the axes per document, and Eidovra keeps one session value (§2.5), so the same drag changes the session value.
+The Symmetry page (S7) says that, with a symmetry on, the axis is moved by dragging its handle on the canvas and can be placed in the middle of a pixel. The size, position and limits below are read from the reference's source (read 2026-12-12) and written in other words; the classic editor stores the axes per document, and Eidovra keeps one session value (§2.5), so the same drag changes the session value.
 
 **Handles.** While at least one of the four toggles is on and the viewport shows the canvas, the viewport draws each axis line that a toggle uses: the vertical line at `x = axis_x2 / 2` when `horizontal` or either diagonal is on, and the horizontal line at `y = axis_y2 / 2` when `vertical` or either diagonal is on (an axis that is `None` is drawn at the canvas centre). Each drawn line has two handles, at its two ends: a square of 10 logical points, centred on the line, inside the viewport (the end of a line that is off screen is pulled to the viewport edge), on the top and bottom ends of the vertical line and the left and right ends of the horizontal line. The lines and handles are a display of the session symmetry (they are not among the extras of `classic-gaps/view.md` §3.3) and are not drawn into any export. [checks: AC-PXL-1105.5, AC-PXL-1105.6, AC-PXL-1105.3]
 
-**Gesture states** (UI boundary; the gesture runs before any tool press, as in pixel editor, and only while no tool gesture is in progress):
+**Gesture states** (UI boundary; the gesture runs before any tool press, and only while no tool gesture is in progress):
 
 | State | Event | Next state | Effect |
 |---|---|---|---|
@@ -151,7 +151,7 @@ The Symmetry page (S7) says that, with a symmetry on, the axis is moved by dragg
 | Idle | press Primary elsewhere, or any other button | Idle | not this gesture; the press goes to the tool |
 | Moving | pointer move | Moving | `a2 = clamp(floor(2 · (start2 / 2 + (pos − start_pos)) + 0.5), 2, 2 · (D − 1))`, with `D` the canvas width for the vertical line and the height for the horizontal line, `pos` the raster position along the axis; when `a2` differs from the stored axis value, send `cmd:tool.set_symmetry` with that axis `Some(a2)` and the other five fields unchanged; the status bar shows "Left `a2/2` Right `D − a2/2`" (vertical line) or "Top `a2/2` Bottom `D − a2/2`", one decimal |
 | Moving | release | Idle | keep the value; no further command |
-| Moving | Escape, or a host `Cancel` | Idle | send `cmd:tool.set_symmetry` restoring the axis value of the press (`None` stays `None`); this cancel is an Eidovra addition (pixel editor has none) |
+| Moving | Escape, or a host `Cancel` | Idle | send `cmd:tool.set_symmetry` restoring the axis value of the press (`None` stays `None`); this cancel is an Eidovra addition |
 [checks: AC-PXL-1105.7, AC-PXL-1105.8, AC-PXL-1105.9]
 
 The value moves in steps of half a pixel (`a2` is an integer), so the axis can sit in the middle of a pixel (S7), and it stays at least one pixel inside the canvas on both sides: a canvas of width or height 1 has no valid position, and the handles of that axis do not capture a press. The drag is relative: the axis moves by the distance the pointer moved, not to the pointer. Dragging the axis back to the centre stores `Some(D)`, which draws and mirrors the same as `None`; only Reset Symmetry to Center (§2.5) stores `None`. [checks: AC-PXL-1105.10, AC-PXL-028.16, AC-PXL-1105.1]
@@ -212,8 +212,8 @@ pub struct Dynamic {
 pub struct DynamicsSettings {
     pub size: Dynamic,     // brush diameter for Round, Square and Line; not for Silhouette or Pattern (see §3.3)
     pub shape: Dynamic,    // brush angle in radians for Square and Line
-    pub ink_alpha: Dynamic,// ink alpha scale, 0.0..=1.0 (an Eidovra row; the pixel editor Dynamics menu names size, shape and gradient as the targets, S6)
-    pub gradient: Dynamic, // position between the stroke colour and the second colour, 0.0..=1.0 (the pixel editor "Gradient" target, §3.7, ADR-1198)
+    pub ink_alpha: Dynamic,// ink alpha scale, 0.0..=1.0 (an Eidovra row; the classic Dynamics menu names size, shape and gradient as the targets, S6)
+    pub gradient: Dynamic, // position between the stroke colour and the second colour, 0.0..=1.0 (the classic "Gradient" target, §3.7, ADR-1198)
 }
 ```
 
@@ -277,8 +277,8 @@ dynamics. [checks: AC-PXL-029.20, AC-PXL-029.21]
 
 ### 3.7 The gradient target (REQ-PXL-871)
 
-The pixel editor Dynamics page (https://www.pixel-editor.org/docs/dynamics/) lists three targets of a sensor, size, shape and gradient, and
-describes only size; the pixel editor's behaviour for a gradient target is reported by its users as a blend between the foreground and the
+The classic Dynamics page lists three targets of a sensor, size, shape and gradient, and
+describes only size; The behaviour for a gradient target is reported by users as a blend between the foreground and the
 background colour, and the page is silent on the formula. The rule here is an Eidovra decision (ADR-1198).
 
 A stroke carries two colours, `colour` and `colour_end` (`stroke-model.md` §2): `colour` is the colour the stroke has without the
