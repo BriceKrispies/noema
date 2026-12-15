@@ -22,6 +22,9 @@ namespace NoemaCsExport
         /// <summary>The assembly names of every project the entry loads: their symbols are repository symbols.</summary>
         internal static HashSet<string> RepoAssemblies = new HashSet<string>(StringComparer.Ordinal);
 
+        /// <summary>Project files whose restore inventory is written: a multi-targeted project loads once per framework.</summary>
+        private static readonly HashSet<string> ManifestDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         private const int GuardConds = 8, GuardAlts = 6;
 
         private sealed class Rows

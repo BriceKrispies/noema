@@ -287,6 +287,45 @@ The exporter writes the rows as NSEM 3 `row` records (`plugins/csharp/FORMAT.md`
 * **Measured** on Quarry against a layer-1 store: 3,384 rows committed, none refused, 16 `site.inexact` (file-scoped
   namespace declarations, whose Roslyn range runs to the end of the file, a few conditions, and three top-level calls).
 
+### As built (NM-26)
+
+Project and configuration files are layer-1 trees, and their meaning is in rules. Choices taken, each open to the
+owner:
+
+* **XML plugin.** `tree-sitter-xml` 0.7.0 (`LANGUAGE_XML`, `plugins/syntax/grammars.json`) claims `.xml`, `.csproj`,
+  `.vbproj`, `.fsproj`, `.props`, `.targets`, `.config`, `.slnx`, `.nuspec` and `.resx`, which were `syn.Config` byte
+  objects before. A text `.sln` has no grammar and stays bytes, so `solution_project` reads `.slnx` only.
+* **Data paths.** A plugin may declare a `DataForm` (`Noema/Layer1/Plugin.lean`) beside its `LiteralForm`: which
+  node kinds are members (and which child names them), which are sequences, which are scalars. JSON and XML declare
+  one. `SynRel` walks the tree into the `@datapath` relation, and the built-in `data_key(Node, Sep, Key)` joins a
+  node's path with a separator: `Depot:Plugins:ReportFormatter` for appsettings.json, `configuration/appSettings/add`
+  for an App.config element. The `:` separator is a .NET convention, so it is named in `rules/csharp/config-dotnet.dl`,
+  not in Lean.
+* **Built-ins.** `concat(A, B, C)` and `strip_prefix(S, P, Rest)` are added, and `data_key` as above; `concat` and
+  `data_key` build strings and are refused in recursion (decision 4). A setting forwarder (a member passing its own
+  parameter on as a key) is recursive without them.
+* **Rules.** `rules/common/xml.dl` names elements, attributes and text. `rules/common/setting.dl` matches keys to
+  readers for any language through roles that a binding defines: `config_tree`, `config_pair`, `key_member`,
+  `key_source`, `section_member`, `binds_type`, `receiver_expr` and `framework_reads`.
+  `rules/csharp/config-dotnet.dl` binds them for appsettings, App.config and Web.config, the configuration indexer,
+  `GetValue`, `GetConnectionString`, `GetSection`, `ConfigurationManager.AppSettings` and `ConnectionStrings`, an EF6
+  context's `name=` constructor, and `Configure<T>`, `Get<T>` and `Bind`. Each role is a helper that only one file
+  may define (`derive.helper_shared`), so a second binding (another language's) would need its own role names, or
+  the roles moved to declared relations.
+* **`rules/csharp/msbuild.dl`** reads the project files as written, with no evaluation: `project_sdk`,
+  `project_property` (unconditioned; a conditioned one is `msbuild.property_conditional`), `package_ref` (from
+  PackageReference and packages.config), `project_ref`, `assembly_ref` and `solution_project`.
+* **Restore inventory.** `obj/project.assets.json` is not in layer 1, so the exporter writes each library it lists
+  as `row manifest` (`File` the project, `Key` `restore.<type>:<name>`, `Value` the version), keyed by the project
+  file. `restored_package` places those rows at the project's root element. On the Depot, they and the one
+  packages.config give exactly `corpus/dotnet-depot/feed-packages.txt`.
+* **Heads.** `reads_setting(Fn, Key, Site)` is a declared head (NM-37) lowered to `reads Fn setting:<key>`, the edge
+  the settings plugin's links already write, so `readers` and `users` answer from it. The lowering table said
+  `consumes` and is corrected (owner decision, 2026-12-15).
+* **Keys compare exactly.** .NET configuration keys ignore case, so a read in another case is `setting.undeclared`.
+* **Fixtures** are made on a store that has the Depot's C# rows (`scripts/quarry-store.sh` with `cs/depot.nsem`);
+  `rules/common/api-paths.expected` gains the Depot's two endpoints there.
+
 ## The capabilities
 
 Each catalogue line gives the base relations it reads, its rule file, its derived relations and its near-miss
@@ -300,7 +339,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | a procedure call | `calls A sql.proc:<name>` |
 | a route | `provides H http:VERB /path` |
 | a message | `provides P msg:<type>` and `consumes C msg:<type>` |
-| a setting | `consumes A setting:<key>` |
+| a setting | `reads A setting:<key>` |
 | a native call | `consumes A ffi:<entry>` |
 
 | # | Capability | Base relations | Rule file | Derives | Unknowns | Key |
@@ -318,7 +357,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `receiver`, `catch`, `throw`, `inside` | `csharp/logging.dl` (a table of logging members and levels, as facts of the file), `common/catches.dl` | `log_call(Site, Fn, Level)`, `catch_logs(C)`, `catch_rethrows(C)`, `silent_catch(C)` | `log.unknown_level` | NM-31 |
 | 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Site, Alt, Text)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
 | 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name)`, `reaches(E, Fn)`, `sink(E, Kind, Target, Site)`, `reaches_bus(E, Fn, Depth)` (Depth < 8) | `reach.truncated` | NM-25 |
-| 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `csharp/config-reads.dl` | `manifest` rows; `reads_setting(Fn, Key, Site)` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
+| 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `common/setting.dl`, `csharp/config-dotnet.dl`, `csharp/msbuild.dl` (as built) | `setting`, `reads_setting(Fn, Key, Site)`, `unread_setting`, `package_ref`, `restored_package`, `project_property` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
 | 14b | Runtime model oracle: an ORM's real mapping (pluralised names, implicit join tables) | `orm_entity`, `orm_column`, `orm_join`, `orm_join_column`, `orm_inherits`, `evidence` (base, from the oracle run; see "As built (NM-32)") | read by `csharp/orm-ef.dl` | `table_of` Source `runtime` | `orm.runtime_unavailable`, `orm.context_unconstructible`, `orm.model_failed`, `orm.manifest_token_unknown`, `orm.not_table` | NM-32 |
 | 15 | Change impact between two snapshots: changed members, split into logic and mechanical; entry points whose sinks moved | `body`, `decl`, `guard`; the reach rules of both snapshots | `common/impact.dl` | `changed(M, Class)`, `sinks_moved(E, Kind, Target, Side)` | `impact.unpaired` | NM-34 |
 | 16 | Parity gate | the `.expected` fixtures | `scripts/csharp-parity.sh` | none | a drift fails | NM-33 |
@@ -333,7 +372,7 @@ The generic corpus that exercises every line is NM-23 (`corpus/dotnet`, extended
 | Every resolver relation (NM-21) | overload resolution, inference, generic construction, constant folding and interface mapping are the compiler's work |
 | `guard` | needs the control-flow graph |
 | `eval_string`, `sql_touch`, `route_join`, `route_fill`, `display` | they build strings or parse a language, which bottom-up Datalog must not do |
-| Reading configuration files into `manifest` (NM-26) | parsing; these are layer-1 data dialects |
+| Parsing configuration files (NM-26) | parsing; these are layer-1 data dialects. As built, the parse is the grammar's and the data path `data_key`'s; the keys are rules |
 | The runtime oracle (NM-32) | it runs the program's own built model under the sandbox |
 | Pairing members across two snapshots (NM-34) | a diff over two stores; classification then reads `body` |
 

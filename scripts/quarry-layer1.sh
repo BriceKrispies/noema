@@ -12,7 +12,7 @@ S=plugins/syntax/scripts/sandboxed.sh
 REV="$(git rev-parse HEAD)"
 ( cd corpus && git ls-files -s -z ) > "$OUT/lsfiles.bin"
 ( cd corpus && git ls-files ) | LC_ALL=C sort > "$OUT/files.txt"
-for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript yaml; do
+for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript xml yaml; do
   bash $S nsyn --rw "$OUT/kinds" -- kinds --grammar $g | grep -P '^\d+\t' > "$OUT/kinds/$g.tsv"
 done
 bash $S nsyn --ro corpus --rw "$OUT" -- bundle --base "$W/corpus" --out "$O/quarry.nsyb" --refusals "$O/refusals.tsv" --list "$O/files.txt"
