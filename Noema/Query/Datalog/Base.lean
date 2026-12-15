@@ -35,6 +35,12 @@ def baseRelations (ix : Index) (toksOf : String → Option (Array Tok)) : List (
   let unknowns := ix.facts.filterMap fun
     | .unknown rel src hint reason a => some [s rel, s src, s hint, s reason, s a.file, .nat a.sl]
     | .edge .. => none
+  let sites := ix.facts.map fun f =>
+    let a := f.site
+    let (target, evidence, status) := match f with
+      | .edge _ _ dst how _ => (dst, how, "resolved")
+      | .unknown _ _ hint reason _ => (hint, reason, "unknown")
+    [s f.rel, s f.src, s target, s evidence, s status, s a.file, .nat a.sl, .nat a.sc, .nat a.el, .nat a.ec]
   let byFile : Std.HashMap String (Array Construct) := ix.constructs.foldl (fun m c =>
     if c.file.isEmpty || c.sl == 0 then m else m.insert c.file ((m.getD c.file #[]).push c)) {}
   let bodies := byFile.fold (fun acc file cs =>
@@ -42,7 +48,7 @@ def baseRelations (ix : Index) (toksOf : String → Option (Array Tok)) : List (
     | none => acc
     | some toks => cs.foldl (fun acc c => acc.push [s c.name, s (bodyHash c toks)]) acc) #[]
   [("construct", constructs), ("fact", facts), ("unknown", unknowns), ("body", bodies),
-   ("file", ix.files.map fun f => [s f])]
+   ("fact_span", sites), ("file", ix.files.map fun f => [s f])]
 
 /-- Rules every program starts with. -/
 def prelude : String := "
