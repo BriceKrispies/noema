@@ -1,0 +1,168 @@
+import Lean.Data.Json
+import Noema.Api.Json
+import Noema.Query.Model
+
+/-! Publish project-local compiler symbols, references, inferred types and
+resolved signatures into the ordinary cross-language query graph. -/
+namespace TypeScriptPlugin.ProjectQuery
+open Noema Noema.Layer1 Noema.Query
+abbrev J := Lean.Json
+abbrev Pos := Nat × Nat
+abbrev Positions := Std.HashMap Pos Pos
+private def dialect := "ts-project"
+private def symbolTy := "ts.project.Symbol"
+def fileKey (project path : String) := "ts.project.file:" ++ project ++ ":" ++ path
+
+def validName (s : String) : Bool :=
+  !s.isEmpty && s.toList.all (fun c => c.isAlphanum || ['.','_','-'].contains c) && s != "." && s != ".."
+
+private structure At where
+  file : String
+  startPos : Pos
+  endPos : Pos
+
+private def atOf (j : J) : Except String At := do
+  let file ← j.getObjValAs? String "file"
+  let span ← j.getObjValAs? (List Nat) "span"
+  let [sl,sc,el,ec] := span | throw "expected four TypeScript span coordinates"
+  unless sl > 0 && sc > 0 && el > 0 && ec > 0 && (sl < el || (sl == el && sc <= ec)) do
+    throw s!"invalid TypeScript span in {file}"
+  return ⟨file,(sl,sc),(el,ec)⟩
+
+/-- TypeScript counts UTF-16 code units and four kinds of line break. The shared
+graph counts UTF-8 bytes and LF. Only materialize requested character boundaries. -/
+private def convert (text : String) (wanted : Std.HashSet Pos) : Except String Positions := do
+  let mut sl := 1
+  let mut sc := 1
+  let mut bl := 1
+  let mut bc := 1
+  let mut result : Positions := {}
+  let mut precedingCR := false
+  for c in text.toSlice do
+    if precedingCR && c != '\n' then
+      sl := sl + 1
+      sc := 1
+    if wanted.contains (sl,sc) then result := result.insert (sl,sc) (bl,bc)
+    precedingCR := c == '\r'
+    if c == '\n' || c.toNat == 0x2028 || c.toNat == 0x2029 then
+      sl := sl + 1
+      sc := 1
+    else sc := sc + (if c.toNat > 0xffff then 2 else 1)
+    if c == '\n' then
+      bl := bl + 1
+      bc := 1
+    else bc := bc + c.utf8Size
+  if precedingCR then
+    sl := sl + 1
+    sc := 1
+  if wanted.contains (sl,sc) then result := result.insert (sl,sc) (bl,bc)
+  unless result.size == wanted.size do throw "TypeScript span is outside the source or splits a surrogate pair"
+  return result
+
+private def site (p : String) (positions : Std.HashMap String Positions) (a : At) : Except String Site := do
+  let some ps := positions[a.file]? | throw s!"missing TypeScript source {a.file}"
+  let some (sl,sc) := ps[a.startPos]? | throw "missing checked span start"
+  let some (el,ec) := ps[a.endPos]? | throw "missing checked span end"
+  return ⟨fileKey p a.file,a.file,sl,sc,el,ec⟩
+
+private def nonempty (j : J) (k : String) : Except String String := do
+  let s ← j.getObjValAs? String k
+  if s.isEmpty then throw s!"empty compiler field {k}"
+  return s
+
+private def scope (p : String) := dialect ++ ":" ++ p ++ ":"
+
+private def symbolRelations := ["calls","references","reads","writes","exports","exports-value","exports-type","signature"]
+private def textRelations := ["type","export-name","constant","type-member"]
+
+/-- Only the named project's products can be removed or replaced on its next
+commit. Standard schemas are shared and checked for identical contents. -/
+def owned (project id : String) : Bool :=
+  ["ts.project.file:" ++ project ++ ":", "ts.project.symbol:" ++ project ++ ":",
+    "ts.project.constant:" ++ project ++ ":",
+    "l2.link:" ++ scope project, "q.source:ts.project.file:" ++ project ++ ":"].any (id.startsWith ·) ||
+  (symbolRelations ++ textRelations).any (fun rel =>
+    ["q.fact:","q.unknown:"].any (fun k => id.startsWith (k ++ rel ++ ":" ++ scope project)))
+
+private def literal (kind value : String) : Except String Noema.Lit := do
+  match kind with
+  | "string" => return .str value
+  | "boolean" =>
+    if value == "true" then return .bool true
+    if value == "false" then return .bool false
+    throw "invalid compiler boolean literal"
+  | "f64" =>
+    unless value.length == 16 do throw "expected sixteen hexadecimal digits for a float64"
+    let mut bits := 0
+    for c in value.toSlice do
+      unless ('0' <= c && c <= '9') || ('a' <= c && c <= 'f') do throw "invalid float64 hex digit"
+      let some nibble := Noema.Json.hexVal c | throw "invalid float64 hex digit"
+      bits := bits * 16 + nibble
+    return .f64 bits.toUInt64
+  | _ => throw s!"unsupported compiler constant type {kind}"
+
+def objects (p : String) (files : Std.HashMap String String) (query : J) :
+    Except String (List (ObjId × SemObject)) := do
+  unless validName p do throw "invalid TypeScript project name"
+  let symbols ← query.getObjValAs? (Array J) "symbols"
+  let facts ← query.getObjValAs? (Array J) "facts"
+  let mut wanted : Std.HashMap String (Std.HashSet Pos) := {}
+  for row in symbols ++ facts do
+    let a ← atOf row
+    unless files.contains a.file do throw s!"unknown TypeScript project file {a.file}"
+    wanted := wanted.insert a.file (((wanted.getD a.file {}).insert a.startPos).insert a.endPos)
+  let mut positions : Std.HashMap String Positions := {}
+  for (path,points) in wanted.toList do
+    let some text := files[path]? | throw s!"missing project file {path}"
+    positions := positions.insert path (← (convert text points).mapError (fun e => path ++ ": " ++ e))
+  let mut names : Std.HashMap String String := {}
+  let mut out := (Noema.Layer2.typeObjects ++ Noema.Query.typeObjects ++ [
+    (symbolTy,.type ⟨0,[⟨"Symbol",[.str,.str,.str,.str]⟩]⟩)]).toArray
+  for s in symbols do
+    let id ← nonempty s "id"
+    let name ← nonempty s "name"
+    let kind ← nonempty s "kind"
+    if names.contains id then throw s!"duplicate project symbol {id}"
+    let a ← site p positions (← atOf s)
+    -- A length prefix separates an arbitrary compiler identity from its display name.
+    let key := p ++ ":" ++ toString id.utf8ByteSize ++ ":" ++ id ++ ":" ++ name
+    names := names.insert id (dialect ++ ":" ++ key)
+    let v : DataVal := .con symbolTy 0 [strD id,strD name,strD kind,strD a.file]
+    let link : Noema.Layer2.Link := ⟨dialect,kind,key,[.node a.site 3 a.sl a.sc a.el a.ec]⟩
+    out := (out.push ("ts.project.symbol:" ++ key,.value ⟨.adt symbolTy [],v⟩)).push link.object
+  for f in facts do
+    let rel ← nonempty f "rel"
+    unless symbolRelations.contains rel || textRelations.contains rel do throw s!"unsupported compiler relation {rel}"
+    let src ← nonempty f "src"
+    let some owner := names[src]? | throw s!"missing source symbol {src}"
+    let a ← site p positions (← atOf f)
+    let fact ← match f.getObjVal? "dst",f.getObjVal? "reason" with
+      | .ok d,.error _ => do
+        let dst ← d.getStr?
+        let target ← if textRelations.contains rel then pure dst else do
+          let some target := names[dst]? | throw s!"{rel}: missing target symbol {dst}"
+          pure target
+        pure (Fact.edge rel owner target "typescript-checker" a)
+      | .error _,.ok r => do
+        let reason ← r.getStr?
+        if reason.isEmpty then throw "empty compiler unknown reason"
+        let hint ← match f.getObjVal? "hint" with
+          | .ok h => h.getStr?
+          | .error _ => pure ""
+        let target := (names[hint]?).getD (scope p ++ "*")
+        let detail := if hint.isEmpty || names.contains hint then reason else reason ++ " (" ++ hint ++ ")"
+        pure (Fact.unknown rel owner target detail a)
+      | _,_ => throw "compiler fact needs exactly one of dst and reason"
+    out := out.push fact.object
+  let constants ← match query.getObjVal? "constants" with
+    | .ok values => values.getArr?
+    | .error _ => pure #[]
+  let mut distinct : Std.HashSet String := {}
+  for c in constants do
+    let id ← nonempty c "symbol"
+    unless names.contains id && !distinct.contains id do throw s!"unknown or duplicate compiler constant {id}"
+    distinct := distinct.insert id
+    let lit ← literal (← nonempty c "kind") (← c.getObjValAs? String "value")
+    out := out.push ("ts.project.constant:" ++ p ++ ":" ++ id, .defn ⟨0,lit.ty,.lit lit⟩)
+  return out.toList
+end TypeScriptPlugin.ProjectQuery
