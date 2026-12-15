@@ -113,7 +113,29 @@ def lower(sources, row, value):
     return {**sources, name: bom + "".join(lines).encode()}
 
 
-def verify_delta(before, after, site, value):
+def generated_move(data, old, new):
+    """Predict a generated path change using only the pre-edit project and modeled emissions."""
+    def source(answer):
+        require(answer.startswith("n: @") and "~" not in answer, "expected exactly one source")
+        tag, name, content = unhex(answer[4:]).split(" ")
+        require(tag == "source", "expected an AddSource event")
+        return ("generated/" + unhex(name)).encode().hex(), bytes.fromhex(content)
+
+    a, b = dict(old).get("quarry"), dict(new).get("quarry")
+    if a == b:
+        return None
+    old_path, original = source(a)
+    new_path, candidate = source(b)
+    require(original == candidate and old_path != new_path, "only a generated hint may change")
+    files = [r for r in records(data) if r[0] == "file"]
+    entries = [r for r in files if r[1] == old_path]
+    require(len(entries) == 1 and entries[0][2:5] == [str(len(original)), hashlib.sha256(original).hexdigest(), "gen"]
+            and not any(unhex(r[1]).casefold() == unhex(new_path).casefold() for r in files),
+            "unbound or conflicting generated file move")
+    return old_path, new_path
+
+
+def verify_delta(before, after, site, value, move=None):
     """Compare the entire re-export, including exact shifted source positions."""
     original, actual = records(before), records(after)
     require(len(original) == len(actual), "record inventory changed")
@@ -134,6 +156,9 @@ def verify_delta(before, after, site, value):
         if row == site:
             expected[12] = value.encode().hex()
         pos = locations.get(row[0])
+        path_col = 1 if row[0] == "file" else pos
+        if move and path_col and row[path_col] == move[0]:
+            expected[path_col] = move[1]
         if pos and row[pos] == file:
             for i in (pos + 1, pos + 3):
                 if int(row[i]) == line and int(row[i+1]) >= end:
@@ -166,9 +191,10 @@ def verify_edit(sources, base, dest, doc, index, value, suite, suites):
     changed = {tuple(call[1:]) for call, a, b in zip(args, old, new) if a != b}
     unchanged = {tuple(call[1:]) for call, a, b in zip(args, old, new) if a == b}
     require(changed and unchanged and changed.isdisjoint(unchanged), "missing changed and distinct control inputs")
+    move = generated_move(data, old, new)
     candidate = lower(snapshot, row, value)
     fresh, answers, _ = capture(candidate, dest, suites)
-    verify_delta(data, fresh, row, value)
+    verify_delta(data, fresh, row, value, move)
     require(answers[suite] == expected.encode(), "changed program differs from requested native behavior")
     # Replay the *old* operation trees with the requested edit and the new
     # compiler's CallerFilePath root. This includes callers and unrelated suites.
