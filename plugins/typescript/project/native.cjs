@@ -25,7 +25,7 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
   const {ts} = tools;
   if (o.out) throw Error("native edit checkout is separate; use project write --base REV");
   const census = cmd==="native-census" || cmd==="native-export";
-  const reading = cmd==="native-read" || census;
+  const reading = cmd==="native-read" || cmd==="native-probe" || census;
   if (!reading && !o.plan) throw Error("native edit requires --plan");
   const plan = reading ? null : json(o.plan);
   const selector = reading ? o : plan.target;
@@ -69,7 +69,7 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
       const {key,file,kind,start,end}=source;
       const counts={};
       for (const s of sites) counts[s.kind]=(counts[s.kind]||0)+1;
-      return {key,file,kind,start,end,counts,parameters:parameters?.sites.length||0,
+      return {key,file,kind,start,end,content:source.content,counts,parameters:parameters?.sites.length||0,
         checked:editable,candidate:editable && (sites.length>0 || !!parameters?.sites.length)};
     }));
     count("ts.native.definitions",rows.length);
@@ -95,6 +95,18 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
   if (!reading) requireSame(plan.target,target,"wrong base definition");
   requireSame(requested.source.file,file,"wrong construct owner");
   const {sites,parameters,editable}=span("ts.native.origins",()=>locations(requested.source));
+  const runNative = (side,raw) => original.invoke({...(side==="after" ? intent : {}),cases:raw})
+    .map(row=>JSON.stringify(row)).join("\n")+"\n";
+  if (cmd==="native-probe") {
+    if (!editable) throw Error("native.unchecked " + file);
+    if (!o.symbol || o.regression || o.plan || o.receipt)
+      throw Error("native-probe requires a named export and optional direct cases");
+    const batch = o.cases ? {cases:read(o.cases)} : span("ts.native.generate",()=>
+      require("./native-probes.cjs").generate(ts,before,file,symbol));
+    if (!batch.cases) throw Error("native.probe: " + (batch.reason || "no inputs"));
+    return {target,...span("ts.native.observe",()=>require("./native-agreement.cjs").probe({
+      ts,before,file,symbol,cases:batch.cases,runNative,work:staged,exe,boundary:requested.boundary}))};
+  }
   const sf = before.program.getSourceFile(logical(file));
   const spanOfSource = [requested.source.start,requested.source.end].flatMap(offset=>{
     const {line,character}=sf.getLineAndCharacterOfPosition(offset);
@@ -197,8 +209,6 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
     requireSame(check,{...next,base:restored.base,snapshot:restored.snapshot},"restored objects");
     verify(scratch,check);
   });
-  const runNative = (side,raw) => original.invoke({...(side==="after" ? intent : {}),cases:raw})
-    .map(row=>JSON.stringify(row)).join("\n")+"\n";
   const evidence = span("ts.native.agreement",()=>require("./native-agreement.cjs").verifyAgreement({
     ts,before,after,file,symbol,cases,changes:plan.changes,runNative,work:staged,exe,
     boundary:requested.boundary,regression,witness:plan.witness===true,related:plan.related?.map(r=>r.key)}));
@@ -209,6 +219,7 @@ async function run({cmd,o,exe,db,stored,tools,texts,result:before,staged,envelop
   const preview = confirm(JSON.parse(JSON.stringify({target,changed:true,site,edits,delta:requested.delta,diff:diffs[0],diffs,
     callers:provenance.callers,unknownCalls:provenance.unknownCalls,definition:requested.text,related:plan.related,
     objects:actual.objects,outputs:after.products.size,files:after.files.length,
+    intent:requested.intent,resultCompiler:hash(generated.manifest),
     evidence,receipt:hash([target,requested.intent,hash(actual.program),generated.manifest,hash(next),
       [...after.products],cases,regression,plan.changes,evidence])})));
   if (!apply) return preview;

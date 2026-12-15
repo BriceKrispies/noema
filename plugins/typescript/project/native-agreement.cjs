@@ -181,6 +181,7 @@ function checkEntry(ts, program, key, direct) {
     else check((ts.isFunctionDeclaration(decl) && decl.body) ||
       (ts.isVariableDeclaration(decl) && (decl.parent.flags & ts.NodeFlags.Const) && decl.initializer &&
         (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))),fail);
+    if (i+1 === names.length) return member;
   }
 }
 
@@ -247,6 +248,54 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
       direct.push(...calls.filter(c=>!c.tape.length));
     }
   }
+  const {observe,launcher,directSrc,driverSrc,inputs} = observer(
+    {ts,file,symbol,runNative,work,exe,boundary,regression},{all,rows,direct,replay,stops,baseline});
+  const a = span("ts.native.agreement.before",()=>observe("before",before));
+  const b = span("ts.native.agreement.after",()=>observe("after",after));
+  check(a.evidence.mapping === b.evidence.mapping && a.evidence.module === b.evidence.module, "emit mapping changed");
+  check([a,b].some(side => baseline.every((r,i) => r === side.native[i])), "neither side matches the recorded baseline");
+  all.forEach(({id},i) => {
+    const pair = declared.get(id);
+    check(pair ? a.native[i] === pair[0] && b.native[i] === pair[1] : a.native[i] === b.native[i],
+      (pair ? "incorrect declared change " : "undeclared change ") + id);
+  });
+  const directEntries = [...new Set(direct.map(c=>c.key))];
+  const typed = span("ts.native.agreement.typed",()=>{
+    if (!direct.length) return [];
+    const {eligible} = require("./native-typed.cjs");
+    const end = new Set(eligible(ts,after,direct));
+    return eligible(ts,before,direct).filter(id=>end.has(id));
+  });
+  for (const entry of directEntries) {
+    const calls=direct.filter(c=>c.key===entry && typed.includes(c.id));
+    check(calls.some(c=>declared.has(c.id) && calls.some(k=>!declared.has(k.id) &&
+      JSON.stringify(c.args)!==JSON.stringify(k.args))), "need typed changed and unchanged calls at " + entry);
+  }
+  const negative = new Set(stops.map(c => c.id));
+  return {mode:witness ? "witness" : "direct",cases:rows.length,changed:[...declared.keys()],
+    witnesses:witness ? changed.map(({id,key}) => ({id,key})) : [],direct:direct.length,
+    directEntries,typed,controls:controls.length,
+    hostReplay:all.filter((c,i) => !negative.has(c.id) && a.native[i].includes("\t")).length,
+    boundaryStops:[...negative],supplemental:all.length-rows.length,
+    node:pin,directDriver:hash(directSrc),regressionDriver:hash(driverSrc),sandbox:hash(fs.readFileSync(launcher)),
+    inputs:hash(inputs),boundary:hash(boundary),before:a.evidence,after:b.evidence};
+}
+
+// Observation alone never produces an edit receipt. Return the pinned JS
+// answers only after checking every call against the stored native program.
+function probe(options) {
+  const {ts,before,file,symbol,cases} = options;
+  const rows = readCases(cases);
+  check(rows.length && rows.every(c=>c.key===file+":"+symbol && !c.tape.length && !c.constructors.length),
+    "expected direct calls to a single named export");
+  const eligible = new Set(require("./native-typed.cjs").eligible(ts,before,rows));
+  for (const c of rows) check(eligible.has(c.id),"invalid typed input " + c.id);
+  const {observe,inputs} = observer(options,{all:rows,rows,direct:rows,replay:[],stops:[],baseline:[]});
+  const {observed,evidence} = observe("before",before);
+  return {cases:inputs,baseline:rows.map(c=>c.id+"\t"+observed.get(c.id)+"\n").join(""),evidence};
+}
+
+function observer({ts,file,symbol,runNative,work,exe,boundary,regression},{all,rows,direct,replay,stops,baseline}) {
   const launcher = path.join(path.dirname(exe),"noema-sandbox-demo.exe");
   check(hash(fs.readFileSync(process.execPath)) === pin, "Node executable differs from pin");
   const directSrc = fs.readFileSync(path.join(__dirname,"native-direct.mjs"));
@@ -260,6 +309,9 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
     const {mapping,entry,output} = emit(ts,project,file,dist,direct,replay);
     const run = (args,writable) => sandboxRun(launcher,dir,args,writable);
     const native = results(all,runNative(side,inputs),side + " native",true);
+    for (let i=0;i<all.length;i++) {
+      if (!negative.has(all[i].id)) check(!native[i].startsWith("nohost\t"), "incomplete execution at " + all[i].id);
+    }
     const observed = new Map();
     const driverPath = direct.length && write(dir,"direct.mjs",directSrc);
     for (const [index,target] of [...new Set(direct.map(c=>c.key))].entries()) {
@@ -298,25 +350,10 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
       const completed = observed.get(c.id + ".complete").split("\t")[1];
       check(completed === prefix || completed?.startsWith(prefix + ";"), "completion changed host trace at " + c.id);
     }
-    return {native,evidence:{module:path.posix.join(output,entry),symbol,emitted:hash(fs.readFileSync(path.join(dist,entry))),
+    return {native,observed,evidence:{source:file,module:path.posix.join(output,entry),symbol,emitted:hash(fs.readFileSync(path.join(dist,entry))),
       mapping:hash(JSON.stringify([...mapping])),instrumented,outcomes:hash(JSON.stringify(native)),
       recordedOutcomes:hash(JSON.stringify(native.slice(0,rows.length)))}};
   }
-  const a = span("ts.native.agreement.before",()=>observe("before",before));
-  const b = span("ts.native.agreement.after",()=>observe("after",after));
-  check(a.evidence.mapping === b.evidence.mapping && a.evidence.module === b.evidence.module, "emit mapping changed");
-  check([a,b].some(side => baseline.every((r,i) => r === side.native[i])), "neither side matches the recorded baseline");
-  all.forEach(({id},i) => {
-    const pair = declared.get(id);
-    check(pair ? a.native[i] === pair[0] && b.native[i] === pair[1] : a.native[i] === b.native[i],
-      (pair ? "incorrect declared change " : "undeclared change ") + id);
-  });
-  return {mode:witness ? "witness" : "direct",cases:rows.length,changed:[...declared.keys()],
-    witnesses:witness ? changed.map(({id,key}) => ({id,key})) : [],direct:direct.length,
-    directEntries:[...new Set(direct.map(c=>c.key))],controls:controls.length,
-    hostReplay:all.filter((c,i) => !negative.has(c.id) && a.native[i].includes("\t")).length,
-    boundaryStops:[...negative],supplemental:all.length-rows.length,
-    node:pin,directDriver:hash(directSrc),regressionDriver:hash(driverSrc),sandbox:hash(fs.readFileSync(launcher)),
-    inputs:hash(inputs),boundary:hash(boundary),before:a.evidence,after:b.evidence};
+  return {observe,launcher,directSrc,driverSrc,inputs};
 }
-module.exports = {verifyAgreement};
+module.exports = {verifyAgreement,checkEntry,probe};
