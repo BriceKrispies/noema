@@ -64,7 +64,7 @@
 
 - id: DEF-PXL-R5-437
   documents: [traceability/pixel-editor.md]
-  description: Rows 129 and 130 of the traceability parity matrix still say that two commands claim the Canvas Size row (DEF-PXL-R3-912) although classic/part-b.md names cmd:image.canvas_size as the user command delegating to cmd:sprite.resize_canvas.
+  description: Rows 129 and 130 of the traceability classic-editing matrix still say that two commands claim the Canvas Size row (DEF-PXL-R3-912) although classic/part-b.md names cmd:image.canvas_size as the user command delegating to cmd:sprite.resize_canvas.
   severity: low
   subsystem: PXL
   required_resolution: Merge the two rows into one row naming cmd:image.canvas_size (REQ-PXL-252) with the delegation to cmd:sprite.resize_canvas (REQ-PXL-496), and drop the conflict note.

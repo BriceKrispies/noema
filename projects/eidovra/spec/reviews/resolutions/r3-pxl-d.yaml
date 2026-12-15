@@ -91,7 +91,7 @@
 - id: DEF-PXL-R2-937
   status: resolved
   resolution_evidence: |-
-    export/atlas-sheet.md section 5.1 (ADR-0757) is the single owner of the classic-compatible key set, key order and
+    export/atlas-sheet.md section 5.1 (ADR-0757) is the single owner of the key set, key order and
     bytes. sheets/index.md section 4 is reduced to 4.1 (owner statement: ADR-0757 owns the key set, ADR-0496 owns only the
     import rules of section 7.2 and the editor rules) and 4.2 (mapping table from SheetCell and SheetPlan to the layout).
     The sheets index header names ADR-0757 as the key-set ADR. sheets/requirements.md REQ-PXL-669 and AC-PXL-667.1 refer to
@@ -178,7 +178,7 @@
 - id: DEF-PXL-R2-436
   status: resolved
   resolution_evidence: |-
-    A search of editor/pixel/formats, sheets, shortcuts and parity finds no use of cmd:layer.select_under_cursor,
+    A search of editor/pixel/formats, sheets, shortcuts and the classic-editing matrix finds no use of cmd:layer.select_under_cursor,
     cmd:sprite.set_color_mode, cmd:sprite.grid, type:Mask or cmd:mask.clear. Colour mode is cmd:image.convert_mode (part A);
     grid is cmd:grid.set and cmd:grid.reset (structure/grid-guides.md, part C); the mask identifiers are part B's
     MaskState and cmd:mask.* commands.

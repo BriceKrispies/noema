@@ -1,10 +1,10 @@
-# Round 4 resolutions for the parity area (PXL gap requirements 800 to 899). Written only by conv-r4-classic.
+# Round 4 resolutions for the classic-editing area (PXL gap requirements 800 to 899). Written only by conv-r4-classic.
 # Part A: the 17 open deficiencies of the work list. Part B: new deficiencies for other owners.
 
 - id: DEF-PXL-R3-970
   status: resolved
   resolution_evidence: |-
-    New file traceability/pixel-editor-cli.md has one row for each of the 53 option rows of the reference editor CLI page,
+    New file traceability/pixel-editor-cli.md has one row for each of the 53 command-line options,
     including the 18 named (--dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height,
     --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid,
     --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop), each with a REQ-PXL (REQ-PXL-650 to
@@ -57,7 +57,7 @@
     rows and the 16 and 32 menu rows are requested as DEF-PXL-R4-870 and DEF-UI-R4-870.
   resolved_by: conv-r4-classic
   reviewed_by: ""
-  confirm_note: "Reopened by confirm-r4-classic. The keys 1 to 6 are not bound in editor/pixel/shortcuts/index.md section 5 (open as DEF-PXL-R4-870), so REQ-PXL-807 (keys bound) conflicts with the default-table completeness of REQ-PXL-701. The required Drag Value binding is not named: REQ-PXL-808 substitutes Hold:<chord> and does not say how the reference editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification."
+  confirm_note: "Reopened by confirm-r4-classic. The keys 1 to 6 are not bound in editor/pixel/shortcuts/index.md section 5 (open as DEF-PXL-R4-870), so REQ-PXL-807 (keys bound) conflicts with the default-table completeness of REQ-PXL-701. The required Drag Value binding is not named: REQ-PXL-808 substitutes Hold:<chord> and does not say how the Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification."
 
 - id: DEF-PXL-R3-909
   status: resolved
@@ -128,7 +128,7 @@
 - id: DEF-PXL-R3-954
   status: resolved
   resolution_evidence: |-
-    Same change as DEF-PXL-R3-948. The naming rule the reference editor page does not state is decided in sequence-cli.md section
+    Same change as DEF-PXL-R3-948. The naming rule that the requirement leaves open is decided in sequence-cli.md section
     2 (trailing digit run, zero-padded or plain form of the picked name, ascending, no gap bridged, series from the picked
     file) and recorded in ADR-1154; the confirmation is a UI surface (section 4); acceptance criteria AC-PXL-817.1, AC-
     PXL-818.1, AC-PXL-818.2 and AC-PXL-819.1 check frame count and order.
@@ -255,7 +255,7 @@
 - id: DEF-UI-R4-871
   documents: [frontend/application-shell/panel-registry.md, frontend/application-shell/commands-queries.md, editor/pixel/classic-gaps/session-help.md, editor/pixel/classic-gaps/sequence-cli.md]
   description: |-
-    Two UI surfaces required by the parity gaps have no registry row: the Recover Files list of REQ-PXL-803 and REQ-
+    Two UI surfaces required by the classic-editing gaps have no registry row: the Recover Files list of REQ-PXL-803 and REQ-
     PXL-804 (a panel or a Home view section listing recoverable projects with Recover and Discard), and the load-sequence
     confirmation modal of REQ-PXL-819 (count, first and last name, Yes and No, closing is No).
   severity: high
@@ -295,7 +295,7 @@
   documents: [traceability/identifiers.md, decisions/ADR-1150.md, decisions/ADR-1151.md, decisions/ADR-1152.md, decisions/ADR-1153.md, decisions/ADR-1154.md]
   description: |-
     The PXL ADR range 0450 to 0499 of identifiers.md section 1.1 is fully allocated (ADR-0450 to ADR-0499 all exist), so
-    the parity convergence author had to record five decisions as ADR-1150 to ADR-1154, outside every range.
+    the classic-editing convergence author had to record five decisions as ADR-1150 to ADR-1154, outside every range.
   severity: low
   subsystem: ARCH
   required_resolution: |-

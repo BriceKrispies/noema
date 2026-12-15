@@ -277,7 +277,7 @@
     and the Layer encoding still say nothing about derived. The types.md and layers.md rules are confirmed; part D''s mapping is missing.]'
   raised_by: conv-r5-pxl-b
   status: resolved
-  resolution_evidence: 'types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/pxl-chunks.md 3 (layer row: derived is not a classic-format bit, stored in the project
+  resolution_evidence: 'types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/pxl-chunks.md 3 (layer row: derived is stored in the project
     encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792.'
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: verify-r7-pxl-cd
@@ -302,7 +302,7 @@
 - id: DEF-PXL-R5-437
   documents:
   - traceability/pixel-editor.md
-  description: Rows 129 and 130 of the traceability parity matrix still say that two commands claim the Canvas Size row (DEF-PXL-R3-912) although classic/part-b.md names cmd:image.canvas_size as the user
+  description: Rows 129 and 130 of the traceability classic-editing matrix still say that two commands claim the Canvas Size row (DEF-PXL-R3-912) although classic/part-b.md names cmd:image.canvas_size as the user
     command delegating to cmd:sprite.resize_canvas.
   severity: low
   subsystem: PXL
@@ -337,7 +337,7 @@
   - traceability/pixel-editor.md
   - editor/pixel/classic/part-c.md
   description: traceability/pixel-editor.md section 4.3 still has two rows for the canvas size feature (REQ-PXL-252 with cmd:image.canvas_size, and REQ-PXL-496 with cmd:sprite.resize_canvas) and says
-    they conflict (DEF-PXL-R3-912). Part C's parity row now names cmd:image.canvas_size and REQ-PXL-252 as the command with cmd:sprite.resize_canvas and REQ-PXL-496 as the delegated step.
+    they conflict (DEF-PXL-R3-912). Part C's classic-editing row now names cmd:image.canvas_size and REQ-PXL-252 as the command with cmd:sprite.resize_canvas and REQ-PXL-496 as the delegated step.
   severity: medium
   subsystem: PXL
   required_resolution: Merge the two canvas size rows of section 4.3 into one row naming cmd:image.canvas_size and REQ-PXL-252, with cmd:sprite.resize_canvas and REQ-PXL-496 as the delegated step, Undo
@@ -683,7 +683,7 @@
   - editor/pixel/shortcuts/index.md
   - editor/pixel/classic-gaps/view.md
   - editor/pixel/classic-gaps/transfer-profile.md
-  description: The parity gap files state two rules that the owning PXL documents do not yet carry. (1) view.md section 2.2 and ADR-1155 define a Drag Value binding as a Hold chord plus a DragValueSetup
+  description: The classic-editing gap files state two rules that the owning PXL documents do not yet carry. (1) view.md section 2.2 and ADR-1155 define a Drag Value binding as a Hold chord plus a DragValueSetup
     (direction, points_per_unit 4 to 200) stored with the user keymap entry, but shortcuts/index.md and its keymap file format have no field for the setup. (2) transfer-profile.md section 4 states that
     eidovra.colour_profile.gamma is the Float q / 65536 of the 16.16 chunk value, while the key table of formats/pxl-chunks.md only says Fixed gamma.
   severity: medium

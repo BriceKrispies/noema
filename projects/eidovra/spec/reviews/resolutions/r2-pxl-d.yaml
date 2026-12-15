@@ -255,7 +255,7 @@
   severity: low
   subsystem: SEC
   required_resolution: |-
-    Reference editor/pixel/formats/png-gif.md section 2.3 from rule P9, and state whether a reported, warned loss is a skip or a refusal.
+    Cite editor/pixel/formats/png-gif.md section 2.3 from rule P9, and state whether a reported, warned loss is a skip or a refusal.
   raised_by: integ-r2-pxl-d
   status: open
   resolution_evidence: ""
@@ -279,11 +279,11 @@
 - id: DEF-PXL-R2-937
   documents: [editor/pixel/sheets/index.md, editor/pixel/sheets/requirements.md, export/atlas-sheet.md]
   description: |-
-    Ruling R6.1 says EXP owns packing, arrangements and the classic-compatible metadata. export/atlas-sheet.md section 5 (ADR-0757) defines a metadata layout, while sheets/index.md section 4 (owner PXL, ADR-0496) defines the classic-compatible JSON schema, key order and field rules. Two owners now define one metadata format.
+    Ruling R6.1 says EXP owns packing, arrangements and the metadata. export/atlas-sheet.md section 5 (ADR-0757) defines a metadata layout, while sheets/index.md section 4 (owner PXL, ADR-0496) defines the JSON schema, key order and field rules. Two owners now define one metadata format.
   severity: high
   subsystem: PXL
   required_resolution: |-
-    Make export/atlas-sheet.md section 5 the single owner of the classic-compatible metadata layout. Reduce sheets/index.md section 4 to the mapping from SheetPlan fields to that layout, or to a reference. State which ADR owns the key set (ADR-0496 or ADR-0757) and re-run tools/specval.py for PXL and EXP.
+    Make export/atlas-sheet.md section 5 the single owner of the metadata layout. Reduce sheets/index.md section 4 to the mapping from SheetPlan fields to that layout, or to a reference. State which ADR owns the key set (ADR-0496 or ADR-0757) and re-run tools/specval.py for PXL and EXP.
   raised_by: confirm-r2-pxl-d
   status: open
   resolution_evidence: ""

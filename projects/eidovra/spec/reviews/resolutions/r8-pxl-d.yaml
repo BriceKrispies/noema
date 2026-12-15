@@ -11,7 +11,7 @@
   confirm_note: "Not gone. ADR-1156 is accepted, but the allow-list still forbids the route: crate-graph.md section 4 miniz_oxide row (line 232) and enforcement-lints.md section 5 wrapper list (line 347) do not name eidovra-pixel, and platforms/technology-baseline.md line 51 still says the classic zlib deflate has no allowed route. The stated route depends on DEF-ARCH-R8-498, which is open, so the spec cannot be built as written. Re-check when the ARCH rows land."
 - id: DEF-PXL-R8-495
   documents: [traceability/pixel-editor.md, editor/pixel/shortcuts/index.md]
-  description: The parity matrix row "New sprite, Ctrl+N" still says Mod+N runs cmd:document.create and cmd:project.new and is specified-with-difference. Since ADR-1156 Mod+N is bound to cmd:sprite.create in shortcuts/index.md section 5.
+  description: The classic-editing matrix row "New sprite, Ctrl+N" still says Mod+N runs cmd:document.create and cmd:project.new and is specified-with-difference. Since ADR-1156 Mod+N is bound to cmd:sprite.create in shortcuts/index.md section 5.
   severity: medium
   subsystem: PXL
   required_resolution: Change the row status to specified and cite shortcuts/index.md section 5 and ADR-1156; drop the DEF-PXL-R7-980 note.

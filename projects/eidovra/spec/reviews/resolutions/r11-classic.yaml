@@ -33,7 +33,7 @@
 - id: DEF-IMPL-R11-981
   documents: [editor/pixel/classic-gaps/layer-merge.md, editor/pixel/classic/part-a.md, editor/pixel/structure/pure-functions.md, implementation/work-packages-2.md, implementation/work-packages-3.md]
   description: >-
-    The validator reports AC-VER-023.5 errors: REQ-PXL-821, REQ-PXL-822 and REQ-PXL-823 (layer-merge.md lines 51, 74 and 91) and REQ-PXL-054 (part-a.md line 124) and REQ-PXL-579 (structure/pure-functions.md line 145) are listed in no Requirements field of a work package. The parity matrix cites the merge requirements as specified, so no work package covers them.
+    The validator reports AC-VER-023.5 errors: REQ-PXL-821, REQ-PXL-822 and REQ-PXL-823 (layer-merge.md lines 51, 74 and 91) and REQ-PXL-054 (part-a.md line 124) and REQ-PXL-579 (structure/pure-functions.md line 145) are listed in no Requirements field of a work package. The classic-editing matrix cites the merge requirements as specified, so no work package covers them.
   severity: medium
   subsystem: IMPL
   required_resolution: Add REQ-PXL-821, REQ-PXL-822 and REQ-PXL-823 to a work package Requirements field in implementation/, and add REQ-PXL-054 and REQ-PXL-579 to one, or state in the owning file why the requirement needs no work package. Then python tools/specval.py --check reports no AC-VER-023.5 error for these ids.

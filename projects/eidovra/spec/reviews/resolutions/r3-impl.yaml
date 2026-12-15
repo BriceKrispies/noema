@@ -155,13 +155,13 @@
   reviewed_by: verify-r3-impl
 - id: DEF-PXL-R3-970
   documents: [traceability/pixel-editor-tools.md, traceability/pixel-editor.md]
-  description: "The parity matrix omits command-line options that the reference editor CLI page lists (fetched 2026-12-07) and that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method."
+  description: "The classic-editing matrix omits command-line options that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that its feature list was covered, so these omissions contradict its own method."
   severity: high
   subsystem: PXL
   required_resolution: "Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-PXL identifier in part D, and add a gap entry for any option with no requirement."
   raised_by: review-r3-impl
   status: open
-  resolution_evidence: "Rejected for this fixer. The defect is in traceability/pixel-editor-tools.md and traceability/pixel-editor.md, which are outside the files this round may change, and the parity matrix is not part of the IMPL packages. The missing CLI option rows are an PXL-owner item and should be routed to the PXL owner as a new deficiency. No IMPL file was changed for this entry."
+  resolution_evidence: "Rejected for this fixer. The defect is in traceability/pixel-editor-tools.md and traceability/pixel-editor.md, which are outside the files this round may change, and the classic-editing matrix is not part of the IMPL packages. The missing CLI option rows are an PXL-owner item and should be routed to the PXL owner as a new deficiency. No IMPL file was changed for this entry."
   resolved_by: fix-r3-impl
   reviewed_by: ""
   confirm_note: "Reopened: the rejection is correct that no IMPL file is the owner, but the defect is not gone. The option names listed (for example --dithering-algorithm, --sheet-width, --trim-by-grid) still have no row in traceability/pixel-editor-tools.md or traceability/pixel-editor.md. Route it to the PXL owner as a new deficiency, which the fixer has not done."
