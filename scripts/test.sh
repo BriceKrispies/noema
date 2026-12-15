@@ -71,7 +71,7 @@ build_start=$(date +%s%N)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
 targets=$(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
-if ! lake build $targets noemaleanbatch noemalang Noema:static NoemaShell:static > out-test-build.log 2>&1; then
+if ! lake build $targets noemaleanbatch noemaleanindex noemalang Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1
@@ -133,13 +133,25 @@ run_lane() {
   done < <(echo "$TESTS" | awk 'NF')
 }
 
+# The shell people run needs no Lean toolchain runtime (WG-7048): started from a temp directory with every Lean/elan
+# entry removed from PATH it must answer rpc noema.describe.  Part of the timed run (well under a second).
 run_start=$(date +%s%N)
+startup_rc=0
+python scripts/check-shell-startup.py > out/test/shell-startup.log 2>&1 || startup_rc=$?
 run_lane A &
 run_lane B &
 wait
 run_ms=$(( ($(date +%s%N) - run_start) / 1000000 ))
 
 fail=0
+if [ "$startup_rc" != 0 ]; then
+  fail=1
+  echo "----- shell startup without the Lean toolchain on PATH -----"
+  cat out/test/shell-startup.log
+  echo "------------------------------------------------------------"
+else
+  echo "shell startup without Lean on PATH: $(cat out/test/shell-startup.log)"
+fi
 echo "build (not timed): $(awk "BEGIN{printf \"%.1f\", $build_ms/1000}") s"
 printf "%-24s %4s %8s\n" "test" "rc" "wall"
 while read -r exe tag; do

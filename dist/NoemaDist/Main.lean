@@ -55,11 +55,5 @@ private def capabilityDocuments : NoemaShell.Plugin where
               reason := "Ordered JSON values and source layout reconstruct the capability document"}}]
 
 def main (args : List String) : IO UInt32 :=
-  match args with
-  | ["--check-lean-source", mod, file] => LeanElab.Checked.worker mod file
-  | ["--check-audit-fixture", file] => LeanElab.Negative.worker file
-  | ["--audit-reconstructed-fixture"] => LeanElab.Negative.audit
-  | ["--export-lean-module", mod] => LeanElab.exportModule mod none
-  | ["--export-lean-module", mod, digest] => LeanElab.exportModule mod (some digest)
-  | _ => mainWith [NynPlugin.plugin, LeanElab.plugin, LeanElab.Checked.plugin, LeanElab.Negative.plugin,
-                   nlSource, tsvPlugin, configOracle, capabilityDocuments] args
+  mainWith [NynPlugin.plugin, LeanElab.plugin, LeanElab.Checked.plugin, LeanElab.Negative.plugin,
+            nlSource, tsvPlugin, configOracle, capabilityDocuments] args

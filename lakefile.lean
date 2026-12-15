@@ -60,6 +60,13 @@ lean_exe noemacli where
   exeName := "noema"
   root := `NoemaDist.Main
   srcDir := "dist"
+
+/-- `noema-lean-index`: the Lean compiler side of the Lean plugin (WG-7048): declaration index, checked sources and the
+audit fixture. It links the toolchain runtime, which `noema` must not; the plugin launches it with that environment. -/
+lean_exe noemaleanindex where
+  exeName := "noema-lean-index"
+  root := `LeanElab.Exporter
+  srcDir := "plugins/lean"
   supportInterpreter := true
   moreLinkArgs := #["-lLeanExport"]
 
