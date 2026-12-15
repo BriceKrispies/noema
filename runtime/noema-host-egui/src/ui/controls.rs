@@ -83,6 +83,187 @@ fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()), f(a.a(), b.a()))
 }
 
+/// One tab of rule A (WG-7037): a selected tab is the body's surface, `tab_edge` on its top and sides, an accent bar of
+/// `tab_accent_w` points along its top, `tab_raise` points taller than the others and open at the bottom; an unselected
+/// tab is bare, with `tab_hover_fill` under the pointer.  Label and picture are in the label's state colour, on one centre
+/// line (`tab_raise` below the top to the bottom edge less the strip line).  `rr` is the tab's whole box, strip height.
+/// The two rectangles of a selected tab: the outline shape (edge colour, accent bar clipped to its top) and the fill inside it.
+/// The fill is inset 1 pt from each side that has an edge; a tab that starts the strip (`flush`) draws no left edge, because
+/// the frame's border is already there, so its outline extends 1 pt beyond the strip (clipped to it) and its fill starts at
+/// the strip's left.
+pub fn selected_tab_rects(rr: egui::Rect, flush: bool, accent_w: i32) -> (egui::Rect, egui::Rect) {
+    let outer = if flush { egui::Rect::from_min_max(Pos2::new(rr.min.x - 1.0, rr.min.y), rr.max) } else { rr };
+    let inner = egui::Rect::from_min_max(Pos2::new(rr.min.x + if flush { 0.0 } else { 1.0 }, rr.min.y + accent_w.max(1) as f32), Pos2::new(rr.max.x - 1.0, rr.max.y));
+    (outer, inner)
+}
+
+fn paint_tab(ui: &egui::Ui, layout: &mut Layout, rr: egui::Rect, face: &Face, c: &Controls, selected: bool, hovered: bool, enabled: bool, st: m::IconState, flush: bool) {
+    let raise = c.tab_raise as f32;
+    let r = c.tab_radius;
+    let top = |r: u8| egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 };
+    if selected {
+        let (outer, inner) = selected_tab_rects(rr, flush, c.tab_accent_w);
+        let pr = ui.painter().with_clip_rect(rr.intersect(ui.clip_rect()));
+        pr.rect_filled(outer, top(r), dim(color(c.tab_edge), enabled));
+        if c.tab_accent_w > 0 {
+            let bar = egui::Rect::from_min_max(rr.min, Pos2::new(rr.max.x, rr.min.y + c.tab_accent_w as f32));
+            pr.with_clip_rect(bar.intersect(rr.intersect(ui.clip_rect()))).rect_filled(outer, top(r), dim(color(c.tab_accent), enabled));
+        }
+        pr.rect_filled(inner, 0.0, dim(color(c.tab_active_fill), enabled));
+    } else if hovered {
+        let low = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.min.y + raise), rr.max);
+        ui.painter().rect_filled(low, top(r), color(c.tab_hover_fill));
+    }
+    let fg = if selected || hovered { color(c.tab_active_text) } else { color(c.tab_text) };
+    let content = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.min.y + raise), Pos2::new(rr.max.x, rr.max.y - 1.0));
+    paint_face(ui, layout, content, face, c, dim(fg, enabled), dim(fg, enabled), st, true, 0.0);
+}
+
+/// Where the tabs of a strip go: `slots` (index, x from the strip's left, width, picture only) in order, and the indices
+/// left to the overflow menu.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabLayout { pub slots: Vec<(usize, f32, f32, bool)>, pub hidden: Vec<usize> }
+
+/// The widest a tab grows: a selected tab's natural width up to this, longer labels end in an ellipsis.
+const TAB_MAX_W: f32 = 200.0;
+
+/// Rule A's sizes.  Each tab is as wide as its face (`face_size`: `pad_x`, picture, `icon_gap`, text, `pad_x`).  When they do not fit
+/// the strip's `width` less `tab_inset` at its end (the first tab is flush with the strip's start): (1) the unselected tabs shrink, longest first, to their picture and
+/// three characters; (2) then they are their picture alone; (3) then the last unselected tabs are left to the overflow
+/// button (`overflow_w` wide).  The selected tab keeps its natural width and is never hidden.
+pub fn tab_layout(measure: &dyn Fn(&m::Text) -> (f32, f32), tabs: &[crate::model::TabItem], selected: usize, width: f32, overflow_w: f32, c: &Controls) -> TabLayout {
+    let n = tabs.len();
+    if n == 0 { return TabLayout { slots: vec![], hidden: vec![] }; }
+    let limit = (width - c.tab_inset as f32).max(0.0);
+    let nat: Vec<f32> = tabs.iter().enumerate().map(|(i, t)| { let w = face_size(measure, &t.face, c).w; if i == selected { w.min(TAB_MAX_W) } else { w } }).collect();
+    let floor: Vec<f32> = tabs.iter().map(|t| {
+        let fs = face_size(measure, &t.face, c);
+        if !t.face.show_text || fs.text.0 == 0.0 { return fs.w; }
+        let head: String = t.face.text.text.chars().take(3).collect();
+        let hw = measure(&m::Text { text: head, ..t.face.text.clone() }).0;
+        (fs.w - fs.text.0 + hw).min(fs.w)
+    }).collect();
+    let icon: Vec<Option<f32>> = tabs.iter().map(|t| { let (pw, _) = t.face.pic.size(); if pw > 0 && t.face.show_text { Some(2.0 * c.pad_x as f32 + pw as f32) } else { None } }).collect();
+    let mut w = nat.clone();
+    let mut icon_only = vec![false; n];
+    let sum = |w: &[f32]| w.iter().sum::<f32>();
+    if sum(&w) > limit {
+        // (1) shrink the longest unselected tab, a point at a time, never below its floor
+        while sum(&w) > limit {
+            let pick = (0..n).filter(|&i| i != selected && w[i] > floor[i] + 0.5).max_by(|&a, &b| w[a].partial_cmp(&w[b]).unwrap());
+            match pick { Some(i) => w[i] = (w[i] - 1.0).max(floor[i]), None => break }
+        }
+    }
+    if sum(&w) > limit {
+        // (2) the unselected tabs that have a picture become the picture alone
+        for i in 0..n { if i != selected { if let Some(iw) = icon[i] { w[i] = iw; icon_only[i] = true; } } }
+    }
+    let mut hidden = vec![];
+    let mut avail = limit;
+    if sum(&w) > limit {
+        // (3) the last unselected tabs go to the overflow menu
+        avail = (limit - overflow_w).max(0.0);
+        let mut shown: Vec<usize> = (0..n).collect();
+        while sum(&shown.iter().map(|&i| w[i]).collect::<Vec<_>>()) > avail {
+            match shown.iter().rposition(|&i| i != selected) { Some(p) => { hidden.push(shown.remove(p)); } None => break }
+        }
+        hidden.reverse();
+        let only = shown.len() == 1;
+        if only { w[shown[0]] = w[shown[0]].min(avail); }
+    }
+    let mut x = 0.0f32;
+    let mut slots = vec![];
+    for i in 0..n { if hidden.contains(&i) { continue; } slots.push((i, x, w[i], icon_only[i])); x += w[i]; }
+    let _ = avail;
+    TabLayout { slots, hidden }
+}
+
+/// `text` shortened to fit `avail` points by the measurer, ending in an ellipsis; unchanged when it fits.
+fn ellipsize(measure: &dyn Fn(&m::Text) -> (f32, f32), t: &m::Text, avail: f32) -> m::Text {
+    if measure(t).0 <= avail { return t.clone(); }
+    let mut s: Vec<char> = t.text.chars().collect();
+    while !s.is_empty() {
+        s.pop();
+        let cand = m::Text { text: format!("{}\u{2026}", s.iter().collect::<String>()), ..t.clone() };
+        if measure(&cand).0 <= avail { return cand; }
+    }
+    m::Text { text: "\u{2026}".to_string(), ..t.clone() }
+}
+
+/// A strip of tabs (`TabStrip`, rule A): the strip fill, the strip line broken under the selected tab, the tabs, the
+/// separators between two unselected tabs and, when tabs do not fit, an overflow button that lists the hidden ones.
+#[allow(clippy::too_many_arguments)]
+fn tab_strip(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, _n: &Node, rr: egui::Rect, _label: &Label, tabs: &[crate::model::TabItem], selected: usize, events: &mut Vec<Event>) {
+    let h = rr.height();
+    ui.painter().rect_filled(rr, egui::CornerRadius { nw: c.tab_radius, ne: c.tab_radius, sw: 0, se: 0 }, color(c.tab_fill));
+    let line = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.max.y - 1.0), rr.max);
+    ui.painter().rect_filled(line, 0.0, color(c.tab_edge));
+    if tabs.is_empty() { return; }
+    let ctx = ui.ctx().clone();
+    let meas = move |t: &m::Text| measure_with(&ctx, t);
+    let over_w = h;
+    let lay = tab_layout(&meas, tabs, selected, rr.width(), over_w, c);
+    let base = layout.live().map(str::to_string);
+    // pass 1: the responses, so the separators know which tab is under the pointer
+    let mut shown = vec![];
+    for &(i, x, w, icon_only) in &lay.slots {
+        let t = &tabs[i];
+        let is_sel = i == selected;
+        let tr = egui::Rect::from_min_size(Pos2::new(rr.min.x + x, rr.min.y), egui::vec2(w, h));
+        let hit = if is_sel { tr } else { egui::Rect::from_min_max(Pos2::new(tr.min.x, tr.min.y + c.tab_raise as f32), tr.max) };
+        let resp = sense_only(ui, hit, t.enabled, Sense::click());
+        resp.widget_info(|| WidgetInfo::selected(Role::Tab, t.enabled, is_sel, t.label.as_str()));
+        let addr = base.as_ref().map(|b| crate::address::join(b, &crate::address::segment(&t.at)));
+        layout.rects.insert(t.id, resp.rect);
+        let hk = match &addr { Some(a) => (1u64 << 62) | fnv(a) >> 2, None => t.id as u64 };
+        if let Some(a) = addr { layout.place_at(ui, a, resp.rect, Some(resp.id)); }
+        layout.hint(ui, hk, resp.rect, &t.label, &t.tip, resp.has_focus(), Some(resp.id));
+        shown.push((i, tr, resp, icon_only));
+    }
+    let hovered = |k: usize| shown[k].2.hovered() && tabs[shown[k].0].enabled;
+    // pass 2: unselected tabs and separators, then the selected tab over the strip line
+    let order: Vec<usize> = (0..shown.len()).filter(|&k| shown[k].0 != selected).chain((0..shown.len()).filter(|&k| shown[k].0 == selected)).collect();
+    for k in 0..shown.len() {
+        if k + 1 < shown.len() && shown[k].0 != selected && shown[k + 1].0 != selected && !hovered(k) && !hovered(k + 1) {
+            let x = shown[k].1.max.x - 1.0;
+            let y0 = rr.min.y + ((h - c.tab_sep_h as f32) / 2.0).floor();
+            ui.painter().rect_filled(egui::Rect::from_min_size(Pos2::new(x, y0), egui::vec2(1.0, c.tab_sep_h as f32)), 0.0, color(c.tab_edge));
+        }
+    }
+    for k in order {
+        let (i, tr, resp, icon_only) = (&shown[k].0, shown[k].1, &shown[k].2, shown[k].3);
+        let t = &tabs[*i];
+        let mut face = t.face.clone();
+        if icon_only { face.show_text = false; }
+        else if face.show_text {
+            let avail = tr.width() - face_size(&meas, &Face { show_text: false, ..face.clone() }, c).w - if face.pic.size().0 > 0 { c.icon_gap as f32 } else { 0.0 };
+            face.text = ellipsize(&meas, &face.text, avail.max(0.0));
+        }
+        let st = icon_state(t.enabled, *i == selected, resp);
+        paint_tab(ui, layout, tr, &face, c, *i == selected, hovered(k), t.enabled, st, tr.min.x == rr.min.x);
+        if let Some(mut ci) = click_info(ui, resp) { ci.key = t.at.key.clone(); events.push(Event::Click(t.id, ci)); }
+    }
+    // the overflow button and its menu
+    if let Some(&first) = lay.hidden.first() {
+        let br = egui::Rect::from_min_size(Pos2::new(rr.max.x - c.tab_inset as f32 - over_w, rr.min.y + c.tab_raise as f32), egui::vec2(over_w, h - c.tab_raise as f32 - 1.0));
+        let resp = sense_only(ui, br, true, Sense::click());
+        resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, "More tabs"));
+        let key = format!("{}~overflow", layout.skey(tabs[first].id));
+        let is_open = layout.drop.open.as_ref() == Some(&key);
+        if resp.hovered() || is_open { ui.painter().rect_filled(br, egui::CornerRadius { nw: c.tab_radius, ne: c.tab_radius, sw: 0, se: 0 }, color(c.tab_hover_fill)); }
+        let mk = &c.marks.chevron;
+        let at = egui::Rect::from_min_size(Pos2::new((br.center().x - mk.w as f32 / 2.0).floor(), (br.center().y - mk.h as f32 / 2.0).floor()), egui::vec2(mk.w as f32, mk.h as f32));
+        paint_mask(ui, layout, at, mk, color(if resp.hovered() || is_open { c.tab_active_text } else { c.tab_text }));
+        if resp.clicked() { layout.drop = DropState { open: if is_open { None } else { Some(key.clone()) }, hover: 0, drawn: true }; }
+        if layout.drop.open.as_ref() == Some(&key) {
+            layout.drop.drawn = true;
+            let options: Vec<m::Choice> = lay.hidden.iter().map(|&i| m::Choice { label: tabs[i].label.clone(), face: tabs[i].face.clone(), enabled: tabs[i].enabled }).collect();
+            let ids: Vec<u32> = lay.hidden.iter().map(|&i| tabs[i].id).collect();
+            popup(ui, layout, c, tabs[first].id, base.clone(), br, &options, usize::MAX, Some(&ids), events);
+        }
+    }
+}
+
 /// The state an open dropdown keeps between frames (host state, changed only by input).
 #[derive(Default)]
 /// `open` is the host-state key of the open dropdown (its address, `Layout::skey`).
@@ -134,17 +315,10 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
             info(&resp, Role::Tab, label);
             layout.place(ui, *id, resp.rect, Some(resp.id));
             layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-            let (base, fg) = if *selected { (color(c.tab_active_fill), color(c.tab_active_text)) } else { (color(c.tab_fill), color(c.tab_text)) };
-            let fill = if !*selected && *enabled && resp.hovered() { lerp(base, color(c.tab_active_fill), 0.4) } else { base };
-            let top = egui::CornerRadius { nw: c.tab_radius, ne: c.tab_radius, sw: 0, se: 0 };
-            ui.painter().rect_filled(rr, top, dim(fill, *enabled));
-            paint_face(ui, layout, rr, face, &c, dim(fg, *enabled), dim(fg, *enabled), icon_state(*enabled, *selected, &resp), false, 0.0);
-            if *selected && c.tab_underline_w > 0 {
-                let u = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.max.y - c.tab_underline_w as f32), rr.max);
-                ui.painter().rect_filled(u, 0.0, color(c.tab_underline));
-            }
+            paint_tab(ui, layout, rr, face, &c, *selected, *enabled && resp.hovered(), *enabled, icon_state(*enabled, *selected, &resp), false);
             if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
         }
+        Node::TabStrip { rect: r, label, tabs, selected, .. } => tab_strip(ui, layout, &c, n, rect(*r), label, tabs, *selected as usize, events),
         Node::Dropdown { id, rect: r, label, face, options, selected, enabled, tip, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click());
@@ -166,7 +340,7 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
             if layout.drop.open.as_ref() == Some(&key) {
                 layout.drop.drawn = true;
                 let base = layout.live().map(str::to_string);
-                popup(ui, layout, &c, *id, base, rr, options, *selected as usize, events);
+                popup(ui, layout, &c, *id, base, rr, options, *selected as usize, None, events);
             }
         }
         Node::Checkbox { id, rect: r, label, checked, text, enabled, tip, .. } => {
@@ -354,7 +528,7 @@ fn spin(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, node: (u32, &m::Re
 }
 
 /// The popup of an open dropdown: below the control (above when there is no room), clamped inside the window.
-fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, base: Option<String>, ctrl: egui::Rect, options: &[m::Choice], selected: usize, events: &mut Vec<Event>) {
+fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, base: Option<String>, ctrl: egui::Rect, options: &[m::Choice], selected: usize, clicks: Option<&[u32]>, events: &mut Vec<Event>) {
     let meas = measurer(ui);
     let row_h = (c.popup_row_h as f32).max(1.0);
     let wide = options.iter().map(|o| face_size(&meas, &o.face, c).w).fold(0.0f32, f32::max);
@@ -409,10 +583,92 @@ fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, base: Op
             if resp.clicked() { pick = Some(i); }
         }
     });
-    if let Some(p) = pick { events.push(Event::Choice(id, p as u32)); close = true; }
+    if let Some(p) = pick {
+        match clicks { Some(ids) => events.push(Event::Click(ids[p], m::ClickInfo::default())), None => events.push(Event::Choice(id, p as u32)) }
+        close = true;
+    }
     // a press elsewhere closes it, and is not taken by the control behind it this frame
     if ui.input(|i| i.pointer.any_pressed()) {
         if let Some(p) = ui.input(|i| i.pointer.interact_pos()) { if !area.contains(p) && !ctrl.contains(p) { close = true; } }
     }
     if close { layout.drop.open = None; }
+}
+
+#[cfg(test)]
+mod tab_tests {
+    #[test]
+    fn a_tab_that_starts_the_strip_draws_no_left_edge() {
+        let rr = egui::Rect::from_min_size(Pos2::new(10.0, 5.0), egui::vec2(80.0, 24.0));
+        let (o, i) = super::selected_tab_rects(rr, true, 2);
+        assert_eq!(i.min.x, rr.min.x, "the fill reaches the strip's left, so no edge column is left");
+        assert!(o.min.x < rr.min.x, "the outline starts beyond the strip, clipped to it");
+        assert_eq!(i.max.x, rr.max.x - 1.0, "the right edge stays");
+        let (o2, i2) = super::selected_tab_rects(rr, false, 2);
+        assert_eq!((o2, i2.min.x), (rr, rr.min.x + 1.0), "any other tab keeps both edges");
+    }
+
+    use super::*;
+    use crate::model::{At, Color, Font, TabItem, Tip};
+
+    fn meas(t: &m::Text) -> (f32, f32) { (t.text.chars().count() as f32 * 7.0, 14.0) }
+    fn item(id: u32, name: &str) -> TabItem {
+        let k = Color { r: 255, g: 255, b: 255, a: 255 };
+        let pic = Pic::Mask("ui:icon.test".into(), m::Mask { w: 16, h: 16, bits: vec![1; 256] });
+        TabItem { id, at: At::named(&format!("t{id}")), label: m::Label::new(name, "tab").unwrap(),
+            face: Face { pic, text: m::Text { text: name.into(), size: 12.0, font: Font::Proportional, color: k }, show_text: true, trail: Trail::None },
+            enabled: true, tip: Tip::default() }
+    }
+    fn four() -> Vec<TabItem> { vec![item(1, "Alpha tab"), item(2, "Beta tab!"), item(3, "Gamma tab"), item(4, "Delta tab")] }
+    /// pad 8 + picture 16 + gap 6 + 9 characters of 7 + pad 8
+    const NAT: f32 = 8.0 + 16.0 + 6.0 + 63.0 + 8.0;
+
+    #[test]
+    fn tabs_are_as_wide_as_their_face_and_start_flush() {
+        let c = crate::ui::tests::controls_style();
+        let l = tab_layout(&meas, &four(), 0, 600.0, 24.0, &c);
+        assert!(l.hidden.is_empty());
+        assert_eq!(l.slots.iter().map(|s| s.2).collect::<Vec<_>>(), vec![NAT; 4]);
+        assert_eq!(l.slots[0].1, 0.0);
+        assert_eq!(l.slots[1].1, NAT);
+    }
+
+    #[test]
+    fn unselected_tabs_shrink_first_and_the_selected_tab_keeps_its_width() {
+        let c = crate::ui::tests::controls_style();
+        let limit = 4.0 * NAT - 30.0;
+        let l = tab_layout(&meas, &four(), 1, limit + c.tab_inset as f32, 24.0, &c);
+        assert!(l.hidden.is_empty() && l.slots.iter().all(|s| !s.3));
+        assert_eq!(l.slots[1].2, NAT);
+        assert!(l.slots.iter().filter(|s| s.0 != 1).all(|s| s.2 < NAT));
+        assert_eq!(l.slots.iter().map(|s| s.2).sum::<f32>(), limit);
+    }
+
+    #[test]
+    fn then_they_are_their_picture_alone() {
+        let c = crate::ui::tests::controls_style();
+        let limit = NAT + 3.0 * 32.0 + 4.0;
+        let l = tab_layout(&meas, &four(), 1, limit + c.tab_inset as f32, 24.0, &c);
+        assert!(l.hidden.is_empty());
+        assert_eq!(l.slots.iter().map(|s| (s.3, s.2)).collect::<Vec<_>>(), vec![(true, 32.0), (false, NAT), (true, 32.0), (true, 32.0)]);
+    }
+
+    #[test]
+    fn then_the_last_ones_are_listed_in_the_overflow_menu_and_the_selected_one_is_never_hidden() {
+        let c = crate::ui::tests::controls_style();
+        let l = tab_layout(&meas, &four(), 2, 8.0 + NAT + 24.0 + 32.0 + 1.0, 24.0, &c);
+        assert_eq!(l.hidden, vec![1, 3]);
+        assert_eq!(l.slots.iter().map(|s| s.0).collect::<Vec<_>>(), vec![0, 2]);
+        let small = tab_layout(&meas, &four(), 3, 100.0, 24.0, &c);
+        assert_eq!(small.slots.iter().map(|s| s.0).collect::<Vec<_>>(), vec![3]);
+        assert_eq!(small.hidden, vec![0, 1, 2]);
+        assert!(small.slots[0].2 <= 100.0 - c.tab_inset as f32 - 24.0);
+    }
+
+    #[test]
+    fn ellipsis_ends_a_label_that_does_not_fit() {
+        let t = m::Text { text: "Selection properties".into(), size: 12.0, font: Font::Proportional, color: Color { r: 0, g: 0, b: 0, a: 255 } };
+        let e = ellipsize(&meas, &t, 50.0);
+        assert!(e.text.ends_with('\u{2026}') && meas(&e).0 <= 50.0);
+        assert_eq!(ellipsize(&meas, &t, 500.0).text, t.text);
+    }
 }

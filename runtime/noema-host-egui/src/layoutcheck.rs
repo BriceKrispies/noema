@@ -73,7 +73,7 @@ fn space_rect(n: &Node) -> Option<Rect> {
         Node::Button { rect, .. } | Node::IconButton { rect, .. } | Node::GlyphButton { rect, .. } | Node::Number { rect, .. }
         | Node::Field { rect, .. } | Node::Canvas { rect, .. } | Node::Surface { rect, .. } | Node::Text { rect, .. } | Node::NamedText { rect, .. }
         | Node::FaceButton { rect, .. } | Node::Tab { rect, .. } | Node::Dropdown { rect, .. } | Node::Checkbox { rect, .. }
-        | Node::Spin { rect, .. } | Node::Slider { rect, .. } | Node::Image { rect, .. } => Some(*rect),
+        | Node::Spin { rect, .. } | Node::Slider { rect, .. } | Node::Image { rect, .. } | Node::TabStrip { rect, .. } => Some(*rect),
         _ => None,
     }
 }

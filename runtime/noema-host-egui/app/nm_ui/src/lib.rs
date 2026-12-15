@@ -85,6 +85,8 @@ let mut t_17: Tstd_ui_Mask = Tstd_ui_Mask::__nm_zero();
 let mut t_18: Tstd_ui_Marks = Tstd_ui_Marks::__nm_zero();
 let mut t_19: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
 let mut t_20: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_21: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
+let mut t_22: Tstd_ui_Color = Tstd_ui_Color::__nm_zero();
 t_0 = k_ui_demo_col_f526d72f_u(61u8, 139u8, 217u8, 255u8);
 t_1 = k_ui_demo_col_f526d72f_u(90u8, 96u8, 106u8, 255u8);
 t_2 = k_ui_demo_col_f526d72f_u(255u8, 255u8, 255u8, 255u8);
@@ -106,7 +108,9 @@ t_17 = k_ui_demo_mask_88ac862e();
 t_18 = Tstd_ui_Marks { f_0: t_14, f_1: t_15, f_2: t_16, f_3: t_17 };
 t_19 = k_ui_demo_col_f526d72f_u(30u8, 66u8, 110u8, 255u8);
 t_20 = k_ui_demo_col_f526d72f_u(61u8, 139u8, 217u8, 255u8);
-return Tstd_ui_Controls { f_0: (8u32 as i32), f_1: (6u32 as i32), f_2: (6u32 as i32), f_3: (16u32 as i32), f_4: 4u8, f_5: t_0, f_6: t_1, f_7: t_2, f_8: (4u32 as i32), f_9: t_3, f_10: t_4, f_11: (7u32 as i32), f_12: t_5, f_13: t_6, f_14: t_7, f_15: t_8, f_16: t_9, f_17: t_10, f_18: (2u32 as i32), f_19: 4u8, f_20: t_11, f_21: t_12, f_22: f64::from_bits(4607182418800017408u64), f_23: 6u8, f_24: t_13, f_25: (24u32 as i32), f_26: t_18, f_27: t_19, f_28: t_20 };
+t_21 = k_ui_demo_col_f526d72f_u(58u8, 64u8, 74u8, 255u8);
+t_22 = k_ui_demo_col_f526d72f_u(47u8, 52u8, 60u8, 255u8);
+return Tstd_ui_Controls { f_0: (8u32 as i32), f_1: (6u32 as i32), f_2: (6u32 as i32), f_3: (16u32 as i32), f_4: 4u8, f_5: t_0, f_6: t_1, f_7: t_2, f_8: (4u32 as i32), f_9: t_3, f_10: t_4, f_11: (7u32 as i32), f_12: t_5, f_13: t_6, f_14: t_7, f_15: t_8, f_16: t_9, f_17: t_10, f_18: (2u32 as i32), f_19: 4u8, f_20: t_11, f_21: t_12, f_22: f64::from_bits(4607182418800017408u64), f_23: 6u8, f_24: t_13, f_25: (24u32 as i32), f_26: t_18, f_27: t_19, f_28: t_20, f_29: t_21, f_30: t_22, f_31: (2u32 as i32), f_32: (16u32 as i32), f_33: (4u32 as i32) };
 }
 
 pub fn k_ui_demo_controls_9217cce0() -> Tstd_ui_Controls {

@@ -271,14 +271,14 @@ def checks (write : Bool) : IO Nat := do
        "SurfacePointer(u32,i64,i64,u8,u8,u8,u32)", "Toggled(u32,bool)", "Choice(u32,u32)"])
     "std.app.Event lists the host's results with their types, then Started, the commits, Wheel, Key, Fault, SurfacePointer, Toggled and Choice" (toString (tyShape "std.app.Event")))
   bad := bad + (← report (((tyShape "std.ui.Node").drop 10).map (fun c => (c.splitOn "(").headD "") ==
-      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group", "Scoped", "NamedText"])
+      ["Icon", "IconButton", "GlyphIcon", "GlyphButton", "Hint", "Surface", "Panel", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Image", "Tab", "Region", "Group", "Scoped", "NamedText", "TabStrip"])
     "std.ui.Node ends with Icon, IconButton, GlyphIcon, GlyphButton, Hint, Surface, the elements of WG-6898 and the addressed scopes and texts of WG-6968 (owner decisions A1 WG-6830, WG-6857, WG-6874, 2026-12-13; WG-6968 2026-12-14)" (toString (tyShape "std.ui.Node")))
   -- the demo application: committed emission equals a fresh one
   let snap ← demoSnapshot
   let names := ["Tstd_ui_Frame", "Tstd_ui_Style", "Tstd_ui_Node", "Tstd_ui_Menu", "Tstd_ui_MenuItem", "Tstd_ui_Label",
     "Tstd_ui_Text", "Tstd_ui_WidgetVisuals", "Tstd_ui_TextStyle", "Tstd_ui_Color", "Tstd_ui_Rect", "Tstd_ui_Font", "Tstd_ui_Align",
     "Tstd_ui_Mask", "Tstd_ui_Pressed", "Tstd_ui_Glyph", "Tstd_ui_IconPalette", "Tstd_ui_Pic", "Tstd_ui_Face", "Tstd_ui_ChoiceItem", "Tstd_ui_Controls", "Tstd_ui_Marks",
-    "Tstd_ui_At", "Tstd_ui_Name"]
+    "Tstd_ui_At", "Tstd_ui_Name", "Tstd_ui_TabItem"]
   for (dir, exports, cmdTy, pfx, what) in
       [(appEmittedDir, demoExports, "std.app.Command", "nm", "demo"), (viewEmittedDir, demoViewExports, "", "nmv", "view-only demo")] do
     match NoemaTests.AppEmit.emit snap exports cmdTy pfx with

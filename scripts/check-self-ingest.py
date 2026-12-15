@@ -1,6 +1,6 @@
 """Exercise the Lean index and the Lean header, Noema clause and TSV writers.
 
-Run from the project root after building Noema, noemaingest, noemadist, noemalang
+Run from the project root after building Noema, noemaingest, noemacli, noemalang
 and NoemaAuditFixture. Uses private stores and does not modify the checkout.
 """
 
@@ -172,7 +172,7 @@ def main():
     suffix = ".exe" if os.name == "nt" else ""
     bin_dir = Path(".lake/build/bin").resolve()
     ingest = bin_dir / ("noema-ingest" + suffix)
-    dist = bin_dir / ("noema-dist" + suffix)
+    dist = bin_dir / ("noema" + suffix)
     module = "NoemaAuditFixture.Bad"
     axiom = "Noema.AuditFixture.customAxiom"
     theorem = "Noema.AuditFixture.usesCustomAxiom"
