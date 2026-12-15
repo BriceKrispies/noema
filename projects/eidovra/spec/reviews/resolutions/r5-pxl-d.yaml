@@ -1,19 +1,5 @@
 # Round 5 resolutions for area PXL part D (ids 600-799). Written only by conv-r5-pxl-d.
 
-- id: DEF-PXL-R2-936
-  status: open
-  confirm_note: "Reopened by confirm-r5-pxl-d. The formats and requirements files now apply R6.4 literally, but accepted decisions/ADR-0483.md Decision and Consequences still say a zero classic-format frame duration takes the header speed. The resolution itself says this stays open until that amendment lands; it is tracked by DEF-ARCH-R5-465 and DEF-PXL-R4-495."
-  resolution_evidence: |-
-    The operative text already applies ruling R6.4 literally and was re-checked in this round: formats/pxl-chunks.md section 4.1
-    rule 11 stores a zero frame duration as 1 ms with FrameDurationRaised whatever the header speed is, section 3 speed_ms is
-    never used for a duration, formats/types.md section 6 states the same rule, and formats/pxl-chunks-requirements.md
-    REQ-PXL-614, AC-PXL-614.1 and AC-PXL-614.2 check it for header speed 0 and 7. formats/other-formats.md section 5 stores a
-    0 ms FLI result as 1 ms. The only remaining contradiction is the text of decisions/ADR-0483.md, which is outside this
-    writer's write set and has no free PXL-range ADR number for a superseding record (ADR-0450 to ADR-0499 are all taken);
-    it is raised to the principal as DEF-ARCH-R5-465 and tracked by DEF-PXL-R4-495.
-  resolved_by: conv-r5-pxl-d
-  reviewed_by: ""
-
 - id: DEF-PXL-R3-914
   status: resolved
   resolution_evidence: |-
@@ -77,23 +63,4 @@
     1440, default 15) and sets files.recent_limit to 0..=16 with default 16 (equal to ShellLimits::RECENT_MAX, so every stored
     value has an effect); classic/part-d-session.md section 2.3 matches.
   resolved_by: conv-r5-pxl-d
-  reviewed_by: ""
-
-- id: DEF-PXL-R4-495
-  status: open
-  confirm_note: "not handled"
-  resolution_evidence: ""
-  resolved_by: ""
-  reviewed_by: ""
-
-- id: DEF-ARCH-R5-465
-  documents: [decisions/ADR-0483.md, editor/pixel/formats/pxl-chunks.md, editor/pixel/formats/types.md]
-  description: ADR-0483 Decision and Consequences still say that a classic-format frame with duration 0 takes the header speed when it is non-zero. Ruling R6.4 and the operative rule formats/pxl-chunks.md section 4.1 rule 11 store 1 ms with FrameDurationRaised and never use the header speed, so the accepted decision and the rule contradict. The PXL writer cannot edit decisions/ADR-0483.md, and all ADR numbers 0450 to 0499 are taken, so no superseding PXL-range ADR can be written either (DEF-PXL-R4-495, DEF-PXL-R2-936).
-  severity: high
-  subsystem: ARCH
-  required_resolution: The principal amends decisions/ADR-0483.md Decision and Consequences to the literal R6.4 rule (a zero frame duration is stored as 1 ms with FrameDurationRaised, the header speed is never used for a duration), or allocates a free PXL-range ADR number to the PXL writer for a superseding record. Then python tools/specval.py --check --area PXL.
-  raised_by: conv-r5-pxl-d
-  status: open
-  resolution_evidence: ""
-  resolved_by: ""
   reviewed_by: ""

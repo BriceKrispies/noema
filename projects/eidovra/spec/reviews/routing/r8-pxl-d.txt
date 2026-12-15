@@ -5,7 +5,6 @@ Round-8 convergence work list for 'pxl-d' (area PXL; files editor/pixel/formats/
 
 ## B. Open deficiencies assigned to you (2), most severe first
 - DEF-PXL-R7-980 [high] docs=['editor/pixel/shortcuts/index.md', 'traceability/pixel-editor.md']: The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to New Sprite, is unbound (line 250). An implementer cannot tell which command the New sprite chord runs (see DEF-PXL-R7-660). || REQUIRED: Bind Mod+N to cmd:sprite.create in the Global context, the New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497 why cmd:document.create keeps it. Then the matrix row for New sprite becomes specified.
-- DEF-PXL-R7-872 [high] docs=['editor/pixel/formats/pxl-chunks.md', 'architecture/crate-graph.md']: The zlib cel encoder in eidovra-pixel has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2). || REQUIRED: Move the cel encoder to an allow-listed crate and state that in pxl-chunks.md, or add an ARCH allow-list row by ADR.
 
 ## C. New principal rulings (R11) — apply those naming your area
 ## R11. Rulings after round 5

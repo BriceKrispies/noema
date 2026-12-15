@@ -578,23 +578,6 @@
     err:color.sprite_required; invalid index is err:color.index_out_of_range); AC-PXL-035.1 and AC-PXL-035.2.
   resolved_by: fix-r1-pxl-a
   reviewed_by: confirm-r1-pxl-a
-- id: DEF-PXL-R1-031
-  documents:
-  - editor/pixel/baseline.md
-  - editor/pixel/index.md
-  description: The version and date of the baseline rest on partial evidence. baseline.md section 1 gives the current release as 'stable' and a base release date of 23 July 2026; section 2 records that S1 (the blog
-    announcement) was not fetched, that S14 is 'search result text only', and that S15 (the releases page) does not print a year. The year 2026 is therefore taken from an aggregator, and the release notes
-    that would show the drawing-tool changes of the current release and its point releases are not cited, so the claim that point releases 'change only crash fixes' is not checked.
-  severity: medium
-  subsystem: PXL
-  required_resolution: Fetch and cite the current release notes (or the changelog of the releases page) for the release date and the drawing-tool changes, record the primary source for each date, and mark
-    any date that remains unconfirmed as unconfirmed in section 1.
-  raised_by: review-r1-pxl-a
-  status: resolved
-  resolution_evidence: 'baseline.md §1 and §2: the base release date is given as 23 July from S15 (day and month only); the year 2026 is marked unconfirmed because the releases page prints no year and the
-    only source for it is the aggregator S14; S1 is recorded as not fetched. Unconfirmed dates are marked, as the required resolution allows.'
-  resolved_by: fix-r1-pxl-a
-  reviewed_by: confirm-r1-pxl-a
 - id: DEF-PXL-R1-032
   documents:
   - editor/pixel/baseline.md

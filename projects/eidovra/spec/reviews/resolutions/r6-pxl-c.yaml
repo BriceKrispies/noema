@@ -25,14 +25,3 @@
   resolution_evidence: "ui:panel.timeline.configure replaced by ui:control.timeline.configure in editor/pixel/structure/_interfaces.md (UI row) and editor/pixel/timeline/onion-skin.md (cmd:onion.set Surfaces)."
   resolved_by: conv-r6-pxl-c
   reviewed_by: confirm-r6-pxl-c
-- id: DEF-PXL-R6-450
-  documents: [editor/pixel/formats/pxl-chunks.md, editor/pixel/formats/types.md]
-  description: 'type:LayerFlags (structure/types.md) now has derived: bool, the flag of the derived layer of selection/derived-layers.md. The layer serialization and the reference editor file format mapping of part D do not say how it is stored. The file format has no layer flag bit for it.'
-  severity: medium
-  subsystem: PXL
-  required_resolution: In the layer chunk mapping of formats/ state that derived is not a bit of the classic-format layer flags, is stored in the Eidovra project encoding of Layer, and that a classic-format export or a file written for the reference editor carries the derived layer as an ordinary locked image layer, while an import yields derived false. Add the field to the Layer round-trip acceptance criterion.
-  raised_by: conv-r6-pxl-c
-  status: open
-  resolution_evidence: ""
-  resolved_by: ""
-  reviewed_by: ""

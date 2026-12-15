@@ -4,11 +4,6 @@
   resolution_evidence: 'decisions/ADR-0146.md items 9, 10, 11 and 17 (title and Consequences updated): item 9 now follows rulings-r1 R11.2 and withdraws the local selection of ten kinds; the whole of ADR-0986 and the local-highlight clause of ADR-0961 are superseded, every panel selection is a SelectionTarget of SessionState.selection (selection-commands.md section 1, ADR-0148); items 10 and 11 give the panel ids ui:panel.layer_hierarchy and ui:panel.performance, the ADR-0967 write list with cmd:ui.sampler_pause, cmd:ui.export_pick_destination, cmd:ui.export_cancel, and cmd:branch.fast_forward for ADR-0966. No number free in the ARCH range, so the record is ADR-0146. Status lines of ADR-0961 and ADR-0986: DEF-UI-R6-315.'
   resolved_by: conv-r6-arch-runtime
   reviewed_by: confirm-r6-arch-runtime
-- id: DEF-ARCH-R5-465
-  status: resolved
-  resolution_evidence: 'decisions/ADR-0146.md item 12: the Decision and Consequences of ADR-0483 that give a zero-duration classic-format frame the header speed are superseded by rulings-r1 R6.4 and editor/pixel/formats/pxl-chunks.md section 4.1 rule 11 (1 ms with FrameDurationRaised, header speed never used). The GIF rule stands. Status note in ADR-0483: DEF-PXL-R6-315.'
-  resolved_by: conv-r6-arch-runtime
-  reviewed_by: confirm-r6-arch-runtime
 - id: DEF-ARCH-R1-005
   status: open
   resolution_evidence: 'decisions/ADR-0145.md item 1 fixes the construction (entity prefix then canonical key, blake3 derive_key, first 16 bytes little-endian, 127 bits) and equals data-model/identity.md section 3.1; decisions/ADR-0146.md item 13(c) records that contracts.md section 6.1 reads as ADR-0145 item 1 and cites it; conformance vector sources are TEST-DATA-003 and TEST-ARCH-138 (ADR-0145 item 3). Text of contracts.md: DEF-ARCH-R6-316.'
@@ -93,17 +88,6 @@
   severity: low
   subsystem: UI
   required_resolution: 'Replace every citation by cmd:app.quit with no payload.'
-  raised_by: conv-r6-arch-runtime
-  status: open
-  resolution_evidence: ""
-  resolved_by: ""
-  reviewed_by: ""
-- id: DEF-PXL-R6-315
-  documents: [decisions/ADR-0483.md]
-  description: 'ADR-0483 Decision and Consequences still give a zero-duration classic-format frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/pxl-chunks.md section 4.1 rule 11, but the record itself has no note.'
-  severity: low
-  subsystem: PXL
-  required_resolution: 'Add a Superseded in part by ADR-0146 item 12 note to ADR-0483 (or amend its Decision to the literal R6.4 rule).'
   raised_by: conv-r6-arch-runtime
   status: open
   resolution_evidence: ""

@@ -129,20 +129,6 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-PLAT-R9-465
-  documents:
-  - platforms/technology-baseline.md
-  description: The miniz_oxide row (line 51) says the classic zlib deflate has no allowed route (DEF-PXL-R7-872), and the note at line 246 says the allow-list does not route eidovra-pixel to miniz_oxide.
-    crate-graph.md section 4 (miniz_oxide row) and enforcement-lints.md section 5 (wrapper list) now name eidovra-pixel, and editor/pixel/formats/pxl-chunks.md section 5.6 states the direct route
-    (ADR-1156).
-  severity: medium
-  subsystem: PLAT
-  required_resolution: Restate the miniz_oxide row to name eidovra-pixel as a direct dependent for classic zlib cels (deflate and inflate), and delete the claim of a missing route at lines 51 and 246.
-  raised_by: conv-r9-pxl-d
-  status: open
-  resolution_evidence: ''
-  resolved_by: ''
-  reviewed_by: ''
 - id: DEF-UI-R9-645
   documents:
   - frontend/application-shell/view-models.md

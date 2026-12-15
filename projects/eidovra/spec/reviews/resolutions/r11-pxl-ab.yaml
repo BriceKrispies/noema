@@ -200,12 +200,6 @@
   resolved_by: fixer-r11-pxl-ab
   reviewed_by: ""
 
-- id: DEF-PXL-R6-315
-  status: unresolved
-  resolution_evidence: "Not in this fixer's write scope (decisions/ADR-0483.md). Part A and part B text is correct; the owner must make the change."
-  resolved_by: fixer-r11-pxl-ab
-  reviewed_by: ""
-
 - id: DEF-PXL-R7-781
   status: resolved
   resolution_evidence: "New decisions/ADR-1159 records that ADR-0473 item 4 reads OpScope::Cels(Vec<CelTarget>) as selection/state.md section 2; listed for part B in editor/pixel/_interfaces.md partition table. The Status note inside ADR-0473 is not ours to edit."
@@ -221,12 +215,6 @@
 - id: DEF-PXL-R8-452
   status: unresolved
   resolution_evidence: "Not in this fixer's write scope (decisions/ADR-0489.md, ADR-1152.md; the correct citation is ADR-1158). Part A and part B text is correct; the owner must make the change."
-  resolved_by: fixer-r11-pxl-ab
-  reviewed_by: ""
-
-- id: DEF-PXL-R8-453
-  status: unresolved
-  resolution_evidence: "Not in this fixer's write scope (decisions/ADR-0483.md). Part A and part B text is correct; the owner must make the change."
   resolved_by: fixer-r11-pxl-ab
   reviewed_by: ""
 

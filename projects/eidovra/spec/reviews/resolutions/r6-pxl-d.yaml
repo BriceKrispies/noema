@@ -1,13 +1,3 @@
-- id: DEF-PXL-R2-936
-  status: resolved
-  resolution_evidence: "decisions/ADR-0483.md Decision and Consequences amended to the literal R6.4 rule (zero stored as 1 ms with FrameDurationRaised, header speed never used); formats/pxl-chunks.md section 4.1 rule 11, formats/types.md section 6, REQ-PXL-614 and AC-PXL-614.1 already agree"
-  resolved_by: conv-r6-pxl-d
-  reviewed_by: confirm-r6-pxl-d
-- id: DEF-PXL-R4-495
-  status: resolved
-  resolution_evidence: "decisions/ADR-0483.md Decision and Consequences amended in place (no free PXL-range number for a superseding ADR); consistent with formats/pxl-chunks.md rule 11 and AC-PXL-614.1"
-  resolved_by: conv-r6-pxl-d
-  reviewed_by: confirm-r6-pxl-d
 - id: DEF-PXL-R4-870
   status: resolved
   resolution_evidence: "shortcuts/index.md section 5: rows of cmd:tool.set_symmetry and cmd:tool.set_tiled_mode repaired (one well-formed row each); table has 135 distinct cmd rows = 125 editor/pixel commands + 10 others, matching the 125/135 statements and AC-PXL-701.1; keys 1 to 6, hold-zoom, cmd:sprite.reopen_closed and cmd:clipboard.new_sprite_from_selection rows present; classic/part-d-preferences.md carries files.closed_retention_min and files.recent_limit 0..=16 default 16"

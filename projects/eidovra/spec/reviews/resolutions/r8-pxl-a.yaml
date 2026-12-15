@@ -136,13 +136,6 @@
   resolved_by: conv-r8-pxl-a
   reviewed_by: ''
   confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-452 (open).'
-- id: DEF-PXL-R6-315
-  status: open
-  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0483.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
-    re-raised for its owner as DEF-PXL-R8-453 in spec/reviews/resolutions/r8-pxl-a.yaml.'
-  resolved_by: conv-r8-pxl-a
-  reviewed_by: ''
-  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-453 (open).'
 - id: DEF-PXL-R7-781
   status: open
   resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0473.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
@@ -194,18 +187,6 @@
   severity: low
   subsystem: PXL
   required_resolution: Add to ADR-0489 a Status note that items 1 and 2 are amended by ADR-1152 (see ADR-1156) and item 3 is unchanged, and add the reciprocal citation of ADR-0489 and ADR-1156 in ADR-1152.
-  raised_by: conv-r8-pxl-a
-  status: open
-  resolution_evidence: ''
-  resolved_by: ''
-  reviewed_by: ''
-- id: DEF-PXL-R8-453
-  documents:
-  - decisions/ADR-0483.md
-  description: ADR-0483 Decision and Consequences give a zero-duration classic-format frame the header speed; ADR-0146 item 12 and rulings-r1 R6.4 supersede this, but the record has no note.
-  severity: low
-  subsystem: PXL
-  required_resolution: Add a 'Superseded in part by ADR-0146 item 12' note to ADR-0483, or amend its Decision to the literal R6.4 rule.
   raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''

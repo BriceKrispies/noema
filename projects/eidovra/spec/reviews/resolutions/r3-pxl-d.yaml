@@ -76,18 +76,6 @@
   resolved_by: conv-r3-pxl-d
   reviewed_by: ""
   confirm_note: "The claim 'No part-D file keeps a stored zero' is false. other-formats.md section 5 (FLI) and AC-PXL-647.2 give every FLI frame duration round_half_even(S*1000/70) for S in 0..=65,535, so FLI header speed 0 stores 0 ms. Add to the FLI paragraph of section 5 the rule the FLC paragraph has (a still-zero effective duration is stored as 1 ms with FrameDurationRaised) and state it in AC-PXL-647.2."
-- id: DEF-PXL-R2-936
-  status: open
-  resolution_evidence: |-
-    Ruling R6.4 is applied literally, without a new ADR. pxl-chunks.md section 4.1 rule 11 no longer takes the header
-    speed for a zero frame duration; a zero stores 1 ms with FrameDurationRaised(i). AC-PXL-614.3 (renamed Zero-duration
-    rule) and AC-PXL-614.1 (pxl-chunks-requirements.md) check 1 ms with the warning for header speeds 0 and 7 and for S in
-    1..=65,535. formats/types.md section 6 and FrameDurationRaised (section 4) state the same rule. The header speed is
-    read and validated only (pxl-chunks.md section 3 speed_ms comment). other-formats.md section 5 (FLC) keeps the FLIC
-    timing rule and adds that a still-zero effective duration is stored as 1 ms.
-  resolved_by: conv-r3-pxl-d
-  reviewed_by: ""
-  confirm_note: "Accepted ADR-0483 (decisions/ADR-0483.md, Decision) still says a classic-format frame with duration 0 takes the header speed when non-zero. Rule 11 now removes that path, so the accepted decision and the rule contradict. Amend ADR-0483 Decision and Consequences to the literal R6.4 rule (or record a new ADR that changes it). Also open: the FLI speed-0 path in other-formats.md section 5 (see DEF-PXL-R2-440)."
 - id: DEF-PXL-R2-937
   status: resolved
   resolution_evidence: |-
@@ -128,16 +116,6 @@
     DEF-PXL-R2-461 (part B owner).
   resolved_by: conv-r3-pxl-d
   reviewed_by: confirm-r3-pxl-d
-- id: DEF-PXL-R1-632
-  status: open
-  resolution_evidence: |-
-    pxl-chunks-requirements.md REQ-PXL-615 names the release claim (one release only, from the VER manifest, AC-PXL-616.1) and
-    states that a known chunk with unknown flag bits warns UnknownFlagBits and ignores those bits (AC-PXL-615.3).
-    AC-PXL-615.4 now states the same rule for an unmanifested release: accepted by the same rules, no conformance claim,
-    no release branch in decoding. The two statements agree.
-  resolved_by: conv-r3-pxl-d
-  reviewed_by: ""
-  confirm_note: "REQ-PXL-615 says files of other releases are accepted only if the VER manifest names their version. AC-PXL-615.4 says a file of a release not in the manifest is accepted by the same rules. The two still disagree. State one rule in both statements."
 - id: DEF-PXL-R1-702
   status: resolved
   resolution_evidence: |-

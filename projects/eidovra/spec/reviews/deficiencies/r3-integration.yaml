@@ -1644,7 +1644,7 @@
   subsystem: PXL
   required_resolution: 'Add a requirement, a command and an undo class for reopening a closed document, including the retention of the closed
 
-    document''s undo information and its stated time limit, and a requirement that defines the order and the limit of the
+    document''s undo information, and a requirement that defines the order and the limit of the
 
     Open Recent submenu. [R4: Reopened by confirm-r4-classic. REQ-PXL-800 rule 1, AC-PXL-800.1 and the dirty-head semantics of type:ClosedDocumentRecord close a dirty document with a force flag and keep
     its unsaved head. persistence/commands-project-document.md gives cmd:document.close the payload {document, confirmed} with no force flag (ADR-0869), resets a dirty head to its saved head when confirmed,
@@ -2668,8 +2668,8 @@
     Tiled Mode appears in no spec file.
   severity: high
   subsystem: PXL
-  required_resolution: 'Add a classic-editing row for Tiled Mode to classic/part-a.md with its source row and either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference
-    status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there. [R4: Reopened. Part A''s classic-editing row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in
+  required_resolution: 'Add a classic-editing row for Tiled Mode to classic/part-a.md with either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference
+    status with an ADR. [R4: Reopened. Part A''s classic-editing row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in
     place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts
     the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner.]'
   raised_by: review-r3-prd

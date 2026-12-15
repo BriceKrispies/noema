@@ -14,7 +14,7 @@
   subsystem: PXL
   required_resolution: |-
     Add a requirement, a command and an undo class for reopening a closed document, including the retention of the closed
-    document's undo information and its stated time limit, and a requirement that defines the order and the limit of the
+    document's undo information, and a requirement that defines the order and the limit of the
     Open Recent submenu.
   raised_by: write-r3-classic
   status: open

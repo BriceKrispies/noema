@@ -4,11 +4,11 @@ Round-5 convergence work list for 'classic editing' (area PXL; files traceabilit
 - none
 
 ## B. Open deficiencies assigned to you (5), most severe first
-- DEF-PXL-R3-905 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d-session.md']: The reference-editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
+- DEF-PXL-R3-905 [high] docs=['traceability/pixel-editor.md', 'editor/pixel/classic/part-d-session.md']: The File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and a closed
 sprite stays in memory with its undo information for 15 minutes by default. No Eidovra requirement or command covers
 reopening a closed document. Part D keeps only a recent-file list (files.recent_limit) and the DocumentTab rule of
 recent files. Gap G1 of the parity matrix. || REQUIRED: Add a requirement, a command and an undo class for reopening a closed document, including the retention of the closed
-document's undo information and its stated time limit, and a requirement that defines the order and the limit of the
+document's undo information, and a requirement that defines the order and the limit of the
 Open Recent submenu. [R4: Reopened by confirm-r4-classic. REQ-PXL-800 rule 1, AC-PXL-800.1 and the dirty-head semantics of type:ClosedDocumentRecord close a dirty document with a force flag and keep its unsaved head. persistence/commands-project-document.md gives cmd:document.close the payload {document, confirmed} with no force flag (ADR-0869), resets a dirty head to its saved head when confirmed, and refuses an unconfirmed dirty close with err:document.unsaved_changes. The dirty-restore rule is therefore unreachable or contradicts PER as written. The PER and ARCH sides remain open as DEF-PER-R4-870 and DEF-ARCH-R4-870.]
 - DEF-PXL-R3-908 [high] docs=['traceability/pixel-editor.md', 'traceability/pixel-editor-tools.md', 'editor/pixel/tools/navigation-picking.md']: Eidovra has no requirement or shortcut row for keys 1 to 6 at zoom levels 100, 200, 400, 800, 1600 and 3200 percent, or for a hold-key zoom
 that is bound through Drag Value. Part A covers

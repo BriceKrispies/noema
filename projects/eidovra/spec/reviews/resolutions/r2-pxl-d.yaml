@@ -102,14 +102,6 @@
   resolved_by: integ-r2-pxl-d
   reviewed_by: confirm-r2-pxl-d
 
-- id: DEF-PXL-R1-632
-  status: open
-  confirm_note: "AC-PXL-615.4 (pxl-chunks-requirements.md line 336) says a file whose version is not in the manifest is accepted when AC-PXL-615.3 holds, but REQ-PXL-615 says other releases are accepted only if the manifest names them and no other release is claimed. State one acceptance rule for an unmanifested version and make REQ-PXL-615 and AC-PXL-615.4 agree."
-  resolution_evidence: |-
-    editor/pixel/formats/pxl-chunks-requirements.md REQ-PXL-615 is restated on the named corpus version: the VER manifest names only one release (AC-PXL-616.1), other releases are accepted only where the manifest names them, and AC-PXL-615.4 (new) checks the manifest set. Behaviour for a known chunk with unknown flag bits is stated: the defined fields are read, the bits are ignored, UnknownFlagBits is recorded (editor/pixel/formats/pxl-chunks.md section 7 and AC-PXL-615.3). The reference to later releases is removed.
-  resolved_by: integ-r2-pxl-d
-  reviewed_by: ""
-
 - id: DEF-PXL-R1-639
   status: open
   confirm_note: "AC-PXL-646.2 (other-formats.md line 314) still has Class 'approximate (alpha tolerance of one level stated in the criterion)'. Set Class to approximate only; the one-level tolerance is already in the Criterion."
@@ -257,20 +249,6 @@
   required_resolution: |-
     Cite editor/pixel/formats/png-gif.md section 2.3 from rule P9, and state whether a reported, warned loss is a skip or a refusal.
   raised_by: integ-r2-pxl-d
-  status: open
-  resolution_evidence: ""
-  resolved_by: ""
-  reviewed_by: ""
-
-- id: DEF-PXL-R2-936
-  documents: [editor/pixel/formats/pxl-chunks.md, editor/pixel/formats/types.md, editor/pixel/formats/pxl-chunks-requirements.md]
-  description: |-
-    Ruling R6.4 says importing a 0 ms frame stores 1 ms and emits a diagnostic. pxl-chunks.md section 4.1 rule 11 instead stores the header speed (for example 7 ms) when the header speed is non-zero, and records no diagnostic on that path. AC-PXL-614.1 checks the header-speed result. The ruling is not applied on that path.
-  severity: high
-  subsystem: PXL
-  required_resolution: |-
-    Either apply R6.4 literally (a zero-duration frame stores 1 ms with a warning, and rule 11 and AC-PXL-614.1 drop the header-speed path), or record a new ruling that changes R6.4 through an ADR and cite it. Align types.md section 6 with the choice.
-  raised_by: confirm-r2-pxl-d
   status: open
   resolution_evidence: ""
   resolved_by: ""
