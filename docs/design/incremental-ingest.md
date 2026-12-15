@@ -138,7 +138,9 @@ incremental run alike. An id already stored with different content is handled by
 decision depends on which step ran and which was reused, or on the order they finished in.
 
 **One level per file.** A file's level and reason are the highest level any of its steps reached, with ties broken in the
-fixed order claim, format, elaborator, taken from the step results of this run, never from a stored census.
+fixed order claim, format, elaborator, taken from the step results of this run, never from a stored census. When the
+file is above bytes, the reason also lists, in canonical order, the reason of every step of the file that refused (a
+check at a deeper level then says why the deeper step did not reach it).
 
 **Ordering.** The root lists step records, and the census lists entries, in canonical order (full path, then step name),
 never in the order steps ran or finished, so parallel execution and reuse cannot change an id.
@@ -204,8 +206,10 @@ named under its step key (or by its content), so history can hold both. This is 
 - **Head.** `ingest.head:<repo>[:<path>]` names the root of the last ingest. It is written in the same transaction as the
   root and all content, so the store is always either before or after a complete ingest: there is no side file, no
   `ingest.head` outside the store, and no state in which a census was removed but the head not moved. An ingest whose root
-  is already stored (the same tree and toolchain again, or a revert to an older tree) writes nothing but the head: it
-  rewrites the head to name that root, so the head always names the root of the last requested ingest. An ingest whose
+  is already stored and intact (its census, sources, step records and step outputs, with their recorded content ids,
+  all still stored; the same tree and toolchain again, or a revert to an older tree) writes nothing but the head: it
+  rewrites the head to name that root, so the head always names the root of the last requested ingest. A root
+  something was removed under runs again: its intact steps are reused and the rest restored. An ingest whose
   head already names the root changes nothing and commits nothing. The head is the only object an ingest rewrites in
   place; it is the only id passed as an authorized change, together with the ids "Other plugins' objects" allows.
 - **History is kept.** Every root stays. Ingesting `C1` after `C0` adds `C1`'s root and moves the head; `C0` stays
