@@ -1,3 +1,4 @@
+derived	api_path	csharp-roslyn:M:Quarry.Depot.Web.Endpoints.PartsEndpoints.MapPartsEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)	/api/parts	rule:common/api-paths.dl:6	dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs:11
 derived	api_path	file:server/src/routes.rs	/api/health	rule:common/api-paths.dl:6	server/src/routes.rs:32
 derived	api_path	file:server/src/routes.rs	/api/members/{id}	rule:common/api-paths.dl:6	server/src/routes.rs:36
 derived	api_path	file:server/src/routes.rs	/api/members/{id}/balance	rule:common/api-paths.dl:6	server/src/routes.rs:37
@@ -24,6 +25,7 @@ derived	api_path	file:web/src/api.ts	/api/health	rule:common/api-paths.dl:6	web/
 derived	api_path	file:web/src/api.ts	/api/reservations	rule:common/api-paths.dl:6	web/src/api.ts:95
 derived	api_path	file:web/src/api.ts	/api/settings	rule:common/api-paths.dl:6	web/src/api.ts:98
 derived	api_path	file:web/src/api.ts	/api/tools	rule:common/api-paths.dl:6	web/src/api.ts:91
+derived_unknown	api_path	csharp-roslyn:M:Quarry.Depot.Web.Endpoints.PartsEndpoints.CreatePart(Quarry.Depot.Data.Model.Part,Quarry.Depot.Data.IRepository{Quarry.Depot.Data.Model.Part},System.Threading.CancellationToken)	/api/parts/	api-paths.api_path	rule:common/api-paths.dl:9	dotnet-depot/Quarry.Depot.Web/Endpoints/PartsEndpoints.cs:39
 derived_unknown	api_path	file:tests/acceptance/check_booking.py	/api/members/	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_booking.py:23
 derived_unknown	api_path	file:tests/acceptance/check_booking.py	/api/quote?	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_booking.py:228
 derived_unknown	api_path	file:tests/acceptance/check_booking.py	/api/tools/3/availability?day=	api-paths.api_path	rule:common/api-paths.dl:9	tests/acceptance/check_booking.py:271

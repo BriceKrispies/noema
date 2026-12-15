@@ -278,14 +278,70 @@ The exporter writes the rows as NSEM 3 `row` records (`plugins/csharp/FORMAT.md`
   not written as facts; the old facts of those files (`calls`, effects, refusals) are now left out the same way.
 * **Guards** keep only the conditions a site is control dependent on (post-dominators of the whole graph), so the exit
   condition of a loop does not guard the code after it. A `??`/`?.` condition is its operand, polarity 1 for null.
-* **Retired here:** the interface-implementor guess of `CsharpExport/Query.lean` (the virtual-dispatch unknown stays,
-  with no candidates; on Quarry every old candidate is an `implements_member` row), and the dead route branch of
-  `Query.lean`. `consumes ffi:` now names the import attribute's entry point in the Lean step; `rules/csharp/ffi.dl`
-  over `attribute` rows is not written yet (it needs a derive fixture on a store with the C# rows).
-* **Not exported:** the name-reference rows of `resolves` (identifiers and member accesses that bind to a symbol
-  without a call, such as a method group); `resolves` has the call sites.
+* **Retired here:** the interface-implementor guess of `CsharpExport/Query.lean` (on Quarry every old candidate is an
+  `implements_member` row), and the dead route branch of `Query.lean`. The virtual-dispatch unknown and the Lean
+  `consumes ffi:` went in NM-25.
+* **Not exported** (until NM-25): the name-reference rows of `resolves`.
 * **Measured** on Quarry against a layer-1 store: 3,384 rows committed, none refused, 16 `site.inexact` (file-scoped
   namespace declarations, whose Roslyn range runs to the end of the file, a few conditions, and three top-level calls).
+
+### As built (NM-25)
+
+`rules/common/dispatch.dl`, `liveness.dl`, `guards.dl`, `call.dl`, `entry.dl`, `reach.dl` and the bindings
+`rules/csharp/ffi.dl`, `entry.dl` and `call.dl`, each with its `.expected`. The fixture store is the Quarry layer-1 store
+(`scripts/quarry-layer1.sh`) with the C# constructs, facts and rows of both corpora committed (`noema-csharp l2` and
+`facts` of the Quarry export with prefix `dotnet` and of the Depot export with prefix `dotnet-depot`); `api-paths.expected`
+was rewritten on it (two Depot minimal-API rows, which need the C# rows). Choices taken, each open to the owner:
+
+* **`lowered`.** A rule could not see what another rule's `% lower:` gives, so `reach.dl` could not find sinks without
+  naming every sink relation. `derive` now offers the edges its own declared heads lower to as the reserved relation
+  `lowered(Rel, Src, Dst, Site)`: the rules that read it, directly or through their dependencies, run in a second
+  pass over the first pass's relations (`Derive.evaluateLowered`); a lowered head that reads it is refused
+  (`derive.lowered_cycle`). Ids in it are the rows' (`csharp.method:...`), not the constructs' (`csharp-roslyn:...`).
+* **`hop(From, To, Kind, Site)`** is the one traversal relation (the interface agreed with NM-35): `dispatch.dl` derives
+  `call` (a resolved call to a repository member, not a create, delegate or expression-tree call) and `dispatch`;
+  `liveness.dl` derives `create` (constructor, instance initialisers of the type and its bases, static constructor and
+  static initialisers on creation or static use) and `callback` (members of a created type that implement or override
+  a library contract, and method groups). `reach.dl` walks only `hop`.
+* **Dispatch.** Candidates of a call to an abstract or virtual member are the concrete repository implementations
+  (`implements_member`, `overrides`, transitively). A closed generic receiver narrows them to the types whose own
+  `implements`/`inherits` reference is the receiver, or an open generic whose arguments do not clash with it and whose
+  parameter constraints the arguments meet; an overriding member below the implementation takes the call when the
+  holder inherits it. With no narrowing every concrete implementation is a candidate. `dispatch.no_impl` (no
+  candidate: a library-only implementation, or none) and `dispatch.ambiguous` (count, more than one candidate) are near
+  misses. A type implementing one generic interface twice, and library-inherited implementations, are not narrowed.
+* **Unknowns.** `call.delegate` (in `common/call.dl`) is every `delegate` call; `call.reflection` (in `csharp/call.dl`,
+  not `reflection.dl`, so the reason reads `call.`) is a call of `Activator.CreateInstance`, `MethodBase.Invoke`,
+  `PropertyInfo.GetValue`/`SetValue`, `Type.InvokeMember`, `Delegate.DynamicInvoke` or an expression's `Compile`.
+  `call.dynamic` is not a rule: the exporter writes no row for an unbound `dynamic` operation, so the Lean step's
+  `dynamic` and reflection effect unknowns stay. Calls inside an expression-tree lambda are not hops.
+* **Liveness.** `built(T)` from a creation's `value_type` (the exporter now writes it at every object creation),
+  `used(T)` from any call of a member; `callback(T, M)`; `liveness.dead_override` is an override of a library contract
+  in a type that is never built in the repository (DI construction arrives with NM-28). Implicit base-constructor
+  chaining is not modelled.
+* **Guards.** `guarded(Fn, Alt, Cond, Polarity, Site)` from the exporter's `guard` rows of call and assignment sites;
+  Cond stays a node, and `reach` renders its source text.
+* **Entries.** `entry(Fn, Kind, Name, Site)` from `entry_role` rows, which binding files export (helpers cannot be
+  shared across files, so `entry_role` is a declared head of its own); `csharp/entry.dl` gives static `Main` and the
+  synthesized entry point of top-level statements (the exporter now writes its `decl`). Two projects with top-level
+  statements give one id, `csharp.method:M:Program.{Main}$(System.String[])`: documentation ids are unique per
+  assembly only, so their walks merge.
+* **Reach.** `reaches(E, Fn, Depth, Bus, Site)` with the least depth and least keyed-hop count, `reach_step` for the
+  hops of the shortest walks, and `sink(E, Kind, Target, Fn, Site)` for every `reads`, `writes`, `consumes` or
+  `provides` edge in `lowered` of a reached function and every call of a `sql.proc:`. Depth stops at 32 and keyed hops
+  at 8 (`reach.truncated`, at the hop cut). `noema-query reach ENTRY` prints each sink with the rule that derived it,
+  one shortest path and the guards of every hop, then the near misses of the reached functions.
+* **FFI.** `ffi_import(Fn, Library, Entry, Site)` from the `DllImport`/`LibraryImport` attribute rows (the `EntryPoint`
+  argument, else the method's name; an `extern` without one is bound by its name), lowered to `consumes Fn ffi:Entry`.
+  On Quarry it gives the three imports the Lean step gave (that step wrote `quarry_fee_quote` twice, once per partial
+  declaration), so the Lean branch is deleted.
+* **`resolves`** now holds method groups at the reference, so a method passed as a delegate is a `callback` hop.
+
+Rows on the fixture store: `dispatches` 38 (and 38 lowered `calls`), `calls_resolved` 367, `hop` 485 (284 call, 38
+dispatch, 151 create, 12 callback), `built` 50, `used` 158, `callback` 4, `guarded` 965, `entry_role` and `entry` 3,
+`reaches` 117, `reach_step` 148, `sink` 3, `ffi_import` 3 (3 `consumes`); unknowns `call.delegate` 16,
+`call.reflection` 5, `dispatch.no_impl` 2, `dispatch.ambiguous` 2, `liveness.dead_override` 44, `reach.truncated` 0.
+A full derive of all eleven files evaluates in about 12 s.
 
 ## The capabilities
 
@@ -307,7 +363,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 |---|---|---|---|---|---|---|
 | 1 | Loading any `.sln`, `.slnx` or `.csproj`; package references from `project.assets.json`; `packages.config` hint paths; load health; restore check | (code) | none | `unit(Project, Path, Status)` rows | `load.missing_project`, `load.unrestored`, `load.stale_hint`, `load.unresolved_type` (CS0246, CS0234, CS0012, CS0122, with counts) | NM-20 |
 | 2 | Symbol table, attributes, generics, metrics | the resolver relations above | none | none | none | NM-21 |
-| 3 | Calls: interface, abstract and virtual dispatch, narrowed by generic instantiation and by receiver hierarchy; library calls kept; delegates, reflection and `dynamic` named; expression-tree lambdas not executed | `call`, `receiver`, `implements_member`, `overrides`, `type_ref_arg`, `lambda` | `common/dispatch.dl`, `csharp/reflection.dl` | `dispatches(Site, Impl)`, `calls_resolved(A, B, Site)` | `dispatch.no_impl`, `dispatch.ambiguous` (with count), `call.delegate`, `call.reflection`, `call.dynamic` | NM-25 |
+| 3 | Calls: interface, abstract and virtual dispatch, narrowed by generic instantiation and by receiver hierarchy; library calls kept; delegates, reflection and `dynamic` named; expression-tree lambdas not executed | `call`, `receiver`, `implements_member`, `overrides`, `type_ref_arg`, `lambda` | `common/dispatch.dl`, `common/call.dl`, `csharp/call.dl` | `dispatches(Caller, Target, Impl, Site)`, `calls_resolved(A, B, Site)`, `hop` | `dispatch.no_impl`, `dispatch.ambiguous` (with count), `call.delegate`, `call.reflection`, `call.dynamic` | NM-25 |
 | 4 | Liveness: built and used types, callbacks into members that implement contracts from outside the repository, constructors and initialisers reached by construction | `call` kind `create`, `implements_member`, `overrides`, `decl` | `common/liveness.dl` | `built(T)`, `used(T)`, `callback(T, M)` | `liveness.dead_override` | NM-25 |
 | 5 | DI registrations (Microsoft DI, Autofac, including lambda registrations and assembly scanning) | `call`, `call_type_arg`, `arg`, `lambda`, `value_type` | `csharp/di-microsoft.dl`, `csharp/di-autofac.dl` | `binds(Service, Impl, Lifetime, Site)`; feeds `built` | `di.scan_filtered` (a scan with a predicate lambda), `di.factory_opaque` | NM-28 |
 | 6 | Mediator: request to handler by type argument; send and publish sites by argument static type; notifications; pipeline behaviours, pre- and post-processors and exception handlers wrapping each send, closed or open generic, applied when the request satisfies the behaviour's type-parameter constraints, ordered by registration | `implements`, `type_ref_arg`, `type_param_constraint`, `implements_member`, `call`, `arg`, `value_type`, DI `binds` (NM-28) | `csharp/mediator.dl` | `handles(Request, Handler)`, `sends(Site, Request)`, `wraps(Request, Behaviour, Order)`, `calls` from the send to each wrapper and from a behaviour's `next` call to the next wrapper or the handler | `mediator.not_concrete`, `mediator.no_handler`, `mediator.unhandled_request`, `mediator.behaviour_unregistered`, `mediator.behaviour_order_unknown` | NM-29 |
@@ -316,8 +372,8 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `eval_string`, `sql_touch` | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Site, Text)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed` | NM-30 |
 | 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `call`, `arg`, `const_value`, `route_join`, `route_fill` | `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)`, `filter_of(Action, Filter)`, `binds_model(Action, Type)` | `route.template_dynamic`, `route.handler_unresolved` | NM-27 |
 | 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `receiver`, `catch`, `throw`, `inside` | `csharp/logging.dl` (a table of logging members and levels, as facts of the file), `common/catches.dl` | `log_call(Site, Fn, Level)`, `catch_logs(C)`, `catch_rethrows(C)`, `silent_catch(C)` | `log.unknown_level` | NM-31 |
-| 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Site, Alt, Text)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
-| 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name)`, `reaches(E, Fn)`, `sink(E, Kind, Target, Site)`, `reaches_bus(E, Fn, Depth)` (Depth < 8) | `reach.truncated` | NM-25 |
+| 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Fn, Alt, Cond, Polarity, Site)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
+| 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name, Site)`, `reaches(E, Fn, Depth, Bus, Site)` (Bus < 8), `reach_step`, `sink(E, Kind, Target, Fn, Site)` | `reach.truncated` | NM-25 |
 | 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `csharp/config-reads.dl` | `manifest` rows; `reads_setting(Fn, Key, Site)` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
 | 14b | Runtime model oracle: an ORM's real mapping (pluralised names, implicit join tables) | `runtime_model(Ctx, Kind, A, B)` (base, from the oracle run) | read by `csharp/orm-ef.dl` | `table_of` Source `runtime` | `orm.runtime_unavailable` | NM-32 |
 | 15 | Change impact between two snapshots: changed members, split into logic and mechanical; entry points whose sinks moved | `body`, `decl`, `guard`; the reach rules of both snapshots | `common/impact.dl` | `changed(M, Class)`, `sinks_moved(E, Kind, Target, Side)` | `impact.unpaired` | NM-34 |
@@ -379,8 +435,8 @@ deleted.
 |---|---|---|---|
 | `CsharpExport/Routes.lean` (minimal-API routes from layer-1 text) | `csharp/aspnet-minimal.dl` | the `provides` and `calls` rows of `noema-csharp route-facts` against the derived rows; `plugins/query/expected/callers-run-maintenance.txt` unchanged | NM-27 |
 | The route branch of `CsharpExport/Query.lean` (the `Map...` invocation check, which cuts 70 characters where the prefix is 65 and is never reached) | deleted with the above | none: it gives no rows today, which the comparison shows | NM-27 |
-| The `ffi:` branch of `Query.lean` (names the method rather than the entry point) | `csharp/ffi.dl`, over `attribute` rows of the import attributes (`EntryPoint` named argument, else the method name) | rows differ where an entry point is given; that is the fix, listed in the commit | NM-21 |
-| Interface-implementor guessing by documentation-id suffix | `common/dispatch.dl` over `implements_member` | old rows must be a subset of the new ones | NM-25 |
+| The `ffi:` branch of `Query.lean` (names the method rather than the entry point) | `csharp/ffi.dl`, over `attribute` rows of the import attributes (`EntryPoint` named argument, else the method name) | done (NM-25): the same three imports on Quarry | NM-21, NM-25 |
+| Interface-implementor guessing by documentation-id suffix, then the virtual-dispatch unknown | `common/dispatch.dl` over `implements_member` | done (NM-21, NM-25): every one of the 27 sites of the old unknown has `dispatches` rows or a near miss | NM-25 |
 | `CsharpExport/SqlLinks.lean` and the `text` record | `csharp/sql-*.dl` plus `sql_touch`; the `text` record is kept for layer 3 (agreement) only | `noema-csharp sql` output against `table_read`/`table_write`/`proc_call` | NM-30 |
 | The exporter's corpus project list and SchemaGen special case | NM-20 loading; source generators run through the compilation's own generator drivers from the project's analyzer references | the corpus export's census unchanged | NM-20 |
 

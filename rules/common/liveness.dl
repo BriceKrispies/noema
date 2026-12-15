@@ -1,0 +1,58 @@
+% exports: built, used, callback, hop, unknown_dead_override
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% languages: csharp
+% task: NM-25
+% Liveness from construction. A type is built where an instance of it is created (the creation's own static type), and
+% used when built, when a type built is one of its subtypes, or when a static member of it is reached. A built type's
+% members that implement or override a contract declared outside the repository are callbacks: the library calls them.
+% Creating an object runs its constructor, the static constructor and the initialisers of the type and its bases, and
+% hands its callbacks to the library: those are the "create" and "callback" hops. A method named without a call (a
+% method group made into a delegate, a handler passed on) is a "callback" hop of the function that names it.
+
+lv_impl_of(M, B) :- implements_member(M, B).
+lv_impl_of(M, B) :- overrides(M, B).
+lv_impl_of(M, B) :- overrides(M, X), lv_impl_of(X, B).
+
+lv_type(T) :- decl(T, "type", _, _, _).
+lv_member(T, M) :- decl(M, _, _, T, _), lv_type(T).
+lv_base(T, B) :- inherits(T, R), type_ref(R, B).
+lv_is_a(T, T) :- lv_type(T).
+lv_is_a(T, D) :- lv_base(T, B), lv_is_a(B, D).
+lv_is_a(T, D) :- implements(T, R), type_ref(R, D), lv_type(D).
+
+lv_in_tree(S) :- call(S, F, _, _), lambda(L, F, "expression_tree"), inside(S, L).
+
+% the type a creation builds
+creates(F, T, S) :- call(S, F, _, "create"), value_type(S, R), type_ref(R, T), lv_type(T), !lv_in_tree(S).
+
+built(T, S) :- creates(_, T, S).
+used(T, S) :- built(T, S).
+used(B, S) :- built(T, S), lv_is_a(T, B), B != T.
+used(T, S) :- call(S, _, M, _), lv_member(T, M), modifier(M, "static"), !lv_in_tree(S).
+
+% a member implementing or overriding one the repository does not declare
+external(M) :- lv_impl_of(M, L), !decl(L, _, _, _, _).
+% the callbacks of a type: its own and those of its bases, unless a type between overrides them
+shadowed(T, M) :- lv_is_a(T, B), lv_member(B, M2), lv_impl_of(M2, M).
+callback(T, M, N) :- built(T, _), lv_is_a(T, B), lv_member(B, M), external(M), !shadowed(T, M), decl(M, _, _, _, N).
+
+% an external contract implemented by a concrete type nobody here builds: called by the library, if anything builds it
+live_type(T) :- built(C, _), lv_is_a(C, T).
+unknown_dead_override(M, L, N) :- lv_member(T, M), lv_impl_of(M, L), !decl(L, _, _, _, _), !modifier(T, "abstract"),
+  !live_type(T), decl(M, _, _, _, N).
+
+% initialisers: a field or property whose declaration assigns it
+initialised(T, X) :- decl(X, _, _, T, N), assign(N, X, _).
+
+hop(F, C, "create", S) :- call(S, F, C, "create"), decl(C, _, _, _, _), !lv_in_tree(S).
+hop(F, X, "create", S) :- creates(F, T, S), lv_is_a(T, B), initialised(B, X).
+hop(F, C, "create", S) :- creates(F, T, S), lv_is_a(T, B), decl(C, "ctor", ".cctor", B, _).
+hop(F, C, "create", S) :- call(S, F, M, _), lv_member(T, M), modifier(M, "static"), decl(C, "ctor", ".cctor", T, _),
+  !lv_in_tree(S).
+hop(F, X, "create", S) :- call(S, F, M, _), lv_member(T, M), modifier(M, "static"), initialised(T, X), modifier(X, "static"),
+  !lv_in_tree(S).
+hop(F, M, "callback", S) :- creates(F, T, S), callback(T, M, _).
+
+% a method group: the function whose body names it
+named(R, M) :- resolves(R, M), !call(R, _, M, _), decl(M, _, _, _, _).
+hop(F, M, "callback", R) :- named(R, M), decl(F, K, _, _, N), K != "type", K != "namespace", inside(R, N).

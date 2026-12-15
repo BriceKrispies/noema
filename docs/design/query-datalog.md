@@ -81,7 +81,9 @@ The anonymous function a test registrar (`test`, `it`, `describe` and their modi
 A prelude of rules names the common relations: `calls(A, B)`, `effect(A, E)`, `consumes(A, E)`, `provides(A, E)`,
 `reads(A, X)`, `writes(A, X)`, `lines(F, L)`. Each of the six relations unions the link steps' `fact` rows and the
 `derived` rows of the same name, which include the edges a declared head is lowered to (`% lower:`). `derive` itself
-runs without the prelude, so rules never read derived rows.
+runs without the prelude, so rules never read derived rows. Inside one `derive`, the edges its own declared heads are
+lowered to are the reserved relation `lowered(Rel, Src, Dst, Site)` (NM-25): the rules that read it run in a second
+pass over the first pass's relations, and a lowered head that reads `lowered` is refused (`derive.lowered_cycle`).
 
 ## Where it lives
 
