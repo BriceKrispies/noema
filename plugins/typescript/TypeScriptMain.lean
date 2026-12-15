@@ -328,6 +328,7 @@ private def projectFrontend (args : List String) : IO UInt32 := IO.FS.withTempDi
   let files : List (String × String) := [
     ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
     ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
+    ("project/expression.cjs",include_str "project/expression.cjs"),
     ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
     ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
   IO.FS.createDirAll (dir / "project")
