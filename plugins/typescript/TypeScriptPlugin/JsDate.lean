@@ -21,7 +21,7 @@ The definitions follow ECMA-262 21.4.1:
 * `js.date.parseIso` reads the ISO date-time strings of 21.4.1.32 (the year forms `YYYY`, `+YYYYYY`, `-YYYYYY`; the date
   forms `YYYY`, `YYYY-MM`, `YYYY-MM-DD`; the time forms `THH:mm`, `THH:mm:ss`, `THH:mm:ss.sss`; the zone `Z`, `+HH:mm`,
   `-HH:mm`). Every such text is one of a fixed table of patterns, so the reader is a match against the pattern and an
-  extraction of the fields at their positions. Any other text is the runtime refusal `js.refused.date-parse-non-iso`
+  extraction of the fields at their positions. Blank input yields NaN. Other text is the runtime refusal `js.refused.date-parse-non-iso`
   (D20: refused by name, never read by a legacy parser). An ISO text whose fields are out of range is NaN.
 * The formatters (`toISOString`, `toString`, `toUTCString`) follow V8's output for the years they name; `toISOString` of an
   invalid date is the thrown `RangeError` `Invalid time value`.
@@ -244,7 +244,7 @@ def isoFinishDef : DefDecl :=
     | _ => failB fTy "js.refused.internal-arity")
 
 /-- The ISO reader: the pattern of each form, matched against the text; the fields of the matching form go to
-`isoFinish`. A text of no form is the refusal `js.refused.date-parse-non-iso` (D20). -/
+`isoFinish`. A blank string has no date components and is invalid. Other non-ISO forms are refused (D20). -/
 def parseIsoDef : DefDecl :=
   def1 .bytes fTy fun s =>
     (isoForms.reverse.foldl (fun (rest : B) (f : IsoForm) =>
@@ -277,7 +277,8 @@ def parseIsoDef : DefDecl :=
           (callN "js.date.isoFinish"
             [year, month, day, hour, minute, second, msec, zoneMin, litB (.bool (f.year == 2))])
           rest)
-      (failB fTy "js.refused.date-parse-non-iso"))
+      (iteB (ieq (ulen (call1 "js.lib.trim" s)) (il 0)) fNaNB
+        (failB fTy "js.refused.date-parse-non-iso")))
 
 /-! ### Formatting (V8's output) -/
 

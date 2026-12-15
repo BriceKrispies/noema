@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Generate checked TypeScript calls and compare sandboxed compiler output with native execution. Bind reversible edit observations to the source definition and both compiler revisions.",
+    "status": "implemented",
+    "modules": ["TypeScriptMain", "TypeScriptPlugin.NativeEdit", "TypeScriptPlugin.JsDate", "TypeScriptPlugin.JsLib"],
+    "limitations": [
+      "Bounded direct samples cover a subset of argument types and do not establish universal behavior.",
+      "Recorded host interactions remain a separate evidence class. Ambiguous nonblank date formats outside the supported ISO grammar are refused."
+    ]
+  }
+]
