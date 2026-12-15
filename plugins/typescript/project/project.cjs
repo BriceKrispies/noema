@@ -14,6 +14,24 @@ const {replaceExpression} = require("./expression.cjs");
 function native(exe,args) {
   return cp.execFileSync(exe,args,{encoding:"utf8",maxBuffer:128*1024*1024,windowsHide:true});
 }
+// The verifier owns one checked store snapshot. It can validate the original
+// while TypeScript checks the edits, but cannot publish until stdin says commit.
+function startCheckedEdit(exe, db, original, edited) {
+  let child, pipeError;
+  const finished = new Promise(resolve => {
+    child = cp.execFile(exe, ["project-checked-edit", "--db", db, original, edited],
+      {encoding:"utf8", windowsHide:true}, (error, stdout, stderr) => resolve({error, stdout, stderr}));
+  });
+  // A rejected original can close the pipe before the compiler finishes.
+  child.stdin.on("error", error => { pipeError = error; });
+  return async publish => {
+    child.stdin.end(publish ? "commit\n" : undefined);
+    const {error, stdout, stderr} = await finished;
+    if (error) throw Error(stderr.trim() || error.message);
+    if (publish && (pipeError || !stdout)) throw pipeError || Error("missing checked edit receipt");
+    return stdout;
+  };
+}
 function destination(root,name) {
   if (name.split("/").some(p => !p || p==="." || p===".." || /[:\\]/.test(p))) throw Error("invalid path " + name);
   return path.join(root,...name.split("/"));
@@ -122,17 +140,17 @@ function applyEdit(ts, before, texts, step) {
   return replaceExpression(ts, before, texts, file, step.at, old, expression, decl);
 }
 
-function main(args) {
+async function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
     options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases","old","expression","plan"].map(k=>[k,{type:"string"}]))});
   if (!["ingest","write","show","set-constant","rename","replace-expression","edit","verify","observe","census"].includes(cmd) || !o.db || !o.repo)
     throw Error("usage: noema-ts project COMMAND --db DB --repo NAME (see noema-ts project --help)");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
-  const readStore = (file) => JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo,
-    ...(file ? ["--file",file] : [])]));
+  const readStore = (file, sourceOnly = false) => JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo,
+    ...(file ? ["--file",file] : []),...(sourceOnly ? ["--source-only"] : [])]));
   if (cmd === "show" && !o.file) throw Error("show requires --file with an existing project-relative path");
-  const stored=readStore(cmd === "show" ? o.file : undefined);
+  const stored=readStore(cmd === "show" ? o.file : undefined, cmd === "show" || cmd === "write");
   if (o.base !== undefined && String(stored.base) !== o.base) throw Error("stale project revision");
   if (cmd === "write") {
     if (!o.out || !stored.files.length) throw Error("write requires an existing project and a new destination");
@@ -160,14 +178,15 @@ function main(args) {
   }
   let result=project(tools,texts);
   const staged=fs.mkdtempSync(path.join(os.tmpdir(),"noema-typescript-"));
+  let finishEdit;
   try {
-    function submit(operation) {
+    function envelopeFile(filename) {
       // Native writer hashes check the exact file text before any commit.
       const expected=Object.fromEntries(result.files.map(f=>[f.path,crypto.createHash("sha256").update(texts.get(f.path)).digest("hex")]));
       const envelope={project:o.repo,base:stored.base,files:result.files,query:result.query,expected};
-      const input=path.join(staged,"project.json");
+      const input=path.join(staged,filename);
       fs.writeFileSync(input,JSON.stringify(envelope));
-      return native(exe,[operation,"--db",db,input]);
+      return input;
     }
     let change;
     const edits = [];
@@ -179,7 +198,10 @@ function main(args) {
       result=project(tools,texts);
       change.check(result);
     }
-    if (steps.some(step => step.op === "replace-expression")) submit("project-verify");
+    // Pin the original compiler products before any mutation. The native
+    // transaction verifies them against the same checked snapshot it edits.
+    if (steps.some(step => step.op === "replace-expression"))
+      finishEdit = startCheckedEdit(exe,db,envelopeFile("original.json"),path.join(staged,"project.json"));
     for (const step of steps) {
       change = applyEdit(tools.ts, result, texts, step);
       result = project(tools, texts);
@@ -188,7 +210,16 @@ function main(args) {
     }
     {
       const inspect=cmd==="observe" || cmd==="census";
-      const receipt=submit(cmd==="verify" || inspect ? "project-verify" : "project-commit");
+      const operation=cmd==="verify" || inspect ? "project-verify" : "project-commit";
+      const edited = envelopeFile("project.json");
+      let receipt;
+      if (finishEdit) {
+        const publish = finishEdit;
+        finishEdit = undefined;
+        receipt = await publish(true);
+      } else {
+        receipt = native(exe,[operation,"--db",db,edited]);
+      }
       if(inspect) {
         if(cmd==="observe" && !o.cases) throw Error("observe requires --cases FILE");
         const root=path.join(staged,"source"), exp=path.join(staged,"checked.tsx1");
@@ -203,7 +234,7 @@ function main(args) {
       if (checkout) {
         const {rev} = JSON.parse(receipt);
         try {
-          const committed = readStore();
+          const committed = readStore(undefined,true);
           if (committed.base !== rev) throw Error("store advanced to revision " + committed.base);
           writeTree(committed.files, checkout);
         } catch (error) {
@@ -213,6 +244,10 @@ function main(args) {
     }
     console.log(JSON.stringify({files:result.files.length,symbols:result.query.symbols.length,facts:result.query.facts.length,
       outputs:Object.fromEntries(result.products),...(cmd === "edit" ? {edits,checkout} : change ? {old:change.old,value:change.value} : {})}));
-  } finally {fs.rmSync(staged,{recursive:true,force:true});}
+  } finally {
+    try {
+      if (finishEdit) await finishEdit(false);
+    } finally { fs.rmSync(staged,{recursive:true,force:true}); }
+  }
 }
-try {main(process.argv.slice(2));} catch(e) {console.error(e.message);process.exitCode=1;}
+main(process.argv.slice(2)).catch(e => {console.error(e.message);process.exitCode=1;});
