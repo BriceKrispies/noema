@@ -10,8 +10,10 @@
   2b. the same tool on the adversarial fixture project, to OUT-fixture.nsem;
   2c. the same tool on corpus/dotnet-depot/Quarry.Depot.slnx, to OUT-depot.nsem;
   3. tool.dotnet-quarry-agree: the agreement oracle on every cases file.
+  4. (opt-in, --model-oracle) tool.dotnet-model-oracle: the runtime model oracle (NM-32) on the Depot solution, to
+     OUT-model.tsv. It runs the program's own code (its ORM model), so it runs only when asked; twice, the same bytes.
 
-    python -I plugins/csharp/scripts/run-export.py OUT.nsem
+    python -I plugins/csharp/scripts/run-export.py OUT.nsem [--model-oracle]
 
 Each RPC session commits the tool objects first (the revision is per session) and takes the revision from that
 commit's reply.
@@ -20,6 +22,7 @@ import json, os, shutil, subprocess, sys
 
 NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
 TREES = ["plugins/csharp/exporter/NoemaCsExport", "plugins/csharp/fixture", "corpus/dotnet"]
+ORACLE_TREE = "plugins/csharp/oracle"
 DEPOT = "corpus/dotnet-depot"
 CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv", "regex.cases.tsv",
                                                       "TryFeeInputs.cases.tsv", "Shape.cases.tsv", "ReservedMinutes.cases.tsv", "OpenReservations.cases.tsv",
@@ -84,7 +87,7 @@ def main():
 
     # 1. the build: the published files come back as output blobs
     (build,) = session([run_request(2, "tool.dotnet-quarry-build", [CSPROJ, "out/build.log"] + published,
-                                    source_inputs(TREES))])
+                                    source_inputs(TREES + [ORACLE_TREE]))])
     check("build", build)
     blobs = {o["path"]: o for o in build["outputs"]}
     missing = [p for p in published if p not in blobs]
@@ -137,6 +140,22 @@ def main():
     depot_out = out.replace(".nsem", "-depot.nsem")
     shutil.copyfile(do["blob"], depot_out)
     print("wrote", depot_out, do["sha256"], do["size"], "(identical in both runs)")
+
+    # 2d. the runtime model oracle (NM-32), only when the ingest asks for it (owner decision 5 of
+    # docs/design/csharp-parity.md): it loads the Depot's built assemblies and asks their ORM for its mapping
+    if "--model-oracle" in sys.argv[2:]:
+        mshas = []
+        for run in (1, 2):
+            (mexp,) = session([run_request(2, "tool.dotnet-model-oracle",
+                                           ["out/exporter/NoemaCsExport.dll", DEPOT + "/Quarry.Depot.slnx", "out/model.tsv"], dinputs)])
+            check(f"model oracle (run {run})", mexp)
+            mo = [x for x in mexp["outputs"] if x["path"].endswith("model.tsv")][0]
+            mshas.append(mo["sha256"])
+        if mshas[0] != mshas[1]:
+            sys.exit(f"the model oracle gave different bytes twice: {mshas[0]} {mshas[1]}")
+        model_out = out.replace(".nsem", "-model.tsv")
+        shutil.copyfile(mo["blob"], model_out)
+        print("wrote", model_out, mo["sha256"], mo["size"], "(identical in both runs)")
 
     # 3. the agreements (WG-6542): each cases file runs in the built program (its name picks the function or the
     # library models); the outputs come back as a blob and are copied next to the cases

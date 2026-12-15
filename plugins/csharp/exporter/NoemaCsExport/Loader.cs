@@ -34,6 +34,10 @@ namespace NoemaCsExport
         public string Restore = "skipped";
         public string Build = "skipped";
         public string ObjDir;
+        /// <summary>What the build wrote, the assembly's name and the target framework's identifier.</summary>
+        public string TargetPath = "";
+        public string AssemblyName = "";
+        public string FrameworkId = "";
         public List<string> CscArgs = new List<string>();
         public List<string> ProjectRefs = new List<string>();
         public List<LoadProblem> Problems = new List<LoadProblem>();
@@ -439,6 +443,9 @@ namespace NoemaCsExport
             };
             var bio = p.GetPropertyValue("BaseIntermediateOutputPath");
             lp.ObjDir = Path.GetFullPath(Path.Combine(dir, string.IsNullOrEmpty(bio) ? "obj" : bio));
+            lp.TargetPath = p.GetPropertyValue("TargetPath");
+            lp.AssemblyName = p.GetPropertyValue("AssemblyName");
+            lp.FrameworkId = p.GetPropertyValue("TargetFrameworkIdentifier");
             foreach (var r in p.GetItems("ProjectReference"))
                 lp.ProjectRefs.Add(Path.GetFullPath(Path.Combine(dir, r.EvaluatedInclude)));
 

@@ -1,6 +1,6 @@
 // The C# semantic exporter (WG-6542, layer 2 of the C# dialect).
 // Usage: NoemaCsExport --load ENTRY [--root DIR] [--configuration NAME] [--property NAME=VALUE ...] [--no-restore]
-//        [--no-build] --out FILE. ENTRY (.sln, .slnx or a project) is loaded through the SDK's MSBuild (Loader.cs);
+//        [--no-build] [--model] --out FILE. With --model FILE is the runtime model oracle's output (NM-32). ENTRY (.sln, .slnx or a project) is loaded through the SDK's MSBuild (Loader.cs);
 // FILE is NSEM 3 (plugins/csharp/FORMAT.md). Output is deterministic and holds no absolute path.
 using System;
 using System.Collections;
@@ -90,10 +90,12 @@ namespace NoemaCsExport
                 return Agree(args[Array.IndexOf(args, "--agree") + 1], args[Array.IndexOf(args, "--agree-out") + 1]);
             }
             string root = null, outFile = null;
+            var model = false;
             var opts = new LoadOptions();
             for (int i = 0; i < args.Length; i++)
             {
-                if (args[i] == "--no-restore") opts.Restore = false;
+                if (args[i] == "--model") model = true;
+                else if (args[i] == "--no-restore") opts.Restore = false;
                 else if (args[i] == "--no-build") opts.Build = false;
                 else if (i + 1 < args.Length && args[i] == "--load") opts.Entry = args[++i];
                 else if (i + 1 < args.Length && args[i] == "--root") root = args[++i];
@@ -122,8 +124,22 @@ namespace NoemaCsExport
                 : Path.GetDirectoryName(Path.GetDirectoryName(opts.Entry)) ?? Path.GetDirectoryName(opts.Entry)));
             Anchors.Init(root);
 
+            // --model: the runtime model oracle (NM-32) instead of the export. The program's own code runs, so only when
+            // an ingest asks for it. Each project's output folder gets its dependencies, so that it loads on its own.
+            if (model) opts.Properties["CopyLocalLockFileAssemblies"] = "true";
             Loader.RegisterSdk(opts.Entry);
             var load = Loader.Load(opts);
+            if (model)
+            {
+                var built = load.Projects.Select(lp => new NoemaModelOracle.BuiltProject
+                {
+                    Name = lp.Name, AssemblyName = lp.AssemblyName, TargetPath = lp.TargetPath, FrameworkId = lp.FrameworkId, Dir = lp.Dir,
+                }).ToList();
+                var text = NoemaModelOracle.Oracle.Run(built, Path.Combine(AppContext.BaseDirectory, "NoemaModelOracle.Fx.exe"));
+                File.WriteAllBytes(outFile, new UTF8Encoding(false).GetBytes(text));
+                Console.WriteLine("model " + outFile);
+                return 0;
+            }
             foreach (var lp in load.Projects)
                 RepoAssemblies.Add(CSharpCommandLineParser.Default.Parse(lp.CscArgs, lp.Dir, sdkDirectory: null).CompilationName is string cn
                     ? cn : lp.Name);
