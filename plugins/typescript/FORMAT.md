@@ -37,9 +37,23 @@ by its one-based UTF-16 position. The compiler identifies the binding and its
 references. Noema changes their stored terminals, rechecks the reconstructed
 project, and compares each identifier's declaration bindings before committing the
 replacement graph. Edits that require inserting an alias or expanding shorthand
-produce a diagnostic. Either edit accepts `--base REV` to require a particular
-store revision. The `verify` command regenerates the compiler model and checks
-the stored sources and query graph. The `observe --cases FILE` command accepts
+produce a diagnostic.
+
+`replace-expression --file PATH --at LINE:COLUMN --old EXACT --expression NEW`
+selects a complete expression by its first character (one-based UTF-16 column)
+and exact source spelling. For example, a caller can replace `fee(total)` with
+`discountedFee(total)` or replace the condition of an `if` statement. The
+compiler must accept the edited project with the same files. Its concrete tree
+must preserve the position of the expression and every surrounding syntax node
+and token. Parenthesize a replacement when needed to preserve the surrounding
+operator grouping. The native writer checks every reconstructed file before
+committing the edited source and query graph together.
+
+All three edits accept `--base REV` to require a particular store revision.
+The `verify` command regenerates the compiler model and checks the stored sources
+and query graph. The `census` command verifies and reconstructs the stored project
+and prints the native JavaScript lowering census, including named refusals.
+The `observe --cases FILE` command accepts
 the ordinary agreement case format below, reconstructs the stored project,
 and runs its lowered functions on Noema's reference machine. It returns one
 JSON record per case without requiring expected answers. The corpus comparison

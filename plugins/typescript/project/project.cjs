@@ -3,11 +3,13 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const cp = require("node:child_process");
+const crypto = require("node:crypto");
 const {parseArgs} = require("node:util");
 const {isDeepStrictEqual} = require("node:util");
 const {project,logical,readDirectory,toolchain} = require("./compiler.cjs");
 const {replaceTerminals} = require("./syntax.cjs");
 const {rename} = require("./rename.cjs");
+const {replaceExpression} = require("./expression.cjs");
 
 function native(exe,args) {
   return cp.execFileSync(exe,args,{encoding:"utf8",maxBuffer:128*1024*1024,windowsHide:true});
@@ -85,9 +87,9 @@ function scalarEdit(ts,before,texts,stored,file,symbol,value) {
 }
 function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
-    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases"].map(k=>[k,{type:"string"}]))});
-  if (!["ingest","write","set-constant","rename","verify","observe"].includes(cmd) || !o.db || !o.repo)
-    throw Error("usage: node project.cjs ingest|write|verify|set-constant|rename|observe --db DB --repo NAME");
+    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases","old","expression"].map(k=>[k,{type:"string"}]))});
+  if (!["ingest","write","set-constant","rename","replace-expression","verify","observe","census"].includes(cmd) || !o.db || !o.repo)
+    throw Error("usage: node project.cjs ingest|write|verify|set-constant|rename|replace-expression|observe|census --db DB --repo NAME");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
   const stored=JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo]));
@@ -109,37 +111,44 @@ function main(args) {
   let result=project(tools,texts);
   const staged=fs.mkdtempSync(path.join(os.tmpdir(),"noema-typescript-"));
   try {
+    function submit(operation) {
+      // Native writer hashes check the exact file text before any commit.
+      const expected=Object.fromEntries(result.files.map(f=>[f.path,crypto.createHash("sha256").update(texts.get(f.path)).digest("hex")]));
+      const envelope={project:o.repo,base:stored.base,files:result.files,query:result.query,expected};
+      const input=path.join(staged,"project.json");
+      fs.writeFileSync(input,JSON.stringify(envelope));
+      return native(exe,[operation,"--db",db,input]);
+    }
     let change;
     if (cmd!=="ingest" && !isDeepStrictEqual(result.files,stored.files.map(({rendered,...r})=>r)))
       throw Error("stored model differs from compiler re-ingestion");
-    if (cmd==="set-constant" || cmd==="rename") {
+    if (cmd==="set-constant" || cmd==="rename" || cmd==="replace-expression") {
       if(cmd==="set-constant") {
         if (!o.file || !o.symbol || o.value===undefined) throw Error("set-constant requires --file, --symbol and --value");
         change=scalarEdit(tools.ts,result,texts,stored.files,o.file,o.symbol,JSON.parse(o.value));
-      } else {
+      } else if(cmd==="rename") {
         if(!o.file || !o.at || !o.name) throw Error("rename requires --file, --at LINE:COLUMN and --name");
         change=rename(tools.ts,result,texts,stored.files,o.file,o.at,o.name);
+      } else {
+        if(!o.file || !o.at || !o.old || !o.expression)
+          throw Error("replace-expression requires --file, --at LINE:COLUMN, --old and --expression");
+        submit("project-verify");
+        change=replaceExpression(tools.ts,result,texts,o.file,o.at,o.old,o.expression);
       }
       result=project(tools,texts);
       change.check(result);
     }
     {
-      const envelope={project:o.repo,base:stored.base,files:result.files,query:result.query};
-      const input=path.join(staged,"commit.json");
-      // The native writer must independently reproduce the exact prospective files
-      // before the transaction can change the head. These hashes are preconditions.
-      const crypto=require("node:crypto");
-      envelope.expected=Object.fromEntries(result.files.map(f=>[f.path,crypto.createHash("sha256").update(texts.get(f.path)).digest("hex")]));
-      fs.writeFileSync(input,JSON.stringify(envelope));
-      const verify=cmd==="verify" || cmd==="observe";
-      const receipt=native(exe,[verify?"project-verify":"project-commit","--db",db,input]);
-      if(cmd==="observe") {
-        if(!o.cases) throw Error("observe requires --cases FILE");
+      const inspect=cmd==="observe" || cmd==="census";
+      const receipt=submit(cmd==="verify" || inspect ? "project-verify" : "project-commit");
+      if(inspect) {
+        if(cmd==="observe" && !o.cases) throw Error("observe requires --cases FILE");
         const root=path.join(staged,"source"), exp=path.join(staged,"checked.tsx1");
         writeTree(stored.files,root);
         native(process.execPath,[path.resolve(__dirname,"../export/tsexport.cjs"),"--tslib",lib,
           "--project",path.join(root,"tsconfig.json"),"--out",exp]);
-        process.stdout.write(native(exe,["js-observe",exp,root,path.resolve(o.cases)]));
+        const command=cmd==="census" ? ["js-census",exp,root,path.join(staged,"up.tsv")] : ["js-observe",exp,root,path.resolve(o.cases)];
+        process.stdout.write(native(exe,command));
         return;
       }
       process.stdout.write(receipt);
