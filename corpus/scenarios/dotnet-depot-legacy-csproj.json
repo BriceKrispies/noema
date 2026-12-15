@@ -1,0 +1,28 @@
+{
+  "slug": "dotnet-depot-legacy-csproj",
+  "title": "A non-SDK web application project with packages.config loads without Visual Studio",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Kiosk/Quarry.Depot.Kiosk.csproj",
+    "dotnet-depot/Quarry.Depot.Kiosk/packages.config",
+    "dotnet-depot/Quarry.Depot.Kiosk/Web.config",
+    "dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueStatusHandler.cs",
+    "dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueSlots.cs",
+    "dotnet-depot/Quarry.Depot.Kiosk/Properties/AssemblyInfo.cs"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Classic ASP.NET ships as a non-SDK web application .csproj: explicit Compile items, packages.config, HintPaths into the solution's packages/ folder, and imports of the WebApplication targets and the reference-assembly targets from that folder. The .NET SDK's NuGet does not restore packages.config, and the web targets normally come from a Visual Studio install.",
+  "expected": [
+    "Quarry.Depot.Kiosk is a non-SDK project (no Sdk attribute, ToolsVersion 15.0, ProjectTypeGuids of a web application) targeting .NET Framework v4.8 with LangVersion 7.3.",
+    "packages.config lists Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3, MSBuild.Microsoft.VisualStudio.Web.targets 14.0.0.3 and Newtonsoft.Json 13.0.3; they unpack to ../packages/<Id>.<Version>/.",
+    "Newtonsoft.Json resolves through its HintPath; System, System.Configuration, System.Core and System.Web resolve from the reference-assembly package the project imports, not from an installed targeting pack.",
+    "The compiled sources are exactly the three Compile items; Web.config and packages.config are not compiled.",
+    "Release defines TRACE only, so the X-Kiosk-Debug header line is not compiled; Debug defines DEBUG;TRACE.",
+    "QueueStatusHandler is registered by name in Web.config (system.webServer/handlers) and nowhere in code.",
+    "Unknowns: none. With the packages in the feed, the load-health report for this project is empty."
+  ]
+}

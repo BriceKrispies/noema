@@ -57,6 +57,7 @@ Microsoft.NETFramework.ReferenceAssemblies.net48/1.0.3
 Microsoft.NETFramework.ReferenceAssemblies/1.0.3
 Microsoft.SqlServer.Server/1.0.0
 Microsoft.Web.Infrastructure/1.0.0
+MSBuild.Microsoft.VisualStudio.Web.targets/14.0.0.3
 Newtonsoft.Json/13.0.3
 Serilog.Extensions.Logging/9.0.0
 Serilog.Sinks.Console/6.0.0

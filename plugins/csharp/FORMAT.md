@@ -24,7 +24,7 @@ The export runs as tool runs of one staged .NET SDK tree (`scripts/export-quarry
    (`corpus/dotnet/Quarry.sln`, `corpus/dotnet-depot/Quarry.Depot.slnx`, or the fixture's project). The host is the
    sandboxed process. It runs the SDK's MSBuild in its own process (one node, as `-m:1`): restore from the staged feed,
    build, and a design-time build of each project (below). The compiler processes the build starts are children of it.
-   The export runs twice and the two files must be the same bytes.
+   The Quarry and Depot exports each run twice and must be the same bytes.
 
 The shared ASP.NET Core runtime is staged because the program's runtime configuration requires it (the oracle uses its
 query types). `execWork` is true: the tool loads what it builds.
@@ -34,8 +34,10 @@ query types). `execWork` is true: the tool loads what it builds.
 The exporter loads any `.sln`, `.slnx` or project file (`Loader.cs`), with no list of projects of its own:
 
 * Microsoft.Build.Locator registers the SDK the entry's folder selects (global.json included); MSBuild runs in-process.
-* The entry is restored (as `msbuild -restore`, packages.config included) and built. A solution whose own restore or build
-  fails (a listed project is missing) is restored and built project by project.
+* The entry is restored (as `msbuild -restore`) and built. The SDK's NuGet does not restore packages.config, so the
+  exporter unpacks each package a project's packages.config lists from the local sources (RestoreSources, the global
+  packages folder, local nuget.config sources) into the solution's `packages/` folder before the build. A solution
+  whose own restore or build fails (a listed project is missing) is restored and built project by project.
 * Each C# project of the solution, and each project they reference that it does not list, is built at design time:
   `Compile` with `SkipCompilerExecution`, `ProvideCommandLineArgs`, `BuildProjectReferences=false` and a `NonExistentFile`
   input so that `CoreCompile` runs. Its `CscCommandLineArgs` are parsed by Roslyn's own command-line parser: sources,

@@ -221,8 +221,10 @@ namespace NoemaCsExport
             if (!string.IsNullOrEmpty(rs)) list.AddRange(rs.Split(';', StringSplitOptions.RemoveEmptyEntries));
             list.Add(Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } g ? g
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages"));
+            // a sandbox may deny listing the folders above the work tree
             for (var d = new DirectoryInfo(dir); d != null; d = d.Parent)
-                foreach (var f in d.GetFiles().Where(f => f.Name.Equals("nuget.config", StringComparison.OrdinalIgnoreCase)))
+                foreach (var f in new[] { "nuget.config", "NuGet.Config", "NuGet.config" }.Select(n => new FileInfo(Path.Combine(d.FullName, n)))
+                             .Where(f => f.Exists).GroupBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
                     try
                     {
                         foreach (var add in XDocument.Load(f.FullName).Descendants("packageSources").Elements("add"))
@@ -232,7 +234,7 @@ namespace NoemaCsExport
                             list.Add(Path.GetFullPath(Path.Combine(f.DirectoryName, val)));
                         }
                     }
-                    catch (System.Xml.XmlException) { }
+                    catch (Exception e) when (e is System.Xml.XmlException || e is IOException || e is UnauthorizedAccessException) { }
             return list.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
