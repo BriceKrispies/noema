@@ -1,5 +1,41 @@
 # TypeScript and JavaScript plugin: formats and the agreement oracle
 
+## Checked project ingestion and store edits
+
+Build `noemats` and `noemaquery`. Put the built executables on `PATH` and set
+`TSLIB` to the pinned compiler's `lib` directory. Run these commands from the
+repository root with a fresh destination for each checkout.
+
+```sh
+node plugins/typescript/project/project.cjs ingest --root corpus/web --repo web --db web.db
+noema-query --db web.db callers allSlots
+noema-query --db web.db references slotGrid
+noema-query --db web.db types SlotCell
+node plugins/typescript/project/project.cjs write --out web-original --repo web --db web.db
+node plugins/typescript/project/project.cjs set-constant --file src/fees/flags.ts --symbol FeeFlag.Weekend --value 8 --repo web --db web.db
+node plugins/typescript/project/project.cjs verify --repo web --db web.db
+node plugins/typescript/project/project.cjs write --out web-edited --repo web --db web.db
+```
+
+Ingestion takes the program selected by `tsconfig.json`, its declarations and the
+configuration files read by the compiler. Each stored source tree records compiler
+node kinds, children in source order, decoded terminals and anchored lexical facts.
+The native writer must reproduce every input before the source trees and cross-file
+query graph are committed together. A dynamic call with an unknown runtime target
+has an explicit unknown entry. A resolved TypeScript signature is independently
+available through the `signature` relation in Datalog.
+
+`set-constant` accepts a scalar JSON value for an explicit const or enum member
+initializer. `rename --file PATH --at LINE:COLUMN --name NAME` selects an identifier
+by its one-based UTF-16 position. The compiler identifies the binding and its
+references. Noema changes their stored terminals, rechecks the reconstructed
+project, and compares each identifier's declaration bindings before committing the
+replacement graph. Edits that require inserting an alias or expanding shorthand
+produce a diagnostic. Either edit accepts `--base REV` to require a particular
+store revision. The `verify` command regenerates the compiler model and checks
+the stored sources and query graph. Runtime evidence uses the separate `js-agree`
+command and the corpus comparison in `scripts/check-typescript-project.py`.
+
 ## Oracle environment (WG-6576)
 
 Node 24.15.0 runs the agreement (`plugins/typescript/agreement/driver.mjs`) under the sandbox launcher
