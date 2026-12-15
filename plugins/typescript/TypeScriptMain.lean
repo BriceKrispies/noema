@@ -439,12 +439,21 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     match ← loadTree exp proj with
     | .error e => IO.eprintln e; pure 1
     | .ok t =>
-      let defs := defsOf (← TsTel.runTimed t)
+      let lowered ← TsTel.runTimed t
+      let defs := defsOf lowered
       let P := program defs
       for line in caseLines (← IO.FS.readFile cases) do
         let some c := parseCase line | IO.eprintln "invalid observation input"; return 1
-        IO.println (Noema.Json.J.obj [("id",.str c.id),("key",.str c.key),
-          ("outcome",.str (runCall P c.key c.args c.answers))]).render
+        let result := runCall P c.key c.args c.answers
+        let extra : List (String × Noema.Json.J) := Id.run do
+          unless result == "stuck:unknown definition" do return []
+          let key := if c.key.startsWith "new:" then (c.key.drop 4).toString else c.key
+          for (construct,r) in lowered.rows do
+            if construct.key == key then
+              if let .error e := r then
+                return [("refusal",.str e.name),("location",.str (TypeScriptPlugin.JsCensus.locate t e.node))]
+          return []
+        IO.println (Noema.Json.J.obj ([("id",.str c.id),("key",.str c.key),("outcome",.str result)] ++ extra)).render
       return 0
   | ["js-agree", exp, proj, cases, expected] =>
     match ← loadTree exp proj with

@@ -71,6 +71,16 @@ function facts(ts,program,files) {
   }
   function walk(n,scope) {
     if (ts.isFunctionLike(n) || ts.isClassLike(n) || ts.isModuleDeclaration(n)) scope = subject(n);
+    if (ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) {
+      const symbol = checker.getSymbolAtLocation(n.name);
+      const declared = checker.getDeclaredTypeOfSymbol(symbol);
+      const properties = checker.getPropertiesOfType(declared);
+      const id = subject(n);
+      add("checker-property-count",id,String(properties.length),n.name);
+      for (const prop of properties) add("checker-property",id,prop.getName(),n.name);
+      for (const index of checker.getIndexInfosOfType(declared))
+        add("index-key-type",id,typeText(index.keyType,n),n.name);
+    }
     if ((ts.isImportClause(n) && n.name) || ts.isNamespaceImport(n) || ts.isImportSpecifier(n)) {
       const clause = ts.isImportClause(n) ? n : ts.isNamespaceImport(n) ? n.parent : n.parent.parent;
       const site = subject(n);
