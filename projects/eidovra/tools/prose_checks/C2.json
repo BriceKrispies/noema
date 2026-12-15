@@ -759,13 +759,13 @@
   "claim_no": 14,
   "source_file": "spec/editor/pixel/tools/pencil-eraser-spray.md",
   "source_line": 89,
-  "source_text": "**Tick model (recorded in `classic/part-a.md`).** The reference documentation does not give the spray tick model (S2 lists the tool only).",
+  "source_text": "**Tick model (recorded in `classic/part-a.md`).** Eidovra's model: one tick per element of the centre path of `stroke-model.md` §4 step 6",
   "type": "reference",
   "evaluator": "builtin",
   "target_file": "spec/editor/pixel/classic/part-a.md",
   "anchor": "",
   "must_contain": [
-   "| Spray | S2 (tool listed; behaviour silent) | REQ-PXL-007 | cmd:draw.stroke | specified (silent: tick model per centre element"
+   "| Spray | REQ-PXL-007 | cmd:draw.stroke | specified (tick model per centre element"
   ],
   "must_not_contain": [],
   "table_rows": [],

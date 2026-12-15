@@ -22,7 +22,7 @@ where a menu does not name a command it is marked (v).
 
 Re-run for WG-6836 (2026-12-12): the comparison was repeated row by row against the spec after the gaps were closed. The audit of WG-6784 had 232 rows (160 covered, 30 partly, 42 missing); the re-run added the rows X61 to X75 found by a sweep of classic editing's command and menu lists and corrected C30, C39 and M49, which the first audit had marked covered although the spec excluded them. Every row now cites where it is covered. Every owner question is decided (`tools/eidovra-spec/ledger-WG-6836.md`).
 
-| Area | Covered | Covered (was wrongly covered or excluded) | Not a classic-editing feature | Partly | Missing | Total |
+| Area | Covered | Covered (was wrongly covered or excluded) | Out of scope | Partly | Missing | Total |
 |---|---|---|---|---|---|---|
 | Toolbar tools | 29 | 0 | 0 | 0 | 0 | 29 |
 | Context bar and options | 37 | 2 | 0 | 0 | 0 | 39 |
@@ -96,7 +96,7 @@ Icon column: a tool icon exists in `tools/eidovra-icon/icons-colour/` and `F/des
 | C15 | Ink opacity field | Covered | `E/tools/ink-modes.md` §2.6, `ToolSettings.ink_opacity`, REQ-PXL-1100, AC-PXL-1100.1 to 1100.3, TEST-PXL-1100; ADR-1263; waits on owner question WG-6836-g-1 for the stored shape of the field |
 | C16 | Pixel-perfect | Covered | REQ-PXL-027 |
 | C17 | Dynamics: pressure and velocity sensors with min, max and thresholds | Covered | E/tools/symmetry-dynamics.md section 3; REQ-PXL-029 |
-| C18 | Dynamics: gradient target (dynamic changes the gradient) | Covered | `E/tools/symmetry-dynamics.md` §3.7, REQ-PXL-871, AC-PXL-871.1 to 871.3, TEST-PXL-871; ADR-1198 (Classic editing does not document the gradient behaviour; recorded Eidovra decision) |
+| C18 | Dynamics: gradient target (dynamic changes the gradient) | Covered | `E/tools/symmetry-dynamics.md` §3.7, REQ-PXL-871, AC-PXL-871.1 to 871.3, TEST-PXL-871; ADR-1198 (Eidovra decision) |
 | C19 | Stabilizer | Covered | `E/classic-gaps/stabilizer.md`, REQ-PXL-1101, REQ-PXL-1102, TEST-PXL-1101, TEST-PXL-1102; preferences `editor.stabilizer`, `editor.stabilizer_factor`; ADR-1260 reverses the former exclusion (AC-PXL-030.3 now allows smoothing when it is on) |
 | C20 | Paint bucket: tolerance | Covered | `fill_tolerance`; REQ-PXL-014 |
 | C21 | Paint bucket: contiguous toggle | Covered | `fill_contiguous` |
@@ -230,7 +230,7 @@ Classic editing menu names are used; Eidovra names are those of `F/application-s
 | M100 | All, Deselect, Reselect, Inverse | Covered | `ui:menu.select.*`; REQ-PXL-207 |
 | M101 | Color Range | Covered | cmd:mask.select_by_color (tolerance) |
 | M102 | Modify: Border, Expand, Contract | Covered | cmd:mask.modify |
-| M103 | Feather (v) | Not a classic-editing feature | E/classic-gaps/paste-reference.md section 6 |
+| M103 | Feather (v) | Out of scope | E/classic-gaps/paste-reference.md section 6 |
 | M104 | Load and Save selection (mask channel) | Covered | cmd:mask.save, load; ADR-0474 (16 slots) |
 | M105 | Select layer content (Ctrl+click) | Covered | cmd:mask.select_layer_content |
 | M106 | Select a grid tile with double-click | Covered | pref in part-d-session.md; E/selection/commands.md |
@@ -293,12 +293,12 @@ Classic editing menu names are used; Eidovra names are those of `F/application-s
 |---|---|---|---|
 | F02 | PNG (indexed, RGBA, grey) | Covered | E/formats/png-gif.md |
 | F03 | GIF animated, disposal, loop | Covered | PD-FMT-04 |
-| F04 | BMP, JPEG, TGA, PCX, ICO import and export | Covered | E/formats/other-formats.md; verification pending |
+| F04 | BMP, JPEG, TGA, PCX, ICO import and export | Covered | E/formats/other-formats.md |
 | F05 | FLI / FLC | Covered | import: E/formats/other-formats.md §5; export now specified: E/formats/modern-formats.md §5, REQ-PXL-984 (AC-PXL-984.1 to .3), ADR-1229 |
-| F06 | SVG | Covered | export: E/formats/other-formats.md §6, E/formats/modern-formats.md §6, REQ-PXL-646, REQ-PXL-985, ADR-1233. SVG import: Not a classic-editing feature |
+| F06 | SVG | Covered | export: E/formats/other-formats.md §6, E/formats/modern-formats.md §6, REQ-PXL-646, REQ-PXL-985, ADR-1233. SVG import: Out of scope |
 | F07 | QOI | Covered | E/formats/modern-formats.md §2, REQ-PXL-980 (AC-PXL-980.1 to .4), TEST-PXL-980, ADR-1229 |
 | F08 | WebP | Covered | E/formats/modern-formats.md §3 (lossless and the deterministic lossy VP8 encoder of §3.3), REQ-PXL-981, REQ-PXL-982, AC-PXL-982.2, AC-PXL-982.5, ADR-1229 |
-| F09 | CSS export | Covered | E/formats/modern-formats.md §4, REQ-PXL-983 (AC-PXL-983.1 to .3), ADR-1229. CSS import: Not a classic-editing feature |
+| F09 | CSS export | Covered | E/formats/modern-formats.md §4, REQ-PXL-983 (AC-PXL-983.1 to .3), ADR-1229. CSS import: Out of scope |
 | F10 | Custom file formats registered by extensions (e.g. PSD) | Covered | `classic-gaps/extensions.md` §7: REQ-PXL-1032, REQ-PXL-1033, AC-PXL-1032.1, AC-PXL-1033.1; handler code runs in the WebAssembly Lua host under the extension's grants; ADR-1242 |
 | F12 | Export as sequence with zero-padded numbers | Covered | PD-FMT-05; REQ-PXL-817 |
 | F13 | Export resize, direction (forward, reverse, ping-pong), pixel ratio | Covered | PD-FMT-05 to 07 |
@@ -329,7 +329,7 @@ Classic editing menu names are used; Eidovra names are those of `F/application-s
 | F38 | Undo limit, non-linear history, tooltip | Covered | PD-UND-01 to 04 |
 | F39 | Tablet and pen pressure | Covered | REQ-PXL-030, 031 |
 | F40 | Pixel ratio, grid, colour profile properties | Covered | Pixel ratio: E/structure/sprite.md (`pixel_ratio`, `cmd:sprite.set_properties`, REQ-PXL-404) and its use on export PD-FMT-07, REQ-PXL-630 (`apply_pixel_ratio`, `E/formats/png-gif.md` section 6.2, default off); grid: E/structure/grid-guides.md REQ-PXL-510, `cmd:grid.set`; colour profile: colour-management.md REQ-PXL-1050 to 1056 (ICC, preferences, PNG chunks) |
-| X61 | APNG import and export | Not a classic-editing feature | E/formats/png-gif.md §1 (import decodes the default image as classic editing does); Eidovra's APNG export (ADR-0754) is an extra |
+| X61 | APNG import and export | Out of scope | E/formats/png-gif.md §1 (import decodes the default image); Eidovra's APNG export (ADR-0754) is an extra |
 | X62 | Menu and dialog mnemonics (`&File`, `&Open...`, plain letters in alerts) | Covered (was Excluded by the version 1 decision) | E/classic-gaps/menu-mnemonics.md REQ-PXL-1060; ADR-1249; F/application-shell/window-and-chrome.md §5 |
 | X63 | PNG colour chunks (iCCP, sRGB, cHRM, gAMA) and the open-time colour policy | Covered | E/classic-gaps/colour-management.md §7, REQ-PXL-1054; formats/png-gif.md §2.3 |
 | X64 | Colour preferences (Color Management, Working RGB space, Files with profile, Missing profile, Window Color Profile) | Covered | E/classic-gaps/colour-management.md §5, REQ-PXL-1053 |
@@ -385,7 +385,7 @@ Ranking is a judgement about typical use, not a measurement.
 | Export for Twitter | ADR-1230 | E/formats/modern-formats.md section 7 |
 | QOI, WebP, CSS | ADR-1229 (supersedes ADR-0493) | E/formats/modern-formats.md |
 | FLI/FLC export | ADR-1229 | modern-formats.md section 5 |
-| SVG import | Not a classic-editing feature; SVG export options ADR-1233 | modern-formats.md sections 1 and 6 |
+| SVG import | Out of scope; SVG export options ADR-1233 | modern-formats.md sections 1 and 6 |
 | Gradient dithering | ADR-1190 | E/classic-gaps/tool-options.md |
 | Diagonal symmetry | ADR-1197 | E/tools/symmetry-dynamics.md section 2.2.1 |
 | Tiled drawing across copies | ADR-1201 (supersedes ADR-0489, ADR-1152, ADR-1158) | E/classic-gaps/tiled-drawing.md |

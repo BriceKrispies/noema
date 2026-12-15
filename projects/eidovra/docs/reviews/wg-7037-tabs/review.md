@@ -277,7 +277,7 @@ bar's Mode and Channel view). They must not use the tab look, so a selected segm
 `images/` contains: 
 
 - `mockup-dock-strip-1x.png` and `mockup-dock-strip-3x.png`: Palettes / Tilesets, before, rule set A (recommended) and rule set B (the
-  alternative that keeps the reference's blue).
+  alternative that keeps the blue fill).
 - `mockup-states-1x.png` and `mockup-states-3x.png`: rule set A with a hovered tab, a third plain tab (separators), and the selection
   moved.
 - `mockup-other-strips-1x.png` and `mockup-other-strips-3x.png`: the Timeline single-tab strip, and Properties / Selection properties
