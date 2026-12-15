@@ -1,0 +1,284 @@
+# C# ingestion parity: resolver relations, derived facts and rule files (NM-18)
+
+Status: design, written before the implementation (NM-19). It fixes the contract that NM-20 to NM-34 build against.
+It adopts `docs/design/extractors-as-rules.md` for C#: the exporter parses and resolves, and every piece of framework
+knowledge is a rule file.
+
+## Goal
+
+C# ingestion reaches the capability level of a mature Roslyn code-mapping analyser. Such an analyser answers, for each
+entry point (a route, a `Main`, a message consumer): which tables it reads and writes, which procedures it calls, which
+messages it publishes and who consumes them, which log calls it reaches and which exceptions it swallows, under which
+branch conditions. It also answers which members a change touched and which entry points' answers moved.
+
+Today the C# plugin has symbols, `calls` between members of the export, P/Invoke and reflection effects, SQL text
+records and a hand-coded minimal-API route extractor. Framework knowledge is Lean code (`CsharpExport/Routes.lean`, the
+route and `ffi:` branches of `CsharpExport/Query.lean`, `CsharpExport/SqlLinks.lean`), and the exporter names one
+corpus's projects.
+
+Rule of this design: **no framework name appears in the exporter or in Lean plugin code.** The exporter reports what
+the C# compiler knows: declarations, types, constant values, resolved targets and control dependence. That holds for
+`Microsoft.AspNetCore` as for the program's own namespaces. The rules recognise frameworks: which call registers a
+route, which interface marks a consumer, which method writes a row. The audit enforces the rule:
+`noemaaudit` refuses a string literal naming a framework namespace in `plugins/csharp/**/*.lean` and
+`plugins/csharp/exporter/**/*.cs`. The list of namespaces is data in the audit.
+
+## The resolver relations (NM-21)
+
+The exporter writes them as `row` lines of a fact file (below). Each becomes a reserved base relation of the Datalog,
+next to `construct`, `fact`, `unknown`, `body` and `file`.
+
+### Ids
+
+| Id | Form | Example |
+|---|---|---|
+| symbol in the repository | the construct name, `<dialect object>:<Roslyn documentation id>` | `csharp.method:M:Shop.Orders.OrderService.Place(Shop.Orders.Order)` |
+| symbol outside it | `lib:<assembly simple name>:<documentation id>` | `lib:System.Data:M:System.Data.IDbCommand.ExecuteNonQuery` |
+| type reference (constructed, array, pointer, type parameter) | `tref:` and Roslyn's fully qualified display form, assembly-free | `tref:global::Shop.Bus.IConsumer<global::Shop.Orders.OrderPlaced>` |
+| type parameter | `tref:!<n>` (of the type) or `tref:!!<n>` (of the method), within its declaring symbol | `tref:!!0` |
+| local or parameter | `local:<owner symbol>#<name>@<byte offset of the declarator>` | `local:csharp.method:M:...Place(...)#msg@4120` |
+| syntax node | `<path>#<pre-order index>` of the layer-1 tree (as `extractors-as-rules.md`) | `src/Orders/OrderService.cs#812` |
+
+Rules join a symbol with `construct`, `fact` and `unknown` with no mapping, because a repository symbol id is its
+construct name. A `tref:` names a use of a type, not the type itself; `type_ref` gives its definition. Every
+documentation id is the compiler's own (`ISymbol.GetDocumentationCommentId`, or the original definition's for a
+constructed member). Library assemblies are named by simple name only. Their version is a manifest row (NM-26).
+
+**Sites.** The exporter gives sites as `path` plus a byte range, as `commit-facts` takes them. The commit maps the range
+to the layer-1 node with exactly that range. If no node has it, the commit takes the smallest node that holds the range
+and adds an `unknown site.inexact` row naming the range, so a mismatch between Roslyn and tree-sitter is never silent.
+
+### Relations
+
+All relation names are language-neutral. Kinds and values are per-dialect vocabularies, listed in `plugins/csharp/FORMAT.md`.
+The TypeScript, Rust and Python exporters fill the same relations as their resolvers allow (column "Shared").
+
+| Relation | Rows | Shared |
+|---|---|---|
+| `decl(Sym, Kind, Name, Container, Node)` | every declared symbol of the repository. Kind: `namespace type method ctor property field event indexer operator local_function`. Container is the enclosing symbol or `""`. | yes |
+| `type_kind(Sym, K)` | `class struct record record_struct interface enum delegate` | yes |
+| `modifier(Sym, M)` | `public private protected internal static abstract virtual override sealed async extern partial readonly const new` | yes |
+| `inherits(Type, Base)` | the direct base, as a `tref:` | yes |
+| `implements(Type, Iface)` | each interface, direct or inherited, as a `tref:`, with `Direct` in `implements_direct(Type, Iface)` | yes |
+| `type_ref(Ref, Def)` | a `tref:` and its definition symbol (`lib:` or repository) | yes |
+| `type_ref_arg(Ref, I, Arg)` | the I-th type argument of a constructed `tref:` | yes |
+| `type_param(Sym, I, Name)` | the type parameters of a type or method | yes |
+| `type_param_constraint(Sym, I, Kind, Ref)` | a constraint on the I-th type parameter: `Kind` is `type` (with the `tref:` in `Ref`), `class`, `struct`, `new`, `notnull` or `unmanaged` (`Ref` empty) | yes |
+| `overrides(Member, Base)` | Roslyn's `OverriddenMember`, one step | yes |
+| `implements_member(Member, IfaceMember)` | `FindImplementationForInterfaceMember` over every interface of every type of the repository, including implementations inherited from a base | yes |
+| `member_type(Sym, Ref)` | return, property, field, event or indexer type | yes |
+| `param(Sym, I, Name, Ref)` | parameters | yes |
+| `attribute(Sym, Class, Index, Name, Value)` | see below | yes |
+| `call(Site, Caller, Target, Kind)` | every invocation, creation and member access the compiler bound. Kind: `invoke create get set add remove base delegate`. The Target is a repository or `lib:` symbol, never a guess. A call of an interface or virtual member names that member; dispatch is a rule. | yes |
+| `call_type_arg(Site, I, Ref)` | the method's type arguments at a generic call | yes |
+| `receiver(Site, Ref)` | the static type of the receiver expression | yes |
+| `arg(Site, I, Param, Node)` | argument I (after named and optional arguments are matched), the parameter it binds, and its expression node | yes |
+| `value_type(Node, Ref)` | the static type of an expression node: every argument, initialiser, assigned value and returned value | yes |
+| `const_value(Node, Value)` | the compiler's constant value of an expression node, in invariant text. A string is its text, `null` is `null`, a `typeof` is its `tref:`, a `nameof` is its text. | yes |
+| `assign(Site, Target, Value)` | an assignment or initialiser. Target: a member symbol, a `local:`, or `elem:` and an indexer's symbol. Value: the node. | yes |
+| `lambda(Node, Owner, Kind)` | a lambda or anonymous method. Kind: `delegate` or `expression_tree` (converted to `Expression<T>`). | dialect values |
+| `catch(Node, Owner, Ref, Var)` | a catch clause, with its exception type (`""` for a bare catch) and its variable `local:` or `""`; `catch_filter(Node, Expr)` | yes |
+| `throw(Node, Owner, Ref)` | a throw. Ref is `""` for a rethrow (`throw;`). | yes |
+| `guard(Site, Alt, Cond, Polarity)` | the control dependence of a call or assignment site. Site holds when, for some Alt, every Cond of that Alt evaluates to Polarity (`1` or `0`). | yes |
+| `metric(Sym, Name, N)` | `loc` and `complexity` (decision points of the body's control-flow graph, plus one) | yes |
+
+**Attributes.** `attribute(Sym, Class, Index, Name, Value)` has one row per argument. Index is the attribute's position
+among Sym's attributes (from 0). Class is its constructor's containing type, as a `lib:` or repository symbol. Name is
+`#k` for the k-th constructor argument, or the property or field name for a named argument. Value is the argument's
+`const_value`. An attribute with no arguments gives one row with Name `""` and Value `""`. An array argument gives one
+row per element, named `#k[j]`. Assembly and module attributes take the symbol `asm:<assembly>`. Every symbol kind
+carries attributes: types, members, parameters (as `local:` ids), return values (Name prefixed `return:`).
+
+**Guards** are code, not rules. Control dependence needs the method's control-flow graph, and Roslyn builds one
+(`ControlFlowGraph.Create`). An early `if (x) return;` makes the later sites depend on `!x`, which a tree walk misses.
+The exporter takes the conditions of the dominating branches, short-circuit operators, `??`, switch arms and
+catch/filter edges. It caps them at 8 conditions per site and 6 alternatives. A site that exceeds a cap gets the
+`unknown guard.capped` row instead of truncated rows. Cond is the condition's node, and its text comes from `text`.
+
+### How rows reach Datalog
+
+A fact file gains a third line kind:
+
+```
+row     <relation> <col1> ... <colN> <path> <site>
+```
+
+`commit-facts` checks the relation and its arity against the schema in `Noema/Query/Relations.lean` (pure, every
+relation above with its column kinds, `#guard`ed). It turns `path`/`site` into a node id as above and commits one
+`q.Row` object per relation per file. `Base.lean` loads them as base relations. A relation not in the schema is refused
+by name (`row.unknown_relation`). This is the general path: any exporter, of any language, adds resolver rows the same
+way.
+
+The rows are exported per build unit (`docs/design/build-units.md`, the C# section) and keyed by the file that holds
+them. That keeps the incremental `commit-facts --replace` of a changed file exact.
+
+## Syntax relations and `derive` (NM-22)
+
+NM-22 builds steps 1 and 2 of `extractors-as-rules.md` for every language: `node`, `child`, `text`, `literal`,
+`resolves`, `encloses`, `manifest` and `region`, with indexes by kind and by parent. It adds `noema-query derive` with
+rule provenance (`rule:<file>:<line>@<object id>`), `fired(Rule, N)`, the zero-rows report, near-miss `unknown`s, and
+the byte-identical double-derive fixture. What C# changes:
+
+* **`literal` comes from the compiler.** A C# literal (verbatim, raw, UTF-8, char, an interpolated string with no holes)
+  takes its `const_value`, so there is no second unescaper beside Roslyn's.
+* **`resolves(Ref, Decl)` for C#** is the union of `call` targets and the exporter's name-reference rows: the nodes of
+  identifiers and member accesses that bind to a symbol, including `lib:` symbols. TypeScript's comes from its checker.
+* **New value built-ins**, all code and all bounded:
+
+| Built-in | Bound | Gives |
+|---|---|---|
+| `eval_string(Node, Value)` | Node | the string an expression evaluates to: constants, `+`, interpolation, `string.Concat`/`Format` of constants, locals followed to a single assignment, depth 12. Unknown parts are `{}`. |
+| `inside(Node, Ancestor)` | both | Node lies within Ancestor's byte range in the same file |
+| `sql_touch(Text, Kind, Name)` | Text | the tables read and written, procedures executed and functions called by an SQL text, parsed by the SQL plugin's grammar (Kind `read write proc function`). Text the parser refuses gives `Kind = "unparsed"`. CTE names, table variables and temp tables are not tables. |
+| `route_join(A, B, R)` | A, B | a route template joined to a prefix (`~/` resets it) |
+| `route_fill(T, Name, Value, R)` | all but R | a template with the token `[Name]` or `{Name}` replaced |
+| `display(Ref, S)` | Ref | a `tref:` without `global::`, generic arguments as written |
+
+String-building built-ins (`eval_string`, `route_join`, `route_fill`, `display`) may not appear in a recursive
+component: the checker refuses that (`datalog.constructs_in_recursion`). That keeps the set of strings finite, the
+property `extractors-as-rules.md` asks for.
+
+### Where rule files live
+
+```
+rules/common/*.dl     language-neutral: dispatch, liveness, reachability, sinks, impact
+rules/csharp/*.dl     .NET framework knowledge
+rules/<lang>/*.dl     the same for every other language, as their extractors migrate
+rules/**/<name>.expected   the fixture: the rows the file must derive on the corpus
+```
+
+The rules sit in one tree, not under each plugin, for three reasons. Rules are store data rather than plugin code.
+`derive` loads one set and stratifies it as one program. And `common/` rules serve every language, so no plugin owns
+them. A file's header gives `% exports:`, `% languages:` (the zero-rows check is scoped by it) and `% task:`.
+
+### Framework files bind roles; shared rules do the work (NM-35)
+
+DI containers, mediators, message buses and web frameworks are all one shape: something registers a handler under
+a key, and a dispatch site finds the handlers for a key, possibly wrapped in a chain. A framework rule file therefore
+holds only **role bindings**: which members register, which members dispatch and with which key (a type argument,
+the run-time type of an argument, a string), which interfaces are handler contracts, which are wrappers and what
+their `next` is. The matching, ordering and chaining live once, in `rules/common`:
+
+| File | Derives | What it decides |
+|---|---|---|
+| `common/registry.dl` | `registered(Reg, Key, Impl, Order, Site)`, `dispatches_to(Site, Impl)` | key matching by subtype, interface and open generic closed under its constraints; run-time key types from `value-types.dl`; order and multiplicity (a duplicate registration delivers twice); fan-out to one or all; unmatched keys and never-dispatched registrations as unknowns |
+| `common/pipeline.dl` | `wraps(Site, Wrapper, Order)`, `next_of(Wrapper, Next)` | chains from a dispatch site through each applicable wrapper's `next` call to the terminal handler |
+| `common/keyed.dl` | `key_match(Provider, Consumer, Key)` | string keys: route templates, message identities, setting keys, with `route_match` and identity overrides |
+| `common/value-types.dl` | `may_be(Node, Type)` | the run-time types an expression may hold, through locals, ternary branches, assignments and parameters; `object`-typed values that cannot be narrowed are an unknown, never all types |
+
+A framework file that contains matching, ordering or chain logic is a review failure: that logic belongs in
+`common/`, where every library and language gets it. A second library of the same kind is supported by a binding
+file alone.
+
+## The capabilities
+
+Each catalogue line gives the base relations it reads, its rule file, its derived relations and its near-miss
+unknowns. In "Unknowns", a reason written with a dot is an `unknown` row. **Every exported head is also lowered to the
+existing fact vocabulary**, so the engine's `callers`, `effects` and `users` answer from C# with no change:
+
+| Derived row | Lowered to |
+|---|---|
+| a table read | `reads A sql.table:<name>` |
+| a table write | `writes A sql.table:<name>` |
+| a procedure call | `calls A sql.proc:<name>` |
+| a route | `provides H http:VERB /path` |
+| a message | `provides P msg:<type>` and `consumes C msg:<type>` |
+| a setting | `consumes A setting:<key>` |
+| a native call | `consumes A ffi:<entry>` |
+
+| # | Capability | Base relations | Rule file | Derives | Unknowns | Key |
+|---|---|---|---|---|---|---|
+| 1 | Loading any `.sln`, `.slnx` or `.csproj`; package references from `project.assets.json`; `packages.config` hint paths; load health; restore check | (code) | none | `unit(Project, Path, Status)` rows | `load.missing_project`, `load.unrestored`, `load.stale_hint`, `load.unresolved_type` (CS0246, CS0234, CS0012, CS0122, with counts) | NM-20 |
+| 2 | Symbol table, attributes, generics, metrics | the resolver relations above | none | none | none | NM-21 |
+| 3 | Calls: interface, abstract and virtual dispatch, narrowed by generic instantiation and by receiver hierarchy; library calls kept; delegates, reflection and `dynamic` named; expression-tree lambdas not executed | `call`, `receiver`, `implements_member`, `overrides`, `type_ref_arg`, `lambda` | `common/dispatch.dl`, `csharp/reflection.dl` | `dispatches(Site, Impl)`, `calls_resolved(A, B, Site)` | `dispatch.no_impl`, `dispatch.ambiguous` (with count), `call.delegate`, `call.reflection`, `call.dynamic` | NM-25 |
+| 4 | Liveness: built and used types, callbacks into members that implement contracts from outside the repository, constructors and initialisers reached by construction | `call` kind `create`, `implements_member`, `overrides`, `decl` | `common/liveness.dl` | `built(T)`, `used(T)`, `callback(T, M)` | `liveness.dead_override` | NM-25 |
+| 5 | DI registrations (Microsoft DI, Autofac, including lambda registrations and assembly scanning) | `call`, `call_type_arg`, `arg`, `lambda`, `value_type` | `csharp/di-microsoft.dl`, `csharp/di-autofac.dl` | `binds(Service, Impl, Lifetime, Site)`; feeds `built` | `di.scan_filtered` (a scan with a predicate lambda), `di.factory_opaque` | NM-28 |
+| 6 | Mediator: request to handler by type argument; send and publish sites by argument static type; notifications; pipeline behaviours, pre- and post-processors and exception handlers wrapping each send, closed or open generic, applied when the request satisfies the behaviour's type-parameter constraints, ordered by registration | `implements`, `type_ref_arg`, `type_param_constraint`, `implements_member`, `call`, `arg`, `value_type`, DI `binds` (NM-28) | `csharp/mediator.dl` | `handles(Request, Handler)`, `sends(Site, Request)`, `wraps(Request, Behaviour, Order)`, `calls` from the send to each wrapper and from a behaviour's `next` call to the next wrapper or the handler | `mediator.not_concrete`, `mediator.no_handler`, `mediator.unhandled_request`, `mediator.behaviour_unregistered`, `mediator.behaviour_order_unknown` | NM-29 |
+| 7 | Message bus: consumers by consumer interface; payload static type (ternary branches, object locals followed to their assignments); polymorphic match over bases and interfaces; identity override attribute; generic forwarders | `implements`, `type_ref_arg`, `call`, `call_type_arg`, `arg`, `value_type`, `assign`, `attribute` | `csharp/bus.dl` | `consumes_msg(Consumer, Msg)`, `publishes(Site, Msg)`, `forwarder(M, I)`, `delivers(Site, Consumer)` | `bus.no_consumer`, `bus.payload_not_concrete`, `bus.unpublished_consumer` | NM-29 |
+| 8 | ORM: context and set inventory, `[Table]` and fluent `ToTable`, keys, navigations, `Include` paths, join tables, table-per-type, `SaveChanges` as flush; model configuration excluded from sinks | `member_type`, `type_ref_arg`, `attribute`, `call`, `arg`, `eval_string`; runtime rows (14b) | `csharp/orm-ef.dl` | `entity(T, Ctx)`, `table_of(T, Table, Source)`, `navigation(T, P, Target)`, `orm_read(Site, T)`, `orm_write(Site, T)`, `flush(Site)` | `orm.table_by_convention` (the CLR name, without a runtime row), `orm.include_unresolved` | NM-30 |
+| 9 | SQL sinks: command text, command constructors, Dapper, raw-SQL APIs; constant folding; tables and procedures | `call`, `arg`, `assign`, `const_value`, `eval_string`, `sql_touch` | `common/sql.dl` (text to touches), `csharp/sql-ado.dl`, `csharp/sql-dapper.dl`, `csharp/sql-raw.dl` (which arguments are SQL) | `sql_text(Site, Text)`, `table_read(Fn, T, Site)`, `table_write(Fn, T, Site)`, `proc_call(Fn, P, Site)` | `sql.dynamic` (holes left), `sql.unparsed` | NM-30 |
+| 10 | Web routes: controllers, attribute and conventional routes, areas, minimal APIs and groups, filters and their hooks, model-binding validation | `decl`, `inherits`, `attribute`, `modifier`, `call`, `arg`, `const_value`, `route_join`, `route_fill` | `csharp/aspnet-mvc.dl`, `csharp/aspnet-minimal.dl`, `csharp/aspnet-filters.dl` | `route(Handler, Verb, Path, Site)`, `filter_of(Action, Filter)`, `binds_model(Action, Type)` | `route.template_dynamic`, `route.handler_unresolved` | NM-27 |
+| 11 | Logging and errors: log calls by level across logging libraries, catch sites, rethrows, silent catches | `call`, `receiver`, `catch`, `throw`, `inside` | `csharp/logging.dl` (a table of logging members and levels, as facts of the file), `common/catches.dl` | `log_call(Site, Fn, Level)`, `catch_logs(C)`, `catch_rethrows(C)`, `silent_catch(C)` | `log.unknown_level` | NM-31 |
+| 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Site, Alt, Text)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
+| 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name)`, `reaches(E, Fn)`, `sink(E, Kind, Target, Site)`, `reaches_bus(E, Fn, Depth)` (Depth < 8) | `reach.truncated` | NM-25 |
+| 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `csharp/config-reads.dl` | `manifest` rows; `reads_setting(Fn, Key, Site)` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
+| 14b | Runtime model oracle: an ORM's real mapping (pluralised names, implicit join tables) | `runtime_model(Ctx, Kind, A, B)` (base, from the oracle run) | read by `csharp/orm-ef.dl` | `table_of` Source `runtime` | `orm.runtime_unavailable` | NM-32 |
+| 15 | Change impact between two snapshots: changed members, split into logic and mechanical; entry points whose sinks moved | `body`, `decl`, `guard`; the reach rules of both snapshots | `common/impact.dl` | `changed(M, Class)`, `sinks_moved(E, Kind, Target, Side)` | `impact.unpaired` | NM-34 |
+| 16 | Parity gate | the `.expected` fixtures | `scripts/csharp-parity.sh` | none | a drift fails | NM-33 |
+
+The generic corpus that exercises every line is NM-23 (`corpus/dotnet`, extended; invented app, offline restore).
+
+### What stays code, and why
+
+| Code | Why it cannot be a rule |
+|---|---|
+| Loading, MSBuild evaluation, restore state (NM-20) | project evaluation is MSBuild's job; a rule copy would be wrong |
+| Every resolver relation (NM-21) | overload resolution, inference, generic construction, constant folding and interface mapping are the compiler's work |
+| `guard` | needs the control-flow graph |
+| `eval_string`, `sql_touch`, `route_join`, `route_fill`, `display` | they build strings or parse a language, which bottom-up Datalog must not do |
+| Reading configuration files into `manifest` (NM-26) | parsing; these are layer-1 data dialects |
+| The runtime oracle (NM-32) | it runs the program's own built model under the sandbox |
+| Pairing members across two snapshots (NM-34) | a diff over two stores; classification then reads `body` |
+
+Everything else is rules: which base type makes a controller, which interface makes a consumer, which method name
+writes, which logger member logs at which level.
+
+### Sketches
+
+Checked against `Noema/Query/Datalog/Syntax.lean`. `dispatches` covers interface calls, and the narrowing to a
+constructed interface is the `type_ref_arg` join in `impl_of`:
+
+```
+% exports: dispatches, unknown_no_impl
+% languages: csharp typescript
+% task: NM-25
+impl_of(M, I) :- implements_member(M, I).
+impl_of(M, I) :- overrides(M, I).
+impl_of(M, I) :- overrides(M, B), impl_of(B, I).
+dispatches(Site, M) :- call(Site, _, I, _), impl_of(M, I), !modifier(M, "abstract").
+unknown_no_impl(Site, I) :- call(Site, _, I, _), modifier(I, "abstract"), !dispatches(Site, _).
+```
+
+The consumer side of the bus, with no framework name in code:
+
+```
+% exports: consumes_msg
+% languages: csharp
+consumer_iface(D) :- decl(D, "type", "IConsumer", _, _), type_param(D, 0, _).
+consumes_msg(C, Msg) :- implements(C, R), type_ref(R, D), consumer_iface(D), type_ref_arg(R, 0, Msg),
+  !modifier(C, "abstract").
+```
+
+`consumer_iface` matches a library interface by its documentation id prefix in the real file. The sketch matches by
+name only to stay short, and is not the rule.
+
+## Retiring the C#-specific code
+
+Each step runs old and new on the corpus and compares the rows one for one, as `plugins/query/examples.sh` compares
+`callers-cents.dl` with the engine. A difference is settled, as a rule bug or a Lean bug, before the Lean path is
+deleted.
+
+| Code | Replaced by | Comparison | Key |
+|---|---|---|---|
+| `CsharpExport/Routes.lean` (minimal-API routes from layer-1 text) | `csharp/aspnet-minimal.dl` | the `provides` and `calls` rows of `noema-csharp route-facts` against the derived rows; `plugins/query/expected/callers-run-maintenance.txt` unchanged | NM-27 |
+| The route branch of `CsharpExport/Query.lean` (the `Map...` invocation check, which cuts 70 characters where the prefix is 65 and is never reached) | deleted with the above | none: it gives no rows today, which the comparison shows | NM-27 |
+| The `ffi:` branch of `Query.lean` (names the method rather than the entry point) | `csharp/ffi.dl`, over `attribute` rows of the import attributes (`EntryPoint` named argument, else the method name) | rows differ where an entry point is given; that is the fix, listed in the commit | NM-21 |
+| Interface-implementor guessing by documentation-id suffix | `common/dispatch.dl` over `implements_member` | old rows must be a subset of the new ones | NM-25 |
+| `CsharpExport/SqlLinks.lean` and the `text` record | `csharp/sql-*.dl` plus `sql_touch`; the `text` record is kept for layer 3 (agreement) only | `noema-csharp sql` output against `table_read`/`table_write`/`proc_call` | NM-30 |
+| The exporter's corpus project list and SchemaGen special case | NM-20 loading; source generators run through the compilation's own generator drivers from the project's analyzer references | the corpus export's census unchanged | NM-20 |
+
+The layer-3 work (translation, agreement, coverage) is untouched. It reads the `body` operation records, which stay.
+
+## Owner decisions (2026-12-15, NM-19)
+
+All seven questions raised with this design were decided as recommended:
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | How resolver rows are stored | `row` lines in the existing fact files, committed as `q.Row` objects per relation and file |
+| 2 | Rule set and snapshot id | the rule set's id is kept beside the snapshot id; `derive` stamps each derived row with it |
+| 3 | Heuristic matches | precise rules give facts; a heuristic match (a table named after its class, a `*Repository<T>` shape, a literal that only looks like SQL) gives an `unknown` row with the hint, never a fact or a confidence grade |
+| 4 | String-building built-ins | `eval_string`, `route_join`, `route_fill` and `display` are allowed in non-recursive strata only, and the evaluator checks it |
+| 5 | Running the program's own code for the ORM oracle (NM-32) | allowed, opt-in per ingest, sandboxed (`execWork`), recorded in the trust ledger |
+| 6 | .NET Framework projects | the reference-assembly and web-targets packages are staged as pinned toolchain objects under the SDK's MSBuild; no Visual Studio install is required |
+| 7 | Where guards come from | the exporter, from Roslyn's control-flow graph |

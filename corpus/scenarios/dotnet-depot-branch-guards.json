@@ -1,0 +1,33 @@
+{
+  "slug": "dotnet-depot-branch-guards",
+  "title": "Conditions that guard calls and sinks",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/WorkOrderOpened.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/WorkOrdersController.cs",
+    "dotnet-depot/Quarry.Depot.Data/Sql/PartsLedger.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/Controllers/SummaryController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Dispatch/DepotDispatcher.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Many sinks run only under a condition, often expressed as an early return whose negation guards everything after it; the guard of a site is an OR of ANDs over the enclosing ifs, ternaries and returns.",
+  "expected": [
+    "OpenWorkOrderHandler.Handle: LogWarning is guarded by asset.Retired; AddAsync and the Publish of WorkOrderOpened are guarded by NOT asset.Retired (early return).",
+    "PublishRepairRequest.Handle: new RepairEscalated under notification.Urgent; new RepairRequested under NOT notification.Urgent; the Publish is unguarded.",
+    "RepairRequestedConsumer.Consume: the Publish of PartsReordered is guarded by request.Fault containing \"blade\"; the Publish of RepairCompleted is unguarded.",
+    "RequireDepotKeyAttribute.OnActionExecutionAsync: the 401 result is guarded by (expected is null) OR (header != expected); next() is guarded by (expected is not null) AND (header == expected).",
+    "ReportPluginLoader.Render: LogWarning under type is null; CreateInstance and Invoke under NOT (type is null).",
+    "WorkOrdersController.Open: Send(OpenWorkOrder) under ModelState.IsValid.",
+    "PartsLedger.ListSorted: LogWarning under the column not being in SortableColumns; the dynamic SQL runs unguarded.",
+    "SummaryController.Index: the EF6 query is guarded by AppSettings Counter:ReportsEnabled == \"true\".",
+    "DepotDispatcher.RunOnceAsync: the outbox adds of InventoryCounted are guarded by count (the --count argument of Main)."
+  ]
+}

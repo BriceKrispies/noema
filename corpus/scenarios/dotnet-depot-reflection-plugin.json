@@ -1,0 +1,21 @@
+{
+  "slug": "dotnet-depot-reflection-plugin",
+  "title": "Report formatter loaded by type name from configuration",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs",
+    "dotnet-depot/Quarry.Depot.Web/appsettings.json",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/HomeController.cs"
+  ],
+  "category": "reflection",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "The formatter type is an assembly-qualified name in appsettings.json; only joining that string to a type in the same assembly shows that CsvReportFormatter.Render runs on GET Home/Shortages.",
+  "expected": [
+    "Depot:Plugins:ReportFormatter is \"Quarry.Depot.Web.Diagnostics.CsvReportFormatter, Quarry.Depot.Web\", which names a type that exists.",
+    "ReportPluginLoader.Render invokes the public instance method Render of that type through MethodInfo.Invoke.",
+    "Without the configuration join the call is a reflection unknown; with it the candidate target is CsvReportFormatter.Render."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "slug": "dotnet-depot-logging-errors",
+  "title": "Log calls by level across three libraries; logged, rethrown and silent catches",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Data/Sql/PartsLedger.cs",
+    "dotnet-depot/Quarry.Depot.Data/Sql/QuoteCache.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/PartsCatalog.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/WorkOrderOpened.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/LoggingBehavior.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/RequestProcessors.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/PartsConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/CounterRepository.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Global.asax.cs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "Logging goes through Microsoft.Extensions.Logging extension methods, Serilog's static Log and contextual loggers, and log4net ILog; a silent catch is one that neither logs nor rethrows, which can only be told after knowing which calls are log calls.",
+  "expected": [
+    "Microsoft.Extensions.Logging calls by level: LogDebug (LoggingBehavior, StampRequestPreProcessor, ConsumerTimingBehavior, PartsEndpoints filter), LogInformation (AuditActionFilter, LoggingBehavior, CloseWorkOrderPostProcessor, RepairRequestedConsumer, LogNotifier, DepotDispatcher), LogWarning (OpenWorkOrderHandler, PartsLedger.ListSorted, ReportPluginLoader, CacheOpeningQuote, RepairEscalatedConsumer), LogError (PartsLedger.Reorder, OpenWorkOrderHandler, LoggingBehavior, AuditActionFilter, PartsReorderedConsumer).",
+    "Every MediatR notification handler (Web and worker) also logs \"notified {Notification}\" with LogInformation.",
+    "Serilog calls: Log.Fatal and Log.CloseAndFlush (Web Program), Log.Error and CloseAndFlushAsync (Worker Main), Information through a ForContext<DepotEventAuditConsumer> logger, Log.Warning (ToolRetiredConsumer).",
+    "log4net calls: Info and Error (CounterApplication), Error (CounterRepository.CheckOut), Warn (LoanSql.MembersWithSkill), InfoFormat and Error (CounterAuditAttribute), Warn and DebugFormat (SummaryController).",
+    "Logged and rethrown (throw;): Web Program top-level catch, PartsLedger.Reorder, OpenWorkOrderHandler.Handle, LoggingBehavior.Handle, CounterRepository.CheckOut.",
+    "Wrapped and rethrown without logging: PartsReorderedConsumer.Consume (SupplierUnavailableException).",
+    "Handled by the mediator, not by a catch: an InvalidOperationException from CloseWorkOrder's pipeline is turned into the answer false by CloseWorkOrderMissingHandler (after LoggingBehavior has logged and rethrown it).",
+    "Logged and swallowed: CacheOpeningQuote.Handle, RepairEscalatedConsumer.Consume (per notifier), Worker Program.Main (returns 1), LoanSql.MembersWithSkill.",
+    "Silent catches (no log, no rethrow, nothing in the handler logs): PartsCatalog.OnHand (catch-all, returns 0), QuoteCache.Get (SqliteException, returns null), LoanSql.Touch (empty catch)."
+  ]
+}

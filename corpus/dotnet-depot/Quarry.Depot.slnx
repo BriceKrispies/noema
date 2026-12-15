@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="Quarry.Depot.Contracts/Quarry.Depot.Contracts.csproj" />
+    <Project Path="Quarry.Depot.Data/Quarry.Depot.Data.csproj" />
+    <Project Path="Quarry.Depot.Web/Quarry.Depot.Web.csproj" />
+    <Project Path="Quarry.Depot.Worker/Quarry.Depot.Worker.csproj" />
+    <Project Path="Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj" />
+  </Folder>
+</Solution>
