@@ -135,6 +135,12 @@ def regression_queries_and_rollback(tmp, api, config):
     api.edit([rename], "--base", str(old_base), refusal="stale project revision")
     if api.snapshot() != baseline:
         raise ValueError("Stale plan changed project revision or sources")
+    replace = {"op": "replace-expression", "file": decl, "symbol": "measure", "old": "value + 1"}
+    api.edit([{**replace, "expression": "missingValue"},
+              {**replace, "old": "missingValue", "expression": "value + 2"}],
+             "--out", failed_checkout, refusal="project diagnostics")
+    if failed_checkout.exists() or api.snapshot() != baseline:
+        raise ValueError("A later repair masked an invalid intermediate compiler state")
 
     # Keep the sources intact but install a valid, incomplete compiler graph.
     # Recomputing and comparing original facts must still precede publication.
