@@ -192,6 +192,10 @@ def models():
         rows.append(["M:System.Linq.Enumerable.ToList``1", zs(l)])
     for a in [0, 1, -1, 2147483647, -2147483648, 65536]:
         rows.append(["OP:ExplicitNarrowing(System.Int64,System.Int32)", f"l:{a}"])
+    # the params form (netstandard2.0's only TrimStart): an empty array trims white space (NM-20)
+    for t in ["", "   x ", "\t\n x", "aabx", "ab", "\u3000y", "\u00a0 z"]:
+        for cs in [[], [0x20], [0x61, 0x62], [0x9, 0xA], [0x3000]]:
+            rows.append(["M:System.String.TrimStart(System.Char[])", f"s:{hx(t)}", "a:" + ",".join(str(c) for c in cs)])
     write("models.cases.tsv", rows)
 
 

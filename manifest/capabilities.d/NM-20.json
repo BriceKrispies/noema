@@ -1,0 +1,27 @@
+[
+ {
+  "capability": "C# exporter loads any .sln, .slnx or C# project through the SDK's MSBuild in its own process (restore, build, design-time Compile with the compiler command line), so sources, defines, language version, nullable, references, analyzers, generators, additional files and analyzer configs come from the project; no project names are built in",
+  "status": "implemented",
+  "modules": [
+   "plugins/csharp/exporter/NoemaCsExport/Loader.cs",
+   "plugins/csharp/exporter/NoemaCsExport/LoadSupport.cs",
+   "plugins/csharp/exporter/NoemaCsExport/Program.cs"
+  ],
+  "limitations": [
+   "Source generators built against a newer Roslyn than the exporter's 4.11 are refused by Roslyn and recorded as analyzer newer-compiler; the .NET 10 LibraryImport and GeneratedRegex generators are among them",
+   "packages.config is restored by the exporter itself from local sources (RestoreSources, the global packages folder, local nuget.config sources) into the solution's packages folder; repositoryPath in nuget.config is not read",
+   "A project with no design-time command line is loaded from its evaluation (load mode evaluation), which may miss compiler arguments that targets add"
+  ]
+ },
+ {
+  "capability": "Load health as data in NSEM 2: load, unloaded, loaded, analyzer, loadproblem and loaddiag records with census keys, decoded and re-encoded byte for byte by noema-csharp and listed by noema-csharp check",
+  "status": "implemented",
+  "modules": [
+   "CsharpExport.Model",
+   "CsharpMain"
+  ],
+  "limitations": [
+   "loaddiag records only the unresolved-name diagnostics CS0012, CS0234, CS0246 and CS0518"
+  ]
+ }
+]

@@ -95,6 +95,17 @@ def findings (recs : List Rec) : List String :=
       some s!"effect {r.toks.getD 1 ""} in {unhex (r.toks.getD 0 "")} at {loc r 3 4} ({unhex (r.toks.getD 2 "")})"
     | "refusal" =>
       some s!"refusal {unhex (r.toks.getD 1 "")} in {unhex (r.toks.getD 0 "")} at {loc r 2 3}"
+    -- what did not load (NM-20)
+    | "unloaded" =>
+      some s!"unloaded {r.toks.getD 1 ""} {unhex (r.toks.getD 0 "")} ({unhex (r.toks.getD 2 "")})"
+    | "loadproblem" =>
+      some s!"load {r.toks.getD 0 ""} {unhex (r.toks.getD 1 "")} ({unhex (r.toks.getD 2 "")})"
+    | "loaddiag" =>
+      some s!"unresolved {r.toks.getD 0 ""} at {loc r 1 2} ({unhex (r.toks.getD 6 "")})"
+    | "analyzer" =>
+      let st := r.toks.getD 1 ""
+      if st == "generators" || st == "no-generators" then none
+      else some s!"analyzer {st} {unhex (r.toks.getD 0 "")} ({unhex (r.toks.getD 3 "")})"
     | _ => none
 
 def countTags (recs : List Rec) : List (String × Nat) :=

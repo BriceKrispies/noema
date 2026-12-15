@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Run the C# export (WG-6542) through the Noema RPC, as two tool runs (see export-quarry.sh):
+"""Run the C# export (WG-6542) through the Noema RPC, as tool runs (see export-quarry.sh):
 
   1. tool.dotnet-quarry-build: `msbuild -restore -t:Build` of the exporter; the files the export loads come back as
      output blobs (their paths are listed in out/csharp/published.txt);
-  2. tool.dotnet-quarry-export: the staged dotnet.exe runs the built NoemaCsExport.dll on the corpus, the blobs of
-     step 1 are its inputs; the export comes back as an output blob and is copied to OUT.nsem.
+  2. tool.dotnet-csharp-export: the staged dotnet.exe runs the built NoemaCsExport.dll, which loads the entry it is
+     given (corpus/dotnet/Quarry.sln) through the SDK's MSBuild (NM-20); the blobs of step 1 and the sources are its
+     inputs; the export comes back as an output blob and is copied to OUT.nsem. It runs twice, and the two exports
+     must be the same bytes;
+  2b. the same tool on the adversarial fixture project, to OUT-fixture.nsem;
+  2c. the same tool on corpus/dotnet-depot/Quarry.Depot.slnx, to OUT-depot.nsem;
+  3. tool.dotnet-quarry-agree: the agreement oracle on every cases file.
 
     python -I plugins/csharp/scripts/run-export.py OUT.nsem
 
@@ -15,6 +20,7 @@ import json, os, shutil, subprocess, sys
 
 NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
 TREES = ["plugins/csharp/exporter/NoemaCsExport", "plugins/csharp/fixture", "corpus/dotnet"]
+DEPOT = "corpus/dotnet-depot"
 CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv", "regex.cases.tsv",
                                                       "TryFeeInputs.cases.tsv", "Shape.cases.tsv", "ReservedMinutes.cases.tsv", "OpenReservations.cases.tsv",
                                                       "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv",
@@ -85,26 +91,46 @@ def main():
     if missing:
         sys.exit(f"the build did not publish: {missing}")
 
-    # 2. the export: the built program and its references are inputs (by blob), the corpus is text
+    # 2. the export: the built program and its references are inputs (by blob), the corpus is text; run twice, and
+    # the two exports must be the same bytes
     inputs = source_inputs(TREES[2:])
     for p in published:
         inputs[p] = {"blob": blobs[p]["sha256"]}
-    (export,) = session([run_request(2, "tool.dotnet-quarry-export", ["out/exporter/NoemaCsExport.dll", "out/export.nsem"], inputs)])
-    check("export", export)
-    o = [x for x in export["outputs"] if x["path"].endswith("export.nsem")][0]
+    shas = []
+    for run in (1, 2):
+        (export,) = session([run_request(2, "tool.dotnet-csharp-export",
+                                         ["out/exporter/NoemaCsExport.dll", "corpus/dotnet/Quarry.sln", "out/export.nsem"], inputs)])
+        check(f"export (run {run})", export)
+        o = [x for x in export["outputs"] if x["path"].endswith("export.nsem")][0]
+        shas.append(o["sha256"])
+    if shas[0] != shas[1]:
+        sys.exit(f"exporting twice gave different bytes: {shas[0]} {shas[1]}")
     shutil.copyfile(o["blob"], out)
-    print("wrote", out, o["sha256"], o["size"])
+    print("wrote", out, o["sha256"], o["size"], "(identical in both runs)")
 
     # 2b. the fixture export (WG-6691): the same program on the adversarial fixture project, to OUT-fixture.nsem
     finputs = {k: v for k, v in source_inputs(TREES[1:2]).items() if k.startswith("plugins/")}
     for p in published:
         finputs[p] = {"blob": blobs[p]["sha256"]}
-    (fexp,) = session([run_request(2, "tool.dotnet-fixture-export", ["out/exporter/NoemaCsExport.dll", "out/fixture.nsem"], finputs)])
+    (fexp,) = session([run_request(2, "tool.dotnet-csharp-export",
+                                   ["out/exporter/NoemaCsExport.dll", "plugins/csharp/fixture/Semantics/Semantics.csproj", "out/fixture.nsem"], finputs)])
     check("fixture export", fexp)
     fo = [x for x in fexp["outputs"] if x["path"].endswith("fixture.nsem")][0]
     fixture_out = out.replace(".nsem", "-fixture.nsem")
     shutil.copyfile(fo["blob"], fixture_out)
     print("wrote", fixture_out, fo["sha256"], fo["size"])
+
+    # 2c. the Depot solution (NM-20): five projects, one of them .NET Framework 4.8, to OUT-depot.nsem
+    dinputs = source_inputs([DEPOT])
+    for p in published:
+        dinputs[p] = {"blob": blobs[p]["sha256"]}
+    (dexp,) = session([run_request(2, "tool.dotnet-csharp-export",
+                                   ["out/exporter/NoemaCsExport.dll", DEPOT + "/Quarry.Depot.slnx", "out/depot.nsem"], dinputs)])
+    check("depot export", dexp)
+    do = [x for x in dexp["outputs"] if x["path"].endswith("depot.nsem")][0]
+    depot_out = out.replace(".nsem", "-depot.nsem")
+    shutil.copyfile(do["blob"], depot_out)
+    print("wrote", depot_out, do["sha256"], do["size"])
 
     # 3. the agreements (WG-6542): each cases file runs in the built program (its name picks the function or the
     # library models); the outputs come back as a blob and are copied next to the cases
