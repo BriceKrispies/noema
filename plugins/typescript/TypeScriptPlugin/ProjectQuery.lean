@@ -76,10 +76,12 @@ private def nonempty (j : J) (k : String) : Except String String := do
 private def scope (p : String) := dialect ++ ":" ++ p ++ ":"
 
 private def symbolRelations := ["calls","references","reads","writes","exports","exports-value","exports-type",
-  "export-binding","binding-target","signature","type-declaration","index-signature"]
+  "export-binding","binding-target","signature","type-declaration","index-signature",
+  "return-field","value-field","left-binding","right-binding"]
 private def textRelations := ["type","export-name","constant","type-member","binding-name","export-space",
   "import-form","import-usage","import-module","checker-property","checker-symbol-property","checker-property-count",
-  "index-key-type","index-value-type","signature-count","signature-return-type"]
+  "index-key-type","index-value-type","signature-count","signature-return-type",
+  "field-path","field-type","binary-operator"]
 
 /-- Only the named project's products can be removed or replaced on its next
 commit. Standard schemas are shared and checked for identical contents. -/

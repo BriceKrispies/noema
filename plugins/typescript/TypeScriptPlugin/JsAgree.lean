@@ -631,13 +631,15 @@ structure Case where
 
 def parseCase (line : String) : Option Case :=
   match line.splitOn "\t" with
-  | id :: key :: rest =>
+  | id :: key :: rest => do
+    guard (!id.isEmpty && !key.isEmpty && (rest.filter (· == "turns")).length <= 1)
     let (hostF, argF) := (rest.filter (· != "turns")).partition (·.startsWith "host:")
-    (argF.mapM parseArg).bind fun args =>
-      let ans := match hostF with
-        | [h] => (dropStr h 5).splitOn "|" |>.filter (· != "") |>.mapM parseHostAnswer
-        | _ => some []
-      ans.map fun answers => { id := id, key := key, args := args, answers := answers }
+    let args ← argF.mapM parseArg
+    let answers ← match hostF with
+      | [] => some []
+      | [h] => ((dropStr h 5).splitOn "|").mapM parseHostAnswer
+      | _ => none
+    return { id, key, args, answers }
   | _ => none
 
 /-- Agreement of the reference machine with the expectations: the count of agreeing cases and one line per disagreement. -/
@@ -654,16 +656,28 @@ def agreeAll (P : Program) (cases : List String) (expected : Std.HashMap String 
         else (acc.1, acc.2 ++ [s!"DISAGREE {c.id} {c.key} expected={want} actual={actual}"]))
     (0, [])
 
-/-- The expectations: `id TAB output` lines. -/
-def parseExpected (text : String) : Std.HashMap String String :=
-  (text.splitOn "\n").foldl (fun (m : Std.HashMap String String) (l : String) =>
-    match (rtrimStr l).splitOn "\t" with
-    | id :: rest => if rest.isEmpty then m else m.insert id ("\t".intercalate rest)
-    | _ => m) {}
-
-/-- The cases: nonempty lines, with a trailing carriage return removed. -/
+/-- Preserve every field and row. Only CRLF and the final line terminator are framing. -/
 def caseLines (text : String) : List String :=
-  ((text.splitOn "\n").map rtrimStr).filter (!·.isEmpty)
+  let rows := (text.replace "\r\n" "\n").splitOn "\n"
+  if rows.getLast? == some "" then rows.dropLast else rows
+
+/-- Check the ordered bijection before constructing the lookup table. In particular a
+second, correct recording cannot mask a disagreement under the same id (WG-7066). -/
+def parseExpected (cases : List String) (text : String) : Except String (Std.HashMap String String) := do
+  let rows := caseLines text
+  if cases.isEmpty || rows.length != cases.length then
+    throw s!"expected one result per case, got {rows.length} results for {cases.length} cases"
+  let mut seen : Std.HashSet String := {}
+  let mut entries := []
+  for line in cases, row in rows do
+    let id := (line.splitOn "\t").headD ""
+    if id.isEmpty || seen.contains id then throw s!"empty or duplicate case id '{id}'"
+    seen := seen.insert id
+    let actual :: fields := row.splitOn "\t" | throw s!"missing result for {id}"
+    if actual != id then throw s!"expected result for {id}, got '{actual}'"
+    if fields.isEmpty || fields.length > 2 || fields.any (·.isEmpty) then throw s!"malformed result for {id}"
+    entries := (id, "\t".intercalate fields) :: entries
+  return Std.HashMap.ofList entries
 
 /-- Literal values: `text TAB hex` lines from Node (`Number(text)`), checked against the translation's decimal reading. -/
 def literalCheck (lines : List String) : Nat × List String :=

@@ -1,5 +1,90 @@
 # TypeScript and JavaScript plugin: formats and the agreement oracle
 
+## Editing a native function result (WG-7069)
+
+The project commands below accept a Noema definition as the edit. The project
+remains the single store of record. A read translates its verified writer
+inputs and returns the definition, its revision identity, parameter reads,
+editable result sites, direct callers and a count of unresolved calls across
+the project. A preview verifies the new meaning and shows the source line
+that would change. Apply repeats the checks, compares the entire preview
+and commits the source and regenerated queries together. Checkout is separate.
+
+Build `noemats`, `noemaquery`, `noemalang` and `noemasandboxdemo`. Use the
+pinned compiler and Node installation with the Windows sandbox executable
+next to `noema-ts`. Run from the repository root. This example uses a fresh
+database and the direct widget cases. The full regression example, including
+the host recordings and a reverse edit, is in
+[check-typescript-native.py](../../scripts/check-typescript-native.py).
+
+```sh
+noema-ts project ingest --db web.db --repo web --root corpus/web
+noema-ts project native-read --db web.db --repo web --file src/widgets/load.ts --symbol resolveWidgetName > widget.json
+```
+
+Keep the returned `target` intact. It identifies the local store, project,
+revision, snapshot, function, original definition and translator inputs.
+Create a plan with that target, the edited `definition` string and a
+`changes` object. Keys are case IDs. Each value is a pair of exact before
+and after outcomes using the agreement encoding. Omitted cases must be
+unchanged. This Python example changes only the result of the membership
+test in the Noema equation.
+
+```python
+from pathlib import Path
+import json
+
+view = json.loads(Path("widget.json").read_bytes())
+old = "app(ref(js.lib.includesV), X3, X1) -> X1"
+new = "app(ref(js.lib.includesV), X3, X1) -> X5"
+assert view["definition"].count(old) == 1
+definition = view["definition"].replace(old, new)
+pairs = {"w0124": ["laser-panel", "basic-card"],
+         "w0126": ["laser-panel", "heavy-gauge"],
+         "w0127": ["heavy-gauge", "basic-card"], "w0145": ["a", "d"]}
+changes = {k: ["str:" + v.encode("utf-16be").hex() for v in pair]
+           for k, pair in pairs.items()}
+plan = dict(target=view["target"], definition=definition, changes=changes)
+Path("plan.json").write_text(json.dumps(plan), encoding="utf8")
+rows = Path("plugins/typescript/agreement/web.cases.tsv").read_bytes().splitlines()
+key = b"src/widgets/load.ts:resolveWidgetName"
+Path("direct.tsv").write_bytes(b"".join(r + b"\n" for r in rows if r.split(b"\t")[1] == key))
+```
+
+```sh
+noema-ts project native-preview --db web.db --repo web --plan plan.json --cases direct.tsv > preview.json
+noema-ts project native-apply --db web.db --repo web --plan plan.json --cases direct.tsv --receipt preview.json
+```
+
+Inspect `diff`, `callers` and `evidence` in the preview before applying.
+Use the returned `rev` with `project write --base REV --db web.db --repo web
+--out NEW_DIRECTORY`. To reverse an edit, read the new revision and submit
+the old equation with reversed outcome pairs. Reusing a stale target fails.
+
+Only direct named exports with simple typed parameters, an explicit
+`string` return type, strict null checks and supported synchronous return
+trees are eligible. A native result path uses `T` and `F` for conditional
+arms. Each step must agree with the compiler's return tree. The plugin
+checks the resolved parameter, its flow type and its concrete identifier
+terminal. It replaces one return read and preserves the other terminals and
+their trivia. Consistent binder renaming is a no-op. Changing a guard,
+an argument, a receiver or multiple results is refused. Every construct
+must translate, and the whole retranslated runtime must equal the requested
+program. This is a structural check. Runtime agreement is bounded by the
+cases supplied.
+
+Include both a changed direct call and an unchanged control. To replay a
+recorded project suite, also pass the same `--regression BUNDLE.json` to both
+commands. Its `cases` field is the original cases TSV text, which must be
+a prefix of the supplied rows. Its `baseline` is the recorded outcome TSV,
+which must match one complete side. Its `importMap` contains the HTML for
+the instrumented run. Its `supplemental` contains a completed host tape
+for every recorded `nohost` stop in order, preserving the inputs and original
+answers and suffixing each ID with `.complete`. Stops are negative controls.
+The target also runs as a direct uninstrumented export selected by the
+compiler's source-to-output mapping. Unknown callers and untested inputs
+carry no behavioral guarantee.
+
 ## Checked project ingestion and store edits
 
 Build `noemats` and `noemaquery`. Put the built executables on `PATH` and set
@@ -46,13 +131,34 @@ identifies a unique-symbol key by its declaration, with an explicit unknown
 if the checker supplies no declaration. `checker-property-count` counts both
 kinds of property. Follow `index-signature` to read the paired `index-key-type`
 and `index-value-type` of each open index signature on the instantiated type.
+
+For identifier variables, follow `value-field` to the fields of their instantiated
+record type. For named functions with bodies, use `return-field`. Each target is
+a `CheckerField` with a JSON array of property names in `field-path` and the
+instantiated type spelling in `field-type`. The array distinguishes a dotted
+property name from nested keys. Arrays, tuples, callable types and external
+objects stay leaves. Recursive paths, symbol keys and expansion limits (16
+levels or 512 properties per root) produce explicit unknowns. Check those
+before treating the list as complete.
+
+Join `binary-operator` with `left-binding` or `right-binding` on the owner and
+operator span using `fact_span`. The operand facts identify a direct identifier
+or property binding. Compound operands have no single binding.
+
 Use `noema-query --db web.db --repo web call-sites NAME --file PATH` to list
 identifier calls bound to a particular declaration. Add `--also-prefix PREFIX`
 to see other bindings with similar spellings or unresolved matches. Each row
 includes the original callee token and its one-based UTF-16 position.
-Projects ingested before this index was introduced can populate it by writing
+Projects ingested before these indexes were introduced can populate them by writing
 their stored sources to a new directory and ingesting that directory under
 the same project name.
+
+The extended checks require `noemalang`. Run `python scripts/check-typescript-project.py`
+for Quarry and `python scripts/check-typescript-semantic.py` for the cumulative
+query and edit cases. Both reimport canonical Noema clauses into a fresh database,
+omitting only identical built-in declarations. This checks the stored syntax, query
+facts and literal definitions. Function execution via `observe` still lowers the
+reconstructed TypeScript project.
 
 `noema-ts project show --db web.db --repo web --file PATH` prints the current
 source of one file. `project edit --plan edits.json --out NEW_DIRECTORY`

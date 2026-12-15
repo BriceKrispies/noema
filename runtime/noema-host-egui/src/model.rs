@@ -287,6 +287,8 @@ pub enum Node {
     Panel { rect: Rect, fill: Color, edge: Color, edge_width: f64, radius: u8 },
     /// a button whose content is a face
     FaceButton { id: u32, at: At, rect: Rect, label: Label, face: Face, enabled: bool, selected: bool, tip: Tip },
+    /// A `FaceButton` for a cell of a grid: painted with no frame, its whole rectangle filled on hover, press or `selected`.
+    CellButton { id: u32, at: At, rect: Rect, label: Label, face: Face, enabled: bool, selected: bool, tip: Tip },
     /// the closed face and a host-drawn popup of options; `Choice(id, index)` when one is picked
     Dropdown { id: u32, at: At, rect: Rect, label: Label, face: Face, options: Vec<Choice>, selected: u32, enabled: bool, tip: Tip },
     /// a box and a text; `Toggled(id, on)` with the value the click would give
@@ -465,7 +467,7 @@ impl Frame {
             for n in ns {
                 match n {
                     Node::Panel { edge_width, .. } => finite(*edge_width, "panel edge width")?,
-                    Node::FaceButton { id, face: f, .. } | Node::Tab { id, face: f, .. } => { face(f, slots)?; ids.push(*id) }
+                    Node::FaceButton { id, face: f, .. } | Node::CellButton { id, face: f, .. } | Node::Tab { id, face: f, .. } => { face(f, slots)?; ids.push(*id) }
                     Node::Dropdown { id, face: f, options, selected, .. } => {
                         face(f, slots)?;
                         if options.is_empty() || *selected as usize >= options.len() { return Err(ModelError::Dropdown { id: *id }); }

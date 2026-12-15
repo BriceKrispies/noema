@@ -66,6 +66,29 @@ the two edge colours, the edge width and the content offset of the table above, 
 while the primary pointer button is held on it.
 
 
+### 2.2 Cell controls (WG-7007, ADR-1648 item 13)
+
+Rows, cells and menu items are not buttons (`color.md` section 3.1), and a button in a toolbar, bar or form keeps the frame of section 2.1. A control
+in a cell of a grid (the timeline's eye, lock and layer mode, and its header options) is a **cell control**: a Noema `CellButton`, which has
+the fields of a `FaceButton` and is drawn with no frame. Its rectangle is the cell's interior (the cell less its left and top grid line:
+23 x 23 at Standard density, 19 x 19 at Compact). It paints only its rectangle, to every edge of it and no pixel outside, with no stroke, radius,
+gap, inset, bevel or content offset.
+
+| State | Fill of the whole rectangle | Face |
+|---|---|---|
+| Rest | none (the surface behind shows: the cells' `raised`, or the active row's `grid_cross`) | the glyph in its rest colours |
+| Hovered | `hover` (`Style.widgets[hovered].weak_bg_fill`) | the glyph in its hover colours |
+| Held | `pressed` (`Style.widgets[active].weak_bg_fill`) | the glyph does not move |
+| Latched (`selected`) | `pressed`, at rest and when hovered (hover never makes a latched cell look less latched) | the glyph in its pressed colours |
+| Disabled | none in every state, no hover and no pressed fill | the glyph in `icon_disabled` |
+| Keyboard focus | unchanged fill, plus a 1 pt `text_primary` ring inset 2 points inside the rectangle on all four sides | unchanged |
+
+Priority: disabled, held, latched, hovered, rest. A control whose state is a different glyph (an eye and a closed eye, a lock and an unlocked lock,
+the three layer modes) is never `selected`, so it can never take the latched fill or the accent look of a tool button; a control with one glyph and a
+latched state (Onion skin) shows it as the latched fill. The focus ring is inside the rectangle because a cell has no gap: the ring outside it, as
+`tokens.md` section 10 draws it for a control with a gap, would cover the grid lines and the neighbouring cell. The ring is `text_primary` (7.7:1
+or more on every cell fill) and not `focus_ring`, which is 2.39:1 on the dark active row.
+
 ## 3. Tooltip and explainer (WG-6857, ADR-1553)
 
 A tooltip names what the pointer rests on. The explainer is the same tooltip expanded in place into a longer text: what the element does, how
@@ -263,7 +286,7 @@ points; `tokens.md` section 4.1 gives the spacing as tokens.
 | Focus | the 1 pt focus outline of `tokens.md` section 10 inside the tab rectangle |
 | Disabled | label and icon `text_disabled`, no hover fill |
 
-Contrast: `text_primary` on `panel` 12.52, `text_secondary` on `sunken` 7.52, `text_primary` on `hover` 10.20, `accent` on `panel` 4.31 (dark; light
+Contrast: `text_primary` on `panel` 12.52, `text_secondary` on `sunken` 7.52, `text_primary` on `hover` 8.65, `accent` on `panel` 4.31 (dark; light
 4.57). The edge is a shape cue of 1.2 to 1.7 against its neighbours and is not the sole carrier of the state: the accent bar, the
 `text_primary` and bolder label and the open join carry it independently.
 
@@ -331,9 +354,9 @@ Zoom range and frame widths are defined by the timeline behaviour owner; the sty
 hold at any zoom. The pixel timeline `ui:panel.timeline` (`panels/animation-timeline.md` section 7, ADR-1648)
 takes them with differences of its own: its default column is 24 pt (zoom 2), so each frame cell is
 square and numbered; its playhead is 2 pt of `accent`; a cel is a 12 pt filled dot in a cell with no fill, an empty
-crossing is a faint 12 pt hollow ring in `text_disabled`, and the active cel is the lighter `cel_active` fill with its dot (or a `text_primary` ring), never an outline; the current frame's
-column and the active layer's row, name cell included, are tinted the muted slate `grid_cross` (the cross-hair, distinct from `hover`), the current frame's header cell and the active name cell carrying a 2 pt `accent` bar (the tab rule's family, ADR-1649); one 1 pt `grid_line` outline encloses the grid and its empty area; its header row is in the rows' `raised` tone,
-set apart by the grid line under it; the grid ends at the last frame, and the body beside and below it is the same flat `raised` field (ADR-1648 item 11); and a 1 pt `grid_line` line is on every frame cell edge. Key markers are 8 px across. The pointer target of a key is the timeline cell that
+crossing is empty (only the active empty cell shows its `text_primary` ring, ADR-1648 item 13), and the active cel is the lighter `cel_active` fill with its dot (or that ring), never an outline; the current frame's
+column and the active layer's row, every cell of it included, are tinted the muted slate `grid_cross` (the cross-hair, distinct from `hover`), the current frame's header cell and the active row's first cell carrying a 2 pt `accent` bar (the tab rule's family, ADR-1649); one 1 pt `grid_line` outline encloses the grid and its field; its header row is in the rows' `raised` tone,
+set apart by the grid line under it; the grid ends at the last frame, and the body beside and below it is the `grid_field`, a grey set apart from the cells (ADR-1648 item 13); a 1 pt `grid_line` line is on every cell edge, the layer columns and the name column included; and the eye, lock and layer mode are frameless cell controls (section 2.2). Key markers are 8 px across. The pointer target of a key is the timeline cell that
 contains it: a 12 pt wide by `timeline_row_h` rectangle, class E2 of ADR-0958. The 24 pt rule does not
 apply to timeline cells, because they are cells of a keyboard-operable grid (`numeric-and-curves.md`
 section 4.3).
