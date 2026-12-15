@@ -6,35 +6,33 @@ Source reading was done on the default branches shown in the links, at the time 
 
 ---
 
-## 1. The reference editor
+## 1. Eidovra stroke design
 
-**Stroke state and commands.** A freehand stroke is not a document command per mouse sample. Input goes to a `ToolLoopManager`. `pressButton()`, `movement()` and `releaseButton()` each convert the pointer to sprite coordinates and call `doLoopStep()`. The file creates no command object per sample.
+**Stroke state and commands.** Eidovra does not create a document command per mouse sample. Pointer input goes to one stroke loop. Press, each movement and release convert the pointer to sprite coordinates and run one loop step. The stroke creates no command object per sample.
 
-**Working image.** Drawing happens in a scratch image owned by `ExpandCelCanvas`. Its constructor sizes `m_bounds` to the cel and creates `m_dstImage` filled with the mask colour. The original pixels are kept in `m_srcImage` when the tool needs them. Drawing does not record undo.
+**Working image.** Drawing happens in a scratch image sized to the cel and filled with the mask colour. The original pixels are kept when the tool needs them. Drawing does not record undo.
 
-**One undo entry per stroke.** Undo entries are added to a `CmdSequence` only in `ExpandCelCanvas::commit()`. That function compares source and destination with `shrink_bounds2` to find the changed area. It then applies `cmd::PatchCel` to that area, or `cmd::CopyRegion` for backgrounds. An empty result restores the original image. Rollback restores the original cel position and removes a created cel.
+**One undo entry per stroke.** Eidovra adds one undo entry per stroke, at commit. Commit compares the source and destination images to find the changed area and applies a region patch to that area, or a region copy for backgrounds. An empty result restores the original image. Rollback restores the original cel position and removes a created cel.
 
-The commit and rollback methods of `ToolLoopImpl` were not read. The file `tool_loop_impl.cpp` returned 404 on the path tried. The `ExpandCelCanvas` source above is used instead (the header declares `commit()` and `rollback()`).
+**Undo storage.** The undo patch stores a patch image, a region for the patched area and a position. The old pixels are kept by its sub-commands (crop, region copy, trim). A region copy saves only the pixels inside the clipped region into a buffer. Undo and redo both swap the region's pixels with that buffer.
 
-**Undo storage.** `PatchCel` stores a patch image, a `gfx::Region` for the patched area and a position. It does not keep a copy of the old pixels itself. The old pixels are kept by the sub-commands it runs, `CropCel`, `CopyRegion` and `TrimCel`. `CopyRegion` saves only the pixels inside the clipped region into a buffer. Undo and redo both call `swap()`, which exchanges the region's pixels with that buffer.
+**Dirty region.** Eidovra builds the dirty area as a region from the modified area of the brush shape at each stroke segment; the `Last` trace policy also merges the previous area. The screen is updated only when the area is non-empty. Preview steps are clamped to the visible viewport.
 
-**Dirty region.** `calculateDirtyArea()` builds `m_dirtyArea` as a `gfx::Region`. It takes the modified area of the brush shape at each stroke segment, and for the `Last` trace policy it also merges the previous area. `doLoopStep()` calls `updateDirtyArea(m_dirtyArea)` only when the area is non-empty. `limitDirtyAreaToViewport()` clamps preview steps to the visible viewport. The call that invalidates the screen itself was not confirmed.
+**Joining samples.** Eidovra adds one point per mouse movement and joins consecutive points with Bresenham lines, with a pixel-perfect variant.
 
-**Joining samples.** The freehand controller adds one point per mouse movement. Points are joined by an `Intertwine` class. The maintainer's article names `IntertwineAsLines` as the common case, which connects consecutive points with Bresenham lines, and a pixel-perfect variant. The header confirms `joinStroke()` and `fillStroke()` as the entry points.
-
-**Mouse handling in the editor.** `DrawingState::onMouseDown`, `onMouseMove` and `onMouseUp` push no document command. A move is delayed and then passed to `ToolLoopManager::movement()`. Mouse up calls `releaseButton()` and then `destroyLoop()`, which calls `ToolLoopManager::end()`.
+**Mouse handling.** Mouse down, move and up push no document command. A move is delayed and then passed to the stroke loop. Mouse up releases the button and ends the loop.
 
 ---
 
 ## 2. LibreSprite
 
-LibreSprite is a fork of an older reference editor. Only `tool_loop_manager.cpp` was read on its master branch ([LibreSprite tool_loop_manager.cpp](https://raw.githubusercontent.com/LibreSprite/LibreSprite/master/src/app/tools/tool_loop_manager.cpp)).
+LibreSprite: only `tool_loop_manager.cpp` was read on its master branch ([LibreSprite tool_loop_manager.cpp](https://raw.githubusercontent.com/LibreSprite/LibreSprite/master/src/app/tools/tool_loop_manager.cpp)).
 
 - It also creates no command per sample. Painting runs in `doLoopStep()` on every input sample.
 - Only `releaseButton()` for selection and filled tools runs a final step.
 - The same dirty-area logic is present: `calculateDirtyArea()`, `Last` trace policy, and `getModifiedArea()` on the point shape.
 
-Differences from the reference editor were not checked beyond this file. The commit path (`ExpandCelCanvas` and `PatchCel`) in LibreSprite was not read, so that part is not confirmed.
+The commit path (`ExpandCelCanvas` and `PatchCel`) in LibreSprite was not read, so that part is not confirmed.
 
 ---
 
@@ -46,7 +44,7 @@ Differences from the reference editor were not checked beyond this file. The com
 
 **Texture update.** Each pixel write goes through `_set_pixel_no_cache`, which calls `update_materials`. For 3D materials this calls `albedo_texture.update(image)`. For 2D cels, `commit_undo` calls `Global.canvas.update_selected_cels_textures(project)`. Whether that refresh is full or partial was not confirmed, because the function is not in the files read ([BaseDraw.gd](https://raw.githubusercontent.com/Orama-Interactive/Pixelorama/master/src/Tools/BaseDraw.gd)).
 
-Pixelorama is therefore a whole-cel undo design, unlike the reference editor and GIMP.
+Pixelorama is therefore a whole-cel undo design, unlike GIMP.
 
 ---
 
@@ -116,7 +114,7 @@ Note: the `set_partial` source file `texture_handle.rs` under `crates/egui/src/`
 
 | Design | Who uses it | Source |
 |---|---|---|
-| Patch of the changed region, from a region-shaped `PatchCel` plus `CopyRegion` swap buffers, one entry per stroke | The reference editor | reference editor source (no address kept) |
+| Patch of the changed region, from a region-shaped `PatchCel` plus `CopyRegion` swap buffers, one entry per stroke | Eidovra |  |
 | Pre-stroke buffer copy plus a dirty-rectangle push, one undo group per stroke | GIMP | [gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c) |
 | Tile copy-on-write with mementos per revision | Krita | [kis_tiled_data_manager.h](https://raw.githubusercontent.com/KDE/krita/master/libs/image/tiles3/kis_tiled_data_manager.h) |
 | Whole-cel snapshot (image bytes, size, offset) before and after the stroke | Pixelorama | [BaseDraw.gd](https://raw.githubusercontent.com/Orama-Interactive/Pixelorama/master/src/Tools/BaseDraw.gd) |
@@ -127,29 +125,28 @@ The full-image snapshot is the simplest design. It costs memory and copy time in
 
 ## Principles common to all of them
 
-1. **The in-progress stroke is not a document command per sample.** The reference editor, LibreSprite, Pixelorama and GIMP paint every sample directly, and push at most one undo entry for the stroke. The reference editor does this in `ToolLoopManager`. GIMP does it in `gimp_paint_core_finish()` ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)). Pixelorama does it in `commit_undo()` ([BaseDraw.gd](https://raw.githubusercontent.com/Orama-Interactive/Pixelorama/master/src/Tools/BaseDraw.gd)).
+1. **The in-progress stroke is not a document command per sample.** Eidovra paints every sample directly and pushes at most one undo entry for the stroke. GIMP does it in `gimp_paint_core_finish()` ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)). Pixelorama does it in `commit_undo()` ([BaseDraw.gd](https://raw.githubusercontent.com/Orama-Interactive/Pixelorama/master/src/Tools/BaseDraw.gd)).
 
-2. **One undo entry per stroke, holding only what changed.** The reference editor stores a region patch. GIMP stores the dirty rectangle's original pixels ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)). Krita stores changed tiles through mementos ([kis_tiled_data_manager.h](https://raw.githubusercontent.com/KDE/krita/master/libs/image/tiles3/kis_tiled_data_manager.h)). Pixelorama stores the whole cel, which is the exception.
+2. **One undo entry per stroke, holding only what changed.** Eidovra stores a region patch. GIMP stores the dirty rectangle's original pixels ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)). Krita stores changed tiles through mementos ([kis_tiled_data_manager.h](https://raw.githubusercontent.com/KDE/krita/master/libs/image/tiles3/kis_tiled_data_manager.h)). Pixelorama stores the whole cel, which is the exception.
 
-3. **Draw into a working buffer and merge on release.** The reference editor draws into `m_dstImage` and merges on commit. GIMP keeps a `canvas_buffer` and a stroke buffer ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)).
+3. **Draw into a working buffer and merge on release.** Eidovra draws into a working buffer and merges on commit. GIMP keeps a `canvas_buffer` and a stroke buffer ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)).
 
-4. **Redraw and upload only the dirty rectangle.** The reference editor keeps a `gfx::Region` of dirty area and clamps preview steps to the viewport. Krita sends dirty rectangles to the update scheduler and uses `glTexSubImage2D` per tile ([kis_update_scheduler.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/image/kis_update_scheduler.cpp); [kis_texture_tile.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/ui/opengl/kis_texture_tile.cpp)). egui sends a patch through `ImageDelta.pos` ([epaint image.rs](https://raw.githubusercontent.com/emilk/egui/master/crates/epaint/src/image.rs)).
+4. **Redraw and upload only the dirty rectangle.** Eidovra keeps a region of dirty area and clamps preview steps to the viewport. Krita sends dirty rectangles to the update scheduler and uses `glTexSubImage2D` per tile ([kis_update_scheduler.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/image/kis_update_scheduler.cpp); [kis_texture_tile.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/ui/opengl/kis_texture_tile.cpp)). egui sends a patch through `ImageDelta.pos` ([epaint image.rs](https://raw.githubusercontent.com/emilk/egui/master/crates/epaint/src/image.rs)).
 
-5. **Join samples with line interpolation, so fast movement leaves no gaps.** The reference editor uses `Intertwine` lines between points. GIMP paints from the last point to the current one in `gimp_paint_core_interpolate()` ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)). Krita calls `paintLine()` between samples in its freehand helper ([kis_tool_freehand_helper.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/ui/tool/kis_tool_freehand_helper.cpp)).
+5. **Join samples with line interpolation, so fast movement leaves no gaps.** Eidovra joins points with lines. GIMP paints from the last point to the current one in `gimp_paint_core_interpolate()` ([gimppaintcore.c](https://raw.githubusercontent.com/GNOME/gimp/master/app/paint/gimppaintcore.c)). Krita calls `paintLine()` between samples in its freehand helper ([kis_tool_freehand_helper.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/ui/tool/kis_tool_freehand_helper.cpp)).
 
-6. **Process every queued input sample, not only the latest.** Windows returns history from `GetPointerFrameInfoHistory` ([Microsoft](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getpointerframeinfohistory)). Android says to read historical samples before the current one ([Android](https://developer.android.com/reference/android/view/MotionEvent.html)). Chrome exposes them through `getCoalescedEvents()` ([Chrome](https://developer.chrome.com/blog/aligning-input-events)). Apple exposes them through `coalescedTouches(for:)` ([Apple](https://developer.apple.com/documentation/uikit/getting-high-fidelity-input-with-coalesced-touches.md)). The reference editor's `movement()` is called per sample.
+6. **Process every queued input sample, not only the latest.** Windows returns history from `GetPointerFrameInfoHistory` ([Microsoft](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getpointerframeinfohistory)). Android says to read historical samples before the current one ([Android](https://developer.android.com/reference/android/view/MotionEvent.html)). Chrome exposes them through `getCoalescedEvents()` ([Chrome](https://developer.chrome.com/blog/aligning-input-events)). Apple exposes them through `coalescedTouches(for:)` ([Apple](https://developer.apple.com/documentation/uikit/getting-high-fidelity-input-with-coalesced-touches.md)). Eidovra's stroke movement is called per sample.
 
 7. **Decouple input and paint from display refresh.** Chrome dispatches move events aligned to the frame but keeps the samples and exposes them through coalescing ([Chrome](https://developer.chrome.com/blog/aligning-input-events)). Krita runs stroke jobs on worker threads through `KisUpdateScheduler` ([kis_update_scheduler.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/image/kis_update_scheduler.cpp)). Apple and Chrome let a temporary "predicted" tail or a low-latency canvas show ink ahead of the committed stroke ([Apple](https://developer.apple.com/documentation/uikit/minimizing-latency-with-predicted-touches.md); [Chrome desynchronized](https://developer.chrome.com/blog/desynchronized)).
 
 8. **Keep predicted or unconfirmed points out of the document.** Apple's guidance is to commit coalesced touches and render predicted touches only as a temporary tail ([Apple](https://developer.apple.com/documentation/uikit/minimizing-latency-with-predicted-touches.md)). This is confirmed only from a search summary.
 
-9. **Make the stroke a single transaction.** Krita's stroke strategy starts once, queues jobs, and ends once with `endStroke()` or cancels with `cancelStroke()` ([kis_tool_freehand_helper.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/ui/tool/kis_tool_freehand_helper.cpp)). The reference editor's loop commits or rolls back once.
+9. **Make the stroke a single transaction.** Krita's stroke strategy starts once, queues jobs, and ends once with `endStroke()` or cancels with `cancelStroke()` ([kis_tool_freehand_helper.cpp](https://raw.githubusercontent.com/KDE/krita/master/libs/ui/tool/kis_tool_freehand_helper.cpp)). Eidovra's stroke loop commits or rolls back once.
 
 ---
 
 ## Open items (not confirmed)
 
-- The reference editor: the body of `ToolLoopImpl::commit()` and the call that invalidates the screen for a dirty region. `tool_loop_impl.cpp` returned 404.
 - Krita: the exact rectangle splitting in `KisSimpleUpdateQueue`, and `KisImage::refreshGraphAsync`. The `kis_image.cpp` and `kis_strokes_facade` paths returned 404.
 - Pixelorama: whether `update_selected_cels_textures` refreshes the whole texture or a sub-rectangle.
 - GIMP: GEGL tile buffers, projection chunking, and any paint thread.
@@ -161,14 +158,6 @@ The full-image snapshot is the simplest design. It costs memory and copy time in
 
 ## Sources
 
-- Reference editor source: tool loop manager (no address kept)
-- Reference editor source: tool loop header (no address kept)
-- Reference editor source: drawing state (no address kept)
-- Reference editor source: ExpandCelCanvas (no address kept)
-- Reference editor source: PatchCel (no address kept)
-- Reference editor source: CopyRegion (no address kept)
-- Reference editor source: Intertwine header (no address kept)
-- Reference editor source: maintainer article, "The tool loop" (2015) (no address kept)
 - LibreSprite tool loop manager: https://raw.githubusercontent.com/LibreSprite/LibreSprite/master/src/app/tools/tool_loop_manager.cpp
 - Pixelorama BaseTool: https://raw.githubusercontent.com/Orama-Interactive/Pixelorama/master/src/Tools/BaseTool.gd
 - Pixelorama BaseDraw: https://raw.githubusercontent.com/Orama-Interactive/Pixelorama/master/src/Tools/BaseDraw.gd

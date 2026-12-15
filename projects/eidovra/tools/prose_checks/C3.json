@@ -1130,11 +1130,11 @@
   "must_not_contain": [],
   "table_rows": [],
   "example": {
-   "input": "Checks that the autosave interval default is 60 s, as the claim says Eidovra keeps. The reference editor's 2-minute default is an external fact and is not checked.",
+   "input": "Checks that the autosave interval default is 60 s, as the claim says Eidovra keeps.",
    "expected": ""
   },
   "workgraph": "",
-  "check": "The preference table sets files.recover_interval_s to 60 s (Eidovra default). The reference editor's 2 minute default is not checked.",
+  "check": "The preference table sets files.recover_interval_s to 60 s (Eidovra default).",
   "falsifier": "The default of files.recover_interval_s is not 60.",
   "reason": ""
  },

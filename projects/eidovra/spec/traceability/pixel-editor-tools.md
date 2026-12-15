@@ -1,4 +1,4 @@
-# Classic-editing parity matrix (aggregate, round 3): tools, brushes, timeline, palette, tilemaps, slices, scripting and preferences
+# Classic-editing matrix (aggregate, round 3): tools, brushes, timeline, palette, tilemaps, slices, scripting and preferences
 
 Companion to `pixel-editor.md`, which holds the method, the status vocabulary, the counts, the menu groups
 (File to Help) and the Gaps section. Baseline and sources are stated there. Rows name the part file that decided them.
@@ -8,7 +8,7 @@ Companion to `pixel-editor.md`, which holds the method, the status vocabulary, t
 Tool keys are from the Drawing page and the Keyboard Shortcuts page. Where those pages disagree, the decision is in
 ADR-0455 (Pencil is B).
 
-| Feature (reference page) | REQ-PXL | cmd: | Status |
+| Feature | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | Pencil, B (Drawing; the Shortcuts page lists P) | REQ-PXL-005 | cmd:draw.stroke | specified (key B, ADR-0455) |
 | Straight line from the last point, angle snap and its preview (Freehand Tool Action Modifiers; preference "Preview straight line immediately on Pencil tool") | REQ-PXL-1040, REQ-PXL-1041, REQ-PXL-1042, REQ-PXL-1043, REQ-PXL-042 | cmd:draw.stroke, qry:draw.preview | specified (`classic-gaps/action-modifiers.md`; preview option on by default, `part-d-preferences.md` §1.6, ADR-1245) |
@@ -38,9 +38,9 @@ ADR-0455 (Pencil is B).
 | Shift and Ctrl constraints on shapes (silent) | REQ-PXL-033 | cmd:draw.stroke | specified (constraint table, ADR-0454) |
 | Stabilizer (Dynamics page: the toggle only; factor from the source) | REQ-PXL-1101, REQ-PXL-1102 | none (the UI boundary smooths the samples) | specified (`editor/pixel/classic-gaps/stabilizer.md`, ADR-1260; AC-PXL-030.3 covers the off state) |
 | Stylus pressure, tilt and eraser end | REQ-PXL-029, REQ-PXL-030 | cmd:draw.stroke | specified (ruling R5.4; `tools/navigation-picking.md` §4) |
-| Tiled Mode, a Drawing helper beside Preview Window and Symmetry (View > Tiled Mode; the reference page gives no description) | REQ-PXL-809, REQ-PXL-810 | cmd:tool.set_tiled_mode, qry:tool.tiled_mode | specified: per-sprite session setting with four modes, never reaching an export or the canonical renderer, and drawing, selection, move and paste wrap across the edges by one rule (`classic-gaps/view.md` §3, `classic-gaps/tiled-drawing.md`; REQ-PXL-874 to REQ-PXL-876; ADR-1201 supersedes ADR-0489, ADR-1152 and ADR-1158 where they excluded it) |
+| Tiled Mode, a Drawing helper beside Preview Window and Symmetry (View > Tiled Mode) | REQ-PXL-809, REQ-PXL-810 | cmd:tool.set_tiled_mode, qry:tool.tiled_mode | specified: per-sprite session setting with four modes, never reaching an export or the canonical renderer, and drawing, selection, move and paste wrap across the edges by one rule (`classic-gaps/view.md` §3, `classic-gaps/tiled-drawing.md`; REQ-PXL-874 to REQ-PXL-876; ADR-1201 supersedes ADR-0489, ADR-1152 and ADR-1158 where they excluded it) |
 
-Trackpad input has no row. The reference pages used as sources do not describe trackpad gestures, and no requirement
+Trackpad input has no row. No requirement
 states a trackpad gesture mapping: REQ-PXL-030 defines the stylus and pointer input model and REQ-PXL-031 defines the
 colour-button rule. The row was removed rather than cited to a requirement that does not state it. A trackpad gesture
 mapping is raised as a new gap only if the feature is wanted.
