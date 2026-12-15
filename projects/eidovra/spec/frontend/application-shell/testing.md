@@ -264,7 +264,7 @@ evidence := static("static scan of the TEST records of section 3 of testing.md f
 - **Method:** ui-interaction
 - **Procedure:** Pick the first file of a 3-file series and of a single file; check the modal text, the Yes path and the four No paths of dialogs-notifications-progress.md §1.5, and the command issued by each.
 
-### TEST-UI-130 — Parity menu rows
+### TEST-UI-130 — Classic-editing menu rows
 
 - **Verifies:** AC-UI-144.1
 - **Method:** unit

@@ -13,19 +13,15 @@ are used unchanged here.
 - The real-valued definitions of the first sixteen modes are those of the W3C Compositing and Blending
   Level 1 specification (§10, read 2026-12-07 at https://www.w3.org/TR/compositing-1/). The non-separable
   helpers (`Lum`, `ClipColor`, `SetLum`, `Sat`, `SetSat`) are the W3C definitions with integer rounding.
-- Addition, Subtract and Divide are named by the reference editor but their formulas are not in the surveyed official pages
-  (the layers and colour-mode pages do not state them, and the blend-mode page was not retrievable in this pass,
-  HTTP 404). Their formulas here are the plain arithmetic of their names with the rounding of §6, recorded as
+- Addition, Subtract and Divide formulas are the plain arithmetic of their names with the rounding of §6, recorded as
   ADR-0354. They are checked by AC-RAS-035.2.
-- No reference-editor source is consulted or copied; the formulas are written from the definitions above.
-- Parity items recorded for the parity matrix:
+- Classic-editing items recorded for the classic-editing matrix:
   1. Addition, Subtract, Divide formulas (ADR-0354; AC-RAS-035.2).
   2. Opacity order: cel opacity before layer opacity (§8.1 of `compositing.md`, ADR-0354). Because `mul255` is not
      associative, the other order changes some results by one unit. AC-RAS-035.3 fixes the order by a worked example.
   3. Group compositing order (ADR-0356; `compositing.md` §8.7). Not a blend formula, but it is decided here by
      the same kind of decision.
-  4. The reference blend-mode page was not retrievable in the research pass of this file (HTTP 404), so the
-     non-separable helper rounding (§4.1) is the Eidovra definition and is fixture-checked by AC-RAS-034.3.
+  4. The non-separable helper rounding (§4.1) is the Eidovra definition and is fixture-checked by AC-RAS-034.3.
 
 ## 2. Notation
 
@@ -578,6 +574,4 @@ evidence := concrete.
 ## References
 
 - W3C, Compositing and Blending Level 1, https://www.w3.org/TR/compositing-1/ (§10.1 blend functions, §10.2 non-separable helpers).
-- Reference editor documentation, Layers page (no address kept; read 2026-12-07; the layer blend-mode list is not stated there).
 - ADR-0354 in `spec/decisions/`.
-- Reference editor documentation, Layers page (layer blend modes list; no address kept) (read 2026-12-07). Blend-mode formula page not located (HTTP 404 in this pass); see §1.

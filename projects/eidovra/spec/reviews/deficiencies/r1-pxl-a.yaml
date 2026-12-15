@@ -174,9 +174,9 @@
   - editor/pixel/brushes.md
   - editor/pixel/classic/part-a.md
   - editor/pixel/index.md
-  description: 'The required scope is ''custom brushes from selection'', and the parity matrix row ''Custom brush from selection'' has status specified. brushes.md section 4 defines cmd:brush.create_custom
-    only from a rectangle (rect: Rect2i, clipped to the cel), with no selection-mask input and no link to part B''s mask. No ADR records a narrowing to a rectangle. A user of the reference editor selecting an irregular
-    region gets a rectangular brush, and the matrix claims parity.'
+  description: 'The required scope is ''custom brushes from selection'', and the classic-editing matrix row ''Custom brush from selection'' has status specified. brushes.md section 4 defines cmd:brush.create_custom
+    only from a rectangle (rect: Rect2i, clipped to the cel), with no selection-mask input and no link to part B''s mask. No ADR records a narrowing to a rectangle. A user selecting an irregular
+    region gets a rectangular brush, and the matrix claims a classic-editing match.'
   severity: high
   subsystem: PXL
   required_resolution: Accept the active selection mask of part B (cmd:mask.*) as the source of a custom brush, with the transparent pixels outside the mask, or record a deliberate-difference ADR for the
@@ -464,7 +464,7 @@
   - editor/pixel/baseline.md
   - editor/pixel/classic/part-a.md
   description: The scope of symmetry is contradictory. colour.md section 3 stores symmetry inside each tool's ToolSettings, and symmetry-dynamics.md section 2.5 says it is session state, not undoable, returned
-    'per tool' by qry:tool.list. The reference editor's symmetry is a single view option (the baseline cites View > Symmetry Options, S7). baseline.md section 2.1 lists 'whether symmetry settings are per sprite or
+    'per tool' by qry:tool.list. baseline.md section 2.1 lists 'whether symmetry settings are per sprite or
     per session' as an open point to be recorded in the matrix, and the matrix has no row for it. Under the per-tool design, switching tools changes the mirror axes.
   severity: medium
   subsystem: PXL
@@ -621,10 +621,10 @@
   - editor/pixel/classic/part-a.md
   - editor/pixel/index.md
   - editor/pixel/tools/navigation-picking.md
-  description: 'The parity matrix does not meet its own format (index.md, ''Parity-matrix format''). Status must be specified or deliberate-difference with an ADR, but rows read ''not offered: no documented
+  description: 'The classic-editing matrix does not meet its own format (index.md, ''Parity-matrix format''). Status must be specified or deliberate-difference with an ADR, but rows read ''not offered: no documented
     feature'' (Symmetry: diagonal), ''out of scope: a UI setting'' (Stabilizer) and ''-'' with no REQ or cmd (Stabilizer, Symmetry diagonal, Hand, Zoom). Filled Rectangle cites ''S8 (second U press)'',
     but baseline S8 lists Rectangle U with no second press. Ellipse cites S2 (Shift+U) while navigation-picking.md section 6 calls the same key an Eidovra decision. Filled Ellipse and ''Colour mode conversion''
-    are marked deliberate-difference although the source is silent, and no difference from the reference editor is recorded. Custom brush from selection is marked specified although the spec implements a rectangle
+    are marked deliberate-difference although the source is silent, and no difference is recorded. Custom brush from selection is marked specified although the spec implements a rectangle
     (see DEF-PXL-R1-009).'
   severity: medium
   subsystem: PXL
@@ -640,7 +640,7 @@
   documents:
   - editor/pixel/baseline.md
   - editor/pixel/classic/part-a.md
-  description: 'baseline.md section 2.1 says each undocumented point ''is recorded in the parity matrix''. Three of the listed points have no matrix row: the image brush type (no row records that it is
+  description: 'baseline.md section 2.1 says each undocumented point ''is recorded in the classic-editing matrix''. Three of the listed points have no matrix row: the image brush type (no row records that it is
     absent), the gradient dithering (not mentioned in the matrix, fill-gradient-effects.md or the gradient section), and the symmetry per sprite or per session choice (see DEF-PXL-R1-025).'
   severity: medium
   subsystem: PXL
@@ -792,7 +792,7 @@
   - editor/pixel/tools/fill-gradient-effects.md
   description: Some cross-references point to nothing. shapes.md cites 'section 1.2' for the constraint table, which does not exist (navigation-picking.md section 5.3 cites it too). navigation-picking.md
     section 4 rule 4 says the Stabilizer is mentioned by 'S6', but S6 (Dynamics) does not mention it in baseline.md. fill-gradient-effects.md section 1.1 is cited by FillInput but has no heading. Dynamic.gradient
-    (symmetry-dynamics.md section 3.1) shares a name with the Gradient tool and with the reference editor term, which makes the references ambiguous.
+    (symmetry-dynamics.md section 3.1) shares a name with the Gradient tool, which makes the references ambiguous.
   severity: low
   subsystem: PXL
   required_resolution: Correct each reference to an existing heading, cite the correct source for the Stabilizer, and rename Dynamic.gradient to ink_alpha (or add a note that the two names are different).

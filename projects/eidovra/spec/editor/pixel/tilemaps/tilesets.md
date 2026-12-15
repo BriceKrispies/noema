@@ -4,7 +4,7 @@ Owner: PXL (part C). Defines the tileset entity, `cmd:tileset.*`, `qry:tileset.*
 flip and rotation rules of a tile reference. The types `Tileset`, `Tilemap` and `TileCell` are defined in
 `structure/types.md` §8 (`TileCell`, `Tilemap`) and here (`Tileset`).
 
-Sources: the reference editor's Tilemap documentation (no address kept): a tilemap layer where each cell
+A tilemap layer where each cell
 references a tile of its tileset; tile index 0 is the empty tile; each tilemap has one tileset; Draw Pixels and Draw Tiles
 modes (Space+Tab); tileset modes Manual (Space+1), Auto (Space+2, default; removes tiles no tilemap references) and Stack
 (Space+3, each edit creates a new tile). The Space chords of the documentation are not bound (§4.3); the modes are pointer controls. The documentation does not describe tileset
@@ -118,7 +118,7 @@ tile size. `err:tilemap.non_square_transform`. Flips alone are valid on any tile
 ### 4.3 Mode controls (pointer, no keyboard chord)
 
 The two tilemap modes of §4.1 and the three tileset modes of §4.2 are chosen by pointer controls in the tileset panel (`ui:panel.tilesets`): `ui:panel.tilesets.tile_edit_mode`, a
-two-state control for Draw Pixels or Draw Tiles, and `ui:panel.tilesets.tileset_edit_mode`, a three-state control for Manual, Auto or Stack; both issue `cmd:tilemap.set_edit_mode`. The reference editor's keys Space+Tab, Space+1,
+two-state control for Draw Pixels or Draw Tiles, and `ui:panel.tilesets.tileset_edit_mode`, a three-state control for Manual, Auto or Stack; both issue `cmd:tilemap.set_edit_mode`. The keys Space+Tab, Space+1,
 Space+2, Space+3 and Space+N are not bound: Space is a hold key of the shortcut grammar and never a chord modifier (`shortcuts/index.md` §1 and §3),
 so a chord of that form is refused (`err:keymap.unsupported_key`). A mode change is session state, changes no document data and records no history
 entry. The panel controls are the only surface of the mode commands; their keyboard operation (arrow keys move the selection and Enter confirms) is defined in `frontend/application-shell/panel-registry.md` §1.3.

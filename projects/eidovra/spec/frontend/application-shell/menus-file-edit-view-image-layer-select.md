@@ -587,9 +587,9 @@ do := [submit("ui:menu.file.save_as", generated_path)].
 expect := [command_result == Err("permission.path_refused")].
 ```
 
-## 9. Parity rows (REQ-PXL-800, REQ-PXL-807, REQ-PXL-809, REQ-PXL-814)
+## 9. Classic-editing rows (REQ-PXL-800, REQ-PXL-807, REQ-PXL-809, REQ-PXL-814)
 
-### REQ-UI-144 — The menus carry the parity commands
+### REQ-UI-144 — The menus carry the classic-editing commands
 
 - **Statement:** The rows `ui:menu.file.reopen_closed`, `ui:menu.edit.new_sprite_from_selection`, `ui:menu.view.zoom_level_16`, `ui:menu.view.zoom_level_32`, the four rows of the Tiled mode submenu, `ui:menu.sprite.transfer_from_document` and `ui:menu.render.render_canonical` exist, each names the one canonical command of its owner, and each is enabled only by its predicate.
 - **Priority:** must

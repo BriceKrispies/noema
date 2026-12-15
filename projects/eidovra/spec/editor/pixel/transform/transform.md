@@ -283,8 +283,7 @@ The payload fields are `Document`, `Sprite`, `Scope`, `Pivot`, `Ops` (a list of 
   err:transform.derived_layer, err:transform.translate_out_of_range, err:transform.result_too_large,
   err:transform.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Move tool drag (commit on release); keyboard arrows in the reference editor's Move tool (its drawing documentation
-  lists the Move tool at Ctrl/⌘ or V); MCP tool `transform_move`; CLI `eidovra transform move`.
+- **Surfaces:** Move tool drag (commit on release); keyboard arrows in the Move tool; MCP tool `transform_move`; CLI `eidovra transform move`.
 - **Equality:** `move(dx, dy)` equals `apply` with `ops = [Translate{dx, dy}]` and method `Nearest` exactly (INV-PXL-204).
 
 Tiled Mode: with the Tiled Mode of the sprite other than `Off` (`tiled.mode_of(State, document, sprite)`, `classic-gaps/tiled-drawing.md` §3.2), the destination cells are folded on the wrapped axes, so content moved past an edge re-enters on the opposite side (§2 and §4.5 of that file, REQ-PXL-876, ADR-1201). With `Off` nothing changes.
@@ -330,7 +329,7 @@ The generator draws offsets from -64 to 64, inside `limit.translate_max`, for th
 - **Errors:** err:transform.target_not_found, err:transform.layer_locked, err:transform.layer_not_paintable,
   err:transform.derived_layer, err:transform.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > Flip > Horizontal / Vertical (Sprite or Mask target, as in the reference editor's documented Flip command with
+- **Surfaces:** Edit > Flip > Horizontal / Vertical (Sprite or Mask target, with
   `target` "sprite" or "mask"); MCP tool `transform_flip`; CLI `eidovra transform flip`.
 
 Exact formula, for a region of `w` columns starting at `x0` (mask target: its region; sprite target: `x0 = 0`, `w = W`):
@@ -376,8 +375,7 @@ gen.TransformFlip(Seed, Case, Document, Sprite, Scope) :=
 - **Errors:** err:transform.target_not_found, err:transform.layer_locked, err:transform.layer_not_paintable,
   err:transform.derived_layer, err:transform.work_limit_exceeded, err:transform.result_too_large
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > Rotate > 90 / 180 / 270 (the reference editor's documented Edit > Rotate menu gives 90° and 180° for a selection;
-  270° is the same command with the opposite direction, ADR-0469); MCP tool `transform_rotate_quarter`; CLI
+- **Surfaces:** Edit > Rotate > 90 / 180 / 270 (270° is the same command with the opposite direction, ADR-0469); MCP tool `transform_rotate_quarter`; CLI
   `eidovra transform rotate`.
 
 Mask target, `Cw90` (rotation clockwise in raster orientation, +y down): the region `R` is the mask bounds, or the scope

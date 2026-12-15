@@ -3,7 +3,7 @@
 `pixel-edit-top-left.png` is the owner's target for the look of this region of the pixel-edit
 workspace (WG-6898). It is a look reference, not a content or branding reference: the product
 name, document name and sprite art in it are sample content. Eidovra keeps its own name, its full
-menu set (classic-editing parity) and every control the spec defines; where the reference omits a
+menu set (classic editing) and every control the spec defines; where the reference omits a
 control the spec has (for example the layer lock), the control keeps the reference's visual
 language. Everything below is the semantic inventory of the image. Each entry must exist in the
 running app's view tree with the role, label, icon and grouping given, and the region must look

@@ -4,11 +4,9 @@ Owner: PXL (part C). Defines the layer commands `cmd:layer.*` and queries `qry:l
 rules, the background and reference layer semantics, and the blend and opacity of layers. The types
 `Layer`, `LayerKind`, `LayerFlags` and `LayerName` are defined in `types.md` §5.
 
-Sources: the reference editor's Layers documentation page (layer types background,
-transparent, group and tilemap; options name, visible, locked, continuous; the move, copy and group pages are linked
-from it and were not readable on 2026-12-07). The layer flags (visible, editable, lock movement,
-background, prefer linked cels, group collapsed, reference) follow the reference editor's behaviour.
-Decisions the documentation does not state are marked **decision** and given a rationale.
+Layer types are background, transparent, group and tilemap; layer options are name, visible, locked and continuous. The layer flags
+(visible, editable, lock movement, background, prefer linked cels, group collapsed, reference) are defined here.
+Decisions are marked **decision** and given a rationale.
 
 **Limits table.**
 

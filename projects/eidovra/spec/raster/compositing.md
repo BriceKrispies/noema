@@ -328,8 +328,7 @@ intermediate buffer is composited over the parent with the group's `CompositePar
 For an Indexed sprite, the intermediate buffer is contributed to the parent's stack as one layer whose
 `IndexedContribution` values are the intermediate buffer's indices and whose `params` are the group's
 `CompositeParams`; it counts as one layer for rule 1 of §8.6. Children do not see the parent's backdrop. This is
-an Eidovra decision recorded in ADR-0356, because the reference editor's documentation does not state the group
-compositing order.
+an Eidovra decision recorded in ADR-0356.
 
 ```noema ras.group_step
 def ras.group_step :: rgba8 -> bool -> rgba8 -> int -> blend_mode -> rgba8.
@@ -704,7 +703,6 @@ is REN's canonical render input.
 ## References
 
 - W3C, Compositing and Blending Level 1, https://www.w3.org/TR/compositing-1/ (§9.1.4 source-over, §10 blend functions).
-- Reference editor documentation, Layers page (no address kept; read 2026-12-07): layer and cel properties.
 - ADR-0009, ADR-0353, ADR-0354, ADR-0356, ADR-0360 in `spec/decisions/`.
 
 Note on §8.5 Rgba/Grayscale: `composite_buffer` dispatches on the buffer mode to `composite_pixel` (Rgba) or

@@ -153,7 +153,7 @@ pub enum LayerKind {
 A mask layer is stored in `Sprite.layers` only, with no parent; `cmd:layer.delete` of its owner deletes it with its cels, `cmd:layer.duplicate` duplicates it and remaps `owner`, and every draw command accepts it as a `DrawTarget` (the colour is converted to luma and a stroke aimed at a mask never changes the owner's pixels, `tools/stroke-model.md`). A layer that is the `channel` layer of a `MaterialGroup` has the group's synchronisation hook (`rendering/material-lighting.md` §3.1): cel move, resize, trim, frame insert and remove, duplicate, reorder, link and unlink, flips and rotations apply to every layer of the group in one history entry.
 
 `Tilemap` carries the tileset id because a tilemap layer has exactly one tileset (`tilemaps/tilesets.md`
-§1, the reference editor: "each tilemap has one associated tileset"). Changing the tileset is a conversion, not an edit
+§1). Changing the tileset is a conversion, not an edit
 (`cmd:layer.set_properties` refuses it: `err:layer.tileset_change_refused`).
 
 ### type:LayerFlags

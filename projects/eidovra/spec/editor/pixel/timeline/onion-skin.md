@@ -3,9 +3,8 @@
 Owner: PXL (part C). Defines the onion-skin settings (session state), `cmd:onion.set`, `qry:onion.get` and
 `qry:onion.plan`. Onion skinning is a viewport aid: it never changes a cel and is never exported.
 
-Sources: the reference editor's Onion Skinning documentation (no address kept): activated by F3 or
-the timeline icon; range set through the Configure Timeline dialog (number of previous and next frames); a red and blue tint.
-Opacity, blend and loop-tag behaviour are not on that page; they are decisions (ADR-0466) stated below.
+Activated by F3 or the timeline icon; range set through the Configure Timeline dialog (number of previous and next frames); a red and blue tint.
+Opacity, blend and loop-tag behaviour are decisions (ADR-0466) stated below.
 
 ## 1. Settings (session)
 

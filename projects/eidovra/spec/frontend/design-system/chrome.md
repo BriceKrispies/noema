@@ -215,10 +215,8 @@ Menu bar: height `menu_bar_h`; items use `body`; the open title uses the Highlig
 ### 4.1 Menu bar titles (WG-6997, ADR-1647)
 
 The titles of the menu bar read as separate items because each is a target of its own on a surface of its own. The owner
-chose this look (WG-6997, 2026-12-14) over the measurement of the reference editor that the first version of this section followed.
-The reference editor (run at UI scale 2; nothing of its source, theme or art is used) lays its titles as boxes edge to edge, the full
-height of the bar, label 4 units in and 9 units label to label, with a light fill on hover and a darker fill on
-open. Eidovra instead draws each hovered or open title as a rounded box inset from the bar's edges, with small gaps between
+chose this look (WG-6997, 2026-12-14).
+Eidovra draws each hovered or open title as a rounded box inset from the bar's edges, with small gaps between
 titles, on a menu bar whose surface differs from the panels.
 
 | Property | Value |

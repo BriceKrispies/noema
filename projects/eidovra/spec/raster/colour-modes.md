@@ -48,7 +48,7 @@ pub struct Rgb8 {
 - **Owner:** RAS
 
 8-bit encoded grey value with 8-bit straight alpha. `v` is the grey level, where 0 is black and 255 is
-white (the reference editor's documented Grayscale channel meaning).
+white.
 
 ```rust
 #[repr(C)]
@@ -78,8 +78,7 @@ pub struct PaletteIndex(pub u8);
 
 The colour mode of a `PixelBuffer`. Every tile of the buffer uses it. The `Indexed` variant carries the
 transparent index: every empty pixel of an Indexed buffer has that index as its value. The transparent
-index is the value of the reference editor's "Transparent Color" setting (reference colour-mode page: "Generally this
-index is 0", changeable in Sprite Properties).
+index is the value of the transparent colour setting, changeable in Sprite Properties.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -452,7 +451,7 @@ O(256 * stored pixels), bounded by `MAX_TILES_PER_BUFFER` tiles of 4 096 pixels.
 Every arithmetic step of §8.2, §8.4 and §8.5 is integer, and the tables are constants, so results are bit-identical on
 native x86-64, native aarch64 and wasm32 and on the GPU (ADR-0016, ADR-0361). The f64 reference of §8.4 is used only at
 table generation. No colour profile is applied; values are
-sRGB-encoded numbers. The colour profile of a classic sprite file is not read by RAS.
+sRGB-encoded numbers. The colour profile of a sprite file is not read by RAS.
 
 ## 17. Security considerations
 
@@ -783,5 +782,4 @@ See `_interfaces.md`. Indexed to Indexed conversion requires `remap_indices` (`p
 
 - Björn Ottosson, "A perceptual color space for image processing" (OKLab), https://bottosson.github.io/posts/oklab/. Matrices of §8.4.
 - IEC 61966-2-1:1999, sRGB transfer function: threshold 0.04045, exponent 2.4, offset 0.055, divisor 1.055.
-- Reference editor documentation, Colour mode page (no address kept; read 2026-12-07): mode meanings and transparent index.
 - ADR-0008, ADR-0351, ADR-0353 in `spec/decisions/`.

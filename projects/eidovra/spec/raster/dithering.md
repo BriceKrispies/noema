@@ -58,8 +58,8 @@ pub enum DiffusionKernel { FloydSteinberg, Atkinson }
 pub const DITHER_MAX_WIDTH: u32 = 65_535;   // pixels; wider bounds return raster.dimension_limit
 ```
 
-Default for the conversion UI: `DitherMode::None`. The reference editor's dithering options page names ordered and error
-diffusion dithering; the Eidovra defaults and the set of kernels are recorded as ADR-0357.
+Default for the conversion UI: `DitherMode::None`. The dither modes are ordered and error
+diffusion; the Eidovra defaults and the set of kernels are recorded as ADR-0357.
 
 ### type:ConvertOptions
 
@@ -511,5 +511,4 @@ See `_interfaces.md`. `DitherMode` and `ConvertOptions` are consumed by PXL's co
 - B. E. Bayer, "An optimum method for two-level rendition of continuous-tone pictures" (1973), ordered threshold matrices.
 - R. W. Floyd and L. Steinberg, "An adaptive algorithm for spatial greyscale" (1976), error diffusion weights 7, 3, 5, 1 over 16.
 - Bill Atkinson, Macintosh dithering (Atkinson kernel, one eighth to six neighbours).
-- Reference editor documentation, Dithering and Colour Mode pages (no address kept; read 2026-12-07; the pages reached do not give the matrix or kernel definitions).
 - ADR-0357 in `spec/decisions/`.
