@@ -55,18 +55,18 @@ extern_lib noemasqlite pkg := do
   let e ← noema_telemetry.o.fetch
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "noemasqlite") #[a, b, c, d, e]
 
+/-- `noema`, the command people run: the shell with every plugin (WG-6539, `dist/NoemaDist/Main.lean`). -/
 lean_exe noemacli where
   exeName := "noema"
-  root := `NoemaShell.Main
-
-/-- The distribution executable: the shell with every plugin (WG-6539). The core `noema` executable
-stays free of plugins (`dist/NoemaDist/Main.lean`). -/
-lean_exe noemadist where
-  exeName := "noema-dist"
   root := `NoemaDist.Main
   srcDir := "dist"
   supportInterpreter := true
   moreLinkArgs := #["-lLeanExport"]
+
+/-- `noema-core`: the same shell with no plugin, so the core builds and audits alone. -/
+lean_exe noemacore where
+  exeName := "noema-core"
+  root := `NoemaShell.Main
 
 /-- Functional-core / imperative-shell and proof-integrity auditor.  Run as
 `lake exe noemaaudit` (see `NoemaShell/Audit.lean`). -/

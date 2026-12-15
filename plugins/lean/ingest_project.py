@@ -1,6 +1,6 @@
 """Index compiled Lean sources in a clean Noema checkout, using its Lake configuration.
 
-Run from the project root after building noemadist and the target modules:
+Run from the project root after building noemacli and the target modules:
     python plugins/lean/ingest_project.py --db PATH [--file TRACKED.lean ...]
 
 One JSON line per source records the Git blob and the committed Noema revision.
@@ -90,9 +90,9 @@ def main():
     if any(path not in sources for path in selected):
         raise ValueError("each --file must name a tracked Lean file outside the root corpus and docs directories")
 
-    exe = root / ".lake/build/bin" / ("noema-dist.exe" if os.name == "nt" else "noema-dist")
+    exe = root / ".lake/build/bin" / ("noema.exe" if os.name == "nt" else "noema")
     if not exe.is_file():
-        raise ValueError("build noemadist before indexing the project")
+        raise ValueError("build noemacli before indexing the project")
     command = ["lake", "--no-build", "env", str(exe), "--db", str(args.db.resolve()), "rpc"]
     count = 0
     written = 0

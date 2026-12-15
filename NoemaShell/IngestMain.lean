@@ -27,7 +27,7 @@ and the selected differential calls agree. The default demonstration also report
 
 `--export-elab --module M` emits the pinned compiler's kernel NDJSON for M and its dependencies.
 `--index-db DB --module M` commits M's local kernel records and declaration index atomically.
-`noema-dist --db DB call lean.declarations` filters that index by module, name, uses or typeUses.
+`noema --db DB call lean.declarations` filters that index by module, name, uses or typeUses.
 `lean.kernelRecords` returns a module's ordered compiler records from the store.
 
 Run it with `lake exe noemaingest [--module M] [--const N]... [--no-objects]` (or

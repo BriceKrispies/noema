@@ -5,8 +5,9 @@ toolchain lives in a plugin: a directory with its own Lean libraries, executable
 proposal for language plugins is `docs/proposals/codebase-plugins.md`; the first plugin is the
 nyn plugin in `plugins/nyn`.
 
-The core never imports a plugin. A plugin imports the core. `lake build Noema NoemaShell noemacli
-noemaaudit` builds and audits the core alone.
+The core never imports a plugin. A plugin imports the core. `lake build Noema NoemaShell noemacore
+noemaaudit` builds and audits the core alone (`noema-core`, the shell with no plugin). The `noema` command people run
+(lake target `noemacli`, `dist/NoemaDist/Main.lean`) is the same shell with every plugin.
 
 ## What a plugin contributes
 
