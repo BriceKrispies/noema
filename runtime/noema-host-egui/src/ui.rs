@@ -886,7 +886,7 @@ fn node(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout: &mut Layou
         }
         Node::Panel { .. } | Node::FaceButton { .. } | Node::Tab { .. } | Node::Dropdown { .. } | Node::Checkbox { .. }
         | Node::Spin { .. } | Node::Slider { .. } | Node::Image { .. } | Node::Region { .. } | Node::Group { .. }
-        | Node::Scoped { .. } => {}
+        | Node::Scoped { .. } | Node::TabStrip { .. } => {}
         Node::MenuBar(r, menus) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect(*r)));
             // The row of titles is the rectangle: egui's menu bar lays its row out at the frame's control height
@@ -1275,10 +1275,11 @@ pub(crate) mod tests {
         m::Controls {
             pad_x: 8, icon_gap: 6, text_gap: 4, check_size: 14, check_radius: 3, check_on: k(120), check_off_edge: k(90), check_mark: k(255),
             slider_track_h: 4, slider_track: k(60), slider_fill: k(120), slider_thumb_r: 6, slider_thumb: k(230),
-            tab_fill: k(30), tab_text: k(150), tab_active_fill: k(70), tab_active_text: k(240), tab_underline: k(120), tab_underline_w: 2, tab_radius: 4,
+            tab_fill: k(30), tab_text: k(150), tab_active_fill: k(70), tab_active_text: k(240), tab_accent: k(120), tab_accent_w: 2, tab_radius: 4,
             popup_fill: k(40), popup_edge: k(70), popup_edge_width: 1.0, popup_radius: 4, popup_hover: k(55), popup_row_h: 24,
             marks: m::Marks { chevron: mask(7, 4), check: mask(9, 7), spin_up: mask(7, 4), spin_down: mask(7, 4) },
             selected_fill: k(60), selected_edge: k(120),
+            tab_edge: k(90), tab_hover_fill: k(50), tab_raise: 2, tab_sep_h: 16, tab_inset: 4,
         }
     }
 
