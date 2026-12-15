@@ -2,7 +2,7 @@
 
 Owner: PXL (part D). Identifiers: REQ-PXL-727, TEST-PXL-727. The category mapping, the requirements REQ-PXL-720..726 are in `classic/part-d-session.md` §2 (ADR-0498 cites §2.1 and §2.3 there). This file is the complete per-option table that §2.1 summarises.
 
-Keys are `prefs.<group>.<key>` in the UI preferences file (`contracts.md` §9.2). Column "Basis" is `S-PREFS` where the pixel editor preferences page states the default, and `decision` otherwise. A value of "UI-stored" means the value is held by the UI and its behaviour belongs to the owner named in `part-d-session.md` §2.1.
+Keys are `prefs.<group>.<key>` in the UI preferences file (`contracts.md` §9.2). Column "Basis" is `S-PREFS` where the reference editor's preferences documentation states the default, and `decision` otherwise. A value of "UI-stored" means the value is held by the UI and its behaviour belongs to the owner named in `part-d-session.md` §2.1.
 
 ## 1. Per-option table
 
@@ -33,11 +33,11 @@ No named options on the page. Pressure and pen-button settings are PLAT input (`
 
 | Key | Type | Range | Default | Basis |
 |---|---|---|---|---|
-| `files.default_extensions` | list of format ids | ids of `formats/types.md` `FormatId` | `["pixel-editor"]` | decision |
+| `files.default_extensions` | list of format ids | ids of `formats/types.md` `FormatId` | `["pxl"]` | decision |
 | `files.recent_limit` | integer | 0..=16 | 16 | decision (ADR-1150): the range ends at `ShellLimits::RECENT_MAX` = 16 (`frontend/application-shell/index.md`), so every stored value has an effect; the Open Recent list shows `min(files.recent_limit, ShellLimits::RECENT_MAX)` entries (REQ-PXL-802) |
 | `files.closed_retention_min` | integer (minutes) | 0..=1440 | 15 | decision (ADR-1150): 15 minutes, equal to the documented Data Recovery default; 0 disables the retention of closed documents (REQ-PXL-801) |
 | `files.recover_enabled` | bool | | on | decision |
-| `files.recover_interval_s` | integer | 5..=3600 | 60 | decision (this table; ADR-0498 assigns every default not stated by the preferences page to this table): the default equals `AUTOSAVE_INTERVAL_DEFAULT_MS` = 60,000 ms and the range equals `AUTOSAVE_INTERVAL_MIN_MS` = 5,000 ms and `AUTOSAVE_INTERVAL_MAX_MS` = 3,600,000 ms of `persistence/autosave-recovery.md` §2. This preference is the source of the autosave interval default (PER reads it; raised as DEF-PER-R4-496). Stated difference: the pixel editor's Data Recovery default is 2 minutes (120 s), and Eidovra keeps 60 s |
+| `files.recover_interval_s` | integer | 5..=3600 | 60 | decision (this table; ADR-0498 assigns every default not stated by the preferences page to this table): the default equals `AUTOSAVE_INTERVAL_DEFAULT_MS` = 60,000 ms and the range equals `AUTOSAVE_INTERVAL_MIN_MS` = 5,000 ms and `AUTOSAVE_INTERVAL_MAX_MS` = 3,600,000 ms of `persistence/autosave-recovery.md` §2. This preference is the source of the autosave interval default (PER reads it; raised as DEF-PER-R4-496). Eidovra keeps 60 s |
 
 ### 1.4 Color (`color`)
 
@@ -69,12 +69,12 @@ No named options on the page. Pressure and pen-button settings are PLAT input (`
 | `editor.show_scrollbars` | bool | | on | decision |
 | `editor.auto_scroll_edges` | bool | | on | decision |
 | `editor.auto_fit_on_open` | bool | | off | S-PREFS |
-| `editor.preview_straight_line` | bool | | on | S-PREFS (label "Preview straight line immediately on Pencil tool"; default from pixel editor `data/pref.xml`; behaviour in `classic-gaps/action-modifiers.md` §8, ADR-1245) |
+| `editor.preview_straight_line` | bool | | on | S-PREFS (label "Preview straight line immediately on Pencil tool"; default taken from the reference editor's preferences; behaviour in `classic-gaps/action-modifiers.md` §8, ADR-1245) |
 | `editor.discard_custom_brush_on_eyedropper` | bool | | off | decision |
 | `editor.downsampling` | enum | `nearest`, `bilinear`, `bilinear_mipmap` | `bilinear_mipmap` | S-PREFS |
 | `editor.right_click` | enum | `context_menu`, `secondary_colour` | `secondary_colour` | decision |
 | `editor.stabilizer` | bool | | off | S-DYN (the Stabilizer checkbox of the Dynamics popup; behaviour in `classic-gaps/stabilizer.md`, ADR-1260) |
-| `editor.stabilizer_factor` | integer | `0..=64` | 16 | S-DYN (the slider of the popup, value 16 in the pixel editor's `data/widgets/dynamics.xml`; 0 is no smoothing) |
+| `editor.stabilizer_factor` | integer | `0..=64` | 16 | S-DYN (the slider of the popup, value 16 in the reference editor's dynamics widget; 0 is no smoothing) |
 
 ### 1.7 Selection (`selection`, behaviour in part B)
 
@@ -110,8 +110,8 @@ No named options on the page. Pressure and pen-button settings are PLAT input (`
 | `cursors.native` | bool | | off | decision |
 | `cursors.scale` | enum | 1, 2 | 1 | decision |
 | `cursors.crosshair` | enum | `off`, `small`, `full` | `small` | decision |
-| `cursors.brush_preview_style` | enum | `none`, `edges`, `full`, `full_all_tools`, `full_and_edges` | `full` | S-DYN (the pixel editor's `cursor.brush_preview`; behaviour in `classic-gaps/brush-cursor.md` §2, ADR-1261) |
-| `cursors.tile_preview_style` | enum | `none`, `edges`, `full`, `full_all_tools`, `full_and_edges` | `full` | S-DYN (the pixel editor's `cursor.tile_preview`; for a tilemap layer in the Draw Tiles mode) |
+| `cursors.brush_preview_style` | enum | `none`, `edges`, `full`, `full_all_tools`, `full_and_edges` | `full` | S-DYN (the reference editor's brush preview option; behaviour in `classic-gaps/brush-cursor.md` §2, ADR-1261) |
+| `cursors.tile_preview_style` | enum | `none`, `edges`, `full`, `full_all_tools`, `full_and_edges` | `full` | S-DYN (the reference editor's tile preview option; for a tilemap layer in the Draw Tiles mode) |
 | `cursors.edge_colour` | colour | RGBA8 | `(255, 255, 255, 255)` | decision |
 
 ### 1.10 Background, grid, guides and slices
@@ -226,9 +226,9 @@ expect := [differing_defaults == 0].
 
 ## 5. References
 
-- S-PREFS: https://www.pixel-editor.org/docs/preferences/ (fetched 2026-12-07; the stated defaults and option names)
+- S-PREFS: reference editor documentation, preferences page (no address kept) (fetched 2026-12-07; the stated defaults and option names)
 - ADR-0498 (`decisions/`)
-- S-DYN: https://www.pixel-editor.org/docs/dynamics/ and the pixel editor's `data/pref.xml` and `data/widgets/dynamics.xml` (read 2026-12-12; the option names, ranges and defaults of the Stabilizer and the preview styles)
+- S-DYN: reference editor documentation, dynamics page (no address kept), and the reference editor's preferences and dynamics widget definitions (read 2026-12-12; the option names, ranges and defaults of the Stabilizer and the preview styles)
 
 ## Generated cases of the criteria
 
@@ -310,6 +310,6 @@ pub enum PxlPreferenceKey {
     UndoShowTooltip,
     ThemeFont,
     ThemeMiniFont,
-    pixel editorFormatCelContent,
+    NativeFormatCelContent,
 }
 ```

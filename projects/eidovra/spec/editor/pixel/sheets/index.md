@@ -2,7 +2,7 @@
 
 Owner: PXL (part D), namespace `sheet`. Identifiers: REQ-PXL-650..674, TEST-PXL-650..674 (`sheets/requirements.md`). Decisions: ADR-0495 (layout rules of the non-packed arrangements; its `Packed` rules are superseded by ADR-0760), ADR-0496 (JSON data import rules and the editor's filename and layout options). The metadata key set is ADR-0757 (EXP). Shared types: `formats/types.md` (`FrameSelection`, `LayerSelection`, `TrimMode`, `SplitMode`, `PxlFormatWarning`, `RasterRect` of RAS).
 
-Official basis: the Sprite Sheet page (S-SHEET, https://www.pixel-editor.org/docs/sprite-sheet/) states that the export is File > Export Sprite Sheet, with all visible layers or one chosen layer, and frames selected by tags. Its import section mentions padding and sheet type. The CLI page (S-CLI, https://www.pixel-editor.org/docs/cli/) lists the options, the output formats `json-hash` (default) and `json-array`, the sheet types `horizontal`, `vertical`, `rows`, `columns` and `packed`, and the padding, trim, split and filename options. The dialog's detailed defaults are not on the page; every default in this file is an Eidovra decision and is listed in §2.4.
+Official basis: the Sprite Sheet page (S-SHEET) states that the export is File > Export Sprite Sheet, with all visible layers or one chosen layer, and frames selected by tags. Its import section mentions padding and sheet type. The CLI page (S-CLI) lists the options, the output formats `json-hash` (default) and `json-array`, the sheet types `horizontal`, `vertical`, `rows`, `columns` and `packed`, and the padding, trim, split and filename options. The dialog's detailed defaults are not on the page; every default in this file is an Eidovra decision and is listed in §2.4.
 
 **Limits table.**
 
@@ -226,9 +226,9 @@ For `Slices`, a key with `SliceBounds::Hidden` contributes no frame. A slice wit
 
 ### 2.9 Power-of-two sheet size
 
-With `power_of_two` true, the width `W` and the height `H` of the sheet that §2.3 (and, for Rows and Columns, the constraints of §2.3) produce, border padding included, are each replaced by the least power of two that is at least as large (`np2(n)` is `2^ceil(log2(n))`, with `np2(1) = 1`). The cells keep the positions of §2.3 and the added area is transparent (the transparent index for an Indexed sheet). The rounded size is the size of `SheetPlan`, of the PNG, and of `meta.size` in the JSON data. pixel editor does the same on the size of the laid-out sheet (its exporter's `DocExporter` rounds the candidate size up with `nextPowerOf2`; verified in its source on 2026-12-12; the dialog check box and the CLI parameter `--power-of-two-size` are named in release notes 1.3.18-beta2 and 1.3.18).
+With `power_of_two` true, the width `W` and the height `H` of the sheet that §2.3 (and, for Rows and Columns, the constraints of §2.3) produce, border padding included, are each replaced by the least power of two that is at least as large (`np2(n)` is `2^ceil(log2(n))`, with `np2(1) = 1`). The cells keep the positions of §2.3 and the added area is transparent (the transparent index for an Indexed sheet). The rounded size is the size of `SheetPlan`, of the PNG, and of `meta.size` in the JSON data. The reference editor does the same on the size of the laid-out sheet (its exporter rounds the candidate size up to a power of two; verified in its source on 2026-12-12; the dialog check box and the CLI parameter `--power-of-two-size` are named in its release notes).
 
-- A fixed `max_width` or `max_height` constrains the layout before the rounding (as in pixel editor); the rounded size may exceed it. 16,384 is a power of two, so rounding never turns a layout within the 16,384 limit into one beyond it, and a laid-out side above 16,384 is `err:sheet.too_large` as before.
+- A fixed `max_width` or `max_height` constrains the layout before the rounding; the rounded size may exceed it. 16,384 is a power of two, so rounding never turns a layout within the 16,384 limit into one beyond it, and a laid-out side above 16,384 is `err:sheet.too_large` as before.
 - `Packed`: the option sets `pot` of the atlas request (`export/atlas-sheet.md`), and EXP's size search returns power-of-two sides itself. The method differs from the rounding of the other layouts (the search can choose a smaller or equal power-of-two pair than the rounded bounding box) and is an Eidovra decision recorded in ADR-1232.
 - Split sheets (§2.8) are each rounded on their own.
 - With `power_of_two` false, nothing changes.
@@ -399,7 +399,7 @@ the set of its selected cells, in cell order. A tag with S empty is omitted. Oth
 `to` the highest cell index of S. Then:
 
 - For a contiguous selection (the cells of S are consecutive cells), `from..=to` is exactly S. This is the case
-  that the pixel editor's tag model describes.
+  that the reference editor's tag model describes.
 - For a partly selected tag whose selected cells are consecutive, the range covers the selected cells only; the
   frames of the tag outside the selection are not in the output and are not counted.
 - For a non-contiguous selection (`FrameSelection::Selected`, `formats/types.md` §3), the range `from..=to` contains
@@ -668,7 +668,7 @@ shows the image, the data file and the grid fields of §7.3.
 
 ## 13. References
 
-- S-SHEET: pixel editor sprite sheet page, https://www.pixel-editor.org/docs/sprite-sheet/ (fetched 2026-12-07; export location, layers, tag selection, import mention)
-- S-CLI: pixel editor command-line options, https://www.pixel-editor.org/docs/cli/ (fetched 2026-12-07; sheet types, JSON formats, padding and split flags, filename tokens)
+- S-SHEET: reference editor sprite sheet documentation (no address kept) (fetched 2026-12-07; export location, layers, tag selection, import mention)
+- S-CLI: reference editor command-line documentation (no address kept) (fetched 2026-12-07; sheet types, JSON formats, padding and split flags, filename tokens)
 - Packing: EXP's placement (`export/atlas-sheet.md`, ADR-0484). The shelf construction is withdrawn from this part.
 - BLAKE3 for duplicate hashing (ADR-0006)

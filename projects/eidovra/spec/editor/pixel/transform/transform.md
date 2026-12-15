@@ -283,7 +283,7 @@ The payload fields are `Document`, `Sprite`, `Scope`, `Pivot`, `Ops` (a list of 
   err:transform.derived_layer, err:transform.translate_out_of_range, err:transform.result_too_large,
   err:transform.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Move tool drag (commit on release); keyboard arrows in the pixel editor's Move tool (pixel-editor.org/docs/drawing/
+- **Surfaces:** Move tool drag (commit on release); keyboard arrows in the reference editor's Move tool (its drawing documentation
   lists the Move tool at Ctrl/⌘ or V); MCP tool `transform_move`; CLI `eidovra transform move`.
 - **Equality:** `move(dx, dy)` equals `apply` with `ops = [Translate{dx, dy}]` and method `Nearest` exactly (INV-PXL-204).
 
@@ -330,7 +330,7 @@ The generator draws offsets from -64 to 64, inside `limit.translate_max`, for th
 - **Errors:** err:transform.target_not_found, err:transform.layer_locked, err:transform.layer_not_paintable,
   err:transform.derived_layer, err:transform.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > Flip > Horizontal / Vertical (Sprite or Mask target, as in the pixel editor documented Flip command with
+- **Surfaces:** Edit > Flip > Horizontal / Vertical (Sprite or Mask target, as in the reference editor's documented Flip command with
   `target` "sprite" or "mask"); MCP tool `transform_flip`; CLI `eidovra transform flip`.
 
 Exact formula, for a region of `w` columns starting at `x0` (mask target: its region; sprite target: `x0 = 0`, `w = W`):
@@ -376,7 +376,7 @@ gen.TransformFlip(Seed, Case, Document, Sprite, Scope) :=
 - **Errors:** err:transform.target_not_found, err:transform.layer_locked, err:transform.layer_not_paintable,
   err:transform.derived_layer, err:transform.work_limit_exceeded, err:transform.result_too_large
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > Rotate > 90 / 180 / 270 (the pixel editor documented Edit > Rotate menu gives 90° and 180° for a selection;
+- **Surfaces:** Edit > Rotate > 90 / 180 / 270 (the reference editor's documented Edit > Rotate menu gives 90° and 180° for a selection;
   270° is the same command with the opposite direction, ADR-0469); MCP tool `transform_rotate_quarter`; CLI
   `eidovra transform rotate`.
 

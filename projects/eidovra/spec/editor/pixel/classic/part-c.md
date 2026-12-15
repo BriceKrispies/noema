@@ -1,23 +1,23 @@
 # Parity matrix, part C: sprite structure, timeline, tilemaps, slices, grid
 
-Owner: PXL (part C). Baseline: pixel editor v1.3.18 (`../baseline.md`). Sources used by this matrix: the pixel editor documentation
+Owner: PXL (part C). Baseline: the reference editor's documented behaviour (`../baseline.md`). Sources used by this matrix: the reference editor's documentation
 pages named in the rows.
 Pages that were not readable on 2026-12-07 are named as such; every row that depends on them is `specified` by a decision, marked
 `deliberate-difference` or `specified` with its ADR.
 
 ## 1. Format
 
-Columns: Feature, pixel editor source, REQ, cmd / qry, Status. Status is `specified` (the file or page agrees with the specification) or
+Columns: Feature, Source, REQ, cmd / qry, Status. Status is `specified` (the file or page agrees with the specification) or
 `deliberate-difference` followed by the ADR (the page is silent or the specification chooses differently).
 
-Source codes: **L** Layers page (`https://www.pixel-editor.org/docs/layers/`); **T** Timeline page
-(`https://www.pixel-editor.org/docs/timeline/`); **G** Tags page (`https://www.pixel-editor.org/docs/tags/`); **O** Onion Skinning page
-(`https://www.pixel-editor.org/docs/onion-skinning/`); **S** Slices page (`https://www.pixel-editor.org/docs/slices/`); **M** Tilemap page
-(`https://www.pixel-editor.org/docs/tilemap/`); **silent** no page read states the behaviour.
+Source codes: **L** Layers page (no address kept); **T** Timeline page
+(no address kept); **G** Tags page (no address kept); **O** Onion Skinning page
+(no address kept); **S** Slices page (no address kept); **M** Tilemap page
+(no address kept); **silent** no page read states the behaviour.
 
 ## 2. Matrix
 
-| Feature | pixel editor source | REQ | cmd / qry | Status |
+| Feature | Source | REQ | cmd / qry | Status |
 |---|---|---|---|---|
 | Sprite as frames by layers | L | REQ-PXL-400 | qry:sprite.info | specified (`structure/types.md` §1) |
 | Sprite creation with background or transparent layer | L (background default for opaque colour; a transparent sprite starts with one empty cel at (Layer 1, frame 1)) | REQ-PXL-497 | cmd:sprite.create | specified (`structure/sprite.md` §1, ADR-1648) |
@@ -88,5 +88,5 @@ Source codes: **L** Layers page (`https://www.pixel-editor.org/docs/layers/`); *
 
 ## 3. Re-audit
 
-A new pixel editor release follows `../baseline.md` §5. The rows whose source is **T**, **G**, **O**, **S**, **M** or **L** are re-read first,
+A new release of the reference editor follows `../baseline.md` §5. The rows whose source is **T**, **G**, **O**, **S**, **M** or **L** are re-read first,
 because the pages named as linked were not readable on 2026-12-07.

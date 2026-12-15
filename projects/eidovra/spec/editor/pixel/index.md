@@ -1,6 +1,6 @@
-# pixel editor parity (PXL): index
+# Classic pixel editing (PXL): index
 
-Owner: PXL. This directory specifies pixel editor feature parity for Eidovra. It is split into four parts
+Owner: PXL. This directory specifies classic pixel-editing feature parity for Eidovra. It is split into four parts
 (this file, `baseline.md`, and the parts below). The area code is PXL; identifiers of this part (A) use
 the numbers 001 to 199 for requirements, acceptance criteria, invariants and tests alike (rulings-r1 R6.3). Part B uses
 200 to 399, part C 400 to 599 and part D 600 to 799 of the same area code. The partition is recorded in `_interfaces.md`.
@@ -37,10 +37,10 @@ The baseline, the stroke model and the parity matrix are shared by all parts. Pa
 
 ## Parity-matrix format
 
-Every row of `classic/part-a.md` is one pixel editor feature with these columns: Feature, pixel editor source (an id of
+Every row of `classic/part-a.md` is one feature with these columns: Feature, Source (an id of
 `baseline.md` §2, or `silent`), REQ (the Eidovra requirement ids), cmd or qry (the command or query ids, or `none`
 with its reason in the Status cell), and Status. Status is `specified`, or `deliberate-difference` followed by the
-ADR that records the difference, and nothing else. A row whose pixel editor source is `silent` has its decision in the
+ADR that records the difference, and nothing else. A row whose source is `silent` has its decision in the
 cited file, with its rationale, and is `specified` unless Eidovra departs from a documented behaviour.
 
 ## Template coverage
@@ -48,8 +48,8 @@ cited file, with its rationale, and is `specified` unless Eidovra departs from a
 The twenty sections of the subsystem template (`spec/README.md`) are covered as follows. The file named in each
 item holds the detail. Sections that apply to the whole subsystem are answered here.
 
-1. **Purpose.** Make every part-A tool, brush, ink and colour behaviour of pixel editor v1.3.18 reproducible in Eidovra
-   by one command set, with the pixel editor behaviour as the baseline (`baseline.md`).
+1. **Purpose.** Make every part-A tool, brush, ink and colour behaviour of the reference editor reproducible in Eidovra
+   by one command set, with the reference editor's behaviour as the baseline (`baseline.md`).
 2. **Scope.** The tools and interactions of the table in `classic/part-a.md` §2. Out of scope: selection, layers,
    cels, files and preferences (parts B to D), and the viewport's own zoom levels (UI). The stabiliser is specified in `classic-gaps/stabilizer.md` (ADR-1260); it runs in the UI boundary that builds the stroke samples.
 3. **Responsibilities.** Define the drawing command set (`draw.*`), the brush library (`brush.*`), the tool

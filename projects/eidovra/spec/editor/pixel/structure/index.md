@@ -1,6 +1,6 @@
 # Sprite structure (PXL part C): index
 
-Owner: PXL (part C). This directory specifies the pixel editor-compatible structure of a sprite: its frames, layer tree,
+Owner: PXL (part C). This directory specifies the structure of a sprite: its frames, layer tree,
 cels, tags, slices, grid and guides and sprite-level commands. The timeline (`../timeline/`) and tilemaps (`../tilemaps/`)
 are part C's other directories. The parity rows for part C are in `../classic/part-c.md`.
 
@@ -24,8 +24,8 @@ are part C's other directories. The parity rows for part C are in `../classic/pa
 
 The twenty sections of `spec/README.md` are covered as follows. Each item names the file that holds the detail.
 
-1. **Purpose.** Provide the pixel editor-compatible sprite model of contracts §3.1: frames, a layer tree, cels, tags, slices, tilesets, grid and guides, and the commands that change them.
-2. **Scope.** Every sprite-structure operation of pixel editor v1.3.18 in `../classic/part-c.md`. Out of scope: timeline layout and interaction (UI, with its data rules in `../timeline/`), drawing (part A), selection and transforms (part B), file encoding (part D).
+1. **Purpose.** Provide the classic sprite model of contracts §3.1: frames, a layer tree, cels, tags, slices, tilesets, grid and guides, and the commands that change them.
+2. **Scope.** Every sprite-structure operation of the reference editor in `../classic/part-c.md`. Out of scope: timeline layout and interaction (UI, with its data rules in `../timeline/`), drawing (part A), selection and transforms (part B), file encoding (part D).
 3. **Responsibilities.** Own `Sprite`, `Frame`, `Layer`, `LayerKind`, `Cel`, `Tag`, `Slice`, `Tilemap`, `Tileset` (with `TileCell`), `Grid`, `Guide` and `UserData`; their commands and queries; their invariants.
 4. **Explicit non-responsibilities.** Pixel compositing (RAS, `raster/compositing.md`); colour conversion (RAS); blend formulas (RAS, `raster/blend-modes.md`); draw commands (part A); selection masks (part B); file bytes (part D); export layouts (EXP).
 5. **Dependencies.** DATA (`Id`, `Document`, counters, `Timestamp`), REN (`FrameRange`, inclusive, `rendering/camera.md` §1), RAS (`PixelBuffer`, `Rgba8`, `BlendMode`, `CompositeParams`), ARCH (commands, errors, session), PER (history), UI (panels), MCP (tool generation). Listed in `_interfaces.md` Consumes.
@@ -65,10 +65,10 @@ and part D as jobs or effects.
 
 Verified on 2026-12-07 unless stated.
 
-- pixel editor Layers documentation: https://www.pixel-editor.org/docs/layers/ (fetched; the move, copy and group pages it links were not readable).
-- pixel editor Timeline documentation: https://www.pixel-editor.org/docs/timeline/ (fetched; linked pages not readable).
-- pixel editor Tags documentation: https://www.pixel-editor.org/docs/tags/ (fetched).
-- pixel editor Slices documentation: https://www.pixel-editor.org/docs/slices/ (fetched).
-- pixel editor Cels documentation: https://www.pixel-editor.org/docs/cels/ (returned HTTP 404 on 2026-12-07; not used).
-- pixel editor Onion Skinning documentation: https://www.pixel-editor.org/docs/onion-skinning/ (fetched).
-- pixel editor Tilemap documentation: https://www.pixel-editor.org/docs/tilemap/ (fetched).
+- Reference editor Layers documentation (no address kept) (fetched; the move, copy and group pages it links were not readable).
+- Reference editor Timeline documentation (no address kept) (fetched; linked pages not readable).
+- Reference editor Tags documentation (no address kept) (fetched).
+- Reference editor Slices documentation (no address kept) (fetched).
+- Reference editor Cels documentation (no address kept) (returned HTTP 404 on 2026-12-07; not used).
+- Reference editor Onion Skinning documentation (no address kept) (fetched).
+- Reference editor Tilemap documentation (no address kept) (fetched).

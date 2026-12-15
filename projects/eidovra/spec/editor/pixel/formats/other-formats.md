@@ -4,11 +4,11 @@ Owner: PXL (part D). Identifiers: REQ-PXL-640..649, AC-PXL-640..649, TEST-PXL-64
 
 ## 1. The format set and its verification status
 
-The official pixel editor pages read on 2026-12-07 name PNG and GIF for export and the `.pixel-editor` format
-as native (S-SAVE, S-EXP). They do not list the other formats. A third-party mirror of the pixel editor
+The official reference editor pages read on 2026-12-07 name PNG and GIF for export and the reference editor's own format
+as native (S-SAVE, S-EXP). They do not list the other formats. A third-party mirror of the reference editor's
 documentation and an encyclopaedia entry list BMP, JPEG, TGA, PCX, ICO, FLI/FLC and SVG, with FLI/FLC,
 JPEG, PCX, TGA and BMP among legacy imports. Those lists are not authoritative. The mirror's QOI, WebP
-and CSS entries were not corroborated by the pages read on 2026-12-07; the pixel editor's source and release notes corroborate them on 2026-12-12 (`modern-formats.md` §1), and ADR-1229 specifies them.
+and CSS entries were not corroborated by the pages read on 2026-12-07; The reference editor's source and release notes corroborate them on 2026-12-12 (`modern-formats.md` §1), and ADR-1229 specifies them.
 
 | Format | Import | Export | Status |
 |---|---|---|---|
@@ -18,17 +18,17 @@ and CSS entries were not corroborated by the pages read on 2026-12-07; the pixel
 | PCX | yes | yes | provisional |
 | ICO | yes | yes | provisional |
 | FLI, FLC | yes | yes (`modern-formats.md` §5) | provisional |
-| SVG | no (pixel editor has no SVG import) | yes | provisional |
-| QOI | yes | yes (`modern-formats.md` §2) | verified against the pixel editor's source |
-| WebP | yes | yes (`modern-formats.md` §3) | verified against the pixel editor's source |
-| CSS | no (pixel editor has no CSS import) | yes (`modern-formats.md` §4) | verified against the pixel editor's source |
+| SVG | no (the reference editor has no SVG import) | yes | provisional |
+| QOI | yes | yes (`modern-formats.md` §2) | verified against the reference editor's source |
+| WebP | yes | yes (`modern-formats.md` §3) | verified against the reference editor's source |
+| CSS | no (the reference editor has no CSS import) | yes (`modern-formats.md` §4) | verified against the reference editor's source |
 
 **Provisional gate.** A provisional row is implemented and tested against this file, and it is
-confirmed or removed by one verification: the comparison with a running pixel editor v1.3.18 install
+confirmed or removed by one verification: the comparison with a running install of the reference editor
 (owner VER, row PD-FMT-02 of `classic/part-d.md` §2). Each confirmed row has its golden test reference
 recorded in the verification corpus manifest. A row whose comparison fails is removed by a new ADR,
 and its REQs are retired by a `Withdrawn` heading (`traceability/identifiers.md` §1). Until the
-comparison runs, a provisional row carries no claim of parity with pixel editor; it carries only the
+comparison runs, a provisional row carries no claim of parity with the reference editor; it carries only the
 criteria of this file.
 
 ## 2. Common rules
@@ -182,7 +182,7 @@ document, with the fixed structure below.
 - More than 1,000,000 rects: `err:sprite.export_size_limit`.
 - The `width`, `height` and `viewBox` of the document are the canvas size times `pixel_scale`.
 
-SVG import is not offered because pixel editor has none (verified in its source, `modern-formats.md` §1; ADR-1229). The pixel scale and the rectangle merge are `modern-formats.md` §6 (ADR-1233); the run structure above applies at `pixel_scale` 1 only as the special case of the merge rule that visits a row of one-pixel-high rectangles, and the structure, attribute order and numeric forms of this section stay.
+SVG import is not offered because the reference editor has none (verified in its source, `modern-formats.md` §1; ADR-1229). The pixel scale and the rectangle merge are `modern-formats.md` §6 (ADR-1233); the run structure above applies at `pixel_scale` 1 only as the special case of the merge rule that visits a row of one-pixel-high rectangles, and the structure, attribute order and numeric forms of this section stay.
 
 ## 7. Errors
 
@@ -208,7 +208,7 @@ SVG import is not offered because pixel editor has none (verified in its source,
 
 #### AC-PXL-640.1 — Support matrix
 
-- **Criterion:** For each of the 11 format ids of the table in §1 (BMP, JPEG, TGA, PCX, ICO, FLI, FLC, SVG, QOI, WebP, CSS) and each of the operations import and export, the command returns Ok where the table says yes and err:sprite.format_unsupported where it says no. Zero mismatches in 22 checks. Data refused by one format's own reader or writer returns that format's code of §4 (err:sprite.format_bmp_invalid, err:sprite.format_tga_invalid, err:sprite.format_ico_invalid, err:sprite.format_jpeg_invalid, err:sprite.format_pcx_invalid, err:sprite.format_fli_invalid, err:sprite.format_qoi_invalid, err:sprite.format_webp_invalid, err:sprite.export_palette_full), and an export option outside its range returns err:sprite.export_scale_range, err:sprite.export_quality_range, err:sprite.export_name_conflict or err:sprite.export_palette_size, as `formats/types.md` and `png-gif.md` define them; the `.pixel-editor` commands `sprite.import`, `qry:sprite.encode` and `cmd:sprite.export_file` do not return these codes.
+- **Criterion:** For each of the 11 format ids of the table in §1 (BMP, JPEG, TGA, PCX, ICO, FLI, FLC, SVG, QOI, WebP, CSS) and each of the operations import and export, the command returns Ok where the table says yes and err:sprite.format_unsupported where it says no. Zero mismatches in 22 checks. Data refused by one format's own reader or writer returns that format's code of §4 (err:sprite.format_bmp_invalid, err:sprite.format_tga_invalid, err:sprite.format_ico_invalid, err:sprite.format_jpeg_invalid, err:sprite.format_pcx_invalid, err:sprite.format_fli_invalid, err:sprite.format_qoi_invalid, err:sprite.format_webp_invalid, err:sprite.export_palette_full), and an export option outside its range returns err:sprite.export_scale_range, err:sprite.export_quality_range, err:sprite.export_name_conflict or err:sprite.export_palette_size, as `formats/types.md` and `png-gif.md` define them; the native-format commands `sprite.import`, `qry:sprite.encode` and `cmd:sprite.export_file` do not return these codes.
 - **Verification:** unit
 - **Class:** exact
 
@@ -577,11 +577,11 @@ JPEG quality 1..=100. Flattening background alpha 255 only for formats without a
 
 ## 12. References
 
-- S-SAVE: pixel editor save page, https://www.pixel-editor.org/docs/save/ (fetched 2026-12-07; names PNG, GIF and `.pixel-editor` only)
-- S-EXP: pixel editor exporting, https://www.pixel-editor.org/docs/exporting/ (fetched 2026-12-07)
+- S-SAVE: reference editor save documentation (no address kept) (fetched 2026-12-07; names PNG, GIF and its own format only)
+- S-EXP: reference editor exporting documentation (no address kept) (fetched 2026-12-07)
 - S-FLIC: Autodesk Animator FLIC format description, https://www.compuphase.com/flic.htm (fetched 2026-12-07; magic values, speed units, chunk types, palette depths)
-- Third-party format list, pixel editor documentation mirror, https://mintlify.wiki/pixel-editor/pixel-editor/import-export/file-formats (not authoritative; used only for the candidate list of §1)
-- Format list, encyclopaedia entry for pixel editor, https://en.wikipedia.org/wiki/pixel editor (candidate list only)
+- Third-party format list, reference editor documentation mirror (no address kept) (not authoritative; used only for the candidate list of §1)
+- Format list, encyclopaedia entry for the reference editor (no address kept) (candidate list only)
 - BMP: Microsoft Windows bitmap structures (BITMAPINFOHEADER, BITMAPV4HEADER, BITMAPV5HEADER)
 - TGA: Truevision TGA File Format Specification, version 2.0
 - ICO: Microsoft icon file format (directory and PNG payload rules)

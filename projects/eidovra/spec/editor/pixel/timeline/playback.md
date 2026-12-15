@@ -6,9 +6,9 @@ Owner: PXL (part C). Defines the sprite playback record (session), the commands 
 ANI owns (ADR-0488). Frame durations are in `structure/frames.md` §2. The state type `type:PlaybackState` is ANI's
 (`animation/time.md` §4); this file does not define it.
 
-Sources: the pixel editor Animation and Loop documentation, linked from the timeline page
-(`https://www.pixel-editor.org/docs/timeline/`); those pages were not readable on 2026-12-07. The loop and play-once
-behaviour below is a decision (ADR-0466, ADR-0488); the tag direction and repeat semantics are those of pixel editor
+Sources: the reference editor's Animation and Loop documentation, linked from the timeline page
+(no address kept); those pages were not readable on 2026-12-07. The loop and play-once
+behaviour below is a decision (ADR-0466, ADR-0488); the tag direction and repeat semantics are those of the reference editor
 as quoted in `animation/references.md` §3 and applied by `animation/drivers.md` §5.1.
 
 ## 1. Principle
@@ -169,7 +169,7 @@ The formulas are those of section 3.2 and 3.3 on the offset `O` in milliseconds,
 - **Result:** `FrameReceipt` with `playback` set to a `PlaybackReceipt` (type §5); ARCH's `CommandReceipt::Frame` carries it (rulings-r1 R2.12).
 - **Errors:** err:document.not_found, err:sprite.not_found, err:tag.not_found, err:frame.empty_scope
 - **Undo:** None: session state, not undoable (`contracts.md` §3).
-- **Surfaces:** UI: `ui:panel.timeline` play button, `ui:menu.sprite.play` (Space in the timeline, decision: Space is the pixel editor play key in the documentation's timeline shortcuts, unverified on the page); MCP `frame_play`; CLI `eidovra play` (headless, outputs frames by `qry:frame.playback_at`).
+- **Surfaces:** UI: `ui:panel.timeline` play button, `ui:menu.sprite.play` (Space in the timeline, decision: Space is the reference editor's play key in the documentation's timeline shortcuts, unverified on the page); MCP `frame_play`; CLI `eidovra play` (headless, outputs frames by `qry:frame.playback_at`).
 
 **Semantics.** The document's `SpritePlayback` is replaced as follows:
 

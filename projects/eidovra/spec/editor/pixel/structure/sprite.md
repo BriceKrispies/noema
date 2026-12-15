@@ -4,8 +4,8 @@ Owner: PXL (part C). Defines `cmd:sprite.*` and `qry:sprite.*` for the sprite as
 `types.md` §3. A sprite lives in one document (`type:Document`, DATA); creating and deleting sprites change the
 document's `sprites` map and nothing else.
 
-Sources: the pixel editor New Sprite and canvas-size behaviour is described in the documentation's File and Sprite
-pages (`https://www.pixel-editor.org/docs/`); the canvas anchor options and pixel ratio are not described on the pages read
+Sources: the reference editor's New Sprite and canvas-size behaviour is described in the documentation's File and Sprite
+pages (no address kept); the canvas anchor options and pixel ratio are not described on the pages read
 on 2026-12-07 and are decided here (ADR-0457 for the structure, the anchor rule below is a decision).
 
 ## 1. Commands
@@ -38,7 +38,7 @@ background layer (`layers.md` §3) with `background_colour = Some(c)` and an opa
 colour mode: the boundary converts a session colour to the mode, and the core refuses any other variant with `err:draw.color_mode_mismatch` (ADR-0453). The canvas-sized cel is always within
 the cel limit, because the sprite area limit equals the cel area limit (REQ-PXL-498). Otherwise the layer is a transparent image layer named `Layer 1`
 with one cel at the frame: an image cel of the canvas size at position (0, 0) whose pixels all hold the colour mode's empty value, so its buffer stores no
-tile (`raster/pixel-buffer.md` §7), as a new transparent sprite in pixel editor has one cel at (Layer 1, frame 1) (ADR-1648). Either way the sprite has exactly one cel. The palette is the RAS default palette for the colour mode (`raster/palette.md`).
+tile (`raster/pixel-buffer.md` §7), as a new transparent sprite in the reference editor has one cel at (Layer 1, frame 1) (ADR-1648). Either way the sprite has exactly one cel. The palette is the RAS default palette for the colour mode (`raster/palette.md`).
 
 **Decision table.**
 
