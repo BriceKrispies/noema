@@ -48,6 +48,7 @@ noema-lang-test B
 noema-rust-target-test B
 noema-host-test B
 noema-docs B
+typescript-rename-golden B
 noema-ingest-test A
 "
 
@@ -72,8 +73,8 @@ build_start=$(date +%s%N)
 # noemacli (noema.exe) is the executable the ingest test runs on its fixture (WG-7042)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
-targets=$(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
-if ! lake build $targets noemaleanbatch noemaleanindex noemalang noemacli Noema:static NoemaShell:static > out-test-build.log 2>&1; then
+targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
+if ! lake build $targets noemats noemaquery noemaleanbatch noemaleanindex noemalang noemacli Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1
@@ -119,7 +120,11 @@ run_one() {
   local exe=$1
   local s e rc
   s=$(date +%s%N)
-  "./.lake/build/bin/$exe.exe" > "out/test/$exe.log" 2>&1
+  if [ "$exe" = typescript-rename-golden ]; then
+    python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
+  else
+    "./.lake/build/bin/$exe.exe" > "out/test/$exe.log" 2>&1
+  fi
   rc=$?
   e=$(date +%s%N)
   echo "$rc $(( (e - s) / 1000000 ))" > "out/test/$exe.result"
