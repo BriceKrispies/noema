@@ -89,7 +89,7 @@ private def checkOrCommit (db file : String) (verify : Bool) (edited? : Option S
     let mut j := initial
     if let some edited := edited? then
       let version ← Sqlite.query handle "PRAGMA data_version" #[]
-      let (name,changes,_) ← IO.ofExcept (prepare initial snap rev)
+      let (name,changes,_) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.verify-original") fun _ => prepare initial snap rev)
       verifyChanges changes
       -- The compiler checks each edit concurrently with original verification.
       -- EOF cancels. Only its explicit success signal can start a transaction.
@@ -101,7 +101,7 @@ private def checkOrCommit (db file : String) (verify : Bool) (edited? : Option S
       j ← readEnvelope edited
       unless name == (← IO.ofExcept (j.getObjValAs? String "project")) do
         throw (IO.userError "base verification belongs to a different project")
-    let (name,ops,authority) ← IO.ofExcept (prepare j snap rev)
+    let (name,ops,authority) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.prepare") fun _ => prepare j snap rev)
     if verify then
       verifyChanges ops
       IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("verified",.bool true)]).render
