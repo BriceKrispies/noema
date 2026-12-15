@@ -1,0 +1,102 @@
+[
+  {
+    "key": "M:Quarry.SchemaGen.SchemaGenerator.ClrType(Quarry.SchemaGen.SqlColumn)",
+    "file": "Quarry.SchemaGen/SchemaGenerator.cs",
+    "suite": "ClrType",
+    "before": "\"double?\"",
+    "after": "\"decimal?\"",
+    "intent": "Generate decimal? for nullable REAL columns. Keep double for required REAL columns and preserve the mappings for other SQL types.",
+    "probes": [
+      {
+        "input": "4\ts:5245414c\tb:1",
+        "before": "4\ts:646f75626c653f",
+        "after": "4\ts:646563696d616c3f"
+      },
+      {
+        "input": "3\ts:5245414c\tb:0",
+        "before": "3\ts:646f75626c65",
+        "after": "3\ts:646f75626c65"
+      },
+      {
+        "input": "2\ts:494e5445474552\tb:1",
+        "before": "2\ts:6c6f6e673f",
+        "after": "2\ts:6c6f6e673f"
+      },
+      {
+        "input": "14\ts:4e554d45524943\tb:1",
+        "before": "14\ts:737472696e673f",
+        "after": "14\ts:737472696e673f"
+      }
+    ]
+  },
+  {
+    "key": "M:Quarry.Service.Http.QueryParsing.Shape(System.String[])",
+    "file": "Quarry.Service/Http/QueryParsing.cs",
+    "suite": "Shape",
+    "before": "\"..\"",
+    "after": "\" to \"",
+    "intent": "Display a range of names as first to last. Preserve punctuation inside names and keep the existing empty and single-name labels.",
+    "probes": [
+      {
+        "input": "3\tA:61,62",
+        "before": "3\ts:612e2e62",
+        "after": "3\ts:6120746f2062"
+      },
+      {
+        "input": "4\tA:61,62,63",
+        "before": "4\ts:612e2e63",
+        "after": "4\ts:6120746f2063"
+      },
+      {
+        "input": "12\tA:612e2e62,63",
+        "before": "12\ts:612e2e622e2e63",
+        "after": "12\ts:612e2e6220746f2063"
+      },
+      {
+        "input": "1\tA:-",
+        "before": "1\ts:6e6f6e65",
+        "after": "1\ts:6e6f6e65"
+      },
+      {
+        "input": "11\tA:746f6f6c2e636c617373",
+        "before": "11\ts:746f6f6c2e636c617373",
+        "after": "11\ts:746f6f6c2e636c617373"
+      }
+    ]
+  },
+  {
+    "key": "M:Quarry.Service.Http.QueryParsing.TryFeeInputs(Microsoft.AspNetCore.Http.IQueryCollection,Quarry.Service.Http.FeeInputs@,System.String@)",
+    "file": "Quarry.Service/Http/QueryParsing.cs",
+    "suite": "TryFeeInputs",
+    "before": "\" must be an unsigned integer\"",
+    "after": "\" must be an integer from 0 to 4294967295\"",
+    "intent": "Include both bounds of the accepted unsigned 32-bit range in the error for the first invalid fee field. Preserve parsed values for valid requests.",
+    "probes": [
+      {
+        "input": "5\tq:636c6173733d31266d696e757465733d363026746965723d30",
+        "before": "5\tM:b:0~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:0~s:666c616773206d75737420626520616e20756e7369676e656420696e7465676572",
+        "after": "5\tM:b:0~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:0~s:666c616773206d75737420626520616e20696e74656765722066726f6d203020746f2034323934393637323935"
+      },
+      {
+        "input": "9\tq:636c6173733d31266d696e757465733d2d3526746965723d3026666c6167733d30",
+        "before": "9\tM:b:0~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:0~s:6d696e75746573206d75737420626520616e20756e7369676e656420696e7465676572",
+        "after": "9\tM:b:0~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:0~s:6d696e75746573206d75737420626520616e20696e74656765722066726f6d203020746f2034323934393637323935"
+      },
+      {
+        "input": "13\tq:636c6173733d34323934393637323936266d696e757465733d3026746965723d3026666c6167733d30",
+        "before": "13\tM:b:0~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:0~s:636c617373206d75737420626520616e20756e7369676e656420696e7465676572",
+        "after": "13\tM:b:0~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:0~s:636c617373206d75737420626520616e20696e74656765722066726f6d203020746f2034323934393637323935"
+      },
+      {
+        "input": "12\tq:636c6173733d34323934393637323935266d696e757465733d3026746965723d3026666c6167733d30",
+        "before": "12\tM:b:1~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:4294967295~n:",
+        "after": "12\tM:b:1~r:Flags=i:0|Minutes=i:0|Tier=i:0|ToolClass=i:4294967295~n:"
+      },
+      {
+        "input": "4\tq:436c6173733d32264d494e555445533d333026546965723d3126664c6147733d34",
+        "before": "4\tM:b:1~r:Flags=i:4|Minutes=i:30|Tier=i:1|ToolClass=i:2~n:",
+        "after": "4\tM:b:1~r:Flags=i:4|Minutes=i:30|Tier=i:1|ToolClass=i:2~n:"
+      }
+    ]
+  }
+]
