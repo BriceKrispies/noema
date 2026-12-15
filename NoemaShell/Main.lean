@@ -1,8 +1,9 @@
 import NoemaShell.Shell
 /-!
-# `noema`: the shell with no plugins
+# `noema-core`: the shell with no plugins
 
-The core executable.  It offers the generic methods only.  A plugin's executable runs the same shell
+The core executable (lake target `noemacore`), so the core builds and audits alone.  It offers the generic
+methods only; `noema` (`dist/NoemaDist/Main.lean`) is the same shell with every plugin.  A plugin's executable runs the same shell
 with its own list, `NoemaShell.mainWith [plugin] args` (see `docs/plugins.md`).
 -/
 
