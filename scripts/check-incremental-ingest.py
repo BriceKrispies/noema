@@ -15,7 +15,8 @@ and checks, with no exception list:
   * B's head closure equals A's objects, id for id and content id for content id;
   * every object B holds is reachable from B's roots (`--ids roots`): history is kept and there is no garbage.
 
-Variants, on the first pair: the incremental run killed part way and re-run (the killed run leaves the store as it was
+Variants, on the first pair: ingesting C1 again on B writes nothing; the head moved back to C0 and forward again gives the
+same closure; the incremental run killed part way and re-run (the killed run leaves the store as it was
 or complete, and the re-run converges); and a toolchain change (a copy of the executable with one byte appended, so
 its digest differs while its behaviour does not): every step runs again and the result equals a full run with it.
 
@@ -192,6 +193,14 @@ def main():
                   f"full {wa:.1f} s {mb(pa)}  incremental {wi:.1f} s {mb(pi)}  "
                   f"steps run/reused {fi.get('stepsRun')}/{fi.get('stepsReused')} (full ran {fa.get('stepsRun')})", flush=True)
             if n == 0:
+                # the same commit again writes nothing; the head back to C0 and forward gives the same closure
+                again, _, _, _ = ingest(EXE, b, c1, path)
+                ok &= again.get("written") == 0
+                print(f"  same commit again: written={again.get('written')}", flush=True)
+                ingest(EXE, b, c0, path)
+                ingest(EXE, b, c1, path)
+                back = equal("head back to C0 and forward closure vs A", ids(EXE, b, "closure")[0], all_a)
+                ok &= back
                 # killed part way, then re-run
                 k = tmp / "k.db"
                 shutil.copy(b0, k)
