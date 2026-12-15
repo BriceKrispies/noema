@@ -181,6 +181,9 @@ Parsers should ignore unknown keys and unknown `k` values. Version 1 is the only
 | `ts.l2.store.open`, `.files`, `.checker`, `.analyse`, `.objects`, `.commit` | `noema-ts query-l2` |
 | `nsyn.bundle`, `nsyn.list`, `nsyn.files`, `nsyn.file` (`path`, `bytes`, `grammar`, `tree_bytes`, `refused`), `nsyn.write` | the layer-1 exporter |
 | `node.export`, `ts.load`, `ts.config`, `ts.program`, `ts.checker`, `ts.check`, `ts.check.file` (`path`, `chars`), `ts.diagnostics`, `ts.export.nodes`, `ts.export.file` (`path`, `nodes`), `ts.export.write` | the Node checker export |
+| `ts.project.frontend` | The Node project editor. Its immediate child spans time input loading, original compilation, stored-model comparison, edit application, edited compilation, binding checks, waiting for commit, and writing the checkout. |
+| `ts.compiler.create-program`, `.diagnostics`, `.emit`, `.source-models`, `.query-facts` | Compiler work within each original or edited compilation. A batch records the edited compilation for each step. |
+| `ts.project.read-source`, `.verify-original`, `.wait-for-compiler`, `.prepare`, `.persisted-readback` | Native workers. Input reads overlap compiler loading. Original verification overlaps the edit and recompilation. The foreground `ts.project.await-commit` measures the wait after the compiler authorizes publication. |
 
 Counters: `ts.constructs`, `ts.translated`, `ts.refusal <name>` (layer-3 refusals by name), `ts.l2.constructs`,
 `ts.error TS<code>` and `ts.missing-module <name>` (the checker's errors), `nsyn.files`, `nsyn.refusal parse-error <grammar>`.

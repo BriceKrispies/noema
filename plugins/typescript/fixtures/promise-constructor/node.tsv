@@ -1,0 +1,18 @@
+p01	num:4026000000000000
+p02	throw:value:num:401c000000000000
+p03	throw:value:num:4031000000000000
+p04	num:4014000000000000
+p05	num:4028000000000000	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p06	throw:value:num:4024000000000000	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p07	num:4042000000000000	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p08	num:4028000000000000	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p09	nohost	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait]
+p10	arr:[num:3ff0000000000000,num:4000000000000000,num:4010000000000000,num:4014000000000000]
+p11	arr:[num:0000000000000000,num:3ff0000000000000,num:4000000000000000,num:4008000000000000]	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p12	arr:[num:0000000000000000,num:3ff0000000000000,num:4008000000000000,num:402a000000000000]	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p13	arr:[num:0000000000000000,num:4000000000000000,num:4008000000000000,num:402c000000000000]	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p14	arr:[num:4024000000000000,num:4018000000000000]	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[apply,hostfn:006c0069007300740065006e,undef,fn:3,fn:4];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef];[promiseWait];[ret,undef]
+p15	throw:value:num:4033000000000000	[apply,hostfn:006c0069007300740065006e,undef,fn:1,fn:2];[apply,hostfn:006d00610072006b,undef];[apply,hostfn:006c0069007300740065006e,undef,fn:3,fn:4];[apply,hostfn:006d00610072006b,undef];[promiseWait];[ret,undef]
+p16	arr:[num:3ff0000000000000,num:4000000000000000,num:4008000000000000,num:4010000000000000]
+p17	arr:[num:401c000000000000,num:4020000000000000,num:4022000000000000]
+p18	arr:[num:0000000000000000]	[apply,hostfn:006d00610072006b,undef]
