@@ -1,4 +1,5 @@
 "use strict";
+const {span,spanAsync} = require("../export/telemetry.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -154,16 +155,16 @@ async function main(args) {
     const args = ["project-read","--db",db,"--repo",o.repo,
       ...(file ? ["--file",file] : []),...(sourceOnly ? ["--source-only"] : [])];
     const {stdout} = await execFile(exe,args,{encoding:"utf8",maxBuffer:128*1024*1024,windowsHide:true});
-    return JSON.parse(stdout);
+    return span("ts.project.decode-source", () => JSON.parse(stdout));
   }
   if (cmd === "show" && !o.file) throw Error("show requires --file with an existing project-relative path");
   const sourceOnly = cmd === "show" || cmd === "write";
   const lib=path.resolve(o.tslib || process.env.TSLIB || path.join(process.env.APPDATA || "","npm/node_modules/typescript/lib"));
   // Reading the pinned compiler and reading the stored revision are independent.
-  const [stored, tools] = await Promise.all([
+  const [stored, tools] = await spanAsync("ts.project.load-inputs", () => Promise.all([
     readStore(cmd === "show" ? o.file : undefined, sourceOnly),
-    Promise.resolve().then(() => sourceOnly ? undefined : toolchain(lib))
-  ]);
+    Promise.resolve().then(() => sourceOnly ? undefined : span("ts.project.load-compiler", () => toolchain(lib)))
+  ]));
   if (o.base !== undefined && String(stored.base) !== o.base) throw Error("stale project revision");
   if (cmd === "write") {
     if (!o.out || !stored.files.length) throw Error("write requires an existing project and a new destination");
@@ -187,7 +188,7 @@ async function main(args) {
     if (!stored.files.length) throw Error("project has not been ingested");
     texts=new Map(stored.files.map(f=>[f.path,f.rendered]));
   }
-  let result=project(tools,texts);
+  let result=span("ts.project.compile-original", () => project(tools,texts));
   const staged=fs.mkdtempSync(path.join(os.tmpdir(),"noema-typescript-"));
   let finishEdit;
   try {
@@ -201,33 +202,35 @@ async function main(args) {
     }
     let change;
     const edits = [];
-    if (cmd!=="ingest" && !isDeepStrictEqual(result.files,stored.files.map(({rendered,...r})=>r)))
+    if (cmd!=="ingest" && !span("ts.project.compare-model", () =>
+      isDeepStrictEqual(result.files,stored.files.map(({rendered,...r})=>r))))
       throw Error("stored model differs from compiler re-ingestion");
     if (cmd==="set-constant") {
       if (!o.file || !o.symbol || o.value===undefined) throw Error("set-constant requires --file, --symbol and --value");
       change=scalarEdit(tools.ts,result,texts,stored.files,o.file,o.symbol,JSON.parse(o.value));
-      result=project(tools,texts);
-      change.check(result);
+      result=span("ts.project.compile-edited", () => project(tools,texts));
+      span("ts.project.check-edit", () => change.check(result));
     }
     // Pin the original compiler products before any mutation. The native
     // transaction verifies them against the same checked snapshot it edits.
     if (steps.length)
-      finishEdit = startCheckedEdit(exe,db,envelopeFile("original.json"),path.join(staged,"project.json"),checkout);
+      finishEdit = span("ts.project.start-verifier", () =>
+        startCheckedEdit(exe,db,envelopeFile("original.json"),path.join(staged,"project.json"),checkout));
     for (const step of steps) {
-      change = applyEdit(tools.ts, result, texts, step);
-      result = project(tools, texts);
-      change.check(result);
+      change = span("ts.project.apply-" + step.op, () => applyEdit(tools.ts, result, texts, step));
+      result = span("ts.project.compile-edited", () => project(tools, texts));
+      span("ts.project.check-edit", () => change.check(result));
       edits.push({op:step.op, file:step.file, old:change.old, value:change.value, sites:change.sites});
     }
     {
       const inspect=cmd==="observe" || cmd==="census";
       const operation=cmd==="verify" || inspect ? "project-verify" : "project-commit";
-      const edited = envelopeFile("project.json");
+      const edited = span("ts.project.encode-envelope", () => envelopeFile("project.json"));
       let receipt;
       if (finishEdit) {
         const publish = finishEdit;
         finishEdit = undefined;
-        receipt = await publish(true);
+        receipt = await spanAsync("ts.project.await-commit", () => publish(true));
       } else {
         receipt = native(exe,[operation,"--db",db,edited]);
       }
@@ -248,7 +251,7 @@ async function main(args) {
       if (checkout) {
         const {rev} = JSON.parse(receipt.slice(0,end));
         try {
-          writeTree(JSON.parse(receipt.slice(end)), checkout);
+          span("ts.project.write-checkout", () => writeTree(JSON.parse(receipt.slice(end)), checkout));
         } catch (error) {
           throw Error("edit committed at revision " + rev + "; checkout failed: " + error.message);
         }
@@ -262,4 +265,5 @@ async function main(args) {
     } finally { fs.rmSync(staged,{recursive:true,force:true}); }
   }
 }
-main(process.argv.slice(2)).catch(e => {console.error(e.message);process.exitCode=1;});
+spanAsync("ts.project.frontend", () => main(process.argv.slice(2)))
+  .catch(e => {console.error(e.message);process.exitCode=1;});

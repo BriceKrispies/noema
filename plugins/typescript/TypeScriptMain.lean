@@ -78,7 +78,7 @@ private def prepare (j : Lean.Json) (snap : Snapshot) (rev : Nat) : Except Strin
 private def verifyChanges (ops : List Noema.Json.J) : IO Unit := do
   unless ops.isEmpty do throw (IO.userError s!"stored project differs from compiler output ({ops.length} object changes)")
 
-private def readEnvelope (file : String) : IO Lean.Json := do
+private def readEnvelope (file : String) : IO Lean.Json := Telemetry.span "ts.project.read-envelope" do
   IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
 
 private def readFiles (db name : String) (file? : Option String) (withRows : Bool) : IO (Nat × Array Lean.Json) := do
@@ -104,14 +104,15 @@ private def readFiles (db name : String) (file? : Option String) (withRows : Boo
     return (rev,files)
   finally Sqlite.close handle
 
-private def readProject (db name : String) (file? : Option String := none) (withRows := true) : IO Unit := do
-  let (rev,files) ← readFiles db name file? withRows
-  IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
+private def readProject (db name : String) (file? : Option String := none) (withRows := true) : IO Unit :=
+  Telemetry.span "ts.project.read-source" do
+    let (rev,files) ← readFiles db name file? withRows
+    IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
 
 private def commitReceipt (db name : String) (rev : Nat) (changed readback : Bool) : IO Unit := do
   IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("changed",.bool changed)]).render
   if readback then
-    try
+    try Telemetry.span "ts.project.persisted-readback" do
       -- Use fresh persisted headers and verified objects, even on a no-op edit.
       let (current,files) ← readFiles db name none false
       unless current == rev do throw (IO.userError s!"store advanced to revision {current}")
@@ -131,7 +132,7 @@ private def checkOrCommit (db file : String) (verify : Bool) (edited? : Option S
       verifyChanges changes
       -- The compiler checks each edit concurrently with original verification.
       -- EOF cancels. Only its explicit success signal can start a transaction.
-      let decision ← (← IO.getStdin).getLine
+      let decision ← Telemetry.span "ts.project.wait-for-compiler" do (← IO.getStdin).getLine
       if decision.isEmpty then return
       unless decision.trimAscii == "commit" do throw (IO.userError "invalid checked edit decision")
       unless (← Sqlite.query handle "PRAGMA data_version" #[]) == version do
@@ -393,19 +394,20 @@ def batch (args : List String) : IO UInt32 := do
 
 end TsQueryCmd
 
-private def projectFrontend (args : List String) : IO UInt32 := IO.FS.withTempDir fun dir => do
-  let files : List (String × String) := [
-    ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
-    ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
-    ("project/expression.cjs",include_str "project/expression.cjs"),
-    ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
-    ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
-  IO.FS.createDirAll (dir / "project")
-  IO.FS.createDirAll (dir / "export")
-  for (p,src) in files do IO.FS.writeFile (dir / p) src
-  let child ← IO.Process.spawn {cmd := "node",args := #[(dir / "project/project.cjs").toString] ++
-    args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
-  child.wait
+private def projectFrontend (args : List String) : IO UInt32 :=
+  NoemaShell.Telemetry.span "ts.project.launch-frontend" <| IO.FS.withTempDir fun dir => do
+    let files : List (String × String) := [
+      ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
+      ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
+      ("project/expression.cjs",include_str "project/expression.cjs"),
+      ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
+      ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
+    IO.FS.createDirAll (dir / "project")
+    IO.FS.createDirAll (dir / "export")
+    for (p,src) in files do IO.FS.writeFile (dir / p) src
+    let child ← IO.Process.spawn {cmd := "node",args := #[(dir / "project/project.cjs").toString] ++
+      args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
+    child.wait
 
 private def projectHelp : String := r#"noema-ts project COMMAND --db DB --repo NAME [--base REV]
 
