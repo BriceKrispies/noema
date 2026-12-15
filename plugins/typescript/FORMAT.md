@@ -368,6 +368,15 @@ a destructuring `var` is refused the same way.
 A captured, assigned `for (let ...)` binding is a cell: before each increment its value is copied into a fresh cell
 (CreatePerIterationEnvironment), so closures keep their iteration's binding.
 
+A local `const callback = (...) => ...` whose arrow refers to `callback` captures its own
+cell. When the declaration executes, the arrow captures the cell and its other bindings.
+The cell then receives that same function object before execution reaches the next statement.
+Fixture `recursive-callback` compares recursion, function identity, and an intervening
+mutation with Node. Its census also covers early reads and attempted writes. `early` wraps the arrow in an
+eager call that reads the binding during initialization. `earlyTypeof` reads the binding
+before the declaration. `overwrite` attempts to assign
+to the const. The rule conservatively refuses a self binding used in a write target.
+
 `++x`, `x--` and the rest of the increments on a local binding are sequenced as effects (`incEff`): the old `ToNumber`
 is the value of a postfix expression, the new number that of a prefix one.
 
