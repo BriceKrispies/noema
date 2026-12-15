@@ -51,25 +51,15 @@ private def prepare (j : Lean.Json) (snap : Snapshot) (rev : Nat) : Except Strin
   unless validName name do throw "invalid TypeScript project name"
   let base ← j.getObjValAs? Nat "base"
   unless base == rev do throw s!"stale project base {base}, current revision {rev}"
-  let sourceObjects ← ProjectSource.encode j
-  let rows ← j.getObjValAs? (Array Lean.Json) "files"
-  let lookup := Std.HashMap.ofList sourceObjects
-  let mut files : Std.HashMap String String := {}
-  let mut tokenObjects := #[QuerySources.tokenSchema]
-  for row in rows do
-    let path ← row.getObjValAs? String "path"
-    if files.contains path then throw s!"duplicate TypeScript project path {path}"
-    let some obj := lookup[fileKey name path]? | throw s!"missing encoded TypeScript source {path}"
-    let (text,tokens) ← ProjectSource.querySource obj
-    files := files.insert path text
-    tokenObjects := tokenObjects.push (QuerySources.tokenObject name path tokens)
-  let graph ← objects name files (← j.getObjVal? "query")
+  let source ← ProjectSource.encode j
+  let tokenObjects := source.tokens.map fun (path,tokens) => QuerySources.tokenObject name path tokens
+  let graph ← objects name source.texts (← j.getObjVal? "query")
   let existing := Std.HashMap.ofList snap.entries
   let mut contents : Std.HashMap ObjId SemObject := {}
   let mut ops := #[]
   let mut authority := #[]
-  let anchors := files.toList.map fun (path,_) => QuerySources.object (fileKey name path) path
-  for (id,obj) in sourceObjects ++ graph ++ tokenObjects.toList ++ (QuerySources.typeObject :: anchors) do
+  let anchors := source.texts.toList.map fun (path,_) => QuerySources.object (fileKey name path) path
+  for (id,obj) in source.objects ++ graph ++ (QuerySources.tokenSchema :: tokenObjects.toList) ++ (QuerySources.typeObject :: anchors) do
     if let some previous := contents[id]? then
       unless previous == obj do throw s!"conflicting TypeScript compiler products for {id}"
       continue
@@ -85,14 +75,35 @@ private def prepare (j : Lean.Json) (snap : Snapshot) (rev : Nat) : Except Strin
       ops := ops.push (.obj [("remove",.str id)])
   return (name,ops.toList,authority.toList)
 
-private def checkOrCommit (db file : String) (verify : Bool) : IO Unit := do
-  let j ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+private def verifyChanges (ops : List Noema.Json.J) : IO Unit := do
+  unless ops.isEmpty do throw (IO.userError s!"stored project differs from compiler output ({ops.length} object changes)")
+
+private def readEnvelope (file : String) : IO Lean.Json := do
+  IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+
+private def checkOrCommit (db file : String) (verify : Bool) (edited? : Option String := none) : IO Unit := do
+  let initial ← readEnvelope file
   let (handle,sv) ← openServer db
   try
     let (rev,snap) ← IO.ofExcept (head sv)
+    let mut j := initial
+    if let some edited := edited? then
+      let version ← Sqlite.query handle "PRAGMA data_version" #[]
+      let (name,changes,_) ← IO.ofExcept (prepare initial snap rev)
+      verifyChanges changes
+      -- The compiler checks each edit concurrently with original verification.
+      -- EOF cancels. Only its explicit success signal can start a transaction.
+      let decision ← (← IO.getStdin).getLine
+      if decision.isEmpty then return
+      unless decision.trimAscii == "commit" do throw (IO.userError "invalid checked edit decision")
+      unless (← Sqlite.query handle "PRAGMA data_version" #[]) == version do
+        throw (IO.userError "store changed during checked edit")
+      j ← readEnvelope edited
+      unless name == (← IO.ofExcept (j.getObjValAs? String "project")) do
+        throw (IO.userError "base verification belongs to a different project")
     let (name,ops,authority) ← IO.ofExcept (prepare j snap rev)
     if verify then
-      unless ops.isEmpty do throw (IO.userError s!"stored project differs from compiler output ({ops.length} object changes)")
+      verifyChanges ops
       IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("verified",.bool true)]).render
       return
     if ops.isEmpty then
@@ -109,7 +120,7 @@ private def checkOrCommit (db file : String) (verify : Bool) : IO Unit := do
     IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num r),("changed",.bool true)]).render
   finally Sqlite.close handle
 
-private def readProject (db name : String) (file? : Option String := none) : IO Unit := do
+private def readFiles (db name : String) (file? : Option String) (withRows : Bool) : IO (Nat × Array Lean.Json) := do
   unless validName name do throw (IO.userError "invalid TypeScript project name")
   -- Use the server's genesis initialization. Reopen its lazy headers so a fresh
   -- database reads the installed revision through the same path as an existing one.
@@ -128,19 +139,51 @@ private def readProject (db name : String) (file? : Option String := none) : IO 
     for (id,cid) in entries do
       let obj ← orFail (store.object rev cid (keep := false))
       let path := (id.drop pre.length).toString
-      let row ← IO.ofExcept (ProjectSource.decode path obj)
-      let text ← IO.ofExcept (ProjectSource.render obj)
-      files := files.push (row.setObjVal! "rendered" (.str text))
-    IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
+      files := files.push (← IO.ofExcept (ProjectSource.decode path obj withRows))
+    return (rev,files)
   finally Sqlite.close handle
+
+private def readProject (db name : String) (file? : Option String := none) (withRows := true) : IO Unit := do
+  let (rev,files) ← readFiles db name file? withRows
+  IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
+
+/-- Render a single verified source directly. Other option forms go through
+the project's usual parser (including its diagnostics). -/
+def showDirect? (args : List String) : Option (IO UInt32) := do
+  let rec options (xs : List String) (acc : List (String × String)) := do
+    match xs with
+    | [] => some acc
+    | k :: v :: rest =>
+      guard (["--db","--repo","--file","--base"].contains k && !v.isEmpty && !v.startsWith "-" && (acc.lookup k).isNone)
+      options rest ((k,v)::acc)
+    | _ => none
+  let opts ← options args []
+  let db ← opts.lookup "--db"
+  let repo ← opts.lookup "--repo"
+  let file ← opts.lookup "--file"
+  return do
+    try
+      let (rev,files) ← readFiles db repo (some file) false
+      if let some base := opts.lookup "--base" then
+        unless base == toString rev do throw (IO.userError "stale project revision")
+      let some row := files[0]? | throw (IO.userError "show requires --file with an existing project-relative path")
+      IO.print (← IO.ofExcept (row.getObjValAs? String "rendered"))
+      return 0
+    catch err =>
+      IO.eprintln err.toString
+      return 1
 
 def run (args : List String) : IO UInt32 := do
   try
     match args with
     | ["project-commit","--db",db,file] => checkOrCommit db file false
+    | ["project-checked-edit","--db",db,original,edited] =>
+      checkOrCommit db original false (some edited)
     | ["project-verify","--db",db,file] => checkOrCommit db file true
     | ["project-read","--db",db,"--repo",name] => readProject db name
     | ["project-read","--db",db,"--repo",name,"--file",file] => readProject db name (some file)
+    | ["project-read","--db",db,"--repo",name,"--source-only"] => readProject db name none false
+    | ["project-read","--db",db,"--repo",name,"--file",file,"--source-only"] => readProject db name (some file) false
     | _ => throw (IO.userError "usage: noema-ts project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME [--file PATH]")
     return 0
   catch err =>
@@ -387,8 +430,11 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   | ["project"] | ["project","--help"] | ["project","-h"] => do
     IO.println projectHelp
     return 0
+  | "project" :: "show" :: rest =>
+    (TypeScriptPlugin.ProjectCommand.showDirect? rest).getD (projectFrontend ("show" :: rest))
   | "project" :: rest => projectFrontend rest
-  | "project-read" :: _ | "project-commit" :: _ | "project-verify" :: _ => TypeScriptPlugin.ProjectCommand.run args
+  | "project-read" :: _ | "project-commit" :: _ | "project-verify" :: _ | "project-checked-edit" :: _ =>
+    TypeScriptPlugin.ProjectCommand.run args
   | ["roundtrip", path] =>
     match ← loadDoc path with
     | .error e =>

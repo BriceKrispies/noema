@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -95,11 +96,18 @@ def regression_queries_and_rollback(tmp, api, config):
     source = tmp / "coordinates"
     shutil.copytree(FIXTURE / "coordinates", source)
     (source / "tsconfig.json").write_bytes(config)
+    client_bytes = (source / "src/client.ts").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    (source / "src/client.ts").write_bytes(client_bytes)
     old_base, _ = api.snapshot()
     api.project("ingest", "--root", source)
     baseline = api.snapshot()
     decl, client = "src/library.ts", "src/client.ts"
     source.rename(tmp / "detached-coordinates")
+    shown = subprocess.check_output([api.ts, "project", "show", *api.flags, "--file", client], timeout=30)
+    if shown != client_bytes:
+        raise ValueError("Single-file show changed UTF-8 source bytes or CRLF line endings")
+    run(api.ts, "project", "show", *api.flags, "--file", client, "--base", str(old_base),
+        refusal="stale project revision")
     rows = json.loads(api.calls("measure", decl, "--also-prefix", "measure"))["calls"]
     # The astral symbol takes two UTF-16 code units before either callee.
     line = '  return ["🛠", read(1), measureCallback(2)];'
@@ -127,6 +135,29 @@ def regression_queries_and_rollback(tmp, api, config):
     api.edit([rename], "--base", str(old_base), refusal="stale project revision")
     if api.snapshot() != baseline:
         raise ValueError("Stale plan changed project revision or sources")
+
+    # Keep the sources intact but install a valid, incomplete compiler graph.
+    # Recomputing and comparing original facts must still precede publication.
+    envelope = json.loads(run(api.ts, "project-read", *api.flags))
+    envelope["expected"] = {row["path"]: hashlib.sha256(row.pop("rendered").encode()).hexdigest()
+                            for row in envelope["files"]}
+    envelope["query"] = {"symbols": [], "facts": []}
+    sparse = tmp / "incomplete-graph.json"
+    sparse.write_text(json.dumps(envelope), encoding="utf-8")
+    run(api.ts, "project-commit", *api.flags[:2], sparse)
+    incomplete = api.snapshot()
+    valid_step = {"op": "replace-expression", "file": decl, "symbol": "measure",
+                  "old": "value + 1", "expression": "value + 2"}
+    api.edit([valid_step], "--out", failed_checkout, refusal="stored project differs from compiler output")
+    if failed_checkout.exists() or api.snapshot() != incomplete:
+        raise ValueError("Edit published despite original graph mismatch")
+
+    # Even an unreachable, malformed object must fail the store integrity pass.
+    with sqlite3.connect(api.flags[1]) as db:
+        db.execute("INSERT INTO objects(content_id, kind, bytes) VALUES (?, ?, ?)", ("0" * 64, "value", "zz"))
+    api.edit([valid_step], "--out", failed_checkout, refusal="badHex")
+    if failed_checkout.exists() or api.snapshot() != incomplete:
+        raise ValueError("Edit published despite corrupt store")
 
 
 def regression_frozen_trial(tmp, api, source):

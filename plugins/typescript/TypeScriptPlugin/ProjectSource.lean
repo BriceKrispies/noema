@@ -48,7 +48,7 @@ private structure Printed where
 private def advance (p : Nat × Nat) (s : String) : Nat × Nat :=
   s.foldl (fun (line,column) c => if c == '\n' then (line+1,1) else (line,column+c.utf8Size)) p
 
-private def parts (o : SemObject) (withTokens := false) : Except String Printed := do
+private def parts (o : SemObject) (withRows withTokens : Bool) : Except String Printed := do
   let (sk,nodes) ← fileParts o
   let mut needed := 1
   let mut rows := #[]
@@ -63,7 +63,7 @@ private def parts (o : SemObject) (withTokens := false) : Except String Printed 
     | .con _ 0 [.lit (.str k),count] =>
       let some arity := natOf? count | throw "invalid TypeScript branch arity"
       needed := needed + arity
-      rows := rows.push (.arr #[.str k,Lean.toJson arity])
+      if withRows then rows := rows.push (.arr #[.str k,Lean.toJson arity])
     | .con _ (i+1) [.lit (.str k),.lit (.str v),.lit (.str spelling),trivia] =>
       let some form := forms[i]? | throw "invalid TypeScript terminal"
       let some ts := SourceSeq.unpack trivia | throw "invalid leading trivia"
@@ -79,7 +79,7 @@ private def parts (o : SemObject) (withTokens := false) : Except String Printed 
           | _ => throw "unknown trivia"
         out := out ++ printed
         if withTokens then pos := advance pos printed
-        leading := leading.push (.arr #[.str role,.str s])
+        if withRows then leading := leading.push (.arr #[.str role,.str s])
       unless spelling.isEmpty || form == "spelled" do throw "unexpected literal spelling"
       let token ← match form with
         | "word" | "fixed" => pure v
@@ -96,39 +96,42 @@ private def parts (o : SemObject) (withTokens := false) : Except String Printed 
         tokens := tokens.push ⟨k,token,pos.1,pos.2,finish.1,finish.2⟩
         pos := finish
       out := out ++ token
-      rows := rows.push (.arr #[.str k,.str form,.str v,.str spelling,.arr leading])
+      if withRows then rows := rows.push (.arr #[.str k,.str form,.str v,.str spelling,.arr leading])
     | _ => throw "malformed TypeScript node"
   unless needed == 0 && eof do throw "incomplete TypeScript tree"
   return ⟨sk,rows,out,tokens⟩
 
-def render (o : SemObject) : Except String String := do return (← parts o).text
+def decode (path : String) (o : SemObject) (withRows : Bool) : Except String J := do
+  let printed ← parts o withRows false
+  let row := Lean.Json.mkObj [("path",.str path),("rendered",.str printed.text)]
+  if !withRows then return row
+  return (row.setObjVal! "scriptKind" (.str printed.scriptKind)).setObjVal! "nodes" (.arr printed.rows)
 
-def querySource (o : SemObject) : Except String (String × Array Query.Tok) := do
-  let printed ← parts o true
-  return (printed.text,printed.tokens)
+structure Encoded where
+  objects : List (ObjId × SemObject)
+  texts : Std.HashMap String String
+  tokens : Array (String × Array Query.Tok)
 
-def decode (path : String) (o : SemObject) : Except String J := do
-  let printed ← parts o
-  return Lean.Json.mkObj [("path",.str path),("scriptKind",.str printed.scriptKind),("nodes",.arr printed.rows)]
-
-def encode (envelope : J) : Except String (List (ObjId × SemObject)) := do
+def encode (envelope : J) : Except String Encoded := do
   let project ← envelope.getObjValAs? String "project"
   unless !project.isEmpty && project.toList.all (fun c => c.isAlphanum || ['_','-','.'].contains c) do
     throw "invalid TypeScript project name"
-  let mut seen : Std.HashSet String := {}
+  let mut texts := {}
+  let mut tokens := #[]
   let mut objects := types.toArray
   let expected ← envelope.getObjVal? "expected"
   for f in ← (← envelope.getObjVal? "files").getArr? do
     let p ← f.getObjValAs? String "path"
-    unless Noema.Ingest.safePath p && !p.contains ':' && !seen.contains p do throw s!"invalid or duplicate TypeScript project path {p}"
-    seen := seen.insert p
+    unless Noema.Ingest.safePath p && !p.contains ':' && !texts.contains p do throw s!"invalid or duplicate TypeScript project path {p}"
     let sk ← f.getObjValAs? String "scriptKind"
     let ns ← (← (← f.getObjVal? "nodes").getArr?).mapM encodeNode
     let obj := SemObject.value ⟨.adt fileId [],.con fileId 0 [strD sk,SourceSeq.pack ns]⟩
-    let printed ← render obj
-    unless Hash.sha256HexBA printed.toUTF8 == (← expected.getObjValAs? String p) do
+    let printed ← parts obj false true
+    unless Hash.sha256HexBA printed.text.toUTF8 == (← expected.getObjValAs? String p) do
       throw s!"TypeScript writer differs from the proposed source at {p}"
+    texts := texts.insert p printed.text
+    tokens := tokens.push (p,printed.tokens)
     objects := objects.push ("ts.project.file:" ++ project ++ ":" ++ p,obj)
-  return objects.toList
+  return ⟨objects.toList,texts,tokens⟩
 
 end TypeScriptPlugin.ProjectSource
