@@ -18,7 +18,7 @@
   status: resolved
   resolution_evidence: |-
     classic/part-d-preferences.md section 1.3 files.recover_interval_s: default 60 s equals AUTOSAVE_INTERVAL_DEFAULT_MS, range
-    equals the PER minimum and maximum, the reference editor default of 2 minutes is a stated difference, and the Basis cell now cites
+    equals the PER minimum and maximum, and the Basis cell now cites
     the table itself as the decision (ADR-0498 only delegates unstated defaults to the per-option table) instead of citing
     ADR-0498 for the value. classic/part-d-session.md section 2.3 gains the row files.recover_interval_s = 60. The line of
     traceability/pixel-editor.md that said 300 s now says 60 s (verified in this round). PER reading the preference stays
