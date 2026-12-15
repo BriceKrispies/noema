@@ -12,14 +12,18 @@ function startPosition(sf, at) {
   return position;
 }
 
+function editableExpression(ts, n) {
+  return ts.isExpression(n) && ts.isExpressionNode(n) && !ts.isDeclarationName(n) &&
+    !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n);
+}
+
 function expressionAt(ts, sf, start, spelling) {
   if (!spelling || !sf.text.startsWith(spelling, start)) throw Error("expression spelling differs at the requested position");
   const end = start + spelling.length;
   const found = [];
   function visit(n) {
     if (n.pos > start || n.end < end || ts.isTypeNode(n)) return;
-    if (n.end === end && n.getStart(sf) === start && ts.isExpression(n) && ts.isExpressionNode(n) &&
-        !ts.isDeclarationName(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n)) {
+    if (n.end === end && n.getStart(sf) === start && editableExpression(ts, n)) {
       found.push(n);
     }
     ts.forEachChild(n, visit);
@@ -27,6 +31,20 @@ function expressionAt(ts, sf, start, spelling) {
   visit(sf);
   if (found.length !== 1) throw Error("expected one complete expression at the requested span");
   return found[0];
+}
+
+function expressionWithin(ts, sf, declaration, spelling) {
+  const matches = [];
+  function visit(n) {
+    if (ts.isTypeNode(n) || n.end - n.pos < spelling.length) return;
+    if (editableExpression(ts, n) && n.end - n.getStart(sf) === spelling.length &&
+        n.getText(sf) === spelling) matches.push(n);
+    ts.forEachChild(n, visit);
+  }
+  ts.forEachChild(declaration, visit);
+  if (matches.length !== 1)
+    throw Error("expected one matching expression inside " + declaration.name.text + ", found " + matches.length);
+  return matches[0];
 }
 
 // Compare both concrete trees with one expression removed. Normalizing the
@@ -56,12 +74,12 @@ function checkSurroundings(oldFile, oldNode, newFile, newNode) {
   if (!matched) throw Error("replacement did not occupy the same compiler tree position");
 }
 
-function replaceExpression(ts, before, texts, file, at, old, value) {
+function replaceExpression(ts, before, texts, file, at, old, value, declaration) {
   const sf = before.program.getSourceFile(logical(file));
   if (!texts.has(file) || !sf || sf.scriptKind === ts.ScriptKind.JSON || sf.isDeclarationFile)
     throw Error("expression file must be a stored implementation source");
-  const start = startPosition(sf, at);
-  const node = expressionAt(ts, sf, start, old);
+  const node = declaration ? expressionWithin(ts, sf, declaration, old) : expressionAt(ts, sf, startPosition(sf, at), old);
+  const start = node.getStart(sf);
   texts.set(file, sf.text.slice(0, start) + value + sf.text.slice(node.end));
   return {old, value, check(after) {
     if (before.files.length !== after.files.length || before.files.some((f, i) => f.path !== after.files[i].path))
