@@ -4,7 +4,7 @@ Owner: PXL (part C). This file defines the Rust types of the sprite model: `Spri
 cels, tilemaps, tags, slices, grid, guides, user data, and the derived indexes that make the structure
 queryable. Every other file of part C refers to these types and does not redefine them.
 
-The sprite is the pixel editor-compatible raster container named in `architecture/contracts.md` §3.1. It is
+The sprite is the raster container named in `architecture/contracts.md` §3.1. It is
 one value inside `Document.sprites` (DATA, `type:Document`). The sprite holds no pointer to its document;
 every reference out of the sprite is an id (contracts §6.4).
 
@@ -153,7 +153,7 @@ pub enum LayerKind {
 A mask layer is stored in `Sprite.layers` only, with no parent; `cmd:layer.delete` of its owner deletes it with its cels, `cmd:layer.duplicate` duplicates it and remaps `owner`, and every draw command accepts it as a `DrawTarget` (the colour is converted to luma and a stroke aimed at a mask never changes the owner's pixels, `tools/stroke-model.md`). A layer that is the `channel` layer of a `MaterialGroup` has the group's synchronisation hook (`rendering/material-lighting.md` §3.1): cel move, resize, trim, frame insert and remove, duplicate, reorder, link and unlink, flips and rotations apply to every layer of the group in one history entry.
 
 `Tilemap` carries the tileset id because a tilemap layer has exactly one tileset (`tilemaps/tilesets.md`
-§1, pixel editor: "each tilemap has one associated tileset"). Changing the tileset is a conversion, not an edit
+§1, the reference editor: "each tilemap has one associated tileset"). Changing the tileset is a conversion, not an edit
 (`cmd:layer.set_properties` refuses it: `err:layer.tileset_change_refused`).
 
 ### type:LayerFlags
@@ -772,7 +772,7 @@ The error codes of this area are in `errors.md`. The test identifiers of this fi
 
 ## 14. Terms
 
-- **Sprite** (`term:sprite`): The pixel editor-compatible raster container of frames, layers and cels in one document.
+- **Sprite** (`term:sprite`): The raster container of frames, layers and cels in one document.
 - **Frame** (`term:frame`): One time step of a sprite; its position in `frame_order` is its index.
 - **Layer** (`term:layer`): One element of the stacking tree of a sprite: an image layer, a group or a tilemap layer.
 

@@ -1,27 +1,27 @@
 # Parity matrix, part A: drawing and painting tools
 
-Owner: PXL (Part A). Baseline: pixel editor v1.3.18 (`../baseline.md`), latest point release v1.3.18.6 (S15).
+Owner: PXL (Part A). Baseline: the reference editor's documented behaviour (`../baseline.md`), including its latest point release (S15).
 
 ## 1. Format
 
-Every row is one pixel editor feature of part A, or one undocumented point that the baseline (`../baseline.md` §2.2)
+Every row is one feature of part A, or one undocumented point that the baseline (`../baseline.md` §2.2)
 lists and that must be decided. Columns:
 
 | Column | Meaning |
 |---|---|
-| Feature | The pixel editor feature, as the documentation names it |
-| pixel editor source | The source id in `baseline.md` §2 (S2 to S8, S15, S16), or `silent` |
+| Feature | The feature, as the reference editor's documentation names it |
+| Source | The source id in `baseline.md` §2 (S2 to S8, S15, S16), or `silent` |
 | REQ | The Eidovra requirement(s) that specify it |
 | cmd / qry | The command or query that carries it, or `none` with the reason in the Status cell |
 | Status | `specified`, or `deliberate-difference` followed by the ADR that records it. Nothing else is allowed |
 
-A row whose pixel editor source is `silent` has its decision in the cited Eidovra file, with its rationale. A silent
-row is `specified` (the decision is specified) unless Eidovra departs from a documented pixel editor behaviour, which is
+A row whose source is `silent` has its decision in the cited Eidovra file, with its rationale. A silent
+row is `specified` (the decision is specified) unless Eidovra departs from a documented behaviour of the reference editor, which is
 a `deliberate-difference`. Silent rows are not deliberate differences by default.
 
 ## 2. Matrix
 
-| Feature | pixel editor source | REQ | cmd / qry | Status |
+| Feature | Source | REQ | cmd / qry | Status |
 |---|---|---|---|---|
 | Parity baseline and re-audit | S15 | REQ-PXL-001 | none (document process) | specified (`../baseline.md` §5) |
 | Stroke as one command | silent | REQ-PXL-002, REQ-PXL-004 | cmd:draw.stroke | deliberate-difference ADR-0450 |
@@ -87,14 +87,14 @@ a `deliberate-difference`. Silent rows are not deliberate differences by default
 
 ## 3. Re-audit
 
-A new pixel editor release follows `../baseline.md` §5: a new `part-a-<version>.md` file is written, and each changed row
+A new release of the reference editor follows `../baseline.md` §5: a new `part-a-<version>.md` file is written, and each changed row
 gets `revised` or `superseded by ADR-NNNN`.
 
 ## 4. Requirements of this file
 
 ### REQ-PXL-001 — Parity matrix is complete for part A
 
-- **Statement:** Every feature of the pixel editor's part-A documentation pages named in `../baseline.md` §2 has a row in §2 of this file, with a REQ, a cmd or qry (or `none` with its reason), and a status of `specified` or `deliberate-difference` with an ADR.
+- **Statement:** Every feature of the reference editor's part-A documentation pages named in `../baseline.md` §2 has a row in §2 of this file, with a REQ, a cmd or qry (or `none` with its reason), and a status of `specified` or `deliberate-difference` with an ADR.
 - **Priority:** must
 
 #### AC-PXL-001.1 — Row coverage

@@ -4,7 +4,7 @@ Owner: PXL (part C). Defines `cmd:tilemap.*`, `qry:tilemap.*`, the session tile 
 `cmd:layer.convert_to_tilemap`. The types `Tilemap` and `TileCell` are in `structure/types.md` §8. Tilesets are in
 `tilesets.md`.
 
-Sources: the pixel editor Tilemap documentation (`https://www.pixel-editor.org/docs/tilemap/`): New Tilemap Layer (Space+N),
+Sources: the reference editor's Tilemap documentation (no address kept): New Tilemap Layer (Space+N),
 Layer > Convert To > Tilemap from a transparent layer using the active grid, the Draw Pixels and Draw Tiles modes (Space+Tab).
 The documentation does not give the conversion algorithm or the resize behaviour; both are decided here (ADR-0464).
 

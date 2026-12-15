@@ -4,9 +4,9 @@ Owner: PXL (part C). Defines `cmd:grid.*`, `cmd:guide.*`, `qry:grid.*`, `qry:gui
 query. The types `Grid`, `GridCell` and `Guide` are in `types.md` §9. Drawing the grid and the pointer behaviour are UI
 (`ui:panel.viewport`, `ui:tool.*`); this file fixes the data and the arithmetic they use.
 
-Sources: the pixel editor documentation pages for the grid and the guides were not readable on 2026-12-07; the
+Sources: the reference editor's documentation pages for the grid and the guides were not readable on 2026-12-07; the
 grid settings and snap behaviour below are decisions (ADR-0465 for names and tolerance; the arithmetic is fully stated here).
-The pixel editor Timeline page mentions the Configure Timeline button only (`https://www.pixel-editor.org/docs/timeline/`).
+The reference editor's Timeline documentation mentions the Configure Timeline button only (no address kept).
 
 **Limits table.**
 
@@ -32,7 +32,7 @@ section 4.1 is stated in prose only.
 
 ### 1.2 Default
 
-`origin = (0, 0)`, `cell = 16 x 16`, `colour = #0096E8` opaque (decision, ADR-0465), `visible = true`, `snap = false` (owner decision 2026-12-12, WG-6836-g-3: the pixel editor's default is off; ADR-1261).
+`origin = (0, 0)`, `cell = 16 x 16`, `colour = #0096E8` opaque (decision, ADR-0465), `visible = true`, `snap = false` (owner decision 2026-12-12, WG-6836-g-3: the reference editor's default is off; ADR-1261).
 
 ```noema grid.default
 def grid.default :: grid.

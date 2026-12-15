@@ -3,10 +3,10 @@
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-970 to REQ-PXL-973 and TEST-PXL-970 to TEST-PXL-973. Decisions: ADR-1224.
 The commands are in the `slice` namespace (`structure/slices.md`, owner PXL). The types `Slice`, `SliceKey`, `SliceBounds`, `SliceName` and `Position` are in `structure/types.md` §9.
 
-Sources, fetched 2026-12-12. The pixel editor Slices page (https://www.pixel-editor.org/docs/slices/) states: the slice tool (Shift+C) creates a region by a drag, a drag of a selected set moves it, dragging its corners
-or edges resizes it, Delete removes it, and a double-click opens its properties. It is silent on copying, pasting, duplicating and on moving content. The release notes (https://www.pixel-editor.org/release-notes/) state
-"Added slices copy & paste and duplication" (v1.3.15.1; the pixel editor blog lists it in v1.3.15, "New possibility to duplicate slices (or Edit > Copy & Paste)") and, in v1.3.11-beta1, "Added "Transform" checkbox to move
-slices with its content" (the checkbox is in the context bar of the slice tool). Both are pixel editor features. The documents do not describe the names of pasted slices, the offset of a paste, which pixels move or how overlaps resolve, so
+Sources, fetched 2026-12-12. The reference editor's slice documentation states: the slice tool (Shift+C) creates a region by a drag, a drag of a selected set moves it, dragging its corners
+or edges resizes it, Delete removes it, and a double-click opens its properties. It is silent on copying, pasting, duplicating and on moving content. The release notes state
+"Added slices copy & paste and duplication" (the reference editor's blog lists it as "New possibility to duplicate slices (or Edit > Copy & Paste)") and, in an earlier release, "Added "Transform" checkbox to move
+slices with its content" (the checkbox is in the context bar of the slice tool). Both are features of the reference editor. The documents do not describe the names of pasted slices, the offset of a paste, which pixels move or how overlaps resolve, so
 those rules are Eidovra decisions (ADR-1224) and are marked as such.
 
 ## 1. Identifiers defined here

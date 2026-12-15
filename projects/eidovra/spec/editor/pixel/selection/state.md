@@ -208,7 +208,7 @@ difference and intersection are the RAS boolean operations on `RasterMask` (`fil
 
 Boundary modifier mapping (UI; not a core rule; recorded in ADR-1194, which supersedes ADR-0018 and so restores the modifier sentence of ADR-0473 item 2): a drag with the primary button is `Replace`; a primary drag with
 Shift is `Add`; a primary drag with Alt and Shift is `Subtract`; a primary drag with Ctrl and Shift is `Intersect`; a drag with the secondary button is `Subtract`, and with Shift `Intersect` (the last is an Eidovra extra kept from ADR-0018).
-These are the combine modifiers of pixel-editor.org/docs/selecting/. The key meanings
+These are the combine modifiers of the reference editor's selection documentation. The key meanings
 are those of `editor/pixel/tools/navigation-picking.md` §5, the single source of modifier meanings for every part, and the
 conflict with the press-phase switches there (Alt is the temporary Eyedropper, Ctrl the temporary Move) is resolved by the exact-chord rule of
 `selection/drop-and-modifiers.md` §5: on a selection tool a switch applies only when its modifier is held alone, and a chord with Shift is a combine chord.

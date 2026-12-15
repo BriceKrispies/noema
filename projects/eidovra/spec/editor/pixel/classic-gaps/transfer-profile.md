@@ -3,10 +3,10 @@
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-811 to REQ-PXL-816 and TEST-PXL-811 to TEST-PXL-816. Decisions: ADR-1153.
 Commands are in the `sprite` and `clipboard` namespaces (contracts §9.1). Every command carries its document ids (rulings R3.6).
 
-Sources, fetched 2026-12-07: the pixel editor Animation page (https://www.pixel-editor.org/docs/animation/) lists "Copy frames", "cels", "Move frames or cels" and "Copy
-layers/frames/cels between files" as separate operations and describes none of them. The Selecting page (https://www.pixel-editor.org/docs/selecting/) does not mention
+Sources, fetched 2026-12-07: the reference editor's Animation documentation lists "Copy frames", "cels", "Move frames or cels" and "Copy
+layers/frames/cels between files" as separate operations and describes none of them. The reference editor's Selecting documentation does not mention
 New Sprite from Selection, so its behaviour and chord here come from the parity matrix entry (Ctrl+Alt+N) and are Eidovra decisions. The Color Profile page
-(https://www.pixel-editor.org/docs/color-profile/) says only that the profile of the current sprite can be assigned or converted from Sprite Properties.
+says only that the profile of the current sprite can be assigned or converted from Sprite Properties.
 
 ## 1. Identifiers defined here
 
@@ -203,7 +203,7 @@ of the payload; the Float is its property-map form, and no other conversion exis
 - **Payload:** `AssignProfile { document: Id<Document>, sprite: Id<Sprite>, profile: ColourProfile }`.
 - **Result:** `SpriteReceipt`.
 - **Errors:** err:document.not_found, err:sprite.not_found, err:sprite.profile_invalid_gamma, err:sprite.profile_invalid, err:sprite.profile_too_large
-- **Undo:** Undoable as one entry, class Edit, label "Assign Color Profile" (part D §4.1; the pixel editor's label, ADR-1248); no pixel changes.
+- **Undo:** Undoable as one entry, class Edit, label "Assign Color Profile" (part D §4.1; the reference editor's label, ADR-1248); no pixel changes.
 - **Surfaces:** UI: Sprite Properties dialog (`ui:menu.sprite.properties` (via the form, panel or submenu it opens)), Color Profile field; MCP tool `sprite_assign_profile`; CLI `eidovra sprite assign-profile`.
 
 **Decision table.**
@@ -226,7 +226,7 @@ of the payload; the Float is its property-map form, and no other conversion exis
 - **Payload:** `ConvertProfile { document: Id<Document>, sprite: Id<Sprite>, target: ColourProfile }`.
 - **Result:** `SpriteReceipt`.
 - **Errors:** err:document.not_found, err:sprite.not_found, err:sprite.profile_invalid_gamma, err:sprite.profile_invalid, err:sprite.profile_too_large, err:image.derived_layer
-- **Undo:** Undoable as one entry, class Edit, label "Convert Color Profile" (the pixel editor's label, ADR-1248): restores the profile, every cel image, every tile image and the palette.
+- **Undo:** Undoable as one entry, class Edit, label "Convert Color Profile" (the reference label, ADR-1248): restores the profile, every cel image, every tile image and the palette.
 - **Surfaces:** UI: Sprite Properties dialog, Convert button; MCP tool `sprite_convert_profile`; CLI `eidovra sprite convert-profile`.
 
 **Decision table.**
@@ -246,12 +246,12 @@ of the payload; the Float is its property-map form, and no other conversion exis
 `classic-gaps/colour-management.md` §3 (tone curves and colorant matrices in `f64`); for the profiles None, sRGB and sRGB with a gamma it is the per-channel map `cm.builtin_map`, which for the gammas 1.0, 1.8 and 2.2 and sRGB is the table
 rule below, and any other gamma uses the same formula (`profile.gamma_invalid` still bounds the gamma). The preference `color.colour_management` and the display transform are display-only and never change pixel data (`part-d-preferences.md` group `color`,
 `colour-management.md` §5 and §7.5). The dialog lists None, sRGB, the sprite's profile and the host's profiles (`colour-management.md` §4, §6); no colour-management library takes part, and a profile whose evaluator the specification does not give (a lookup-table profile) is
-converted as pixel editor does it, by assigning it (no library evaluates such profiles; decided by the owner 2026-12-12, ADR-1248).
+converted by assigning it (no library evaluates such profiles; decided by the owner 2026-12-12, ADR-1248).
 
 Reference definitions for the built-in map, with `g` any gamma `q / 65536`:
 
 - `S(x) = 12.92 x` for `x <= 0.0031308`, else `1.055 x^(1/2.4) - 0.055`; `D` is the inverse, `D(y) = y / 12.92` for `y <= 0.04045`, else `((y + 0.055) / 1.055)^2.4`.
-- `to_srgb_g[v] = round_half_even(255 · S((v/255)^g))`, `from_srgb_g[v] = round_half_even(255 · D(v/255)^(1/g))` and, from gamma `g` to gamma `h`, `round_half_even(255 · ((v/255)^g)^(1/h))` (one rounding: the earlier text rounded the intermediate sRGB value to 8 bits first, which pixel editor does not do).
+- `to_srgb_g[v] = round_half_even(255 · S((v/255)^g))`, `from_srgb_g[v] = round_half_even(255 · D(v/255)^(1/g))` and, from gamma `g` to gamma `h`, `round_half_even(255 · ((v/255)^g)^(1/h))` (one rounding: the intermediate sRGB value is not rounded to 8 bits first).
 
 The channel map from class A to class B is the identity when A = B or when both are sRGB. The map applies to the R, G and B channels of RGBA pixels with alpha above 0, to the value of Grayscale
 pixels with alpha above 0, and to the entries of the palette of an Indexed sprite (indices and the transparent index stay); alpha never changes. It applies to every image cel and every tile image of the sprite.

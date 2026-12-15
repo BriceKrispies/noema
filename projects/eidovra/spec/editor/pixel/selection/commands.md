@@ -114,7 +114,7 @@ pub enum MaskCommand {
 - **Result:** `MaskInfo` (type:MaskInfo, §6).
 - **Errors:** err:mask.target_not_found, err:mask.invalid_rect, err:mask.work_limit_exceeded
 - **Undo:** Undoable. One history entry; undo restores the previous `MaskState`.
-- **Surfaces:** Rectangular Marquee tool (`ToolId::RectangularMarquee`, keyboard M, pixel-editor.org/docs/selecting/) when its `corner_radius` is 0; MCP tool `mask_select_rect`;
+- **Surfaces:** Rectangular Marquee tool (`ToolId::RectangularMarquee`, keyboard M, reference editor documentation) when its `corner_radius` is 0; MCP tool `mask_select_rect`;
   CLI `eidovra mask select-rect --input <file.json>`. UI: the Marquee tool's drag gesture. No menu item.
 
 Tiled Mode: with the Tiled Mode of the sprite other than `Off` (`tiled.mode_of(State, document, sprite)`, `classic-gaps/tiled-drawing.md` §3.2), the rectangle is rasterised on the unbounded plane and its cells are folded into the canvas instead of being clipped (§2 and §4.4 of that file, REQ-PXL-875, ADR-1201). With `Off` nothing changes.
@@ -307,7 +307,7 @@ The rows follow `Errors`. `tolerance` is `u8` and its range is checked by the de
 - **Result:** `MaskInfo`.
 - **Errors:** err:mask.target_not_found, err:mask.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Ctrl+click on a layer in the timeline (pixel editor documented gesture; the boundary maps it to this command);
+- **Surfaces:** Ctrl+click on a layer in the timeline (documented gesture of the reference editor; the boundary maps it to this command);
   MCP tool `mask_select_layer_content`; CLI `eidovra mask select-content`.
 
 **Decision table.**
@@ -333,7 +333,7 @@ An absent cel selects nothing, so the content selection is empty and `Replace` g
 - **Result:** `MaskInfo`.
 - **Errors:** err:mask.target_not_found
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Menu Select > All (Ctrl+A in the pixel editor documentation, pixel-editor.org/docs/selecting/); MCP tool
+- **Surfaces:** Menu Select > All (Ctrl+A in the reference editor's documentation); MCP tool
   `mask_select_all`; CLI `eidovra mask all`.
 
 **Decision table.**
@@ -495,7 +495,7 @@ The rows follow `Errors`. A shift that clips the whole selection is a success th
   `skipped_layers`.
 - **Errors:** err:mask.target_not_found, err:image.target_not_found, err:image.layer_locked, err:image.layer_not_paintable, err:image.derived_layer, err:mask.work_limit_exceeded, err:image.work_limit_exceeded. A `Cels` entry whose sprite differs from the payload sprite is err:mask.target_not_found (`state.md` §2).
 - **Undo:** Undoable, one entry; undo restores every changed cel exactly (pixels and origin).
-- **Surfaces:** Edit > Delete (Del) (pixel-editor.org/docs/edit-menu/ names the command Delete and says it deletes the selected
+- **Surfaces:** Edit > Delete (Del) (the reference editor's edit menu documentation names the command Delete and says it deletes the selected
   content; the key binding is `shortcuts/index.md` §5); MCP tool `image_clear`; CLI `eidovra image clear`.
 
 Semantics. For each cel of the scope, every pixel inside `current` becomes the transparent value of the mode (the value of

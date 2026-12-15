@@ -101,7 +101,7 @@ Each item is the outcome of a principal ruling (`architecture/rulings-r1.md`) or
    separate brush-library file format. Requested: part A removes the consume of a brush-library file format.
 6. **Official default-key table.** `shortcuts/index.md` §5 holds the table; rows from verified sources
    (S-KEYS, S-DRAW) and owner-stated chords are marked as such, and the rest are Eidovra decisions. Requested: VER
-   verifies the decision rows against a running pixel editor v1.3.18 install.
+   verifies the decision rows against a running install of the reference editor.
 7. **Format list not confirmed.** `formats/other-formats.md` §1 lists the formats whose support comes only
    from third-party sources, as provisional (QOI, WebP and CSS are no longer in this list: ADR-1229 specifies them, `modern-formats.md`). Requested: VER confirms or removes each row (PD-FMT-02).
 8. **Frame duration (ruling R6.4).** `Frame.duration_ms` is `u32` with range `1..=65535` ms in part C's model
