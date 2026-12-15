@@ -1,0 +1,45 @@
+% exports: wraps, next_of, hop
+% schema: wraps(Wrapper: str, Key: str, Order: nat, Site: node)
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% roles: wrapper_role, next_role, inner_dispatch_role
+% languages: csharp
+% task: NM-35
+% Chains of wrappers around a dispatch: send, then each applicable wrapper in order, each going on through its `next`,
+% then the terminal handler. Binding files fill the roles; which wrappers apply is registry.dl's matching (a wrapper
+% registration is matched to the dispatch's key like any other).
+%   wrapper_role(WrapperContract, DispatchContract, Outer): registrations of WrapperContract wrap every dispatch of
+%     DispatchContract; Outer "first_outer" (the first registered is outermost) or "last_outer".
+%   next_role(WrapperContract, ParamIndex): a wrapper goes on by invoking its ParamIndex-th parameter.
+%   inner_dispatch_role(WrapperImpl, Contract, Fanout, When): a wrapper implementation (often a library one) itself
+%     dispatches Contract for the same key (When: "before", "after", "on_error"; documentation only).
+% wraps(Wrapper, Key, Order, Site): at dispatch Site with Key, Wrapper is the Order-th wrapper from the outside.
+% next_of(Member, Next, Site): the wrapper member's `next` call at Site goes on to Next (the next wrapper of the
+% repository, or the terminal handler). hop Kind "pipeline": the dispatching member to the outermost wrapper of the
+% repository, and each wrapper's `next` to what it goes on to.
+
+% the wrappers and the inner dispatches are dispatch points of their own, matched by registry.dl
+also_dispatch(S, Caller, W, K, "all", "exact") :- wrapper_role(W, D, _), dpoint(S, Caller, D, K, _, _).
+also_dispatch(S, Caller, IC, K, F, "exact") :- inner_dispatch_role(WI, IC, F, _), wrapper_role(W, _, _),
+  matched(_, S, W, K, WI, _, _, _, _), dpoint(S, Caller, W, K, _, _).
+
+wrap_count(R, S, W, K, N) :- dispatches_to(R, W, K, _, _, S), N = count I, O : dispatches_to(R, W, K, I, O, S).
+wraps(I, K, O, S) :- wrapper_role(W, _, "first_outer"), dispatches_to(_, W, K, I, O, S).
+wraps(I, K, O, S) :- wrapper_role(W, _, "last_outer"), dispatches_to(R, W, K, I, N, S), wrap_count(R, S, W, K, C),
+  O = C - 1 - N.
+
+% the repository's wrappers of one chain, with the member each runs
+rw(S, K, I, O, H) :- wraps(I, K, O, S), wrapper_role(W, _, _), handler_member(I, W, H).
+later(S, K, I, O2) :- rw(S, K, I, O, _), rw(S, K, _, O2, _), O < O2.
+has_later(S, K, I) :- later(S, K, I, _).
+earlier(S, K, I) :- rw(S, K, I, O, _), rw(S, K, _, O0, _), O0 < O.
+next_target(S, K, I, H2) :- later(S, K, I, _), M = min O : (later(S, K, I, O)), rw(S, K, _, M, H2).
+next_target(S, K, I, H) :- rw(S, K, I, _, _), !has_later(S, K, I), wrapper_role(W, D, _), dpoint(S, _, W, K, _, _),
+  dispatches_to(_, D, K, T, _, S), handler_member(T, D, H).
+
+% a wrapper's `next`: the delegate call of its next parameter
+next_call(H, NS) :- rw(_, _, _, _, H), wrapper_role(W, _, _), next_role(W, P), param(H, P, Name, _),
+  decl(L, "parameter", Name, H, _), call(NS, H, _, "delegate"), child(NS, 0, F), resolves(F, L).
+
+next_of(H, H2, NS) :- rw(S, K, I, _, H), next_target(S, K, I, H2), next_call(H, NS).
+hop(H, H2, "pipeline", NS) :- next_of(H, H2, NS).
+hop(Caller, H, "pipeline", S) :- rw(S, K, I, _, H), !earlier(S, K, I), wrapper_role(W, _, _), dpoint(S, Caller, W, K, _, _).

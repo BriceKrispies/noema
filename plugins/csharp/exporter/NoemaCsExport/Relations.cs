@@ -257,6 +257,9 @@ namespace NoemaCsExport
 
             private void Declarations(SyntaxNode root)
             {
+                // which assembly a file is compiled into: rules scope registrations and assembly scans by it
+                var asm = _comp.AssemblyName ?? "";
+                Row("decl", root.Span, "asm:" + asm, "assembly", asm, "", S(root));
                 foreach (var node in root.DescendantNodes())
                 {
                     switch (node)
@@ -438,7 +441,13 @@ namespace NoemaCsExport
 
             private void Params(string id, ImmutableArray<IParameterSymbol> ps, TextSpan k)
             {
-                foreach (var p in ps) Row("param", k, id, N(p.Ordinal), p.Name, Tref(p.Type));
+                foreach (var p in ps)
+                {
+                    Row("param", k, id, N(p.Ordinal), p.Name, Tref(p.Type));
+                    // the parameter as a declared symbol, so a rule can join a `resolves` of its uses to `param`
+                    var ds = p.DeclaringSyntaxReferences.FirstOrDefault(r => r.SyntaxTree == _tree)?.GetSyntax();
+                    if (ds != null && SymId(p.ContainingSymbol) == id) Row("decl", k, LocalId(p), "parameter", p.Name, id, S(ds));
+                }
             }
 
             private void RegisterMetric(string id, SyntaxNode node)
@@ -706,6 +715,14 @@ namespace NoemaCsExport
                         Call(ea, er.Event, ea.Adds ? "add" : "remove", er.Instance == null ? null : Unwrap(er.Instance).Type,
                             ImmutableArray<IArgumentOperation>.Empty, ImmutableArray<ITypeSymbol>.Empty);
                         break;
+                    case ILocalReferenceOperation lr when !lr.IsImplicit:
+                        _cur = lr.Syntax.Span;
+                        Row("resolves", lr.Syntax.Span, S(lr.Syntax), LocalId(lr.Local));
+                        break;
+                    case IParameterReferenceOperation pa when !pa.IsImplicit:
+                        _cur = pa.Syntax.Span;
+                        Row("resolves", pa.Syntax.Span, S(pa.Syntax), LocalId(pa.Parameter));
+                        break;
                     case IAssignmentOperation asg when !(asg is IDeconstructionAssignmentOperation):
                         Assign(asg.Syntax, TargetId(asg.Target), asg.Value);
                         break;
@@ -726,6 +743,10 @@ namespace NoemaCsExport
                         break;
                     case ILiteralOperation lit:
                         Const(lit);
+                        break;
+                    case ITypeOfOperation to when !to.IsImplicit:
+                        _cur = to.Syntax.Span;
+                        Row("const_value", to.Syntax.Span, S(to.Syntax), Tref(to.TypeOperand));
                         break;
                     case IAnonymousFunctionOperation af:
                     {

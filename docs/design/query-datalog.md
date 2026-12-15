@@ -91,7 +91,9 @@ The language, its evaluation and the base relations are pure core (`Noema/Query/
 programs, each answer after a `### line N: relation` header and followed by its row count; `--stats` prints the size
 of each base relation and the load and answer times. `noema-query --db DB derive --repo R [--rules DIR]` evaluates
 every rule file under `rules/` as one program and commits the derived rows (`docs/design/extractors-as-rules.md`);
-`--check` compares each file's rows with its `.expected` fixture instead, `--write-expected` writes them.
+`--check` compares each file's rows with its `.expected` fixture instead, `--write-expected` writes them. A helper
+belongs to its file, except the relations a file names under `% roles:`: any file may add rules to a role and none
+exports one, so framework binding files fill the roles the shared files in `rules/common` read (NM-35).
 
 `plugins/query/datalog/callers-cents.dl` states `callers` (calls, and calls through HTTP endpoints) as rules;
 `plugins/query/examples.sh` checks that it gives the engine's resolved rows one for one.

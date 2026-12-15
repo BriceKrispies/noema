@@ -227,8 +227,10 @@ Ids:
 
 What each relation holds, where the design leaves it open:
 
-* `decl` Kind: `namespace type method ctor property field event indexer operator local_function`. A namespace
-  declaration `namespace A.B` declares `A` and `A.B`. A primary constructor is declared by the parameter list, a
+* `decl` Kind: `namespace type method ctor property field event indexer operator local_function parameter assembly`. A
+  namespace declaration `namespace A.B` declares `A` and `A.B`. A parameter is declared by its syntax, with its
+  `local:` id and its member as container. Every file declares `asm:<assembly>` (kind `assembly`, the file's root
+  node), the assembly it is compiled into. A primary constructor is declared by the parameter list, a
   record's positional property by its parameter. Name is the metadata name (`.ctor`, `op_Addition`, `this[]`).
   `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_param`, `type_param_constraint` and
   `implements_member` are written once per type, at its first declaration (by file, then position).
@@ -243,14 +245,15 @@ What each relation holds, where the design leaves it open:
   increment are both); `add`, `remove` (`+=`/`-=` of an event, at the assignment); `base` (`base.M()` and
   `: base(...)`); `delegate` (a delegate's `Invoke`). The caller is the member of the body (anonymous functions are
   their enclosing member's). A call the compiler did not bind (`dynamic`, an anonymous type's member) has no row.
+* `resolves(Ref, Decl)`: besides the call sites, every read or write of a local or parameter names its `local:` id.
 * `receiver` is the static type of the instance (an implicit `this` too); for an extension method written as a member
   call, of the receiver expression.
 * `arg(Site, I, Param, Node)`: I is the parameter's position, Param its name; an omitted optional argument has no row;
   each element of an expanded `params` argument is a row of the same I.
 * `value_type` and `const_value` are given for every argument, initialiser, assigned and returned value (implicit
   conversions removed: the type is the expression's own), and for the branches of a conditional, `??` and switch
-  expression value; `const_value` also for every literal. A constant is its invariant text: a string its text, `null`,
-  `true`/`false`, a char itself, numbers and enum values as numbers; a `typeof` is its `tref:`.
+  expression value; `const_value` also for every literal and every `typeof`. A constant is its invariant text: a
+  string its text, `null`, `true`/`false`, a char itself, numbers and enum values as numbers; a `typeof` is its `tref:`.
 * `assign` Target: a member id, a `local:`, `elem:<indexer id>` or `elem:` (an array element); declarators with an
   initialiser and field and property initialisers are assignments (the site is the declarator).
 * `attribute` Value: as `const_value`; a `typeof` argument is its `tref:`, an empty array argument a row named `#k[]`.
