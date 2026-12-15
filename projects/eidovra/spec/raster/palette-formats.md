@@ -39,14 +39,12 @@ impl PaletteFileLimits {
 
 ## 7. Formats and what they store
 
-| Format | Stores RGB | Stores alpha | Stores names | Entries | Classic-editing parity state |
+| Format | Stores RGB | Stores alpha | Stores names | Entries | Classic editing state |
 |---|---|---|---|---|---|
-| Gpl | yes | no (import: 255) | yes | 1..=256 | The reference editor writes a `Channels: RGBA` header line, which the parser skips (§8.1). |
-| JascPal | yes | no (import: 255) | no | 1..=256 | The reference editor imports and exports JASC-PAL `.pal`; recorded by community sources only (see References). |
-| Act | yes | no (import: 255) | no | 1..=256 (the count `C` is stored, §8.3) | The reference editor imports `.act` through a community script, not in official documentation. |
-| Hex | yes | yes, when 8 digits | no | 1..=256 | Listed as supported in a third-party reference (see References). |
-
-No format is claimed as identical to the reference editor in this file.
+| Gpl | yes | no (import: 255) | yes | 1..=256 | The parser skips a `Channels: RGBA` header line (§8.1). |
+| JascPal | yes | no (import: 255) | no | 1..=256 | |
+| Act | yes | no (import: 255) | no | 1..=256 (the count `C` is stored, §8.3) | |
+| Hex | yes | yes, when 8 digits | no | 1..=256 | |
 
 Round-trip exactness (REQ-RAS-025): `import(export(p)) == p` holds for every palette whose entries all have
 alpha 255 and, for formats with names, whose names are valid `PaletteName` values. For Act, the export stores the count
@@ -326,6 +324,4 @@ evidence := universal.
 - GIMP palette file format (`.gpl`), text header and entry layout, as used by GIMP and Krita.
 - JASC-PAL (Paint Shop Pro palette), three-line header and `R G B` entries.
 - Adobe Colour Table (`.act`), 768-byte base and 772-byte count extension.
-- Reference editor palette file support, third-party summary listing `.gpl`, `.pal`, `.hex` (no address kept, fetched via search 2026-12-07; not official). Official palette-format page not located.
-- Reference editor community notes on `.gpl` `Channels: RGBA` and `.act` support by script (no address kept), not official.
 - ADR-0006, ADR-0352, ADR-0355 in `spec/decisions/`.

@@ -1138,7 +1138,7 @@
   - automation/cli.md
   - automation/headless.md
   description: cli.md section 5 says '--sheet-type' defaults to 'horizontal' 'until PXL part D fixes the default', and marks it provisional. The default frame arrangement is a visible output, so the CLI's
-    default output is decided by a pending decision in another area. The table also says '--sheet-pack' is an alias of 'packed', which is a deviation the parity matrix records, but the CLI behaviour for
+    default output is decided by a pending decision in another area. The table also says '--sheet-pack' is an alias of 'packed', which is a deviation the classic-editing matrix records, but the CLI behaviour for
     the default case is not stated as a decided value.
   severity: low
   subsystem: AUTO

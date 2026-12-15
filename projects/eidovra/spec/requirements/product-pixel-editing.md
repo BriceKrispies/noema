@@ -2,7 +2,7 @@
 
 Owner: PRD. Source: `requirements/source-brief.md` sections 8 and 9. See `product.md` for the section map.
 
-### REQ-PRD-031 — Versioned parity baseline and traceability matrix
+### REQ-PRD-031 — Versioned classic-editing baseline and traceability matrix
 
 - **Statement:** The classic-editing baseline is versioned, every option of the baseline is mapped to a requirement or refused with a stated reason, and the traceability matrix is exhaustive and free of unmapped rows.
 - **Priority:** must
@@ -10,13 +10,13 @@ Owner: PRD. Source: `requirements/source-brief.md` sections 8 and 9. See `produc
 
 #### AC-PRD-031.1 — Matrix has no unmapped row
 
-- **Criterion:** Every option in the classic option table of the parity specification is listed in the matrix with either the identifier of an area requirement or a stated refusal reason, and the matrix contains zero rows with neither.
+- **Criterion:** Every option in the classic option table of the classic-editing specification is listed in the matrix with either the identifier of an area requirement or a stated refusal reason, and the matrix contains zero rows with neither.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["compare every option row of the classic option table of the parity specification with the rows of the parity matrix", "check that each option row of the matrix carries an area requirement identifier or a stated refusal reason"].
+procedure := ["compare every option row of the classic option table of the classic-editing specification with the rows of the classic-editing matrix", "check that each option row of the matrix carries an area requirement identifier or a stated refusal reason"].
 expect := [every_option_listed == true, rows_with_neither_requirement_nor_refusal == 0].
 ```
 
@@ -85,7 +85,7 @@ expect := [selected_mask == expected_mask("REQ-RAS-056"), rotated_pixels == stat
 
 ### REQ-PRD-035 — Colour replacement, palette editing and indexed-colour operations
 
-- **Statement:** The product provides colour replacement, palette editing and indexed-colour operations, with the Indexed colour rules of classic editing where classic editing is the parity baseline.
+- **Statement:** The product provides colour replacement, palette editing and indexed-colour operations, with the Indexed colour rules of classic editing where classic editing is the baseline.
 - **Priority:** must
 - **Realised by:** REQ-PXL-035, REQ-PXL-240, REQ-RAS-013, REQ-RAS-021, REQ-RAS-015
 

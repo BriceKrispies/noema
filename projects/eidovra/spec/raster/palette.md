@@ -330,9 +330,7 @@ For each map, `old_len` is the length before the operation.
 ### 8.2 Colour edits do not move indices
 
 `edit` changes the RGBA and name of one entry and returns no map. On a sprite target every pixel that uses
-the index changes colour, because the palette is the colour source for indexed pixels. This matches
-the documented behaviour of classic editing that changing a palette colour updates every pixel that references it
-(reference colour-mode page, read 2026-12-07). The new RGBA is canonicalised before it is stored.
+the index changes colour, because the palette is the colour source for indexed pixels. Changing a palette colour updates every pixel that references it. The new RGBA is canonicalised before it is stored.
 
 ### 8.3 Removal
 
@@ -1022,6 +1020,5 @@ uses the `Id` type of DATA with the prefix `pal_`.
 
 ## References
 
-- Reference editor documentation, Colour mode page (no address kept; read 2026-12-07).
 - Björn Ottosson, OKLab, https://bottosson.github.io/posts/oklab/ (hue and lightness keys).
 - ADR-0009, ADR-0010, ADR-0352 in `spec/decisions/`.

@@ -139,7 +139,7 @@
   severity: high
   subsystem: PXL
   required_resolution: 'Add a REQ-PXL-5xx (''a cell''s flags map a tile to its drawn image by the table of tilesets.md section 3.2'') with ACs: exact for every square size 1..=32 and every flag combination,
-    and an AC that DIAGONAL on a non-square tileset returns err:tilemap.non_square_transform. Re-point TEST-PXL-566 to those ACs, fix the parity row to cite the new REQ, and fix the Satisfies field of the
+    and an AC that DIAGONAL on a non-square tileset returns err:tilemap.non_square_transform. Re-point TEST-PXL-566 to those ACs, fix the classic-editing row to cite the new REQ, and fix the Satisfies field of the
     owning command (tilemap.set_cells). Confirm r1: the Satisfies field of cmd:tilemap.set_cells (editor/pixel/tilemaps/tilemap-edit.md, line 46) still lists REQ-PXL-572 and REQ-PXL-573 only, so REQ-PXL-568
     (the flag-table rule) has no owning command, and it is cited only from classic/part-c.md; add REQ-PXL-568 to that Satisfies field as the required resolution asks.'
   raised_by: review-r1-pxl-c
@@ -559,7 +559,7 @@
   - editor/pixel/classic/part-c.md
   - editor/pixel/structure/layers.md
   - decisions/ADR-0462.md
-  description: Several parity rows cite the wrong requirement or ADR. 'Group layer and collapse' cites REQ-PXL-413, which is the subtree-delete requirement (grouping is REQ-PXL-421). 'Group compositing'
+  description: Several classic-editing rows cite the wrong requirement or ADR. 'Group layer and collapse' cites REQ-PXL-413, which is the subtree-delete requirement (grouping is REQ-PXL-421). 'Group compositing'
     cites REQ-PXL-462, which is the z-index ordering requirement; group compositing is ADR-0356 in RAS. 'Tile flip and rotate bits' cites REQ-PXL-566, which is compaction (see DEF-PXL-R1-407). 'Move and
     copy cels' cites ADR-0462 for 'copy is independent', but ADR-0462 covers the Ctrl-drag gesture and the copy rule is decided in cels.md section 7. A matrix that cites the wrong requirement cannot be
     used for the traceability it exists for.
@@ -612,9 +612,9 @@
   - editor/pixel/structure/layers.md
   - editor/pixel/structure/cels.md
   - editor/pixel/timeline/behaviour.md
-  description: 'The brief (section 8) lists preview windows as a required feature of the classic-editing parity, and the part C scope says ''preview window behaviour (data only, UI owns layout)''. No requirement,
+  description: 'The brief (section 8) lists preview windows as a required feature of classic editing, and the part C scope says ''preview window behaviour (data only, UI owns layout)''. No requirement,
     command or query in part C provides preview data: playback.md covers the frame at a time, but nothing specifies the preview window''s data (its playback scope, loop or play-once choice, zoom data owner,
-    or which layers and onion settings it shows). The part''s parity matrix has no row for preview windows.'
+    or which layers and onion settings it shows). The part''s classic-editing matrix has no row for preview windows.'
   severity: medium
   subsystem: PXL
   required_resolution: 'Add a preview section to timeline/playback.md that names the preview''s data (scope, once, playing, the frame at a time, and which layers are shown: visible layers without reference
@@ -629,18 +629,18 @@
   - editor/pixel/classic/part-c.md
   - editor/pixel/structure/_interfaces.md
   - editor/pixel/_interfaces.md
-  description: Every 'specified' parity row for classic behaviour is verified only against Eidovra's own reference models (property tests over generated states). No acceptance criterion compares the output
-    of any part C operation with a file or result produced by the reference editor, and VER's golden suites listed in structure/_interfaces.md are generated from Eidovra commands. Classic-editing parity therefore cannot
-    be checked by a test, although the brief requires parity and ADR-0353 and ADR-0354 both say exact parity needs fixtures.
+  description: Every 'specified' classic-editing row for classic behaviour is verified only against Eidovra's own reference models (property tests over generated states). No acceptance criterion compares the output
+    of any part C operation with a file or result of known provenance, and VER's golden suites listed in structure/_interfaces.md are generated from Eidovra commands. Classic editing therefore cannot
+    be checked by a test, although the brief requires a classic-editing match and ADR-0353 and ADR-0354 both say an exact match needs fixtures.
   severity: medium
   subsystem: PXL
-  required_resolution: Add, for the parity rows of part C that are marked specified against a page or the file format (layer flags, cel z-index, tag directions, slice keys, tile flags), one fixture AC each
-    that compares the file produced by the part D codec with a committed .pxl file produced by the reference editor of known content, with the file's provenance recorded. Mark rows that cannot be fixtured as deliberate-difference
+  required_resolution: Add, for the classic-editing rows of part C that are marked specified against a page or the file format (layer flags, cel z-index, tag directions, slice keys, tile flags), one fixture AC each
+    that compares the file produced by the part D codec with a committed .pxl file of known content, with the file's provenance recorded. Mark rows that cannot be fixtured as deliberate-difference
     or as an open item in the matrix.
   raised_by: review-r1-pxl-c
   status: resolved
   resolution_evidence: editor/pixel/classic/part-c.md §3 fixture requirements REQ-PXL-578 with AC-PXL-578.1 to 578.5 and TEST-PXL-578 (comparison against committed classic fixtures with provenance);
-    parity rows cite REQ-PXL-578
+    classic-editing rows cite REQ-PXL-578
   resolved_by: fix-r1-pxl-c
   reviewed_by: confirm-r1-pxl-c
 - id: DEF-PXL-R1-430

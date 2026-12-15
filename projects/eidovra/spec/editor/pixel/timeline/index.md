@@ -26,13 +26,13 @@ These are the default bindings. Bindings are data and can be changed through the
 
 | Key | Action | Source |
 |---|---|---|
-| Tab | Show or hide the timeline (View > Timeline); Eidovra keeps Tab for focus movement and shows or hides the timeline with Ctrl+Alt+T (ADR-1648) | Reference editor Timeline documentation |
-| Shift+N | New layer | Reference editor Timeline documentation |
-| Alt+N | New frame | Reference editor Timeline documentation |
-| F2 | Create tag "Loop" from the range (`behaviour.md` §4.1); tag properties open by double-click on the tag header (§4.2) | Reference editor Tags documentation |
-| F3 | Toggle onion skinning | Reference editor Onion Skinning documentation |
-| Shift+X | Toggle layer visibility | Reference editor Layers documentation |
-| Shift+P | Layer properties | Reference editor Layers documentation |
+| Tab | Show or hide the timeline (View > Timeline); Eidovra keeps Tab for focus movement and shows or hides the timeline with Ctrl+Alt+T (ADR-1648) |
+| Shift+N | New layer | |
+| Alt+N | New frame | |
+| F2 | Create tag "Loop" from the range (`behaviour.md` §4.1); tag properties open by double-click on the tag header (§4.2) | |
+| F3 | Toggle onion skinning | |
+| Shift+X | Toggle layer visibility | |
+| Shift+P | Layer properties | |
 | Ctrl+G | Group selected layers (decision: the documentation does not state this key) | ADR-0462 item 4 |
 | F2 with a range | Create a tag named by `behaviour.md` §4.1 | `behaviour.md` §4.1 |
 
@@ -45,9 +45,3 @@ Playback needs a clock. The runtime provides `now: Timestamp` (DATA; millisecond
 
 The clock is never read by a document command: `now` is an argument of `frame.play`, `frame.stop` and the query, so the same inputs replay to the
 same frame (`contracts.md` §8).
-
-## References
-
-- Reference editor Timeline documentation (no address kept) (fetched 2026-12-07; linked pages not readable).
-- Reference editor Onion Skinning documentation (no address kept) (fetched 2026-12-07).
-- Reference editor Tags documentation (no address kept) (fetched 2026-12-07).

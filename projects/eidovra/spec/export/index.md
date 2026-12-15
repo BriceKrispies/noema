@@ -180,7 +180,7 @@ exports of the sprite editor and are not packages, sheets or runtime formats (DE
 
 ## References
 
-Listed per file: PNG Specification (W3C), APNG Specification (Mozilla), reference editor command-line and sprite sheet documentation (no address kept), FIPS 180-4,
+Listed per file: PNG Specification (W3C), APNG Specification (Mozilla), FIPS 180-4,
 JSON Schema 2020-12, glTF 2.0, Jylänki (MaxRects, 2010), Aristidou and Lasenby (FABRIK, 2011).
 
 ## Files added by the scene slice

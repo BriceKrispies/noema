@@ -32,7 +32,7 @@ Rules:
 Traditional pixel drawing stays immediately accessible and does not become more cumbersome (brief section 11).
 
 ### REQ-UI-2203 — The default drawing workspace is the classic-editing layout, and new capabilities never add to it
-- **Statement:** `preset(pixel_edit)` holds exactly the six panels `ui:panel.palettes`, `ui:panel.tilesets`, `ui:panel.brushes`, `ui:panel.timeline`, `ui:panel.properties`, `ui:panel.selection_properties` (the timeline is the layer list, ADR-1648); a capability of the expansion reaches the drawing workspace only through a menu row, a section of the properties inspector that is shown for a matching selection, a tool-options field of a tool that exists in the workspace, or the command palette; and every drawing action of the classic-editing set is reachable in at most the number of steps it has in the parity matrix.
+- **Statement:** `preset(pixel_edit)` holds exactly the six panels `ui:panel.palettes`, `ui:panel.tilesets`, `ui:panel.brushes`, `ui:panel.timeline`, `ui:panel.properties`, `ui:panel.selection_properties` (the timeline is the layer list, ADR-1648); a capability of the expansion reaches the drawing workspace only through a menu row, a section of the properties inspector that is shown for a matching selection, a tool-options field of a tool that exists in the workspace, or the command palette; and every drawing action of the classic-editing set is reachable in at most the number of steps it has in the classic-editing matrix.
 - **Priority:** must
 
 #### AC-UI-2203.1 — Panel set is frozen
@@ -58,7 +58,7 @@ expect := [input_count_equals_baseline_for_all_tasks == true, tool_shortcuts_unc
 ```
 
 #### AC-UI-2203.3 — Contextual sections only
-- **Criterion:** With a plain pixel layer selected, the properties inspector of `pixel_edit` shows the sections of the parity layout and none of: override, bake stamp, reference, generator, rig and 3D sections; selecting a generated layer, a clone layer, a smart object or a baked cel shows the matching section within the same inspector, in the section order of §4, and never opens a panel.
+- **Criterion:** With a plain pixel layer selected, the properties inspector of `pixel_edit` shows the sections of the classic-editing layout and none of: override, bake stamp, reference, generator, rig and 3D sections; selecting a generated layer, a clone layer, a smart object or a baked cel shows the matching section within the same inspector, in the section order of §4, and never opens a panel.
 - **Verification:** ui-interaction (TEST-UI-2202)
 - **Class:** exact
 

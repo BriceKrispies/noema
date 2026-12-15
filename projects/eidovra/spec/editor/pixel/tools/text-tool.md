@@ -2,10 +2,10 @@
 
 Owner: PXL (Part A). Identifiers: REQ-PXL-834 to REQ-PXL-838 and TEST-PXL-834 to TEST-PXL-838. Decisions: ADR-1181, ADR-1184.
 
-The reference has a Text tool (key `T`) and Edit > Insert Text. The reference documentation (no address kept, read 2026-12-12) lists the options of both: font (installed
-fonts, or a font loaded from a file), size (some sizes scale to the pixel grid of the font), bold, italic, antialias, hinting and ligatures; for the tool also fill, stroke and stroke width (1.3.15), and the
-colour is the foreground colour for the tool and a colour of its own for Insert Text. The release notes add that Insert Text places the text at the centre of the viewport (1.3.17.1). The pages say nothing
-about an edit session, about how text is stored in a saved file, or about editing text after it is placed. Those points are Eidovra decisions below.
+The Text tool (key `T`) and Edit > Insert Text. Both have these options: font (installed
+fonts, or a font loaded from a file), size (some sizes scale to the pixel grid of the font), bold, italic, antialias, hinting and ligatures; the tool also has fill, stroke and stroke width, and the
+colour is the foreground colour for the tool and a colour of its own for Insert Text. Insert Text places the text at the centre of the viewport.
+The points about an edit session, about how text is stored in a saved file, and about editing text after it is placed are Eidovra decisions below.
 
 **Decisions of the owner, 2026-12-12, as recommended (ADR-1184).** Fonts: the four bundled fonts, plus fonts embedded in the project by an explicit import (section 7). Engine: a vendored pure-Rust fixed-point rasteriser written for the project, in the tree, with no third-party text dependency (section 4A). Source: the text is not kept; the command writes pixels only and stores no text record (section 4B).
 
@@ -88,7 +88,7 @@ pub struct TextSettings {
 ```
 
 Validation (err:tool.setting_out_of_range from `cmd:tool.set_settings`, err:draw.invalid_settings from `cmd:draw.text`): `size_px` and `stroke_width` are inside their limits, and at least one of `fill_on` and
-`stroke_on` is `true` (text with neither writes nothing, so it is not a valid setting). The reference's "sizes marked with an asterisk scale to the pixel grid" is the hinting rule of section 4A step 4; this file does not mark sizes. [checks: PC-C2-66, AC-PXL-834.2, AC-PXL-835.8]
+`stroke_on` is `true` (text with neither writes nothing, so it is not a valid setting). Sizes that scale to the pixel grid follow the hinting rule of section 4A step 4; this file does not mark sizes. [checks: PC-C2-66, AC-PXL-834.2, AC-PXL-835.8]
 
 ```noema text.settings
 def text_settings.default :: text_settings.
@@ -221,8 +221,7 @@ extended to text). A text command runs the steps 1 (validate), 2 (resolve the ta
    non-negative operands (so an odd size puts the extra pixel right and below the centre).
 7. **Write.** For each pixel of the image in row-major order (row outer, column inner), first the fill pass then the stroke pass over the whole image (so the stroke is drawn over the fill): every pixel whose
    coverage is greater than 0 is one `ink_apply` (`ink-modes.md` section 2) with `ink = Simple`, `src` the pass colour and `a8` the coverage, then the clip of step 9. The ink is always `Simple`:
-   `ToolSettings.ink` is ignored by Text, and so are the brush, the dynamics and the symmetry (the Text tool has no brush, no dynamics and does not mirror: Eidovra decision, because the reference documents none
-   of them for text).
+   `ToolSettings.ink` is ignored by Text, and so are the brush, the dynamics and the symmetry (the Text tool has no brush, no dynamics and does not mirror: Eidovra decision).
 [checks: PC-C2-82, PC-C2-83, AC-PXL-1502.1, AC-PXL-1503.1, AC-PXL-1501.1, AC-PXL-1503.2, AC-PXL-1504.1, AC-PXL-1505.1, AC-PXL-1505.2]
 
 ## 4A. The text engine (decided by the owner 2026-12-12: vendored, pure Rust, fixed point)
@@ -245,7 +244,7 @@ The pixels are a pure function of the payload and the font bytes (INV-PXL-001): 
 
 ## 4B. The text is not kept (decided by the owner 2026-12-12: pixels only)
 
-The text that produced pixels is not stored. `cmd:draw.text` writes pixels into the cel and adds no record to the document, the cel, the sprite or the project: the saved form of a sprite after a text command is exactly the saved form of the same pixel change, and there is no re-edit gesture and no text layer (the reference pages document none). The history keeps the command and its payload as it keeps every command (ADR-0450), which is a replay record and not a document field. A later change of the engine or a font therefore never changes the pixels of a saved sprite. No new saved bytes follow from this section. [checks: PC-C2-89, AC-PXL-1509.1, AC-PXL-1509.2, AC-PXL-1509.3, AC-PXL-836.3]
+The text that produced pixels is not stored. `cmd:draw.text` writes pixels into the cel and adds no record to the document, the cel, the sprite or the project: the saved form of a sprite after a text command is exactly the saved form of the same pixel change, and there is no re-edit gesture and no text layer. The history keeps the command and its payload as it keeps every command (ADR-0450), which is a replay record and not a document field. A later change of the engine or a font therefore never changes the pixels of a saved sprite. No new saved bytes follow from this section. [checks: PC-C2-89, AC-PXL-1509.1, AC-PXL-1509.2, AC-PXL-1509.3, AC-PXL-836.3]
 
 ```noema text.rules
 def text.snap_coverage :: u8 -> u8.
@@ -297,7 +296,7 @@ or stroke width. Its command is `cmd:draw.text` with: [checks: AC-PXL-1508.1]
 
 - `settings`: the dialog's values, `fill_on` true, `stroke_on` false, `stroke_width` 1;
 - `fill_colour`: the dialog's colour in the sprite's mode; `stroke_colour`: the same value (unused);
-- `anchor`: `Centre`, and `origin`: the cell at the centre of the viewport, the visible canvas rectangle's centre `cell(centre of the visible rectangle)` (release notes 1.3.17.1);
+- `anchor`: `Centre`, and `origin`: the cell at the centre of the viewport, the visible canvas rectangle's centre `cell(centre of the visible rectangle)`;
 - `box_width`: `None`; `target`: the active cel of the active layer and frame, as every drawing command.
 [checks: AC-PXL-1508.2, AC-PXL-1508.3, AC-PXL-1508.4, AC-PXL-1508.5]
 
@@ -2641,7 +2640,6 @@ is untrusted input: the limits at the head of this file (file size, glyph count,
 
 ## 11. References
 
-- Reference documentation (no addresses kept): the Text tool page (options), the Context Bar page (the Text tool shows the context bar), the release notes.
 - `stroke-model.md` (pipeline, DrawReceipt, DrawPreview), `ink-modes.md` section 2 (`ink_apply`), `colour.md` (ToolSettings), `frontend/design-system/tokens.md` section 3.1 (bundled fonts), ADR-0450, ADR-0477, ADR-1184.
 
 ## Generated cases of the criteria

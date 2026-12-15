@@ -206,7 +206,7 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-24 | Colour and image operations | L4 Classic | 53 | WP-07, WP-08, WP-20, WP-50 | none | 43 |
 | WP-25 | Image file formats | L4 Classic | 33 | WP-07, WP-20, WP-24, WP-44, WP-50 | none | 34 |
 | WP-26 | Sprite sheets | L4 Classic | 26 | WP-20, WP-25, WP-44, WP-50 | none | 26 |
-| WP-27 | Keymap, preferences, sessions and history parity | L4 Classic | 85 | WP-03, WP-20, WP-29, WP-37, WP-50 | none | 84 |
+| WP-27 | Keymap, preferences, sessions and history for classic editing | L4 Classic | 85 | WP-03, WP-20, WP-29, WP-37, WP-50 | none | 84 |
 | WP-28 | Design system | L5 interface | 29 | WP-01, WP-50 | none | 27 |
 | WP-29 | Application shell | L5 interface | 88 | WP-02, WP-03, WP-28, WP-38, WP-39, WP-50 | WG-6581, WG-6583 | 75 |
 | WP-30 | Components, interactions and accessibility | L5 interface | 44 | WP-28, WP-29, WP-50 | none | 85 |
@@ -353,7 +353,7 @@ section 1 lists those edges), so the strict order never waits on a later gate.
 | G3 Domain | WP-08, WP-11, WP-15, WP-16, WP-17 | Each package's gate tests pass; integer pixel pipeline stated (ADR-0016) |
 | G4 Rendering | WP-09, WP-10, WP-18, WP-44, WP-45, WP-54, WP-55, WP-58 | Canonical renders are bit-identical across native and wasm; Every GPU path that is exact under contracts section 13 (ADR-1561, ADR-0016) equals canonical output with zero differing bytes; every other GPU path is a labelled preview (`term:gpu-preview`) and is compared with no equal-bytes claim. WP-09 also delivers `eidovra-synth-render`, so TEST-SYN-043, TEST-SYN-070 and TEST-SYN-088 of WP-11, which need the canonical `RasterizeProvider`, run in this gate and not in G3 |
 | G5 Generation | WP-12, WP-13 | Grammars emit deterministic output; the SCN-01, SCN-02 and SCN-03 generation steps named in the Scenario gate clauses pass |
-| G6 Editing and classic editing | WP-19, WP-21, WP-22, WP-23, WP-24, WP-25, WP-26, WP-56, WP-57, WP-59 | Pixel-editing and parity tests pass; the SCN-04 steps named in the clauses pass |
+| G6 Editing and classic editing | WP-19, WP-21, WP-22, WP-23, WP-24, WP-25, WP-26, WP-56, WP-57, WP-59 | Pixel-editing and classic-editing tests pass; the SCN-04 steps named in the clauses pass |
 | G7 Interface | WP-27, WP-29, WP-30, WP-31, WP-32, WP-33, WP-34 | UI interaction, accessibility and panel tests pass; the interface steps named in the Scenario gate clauses of these packages pass |
 | G8 Integration | WP-35, WP-42, WP-43, WP-52, WP-61, WP-62, WP-63, WP-64 | MCP and CLI contracts pass; WP-43 builds and starts the two application hosts `eidovra-app-native` and `eidovra-app-web` (TEST-PLAT-005, TEST-PLAT-056); the SCN-05 steps named in the clauses pass. WP-35 completes here because its MCP activity panel needs the agent sessions of WP-42 |
 | G9 Performance and final | WP-46, WP-47, WP-48, WP-49, WP-53 | Budgets measured; the full conformance suite passes on the stack tip; the plan-integrity check (TEST-IMPL-001) passes; all six scenarios pass |
