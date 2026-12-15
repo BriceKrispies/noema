@@ -4,7 +4,7 @@ Owner: EDIT. Identifiers: REQ-EDIT-150 to REQ-EDIT-153, TEST-EDIT-150 to TEST-ED
 
 Reference behaviour (own terms): Figma and Inkscape-style anchors, handles and parametric shapes; Photoshop shape and type layers; the result is always pixels on the sprite's grid.
 
-Parity note: `editor/pixel/tools/text-tool.md` §4B (the Text tool keeps no text, writes pixels) is unchanged. A text layer is a different, additional layer kind that keeps its text and renders with the same engine; the Text tool never creates one unless the user chooses `cmd:vector.text_create` (the tool's "Text layer" option is request row 4 to PXL and is off by default).
+Classic-editing note: `editor/pixel/tools/text-tool.md` §4B (the Text tool keeps no text, writes pixels) is unchanged. A text layer is a different, additional layer kind that keeps its text and renders with the same engine; the Text tool never creates one unless the user chooses `cmd:vector.text_create` (the tool's "Text layer" option is request row 4 to PXL and is off by default).
 
 **Limits table.**
 

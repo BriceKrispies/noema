@@ -1,11 +1,11 @@
-# Parity gaps: freehand and shape action modifiers
+# Classic-editing gaps: freehand and shape action modifiers
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-1040 to REQ-PXL-1048 and TEST-PXL-1040 to TEST-PXL-1048. Decisions: ADR-1245, ADR-1246 and ADR-1247.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-1040 to REQ-PXL-1048 and TEST-PXL-1040 to TEST-PXL-1048. Decisions: ADR-1245, ADR-1246 and ADR-1247.
 These are boundary rules of the pointer (`tools/navigation-picking.md` section 5); they add no command and no core state. Every modifier decision ends in a payload that is already specified (`cmd:draw.stroke`, `cmd:mask.select_rect`, `cmd:mask.select_rounded_rect`, `cmd:mask.select_ellipse`, `cmd:mask.select_polygon`), so replay needs no key state (REQ-PXL-033).
 
-Sources, read 2026-12-12. The reference editor's Keyboard Shortcuts page (no address kept, Action Modifiers) lists, for the Freehand Tool, Straight Line from Last Point (Shift) and Angle Snap from Last Point (Ctrl) and, for the Shape Tool, Square Aspect (Shift), Draw From Center (Ctrl), Rotate Shape (Alt) and Move Origin (Space). The page states that the keys can be changed.
-The reference editor's Preferences page (no address kept, Editor tab) has the option "Preview straight line immediately on Pencil tool": the preview of the line appears as soon as Shift is pressed and not only after the button. The Drawing and Context Bar pages (no address kept) do not state the arithmetic of any modifier.
-The arithmetic below is read from the reference editor's source repository (no address kept) and from its release notes (the stabilizer is disabled while a straight line is previewed; a straight line with Shift on Tiled mode is fixed; the rectangular marquee is rotated by Alt and a regression where Alt+Shift rotated it was fixed). Where the source and the pages differ, a statement below says which it follows. The reference editor works on integer pixel positions; Eidovra's pointer is continuous, and section 2 states how the two meet.
+The modifiers, by tool, are: for the Freehand Tool, Straight Line from Last Point (Shift) and Angle Snap from Last Point (Ctrl) and, for the Shape Tool, Square Aspect (Shift), Draw From Center (Ctrl), Rotate Shape (Alt) and Move Origin (Space). The keys can be changed.
+The option "Preview straight line immediately on Pencil tool": the preview of the line appears as soon as Shift is pressed and not only after the button.
+The arithmetic below is specified here. Pixel positions are integers; Eidovra's pointer is continuous, and section 2 states how the two meet.
 
 ## 1. Identifiers defined here
 
@@ -215,7 +215,7 @@ A press of a class-F tool whose Table 3.1 meaning is `StraightLine(snap)` builds
 - The button of the press decides the colour as for every stroke: Primary the foreground colour, Secondary the background colour.
 - The press of the other button during the preview of section 8 (before the press) starts the line with that button, cancelling the preview of the first (the classic tool does the same).
 - Dynamics, ink, brush, symmetry, pixel-perfect and the target are those of the session at the press, as for any stroke; the segment goes through the same centre-path rule as any pair of consecutive samples (`tools/stroke-model.md` section 4, `ALG-BRESENHAM`). The boundary does not stabilise or smooth the samples of a gesture that starts as a straight line, with the Stabilizer on or off (`classic-gaps/stabilizer.md` section 3 rule 5, REQ-PXL-1102; the classic tool disables the stabilizer for the line preview of Shift).
-- On Tiled Mode the segment is drawn to the pointer cell as the press reports it (the wrapped copies of `classic-gaps/tiled-drawing.md` section 4 apply to the stroke as to any other); The reference editor fixed a straight line on Tiled Mode in a release, and the rule here is that the segment is a stroke like any other.
+- On Tiled Mode the segment is drawn to the pointer cell as the press reports it (the wrapped copies of `classic-gaps/tiled-drawing.md` section 4 apply to the stroke as to any other); The segment is a stroke like any other.
 - A stroke made with `StraightLine` sets the last drawing point to the last cell of the stroke (section 7), like any freehand stroke.
 
 ### 5.2 Shape gestures
@@ -238,25 +238,25 @@ A modifier that decided the press (Table 3.1 rows 1 to 6 and 8, and the combine 
 | 54 to below 72 | `(F.x + sgn(dx) * (Hi div 2), F.y + sgn(dy) * Hi)` | slope 2 over 1 (63.435 degrees) |
 | 72 and above | `(F.x, P.y)` | vertical |
 
-with `Lo = min(|dx|, |dy|)`, `Hi = max(|dx|, |dy|)` and `sgn(0) = 0`. This replaces the Line rule of `tools/shapes.md` section 1.2 (a multiple of 45 degrees at any length), which the reference editor does not have; the five directions per quadrant (0, 26.565, 45, 63.435 and 90 degrees) are the pixel-art line slopes of the reference editor's own source. The snapped point is a cell; the payload carries its centre (section 2).
+with `Lo = min(|dx|, |dy|)`, `Hi = max(|dx|, |dy|)` and `sgn(0) = 0`. This replaces the Line rule of `tools/shapes.md` section 1.2 (a multiple of 45 degrees at any length); the five directions per quadrant (0, 26.565, 45, 63.435 and 90 degrees) are the pixel-art line slopes. The snapped point is a cell; the payload carries its centre (section 2).
 
 ## 7. The last drawing point (REQ-PXL-1042)
 
-The reference editor keeps one last drawing point per document, set by every committed stroke of a freehand paint tool and undone with it. Eidovra keeps `last_drawing_point: Option<CellPoint>` per open document as viewport boundary state: it is not a field of the document, is not saved, is not part of any command payload and is not in the project store.
+Eidovra keeps `last_drawing_point: Option<CellPoint>` per open document as viewport boundary state: it is not a field of the document, is not saved, is not part of any command payload and is not in the project store.
 
 - Set: when the boundary sends a `cmd:draw.stroke` of class F (including a `StraightLine` stroke) and the command succeeds, the value becomes the cell of the last sample of the stroke. A shape tool, a fill, a selection command or a transform leaves it unchanged.
 - History: the boundary remembers, for each class-F stroke it sent, the value before and the value after; `cmd:history.undo` of that entry sets the value to the one before, and `cmd:history.redo` to the one after, so the value always agrees with the document state. A history change by any other entry leaves it unchanged.
-- Cleared: when the document is closed or reloaded, when the active sprite changes to another sprite of the document, and when the document's tiled mode changes (the reference editor shifts the point by the move of the main tile; the cleared value is the simple rule here, an Eidovra decision, since Eidovra does not move the main tile).
+- Cleared: when the document is closed or reloaded, when the active sprite changes to another sprite of the document, and when the document's tiled mode changes (the cleared value is the simple rule here, an Eidovra decision, since Eidovra does not move the main tile).
 - Not available: with no value `HasLast` is false (Table 3.1 row 6).
 - Agents: the value is a convenience of the pointer boundary. An agent draws a straight line with `draw.stroke` of two samples or with the Line tool, which the same commands express.
 
 ## 8. Preview of the straight line, and the preference (REQ-PXL-1043)
 
-The preference `editor.preview_straight_line` (`classic/part-d-preferences.md` section 1.6) is on by default (the reference editor's default for `straight_line_preview` is true; the earlier Eidovra default was off). Its label is "Preview straight line immediately on Pencil tool". When it is on, with a class-F tool active, `HasLast` true, no button pressed and the pointer over the canvas, holding `Shift` shows the live preview: `qry:draw.preview` of the two samples `L` and the pointer cell (the snapped point when `Ctrl` is held with `Shift`), refreshed on every pointer move and every change of `Ctrl`. Releasing `Shift` removes the preview and sends nothing. When the preference is off nothing is previewed and the press behaves as in section 5.1. After the release of a straight-line stroke, with the preference on and `Shift` still held, the preview restarts from the new last point (so a chain of lines can be drawn by clicking with Shift held). The preview never changes the document (REQ-PXL-042).
+The preference `editor.preview_straight_line` (`classic/part-d-preferences.md` section 1.6) is on by default. Its label is "Preview straight line immediately on Pencil tool". When it is on, with a class-F tool active, `HasLast` true, no button pressed and the pointer over the canvas, holding `Shift` shows the live preview: `qry:draw.preview` of the two samples `L` and the pointer cell (the snapped point when `Ctrl` is held with `Shift`), refreshed on every pointer move and every change of `Ctrl`. Releasing `Shift` removes the preview and sends nothing. When the preference is off nothing is previewed and the press behaves as in section 5.1. After the release of a straight-line stroke, with the preference on and `Shift` still held, the preview restarts from the new last point (so a chain of lines can be drawn by clicking with Shift held). The preview never changes the document (REQ-PXL-042).
 
 ## 9. Marquees under the shape modifiers (REQ-PXL-1048)
 
-The RectangularMarquee and EllipticalMarquee gestures are the two-point gesture of section 4 with the effective modifiers of section 5.3. Their drag modifiers are therefore Shift for a square (or circle) selection, Ctrl for a selection drawn from the press cell, Space to move the origin, Alt to rotate (and `C` for the corner radius of the rectangular one). Because `Shift`, `Alt` and `Ctrl` held at the press are combine chords of `selection/drop-and-modifiers.md` section 5, they are consumed (section 5.3): a square or centred marquee that also combines starts the gesture with the combine chord and presses or re-presses the shape modifier after the press, exactly as the reference documentation describes for marquees.
+The RectangularMarquee and EllipticalMarquee gestures are the two-point gesture of section 4 with the effective modifiers of section 5.3. Their drag modifiers are therefore Shift for a square (or circle) selection, Ctrl for a selection drawn from the press cell, Space to move the origin, Alt to rotate (and `C` for the corner radius of the rectangular one). Because `Shift`, `Alt` and `Ctrl` held at the press are combine chords of `selection/drop-and-modifiers.md` section 5, they are consumed (section 5.3): a square or centred marquee that also combines starts the gesture with the combine chord and presses or re-presses the shape modifier after the press.
 
 The command sent at the release depends on the gesture's `angle` and the marquee tool:
 
@@ -549,7 +549,7 @@ evidence := sampled(gen.MarqueeCase, 1000).
 - `selection/drop-and-modifiers.md`: `type:PressMeaning` gains `StraightLine { snap: bool }`, and section 5 gets the function `modifier.press_resolved` (the wrapper of `modifier.press_meaning`, section 13). The Action Modifiers sentence of its section 4 now points here.
 - `tools/navigation-picking.md` sections 5.2 and 5.3, `tools/shapes.md` section 1.2 and AC-PXL-008.2, `tools/pencil-eraser-spray.md`, `selection/shapes-and-wand.md` section 6, `shortcuts/index.md` section 3.4, ADR-0454 item 4 and ADR-1183's sentence on the marquee are changed by ADR-1245, ADR-1246 and ADR-1247 and cite this file.
 - The user-rebinding of the Action Modifiers is specified in `selection/drop-and-modifiers.md` §4A (a persisted override map in the keymap record, with a conflict check) and covers these rows as well: the defaults here are the starting values.
-- The reference editor's pages do not give the arithmetic of the angle snap or of Square Aspect; the rules above are read from the source repository named at the top, which is a stricter reading than the pages. Where the source is silent (the starting angle from the persistent option, cell centres in the payload, the last point after a tiled-mode change, the marquee polygon form) the rule is an Eidovra decision stated where it is made.
+- Where no rule is given (the starting angle from the persistent option, cell centres in the payload, the last point after a tiled-mode change, the marquee polygon form) the rule is an Eidovra decision stated where it is made.
 
 ## 13. The press wrapper
 

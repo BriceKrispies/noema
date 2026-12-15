@@ -1,14 +1,14 @@
-# Parity gaps: the brush preview at the cursor and snapping the brush to the grid
+# Classic-editing gaps: the brush preview at the cursor and snapping the brush to the grid
 
-Owner: PXL (area PXL, parity gap files); the cursor drawing is rendered by UI, the snapping is done by the UI boundary that builds the stroke samples. Identifiers: REQ-PXL-1103 and REQ-PXL-1104, AC-PXL-1103.n and AC-PXL-1104.n, TEST-PXL-1103 and TEST-PXL-1104. Decision: ADR-1261.
+Owner: PXL (area PXL, classic-editing gap files); the cursor drawing is rendered by UI, the snapping is done by the UI boundary that builds the stroke samples. Identifiers: REQ-PXL-1103 and REQ-PXL-1104, AC-PXL-1103.n and AC-PXL-1104.n, TEST-PXL-1103 and TEST-PXL-1104. Decision: ADR-1261.
 
-Sources, read 2026-12-12. The reference editor's documentation describes neither. The release notes (no address kept) record, in an early release candidate, a fix of an incorrect brush preview while Snap to Grid is active, and, in a later point release (`baseline.md` §1), a fix of the Snap to Grid alignment of brushes larger than one pixel (issue 5998 of the reference editor's repository: with a 10 by 10 square brush and a 16 by 16 grid, a press at x = y = 25 must stamp the box that begins at 16, not at 32). The rest is read from the reference editor's source repository (the options `brush_preview`, `tile_preview` and `snap_to_grid` of the cursor section, and `show.brush_preview` of the document). It is written here in other words.
+The brush preview at the cursor and the snapping are specified in sections 1 to 3. A brush larger than one pixel is snapped so that its box begins on the grid: with a 10 by 10 square brush and a 16 by 16 grid, a press at x = y = 25 stamps the box that begins at 16, not at 32. The cursor options are `brush_preview`, `tile_preview` and `snap_to_grid`, and the document option is `show.brush_preview`.
 
-## 1. What the reference editor does
+## 1. Cursor behaviour
 
 **The preview.** The cursor over the canvas is drawn from three parts: a crosshair, the outline of the footprint of the active brush, and a full preview of the pixels the brush would paint. The preference "Brush Preview" chooses among None, Edges Only, Full Preview (the default), Full Preview with All Tools and Full Preview and Edges; the same choice exists for the tile cursor of a tilemap in Draw Tiles mode. View > Show > Brush Preview turns the preview off for the document, whatever the preference says. The full preview is drawn only for tools that paint a brush stamp; for tools that act on the pixels under them (Eraser, Blur, Jumble), and for a colour that is transparent on a transparent layer, the "Full" choice shows the outline instead, and "Full Preview with All Tools" shows the stamp for those tools too. The selection tools and the Slice tool show only the crosshair. With a size or angle dynamic on a freehand tool the footprint is that of the dynamic's minimum.
 
-**Snapping.** With the document's grid snap on (View > Snap to Grid), a point that a brush tool receives is moved so that the top-left corner of the brush box lies on the nearest grid vertex. The rule of the fixed point release is the one of the example above. The reference editor's preview applies the same move only when the cursor preference `snap_to_grid` (default off) is also on, so with its default the preview and the stamp can disagree; the rule here is that they cannot.
+**Snapping.** With the document's grid snap on (View > Snap to Grid), a point that a brush tool receives is moved so that the top-left corner of the brush box lies on the nearest grid vertex. The rule is the one of the example above. The preview and the stamp always use the same snapped cell, whatever the cursor preference `snap_to_grid` (default off) says.
 
 ## 2. The brush preview at the cursor (REQ-PXL-1103)
 

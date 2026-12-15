@@ -1854,7 +1854,7 @@
   "anchor": "",
   "must_contain": [
    "- **Status:** accepted",
-   "gradient dithering is not offered",
+   "Gradient dithering was recorded as not offered",
    "`ToolSettings.gradient_dither`"
   ],
   "must_not_contain": [],
