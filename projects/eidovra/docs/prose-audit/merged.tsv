@@ -2373,8 +2373,8 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 3985	spec/automation/cli.md	138	automation	paragraph	120	behaviour	partial	yes	atomic output writes: prose only
 3987	spec/automation/cli.md	142	automation	paragraph	214	constraint	partial	yes	every identifier runnable except listed: prose only
 3988	spec/automation/cli.md	145	automation	table	1104	behaviour	partial	yes	host-only identifiers outcome table: prose only
-3990	spec/automation/cli.md	154	automation	paragraph	480	constraint	partial	yes	scripting parity and the reference editor option mirror: prose only
-3991	spec/automation/cli.md	159	automation	table	5119	behaviour	partial	yes	The reference editor option mapping table: prose only
+3990	spec/automation/cli.md	154	automation	paragraph	480	constraint	partial	yes	classic-editing scripting and the option mirror: prose only
+3991	spec/automation/cli.md	159	automation	table	5119	behaviour	partial	yes	The option mapping table: prose only
 3992	spec/automation/cli.md	203	automation	paragraph	152	behaviour	partial	yes	unsupported per-file and ui options: prose only
 3994	spec/automation/cli.md	207	automation	list	198	constraint	none	yes	every option implemented or refused: statement only
 3996	spec/automation/cli.md	211	automation	list	392	criterion	partial	yes	option criterion: test id only
@@ -4903,7 +4903,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 8553	spec/editor/pixel/formats/pxl-chunks-requirements.md	675	editor	list	205	criterion	none	yes	Trailing bytes ignored with one warning: prose only
 8555	spec/editor/pixel/formats/pxl-chunks-requirements.md	688	editor	list	582	criterion	partial	yes	Names REQ-PXL-615; out-of-manifest decode equality prose only
 8557	spec/editor/pixel/formats/pxl-chunks-requirements.md	702	editor	list	255	criterion	none	yes	Layer flag bits above 64 ignored with warning: prose only
-8559	spec/editor/pixel/formats/pxl-chunks-requirements.md	715	editor	list	192	behaviour	none	yes	Same-content claim against independent reference editor export: prose only
+8559	spec/editor/pixel/formats/pxl-chunks-requirements.md	715	editor	list	192	behaviour	none	yes	Same-content claim against an independent export: prose only
 8561	spec/editor/pixel/formats/pxl-chunks-requirements.md	720	editor	list	302	criterion	none	yes	Corpus golden counts and pixel hashes for 50 files: prose only
 8563	spec/editor/pixel/formats/pxl-chunks-requirements.md	735	editor	list	177	behaviour	none	yes	Cel precise bounds round-trip in extra chunks: prose only
 8565	spec/editor/pixel/formats/pxl-chunks-requirements.md	740	editor	list	247	criterion	none	yes	Precise bounds round-trip for k/65536 values: prose only
@@ -5105,7 +5105,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 8891	spec/editor/pixel/formats/modern-formats.md	337	editor	list	434	criterion	none	yes	WebP option ranges and unsupported-option refusals: prose only
 8893	spec/editor/pixel/formats/modern-formats.md	354	editor	list	337	criterion	none	yes	Lossy WebP byte equality across native and wasm32: prose only
 8895	spec/editor/pixel/formats/modern-formats.md	367	editor	list	130	behaviour	none	yes	CSS export text and CSS import refusal: prose only
-8897	spec/editor/pixel/formats/modern-formats.md	372	editor	list	350	criterion	none	yes	CSS bytes against reference editor output: prose only
+8897	spec/editor/pixel/formats/modern-formats.md	372	editor	list	350	criterion	none	yes	CSS bytes: prose only
 8899	spec/editor/pixel/formats/modern-formats.md	387	editor	list	277	criterion	none	yes	CSS alpha text formatting, exhaustive: prose only
 8901	spec/editor/pixel/formats/modern-formats.md	401	editor	list	377	criterion	none	yes	HTML companion output and name escaping: prose only
 8903	spec/editor/pixel/formats/modern-formats.md	416	editor	list	175	behaviour	none	yes	FLC export for Indexed sprites, other sprites refused: prose only
@@ -5475,7 +5475,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 9565	spec/editor/pixel/classic-gaps/brush-cursor.md	3	editor	paragraph	280	process	n/a	n/a	
 9566	spec/editor/pixel/classic-gaps/brush-cursor.md	5	editor	paragraph	888	rationale	n/a	n/a	
 9568	spec/editor/pixel/classic-gaps/brush-cursor.md	9	editor	paragraph	982	behaviour	none	yes	Preview style choices and tool exceptions: prose only.
-9569	spec/editor/pixel/classic-gaps/brush-cursor.md	11	editor	paragraph	464	behaviour	partial	yes	Snap rule is prose, tied to a cited reference editor fix.
+9569	spec/editor/pixel/classic-gaps/brush-cursor.md	11	editor	paragraph	464	behaviour	partial	yes	Snap rule is prose, tied to a cited fix.
 9572	spec/editor/pixel/classic-gaps/brush-cursor.md	17	editor	table	840	mapping	partial	yes	
 9573	spec/editor/pixel/classic-gaps/brush-cursor.md	25	editor	paragraph	92	navigation	n/a	n/a	
 9575	spec/editor/pixel/classic-gaps/brush-cursor.md	29	editor	paragraph	293	behaviour	partial	yes	Footprint placement rule rests on brushes.md §3.
@@ -5586,7 +5586,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 9746	spec/editor/pixel/classic-gaps/colour-management.md	227	editor	list	2633	behaviour	partial	yes	Assign and Convert effects and dialog rules: prose.
 9748	spec/editor/pixel/classic-gaps/colour-management.md	236	editor	paragraph	186	navigation	n/a	n/a	
 9749	spec/editor/pixel/classic-gaps/colour-management.md	238	editor	table	1002	mapping	partial	yes	
-9750	spec/editor/pixel/classic-gaps/colour-management.md	247	editor	paragraph	465	behaviour	partial	yes	Management-off effects: words; the reference editor flags named only.
+9750	spec/editor/pixel/classic-gaps/colour-management.md	247	editor	paragraph	465	behaviour	partial	yes	Management-off effects: words; the flags named only.
 9752	spec/editor/pixel/classic-gaps/colour-management.md	251	editor	paragraph	788	behaviour	partial	yes	Host profile operations: signatures in prose, no formal block.
 9755	spec/editor/pixel/classic-gaps/colour-management.md	257	editor	paragraph	683	behaviour	partial	yes	Chunk-to-profile mapping: prose, warning named, no formal block.
 9756	spec/editor/pixel/classic-gaps/colour-management.md	259	editor	table	920	behaviour	none	yes	Import policy table: prose, no formal block.
@@ -6350,7 +6350,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 11063	spec/editor/pixel/classic-gaps/scripting.md	809	editor	list	334	behaviour	partial	yes	app.params mapping and nested run in prose
 11065	spec/editor/pixel/classic-gaps/scripting.md	814	editor	list	487	criterion	partial	yes	Parameter parsing rules as prose criterion
 11067	spec/editor/pixel/classic-gaps/scripting.md	826	editor	list	328	behaviour	partial	yes	Binding of every section 5.1 member: prose statement
-11069	spec/editor/pixel/classic-gaps/scripting.md	831	editor	list	633	criterion	partial	yes	Member inspection against the reference documentation list only
+11069	spec/editor/pixel/classic-gaps/scripting.md	831	editor	list	633	criterion	partial	yes	Member inspection against the member list only
 11071	spec/editor/pixel/classic-gaps/scripting.md	843	editor	list	376	criterion	partial	yes	useTool pixel equality with draw command in prose
 11073	spec/editor/pixel/classic-gaps/scripting.md	855	editor	list	415	behaviour	partial	yes	Command call return and runnable set in prose
 11075	spec/editor/pixel/classic-gaps/scripting.md	860	editor	list	485	criterion	partial	yes	Per-row parameter mapping checked in prose table
@@ -6951,7 +6951,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 12125	spec/editor/pixel/classic-gaps/wheel-actions.md	256	editor	list	344	behaviour	partial	yes	Drag Value statement: cites REQ-UI ids and section
 12127	spec/editor/pixel/classic-gaps/wheel-actions.md	261	editor	list	405	criterion	none	yes	Drag notch equality over generated paths: prose only
 12129	spec/editor/pixel/classic-gaps/wheel-actions.md	274	editor	list	371	criterion	none	yes	History and command count per drag target: prose only
-12131	spec/editor/pixel/classic-gaps/wheel-actions.md	287	editor	list	315	criterion	none	yes	The reference editor vector to Eidovra pair conversion: prose only
+12131	spec/editor/pixel/classic-gaps/wheel-actions.md	287	editor	list	315	criterion	none	yes	The vector to Eidovra pair conversion: prose only
 12134	spec/editor/pixel/classic-gaps/wheel-actions.md	302	editor	list	177	navigation	n/a	n/a	
 12136	spec/editor/pixel/classic-gaps/wheel-actions.md	307	editor	list	222	navigation	n/a	n/a	
 12138	spec/editor/pixel/classic-gaps/wheel-actions.md	312	editor	list	347	navigation	n/a	n/a	
@@ -6986,7 +6986,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 12193	spec/editor/pixel/classic/part-c.md	13	editor	paragraph	476	process	n/a	n/a	
 12195	spec/editor/pixel/classic/part-c.md	20	editor	table	9885	mapping	formal	yes	
 12197	spec/editor/pixel/classic/part-c.md	92	editor	paragraph	439	process	n/a	n/a	
-12199	spec/editor/pixel/classic/part-c.md	97	editor	list	270	behaviour	partial	yes	Codec equals the reference editor fixture: fixture rule named only
+12199	spec/editor/pixel/classic/part-c.md	97	editor	list	270	behaviour	partial	yes	Codec equals the fixture: fixture rule named only
 12201	spec/editor/pixel/classic/part-c.md	103	editor	list	399	criterion	partial	yes	Layer flag decode: golden fixture named, values in provenance
 12203	spec/editor/pixel/classic/part-c.md	119	editor	list	308	criterion	partial	yes	Composite order: fixture named, rule cites section
 12205	spec/editor/pixel/classic/part-c.md	135	editor	list	481	criterion	partial	yes	Tag direction decode: cites cycle section and ADR
@@ -7715,7 +7715,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 13465	spec/editor/pixel/selection/state.md	196	editor	table	220	behaviour	partial	yes	Combine modes rule table: no formal block
 13466	spec/editor/pixel/selection/state.md	203	editor	paragraph	210	behaviour	partial	yes	Empty-after-clip combine rule: prose, cites AC-PXL-201.2
 13467	spec/editor/pixel/selection/state.md	206	editor	paragraph	219	behaviour	partial	yes	Subtract and intersect on absent selection: prose
-13468	spec/editor/pixel/selection/state.md	209	editor	paragraph	1094	interaction	partial	yes	Boundary modifier mapping: cites reference editor docs and ADR-1194
+13468	spec/editor/pixel/selection/state.md	209	editor	paragraph	1094	interaction	partial	yes	Boundary modifier mapping: cites ADR-1194
 13470	spec/editor/pixel/selection/state.md	267	editor	paragraph	468	behaviour	partial	yes	Clip per pixel to current selection: prose only
 13472	spec/editor/pixel/selection/state.md	274	editor	paragraph	221	behaviour	partial	yes	Canvas clip position rule: prose, cites part C
 13473	spec/editor/pixel/selection/state.md	277	editor	paragraph	66	definition	partial	yes	
@@ -7776,7 +7776,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 13572	spec/editor/pixel/sheets/index.md	212	editor	table	531	behaviour	partial	yes	Split units and frames per unit: table, no formal block
 13573	spec/editor/pixel/sheets/index.md	219	editor	paragraph	362	behaviour	partial	yes	Split sheet names and split count limit: codes named
 13574	spec/editor/pixel/sheets/index.md	224	editor	paragraph	122	behaviour	partial	yes	Slice hidden keys and no-frames refusal: code named
-13576	spec/editor/pixel/sheets/index.md	229	editor	paragraph	794	behaviour	partial	yes	Power-of-two rounding rule: cites reference editor source, prose
+13576	spec/editor/pixel/sheets/index.md	229	editor	paragraph	794	behaviour	partial	yes	Power-of-two rounding rule: prose
 13577	spec/editor/pixel/sheets/index.md	231	editor	list	737	behaviour	partial	yes	Power-of-two rounding with constraints: cites ADR-1232, prose
 13580	spec/editor/pixel/sheets/index.md	240	editor	list	16	process	n/a	n/a	
 13581	spec/editor/pixel/sheets/index.md	242	editor	paragraph	252	definition	partial	yes	
@@ -13052,7 +13052,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 22779	spec/export/reference-consumer.md	130	export	paragraph	68	navigation	n/a	n/a	
 22780	spec/export/reference-consumer.md	132	export	table	799	mapping	formal	yes	
 22782	spec/export/reference-consumer.md	146	export	paragraph	274	definition	partial	yes	Atlas bin fixture location and digests
-22784	spec/export/reference-consumer.md	152	export	paragraph	254	behaviour	partial	yes	The reference editor fixtures regenerated only by coordinator; no test named
+22784	spec/export/reference-consumer.md	152	export	paragraph	254	behaviour	partial	yes	The fixtures regenerated only by coordinator; no test named
 22786	spec/export/reference-consumer.md	157	export	list	1585	constraint	partial	yes	Oracle and crate independence rules; no test named
 22789	spec/export/reference-consumer.md	176	export	list	198	behaviour	partial	yes	Reference crate implements every function; criterion separate
 22791	spec/export/reference-consumer.md	182	export	list	236	criterion	formal	yes	
@@ -23241,7 +23241,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 40826	spec/persistence/evolution.md	111	persistence	list	192	criterion	formal	yes	
 40828	spec/persistence/evolution.md	123	persistence	list	200	constraint	partial	yes	Crash-at-any-byte rule: prose statement only
 40830	spec/persistence/evolution.md	127	persistence	list	303	criterion	formal	yes	
-40832	spec/persistence/evolution.md	137	persistence	list	208	constraint	partial	yes	The reference editor chunk mapping unchanged: prose statement only
+40832	spec/persistence/evolution.md	137	persistence	list	208	constraint	partial	yes	The chunk mapping unchanged: prose statement only
 40834	spec/persistence/evolution.md	141	persistence	list	318	criterion	formal	yes	
 40836	spec/persistence/evolution.md	153	persistence	list	203	constraint	partial	yes	Reopen time bound: prose statement only
 40838	spec/persistence/evolution.md	157	persistence	list	287	criterion	formal	yes	
@@ -26493,7 +26493,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 46588	spec/raster/palette-formats.md	135	raster	paragraph	26	definition	none	yes	
 46589	spec/raster/palette-formats.md	137	raster	list	389	behaviour	none	yes	Hex line grammar and canonicalisation rules; no formal id
 46590	spec/raster/palette-formats.md	142	raster	paragraph	115	behaviour	none	yes	Hex export digit-count rule; no formal id
-46592	spec/raster/palette-formats.md	146	raster	paragraph	738	definition	partial	yes	Container layout cites the external reference editor spec and ADR-0355
+46592	spec/raster/palette-formats.md	146	raster	paragraph	738	definition	partial	yes	Container layout cites ADR-0355
 46593	spec/raster/palette-formats.md	165	raster	paragraph	7	navigation	n/a	n/a	
 46594	spec/raster/palette-formats.md	167	raster	list	654	behaviour	none	yes	PXL palette import strict checks and error codes; no formal id
 46595	spec/raster/palette-formats.md	176	raster	paragraph	137	behaviour	none	yes	PXL palette export flags and reserved bytes; no formal id
@@ -26633,7 +26633,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 46843	spec/raster/palette.md	312	raster	paragraph	170	behaviour	none	yes	Commands behave identically from UI, MCP, CLI and tests
 46845	spec/raster/palette.md	317	raster	paragraph	59	definition	none	yes	
 46846	spec/raster/palette.md	319	raster	list	971	behaviour	partial	yes	Per-command index map rules; cross-refs to sections only
-46848	spec/raster/palette.md	332	raster	paragraph	404	behaviour	partial	yes	Palette edit recolours referencing pixels; the reference editor behaviour cited
+46848	spec/raster/palette.md	332	raster	paragraph	404	behaviour	partial	yes	Palette edit recolours referencing pixels; behaviour stated in prose
 46850	spec/raster/palette.md	339	raster	paragraph	102	navigation	n/a	n/a	
 46851	spec/raster/palette.md	341	raster	list	729	behaviour	none	yes	Remove algorithm steps; no formal block referenced
 46853	spec/raster/palette.md	352	raster	paragraph	408	behaviour	none	yes	Atomic sprite-target index move; no formal route named
@@ -29148,7 +29148,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 51231	spec/rendering/testing.md	436	rendering	list	253	behaviour	partial	yes	GPU golden runs on named backends only
 51233	spec/rendering/testing.md	441	rendering	list	400	navigation	n/a	n/a	
 51235	spec/requirements/product-pixel-editing.md	3	requirements	paragraph	106	navigation	n/a	n/a	
-51237	spec/requirements/product-pixel-editing.md	7	requirements	list	304	constraint	partial	yes	Parity matrix exhaustive; via listed requirements
+51237	spec/requirements/product-pixel-editing.md	7	requirements	list	304	constraint	partial	yes	Classic-editing matrix exhaustive; via listed requirements
 51239	spec/requirements/product-pixel-editing.md	13	requirements	list	286	criterion	formal	yes	
 51241	spec/requirements/product-pixel-editing.md	25	requirements	list	326	behaviour	partial	yes	Drawing tools and brushes; pixel results via listed requirements
 51243	spec/requirements/product-pixel-editing.md	31	requirements	list	257	criterion	formal	yes	
@@ -29524,7 +29524,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 51898	spec/requirements/source-brief.md	322	requirements	paragraph	49	process	n/a	n/a	
 51899	spec/requirements/source-brief.md	324	requirements	paragraph	53	process	n/a	n/a	
 51900	spec/requirements/source-brief.md	326	requirements	paragraph	53	navigation	n/a	n/a	
-51901	spec/requirements/source-brief.md	328	requirements	list	806	behaviour	none	yes	The reference editor feature list; no formal definition here
+51901	spec/requirements/source-brief.md	328	requirements	list	806	behaviour	none	yes	The feature list; no formal definition here
 51902	spec/requirements/source-brief.md	372	requirements	paragraph	92	process	n/a	n/a	
 51903	spec/requirements/source-brief.md	374	requirements	paragraph	183	process	n/a	n/a	
 51904	spec/requirements/source-brief.md	376	requirements	paragraph	145	constraint	none	yes	Independent reimplementation and licensing; no formal definition
@@ -34781,7 +34781,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 60966	spec/verification/property-catalogue.md	456	verification	list	264	criterion	partial	yes	Scene renders identical bytes across 1, 2, 4, 8 workers
 60968	spec/verification/property-catalogue.md	469	verification	list	314	criterion	partial	yes	Override layer bake equals ordered application; no conflict
 60970	spec/verification/property-catalogue.md	484	verification	list	335	criterion	partial	yes	Flip and rotate and invert involutions hold on rasters
-60972	spec/verification/property-catalogue.md	499	verification	list	321	criterion	partial	yes	The reference editor write then read gives same sprite
+60972	spec/verification/property-catalogue.md	499	verification	list	321	criterion	partial	yes	Write then read gives same sprite
 60974	spec/verification/property-catalogue.md	514	verification	list	342	criterion	partial	yes	Selection move conserves colour multiset
 60976	spec/verification/property-catalogue.md	526	verification	list	300	criterion	partial	yes	Draw operation changes no pixel outside its mask
 60978	spec/verification/property-catalogue.md	540	verification	list	347	criterion	partial	yes	Index-preserving palette commands keep pixel colours
@@ -34928,14 +34928,14 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 61211	spec/verification/test-data.md	242	verification	list	311	criterion	partial	yes	Every data file has provenance; ThirdParty needs source and licence
 61213	spec/verification/test-data.md	257	verification	list	246	criterion	partial	yes	Reviewer records Accept for every ThirdParty entry
 61215	spec/verification/test-data.md	269	verification	list	286	criterion	partial	yes	Routine manifest hashes match committed files
-61217	spec/verification/test-data.md	285	verification	list	287	behaviour	partial	yes	The reference editor fixtures recorded from official binary, compared exactly
+61217	spec/verification/test-data.md	285	verification	list	287	behaviour	partial	yes	Fixtures compared exactly
 61218	spec/verification/test-data.md	288	verification	paragraph	456	definition	partial	yes	
-61219	spec/verification/test-data.md	290	verification	paragraph	793	behaviour	partial	yes	The reference editor recording procedure; no output computed by Eidovra
+61219	spec/verification/test-data.md	290	verification	paragraph	793	behaviour	partial	yes	The recording procedure; no output computed by Eidovra
 61220	spec/verification/test-data.md	292	verification	list	1747	mapping	partial	yes	
 61222	spec/verification/test-data.md	298	verification	list	372	criterion	partial	yes	Blend result column matches RAS blend exactly, 1000 lines
 61224	spec/verification/test-data.md	312	verification	list	452	criterion	partial	yes	Opacity order composite matches recording; 100 differing lines
-61226	spec/verification/test-data.md	326	verification	list	418	criterion	partial	yes	Palette reader and writer match recorded reference editor chunks
-61227	spec/verification/test-data.md	330	verification	paragraph	356	behaviour	partial	yes	Parity items unverified until fixtures committed with reviews
+61226	spec/verification/test-data.md	326	verification	list	418	criterion	partial	yes	Palette reader and writer match recorded chunks
+61227	spec/verification/test-data.md	330	verification	paragraph	356	behaviour	partial	yes	Classic-editing items unverified until fixtures committed with reviews
 61229	spec/verification/test-data.md	342	verification	paragraph	103	navigation	n/a	n/a	
 61231	spec/verification/test-data.md	346	verification	paragraph	232	behaviour	partial	yes	Missing file or hash mismatch fails with names and hashes
 61233	spec/verification/test-data.md	352	verification	list	340	constraint	partial	yes	Empty directory valid only with manifest; names compared bytewise
@@ -34972,7 +34972,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 61289	spec/verification/tests-catalogue.md	42	verification	list	279	criterion	partial	yes	Replay state hash and solver invariants per step
 61291	spec/verification/tests-catalogue.md	47	verification	list	224	criterion	partial	yes	Spatial index and scatter independence properties
 61293	spec/verification/tests-catalogue.md	52	verification	list	244	criterion	partial	yes	Derived identifier and generator limit properties
-61295	spec/verification/tests-catalogue.md	57	verification	list	305	criterion	partial	yes	Export, atlas and the reference editor read-back properties
+61295	spec/verification/tests-catalogue.md	57	verification	list	305	criterion	partial	yes	Export, atlas and read-back properties
 61297	spec/verification/tests-catalogue.md	62	verification	list	343	criterion	partial	yes	Projection, render equality, quantisation and table properties
 61299	spec/verification/tests-catalogue.md	67	verification	list	272	criterion	partial	yes	Override baking, colour conservation and draw locality properties
 61301	spec/verification/tests-prd-surfaces.md	3	verification	paragraph	410	definition	partial	yes	
@@ -34999,7 +34999,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 61349	spec/verification/tests-prd-surfaces.md	122	verification	list	496	criterion	partial	yes	Identifiers unique; registry and index regenerate byte-equal
 61351	spec/verification/tests-prd.md	3	verification	paragraph	728	definition	partial	yes	
 61354	spec/verification/tests-prd.md	16	verification	list	987	criterion	partial	yes	Seeded checks for requirement, example and heading structure
-61356	spec/verification/tests-prd.md	21	verification	list	455	criterion	partial	yes	Parity matrix rows and class checks, seeded by deletion
+61356	spec/verification/tests-prd.md	21	verification	list	455	criterion	partial	yes	Classic-editing matrix rows and class checks, seeded by deletion
 61358	spec/verification/tests-prd.md	26	verification	list	395	criterion	partial	yes	Workspace mockups and panel criteria existence checked
 61361	spec/verification/tests-prd.md	33	verification	list	428	criterion	partial	yes	Baseline names and browser bootstrap function scan
 61363	spec/verification/tests-prd.md	38	verification	list	583	criterion	partial	yes	Conformance suite across platforms; capability matrix outcomes
@@ -35020,7 +35020,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 61395	spec/verification/tests-prd.md	117	verification	list	524	criterion	partial	yes	Human reviewer judgement per property, subjective rubric
 61398	spec/verification/tests-prd.md	124	verification	list	576	criterion	partial	yes	Pixel-perfect and tool goldens; one differing pixel fails
 61400	spec/verification/tests-prd.md	129	verification	list	515	criterion	partial	yes	Colour replacement, linked cels, tags and tilemap resolution
-61402	spec/verification/tests-prd.md	134	verification	list	317	criterion	partial	yes	The reference editor and PNG round trip keeps durations and layers
+61402	spec/verification/tests-prd.md	134	verification	list	317	criterion	partial	yes	PNG round trip keeps durations and layers
 61405	spec/verification/tests-prd.md	141	verification	list	796	criterion	partial	yes	Undo and redo restore states; store version refusals
 61407	spec/verification/tests-prd.md	146	verification	list	783	criterion	partial	yes	Override precedence, anchor identity and conflict records
 61409	spec/verification/tests-prd.md	151	verification	list	682	criterion	partial	yes	Merge conflicts, crash recovery and migration of heads
@@ -35099,7 +35099,7 @@ id	file	line	area	hint	chars	class	backing	formalizable	note
 61557	spec/verification/tests.md	342	verification	list	387	criterion	partial	yes	Agreement check per catalogue input; regression on emitted code
 61559	spec/verification/tests.md	347	verification	list	277	criterion	partial	yes	Wide operations boundary words and operand tuples vs reference
 61561	spec/verification/tests.md	352	verification	list	722	criterion	partial	yes	Validator fixture counts and seeded defect lines checked
-61563	spec/verification/tests.md	357	verification	list	452	criterion	partial	yes	The reference editor recorded columns and palettes compared exactly
+61563	spec/verification/tests.md	357	verification	list	452	criterion	partial	yes	Columns and palettes compared exactly
 61565	spec/verification/tests.md	362	verification	list	437	criterion	partial	yes	Run records, run set counts and seeded refused logs checked
 61567	spec/verification/tiers-ci.md	3	verification	paragraph	222	navigation	n/a	n/a	
 61569	spec/verification/tiers-ci.md	9	verification	table	421	mapping	partial	yes	

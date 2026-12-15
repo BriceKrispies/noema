@@ -446,7 +446,7 @@ native aarch64, wasm32). To make that true:
   sprite palette, with a designated transparent index).
 - Layer compositing of pixel data is defined on 8-bit encoded values with exact integer formulas
   (RAS), so manual pixel art composites identically to classic editing wherever classic editing's behaviour is the
-  parity baseline.
+  classic-editing baseline.
 - Shading and lighting in the synthesis renderer compute in linear-light `f64`, then convert to
   sRGB and quantize to the art direction's palette.
 - Nearest-colour selection uses squared Euclidean distance over the integer Q12 OKLab tables of
