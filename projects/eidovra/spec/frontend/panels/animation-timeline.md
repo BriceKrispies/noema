@@ -1489,6 +1489,12 @@ view.timeline_bar_ad(Code) :=
     ; Code == 14 -> At(Name("delete-layer"), NoKey(), Auto(), 42014)
     ; At(Name("configure"), NoKey(), Auto(), 42031) ).
 
+def view.timeline_button :: int -> ui.at -> int -> int -> ui.color -> bool -> str -> ui.node.
+view.timeline_button(K, Ad, X, Y, C, Enabled, Reason) :=
+    FaceButton(Ad, Rect(X, Y, ds.control_slot_h, ds.control_slot_h), view.timeline_tool_label(K),
+               view.face_icon(view.timeline_tool_icon(K), C, NoTrail()), Enabled, false,
+               view.timeline_tool_tip(K, Reason), help.text(42000 + K)).
+
 def view.timeline_cell_rect :: int -> int -> int -> ui.rect.
 view.timeline_cell_rect(Bx, Col, Y) := Rect(Bx + view.timeline_ctl_x(Col) + 1, Y + 1, ds.control_slot_h - 1, ds.control_slot_h - 1).
 

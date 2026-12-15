@@ -321413,7 +321413,7 @@
   "id": "ui:control.timeline.layer_mode",
   "kind": "ui",
   "file": "frontend/panels/animation-timeline.md",
-  "line": 1923,
+  "line": 1929,
   "title": "Layer mode indicator",
   "fields": {},
   "referenced_from": [
@@ -321441,7 +321441,7 @@
   "id": "ui:control.timeline.tag_handle",
   "kind": "ui",
   "file": "frontend/panels/animation-timeline.md",
-  "line": 1939,
+  "line": 1945,
   "title": "Tag end handle",
   "fields": {},
   "referenced_from": [
