@@ -249,31 +249,16 @@ deleted.
 
 The layer-3 work (translation, agreement, coverage) is untouched. It reads the `body` operation records, which stay.
 
-## Open questions for the owner
+## Owner decisions (2026-12-15, NM-19)
 
-1. **How resolver rows are stored.** (a) `row` lines in the existing fact files, committed as `q.Row` objects per
-   relation and file. (b) One relation object per exporter run. (c) Layer-2 objects with attributes. Recommendation:
-   (a). One commit path, site checking for free, and incremental replacement per file as facts have now.
-2. **Rule set and snapshot id** (open in `extractors-as-rules.md`). (a) The rule set's id is part of the snapshot id.
-   (b) It is kept beside it, with `derive` stamping each derived row with it. Recommendation: (b). Editing a rule must
-   not make unchanged code a new snapshot, and provenance already names the rule object.
-3. **Heuristic matches.** The reference analyser grades rows high, medium or low, and states fallbacks as facts: a
-   table named after a CLR class, any type called `*Repository<T>`, any 6-character literal that looks like SQL. The
-   options: (a) a confidence column; (b) precise rules give facts, and heuristic matches give only `unknown` rows with
-   the hint. Recommendation: (b). VISION's "refuse rather than approximate" rules out stating a guess as a fact, and
-   the near-miss `unknown` is the shape `extractors-as-rules.md` already asks for. The cost: until the runtime oracle
-   (NM-32) runs, a convention-mapped table is an unknown rather than a read.
-4. **String-building built-ins.** (a) Allow `eval_string`, `route_join`, `route_fill` and `display` in non-recursive
-   strata only, checked. (b) Keep route assembly in code. Recommendation: (a). The check keeps the universe finite,
-   and without (a) every route library is Lean again.
-5. **Running the program's own code for the ORM oracle** (NM-32). This means loading and constructing the user's
-   contexts in the sandbox (`execWork`), with the result in the trust ledger. (a) Allowed, opt-in per ingest.
-   (b) Not allowed: convention-mapped tables stay unknowns. Recommendation: (a). The language's runtime is the oracle,
-   as everywhere else in Noema.
-6. **.NET Framework projects.** Legacy web application projects and `packages.config` projects need .NET Framework
-   reference assemblies and the web targets. (a) Stage the `Microsoft.NETFramework.ReferenceAssemblies` packages and
-   the web targets package as pinned toolchain objects under the SDK's MSBuild. (b) Require a Visual Studio Build
-   Tools install. Recommendation: (a). It stays pinned and sandboxed, as the SDK is today.
-7. **Where guards come from.** (a) The exporter, from Roslyn's control-flow graph. (b) Rules over syntax.
-   Recommendation: (a). Early returns, short-circuit operators and filters are control dependence, and a syntax-only
-   rule gets them wrong silently.
+All seven questions raised with this design were decided as recommended:
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | How resolver rows are stored | `row` lines in the existing fact files, committed as `q.Row` objects per relation and file |
+| 2 | Rule set and snapshot id | the rule set's id is kept beside the snapshot id; `derive` stamps each derived row with it |
+| 3 | Heuristic matches | precise rules give facts; a heuristic match (a table named after its class, a `*Repository<T>` shape, a literal that only looks like SQL) gives an `unknown` row with the hint, never a fact or a confidence grade |
+| 4 | String-building built-ins | `eval_string`, `route_join`, `route_fill` and `display` are allowed in non-recursive strata only, and the evaluator checks it |
+| 5 | Running the program's own code for the ORM oracle (NM-32) | allowed, opt-in per ingest, sandboxed (`execWork`), recorded in the trust ledger |
+| 6 | .NET Framework projects | the reference-assembly and web-targets packages are staged as pinned toolchain objects under the SDK's MSBuild; no Visual Studio install is required |
+| 7 | Where guards come from | the exporter, from Roslyn's control-flow graph |
