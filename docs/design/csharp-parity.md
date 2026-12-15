@@ -338,3 +338,12 @@ All seven questions raised with this design were decided as recommended:
 | 5 | Running the program's own code for the ORM oracle (NM-32) | allowed, opt-in per ingest, sandboxed (`execWork`), recorded in the trust ledger |
 | 6 | .NET Framework projects | the reference-assembly and web-targets packages are staged as pinned toolchain objects under the SDK's MSBuild; no Visual Studio install is required |
 | 7 | Where guards come from | the exporter, from Roslyn's control-flow graph |
+
+## Owner decisions on the NM-22 open points (2026-12-15)
+
+| Point | Decision |
+|---|---|
+| Exported heads wider than `(Src, [Dst,] Site)` | allowed at any arity, `Site` last, stored as typed derived row relations (`q.Rows`); a rule may also lower a wide head to the edge vocabulary so the existing queries answer from it (NM-37) |
+| SQL text to touches (`sql_touch`) | two passes: `derive` yields the candidate SQL texts, the shell parses them with the pinned SQL tooling of `plugins/sql`, and the resulting `sql_touch` rows feed a second pass (NM-30) |
+| Folding `string.Concat`, `string.Format` and the like in `eval_string` | a rule file declares the concatenating and formatting members as facts and `eval_string` reads them; no member names in the evaluator (NM-37) |
+| `q.Rows` as the row-object type; the other choices listed under "As built (NM-22)" | accepted |
