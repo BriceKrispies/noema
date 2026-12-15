@@ -220,6 +220,35 @@ def main():
         if actual["outcome"] == "stuck:unknown definition":
             if not actual.get("refusal", "").startswith("js.refused.") or not actual.get("location"):
                 raise ValueError(("missing lowering diagnostic for an uncallable stored definition", actual))
+        duel = challenge.parents[1] / "duel"
+        run("node", duel / "oracle.cjs", lib)
+        expected = json.loads((duel / "key.json").read_bytes())
+        duel_db = tmp / "duel.db"
+        run(prefix, "project", "ingest", "--root", duel / "project", "--repo", "trial", "--db", duel_db, "--tslib", lib)
+
+        def values(program):
+            rows = run(query, "--db", duel_db, "--repo", "trial", "datalog", "-e", program).splitlines()
+            return [line for line in rows if line and not line.startswith(("###", "("))]
+
+        fields = values('props(P) :- construct(V,"VariableDeclaration","counter.ts",_,_), ends_with(V,":columns"), '
+                        'fact("type-declaration",V,D,_,_,_), fact("checker-property",D,P,_,_,_). ? props(P) order by P.')
+        if fields != expected["Q06"]:
+            raise ValueError(("declared properties differ from checker", fields))
+        sigs = values('s(N,T,L) :- fact_span("signature-count",S,N,_,_,"counter.ts",L,C,EL,EC), '
+                      'fact_span("signature-return-type",S,T,_,_,"counter.ts",L,C,EL,EC), '
+                      'fact_span("signature",S,D,_,_,"counter.ts",L,C,EL,EC), contains(D,":seal"). ? s(N,T,L) order by L.')
+        signatures = [line.split("\t") for line in sigs]
+        if [(int(n), json.loads(t)) for n, t, _ in signatures] != [(expected["Q09"], t) for t in expected["Q07"]]:
+            raise ValueError(("public overload counts and selected returns differ from checker", sigs))
+        calls = [("Q05", "dialReading", 3), ("Q10", "finish", 4), ("west", "routeWest", -2), ("east", "routeEast", -2)]
+        cases.write_text("".join(f"{i}\tcounter.ts:{f}\tnum:{struct.pack('>d', x).hex()}\n" for i, f, x in calls),
+                         encoding="ascii")
+        observed = run(prefix, "project", "observe", "--repo", "trial", "--db", duel_db, "--tslib", lib, "--cases", cases)
+        rows = [json.loads(line) for line in observed.splitlines()]
+        outcomes = [expected["Q05"], expected["Q10"], *map(int, expected["Q12"])]
+        if [(r["id"], r["outcome"]) for r in rows] != [
+                (case[0], "num:" + struct.pack(">d", value).hex()) for case, value in zip(calls, outcomes)]:
+            raise ValueError(("stored dispatch differs from fresh Node", rows))
         print(f"{len(files)} exact compiler inputs, {len(original_js)} identical compiler outputs. "
               "Caller lookup, two scalar edits, a cross-file rename, a function expression edit, dependent emission, "
               "six independently observed runtime outcomes, and rollback passed.")

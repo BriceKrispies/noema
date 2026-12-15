@@ -663,7 +663,7 @@ def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
       | some d =>
         if JsModules.isAlias d.kind then
           match JsModules.resolveAlias256 c.t d with
-          | .decl x => c.t.node? x
+          | .decl x => (c.t.node? x).map c.t.implOf
           | .ns sf => c.t.node? sf
           | _ => none
         else some (c.t.implOf d)
