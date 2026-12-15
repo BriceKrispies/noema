@@ -108,23 +108,4 @@ function inspect(ts, result, file, symbol, paths) {
   return {sites,reads};
 }
 
-// Compare bindings across compilations by traversal order and declaration
-// identity. Compiler symbol numbers and byte positions do not survive edits.
-function bindings(ts, result) {
-  const checker = result.program.getTypeChecker(), keys = new Map(), refs = [];
-  for (const sf of result.checked) {
-    let index = 0;
-    function visit(n) {
-      keys.set(n,sf.fileName+"#"+index++);
-      if (ts.isIdentifier(n)) refs.push(n);
-      ts.forEachChild(n,visit);
-    }
-    visit(sf);
-  }
-  return refs.map(n => {
-    const decls = checker.getSymbolAtLocation(n)?.declarations || [];
-    return [keys.get(n),n.text,decls.map(d=>keys.get(d) ?? [d.getSourceFile().fileName,d.pos,d.end])];
-  });
-}
-
-module.exports = {inspect,bindings};
+module.exports = {inspect};
