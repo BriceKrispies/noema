@@ -214,7 +214,7 @@ Core terms defined by the contracts are in `architecture/contracts.md` and `arch
 | Source | `term:source` | A datum of class `Authored`, `Parameter`, `Correction` or `Stamp`. Sources live in the `project` layer, are saved, and are the only data an edit command writes. | [architecture/derived-content.md](architecture/derived-content.md) |
 | Source transform | `term:source-transform` | The stored exact parameters of a layer's non-destructive transform, always resampled from the source. | [editor/non-destructive/fx-transform.md](editor/non-destructive/fx-transform.md) |
 | Sprawl | `term:sprawl` | The rest posture of a reptile whose upper limbs splay outward from the trunk. | [synthesis/grammars/fauna/06-other-families.md](synthesis/grammars/fauna/06-other-families.md) |
-| Sprite | `term:sprite` | The pixel editor-compatible raster container of frames, layers and cels in one document. | [editor/pixel/structure/types.md](editor/pixel/structure/types.md) |
+| Sprite | `term:sprite` | The raster container of frames, layers and cels in one document. | [editor/pixel/structure/types.md](editor/pixel/structure/types.md) |
 | Sprite mesh | `term:sprite-mesh` | A triangle mesh in the pixel space of a source cel, whose rest position of each vertex is the point of the cel it shows, stored on a node and skinned to the skeleton of its asset. | [rigging/mesh2d.md](rigging/mesh2d.md) |
 | Stage | `term:eval-stage` | One step of the fixed evaluation order of section 3. | [architecture/derived-content.md](architecture/derived-content.md) |
 | Stored tree | `term:stored-tree` | The nodes of an asset that the project persists: authored and baked nodes. | [domain/concepts.md](domain/concepts.md) |
