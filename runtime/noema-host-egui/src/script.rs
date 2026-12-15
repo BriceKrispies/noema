@@ -131,7 +131,7 @@ pub fn dump_view(nodes: &[crate::model::Node]) -> String {
                 Node::TabStrip { rect, label, tabs, selected, .. } => {
                     ln(out, "tab_strip", None, *rect, "", label.as_str(), "-");
                     for (i, t) in tabs.iter().enumerate() {
-                        ln(out, "tab_item", Some(t.id), *rect, &fl(t.enabled, i as u32 == *selected),
+                        ln(out, "tab", Some(t.id), *rect, &fl(t.enabled, i as u32 == *selected),
                             &format!("{}\t{}", t.label.as_str(), if t.face.show_text { t.face.text.text.as_str() } else { "" }), t.face.pic.name());
                     }
                 }
