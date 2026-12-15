@@ -1,0 +1,11 @@
+b01	src/challenge.ts:direct
+b02	src/challenge.ts:grouped
+b03	src/challenge.ts:detached
+b04	src/challenge.ts:computed
+b05	src/challenge.ts:optional	num:0000000000000000
+b06	src/challenge.ts:optional	num:3ff0000000000000
+b07	src/challenge.ts:optional	num:4000000000000000
+b08	src/challenge.ts:computedChoice	bool:1
+b09	src/challenge.ts:computedChoice	bool:0
+b10	src/challenge.ts:combine	num:4008000000000000	num:4010000000000000
+b11	src/challenge.ts:directErased

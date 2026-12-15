@@ -1,0 +1,12 @@
+a01	src/challenge.ts:pairTotal	num:4010000000000000
+a02	src/challenge.ts:pairTotal	num:c000000000000000
+a03	src/challenge.ts:tickets	arr:[num:4008000000000000,num:3ff0000000000000,num:4010000000000000]
+a04	src/challenge.ts:tickets	arr:[]
+a05	src/challenge.ts:checkedBatch	arr:[num:4000000000000000,num:c008000000000000,num:0000000000000000,num:4010000000000000]
+a06	src/challenge.ts:checkedBatch	arr:[num:bff0000000000000,num:0000000000000000,num:c000000000000000]
+a07	src/challenge.ts:finishOrder	arr:[num:4000000000000000,num:3ff0000000000000,num:4010000000000000,num:4008000000000000]
+a08	src/challenge.ts:runningTotals	arr:[num:4008000000000000,num:bff0000000000000,num:4010000000000000]
+a09	src/challenge.ts:runningTotals	arr:[]
+a10	src/challenge.ts:changeConversion	num:4010000000000000
+a11	src/challenge.ts:rejectedBatch
+a12	src/challenge.ts:delayedScale	arr:[num:c008000000000000,num:0000000000000000,num:4014000000000000,num:4014000000000000]
