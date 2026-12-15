@@ -107,4 +107,21 @@ function replaceTerminals(file,edits) {
   if(wanted.size) throw Error("edit is not anchored to a stored terminal");
   return chunks.join("");
 }
-module.exports = {model,replaceTerminals};
+// UTF-16 starts include the spelling of prior tokens and every trivia owner.
+// The flattened writer tree uses preorder indices, unlike ts.forEachChild.
+function identifierTerminals(ts,file) {
+  const found = new Map();
+  let offset = 0;
+  for (const [index,row] of file.nodes.entries()) {
+    if (row.length===2) continue;
+    offset += leadingText(row[4]).length;
+    const text = terminal(row);
+    if (row[0]===String(ts.SyntaxKind.Identifier)) {
+      if (found.has(offset)) throw Error("ambiguous identifier terminal");
+      found.set(offset,{index,end:offset+text.length,text,form:row[1]});
+    }
+    offset += text.length;
+  }
+  return found;
+}
+module.exports = {model,replaceTerminals,identifierTerminals};

@@ -8,6 +8,8 @@ import TypeScriptPlugin.JsHeapVectors
 import TypeScriptPlugin.Query
 import TypeScriptPlugin.ProjectQuery
 import TypeScriptPlugin.ProjectSource
+import TypeScriptPlugin.NativeEdit
+import Noema.Lang.Gate
 import NoemaShell.FactStore
 import NoemaShell.Telemetry
 /-!
@@ -34,62 +36,128 @@ Both exit 1 when the export is not canonical or not well formed.
 open TypeScriptPlugin.Export TypeScriptPlugin.Census
 open TypeScriptPlugin.JsTree TypeScriptPlugin.JsTranslate TypeScriptPlugin.JsCensus TypeScriptPlugin.JsAgree
 
-/-! A compiler project and its query graph share one Noema revision. All
-replacement authority is derived from the project namespace. Concurrent writers
-must commit against the exact main-branch revision passed by the caller. -/
+/-! A checked edit replaces only objects in the original compiler inventory,
+verified against one main-branch revision. The namespace is also scanned for
+unexpected objects, never used as the original inventory of a checked edit. -/
 namespace TypeScriptPlugin.ProjectCommand
 open Noema NoemaShell
 open ProjectQuery
 
-private def head (sv : Api.Server) : Except String (Nat × Snapshot) := do
+private def head (sv : Api.Server) : Except String Revision := do
   let some r := sv.api.store.head Noema.Store.mainBranch | throw "missing main branch"
   let some revision := sv.api.store.getRev r | throw "missing main revision"
-  return (r,revision.snapshot)
+  return revision
 
-private def prepare (j : Lean.Json) (snap : Snapshot) (rev : Nat) : Except String (String × List Noema.Json.J × List String) := do
+private structure Inventory where
+  name : String
+  contents : Std.HashMap ObjId SemObject
+  ids : Array ObjId
+
+private def inventory (j : Lean.Json) (rev : Revision) : Except String Inventory := do
   let name ← j.getObjValAs? String "project"
   unless validName name do throw "invalid TypeScript project name"
   let base ← j.getObjValAs? Nat "base"
-  unless base == rev do throw s!"stale project base {base}, current revision {rev}"
+  unless base == rev.id do throw s!"stale project base {base}, current revision {rev.id}"
+  if let .ok sid := j.getObjVal? "snapshot" then
+    unless (← sid.getStr?) == rev.snapId.hex do throw "stale project snapshot"
   let source ← ProjectSource.encode j
   let tokenObjects := source.tokens.map fun (path,tokens) => QuerySources.tokenObject name path tokens
   let graph ← objects name source.texts (← j.getObjVal? "query")
-  let existing := Std.HashMap.ofList snap.entries
   let mut contents : Std.HashMap ObjId SemObject := {}
-  let mut ops := #[]
-  let mut authority := #[]
+  let mut ids := #[]
   let anchors := source.texts.toList.map fun (path,_) => QuerySources.object (fileKey name path) path
   for (id,obj) in source.objects ++ graph ++ (QuerySources.tokenSchema :: tokenObjects.toList) ++ (QuerySources.typeObject :: anchors) do
     if let some previous := contents[id]? then
       unless previous == obj do throw s!"conflicting TypeScript compiler products for {id}"
       continue
+    unless owned name id || obj.kind == "type" do throw s!"object outside TypeScript project: {id}"
     contents := contents.insert id obj
-    if let some previous := existing[id]? then
+    ids := ids.push id
+  return ⟨name,contents,ids⟩
+
+private def verifyOriginal (original : Inventory) (snap : Snapshot) : Except String Unit := do
+  for (id,obj) in original.contents do
+    unless snap.get? id == some obj do throw s!"stored project differs from compiler output at {id}"
+  for (id,_) in snap.entries do
+    if owned original.name id && !original.contents.contains id then
+      throw s!"stored project differs from compiler output: unexpected object {id}"
+
+private def prepare (rev : Revision) (original? : Option Inventory) (next : Inventory) : Except String Txn := do
+  let snap := rev.snapshot
+  let name := next.name
+  if let some original := original? then
+    unless original.name == name do throw "base verification belongs to a different project"
+  let mut ops : Array Op := #[]
+  let mut authority := #[]
+  let mut defs := #[]
+  for id in next.ids do
+    let some obj := next.contents[id]? | throw s!"missing compiler product {id}"
+    if let some previous := snap.get? id then
       if previous == obj then continue
       unless owned name id do throw s!"shared schema changed: {id}"
+      if let some original := original? then
+        unless original.contents.contains id do throw s!"object outside original inventory: {id}"
+      unless previous.kind == obj.kind do throw s!"unexpected stored object kind at {id}"
       authority := authority.push id
-    ops := ops.push (Noema.Json.J.obj [("put",.arr [.str id,Api.encObject obj])])
-  for (id,_) in snap.entries do
-    if owned name id && !contents.contains id then
+    else if original?.isSome && !owned name id then
+      throw s!"checked edit adds a shared schema: {id}"
+    if let .defn _ := obj then defs := defs.push id
+    ops := ops.push (.put id obj)
+  -- Only the explicit project import command can replace an entire namespace.
+  -- A checked edit always enumerates deletions from the verified original.
+  let before := match original? with
+    | some original => original.ids
+    | none => snap.entries.toArray.map Prod.fst
+  for id in before do
+    if owned name id && !next.contents.contains id then
+      let some obj := snap.get? id | throw s!"missing project object {id}"
+      let kind := if id.startsWith "ts.project.constant:" then "defn" else "value"
+      unless obj.kind == kind do throw s!"unexpected stored object kind at {id}"
+      if let .defn _ := obj then defs := defs.push id
       authority := authority.push id
-      ops := ops.push (.obj [("remove",.str id)])
-  return (name,ops.toList,authority.toList)
-
-private def verifyChanges (ops : List Noema.Json.J) : IO Unit := do
-  unless ops.isEmpty do throw (IO.userError s!"stored project differs from compiler output ({ops.length} object changes)")
+      ops := ops.push (.remove id)
+  -- Project products cannot add or replace gate notes, evidence or claims.
+  let gates := Noema.Lang.requiredPropsOf snap defs.toList
+  unless gates.problems.isEmpty do throw (String.intercalate "\n" gates.problems)
+  return { branch := Noema.Store.mainBranch, base := rev.id, ops := ops.toList,
+           author := "agent", role := "agent", message := "TypeScript compiler project " ++ name,
+           authorizedChanges := authority.toList, protectedContracts := Txn.guardedIds snap,
+           requiredProps := gates.required }
 
 private def readEnvelope (file : String) : IO Lean.Json := Telemetry.span "ts.project.read-envelope" do
-  IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+  let text ← if file == "-" then do
+      (← IO.getStdin).getLine
+    else IO.FS.readFile file
+  IO.ofExcept (Lean.Json.parse text)
 
-private def readFiles (db name : String) (file? : Option String) (withRows : Bool) : IO (Nat × Array Lean.Json) := do
+private def readFiles (db name : String) (file? : Option String) (withRows : Bool)
+    (atRev : Option Nat := none) : IO (Nat × String × Array Lean.Json) := do
   unless validName name do throw (IO.userError "invalid TypeScript project name")
   -- Use the server's genesis initialization. Reopen its lazy headers so a fresh
   -- database reads the installed revision through the same path as an existing one.
   let (handle,_,_,_) ← openServerLazy db
   try
     let store ← orFail (NoemaShell.Store.openLazy handle)
-    let some rev := store.head Noema.Store.mainBranch | throw (IO.userError "missing main branch")
+    let some rev := atRev.orElse (fun _ => store.head Noema.Store.mainBranch) | throw (IO.userError "missing main branch")
+    let some header := store.heads[rev]? | throw (IO.userError s!"missing project revision {rev}")
     let pre := fileKey name ""
+    if atRev.isSome then
+      -- Lazy headers and edits are read in separate transactions. An append
+      -- between them can look like an edit without a revision. In that case
+      -- reload both together, still selecting the original receipt's revision.
+      match ← store.allEdits.run with
+      | .ok _ => pure ()
+      | .error (.persist .danglingEntries) =>
+        let full ← orFail (NoemaShell.Store.loadStore handle)
+        let some pinned := full.getRev rev | throw (IO.userError s!"missing project revision {rev}")
+        let mut files := #[]
+        for (id,obj) in pinned.snapshot.entries do
+          if !id.startsWith pre then continue
+          let path := (id.drop pre.length).toString
+          if file?.isSome && file? != some path then continue
+          files := files.push (← IO.ofExcept (ProjectSource.decode path obj withRows))
+        return (rev,pinned.snapId.hex,files)
+      | .error e => throw (IO.userError e.describe)
     let entries ← match file? with
       | none => orFail (store.withPrefix rev pre)
       | some path => do
@@ -101,62 +169,66 @@ private def readFiles (db name : String) (file? : Option String) (withRows : Boo
       let obj ← orFail (store.object rev cid (keep := false))
       let path := (id.drop pre.length).toString
       files := files.push (← IO.ofExcept (ProjectSource.decode path obj withRows))
-    return (rev,files)
+    return (rev,header.snapshotId,files)
   finally Sqlite.close handle
 
 private def readProject (db name : String) (file? : Option String := none) (withRows := true) : IO Unit :=
   Telemetry.span "ts.project.read-source" do
-    let (rev,files) ← readFiles db name file? withRows
-    IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),("files",.arr files)]).compress
+    let (rev,sid,files) ← readFiles db name file? withRows
+    IO.println (Lean.Json.mkObj [("project",.str name),("base",Lean.toJson rev),
+      ("snapshot",.str sid),("files",.arr files)]).compress
 
 private def commitReceipt (db name : String) (rev : Nat) (changed readback : Bool) : IO Unit := do
   IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("changed",.bool changed)]).render
   if readback then
+    (← IO.getStdout).flush
     try Telemetry.span "ts.project.persisted-readback" do
       -- Use fresh persisted headers and verified objects, even on a no-op edit.
-      let (current,files) ← readFiles db name none false
-      unless current == rev do throw (IO.userError s!"store advanced to revision {current}")
+      let (_,_,files) ← readFiles db name none false (some rev)
       IO.println (Lean.Json.arr files).compress
     catch err => throw (IO.userError s!"edit committed at revision {rev}; checkout failed: {err}")
 
-private def checkOrCommit (db file : String) (verify : Bool) (edited? : Option String := none)
+private def checkOrCommit (db file : String) (verify : Bool) (checked := false)
     (readback := false) : IO Unit := do
   let initial ← readEnvelope file
   let (handle,sv) ← openServer db
   try
-    let (rev,snap) ← IO.ofExcept (head sv)
-    let mut j := initial
-    if let some edited := edited? then
-      let version ← Sqlite.query handle "PRAGMA data_version" #[]
-      let (name,changes,_) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.verify-original") fun _ => prepare initial snap rev)
-      verifyChanges changes
-      -- The compiler checks each edit concurrently with original verification.
-      -- EOF cancels. Only its explicit success signal can start a transaction.
-      let decision ← Telemetry.span "ts.project.wait-for-compiler" do (← IO.getStdin).getLine
-      if decision.isEmpty then return
-      unless decision.trimAscii == "commit" do throw (IO.userError "invalid checked edit decision")
-      unless (← Sqlite.query handle "PRAGMA data_version" #[]) == version do
-        throw (IO.userError "store changed during checked edit")
-      j ← readEnvelope edited
-      unless name == (← IO.ofExcept (j.getObjValAs? String "project")) do
-        throw (IO.userError "base verification belongs to a different project")
-    let (name,ops,authority) ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.prepare") fun _ => prepare j snap rev)
+    let rev ← IO.ofExcept (head sv)
+    let version ← Sqlite.query handle "PRAGMA data_version" #[]
+    let first ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.inventory") fun _ => inventory initial rev)
+    if verify || checked then
+      IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.verify-original") fun _ => verifyOriginal first rev.snapshot)
     if verify then
-      verifyChanges ops
-      IO.println (Noema.Json.J.obj [("project",.str name),("rev",.num rev),("verified",.bool true)]).render
+      IO.println (Noema.Json.J.obj [("project",.str first.name),("rev",.num rev.id),("verified",.bool true)]).render
       return
-    if ops.isEmpty then
-      commitReceipt db name rev false readback
+    let mut candidate := first
+    if checked then
+      -- A complete candidate line is the compiler's decision. On cancellation
+      -- or a broken pipe no file or other channel can substitute a candidate.
+      let line ← Telemetry.span "ts.project.wait-for-compiler" do (← IO.getStdin).getLine
+      if line.isEmpty then return
+      unless line.endsWith "\n" do throw (IO.userError "truncated checked edit candidate")
+      let j ← IO.ofExcept (Lean.Json.parse line)
+      candidate ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.candidate") fun _ => inventory j rev)
+    let original := if checked then some first else none
+    let txn ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.prepare") fun _ => prepare rev original candidate)
+    Telemetry.attrNat "ts.project.changed-objects" (fun _ => txn.ops.length)
+    if checked && (← Sqlite.query handle "PRAGMA data_version" #[]) != version then
+      throw (IO.userError "store changed during checked edit")
+    if txn.ops.isEmpty then
+      let current ← orFail (NoemaShell.Store.openLazy handle)
+      unless current.head txn.branch == some rev.id do throw (IO.userError "stale project revision")
+      commitReceipt db first.name rev.id false readback
       return
-    let params := Noema.Json.J.obj [("base",.num rev),("message",.str ("TypeScript compiler project " ++ name)),
-      ("ops",.arr ops),("authorizedChanges",.arr (authority.map Noema.Json.J.str))]
-    let (_,reply) ← Rpc.step (dbHooks handle) sv (FactStore.req 1 "txn.commit" params)
-    let result ← IO.ofExcept (Lean.Json.parse reply)
-    if let .ok err := result.getObjVal? "error" then throw (IO.userError err.compress)
-    let body ← IO.ofExcept (result.getObjVal? "result")
-    unless ← IO.ofExcept (body.getObjValAs? Bool "committed") do throw (IO.userError "compiler transaction refused")
-    let r ← IO.ofExcept (body.getObjValAs? Nat "rev")
-    commitReceipt db name r true readback
+    let store := sv.api.store
+    let txn := { txn with time := store.clock }
+    let r ← Telemetry.span "ts.project.publication" do
+      let (updated,r) ← IO.ofExcept ((Txn.commit Api.verifier sv.api.policy store txn).mapError
+        (fun rejection => (Api.encRejection rejection).render))
+      -- Check branch heads, clock and revision count inside BEGIN IMMEDIATE.
+      orFail (NoemaShell.Store.appendCommit handle store updated)
+      pure r
+    commitReceipt db first.name r true readback
   finally Sqlite.close handle
 
 /-- Render a single verified source directly. Other option forms go through
@@ -175,7 +247,7 @@ def showDirect? (args : List String) : Option (IO UInt32) := do
   let file ← opts.lookup "--file"
   return do
     try
-      let (rev,files) ← readFiles db repo (some file) false
+      let (rev,_,files) ← readFiles db repo (some file) false
       if let some base := opts.lookup "--base" then
         unless base == toString rev do throw (IO.userError "stale project revision")
       let some row := files[0]? | throw (IO.userError "show requires --file with an existing project-relative path")
@@ -189,10 +261,8 @@ def run (args : List String) : IO UInt32 := do
   try
     match args with
     | ["project-commit","--db",db,file] => checkOrCommit db file false
-    | ["project-checked-edit","--db",db,original,edited] =>
-      checkOrCommit db original false (some edited)
-    | ["project-checked-edit","--db",db,original,edited,"--readback"] =>
-      checkOrCommit db original false (some edited) true
+    | ["project-checked-edit","--db",db,"--stdin"] => checkOrCommit db "-" false true
+    | ["project-checked-edit","--db",db,"--stdin","--readback"] => checkOrCommit db "-" false true true
     | ["project-verify","--db",db,file] => checkOrCommit db file true
     | ["project-read","--db",db,"--repo",name] => readProject db name
     | ["project-read","--db",db,"--repo",name,"--file",file] => readProject db name (some file)
@@ -394,16 +464,36 @@ def batch (args : List String) : IO UInt32 := do
 
 end TsQueryCmd
 
+private def nativeView : IO UInt32 := do
+  try
+    let request ← IO.ofExcept (Lean.Json.parse (← (← IO.getStdin).getLine))
+    let t ← IO.ofExcept (← NoemaShell.Telemetry.stagePure "ts.native.checked-input" fun _ =>
+      TypeScriptPlugin.NativeEdit.tree request)
+    let run ← TsTel.runTimed t
+    let view ← IO.ofExcept (← NoemaShell.Telemetry.stagePure "ts.native.elaborate" fun _ =>
+      TypeScriptPlugin.NativeEdit.view t run request)
+    IO.println view.compress
+    return 0
+  catch e =>
+    IO.eprintln e.toString
+    return 1
+
 private def projectFrontend (args : List String) : IO UInt32 :=
   NoemaShell.Telemetry.span "ts.project.launch-frontend" <| IO.FS.withTempDir fun dir => do
     let files : List (String × String) := [
       ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
       ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
       ("project/expression.cjs",include_str "project/expression.cjs"),
+      ("project/native.cjs",include_str "project/native.cjs"),
+      ("project/native-paths.cjs",include_str "project/native-paths.cjs"),
+      ("project/native-agreement.cjs",include_str "project/native-agreement.cjs"),
+      ("project/native-direct.mjs",include_str "project/native-direct.mjs"),
+      ("agreement/driver.mjs",include_str "agreement/driver.mjs"),
       ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
       ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
     IO.FS.createDirAll (dir / "project")
     IO.FS.createDirAll (dir / "export")
+    IO.FS.createDirAll (dir / "agreement")
     for (p,src) in files do IO.FS.writeFile (dir / p) src
     let child ← IO.Process.spawn {cmd := "node",args := #[(dir / "project/project.cjs").toString] ++
       args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
@@ -420,6 +510,9 @@ replace-expression --file PATH --symbol ENCLOSING --old EXACT --expression NEW
 edit --plan FILE [--out NEW_DIR]     apply ordered edits in one revision
 set-constant --file PATH --symbol NAME --value JSON
 observe --cases FILE | census        inspect the checked project
+native-read --file PATH --symbol NAME
+native-preview --plan PLAN --cases TSV [--regression JSON]
+native-apply --plan PLAN --cases TSV [--regression JSON] --receipt PREVIEW
 
 Examples:
   noema-ts project show --db app.db --repo app --file src/config.ts
@@ -448,6 +541,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   | "project" :: "show" :: rest =>
     (TypeScriptPlugin.ProjectCommand.showDirect? rest).getD (projectFrontend ("show" :: rest))
   | "project" :: rest => projectFrontend rest
+  | ["project-native-view"] => nativeView
   | "project-read" :: _ | "project-commit" :: _ | "project-verify" :: _ | "project-checked-edit" :: _ =>
     TypeScriptPlugin.ProjectCommand.run args
   | ["roundtrip", path] =>
@@ -569,18 +663,23 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
       let defs := defsOf (← TsTel.runTimed t)
       let P := program defs
       let lines := caseLines (← IO.FS.readFile cases)
-      let (n, bad) := agreeAll P lines (parseExpected (← IO.FS.readFile expected))
-      for b in bad do IO.println b
-      IO.println s!"AGREE {n} of {lines.length} cases; disagreements {bad.length}"
-      pure (if bad.isEmpty then 0 else 1)
+      match parseExpected lines (← IO.FS.readFile expected) with
+      | .error e => IO.eprintln s!"JS-AGREE-FAIL {e}"; pure 1
+      | .ok recorded =>
+        let (n, bad) := agreeAll P lines recorded
+        for b in bad do IO.println b
+        IO.println s!"AGREE {n} of {lines.length} cases; disagreements {bad.length}"
+        pure (if bad.isEmpty then 0 else 1)
   | ["js-regex", cases, expected, pfx] => do
       let lines := TypeScriptPlugin.JsRegexAgree.regexCaseLines (← IO.FS.readFile cases)
-      let (n, bad, refused) := TypeScriptPlugin.JsRegexAgree.regexAgreeAll pfx lines
-        (parseExpected (← IO.FS.readFile expected))
-      for b in bad do IO.println b
-      for r in refused do IO.println r
-      IO.println s!"AGREE {n} of {lines.length} regex cases; disagreements {bad.length}; refused {refused.length}"
-      pure (if bad.isEmpty && refused.isEmpty then 0 else 1)
+      match parseExpected lines (← IO.FS.readFile expected) with
+      | .error e => IO.eprintln s!"JS-REGEX-FAIL {e}"; pure 1
+      | .ok recorded =>
+        let (n, bad, refused) := TypeScriptPlugin.JsRegexAgree.regexAgreeAll pfx lines recorded
+        for b in bad do IO.println b
+        for r in refused do IO.println r
+        IO.println s!"AGREE {n} of {lines.length} regex cases; disagreements {bad.length}; refused {refused.length}"
+        pure (if bad.isEmpty && refused.isEmpty then 0 else 1)
   | ["js-dump", exp, proj, name] =>
     match ← loadTree exp proj with
     | .error e =>
