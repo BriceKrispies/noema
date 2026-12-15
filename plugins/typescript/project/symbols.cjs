@@ -4,6 +4,7 @@ function facts(ts,program,files) {
   const checker = program.getTypeChecker();
   const owned = new Set(files);
   const symbols = new Map(), rows = [], keys = new Map(), constants = new Map();
+  const bindings = new Map(), identifierCalls = [];
   const fileName = sf => sf.fileName.startsWith("/project/") ? sf.fileName.slice("/project/".length) : sf.fileName;
   const position = (sf,n) => {
     const {line,character} = sf.getLineAndCharacterOfPosition(n);
@@ -46,6 +47,25 @@ function facts(ts,program,files) {
     if (!s) return;
     return s.valueDeclaration || s.declarations?.[0];
   }
+  // Overloads denote one lexical binding. Anchor it to the implementation
+  // when present while leaving the separately recorded call signature intact.
+  function lexicalDecl(s) {
+    const d = preferred(s);
+    return d && ts.isFunctionDeclaration(d)
+      ? s.declarations?.find(n => ts.isFunctionDeclaration(n) && n.body) || d : d;
+  }
+  function recordBinding(n) {
+    if (!n.name || !ts.isIdentifier(n.name)) return;
+    if (!(ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isVariableDeclaration(n) ||
+          ts.isParameter(n) || ts.isBindingElement(n) || ts.isClassDeclaration(n) || ts.isClassExpression(n) ||
+          ts.isModuleDeclaration(n) || ts.isEnumDeclaration(n) || ts.isImportSpecifier(n) ||
+          ts.isImportClause(n) || ts.isImportEqualsDeclaration(n) || ts.isNamespaceImport(n))) return;
+    const s = checker.getSymbolAtLocation(n.name);
+    const local = lexicalDecl(s), sf = n.getSourceFile();
+    const declaration = subject(local && local.getSourceFile() === sf ? local : n);
+    if (declaration && !bindings.has(declaration)) bindings.set(declaration, {declaration, name:n.name.text, file:fileName(sf),
+      target:subject(lexicalDecl(unalias(s)))});
+  }
   function add(rel,src,dst,n,reason,hint) {
     if (!src) return;
     const sf = n.getSourceFile();
@@ -70,6 +90,7 @@ function facts(ts,program,files) {
     constants.set(symbol,{symbol,kind,value:encoded});
   }
   function walk(n,scope) {
+    if (n.name) recordBinding(n);
     if (ts.isFunctionLike(n) || ts.isClassLike(n) || ts.isModuleDeclaration(n)) scope = subject(n);
     if (ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) {
       const symbol = checker.getSymbolAtLocation(n.name);
@@ -131,6 +152,20 @@ function facts(ts,program,files) {
     }
     if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
       const expr = n.expression;
+      if (ts.isCallExpression(n)) {
+        let callee = expr;
+        while (ts.isParenthesizedExpression(callee) || ts.isNonNullExpression(callee) ||
+               ts.isAsExpression(callee) || ts.isTypeAssertionExpression(callee) || ts.isSatisfiesExpression(callee) ||
+               ts.isExpressionWithTypeArguments(callee))
+          callee = callee.expression;
+        if (ts.isIdentifier(callee)) {
+          const sf = callee.getSourceFile();
+          const symbol = unalias(checker.getSymbolAtLocation(callee));
+          const d = lexicalDecl(symbol), target = subject(d);
+          identifierCalls.push({file:fileName(sf),span:span(sf,callee),callee:callee.getText(sf),name:callee.text,
+            ...(target ? {target} : {reason:d ? "outside-project" : "no-project-declaration"})});
+        }
+      }
       const ref = ts.isPropertyAccessExpression(expr) ? expr.name : expr;
       const sym = unalias(checker.getSymbolAtLocation(ref));
       const decl = preferred(sym);
@@ -203,6 +238,8 @@ function facts(ts,program,files) {
       if (original?.flags & ts.SymbolFlags.Namespace) add("export-space",publicId,"namespace",anchor);
     }
   }
-  return {symbols:[...symbols.values()],facts:rows,constants:[...constants.values()]};
+  identifierCalls.sort((a,b)=>a.file < b.file ? -1 : a.file > b.file ? 1 : a.span[0]-b.span[0] || a.span[1]-b.span[1]);
+  return {symbols:[...symbols.values()],facts:rows,constants:[...constants.values()],
+    identifierCalls:{version:1,bindings:[...bindings.values()],calls:identifierCalls}};
 }
 module.exports = {facts};
