@@ -3,9 +3,9 @@
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-821 to REQ-PXL-823 and TEST-PXL-821 to TEST-PXL-823. Decisions: ADR-1157.
 The command is in the `layer` namespace (contracts §9.1), whose owner is PXL; the layer tree, cels and lock table it uses are in `structure/layers.md`, `structure/cels.md` and `structure/types.md`.
 
-Sources, fetched 2026-12-08: the pixel editor Layers page (https://www.pixel-editor.org/docs/layers/, baseline source S17) describes Properties (Shift+P), Visible (Shift+X), Locked, Continuous,
+Sources, fetched 2026-12-08: the reference Layers page (no address kept, baseline source S17) describes Properties (Shift+P), Visible (Shift+X), Locked, Continuous,
 New Layer (Shift+N), New Tilemap Layer (Space+N), Convert To Background, Layer and Tilemap, New Layer from Selection (Ctrl+J copy, Ctrl+Shift+J cut) and layer groups, and it does not describe Merge Down.
-The page https://www.pixel-editor.org/docs/layer-menu/ answers 404. A third-party mirror of the application documentation states that Merge Down is reached from the Layer menu or the layer context menu with
+The reference Layer menu page (no address kept) answers 404. A third-party mirror of the application documentation states that Merge Down is reached from the Layer menu or the layer context menu with
 Ctrl+E (Cmd+E on macOS); that is not an official source, so the behaviour below is an Eidovra decision (ADR-1157) and the chord is not bound by default (§2).
 Every Layer menu entry that the Layers page names already has a row in `traceability/pixel-editor.md` section 4.4; Merge Down is the only entry of the Layer menu that the specification lacked.
 
@@ -83,7 +83,7 @@ pub enum LayerCommand {
 
 After all frames, the source layer and its cels are removed. The target layer keeps its id, name, flags, opacity, blend mode and user data; the source's name and properties are discarded. The merge writes the target
 cels of the frames in which `S` has a cel and nothing else. When `T` has opacity 255, blend `Normal` and every changed cel has opacity 255, the flatten of the sprite is unchanged by the merge; in every other case the merged
-pixels follow steps 2 to 4 and the flatten may differ, because the pixel editor's own rule is not documented (ADR-1157).
+pixels follow steps 2 to 4 and the flatten may differ, because the reference editor's own rule is not documented (ADR-1157).
 
 Refusals are decided before any change, in this order: `err:layer.not_found`; `err:layer.merge_no_target` when `S` has no sibling below it; `err:layer.not_image` when `S` or `T` is a group or a tilemap layer;
 `err:layer.merge_reference` when either has the reference flag; `err:layer.merge_derived` when either has the derived flag; `err:layer.locked` when either is locked (the merge edits the pixels of `T` and removes `S`, so the lock table of

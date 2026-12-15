@@ -2,7 +2,7 @@
 
 Owner: EDIT. Identifiers: REQ-EDIT-170 to REQ-EDIT-175, TEST-EDIT-170 to TEST-EDIT-175, INV-EDIT-170 and INV-EDIT-171. Decision: ADR-1366. Command namespace `font` (request to ARCH for `contracts.md` §9.1; the namespace `text` of PXL holds the embedded outline fonts and is unchanged). This is the owner brief section 8 items "bitmap font creation and editing", "glyph spacing and font metrics" and "bitmap font atlas export". A bitmap font is project data; the Text tool, text layers (`fx-vector.md`) and the exporter use it through the one rendering function of §3.
 
-Reference behaviour (own terms): BMFont and Glyph Designer for the descriptor, Pro Motion NG's font editor, pixel editor-style sprite sheets for drawing glyphs with the ordinary tools.
+Reference behaviour (own terms): BMFont and Glyph Designer for the descriptor, Pro Motion NG's font editor, sprite sheets laid out for drawing glyphs with the ordinary tools.
 
 **Limits table.**
 

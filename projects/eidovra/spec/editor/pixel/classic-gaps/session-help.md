@@ -4,11 +4,10 @@ Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-800 to REQ-PXL-806
 The file `index.md` of this directory lists every gap file and the matrix rows they close. Contracts: §3 (session layer), §8 (time), §9.1
 (`sprite` is an PXL namespace; `document`, `autosave` and `project` are PER's; `prefs` and `ui` are UI's).
 
-Sources, all fetched 2026-12-07: the pixel editor Data Recovery page (https://www.pixel-editor.org/docs/data-recovery/) states that File > Open Recent >
+Sources, all fetched 2026-12-07: the reference Data Recovery page (no address kept) states that File > Open Recent >
 Reopen Closed File (Ctrl+Shift+T) reopens a closed sprite, that closed sprites are kept in memory for 15 minutes by default (Edit > Preferences > Files),
 that the Home tab shows a Recover Files button after an unexpected close, and that a session item is recovered by double-click or by Recover Sprite.
-The Reset Preferences page (https://www.pixel-editor.org/docs/reset-preferences/) says to close the application and delete every file in the folder of
-`pixel-editor.ini`. Where a page is silent the decision is Eidovra's and is marked.
+The reference Reset Preferences page (no address kept) says to close the application and delete every file in the folder of its configuration file. Where a page is silent the decision is Eidovra's and is marked.
 
 ## 1. Identifiers defined here
 
@@ -133,7 +132,7 @@ document limit of 64 is reached (`err:document.too_many_open`).
 
 ### 2.3 Retention and the time limit
 
-The limit is the preference `files.closed_retention_min`, in minutes, default 15 (the documented pixel editor default), range 0 to 1440; 0 disables retention
+The limit is the preference `files.closed_retention_min`, in minutes, default 15 (the documented reference default), range 0 to 1440; 0 disables retention
 and no record is appended. The preference is stored in `SessionState.closed_retention_min` (`u32`, range 0..=1440, default 15; `architecture/state-model.md` §2, rule S17) by its preference command, and records expire in step 4a of `cmd:app.tick` (`architecture/commands.md` §5). The key is registered by this requirement in group `files` (`classic/part-d-preferences.md` lists the group; its table is not
 edited by this file).
 
@@ -283,7 +282,7 @@ Recovery is `cmd:autosave.recover` (`persistence/autosave-recovery.md` §4, REQ-
 - **Verification:** property
 - **Class:** exact
 
-The commands that list the sessions (`cmd:autosave.probe`, `qry:autosave.recoverable`) and recover one (`cmd:autosave.recover`) are PER's, and the panel that shows the list is `ui:panel.recovery` (UI). This area states the behaviour above. The retention of the pixel editor's "edited sprite data kept for 1 week" has no
+The commands that list the sessions (`cmd:autosave.probe`, `qry:autosave.recoverable`) and recover one (`cmd:autosave.recover`) are PER's, and the panel that shows the list is `ui:panel.recovery` (UI). This area states the behaviour above. The retention of the reference editor's "edited sprite data kept for 1 week" has no
 Eidovra counterpart: committed batches stay in the project store without a time limit (ADR-1150).
 
 ```formal
@@ -299,18 +298,18 @@ evidence := sampled(gen.RecoveryStore, 200).
 
 ### REQ-PXL-805 — Help menu entries
 
-- **Statement:** Each Help entry of the pixel editor documentation is either mapped to an Eidovra Help row that opens a stated target, or refused with a stated reason, as the table of §4 states; no Help entry is left undecided.
+- **Statement:** Each Help entry of the reference documentation is either mapped to an Eidovra Help row that opens a stated target, or refused with a stated reason, as the table of §4 states; no Help entry is left undecided.
 - **Priority:** must
 
 #### AC-PXL-805.1 — Complete Help table
 
-- **Criterion:** The ten pixel editor entries of §4 (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences) each have exactly one row in §4 with a status of mapped or refused, and each mapped row names a `ui:menu.` identifier that exists in `frontend/application-shell/menus-tools-window-settings-help.md`. Zero rows without a status, zero unknown identifiers.
+- **Criterion:** The ten reference entries of §4 (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences) each have exactly one row in §4 with a status of mapped or refused, and each mapped row names a `ui:menu.` identifier that exists in `frontend/application-shell/menus-tools-window-settings-help.md`. Zero rows without a status, zero unknown identifiers.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["take the ten pixel editor entries of section 4 of this file (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences)", "for each entry, check that exactly one row of section 4 has status mapped or refused", "for each mapped row, check that its menu identifier is defined in frontend/application-shell/menus-tools-window-settings-help.md"].
+procedure := ["take the ten reference entries of section 4 of this file (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known Issues, Bug Report, Troubleshooting, Data Recovery, Reset Preferences)", "for each entry, check that exactly one row of section 4 has status mapped or refused", "for each mapped row, check that its menu identifier is defined in frontend/application-shell/menus-tools-window-settings-help.md"].
 expect := [rows_without_status == 0, unknown_menu_identifiers == 0].
 ```
 
@@ -337,10 +336,10 @@ evidence := sampled(gen.PreferenceState, 200).
 
 ## 4. Help entries
 
-the pixel editor's Help entries come from the documentation index and the Data Recovery, Reset Preferences and Troubleshooting pages. Eidovra rows are in
+The reference editor's Help entries come from the documentation index and the Data Recovery, Reset Preferences and Troubleshooting pages. Eidovra rows are in
 `frontend/application-shell/menus-tools-window-settings-help.md`.
 
-| pixel editor entry | Status | Eidovra row or reason |
+| Reference entry | Status | Eidovra row or reason |
 |---|---|---|
 | Documentation | mapped | `ui:menu.help.documentation` |
 | Quick Reference | refused | Eidovra's shortcut list is `ui:menu.help.keyboard`, generated from the live keymap; a separate static reference would duplicate it and drift |
@@ -351,7 +350,7 @@ the pixel editor's Help entries come from the documentation index and the Data R
 | Bug Report | mapped | `ui:menu.help.report_issue` |
 | Troubleshooting | mapped | `ui:menu.help.show_log` (the diagnostics log panel is the troubleshooting aid) |
 | Data Recovery | refused | The reference page is replaced by the in-application recovery list of REQ-PXL-803 and REQ-PXL-804; no external link is added |
-| Reset Preferences | mapped | `ui:menu.settings.reset_preferences` (REQ-PXL-806); differs from pixel editor, which asks the user to delete the configuration folder by hand with the application closed |
+| Reset Preferences | mapped | `ui:menu.settings.reset_preferences` (REQ-PXL-806); differs from the reference editor, which asks the user to delete the configuration folder by hand with the application closed |
 
 ## 5. Tests
 

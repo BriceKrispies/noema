@@ -3,11 +3,11 @@
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-1020 to REQ-PXL-1039 and TEST-PXL-1020 to TEST-PXL-1039. Decisions: ADR-1239, ADR-1240, ADR-1241, ADR-1242, ADR-1243, ADR-1244. Closes audit rows F10, F28, F29 and F30 of `docs/pixel-editor-coverage.md` (row M18 and F23 and F27 are in `scripting.md`).
 Commands and queries are in the new namespace `extension` (owner PXL, `architecture/contracts.md` §9.1). The owner decisions of 2026-12-12 are the rules of §1.
 
-Sources, fetched 2026-12-12. The Extensions page (https://www.pixel-editor.org/docs/extensions/) says an extension is a ZIP archive renamed `.pixel-editor-extension` that must hold at least a `package.json`, installed with Add Extension in Edit > Preferences > Extensions into the `extensions` folder of the configuration directory
+Sources, fetched 2026-12-12. The reference editor's Extensions page (no address kept) says an extension is a ZIP archive renamed `.eidovra-extension` that must hold at least a `package.json`, installed with Add Extension in Edit > Preferences > Extensions into the `extensions` folder of the configuration directory
 (drop-in install since 1.2-beta10; double-click and drag-and-drop since later releases, per the release notes of 1.3.14.2 and 1.3.17.1), and lists the kinds Keys, Palettes, Languages, Themes, Dithering Matrices and Plugins with Scripts. The pages of each kind give: themes (`contributes.themes` entries with `id` and `path`, category `Themes`; a `theme.xml` with `theme`,
 `authors`, `fonts` (which must define `default` and `mini`), `dimensions`, `colors`, `parts` and `styles`, and a `sheet.png` that holds the part sprites; `screenscaling` and `uiscaling` defaults), languages (`contributes.languages` with `id` an ISO 639-1 code, `path` and, since 1.3-rc5, `displayName`),
-palettes (`contributes.palettes` with `id` and `path` of a palette file; the page lists no format), dithering matrices (`contributes.ditheringMatrices` with `id`, `name` and `path` of a PNG; the page does not describe the image), keys (`contributes.keys` with `id` and `path` of a `.pixel-editor-keys` XML file, root `keyboard version="1"`,
-`<key command shortcut>` rows; custom commands must first exist as plugin commands). The Plugin page (https://github.com/pixel-editor/api/blob/main/api/plugin.md) lists `name`, `displayName`, `version`, `path`, `preferences`, `newCommand`, `newMenuGroup`, `newMenuSeparator`, `newFileFormat` and the `init` and `exit` entry points; the release notes record custom file formats in
+palettes (`contributes.palettes` with `id` and `path` of a palette file; the page lists no format), dithering matrices (`contributes.ditheringMatrices` with `id`, `name` and `path` of a PNG; the page does not describe the image), keys (`contributes.keys` with `id` and `path` of a `.eidovra-keys` XML file, root `keyboard version="1"`,
+`<key command shortcut>` rows; custom commands must first exist as plugin commands). The Plugin page (no address kept) lists `name`, `displayName`, `version`, `path`, `preferences`, `newCommand`, `newMenuGroup`, `newMenuSeparator`, `newFileFormat` and the `init` and `exit` entry points; the release notes record custom file formats in
 1.3.18-beta2 and detection by extension in 1.3.18-beta3 (the pages give no more than that). The Properties page says extensions store properties under the key `publisher/extension-name` from `package.json`. Where a page is silent (the format of a matrix image, the languages' string files, how key sets show in the preferences, disable and uninstall behaviour)
 the text here is an Eidovra decision, marked "decision".
 
@@ -17,7 +17,7 @@ The owner decided the points below as recommended (ADR-1239, ADR-1240, ADR-1242,
 
 | Decision | Rule | Where |
 |---|---|---|
-| Package container | the pixel editor's ZIP with `package.json` is the import format; the installed form is the Eidovra stored form of §3.4 (K3) | §3.4, REQ-PXL-1038 |
+| Package container | The ZIP archive with `package.json` is the import format; the installed form is the Eidovra stored form of §3.4 (K3) | §3.4, REQ-PXL-1038 |
 | Trust | Install from a local file only; no signing; the SHA-256 and the source path of every package are recorded | §3.4, REQ-PXL-1038 |
 | Updates | An installed id is replaced only by a strictly higher version with `replace = true` | REQ-PXL-1038 |
 | Code engine | Script and handler code run in the Lua module of `scripting.md` §1.1 on every build | §7, REQ-PXL-1021 |
@@ -48,7 +48,7 @@ The owner decided the points below as recommended (ADR-1239, ADR-1240, ADR-1242,
 | Requirement | REQ-PXL-1036 | Limits |
 | Requirement | REQ-PXL-1037 | Removing content that is in use |
 | Requirement | REQ-PXL-1038 | Package decoding, versions and updates |
-| Requirement | REQ-PXL-1039 | Every pixel editor extension kind is covered |
+| Requirement | REQ-PXL-1039 | Every extension kind is covered |
 | Command | cmd:extension.install | Install an extension from a staged package |
 | Command | cmd:extension.set_enabled | Enable or disable an installed extension |
 | Command | cmd:extension.uninstall | Remove an installed extension |
@@ -96,7 +96,7 @@ pub struct ScriptContribution { pub id: ContentId, pub name: SmolStr, pub entry:
 pub struct ContentRef { pub extension: ExtensionId, pub content: ContentId }       // written "publisher/name#content"
 ```
 
-`Contributions` is a closed record: the kinds are the six of the pixel editor Extensions page plus file formats; a package that names another kind is refused (`err:extension.manifest_invalid`, `details.field`).
+`Contributions` is a closed record: the kinds are the six of the reference editor's Extensions page plus file formats; a package that names another kind is refused (`err:extension.manifest_invalid`, `details.field`).
 
 ### type:InstalledExtension
 
@@ -282,9 +282,9 @@ Rows 5 to 10 are checked in the order of the kinds in `Contributions`; a package
 
 ### 3.4 The package, the import and the stored form
 
-**Import (K1).** A package is a ZIP archive (the pixel editor's `.pixel-editor-extension`). The decoder is an in-tree reader of the ZIP central directory that inflates with `miniz_oxide` (no new dependency). It accepts only compression methods 0 (stored) and 8 (deflate) and refuses, with `err:extension.package_invalid`: ZIP64, encryption, multi-disk archives, a member whose external attributes mark a symbolic link, an absolute path, a path with a `..` segment, a backslash or a drive prefix, a duplicate member name (compared after NFC), a name over 255 bytes or a member whose expansion exceeds `limit.extension_content_bytes_max`, and a total expansion above `limit.extension_package_bytes_max`. The archive must hold `package.json` at its root.
+**Import (K1).** A package is a ZIP archive (`.eidovra-extension`). The decoder is an in-tree reader of the ZIP central directory that inflates with `miniz_oxide` (no new dependency). It accepts only compression methods 0 (stored) and 8 (deflate) and refuses, with `err:extension.package_invalid`: ZIP64, encryption, multi-disk archives, a member whose external attributes mark a symbolic link, an absolute path, a path with a `..` segment, a backslash or a drive prefix, a duplicate member name (compared after NFC), a name over 255 bytes or a member whose expansion exceeds `limit.extension_content_bytes_max`, and a total expansion above `limit.extension_package_bytes_max`. The archive must hold `package.json` at its root.
 
-`package.json` maps to the logical manifest of §3.2: `publisher` and `name` give `id` as `publisher/name` exactly as written (a value outside the pattern of `ExtensionId` is `err:extension.manifest_invalid`, `details.field`); `displayName` (default: `name`), `version` (`major.minor.patch`, digits only), `description` (default empty), `categories` (read and ignored) and `contributes`. `contributes` has the keys `themes`, `languages`, `palettes`, `ditheringMatrices`, `keys` and `scripts` of the pixel editor page, and the Eidovra key `fileFormats`; each is an array of objects with `id`, `path` and the extra fields the pixel editor page names for that kind (`name` for a matrix, `displayName` for a language). `path` names a member of the archive. For palettes, matrices and keys the member is the pixel editor file the page describes (§4.4, §5.1, §5.2); for themes, languages, file formats the member is a JSON file holding the contribution record of §4.1, §4.3 or §7 in its field names (snake case); for scripts the member is a `.lua` file (its stem is the `entry` name and its text the script text). An pixel editor theme (`theme.xml` with `sheet.png`) is not a theme here and is refused with `err:extension.invalid_theme` (ADR-1240). The Eidovra key `capabilities` of `package.json` is an array of at most 16 capability texts of `scripting.md` §1.2. Any other top-level key is ignored.
+`package.json` maps to the logical manifest of §3.2: `publisher` and `name` give `id` as `publisher/name` exactly as written (a value outside the pattern of `ExtensionId` is `err:extension.manifest_invalid`, `details.field`); `displayName` (default: `name`), `version` (`major.minor.patch`, digits only), `description` (default empty), `categories` (read and ignored) and `contributes`. `contributes` has the keys `themes`, `languages`, `palettes`, `ditheringMatrices`, `keys` and `scripts` of the reference page, and the Eidovra key `fileFormats`; each is an array of objects with `id`, `path` and the extra fields the reference page names for that kind (`name` for a matrix, `displayName` for a language). `path` names a member of the archive. For palettes, matrices and keys the member is the reference file the page describes (§4.4, §5.1, §5.2); for themes, languages, file formats the member is a JSON file holding the contribution record of §4.1, §4.3 or §7 in its field names (snake case); for scripts the member is a `.lua` file (its stem is the `entry` name and its text the script text). A theme of the reference editor (`theme.xml` with `sheet.png`) is not a theme here and is refused with `err:extension.invalid_theme` (ADR-1240). The Eidovra key `capabilities` of `package.json` is an array of at most 16 capability texts of `scripting.md` §1.2. Any other top-level key is ignored.
 
 **Trust (decided).** Installation is from a local file only (a pick, a drop, or the CLI path); there is no catalogue, no network fetch and no signature. The SHA-256 of the package bytes and the path text the user picked are recorded in the stored form. The consent of `scripting.md` §1.2 item 1 is the only gate on code.
 
@@ -337,8 +337,8 @@ pub struct GlyphReplacement { pub icon: SmolStr, pub glyph: Glyph }             
 ```
 
 Theme validity (`extension.theme_error(Theme)` is `None()` when all hold): every name is a field of its struct; no name repeats; values are in range; each `GlyphReplacement` names an existing icon, has that icon's size, and has cells in `0..=6`; and the resolved tokens (§4.2) satisfy the structural invariants `ds.structure_invariants_hold`
-(hit rectangles of `design-system/tokens.md` §5.2, positive metrics, icon grids). Contrast is not a validity rule: a resolved theme whose text colours fall below INV-DS-001 (4.5:1 for normal text, `color.md` §4.1) on a placement surface installs with the warning `LowContrast`, which the Extensions group and the theme selector show; the selector marks the theme (decision: pixel editor themes carry no such rule).
-A theme carries no font file and no image sheet: fonts are the four bundled files of REQ-DS-002 (the preferences `theme.font` and `theme.mini_font` choose among them), and the pixel editor's `sheet.png` parts correspond here to the colours, the icon palette, the stroke and radius tokens and the glyph replacements, which are what the egui-drawn chrome of `design-system/chrome.md` reads (ADR-1240).
+(hit rectangles of `design-system/tokens.md` §5.2, positive metrics, icon grids). Contrast is not a validity rule: a resolved theme whose text colours fall below INV-DS-001 (4.5:1 for normal text, `color.md` §4.1) on a placement surface installs with the warning `LowContrast`, which the Extensions group and the theme selector show; the selector marks the theme (decision: themes of the reference editor carry no such rule).
+A theme carries no font file and no image sheet: fonts are the four bundled files of REQ-DS-002 (the preferences `theme.font` and `theme.mini_font` choose among them), and the `sheet.png` parts of the reference theme correspond here to the colours, the icon palette, the stroke and radius tokens and the glyph replacements, which are what the egui-drawn chrome of `design-system/chrome.md` reads (ADR-1240).
 
 ### 4.2 Theme resolution
 
@@ -380,7 +380,7 @@ pub struct PaletteContribution {
 }
 ```
 
-A palette is valid when the parser of `palette-formats.md` for `format` accepts `bytes` (`palette.parse` is `Ok`), the entry count is within `limit.palette_max_entries` and the name is in bounds. The pixel editor page lists no format; the four formats the importer reads are the accepted set (decision), and a `.png` palette is accepted as `format` by decoding it to the colour list of `palette-formats.md` §8.6 before storing.
+A palette is valid when the parser of `palette-formats.md` for `format` accepts `bytes` (`palette.parse` is `Ok`), the entry count is within `limit.palette_max_entries` and the name is in bounds. The reference page lists no format; the four formats the importer reads are the accepted set (decision), and a `.png` palette is accepted as `format` by decoding it to the colour list of `palette-formats.md` §8.6 before storing.
 
 ## 5. Dithering matrices and key sets (data)
 
@@ -396,7 +396,7 @@ pub struct MatrixContribution {
 }
 ```
 
-A matrix is valid when `cols` and `rows` are in 1..=16 and `values` has exactly `cols * rows` entries. The pixel editor page gives only the path of a PNG; a package in the PNG form is read as a grayscale image of `cols` by `rows` pixels whose luma is `values` (decision, since the page does not describe the image), and `cols * rows` is at most 256.
+A matrix is valid when `cols` and `rows` are in 1..=16 and `values` has exactly `cols * rows` entries. The reference page gives only the path of a PNG; a package in the PNG form is read as a grayscale image of `cols` by `rows` pixels whose luma is `values` (decision, since the page does not describe the image), and `cols * rows` is at most 256.
 The **rank matrix** `dither.rank(Matrix)` replaces each value by its rank among all values, ties broken by row-major position, so it holds each of `0..N-1` exactly once for `N = cols * rows`; the ordered dithering of `raster/dithering.md` §8.2 then runs with `M = rank[y rem rows][x rem cols]` and this `N` (the Bayer matrices are the square cases, and a Bayer-shaped matrix gives the Bayer result). RAS gains the variant
 `DitherMode::OrderedMatrix { matrix: ContentRef, strength: u8 }` beside `Ordered { matrix: BayerSize, strength }` (RAS owner request recorded here; the arithmetic of §8.2 is unchanged because it reads `M` and `N` only).
 
@@ -440,14 +440,14 @@ pub struct FormatSupports { pub load: bool, pub save: bool, pub animation: bool 
 pub struct FileExt(pub SmolStr);
 ```
 
-The same record is produced by `plugin:newFileFormat{...}` during `init(plugin)` (`scripting.md` §5.9); both forms are checked by the same rules: the id and name are in bounds, each extension is lower case and 1 to 8 characters, **no extension equals a built-in format's extension** (`FormatId::from_extension` is `Some`, so the pixel editor rule that custom extensions cannot overlap built-in ones holds) **and no extension is registered by another enabled extension**, `supports.load` holds exactly when a `load` function is named and `supports.save` exactly when a `save` function is named.
+The same record is produced by `plugin:newFileFormat{...}` during `init(plugin)` (`scripting.md` §5.9); both forms are checked by the same rules: the id and name are in bounds, each extension is lower case and 1 to 8 characters, **no extension equals a built-in format's extension** (`FormatId::from_extension` is `Some`, so the rule that custom extensions cannot overlap built-in ones holds) **and no extension is registered by another enabled extension**, `supports.load` holds exactly when a `load` function is named and `supports.save` exactly when a `save` function is named.
 A conflict is `err:extension.format_extension_taken` at runtime registration and `err:extension.invalid_format` at install. A registration lives while its extension is enabled.
 
 **Dispatch.** The file-type of a name is: the built-in `FormatId::from_extension` when it is `Some`; otherwise the registration that lists the extension; otherwise none (the CLI exit 2 of `classic/part-d.md` §3.4). `FormatRef` is `Builtin(FormatId)` or `Custom(ContentRef)`; `cmd:sprite.import`, `cmd:sprite.export_file`, `qry:sprite.probe` and the file dialogs take a `FormatRef` where they took a `FormatId` (an additive widening, requested from the owners of `formats/`). The dialogs list each registration's `name` and extensions with the built-in formats.
 The magic-byte probe of `qry:sprite.probe` runs first and only for built-in formats; a custom format is chosen by extension alone (the release notes of 1.3.18-beta3 describe the same), and the user can override it in the open dialog.
 
 **The handler contract** (the Lua module of `scripting.md` §1.1 with the grants of §1.2 and §1.3): a load handler receives the file's bytes and name and must build the sprite by the object API of `scripting.md` §5.4 in one activation on a fresh draft; the commit creates one new document whose first state is that draft and whose history is empty (the open is not undoable). A save handler receives a read-only view of the sprite and the target name and returns the bytes to write;
-the host writes them through the Files adapter as `cmd:sprite.export_file` does, atomically (`formats/commands.md`). A handler gets no file access beyond its input bytes and its output bytes; the pixel editor's `onload(filename)` that reads the file itself is served by an `io.open` limited to that file (the picked-file rule of `scripting.md` §1.3). A handler error is `err:extension.format_handler_failed` (`details.stage` is `load` or `save`, `details.message`) and creates no document and writes no file.
+the host writes them through the Files adapter as `cmd:sprite.export_file` does, atomically (`formats/commands.md`). A handler gets no file access beyond its input bytes and its output bytes; the `onload(filename)` of the reference that reads the file itself is served by an `io.open` limited to that file (the picked-file rule of `scripting.md` §1.3). A handler error is `err:extension.format_handler_failed` (`details.stage` is `load` or `save`, `details.message`) and creates no document and writes no file.
 Limits of the loaded sprite are those of `cmd:sprite.create` (`err:sprite.invalid_size`, `err:sprite.pixel_budget_exceeded`).
 
 ## 8. Requirements
@@ -812,7 +812,7 @@ evidence := sampled(gen.ExtensionRemovalCase, 200).
 
 ### REQ-PXL-1038 — Package decoding, versions and updates
 
-- **Statement:** The package decoder of §3.4 (the pixel editor's ZIP with `package.json`) turns the staged bytes into the logical manifest of §3.2 or fails with `err:extension.package_invalid`; the decoder never reads or writes outside its own result (no member path escapes, no link is followed), bounds expansion by `limit.extension_package_bytes_max` and `limit.extension_content_bytes_max`, and records the SHA-256 of the bytes and the picked path; the installed form is the `.eidx` file of §3.4, and an install is from a local file only with no signature; installing an id that is installed requires `replace = true` and a strictly higher version, otherwise `err:extension.already_installed` or `err:extension.version_not_newer`.
+- **Statement:** The package decoder of §3.4 (the ZIP archive with `package.json`) turns the staged bytes into the logical manifest of §3.2 or fails with `err:extension.package_invalid`; the decoder never reads or writes outside its own result (no member path escapes, no link is followed), bounds expansion by `limit.extension_package_bytes_max` and `limit.extension_content_bytes_max`, and records the SHA-256 of the bytes and the picked path; the installed form is the `.eidx` file of §3.4, and an install is from a local file only with no signature; installing an id that is installed requires `replace = true` and a strictly higher version, otherwise `err:extension.already_installed` or `err:extension.version_not_newer`.
 - **Priority:** must
 
 #### AC-PXL-1038.1 — Versions and hostile packages
@@ -843,20 +843,20 @@ backward := [read_store_file(), decode_stored_extension()].
 expect := [restored_equals_original == true, reencoded_bytes_identical == true, header_and_hash_correct == true, mutated_files_unreadable == true].
 ```
 
-### REQ-PXL-1039 — Every pixel editor extension kind is covered
+### REQ-PXL-1039 — Every extension kind is covered
 
-- **Statement:** Every kind on the pixel editor Extensions page (Keys, Palettes, Languages, Themes, Dithering Matrices, Plugins with Scripts) and the custom file formats of the Plugin page has a contribution schema, an install path, an activation path and acceptance criteria in this specification.
+- **Statement:** Every kind on the reference editor's Extensions page (Keys, Palettes, Languages, Themes, Dithering Matrices, Plugins with Scripts) and the custom file formats of the Plugin page has a contribution schema, an install path, an activation path and acceptance criteria in this specification.
 - **Priority:** must
 
 #### AC-PXL-1039.1 — Coverage inspection
 
-- **Criterion:** An inspection of https://www.pixel-editor.org/docs/extensions/ and its subpages and of the Plugin page lists the extension kinds and the Plugin members, and finds for each a type of §3.2 to §7 and a requirement of this file or of `scripting.md`. Zero kinds without a requirement.
+- **Criterion:** An inspection of the reference Extensions page and its subpages and of the Plugin page lists the extension kinds and the Plugin members, and finds for each a type of §3.2 to §7 and a requirement of this file or of `scripting.md`. Zero kinds without a requirement.
 - **Verification:** inspection
 - **Class:** exact
 
 ```test
 kind := inspection.
-procedure := ["Reviewer lists the kinds of https://www.pixel-editor.org/docs/extensions/ and the members of https://github.com/pixel-editor/api/blob/main/api/plugin.md", "Reviewer finds the contribution type and the requirement for each kind"].
+procedure := ["Reviewer lists the kinds of the reference Extensions page and the members of the reference Plugin page", "Reviewer finds the contribution type and the requirement for each kind"].
 expect := [kinds_without_requirement == 0].
 ```
 
@@ -940,7 +940,7 @@ expect := [kinds_without_requirement == 0].
 
 ### TEST-PXL-1039 — Verification of coverage
 - **Verifies:** AC-PXL-1039.1
-- **Method:** inspection against the pixel editor pages.
+- **Method:** inspection against the reference pages.
 
 ## 10. Errors
 

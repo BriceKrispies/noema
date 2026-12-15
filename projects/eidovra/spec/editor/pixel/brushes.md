@@ -4,7 +4,7 @@ Owner: PXL (Part A). Namespace `brush`. Brush definitions are project libraries 
 "shared libraries (palettes, materials, brushes, generator definitions)"). The library is part of
 `ProjectState` and is changed by undoable commands. The active brush is session state.
 
-the pixel editor's documented brush types are Round (the default), Square and Line (each with an angle in
+The brush types of the classic baseline are Round (the default), Square and Line (each with an angle in
 degrees) and Custom (saved from a selection); pattern brushes have a pattern alignment option (S5 in `baseline.md`).
 The documentation does not give a default diameter, a default angle or an image brush type. The
 Eidovra defaults are in `colour.md` §4; no image brush type exists in this specification.
@@ -322,7 +322,7 @@ pub enum BrushCommand {
 - **Result:** `Id<Brush>` of the new brush.
 - **Errors:** err:brush.source_empty, err:brush.too_large, err:brush.name_conflict, err:brush.invalid_name, err:brush.library_full, err:draw.target_not_found, err:draw.layer_not_paintable, err:draw.layer_locked (only when `cut` is true)
 - **Undo:** Undoable. One history entry. Undo removes the brush from the library and, if `cut` was true, restores the cut pixels. Redo restores both.
-- **Surfaces:** Edit menu, "New Brush" (Ctrl+B in the pixel editor default keymap, S5); Brush panel button; MCP tool `brush.create_custom`; CLI `eidovra brush create-custom`.
+- **Surfaces:** Edit menu, "New Brush" (Ctrl+B in the default keymap, S5); Brush panel button; MCP tool `brush.create_custom`; CLI `eidovra brush create-custom`.
 
 Creation rules:
 

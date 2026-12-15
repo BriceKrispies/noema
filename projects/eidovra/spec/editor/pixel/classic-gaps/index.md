@@ -1,11 +1,11 @@
-# pixel editor parity gaps (area PXL, requirement range 800 to 899)
+# Classic gaps (area PXL, requirement range 800 to 899)
 
-Owner: PXL. These files specify the pixel editor features that the parity matrix (`traceability/pixel-editor.md`) listed as gaps in round 3, with full requirements,
+Owner: PXL. These files specify the features of the reference editor that the parity matrix (`traceability/pixel-editor.md`) listed as gaps in round 3, with full requirements,
 acceptance criteria, tests and commands. They define REQ-PXL-800 to REQ-PXL-823 and REQ-PXL-900 to REQ-PXL-911, AC-PXL-800.n to AC-PXL-823.n and AC-PXL-900.n to AC-PXL-911.n, and TEST-PXL-800 to TEST-PXL-823 and TEST-PXL-900 to TEST-PXL-908. The
 acceptance criteria, tests and commands. They define REQ-PXL-800 to REQ-PXL-823 and REQ-PXL-1000 to REQ-PXL-1039, AC-PXL-800.n to AC-PXL-823.n and AC-PXL-1000.n to AC-PXL-1039.n, and TEST-PXL-800 to TEST-PXL-823 and TEST-PXL-1000 to TEST-PXL-1039. The
 parts A to D files (`parity/`) own the numbers 001 to 799 and are unchanged by these files.
 
-pixel editor behaviour was checked against https://www.pixel-editor.org/docs/ on 2026-12-07. Where a page is silent the file says so and records an Eidovra decision.
+The reference behaviour was checked against the reference documentation on 2026-12-07. Where a page is silent the file says so and records an Eidovra decision.
 
 ## 1. Files
 
@@ -20,7 +20,7 @@ pixel editor behaviour was checked against https://www.pixel-editor.org/docs/ on
 | `layer-merge.md` | Merge Down (Layer menu) | REQ-PXL-821 to REQ-PXL-823 | ADR-1157 |
 | `tool-options.md` | Eyedropper pick mode and sample source, Move tool Auto Select Layer and multi-cel drag, Paint Bucket connectivity, stop at grid and visible layers, Gradient dithering | REQ-PXL-850 to REQ-PXL-857 | ADR-1189 to ADR-1192 |
 | `../selection/drop-and-modifiers.md` | Selection Opaque or Transparent drop mode, transparent colour, and the selection action modifiers | REQ-PXL-858 to REQ-PXL-863 | ADR-1193, ADR-1194 |
-| `paste-reference.md` | Floating paste with a live preview, paste as reference layer, new reference layer from an image; Feather is not an pixel editor feature | REQ-PXL-900 to REQ-PXL-903 | ADR-1205, ADR-1206 |
+| `paste-reference.md` | Floating paste with a live preview, paste as reference layer, new reference layer from an image; Feather is not a feature of the reference editor | REQ-PXL-900 to REQ-PXL-903 | ADR-1205, ADR-1206 |
 | `resize-rotate.md` | Sprite Size Bilinear and RotSprite, selection rotation Fast or RotSprite | REQ-PXL-904 to REQ-PXL-906 | ADR-1207, ADR-1208 |
 | `filters-indexed.md` | Convolution user matrices, adjustments and filters on Indexed sprites, quantisation of a palette range | REQ-PXL-907 to REQ-PXL-911 | ADR-1209, ADR-1210, ADR-1211 |
 | `file-commands.md` | Save Copy As, Repeat Last Export, Close All, Export Area | REQ-PXL-930 to REQ-PXL-932, REQ-PXL-1120 | ADR-1215, ADR-1270 |
@@ -29,7 +29,7 @@ pixel editor behaviour was checked against https://www.pixel-editor.org/docs/ on
 | `input-run-command.md` | Run Command window, mouse Back and Forward chords, a key that simulates a mouse button | REQ-PXL-938 to REQ-PXL-941 | ADR-1216 |
 | `stabilizer.md` | The Stabilizer: setting, Q16 filter, where it applies | REQ-PXL-1101, REQ-PXL-1102 | ADR-1260 |
 | `brush-cursor.md` | Brush preview at the cursor, snap brush to grid | REQ-PXL-1103, REQ-PXL-1104 | ADR-1261 |
-| `playback-modes.md` | pixel editor playback machine, Play All, Play Subtags, Play Once, speed rows | REQ-PXL-1080 to REQ-PXL-1082 | ADR-1254 |
+| `playback-modes.md` | The reference playback machine, Play All, Play Subtags, Play Once, speed rows | REQ-PXL-1080 to REQ-PXL-1082 | ADR-1254 |
 | `editor-options-gaps.md` | Same ink, used palette entries, other-layers opacity, layer stepping, scroll to centre, copy path | REQ-PXL-1076 to REQ-PXL-1079 | ADR-1252 |
 | `view-frame-mask-gaps.md` | Frame navigation by tag, Go to Frame, Duplicate View, Full Screen Preview, MSK selection files, script debugger | REQ-PXL-1071 to REQ-PXL-1075 | ADR-1251 |
 | `menu-mnemonics.md` | Menu, row and alert-button mnemonics | REQ-PXL-1060 | ADR-1249 |

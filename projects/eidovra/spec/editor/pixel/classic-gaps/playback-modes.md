@@ -1,14 +1,14 @@
-# Parity gaps: pixel editor playback modes (loop at the playhead, Play All Frames, Play Subtags and Repetitions, Play Once)
+# Classic gaps: playback modes (loop at the playhead, Play All Frames, Play Subtags and Repetitions, Play Once)
 
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-1080 to REQ-PXL-1082 and TEST-PXL-1080 to TEST-PXL-1082. Decision: ADR-1254.
-`timeline/playback.md` plays an explicit scope (`Whole` or `Tag(t)`), a pure function of time (ADR-0466). pixel editor plays by stepping a nested-tag state machine from the playhead, with three options. This file specifies that machine exactly and adds it as a scope; the explicit scopes stay as extra Eidovra modes.
+`timeline/playback.md` plays an explicit scope (`Whole` or `Tag(t)`), a pure function of time (ADR-0466). The reference editor plays by stepping a nested-tag state machine from the playhead, with three options. This file specifies that machine exactly and adds it as a scope; the explicit scopes stay as extra Eidovra modes.
 
-Sources, read 2026-12-12 from https://github.com/pixel-editor/pixel-editor: `src/doc/playback.cpp` (the machine, ported in section 3), `src/app/ui/editor/play_state.cpp` (how the options choose the mode and the tag), `data/pref.xml` (defaults `play_once` false, `play_all` false, `play_subtags` true, `rewind_on_stop` false), `data/gui.xml` and `data/strings/en.ini` (the Frame > Playback menu: Play Once, Play All Frames (Ignore Tags), Play Subtags and Repetitions, Rewind on Stop, the speed multipliers 0.25 to 3.0, Play Preview Animation).
+Sources, read 2026-12-12 from the reference editor's source repository (no address kept): its playback machine (ported in section 3), how its play state chooses the mode and the tag, its option defaults (`play_once` false, `play_all` false, `play_subtags` true, `rewind_on_stop` false) and its Frame > Playback menu: Play Once, Play All Frames (Ignore Tags), Play Subtags and Repetitions, Rewind on Stop, the speed multipliers 0.25 to 3.0, Play Preview Animation).
 
 ## 1. Options and mode choice
 
 - Session options (per document, view state, not undoable): `play_once`, `play_all`, `play_subtags` with the defaults above, and the preference `timeline.rewind_on_stop` (existing).
-- `PlaybackScope` gains the variant `Playhead { start: Id<Frame> }`: the pixel editor play, started from the active frame `start`. Menu rows `ui:menu.animation.play_once`, `ui:menu.animation.play_all` and `ui:menu.animation.play_subtags` (checked toggles of the three options) and the existing play row (`Space`) start `Playhead`. `cmd:frame.play` accepts the variant (an additive change to the payload enum, recorded in the ledger as reversible); its `once` field and the option `play_once` are the same switch.
+- `PlaybackScope` gains the variant `Playhead { start: Id<Frame> }`: the reference play, started from the active frame `start`. Menu rows `ui:menu.animation.play_once`, `ui:menu.animation.play_all` and `ui:menu.animation.play_subtags` (checked toggles of the three options) and the existing play row (`Space`) start `Playhead`. `cmd:frame.play` accepts the variant (an additive change to the payload enum, recorded in the ledger as reversible); its `once` field and the option `play_once` are the same switch.
 - **Mode.** `play_once` gives `Once`; else `play_all` gives `WithoutTagsInLoop`; else `InLoop`.
 - **Start tag.** Unless `play_all`, the start tag `T0` is the tag at `start` (the innermost tag containing it, with ties to the later tag; none if no tag). If `play_subtags` is on and `T0` has a repeat count other than 0, `T0` is dropped (the whole sprite plays and the tags apply as it reaches them). With `play_all`, `T0` is none.
 - **Tag list.** With `play_subtags` the machine knows every tag of the sprite; without it none (so a plain loop of `T0` or of the sprite).
@@ -41,7 +41,7 @@ pub struct Machine {
 }
 ```
 
-`PlayTag::new(tag, parent_forward)`: `forward = parent_forward × (+1 for Forward and PingPong, -1 for Reverse and PingPongReverse)`; `repeat` is the tag's repeat count when above 0, else 2 for PingPong and PingPongReverse and 1 for the others (a repeat of 0 plays the tag once inside a larger sequence, as pixel editor does).
+`PlayTag::new(tag, parent_forward)`: `forward = parent_forward × (+1 for Forward and PingPong, -1 for Reverse and PingPongReverse)`; `repeat` is the tag's repeat count when above 0, else 2 for PingPong and PingPongReverse and 1 for the others (a repeat of 0 plays the tag once inside a larger sequence, as the reference editor does).
 
 ## 3. The machine
 
@@ -87,12 +87,12 @@ The frames shown over time are the sequence `playback.sequence`: frame `k` of th
 
 ### REQ-PXL-1080 — The nested-tag playback machine
 
-- **Statement:** The scope `Playhead` shows the frame sequence of the machine of section 3 for the mode and tag chosen by section 1, with the option defaults of pixel editor.
+- **Statement:** The scope `Playhead` shows the frame sequence of the machine of section 3 for the mode and tag chosen by section 1, with the option defaults of the reference editor.
 - **Priority:** must
 
 #### AC-PXL-1080.1 — Sequences equal the reference machine
 
-- **Criterion:** For 3,000 generated sprites (up to 12 frames, up to 4 tags with every direction, repeat counts 0 to 4, nested, adjacent and overlapping tags and tags spanning the whole sprite), every option combination and start frame, the first 200 frames of the sequence equal the reference machine (a direct port of `doc::Playback`, verified once against recorded pixel editor sequences of the same inputs), and `Once` ends in `Stopped` with the frame rule of section 1. Zero differences.
+- **Criterion:** For 3,000 generated sprites (up to 12 frames, up to 4 tags with every direction, repeat counts 0 to 4, nested, adjacent and overlapping tags and tags spanning the whole sprite), every option combination and start frame, the first 200 frames of the sequence equal the reference machine (a direct port of `doc::Playback`, verified once against recorded reference sequences of the same inputs), and `Once` ends in `Stopped` with the frame rule of section 1. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
