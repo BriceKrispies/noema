@@ -29,6 +29,8 @@ pub enum ModelError {
     Glyph { what: &'static str },
     /// a dropdown with no options, or whose `selected` is not one of them (WG-6898)
     Dropdown { id: u32 },
+    /// a tab strip whose selected index is not one of its tabs
+    TabStrip,
     /// a spin field or slider with `min` above `max` or a `step` that is not above 0
     Stepped { id: u32 },
     /// an image whose pixel count is not `w * h`
@@ -56,6 +58,7 @@ impl fmt::Display for ModelError {
             ModelError::Glyph { what } => write!(f, "refused:ui.glyph: {what}"),
             ModelError::ExpandKey(k) => write!(f, "refused:ui.tooltips: expand key `{k}` is not a key name with optional Ctrl+, Shift+ and Alt+ prefixes"),
             ModelError::Fault { def, message } => write!(f, "fault:view: {def}: {message}"),
+            ModelError::TabStrip => write!(f, "refused:ui.tab_strip: the selected index of a tab strip is not one of its tabs"),
             ModelError::Dropdown { id } => write!(f, "refused:ui.dropdown: dropdown {id} has no options or its selected index is not one of them"),
             ModelError::Stepped { id } => write!(f, "refused:ui.number: control {id} has min above max or a step that is not above 0"),
             ModelError::Image { id } => write!(f, "refused:ui.image: image {id} has a checkerboard cell of 0 points"),
@@ -212,6 +215,10 @@ pub enum Trail { None, Chevron }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face { pub pic: Pic, pub text: Text, pub show_text: bool, pub trail: Trail }
 
+/// One tab of a `TabStrip`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabItem { pub id: u32, pub at: At, pub label: Label, pub face: Face, pub enabled: bool, pub tip: Tip }
+
 /// One row of a dropdown's list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice { pub label: Label, pub face: Face, pub enabled: bool }
@@ -233,11 +240,15 @@ pub struct Controls {
     pub check_size: i32, pub check_radius: u8, pub check_on: Color, pub check_off_edge: Color, pub check_mark: Color,
     pub slider_track_h: i32, pub slider_track: Color, pub slider_fill: Color, pub slider_thumb_r: i32, pub slider_thumb: Color,
     pub tab_fill: Color, pub tab_text: Color, pub tab_active_fill: Color, pub tab_active_text: Color,
-    pub tab_underline: Color, pub tab_underline_w: i32, pub tab_radius: u8,
+    /// The accent bar along the top of a selected tab and its width in points.
+    pub tab_accent: Color, pub tab_accent_w: i32, pub tab_radius: u8,
     pub popup_fill: Color, pub popup_edge: Color, pub popup_edge_width: f64, pub popup_radius: u8, pub popup_hover: Color, pub popup_row_h: i32,
     pub marks: Marks,
     /// The fill and the outline of a selected `FaceButton` (a chosen tool, a toggled-on button).
     pub selected_fill: Color, pub selected_edge: Color,
+    /// A tab strip: the 1-point edge (a selected tab's top and sides, the strip line, a separator), the fill of a hovered
+    /// tab, how far a selected tab stands above the others, the separator's height and the inset of the first tab.
+    pub tab_edge: Color, pub tab_hover_fill: Color, pub tab_raise: i32, pub tab_sep_h: i32, pub tab_inset: i32,
 }
 
 /// The look of a `Button` or `IconButton` while the primary pointer button is held on it.
@@ -297,6 +308,9 @@ pub enum Node {
     Scoped { rect: Rect, at: At, scope: Scope, label: Label, children: Vec<Node> },
     /// an addressed text (WG-6968): drawn as `Text`, found by its address
     NamedText { rect: Rect, at: At, text: Text, h: Align, v: Align },
+    /// a strip of tabs the host lays out (WG-7037): each tab as wide as its face, shrunk, then icon-only, then listed in an
+    /// overflow menu when they do not fit, the selected one always on the strip; `Click(tab id)` for a tab or a menu row
+    TabStrip { at: At, rect: Rect, label: Label, tabs: Vec<TabItem>, selected: u32 },
 }
 
 /// How a fitted scale is rounded (`std.ui.FitSnap`): `Exact` is the floor in thousandths; `Steps` is the largest whole
@@ -410,7 +424,7 @@ impl Style {
         }
         finite(c.popup_edge_width, "popup_edge_width")?;
         for (v, n) in [(c.pad_x, "pad_x"), (c.icon_gap, "icon_gap"), (c.text_gap, "text_gap"), (c.check_size, "check_size"),
-            (c.slider_track_h, "slider_track_h"), (c.slider_thumb_r, "slider_thumb_r"), (c.tab_underline_w, "tab_underline_w"),
+            (c.slider_track_h, "slider_track_h"), (c.slider_thumb_r, "slider_thumb_r"), (c.tab_accent_w, "tab_accent_w"), (c.tab_raise, "tab_raise"), (c.tab_sep_h, "tab_sep_h"), (c.tab_inset, "tab_inset"),
             (c.popup_row_h, "popup_row_h")] { if v < 0 { return Err(ModelError::BadNumber(n)); } }
         if !self.tooltips.expand_key.is_empty() && parse_chord(&self.tooltips.expand_key).is_none() {
             return Err(ModelError::ExpandKey(self.tooltips.expand_key.clone()));
@@ -473,6 +487,10 @@ impl Frame {
                     Node::Line { width, .. } => finite(*width, "line width")?,
                     Node::Text { text: t, .. } | Node::NamedText { text: t, .. } => text(t)?,
                     Node::Button { id, text: t, .. } => { text(t)?; ids.push(*id) }
+                    Node::TabStrip { tabs, selected, .. } => {
+                        for t in tabs { face(&t.face, slots)?; ids.push(t.id) }
+                        if (*selected as usize) >= tabs.len() && !tabs.is_empty() { return Err(ModelError::TabStrip); }
+                    }
                     Node::Hint { .. } => {}
                     Node::Field { id, .. } => ids.push(*id),
                     Node::Number { id, min, max, .. } => {

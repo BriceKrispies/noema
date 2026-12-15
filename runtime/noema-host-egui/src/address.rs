@@ -1555,6 +1555,7 @@ pub fn describe(n: &Node) -> Option<(&model::At, Role, States, String, String, u
         ),
         Node::Scoped { at, scope, label, .. } => (at, scope_role(*scope), en(true), label.as_str().into(), String::new(), 0),
         Node::NamedText { at, text, .. } => (at, Role::Text, en(true), String::new(), text.text.clone(), 0),
+        Node::TabStrip { at, label, .. } => (at, Role::Group, en(true), label.as_str().into(), String::new(), 0),
         _ => return None,
     })
 }
@@ -1584,7 +1585,8 @@ pub fn node_rect(n: &Node) -> Option<model::Rect> {
         | Node::Region { rect, .. }
         | Node::Group { rect, .. }
         | Node::Scoped { rect, .. }
-        | Node::NamedText { rect, .. } => *rect,
+        | Node::NamedText { rect, .. }
+        | Node::TabStrip { rect, .. } => *rect,
     })
 }
 
@@ -1652,7 +1654,7 @@ pub fn places_in(out: &mut Vec<Place>, prefix: &str, nodes: &[Node]) {
                 state,
                 label,
                 value,
-                id: (id != 0 || !matches!(n, Node::Scoped { .. } | Node::NamedText { .. })).then_some(id),
+                id: (id != 0 || !matches!(n, Node::Scoped { .. } | Node::NamedText { .. } | Node::TabStrip { .. })).then_some(id),
                 scope: prefix.into(),
             });
             if let Node::Dropdown { options, selected, .. } = n {
@@ -1665,6 +1667,20 @@ pub fn places_in(out: &mut Vec<Place>, prefix: &str, nodes: &[Node]) {
                         label: o.label.as_str().into(),
                         value: String::new(),
                         id: None,
+                        scope: address.clone(),
+                    });
+                }
+            }
+            if let Node::TabStrip { tabs, selected, .. } = n {
+                for (i, t) in tabs.iter().enumerate() {
+                    out.push(Place {
+                        address: join(&address, &segment(&t.at)),
+                        role: Role::Tab,
+                        rect: None,
+                        state: en(t.enabled).with(States::SELECTED, i as u32 == *selected),
+                        label: t.label.as_str().into(),
+                        value: String::new(),
+                        id: Some(t.id),
                         scope: address.clone(),
                     });
                 }
