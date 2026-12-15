@@ -80,7 +80,7 @@
     partition lists ADR-1156. The reciprocal Status notes in ADR-0489 and ADR-1152 are raised as DEF-PXL-R8-452.'
   resolved_by: conv-r8-pxl-a
   reviewed_by: ''
-  confirm_note: 'Not resolved. The cited decisions/ADR-1156.md is not the Tiled Mode decision: it is titled "Mod+N is New sprite, and the pixel editor cel zlib codec is a direct miniz_oxide route" and does not state that ADR-1152 amends ADR-0489 items 1 and 2. ADR-1152 does not cite the amendment either. REQ-PXL-053 and its matrix row in classic/part-a.md cite ADR-1156 for this and must be corrected, and ADR-0489 consequence 2 still forbids a tiled setting with no amendment note.'
+  confirm_note: 'Not resolved. The cited decisions/ADR-1156.md is not the Tiled Mode decision: it is titled "Mod+N is New sprite, and the classic cel zlib codec is a direct miniz_oxide route" and does not state that ADR-1152 amends ADR-0489 items 1 and 2. ADR-1152 does not cite the amendment either. REQ-PXL-053 and its matrix row in classic/part-a.md cite ADR-1156 for this and must be corrected, and ADR-0489 consequence 2 still forbids a tiled setting with no amendment note.'
 - id: DEF-PXL-R7-982
   status: open
   resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0495.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
@@ -202,7 +202,7 @@
 - id: DEF-PXL-R8-453
   documents:
   - decisions/ADR-0483.md
-  description: ADR-0483 Decision and Consequences give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 and rulings-r1 R6.4 supersede this, but the record has no note.
+  description: ADR-0483 Decision and Consequences give a zero-duration classic-format frame the header speed; ADR-0146 item 12 and rulings-r1 R6.4 supersede this, but the record has no note.
   severity: low
   subsystem: PXL
   required_resolution: Add a 'Superseded in part by ADR-0146 item 12' note to ADR-0483, or amend its Decision to the literal R6.4 rule.

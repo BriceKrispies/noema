@@ -60,11 +60,11 @@
 - id: DEF-PXL-R3-867
   documents: [editor/pixel/classic/part-a.md, editor/pixel/baseline.md, requirements/product-pixel-editing.md]
   description: >-
-    The pixel editor Drawing documentation page (https://www.pixel-editor.org/docs/drawing/) lists Tiled Mode as a drawing helper alongside Symmetry and the Preview Window. Part A of the parity matrix has rows for Symmetry and drawing preview but no row for Tiled Mode, and no requirement or refusal names it. The matrix therefore has an unmapped option, which breaks REQ-PRD-031 and AC-PRD-031.1, and Tiled Mode appears in no spec file.
+    The reference editor Drawing documentation page lists Tiled Mode as a drawing helper alongside Symmetry and the Preview Window. Part A of the parity matrix has rows for Symmetry and drawing preview but no row for Tiled Mode, and no requirement or refusal names it. The matrix therefore has an unmapped option, which breaks REQ-PRD-031 and AC-PRD-031.1, and Tiled Mode appears in no spec file.
   severity: high
   subsystem: PXL
   required_resolution: >-
-    Add a parity row for Tiled Mode to classic/part-a.md with its pixel editor source (the Drawing page, S2) and either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there.
+    Add a parity row for Tiled Mode to classic/part-a.md with its the reference editor source (the Drawing page, S2) and either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there.
   raised_by: review-r3-prd
   status: open
   resolution_evidence: ""

@@ -283,7 +283,7 @@
 - id: DEF-PXL-R8-453
   documents:
   - decisions/ADR-0483.md
-  description: ADR-0483 Decision and Consequences give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 and rulings-r1 R6.4 supersede this, but the record has no note.
+  description: ADR-0483 Decision and Consequences give a zero-duration classic-format frame the header speed; ADR-0146 item 12 and rulings-r1 R6.4 supersede this, but the record has no note.
   severity: low
   subsystem: PXL
   required_resolution: Add a 'Superseded in part by ADR-0146 item 12' note to ADR-0483, or amend its Decision to the literal R6.4 rule.
@@ -458,7 +458,7 @@
   documents:
   - architecture/crate-graph.md
   - architecture/enforcement-lints.md
-  description: ADR-1156 makes eidovra-pixel a direct dependent of miniz_oxide for the pixel editor cel zlib codec; crate-graph section 4 allows miniz_oxide only in eidovra-export and through png and flate2,
+  description: ADR-1156 makes eidovra-pixel a direct dependent of miniz_oxide for the classic cel zlib codec; crate-graph section 4 allows miniz_oxide only in eidovra-export and through png and flate2,
     and the deny.toml wrapper list does not name eidovra-pixel.
   severity: high
   subsystem: ARCH

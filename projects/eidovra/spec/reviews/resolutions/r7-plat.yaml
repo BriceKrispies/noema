@@ -94,7 +94,7 @@
 - id: DEF-PLAT-R7-446
   documents: [platforms/technology-baseline.md, architecture/crate-graph.md, decisions/ADR-0120.md, decisions/ADR-0143.md, editor/pixel/formats/pxl-chunks.md]
   description: >-
-    miniz_oxide was listed as used for pixel editor zlib cels, which the allow-list does not permit.
+    miniz_oxide was listed as used for classic zlib cels, which the allow-list does not permit.
   severity: high
   subsystem: PLAT
   required_resolution: Correct the Used-by column to the allow-listed crates; the PXL side is raised.
@@ -140,7 +140,7 @@
   required_resolution: Add the field to PointerSample and its constructor, or remove it from native-host and state the source of t_us.
   raised_by: final-r7-plat
   status: resolved
-  resolution_evidence: "types §5 PointerSample gains time_us: u64 and the new() parameter; native-host §4.4 and browser-host §8.2 name the source. ADR-0920 §5. The PXL consumer side is raised as DEF-PXL-R7-873."
+  resolution_evidence: "types §5 PointerSample gains time_us: u64 and the new parameter; native-host §4.4 and browser-host §8.2 name the source. ADR-0920 §5. The PXL consumer side is raised as DEF-PXL-R7-873."
   resolved_by: fixer-r7-plat
   reviewed_by: verify-r7-plat
 
@@ -318,7 +318,7 @@
 - id: DEF-PXL-R7-872
   documents: [editor/pixel/formats/pxl-chunks.md, architecture/crate-graph.md]
   description: >-
-    The pixel editor zlib cel encoder in eidovra-pixel has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
+    The classic zlib cel encoder in eidovra-pixel has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
   severity: high
   subsystem: PXL
   required_resolution: Move the cel encoder to an allow-listed crate and state that in pxl-chunks.md, or add an ARCH allow-list row by ADR.

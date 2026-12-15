@@ -59,7 +59,7 @@
     trip "Exact for none, srgb and gamma", and its export row writes the gamma "with the gamma when present" for type 0.
     classic-gaps/transfer-profile.md section 4 defines `ColourProfile::None` with no gamma field, says the decoder "returns
     `err:sprite.profile_invalid_gamma` when `kind` is `none` and `gamma` is present, before any command is built", and says
-    `eidovra.colour_profile.gamma` "is absent when `gamma` is `None` or the kind is `none`". An pixel editor file with a type 0 chunk
+    `eidovra.colour_profile.gamma` "is absent when `gamma` is `None` or the kind is `none`". A classic-format file with a type 0 chunk
     and gamma flag 1 can therefore be read as a stored none-with-gamma value (which the model cannot hold), as a silently dropped
     gamma (which contradicts "Exact"), or as a refusal (which the 0x2007 row does not list). Separately, formats/types.md section 5
     defines `ColourProfileRecord { kind: ProfileKind (None, Srgb, Icc), gamma: Option<f64> }` for the same chunk, with no stated

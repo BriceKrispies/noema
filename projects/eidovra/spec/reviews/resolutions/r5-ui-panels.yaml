@@ -62,7 +62,7 @@
     ids stay as Withdrawn rows superseded by them so that references in other areas resolve until updated. The same form for the timeline
     dialog (animation-timeline.md: ui:control.timeline.configure, ui:panel.timeline.configure withdrawn) and for render-bindings.md
     (ui:control.render_bindings.add, edit, delete, canonical). _interfaces.md and common.md section 1 state the form. The citing files of
-    other areas are raised as DEF-EXP-R5-690 (export/compile-pipeline.md), DEF-PXL-R5-690 (pixel-editor structure/_interfaces.md and
+    other areas are raised as DEF-EXP-R5-690 (export/compile-pipeline.md), DEF-PXL-R5-690 (editor/pixel/structure/_interfaces.md and
     timeline/onion-skin.md) and DEF-UI-R5-690 (workspaces-presets.md, workspaces/export-compilation.md, workspaces/_interfaces.md section 1).
   resolved_by: conv-r5-ui-panels
   reviewed_by: confirm-r5-ui-panels

@@ -87,11 +87,11 @@
     timing rule and adds that a still-zero effective duration is stored as 1 ms.
   resolved_by: conv-r3-pxl-d
   reviewed_by: ""
-  confirm_note: "Accepted ADR-0483 (decisions/ADR-0483.md, Decision) still says a .pixel-editor frame with duration 0 takes the header speed when non-zero. Rule 11 now removes that path, so the accepted decision and the rule contradict. Amend ADR-0483 Decision and Consequences to the literal R6.4 rule (or record a new ADR that changes it). Also open: the FLI speed-0 path in other-formats.md section 5 (see DEF-PXL-R2-440)."
+  confirm_note: "Accepted ADR-0483 (decisions/ADR-0483.md, Decision) still says a classic-format frame with duration 0 takes the header speed when non-zero. Rule 11 now removes that path, so the accepted decision and the rule contradict. Amend ADR-0483 Decision and Consequences to the literal R6.4 rule (or record a new ADR that changes it). Also open: the FLI speed-0 path in other-formats.md section 5 (see DEF-PXL-R2-440)."
 - id: DEF-PXL-R2-937
   status: resolved
   resolution_evidence: |-
-    export/atlas-sheet.md section 5.1 (ADR-0757) is the single owner of the pixel editor-compatible key set, key order and
+    export/atlas-sheet.md section 5.1 (ADR-0757) is the single owner of the classic-compatible key set, key order and
     bytes. sheets/index.md section 4 is reduced to 4.1 (owner statement: ADR-0757 owns the key set, ADR-0496 owns only the
     import rules of section 7.2 and the editor rules) and 4.2 (mapping table from SheetCell and SheetPlan to the layout).
     The sheets index header names ADR-0757 as the key-set ADR. sheets/requirements.md REQ-PXL-669 and AC-PXL-667.1 refer to
@@ -131,7 +131,7 @@
 - id: DEF-PXL-R1-632
   status: open
   resolution_evidence: |-
-    pxl-chunks-requirements.md REQ-PXL-615 names the release claim (v1.3.18 only, from the VER manifest, AC-PXL-616.1) and
+    pxl-chunks-requirements.md REQ-PXL-615 names the release claim (one release only, from the VER manifest, AC-PXL-616.1) and
     states that a known chunk with unknown flag bits warns UnknownFlagBits and ignores those bits (AC-PXL-615.3).
     AC-PXL-615.4 now states the same rule for an unmanifested release: accepted by the same rules, no conformance claim,
     no release branch in decoding. The two statements agree.
@@ -223,13 +223,13 @@
   description: >-
     The sprite sheet metadata key set of export/atlas-sheet.md section 5.1 has slice keys with frame and bounds only.
     editor/pixel/sheets/index.md section 4.2 and REQ-PXL-663.1 and REQ-PXL-670 require the nine-patch centre and the
-    pivot of each slice key, in the pixel editor form, so that import of an export returns them. Without a layout for them,
+    pivot of each slice key, in the classic form, so that import of an export returns them. Without a layout for them,
     the sheet round trip loses data that the model holds.
   severity: medium
   subsystem: EXP
   required_resolution: >-
     Add the optional center ({x, y, w, h}) and pivot ({x, y}) keys to the slice key entries of export/atlas-sheet.md
-    section 5.1 (present only when the key has them, key order as in pixel editor), with an AC in REQ-EXP-023 that the round
+    section 5.1 (present only when the key has them, classic key order), with an AC in REQ-EXP-023 that the round
     trip of a generated sheet keeps both. Then PXL section 4.2 can cite the EXP layout directly.
   raised_by: conv-r3-pxl-d
   status: open

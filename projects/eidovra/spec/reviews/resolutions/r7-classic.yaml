@@ -3,10 +3,10 @@
   description: 'The matrix row "New sprite, Ctrl+N (New Sprite)" (pixel-editor.md section 4.1 and section 4.3) maps Ctrl+N to cmd:sprite.create with status specified and no difference. The shortcut table says otherwise: shortcuts/index.md row "| `cmd:sprite.create` | - | Global | unbound | no default chord; reached by menu, panel, MCP, CLI |" and the Mod+N chord is bound to cmd:document.create ("| `cmd:document.create` | - | Global | `Mod+N` | Eidovra decision (§5.3) |"). The menus disagree too: menus-file-edit-view-image-layer-select.md binds Mod+N to "cmd:ui.modal_open { kind: NewProject }" for ui:menu.file.new_project, and menus-predicates.md binds "`Mod+N` | `Mod+Alt+N` | `cmd:project.new` (File › New project)". An implementer cannot tell which command Ctrl+N runs, and the matrix row is not a faithful parity row for it.'
   severity: high
   subsystem: PXL
-  required_resolution: Choose one command for Ctrl+N (cmd:sprite.create, cmd:document.create or cmd:project.new, with its owner and namespace stated), make the shortcut table, the menu rows and the matrix row agree on it, and record a specified-with-difference status with its ADR if the pixel editor behaviour (new sprite) differs from the Eidovra binding.
+  required_resolution: Choose one command for Ctrl+N (cmd:sprite.create, cmd:document.create or cmd:project.new, with its owner and namespace stated), make the shortcut table, the menu rows and the matrix row agree on it, and record a specified-with-difference status with its ADR if the classic behaviour (new sprite) differs from the Eidovra binding.
   raised_by: final-r7-classic
   status: open
-  resolution_evidence: 'Matrix side done: traceability/pixel-editor.md section 4.1, row New sprite Ctrl+N, is now specified-with-difference and names the conflicting bindings (shortcuts/index.md line 167 cmd:document.create; menus cmd:project.new). The matrix maps the pixel editor New Sprite command to cmd:sprite.create. The shortcut table and the menus are other areas: raised as DEF-PXL-R7-980 and DEF-UI-R7-981, so this entry stays open until they agree.'
+  resolution_evidence: 'Matrix side done: traceability/pixel-editor.md section 4.1, row New sprite Ctrl+N, is now specified-with-difference and names the conflicting bindings (shortcuts/index.md line 167 cmd:document.create; menus cmd:project.new). The matrix maps the reference editor New Sprite command to cmd:sprite.create. The shortcut table and the menus are other areas: raised as DEF-PXL-R7-980 and DEF-UI-R7-981, so this entry stays open until they agree.'
   resolved_by: fixer-r7-classic
   reviewed_by: ""
 - id: DEF-PXL-R7-661
@@ -66,10 +66,10 @@
   reviewed_by: verify-r7-classic
 - id: DEF-PXL-R7-666
   documents: [traceability/pixel-editor.md, editor/pixel/classic-gaps/index.md, requirements/source-brief.md]
-  description: 'The Layer menu section of the matrix (pixel-editor.md section 4.4) has no row for Merge Down, and no requirement, command or identifier in the specification names a layer merge. A search for "merge" across editor/pixel finds only copy merged, merged composite and duplicate merging. pixel editor''s Layer menu includes Merge Down, but the baseline (editor/pixel/baseline.md section 2) does not list the Layers page, so this row was not checked against a fetched source. The brief requires full pixel editor feature parity (source-brief sections 1 and 8), and section 23 requires that every pixel editor parity requirement is accounted for. The matrix claim that no feature of the fetched pages lacks a requirement does not cover menu entries outside those pages.'
+  description: 'The Layer menu section of the matrix (pixel-editor.md section 4.4) has no row for Merge Down, and no requirement, command or identifier in the specification names a layer merge. A search for "merge" across editor/pixel finds only copy merged, merged composite and duplicate merging. the reference editor''s Layer menu includes Merge Down, but the baseline (editor/pixel/baseline.md section 2) does not list the Layers page, so this row was not checked against a fetched source. The brief requires full classic-editing feature parity (source-brief sections 1 and 8), and section 23 requires that every classic-editing parity requirement is accounted for. The matrix claim that no feature of the fetched pages lacks a requirement does not cover menu entries outside those pages.'
   severity: medium
   subsystem: PXL
-  required_resolution: Fetch the pixel editor Layers page or Layer menu reference into baseline.md. Then either add a requirement, command and matrix row for layer merge down (with its composite rule, layer-kind limits and undo class), or record the exclusion with a reason and an ADR. Make the same check for every other Layer menu entry of that reference.
+  required_resolution: Fetch the reference editor Layers page or Layer menu reference into baseline.md. Then either add a requirement, command and matrix row for layer merge down (with its composite rule, layer-kind limits and undo class), or record the exclusion with a reason and an ADR. Make the same check for every other Layer menu entry of that reference.
   raised_by: final-r7-classic
   status: open
   resolution_evidence: 'traceability/pixel-editor.md section 4.4 gained row Merge Down with status gap G10, and section 5 lists G10 as open, so the claim that no feature lacks a requirement is withdrawn for it. The baseline fetch and the requirement are not done: editor/pixel/baseline.md is outside this round write scope. Raised as DEF-PXL-R7-985, so this entry stays open.'
@@ -77,10 +77,10 @@
   reviewed_by: ""
 - id: DEF-PXL-R7-980
   documents: [editor/pixel/shortcuts/index.md, traceability/pixel-editor.md]
-  description: 'The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to pixel editor New Sprite, is unbound (line 250). An implementer cannot tell which command the New sprite chord runs (see DEF-PXL-R7-660).'
+  description: 'The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to the reference editor New Sprite, is unbound (line 250). An implementer cannot tell which command the New sprite chord runs (see DEF-PXL-R7-660).'
   severity: high
   subsystem: PXL
-  required_resolution: Bind Mod+N to cmd:sprite.create in the Global context, the pixel editor New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497 why cmd:document.create keeps it. Then the matrix row for New sprite becomes specified.
+  required_resolution: Bind Mod+N to cmd:sprite.create in the Global context, the reference editor New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497 why cmd:document.create keeps it. Then the matrix row for New sprite becomes specified.
   raised_by: fixer-r7-classic
   status: open
   resolution_evidence: ""
@@ -135,7 +135,7 @@
   description: 'The Layer menu entry Merge Down has no requirement, command or matrix row beyond gap G10, and the fetched baseline does not list the Layers page (see DEF-PXL-R7-666). The other Layer menu entries have not been checked against a fetched source.'
   severity: high
   subsystem: PXL
-  required_resolution: Fetch the pixel editor Layers page into baseline.md, then add a requirement, a command and a matrix row for Merge Down (composite rule, layer-kind limits, undo class) or record an excluded row with a reason and an ADR. Check every other Layer menu entry the same way and close G10 in section 5 of pixel-editor.md.
+  required_resolution: Fetch the reference editor Layers page into baseline.md, then add a requirement, a command and a matrix row for Merge Down (composite rule, layer-kind limits, undo class) or record an excluded row with a reason and an ADR. Check every other Layer menu entry the same way and close G10 in section 5 of pixel-editor.md.
   raised_by: fixer-r7-classic
   status: open
   resolution_evidence: ""

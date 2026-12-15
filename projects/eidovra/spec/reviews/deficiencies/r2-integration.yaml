@@ -475,7 +475,7 @@
     and TEST-VER-069 in verification/tests.md. The implementation and negative fixtures are in tools/specval.py, outside the VER write set and not writable by this fixer. Raised to the tools owner as DEF-TOOLS-R7-910.]
     [R8: attempted: The VER side is complete: AC-VER-023.2 in verification/traceability.md, TEST-VER-069 in verification/tests.md and the fixture set in verification/validator-fixtures.md section 3 (Pattern
     in two areas, requirement in a foreign area, heading twice, term row and heading, clean whole tree). tools/specval.py has no area-scoped cross-area or duplicate-heading check; raised to IMPL as DEF-IMPL-R8-675.]
-    [R9: Still missing: the area-scoped cross-area check does not run. In tools/specval.py main() the --area filter keeps only errors starting with the owner path or containing -AREA-, so the ''defined
+    [R9: Still missing: the area-scoped cross-area check does not run. In tools/specval.py main the --area filter keeps only errors starting with the owner path or containing -AREA-, so the ''defined
     N times'' report for a type defined in two areas is dropped for both areas. No two-area Pattern fixture exists (tools/fixtures absent). Owner work is DEF-IMPL-R9-616 (open).]'
   raised_by: integ-r2-pxl-a
   status: open
@@ -1097,7 +1097,7 @@
   severity: high
   subsystem: PXL
   required_resolution: 'Either apply R6.4 literally (a zero-duration frame stores 1 ms with a warning, and rule 11 and AC-PXL-614.1 drop the header-speed path), or record a new ruling that changes R6.4
-    through an ADR and cite it. Align types.md section 6 with the choice. [R3: Accepted ADR-0483 (decisions/ADR-0483.md, Decision) still says a .pixel-editor frame with duration 0 takes the header speed when
+    through an ADR and cite it. Align types.md section 6 with the choice. [R3: Accepted ADR-0483 (decisions/ADR-0483.md, Decision) still says a classic-format frame with duration 0 takes the header speed when
     non-zero. Rule 11 now removes that path, so the accepted decision and the rule contradict. Amend ADR-0483 Decision and Consequences to the literal R6.4 rule (or record a new ADR that changes it). Also
     open: the FLI speed-0 path in other-formats.md section 5 (see DEF-PXL-R2-440).] [R4: attempted: Operative text applies R6.4 literally: formats/pxl-chunks.md section 4.1 rule 11 stores a zero frame duration
     as 1 ms
@@ -1113,7 +1113,7 @@
     write set and no PXL-range ADR number is free (decisions/README.md lists 0450 to 0499), so the amendment is raised as
 
     DEF-PXL-R4-495. This deficiency stays open until that amendment lands.] [R5: Reopened by confirm-r5-pxl-d. The formats and requirements files now apply R6.4 literally, but accepted decisions/ADR-0483.md
-    Decision and Consequences still say a zero .pixel-editor frame duration takes the header speed. The resolution itself says this stays open until that amendment lands; it is tracked by DEF-ARCH-R5-465 and
+    Decision and Consequences still say a zero classic-format frame duration takes the header speed. The resolution itself says this stays open until that amendment lands; it is tracked by DEF-ARCH-R5-465 and
     DEF-PXL-R4-495.]'
   raised_by: confirm-r2-pxl-d
   status: resolved
@@ -1126,15 +1126,15 @@
   - editor/pixel/sheets/index.md
   - editor/pixel/sheets/requirements.md
   - export/atlas-sheet.md
-  description: Ruling R6.1 says EXP owns packing, arrangements and the pixel editor-compatible metadata. export/atlas-sheet.md section 5 (ADR-0757) defines a metadata layout, while sheets/index.md section 4
-    (owner PXL, ADR-0496) defines the pixel editor-compatible JSON schema, key order and field rules. Two owners now define one metadata format.
+  description: Ruling R6.1 says EXP owns packing, arrangements and the classic-compatible metadata. export/atlas-sheet.md section 5 (ADR-0757) defines a metadata layout, while sheets/index.md section 4
+    (owner PXL, ADR-0496) defines the classic-compatible JSON schema, key order and field rules. Two owners now define one metadata format.
   severity: high
   subsystem: PXL
-  required_resolution: Make export/atlas-sheet.md section 5 the single owner of the pixel editor-compatible metadata layout. Reduce sheets/index.md section 4 to the mapping from SheetPlan fields to that layout,
+  required_resolution: Make export/atlas-sheet.md section 5 the single owner of the classic-compatible metadata layout. Reduce sheets/index.md section 4 to the mapping from SheetPlan fields to that layout,
     or to a reference. State which ADR owns the key set (ADR-0496 or ADR-0757) and re-run tools/specval.py for PXL and EXP.
   raised_by: confirm-r2-pxl-d
   status: resolved
-  resolution_evidence: 'export/atlas-sheet.md section 5.1 (ADR-0757) is the single owner of the pixel editor-compatible key set, key order and
+  resolution_evidence: 'export/atlas-sheet.md section 5.1 (ADR-0757) is the single owner of the classic-compatible key set, key order and
 
     bytes. sheets/index.md section 4 is reduced to 4.1 (owner statement: ADR-0757 owns the key set, ADR-0496 owns only the
 
@@ -1863,7 +1863,7 @@
   severity: medium
   subsystem: EXP
   required_resolution: 'The decisions owner marks ADR-0759 superseded by ADR-0770 and ADR-0495 superseded for Packed by ADR-0760 (status line and supersession note). For ADR-0757 either record the conformance
-    manifest digest of the pixel editor fixture set before acceptance, or set its status to superseded by a new EXP ADR, as DEF-EXP-R1-039 requires. [R4: Still missing: the status lines of decisions/ADR-0759.md
+    manifest digest of the classic fixture set before acceptance, or set its status to superseded by a new EXP ADR, as DEF-EXP-R1-039 requires. [R4: Still missing: the status lines of decisions/ADR-0759.md
     (superseded by ADR-0770) and decisions/ADR-0495.md (superseded for Packed by ADR-0760) still read accepted with no supersession note. The required resolution is the decisions owner''s action and it
     is only transferred to DEF-ARCH-R4-587, which is open. The ADR-0757 part also depends on DEF-EXP-R1-039, which is reopened. Confirm when DEF-ARCH-R4-587 closes and DEF-EXP-R1-039 is fixed.] [R5: Reopened:
     the status lines of decisions/ADR-0759.md (superseded by ADR-0770) and decisions/ADR-0495.md (superseded for Packed by ADR-0760) still read accepted with no supersession note. That owner action is open
@@ -1874,7 +1874,7 @@
   raised_by: integ-r2-exp
   status: resolved
   resolution_evidence: 'decisions/ADR-0759.md: Status superseded, Superseded by ADR-0770 (collider items revised by ADR-0772, constraint rule by ADR-0777). decisions/ADR-0757.md: Consequences replaced by
-    ADR-0773 item 1 (key set read from the pixel editor writer; AC-EXP-023.1 is the regression check). decisions/ADR-0773.md item 2 updated. ADR-0495 lies in the PXL range 0450-0499 and cannot be edited by
+    ADR-0773 item 1 (key set read from the classic writer; AC-EXP-023.1 is the regression check). decisions/ADR-0773.md item 2 updated. ADR-0495 lies in the PXL range 0450-0499 and cannot be edited by
     EXP: raised as DEF-PXL-R8-587 (with DEF-PXL-R5-317 open).'
   resolved_by: conv-r8-exp
   reviewed_by: confirm-r8-exp
@@ -2903,7 +2903,7 @@
   - environments/_interfaces.md
   - physics/colliders.md
   description: 'ENV names the terrain collider Collider::Heightfield { size, cell_m, heights } (environments/_interfaces.md row PHY, line 45). PHY defines ColliderShape::Heightfield { nx: u32, nz: u32,
-    cell_m: f64, heights: Vec<f64> } (physics/colliders.md §1), with heights.len() == nx · nz and the grid at (i · cell_m, heights[j · nx + i], j · cell_m). The names and the size field differ, so ENV''s
+    cell_m: f64, heights: Vec<f64> } (physics/colliders.md §1), with heights.len == nx · nz and the grid at (i · cell_m, heights[j · nx + i], j · cell_m). The names and the size field differ, so ENV''s
     terrain cannot be passed to PHY as written.'
   severity: high
   subsystem: ENV
@@ -4616,7 +4616,7 @@
   documents:
   - frontend/workspaces/pixel-edit.md
   - frontend/viewport/index.md
-  description: pixel-edit.md REQ-UI-667 and AC-UI-667.1 cap Zoom In at integer level 8 and state no display zoom range. Rulings-r1 R5.3 fixes display zoom to [0.0625, 64.0] (pixel editor parity, 6.25% to 6400%)
+  description: pixel-edit.md REQ-UI-667 and AC-UI-667.1 cap Zoom In at integer level 8 and state no display zoom range. Rulings-r1 R5.3 fixes display zoom to [0.0625, 64.0] (classic-editing parity, 6.25% to 6400%)
     and the pixel-perfect integer levels to 1..=64; frontend/viewport/index.md line 122 already cites that bound. The workspace document therefore disagrees with the ruling it must apply.
   severity: high
   subsystem: UI

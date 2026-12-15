@@ -54,7 +54,7 @@
 - id: DEF-PXL-R1-632
   status: resolved
   resolution_evidence: |-
-    formats/pxl-chunks-requirements.md REQ-PXL-615 statement restates the claim on the named corpus versions: {v1.3.18} (the
+    formats/pxl-chunks-requirements.md REQ-PXL-615 statement restates the claim on the named corpus versions: {one release} (the
     VER manifest, AC-PXL-616.1 and AC-PXL-615.4), with no release branch in the decoder, and a same-content claim only for
     manifest versions. AC-PXL-615.4 criterion states the same rule (one decoding rule, no same-content claim for releases
     outside the manifest). The known-chunk unknown-flag-bits rule is stated in REQ-PXL-615 and formats/pxl-chunks.md
@@ -67,7 +67,7 @@
   status: resolved
   resolution_evidence: |-
     shortcuts/index.md section 5 gains the row cmd:image.clear, context Canvas, chord Delete, source selection/commands.md
-    section 5a and pixel editor Edit > Delete (Del, pixel-editor.org/docs/edit-menu/, verified 2026-12-07). The context rule is in
+    section 5a and the reference editor Edit > Delete (Del, verified 2026-12-07). The context rule is in
     section 2.2 (Canvas and Timeline:<kind> contexts, resolved before Global). The Timeline Delete rows are split by kind:
     cmd:cel.delete (Timeline:cel), cmd:frame.delete (Timeline:frame), cmd:layer.delete (Timeline:layer), cmd:slice.delete
     (Timeline:slice), so they do not collide with the Canvas row. The sentence on Delete in section 5 rules and the
@@ -98,7 +98,7 @@
   status: resolved
   resolution_evidence: |-
     shortcuts/index.md section 5: two rows of cmd:transform.flip, Shift+H with axis Horizontal and Shift+V with axis Vertical,
-    cited to pixel editor Edit > Flip Horizontal and Flip Vertical (pixel-editor.org/docs/flip/, verified 2026-12-07). Section 5 rules
+    cited to the reference editor Edit > Flip Horizontal and Flip Vertical (verified 2026-12-07). Section 5 rules
     record the two keys. AC-PXL-701.2 requires each key once. The part B flip row (classic/part-b.md) is outside this writer's
     write set and is raised as DEF-PXL-R4-497.
   resolved_by: conv-r4-pxl-d
@@ -109,8 +109,8 @@
   resolution_evidence: |-
     classic/part-d-preferences.md section 1.3 row files.recover_interval_s: default 60 (was 300), range 5..=3600 s (was 30..=3600),
     basis decision ADR-0498. The default equals AUTOSAVE_INTERVAL_DEFAULT_MS = 60,000 and the range equals
-    AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS of persistence/autosave-recovery.md section 2. The pixel editor Data
-    Recovery default of 2 minutes (pixel-editor.org/docs/data-recovery/, verified 2026-12-07) is a stated difference in the row.
+    AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS of persistence/autosave-recovery.md section 2. The reference editor Data
+    Recovery default of 2 minutes (verified 2026-12-07) is a stated difference in the row.
     PER must read the preference as the autosave source: raised as DEF-PER-R4-496.
   resolved_by: conv-r4-pxl-d
   reviewed_by: ""
@@ -141,7 +141,7 @@
 
 - id: DEF-PXL-R4-495
   documents: [decisions/ADR-0483.md, editor/pixel/formats/types.md, editor/pixel/formats/pxl-chunks.md]
-  description: ADR-0483 Decision and Consequences still say that a .pixel-editor frame with duration 0 takes the header speed when it is non-zero. Ruling R6.4 and the operative rule pxl-chunks.md section 4.1 rule 11 store 1 ms with FrameDurationRaised instead, so the accepted decision and its rule contradict.
+  description: ADR-0483 Decision and Consequences still say that a classic-format frame with duration 0 takes the header speed when it is non-zero. Ruling R6.4 and the operative rule pxl-chunks.md section 4.1 rule 11 store 1 ms with FrameDurationRaised instead, so the accepted decision and its rule contradict.
   severity: high
   subsystem: PXL
   required_resolution: Amend decisions/ADR-0483.md Decision and Consequences to the literal R6.4 rule (zero stored as 1 ms with FrameDurationRaised, header speed never used for a duration), or record a superseding ADR in the PXL range and mark ADR-0483 superseded. Then run python tools/specval.py --check --area PXL.
@@ -156,7 +156,7 @@
   description: The autosave interval default is held twice. PER autosave-recovery.md section 2 sets AUTOSAVE_INTERVAL_DEFAULT_MS to 60,000 ms, and the PXL preference files.recover_interval_s is now 60 s with range 5..=3600 s (part-d-preferences.md section 1.3). PER does not read the preference, so an implementer cannot tell which value governs the autosave.
   severity: medium
   subsystem: PER
-  required_resolution: State in autosave-recovery.md section 2 that the autosave interval default is the value of files.recover_interval_s (60 s, PXL part D preferences), that AUTOSAVE_INTERVAL_DEFAULT_MS is that value, and that the minimum and maximum equal the preference range. The pixel editor default of 2 minutes stays a stated difference.
+  required_resolution: State in autosave-recovery.md section 2 that the autosave interval default is the value of files.recover_interval_s (60 s, PXL part D preferences), that AUTOSAVE_INTERVAL_DEFAULT_MS is that value, and that the minimum and maximum equal the preference range. The reference editor default of 2 minutes stays a stated difference.
   raised_by: conv-r4-pxl-d
   status: open
   resolution_evidence: ""
@@ -165,10 +165,10 @@
 
 - id: DEF-PXL-R4-497
   documents: [editor/pixel/classic/part-b.md, editor/pixel/shortcuts/index.md]
-  description: The part B flip row for cmd:transform.flip cites no key, while the default table of shortcuts/index.md now binds Shift+H (axis Horizontal) and Shift+V (axis Vertical) to it, citing pixel editor Edit > Flip. The part B row must cite the same keys so the parity matrix and the keymap agree.
+  description: The part B flip row for cmd:transform.flip cites no key, while the default table of shortcuts/index.md now binds Shift+H (axis Horizontal) and Shift+V (axis Vertical) to it, citing the reference editor Edit > Flip. The part B row must cite the same keys so the parity matrix and the keymap agree.
   severity: medium
   subsystem: PXL
-  required_resolution: In classic/part-b.md, add the Shift+H and Shift+V defaults of shortcuts/index.md section 5 to the cmd:transform.flip row, citing pixel-editor.org/docs/flip/.
+  required_resolution: In classic/part-b.md, add the Shift+H and Shift+V defaults of shortcuts/index.md section 5 to the cmd:transform.flip row, citing the reference editor's Flip page.
   raised_by: conv-r4-pxl-d
   status: open
   resolution_evidence: ""
