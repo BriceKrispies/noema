@@ -21,7 +21,7 @@ architectural, behavioural, visual or product decisions.
    settled; changing it needs a new ADR that supersedes it.
 4. Each subsystem directory follows the subsystem template below.
 5. `traceability/` holds the machine-generated registry of every identifier and its relationships,
-   the classic-editing parity matrix, and the requirement → acceptance → test map.
+   the classic-editing matrix, and the requirement → acceptance → test map.
 6. `reviews/` holds the deficiency registry and the review records.
 7. `implementation/` holds the dependency graph and the work packages.
 

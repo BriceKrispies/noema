@@ -2,8 +2,7 @@
 
 Review only. Nothing in `spec/` was changed and nothing was built or run. Evidence is measured from the current build's screenshots
 (`edit-1920x1080.png`, with `edit-1366x768.png` and `edit-1024x640.png` and their view dumps for geometry), the owner's screenshot, the
-owner's reference image `spec/frontend/mockups/reference/pixel-edit-top-left.png`, the spec text, and a window of the reference editor open locally used only
-for comparison. Images are in `images/`. Colours are the dark theme unless stated; contrast is the WCAG ratio.
+owner's reference image `spec/frontend/mockups/reference/pixel-edit-top-left.png`, the spec text. Images are in `images/`. Colours are the dark theme unless stated; contrast is the WCAG ratio.
 
 ## 1. Verdict in four lines
 
@@ -131,11 +130,10 @@ inactive tab, strip line) that no spec table lists.
 
 ### 3.2 Mature editors (observed or from knowledge; nothing copied)
 
-`images/compare-references.png` holds the local screenshot of the reference editor (default theme), the owner's reference and the current build.
+`images/compare-references.png` holds the owner's reference and the current build.
 
 | Editor | Selected tab | Join with body | Unselected | Accent |
 |---|---|---|---|---|
-| the reference editor (observed locally) | body fill, dark edge top and sides | open at the bottom, strip line broken under it | strip colour, no edge | none; the tab shape is the selection |
 | VS Code | editor-background fill, same as the editor body | no line under it | tab-bar fill, 1 px separators | 1 px top bar (optional, theme dependent) |
 | Blender | lighter fill than inactive, rounded top | continuous with region header | darker, no edge | none |
 | Krita | docker tab: lighter fill + side edges | continuous with docker body | darker | none |

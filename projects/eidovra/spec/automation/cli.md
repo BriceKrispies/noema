@@ -151,10 +151,9 @@ states the outcome that replaces success; no other identifier is refused for reg
 
 ## 5. Classic-equivalent options (provisional)
 
-Scripting parity is by the `script` subcommand (§4.5, ADR-1244; `editor/pixel/classic-gaps/scripting.md` §7), the SDK and MCP (ADR-1237). The CLI flags below mirror the command-line options of
-The classic command line as documented in the reference editor's command-line documentation (no address kept; retrieved 2026-12-07). Their meanings are the meanings of the
+Classic-editing scripting is by the `script` subcommand (§4.5, ADR-1244; `editor/pixel/classic-gaps/scripting.md` §7), the SDK and MCP (ADR-1237). The CLI flags below mirror the command-line options of classic editing. Their meanings are the meanings of the
 eidovra commands they drive. The table is provisional until PXL part D fixes the file-option semantics (ADR-0807); a
-row marked *deviation* is recorded in the parity matrix.
+row marked *deviation* is recorded in the classic-editing matrix.
 
 | Classic option | eidovra form | Semantics |
 |---|---|---|

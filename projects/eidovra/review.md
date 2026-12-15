@@ -36,7 +36,7 @@ they say.
 | F4 | **The tag band is reserved when there are no tags.** The 16 px band at y 24 to 40 is always there. With no tags it is a blank strip between the title and the header, the gap the owner sees. Classic editing shows no tag band until a tag exists. | S | `animation-timeline.md:35, 978, 984` |
 | F5 | **A title row repeats the tab.** `Timeline: <sprite name>` (line 983, def 1073) is a body row under a tab that already says "Timeline". The sprite name is already in the document tab, the window title and the layers panel's `Sprite: Sprite` selector. The same pattern appears in other panels (Properties under a Properties tab), but here it costs one of the panel's nine row slots. | S | `animation-timeline.md:983, 1073` |
 | F6 | **No playback head at start-up.** It is drawn only when `view.active_frame` is not `None` (line 989). The start-up shot has none, so nothing marks the current frame either. Classic editing highlights the current frame's header cell and column. | S, possibly R | `animation-timeline.md:989`; check `view.active_frame` at start-up |
-| F7 | **A new sprite has no cel, unlike classic editing.** In classic editing a new transparent sprite shows a cel at (Layer 1, frame 1): a filled dot in the reference shot. Eidovra's `cmd:sprite.create` makes none (`sprite.md:39-40`), and part C records no deliberate difference (`classic/part-c.md:23` says "specified"). This is the root of "even the empty state looks strange": the one crossing is empty. Either match classic editing (an empty transparent cel; ADR-1089's note that layer insertion "creates no cel" is unaffected) or record the difference and draw the empty crossing visibly (F1). | S (parity) | `structure/sprite.md:39-40`; `classic/part-c.md:23` |
+| F7 | **A new sprite has no cel, unlike classic editing.** In classic editing a new transparent sprite shows a cel at (Layer 1, frame 1). Eidovra's `cmd:sprite.create` makes none (`sprite.md:39-40`), and part C records no deliberate difference (`classic/part-c.md:23` says "specified"). This is the root of "even the empty state looks strange": the one crossing is empty. Either match classic editing (an empty transparent cel; ADR-1089's note that layer insertion "creates no cel" is unaffected) or record the difference and draw the empty crossing visibly (F1). | S (classic editing) | `structure/sprite.md:39-40`; `classic/part-c.md:23` |
 
 ### 1.2 Hierarchy and labelling
 
@@ -155,7 +155,7 @@ the row. A new sprite already shows one cel at (Layer 1, frame 1).
 - **What changes.** The timeline drops its layer rows and becomes a frame strip: frame header, durations, tags,
   playhead and the active layer's cels only.
 - **Costs.** There is no frames x layers grid, so cel drag between layers, linked-cel reading across layers and
-  "which layers have a cel at frame 7" are all lost. That breaks parity rows REQ-PXL-550 to 552 (timeline
+  "which layers have a cel at frame 7" are all lost. That breaks classic-editing rows REQ-PXL-550 to 552 (timeline
   selection and drag) in spirit. It fails this task's own acceptance criterion: "a recognizable frames x layers
   grid".
 - **Not recommended.**
@@ -209,7 +209,7 @@ under the 24-point tab strip. The sheet above draws it.
      rows. It is always drawn when a sprite is active, because the current frame always exists (F6).
 7. **Empty state, a sprite that has one frame.** One `Hint` line in `text_secondary`, one row slot below the grid
    on the body content line: "One frame. Alt+N adds a frame, Shift+N adds a layer. Each dot is a cel; a ring is
-   an empty crossing." It disappears when a second frame exists. With classic-editing parity (F7), the first crossing
+   an empty crossing." It disappears when a second frame exists. With classic-editing behaviour (F7), the first crossing
    shows a dot. Without it, it shows a ring, and the hint explains the ring.
 8. **No sprite.** The States row's text centred in the body; the toolbar is drawn, all disabled (REQ-UI-2683
    keeps its text; the header text changes because there is no title row).

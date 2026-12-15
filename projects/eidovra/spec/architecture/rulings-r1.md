@@ -76,7 +76,7 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 
 | # | Ruling | Areas to update |
 |---|---|---|
-| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the classic sprite-sheet metadata. PXL's `sheet.*` commands build an `ExportTarget::Atlas`. | PXL, EXP |
+| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the sprite-sheet metadata. PXL's `sheet.*` commands build an `ExportTarget::Atlas`. | PXL, EXP |
 | R6.2 | **PNG and GIF codecs** (EXP item 2). EXP owns the PNG codec rules. PXL part D references them, and keeps GIF and the other formats. | PXL, EXP |
 | R6.3 | **PXL numbering.** Part A uses ids 001–199, part B 200–399, part C 400–599 and part D 600–799, for REQ, AC, INV and TEST alike. Part A's stale partition text is corrected. PXL ADRs use free numbers in 0450–0499 as listed in `decisions/README.md`. | PXL |
 | R6.4 | **Frame duration** is `u32` with range `1..=65535` ms. Importing a 0 ms frame stores 1 ms and emits a diagnostic, because a 0 ms frame is not representable in classic editing's interface. | PXL |

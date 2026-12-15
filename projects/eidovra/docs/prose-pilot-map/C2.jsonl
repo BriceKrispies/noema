@@ -92,7 +92,7 @@
 {"row_id": 17205, "claim_no": 3, "kind": "unchecked", "id": "PC-C2-92", "file": "tools/prose_checks/C2.json", "falsifier": "none: no check is given; the reason is in the note", "note": "The sentence states that the paste is atomic (ADR-0477), a repository decision; no check is given."}
 {"row_id": 17206, "claim_no": 1, "kind": "prose-check", "id": "PC-C2-93", "file": "tools/prose_checks/C2.json", "falsifier": "the variant is renamed or its payload field changes", "note": ""}
 {"row_id": 17206, "claim_no": 2, "kind": "prose-check", "id": "PC-C2-94", "file": "tools/prose_checks/C2.json", "falsifier": "section 6 no longer lists the settings supplied by the dialog", "note": ""}
-{"row_id": 17206, "claim_no": 4, "kind": "prose-check", "id": "PC-C2-95", "file": "tools/prose_checks/C2.json", "falsifier": "the Insert Text row gains a default chord", "note": "The reference editor page statement is external and is not checked."}
+{"row_id": 17206, "claim_no": 4, "kind": "prose-check", "id": "PC-C2-95", "file": "tools/prose_checks/C2.json", "falsifier": "the Insert Text row gains a default chord", "note": "The external statement is not checked."}
 {"row_id": 17215, "claim_no": 5, "kind": "prose-check", "id": "PC-C2-96", "file": "tools/prose_checks/C2.json", "falsifier": "the rule text no longer covers fields of Libraries", "note": ""}
 {"row_id": 17217, "claim_no": 1, "kind": "prose-check", "id": "PC-C2-97", "file": "tools/prose_checks/C2.json", "falsifier": "the requirement heading is renamed or removed", "note": ""}
 {"row_id": 17217, "claim_no": 2, "kind": "prose-check", "id": "PC-C2-98", "file": "tools/prose_checks/C2.json", "falsifier": "either gating heading is removed from stroke-model-criteria.md", "note": ""}
