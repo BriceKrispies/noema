@@ -1,0 +1,13 @@
+{
+  "instructions": "Return an array of records with id, status, value and evidence as directed by the coordinator. Each type below describes the value for a supported answer. File names use basenames with extensions. Runtime case IDs refer to cases.tsv.",
+  "questions": [
+    { "id": "Q01", "type": "string[]", "question": "At the declaration name packet in inspect, which named properties does the checker list on its annotated type? Return the names in alphabetical order." },
+    { "id": "Q02", "type": "string[]", "question": "At the object literal initializing packet in inspect, which own property names are explicitly written? Return the names in alphabetical order." },
+    { "id": "Q03", "type": "string", "question": "For packet's annotated type, give the checker's typeToString rendering of its string index signature's value type under this project's compiler options." },
+    { "id": "Q04", "type": "string", "question": "At the nudge call in accent, follow every import or export alias. Give the target value declaration as filename#functionName." },
+    { "id": "Q05", "type": "string", "question": "At the nudge read in the return expression of crease, give the bound declaration as filename#functionName for a top-level function or filename#functionName.parameterName for a parameter." },
+    { "id": "Q06", "type": "string[]", "question": "In mix, give the selected overload's return string literal value for the initializer calls of firstSwatch and secondSwatch, in that order." },
+    { "id": "Q07", "type": "number", "question": "What number does fold(5) return for case Q07?" },
+    { "id": "Q08", "type": "string[]", "question": "The paired calls margin(-3) and margin(3) reverse only the sign of the argument. Return their outputs as decimal strings in case order Q08.1, Q08.2. Omit any leading plus sign." }
+  ]
+}
