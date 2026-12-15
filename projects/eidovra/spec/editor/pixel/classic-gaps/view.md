@@ -1,13 +1,9 @@
-# Parity gaps: zoom presets, hold-key zoom, Tiled Mode, View > Show toggles
+# Classic-editing gaps: zoom presets, hold-key zoom, Tiled Mode, View > Show toggles
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-807 to REQ-PXL-810 and REQ-PXL-877, TEST-PXL-807 to TEST-PXL-810 and TEST-PXL-877. Decisions: ADR-1151 (zoom keys and hold-key zoom),
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-807 to REQ-PXL-810 and REQ-PXL-877, TEST-PXL-807 to TEST-PXL-810 and TEST-PXL-877. Decisions: ADR-1151 (zoom keys and hold-key zoom),
 ADR-1152 (Tiled Mode, superseded by ADR-1201 where it excluded drawing into the copies; its display and session setting stand), ADR-1202 (the View > Show toggles). Contracts: §9.1 (`viewport` is UI's; `tool` is PXL's), rulings R5.3 (display zoom range and integer levels).
 
-Sources, fetched 2026-12-07: the reference editor's Zoom documentation says that keys 1, 2, 3, 4, 5 and 6 (above the letter keys) set the zoom to 100,
-200, 400, 800, 1600 and 3200 percent, and that since v1.3-beta12 a key can be configured to zoom while it is pressed and the mouse moves in a direction (the
-setup is on the Drag Value page, which the Zoom page only links). The reference editor's Tiled Mode documentation says only that it is a
-simple method to draw patterns quickly, in the View menu under a Tiled Mode submenu; it names no option, shortcut or export behaviour. Everything else here is an
-Eidovra decision and is marked.
+Everything else here is an Eidovra decision and is marked.
 
 ## 1. Identifiers defined here
 
@@ -28,8 +24,7 @@ Eidovra decision and is marked.
 
 ### 2.1 Presets (REQ-PXL-807)
 
-The display zoom of Eidovra is the pixel-perfect integer level of `cmd:viewport.set_zoom` (`ZoomStep::Level(n)`, `n` in 1 to 64; rulings R5.3). The reference editor's six
-presets are display zoom 1, 2, 4, 8, 16 and 32. They are bound as follows (a decision, ADR-1151):
+The display zoom of Eidovra is the pixel-perfect integer level of `cmd:viewport.set_zoom` (`ZoomStep::Level(n)`, `n` in 1 to 64; rulings R5.3). The six presets are display zoom 1, 2, 4, 8, 16 and 32. They are bound as follows (a decision, ADR-1151):
 
 | Key (context Canvas) | Preset | Command | Display zoom | Also |
 |---|---|---|---|---|
@@ -49,11 +44,9 @@ are `ui:menu.view.zoom_level_16` and `ui:menu.view.zoom_level_32` and the shortc
 
 - **Drag Value** (`term:drag-value`): A held key chord plus a pointer drag that changes one named value, with a direction of increase and a distance in logical points per unit (REQ-PXL-808).
 
-**Drag Value in Eidovra.** The reference editor's Drag Value documentation (fetched 2026-12-07) says that a key combination set under Edit > Keyboard
-Shortcuts > Drag Value changes a value while it is held and the mouse moves in one direction, that the drag options give the direction of increase and the pixel distance per unit, and that the default
-(Ctrl+Alt) drives Brush Size at 4 pixels per unit, left to right increasing. It names no zoom value. Eidovra decision (ADR-1155): a Drag Value binding is the pair of a `Hold:<chord>` of `shortcuts/index.md` §1 and a
+**Drag Value in Eidovra.** Eidovra decision (ADR-1155): a Drag Value binding is the pair of a `Hold:<chord>` of `shortcuts/index.md` §1 and a
 `DragValueSetup { direction: DragDirection, points_per_unit: u16 }`, with `DragDirection` one of `Up`, `Down`, `Left`, `Right` (the direction of increase) and `points_per_unit` in 4 to 200 logical points. A Drag Value
-binding names its target value. Zoom is the target of this requirement, with the defaults `Up` and 24; Brush Size, with the reference editor's defaults `Right` and 4, is the target of the same gesture handler and is not specified
+binding names its target value. Zoom is the target of this requirement, with the defaults `Up` and 24; Brush Size, with the defaults `Right` and 4, is the target of the same gesture handler and is not specified
 here. The setup is stored with the user keymap entry of the chord, so a Hold chord without a setup is a plain hold binding.
 
 The mapping is therefore: the Drag Value key is the Hold chord, the direction of increase is `direction`, the pixel distance per unit is `points_per_unit`, and the dragged
@@ -91,7 +84,7 @@ pub enum TiledMode { Off, Both, XAxis, YAxis }
 - **Result:** `TiledMode`, the stored value.
 - **Errors:** err:sprite.not_found, err:document.not_found
 - **Undo:** NoEntry (session state, part D §4.1; the value is neither saved nor part of any revision).
-- **Surfaces:** UI: `ui:menu.view.tiled_mode` (via the form, panel or submenu it opens) submenu with `ui:menu.view.tiled_off`, `ui:menu.view.tiled_both`, `ui:menu.view.tiled_x` and `ui:menu.view.tiled_y` (no default chord because the reference documentation names none); MCP tool `tool_set_tiled_mode`; CLI `eidovra tool tiled-mode`.
+- **Surfaces:** UI: `ui:menu.view.tiled_mode` (via the form, panel or submenu it opens) submenu with `ui:menu.view.tiled_off`, `ui:menu.view.tiled_both`, `ui:menu.view.tiled_x` and `ui:menu.view.tiled_y` (no default chord); MCP tool `tool_set_tiled_mode`; CLI `eidovra tool tiled-mode`.
 
 **Decision table.**
 
@@ -132,7 +125,7 @@ sentence of ADR-1152 that strokes are not wrapped).
 
 ### 3.3 View > Show toggles (REQ-PXL-877)
 
-Sources, fetched 2026-12-12. The reference editor's menu definition has, in the View menu, the command Show Extras (shortcut Ctrl+H), a Show submenu with Layer Edges, Selection Edges, Grid, Auto Guides, Slices, Pixel Grid, Tile Numbers and Brush Preview, and a Preview submenu with Show Brush Preview in Preview; Layer Edges, Selection Edges and Auto Guides have no shortcut. The release notes say that Brush Preview in the Preview window is off by default (v1.3.10) and that Brush Preview is a global option (v1.3.12). The reference editor's documentation pages describe none of these toggles, so what each toggle draws, and the relation of Show Extras to the others, are Eidovra decisions (ADR-1202). Grid, Pixel Grid, Slices and Tile Numbers are not in this requirement: the grid and guides are REQ-PXL-510 to REQ-PXL-512.
+What each toggle draws, and the relation of Show Extras to the others, are Eidovra decisions (ADR-1202). Grid, Pixel Grid, Slices and Tile Numbers are not in this requirement: the grid and guides are REQ-PXL-510 to REQ-PXL-512.
 
 #### type:ShowOption
 
@@ -175,7 +168,7 @@ show_options.default := ShowOptions(true, false, true, true, true, false).
 - **Result:** `ShowOptions`, the stored value after the change.
 - **Errors:** none
 - **Undo:** NoEntry (session state, part D §4.1; the value is neither saved nor part of any revision).
-- **Surfaces:** UI: the View menu rows `ui:menu.view.show_extras` (chord `Mod+H`, Ctrl+H in the reference editor), the submenu `ui:menu.view.show` with `ui:menu.view.show_layer_edges`, `ui:menu.view.show_selection_edges`, `ui:menu.view.show_auto_guides` and `ui:menu.view.show_brush_preview`, and `ui:menu.view.show_brush_preview_in_preview` (no chord, because no chord is bound to them); the options are also in `qry:tool.state`; MCP tool `tool_set_show`; CLI `eidovra tool show`.
+- **Surfaces:** UI: the View menu rows `ui:menu.view.show_extras` (chord `Mod+H`, Ctrl+H), the submenu `ui:menu.view.show` with `ui:menu.view.show_layer_edges`, `ui:menu.view.show_selection_edges`, `ui:menu.view.show_auto_guides` and `ui:menu.view.show_brush_preview`, and `ui:menu.view.show_brush_preview_in_preview` (no chord, because no chord is bound to them); the options are also in `qry:tool.state`; MCP tool `tool_set_show`; CLI `eidovra tool show`.
 
 **Decision table.**
 

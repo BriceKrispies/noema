@@ -1,15 +1,10 @@
-# Parity gaps: context-bar options of the Eyedropper, Move, Paint Bucket and Gradient tools
+# Classic-editing gaps: context-bar options of the Eyedropper, Move, Paint Bucket and Gradient tools
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-850 to REQ-PXL-857 and TEST-PXL-850 to TEST-PXL-855. Decisions: ADR-1189 to ADR-1192.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-850 to REQ-PXL-857 and TEST-PXL-850 to TEST-PXL-855. Decisions: ADR-1189 to ADR-1192.
 The new commands are in the `color` and `cel` namespaces (contracts §9.1), whose owner is PXL. The tool settings they read are the additive fields of `ToolSettings` (`colour.md` §3), the new
 types are declared in §2 below, and the paint bucket and gradient rules they change are in `tools/fill-gradient-effects.md` §1.2 to §1.4 and §3.3.
 
-Sources, fetched 2026-12-12. The reference editor's Context Bar documentation lists, for the Paint Bucket: Tolerance, Contiguous, Stop at grid, Refer to the active layer or to the visible layers, and 4 or 8 pixel
-connectivity; for the Gradient: the same options plus the gradient type (linear or radial) and the dithering choice None, Bayer Matrix 2x2, 4x4 or 8x8; and, for the selection tools, a transparent colour and an Opaque or Transparent choice. The page names the options and
-describes the connectivity, stop-at-grid and layer-reference options in one sentence each; it does not describe the dithering algorithm. The reference editor's Eyedropper documentation names the pick mode (RGB by default, HSV or HSL)
-and the sample choice All Layers (the composite), Current Layer (the active layer alone, blend modes ignored) and First Reference Layer, and the Move Tool documentation names Auto Select Layer (Ctrl or Cmd with a
-left click), the Shift axis lock, moving several cels at once by dragging one of them while they are selected in the timeline, and that the Background layer cannot be moved. The reference editor's issue tracker (issue 5685, closed in May 2026 by a commit
-named "Fix eyedropper behavior without a reference layer") states that First Reference Layer behaves like All Layers when the sprite has no reference layer. Where these pages are silent, the file says so and records an Eidovra decision. Picking a colour from
+Where the behaviour is not specified below, the file says so and records an Eidovra decision. Picking a colour from
 outside the application window is not in this file.
 
 ## 1. Identifiers defined here
@@ -222,7 +217,7 @@ The raw pixel of the cel of `Layer` at `Frame`, at the canvas cell `(X, Y)` (the
 
 ### 4.3 FirstReferenceLayer
 
-The reference layers of a sprite are its image layers with the reference flag (`flags.reference`, `structure/layers.md` §5). The **first** reference layer is the lowest one in the bottom-to-top, depth-first order of the layer tree (`structure/layers.md` §1), the order that the flatten uses. The pixel is read from its cel at `Frame` as in §4.2 (raw, no opacity or blend), whatever the layer's visibility. When the sprite has no reference layer, the pick behaves like `AllLayers`: the reference editor's issue 5685 asked for exactly this, so that the choice does not look broken, and its fix is cited above. The Eyedropper page does not say which of several reference layers is the first; the order above is an Eidovra decision.
+The reference layers of a sprite are its image layers with the reference flag (`flags.reference`, `structure/layers.md` §5). The **first** reference layer is the lowest one in the bottom-to-top, depth-first order of the layer tree (`structure/layers.md` §1), the order that the flatten uses. The pixel is read from its cel at `Frame` as in §4.2 (raw, no opacity or blend), whatever the layer's visibility. When the sprite has no reference layer, the pick behaves like `AllLayers`: so that the choice does not look broken. Which of several reference layers is the first is an Eidovra decision: the order above.
 
 ```noema pick.sample
 def pick.flat_rgba :: sprite -> id(frame) -> int -> int -> rgba8.
@@ -432,7 +427,7 @@ The Gradient tool's dither choice is `gradient_dither`. With `NoDither` the colo
 2. The threshold of the cell `(x, y)` (canvas coordinates, so the pattern is anchored to the canvas and does not move with the gradient) for the size `n` of the choice (2, 4 or 8) is `T = ((2 * M + 1) * 128) div (n * n)` with `M = M_n[y rem_euclid n][x rem_euclid n]` the Bayer matrix entry of `raster/dithering.md` §8.1: the rule of RAS `dither_select` (§8.6 of that file) with the same integer arithmetic.
 3. The cell takes `end_colour` when `level > T`, and `start_colour` otherwise. The chosen colour is the `src` of `ink_apply` with `a8 = 255` as in §3.3, so the ink, the mask and the writing region of §3.4 apply unchanged.
 
-`T <= 254` for every size, so `level = 0` selects `start_colour` in every cell and `level = 255` selects `end_colour` in every cell. Both colours are already values of the sprite's mode, so an Indexed sprite needs no palette lookup and no `nearest_index`: the dithered gradient of an Indexed sprite is a two-index pattern, which also keeps it inside the palette. The reference editor's documentation lists the four dither choices and does not describe the algorithm (the matrices of the Bayer family are RAS's, `raster/dithering.md` §8.1); the two-colour rule above is an Eidovra decision (ADR-1190). The ink `Shading` is still refused for a gradient (`AC-PXL-015.3`), dithered or not.
+`T <= 254` for every size, so `level = 0` selects `start_colour` in every cell and `level = 255` selects `end_colour` in every cell. Both colours are already values of the sprite's mode, so an Indexed sprite needs no palette lookup and no `nearest_index`: the dithered gradient of an Indexed sprite is a two-index pattern, which also keeps it inside the palette. The matrices of the Bayer family are RAS's (`raster/dithering.md` §8.1); the two-colour rule above is an Eidovra decision (ADR-1190). The ink `Shading` is still refused for a gradient (`AC-PXL-015.3`), dithered or not.
 
 ```noema gradient.dither
 def gradient.bayer_size :: gradient_dither -> option(bayer_size).

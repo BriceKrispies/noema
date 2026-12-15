@@ -1,8 +1,8 @@
-# Parity gaps: Tiled Mode drawing that wraps into the repeated copies
+# Classic-editing gaps: Tiled Mode drawing that wraps into the repeated copies
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-874 to REQ-PXL-876, TEST-PXL-874 to TEST-PXL-876. Decision: ADR-1201, which supersedes ADR-0489, ADR-1152 and ADR-1158 where they say that no draw command writes into the repeated copies and that strokes are not wrapped. The display, the session setting and the export independence of ADR-1152 are unchanged and are restated by ADR-1201. Contracts: §9.1, INV-PXL-010 (a draw payload carries every value it uses).
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-874 to REQ-PXL-876, TEST-PXL-874 to TEST-PXL-876. Decision: ADR-1201, which supersedes ADR-0489, ADR-1152 and ADR-1158 where they say that no draw command writes into the repeated copies and that strokes are not wrapped. The display, the session setting and the export independence of ADR-1152 are unchanged and are restated by ADR-1201. Contracts: §9.1, INV-PXL-010 (a draw payload carries every value it uses).
 
-Sources, fetched 2026-12-12. The reference editor's Tiled Mode documentation says only that the mode is a simple way to draw patterns quickly and that it is under View > Tiled Mode; it names no option and no behaviour. The reference editor's release notes show which operations act in the mode: Magic Wand, straight lines drawn with Shift and click, moving the selection, copying a floating image and editor scrolling. The pages are silent on the rule itself, so the one rule of §2 is an Eidovra decision; it is the rule that makes a pattern drawn across an edge continue on the opposite edge, which is what "draw patterns quickly" needs.
+The one rule of §2 is an Eidovra decision: it is the rule that makes a pattern drawn across an edge continue on the opposite edge, which is what "draw patterns quickly" needs.
 
 ## 1. Identifiers defined here
 
@@ -106,7 +106,7 @@ The gradient covers the canvas cells (and the selection) as with `Off`; it adds 
 - `cmd:transform.apply`: the destination cells of the transformed content are folded; where two destination cells fold to the same cell the one that comes later in row-major order of the unfolded destination wins. The resampling reads the source content as with `Off` (the source is the selected content, which does not wrap).
 - `cmd:clipboard.paste` and `cmd:clipboard.paste_as_new_layer`: the pixels of the clipboard are written at the folded cells, so a paste that crosses a wrapped edge appears on both sides. The offset test `err:clipboard.offset_out_of_range` is the test of `tiled.in_canvas` applied to the rectangle's cells, so it fires only when the rectangle lies wholly outside the canvas on an axis that is not wrapped.
 
-Not affected, because they never write beyond or read beyond a region: `cmd:transform.flip`, `cmd:transform.rotate_quarter` (they act inside the bounds of their own content), the colour and image adjustments and filters of `color-image/`, crop, trim, flatten, and the canvas and sprite size commands. A later requirement may add the neighbourhood reads of the outline filter; it is not part of the mode here because the reference editor's release notes name none.
+Not affected, because they never write beyond or read beyond a region: `cmd:transform.flip`, `cmd:transform.rotate_quarter` (they act inside the bounds of their own content), the colour and image adjustments and filters of `color-image/`, crop, trim, flatten, and the canvas and sprite size commands. A later requirement may add the neighbourhood reads of the outline filter; it is not part of the mode here.
 
 ## 5. Requirements
 

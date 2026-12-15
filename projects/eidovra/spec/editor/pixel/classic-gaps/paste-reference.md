@@ -1,14 +1,11 @@
-# Parity gaps: floating paste with a live preview, paste as reference layer, new reference layer from an image
+# Classic-editing gaps: floating paste with a live preview, paste as reference layer, new reference layer from an image
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-900 to REQ-PXL-903 and TEST-PXL-900 to TEST-PXL-902. Decisions: ADR-1205 (supersedes ADR-0477), ADR-1206.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-900 to REQ-PXL-903 and TEST-PXL-900 to TEST-PXL-902. Decisions: ADR-1205 (supersedes ADR-0477), ADR-1206.
 The commands of §2 are in the `clipboard` namespace and the command of §4 is in the `layer` namespace (contracts §9.1), both owned by PXL. The clipboard, the paste rules and the cel types are
 in `selection/clipboard.md`, `structure/layers.md` and `structure/cels.md`; this file adds to them and does not restate them.
 
-Sources, fetched 2026-12-12. The reference Edit menu page (no address kept) lists Paste (Ctrl+V; the clipboard may hold a layer, a cel or part of a sprite) and Paste Special with three entries: Paste as New Sprite, Paste as New Layer and
-Paste as New Reference Layer. The reference layer page (no address kept) states that a reference layer is created either from a file (Layer > New > New Reference Layer from File) or from the clipboard (Edit > Paste Special >
-Paste as New Reference Layer), that it shows a reference image at a higher resolution than the canvas, and that it cannot be drawn on or edited. Neither page, nor the reference transformations page (no address kept), describes how a pasted
-selection floats before it is committed, how it is committed or cancelled, or which frames show a reference image. Those points are Eidovra decisions (ADR-1205, ADR-1206) and are stated as such below.
-The reference Select menu (command ModifySelection: modifiers border, expand and contract) has no Feather entry; see §6.
+These points are Eidovra decisions (ADR-1205, ADR-1206) and are stated as such below.
+
 
 ## 1. Identifiers defined here
 
@@ -85,7 +82,7 @@ pub struct PastePreview {
 
 ### 2.2 Behaviour
 
-A session is the Eidovra form of what the reference pages do not describe (§intro): the pasted pixels float above the target cel, the user places them, and one action writes them. The state machine has two states and four commands.
+A session is an Eidovra design (§intro): the pasted pixels float above the target cel, the user places them, and one action writes them. The state machine has two states and four commands.
 
 | State | `paste_begin` | `paste_move` | `paste_commit` | `paste_cancel` |
 |---|---|---|---|---|
@@ -403,7 +400,7 @@ The layer is placed at the top of the root list, named `Reference`, visible, unl
 - **Result:** `LayerReceipt`.
 - **Errors:** err:sprite.not_found, err:document.not_found, err:layer.invalid_name, err:layer.not_group, err:layer.invalid_placement, err:layer.limit_exceeded, err:layer.invalid_reference_image, err:layer.reference_image_too_large, err:clipboard.conversion_failed, err:clipboard.paste_session_active, err:validate.id_exhausted
 - **Undo:** Undoable as one history entry; undo removes the layer and its cels.
-- **Surfaces:** Layer > New > New Reference Layer from File (reference layer page, no address kept; the menu row is requested from the UI owner), no default chord; MCP tool `layer_create_reference`; CLI `eidovra layer create-reference`.
+- **Surfaces:** Layer > New > New Reference Layer from File (the menu row is requested from the UI owner), no default chord; MCP tool `layer_create_reference`; CLI `eidovra layer create-reference`.
 
 **Decision table.**
 
@@ -539,11 +536,9 @@ expect := [new_frame_cel_linked_to_holder == true, new_frame_cel_pixels == holde
 - **Verifies:** AC-PXL-902.1, AC-PXL-902.2, AC-PXL-902.3, AC-PXL-903.1, AC-PXL-903.2, AC-PXL-903.3
 - **Method:** property tests of the layer and the cels against RAS `convert_buffer`, a table unit test of the refusals, a replay test of undo and export, an integration test of frame creation.
 
-## 6. Feather is not a feature of the reference editor (audit row M103)
+## 6. Feather is not specified (audit row M103)
 
-The audit row M103 listed Feather as an unverified item. The reference documentation of selection modification names three modifiers only: `border`, `expand` and `contract` (command ModifySelection, no address kept, parameters `modifier`, `quantity`
-and `brush`, fetched 2026-12-12), and the reference Selecting page (no address kept) and the release notes (no address kept) do not mention feathering. A feather needs partial coverage, which a selection of the reference editor
-mask (one bit per pixel) cannot hold. Eidovra therefore specifies no Feather command; `cmd:mask.modify` (Border, Expand, Contract) is the full set.
+The audit row M103 listed Feather as an unverified item. A feather needs partial coverage, which a selection mask (one bit per pixel) cannot hold. Eidovra therefore specifies no Feather command; `cmd:mask.modify` (Border, Expand, Contract) is the full set.
 
 ## 7. Errors, and changes to other tables
 
