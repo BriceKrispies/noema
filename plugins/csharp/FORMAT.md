@@ -1,6 +1,6 @@
 # NSEM: the C# semantic export (WG-6542)
 
-The exporter (`plugins/csharp/exporter/NoemaCsExport`, Roslyn 4.11.0) writes one text file per run: `nsem 2`, then one
+The exporter (`plugins/csharp/exporter/NoemaCsExport`, compiled against the selected SDK's own Roslyn) writes one text file per run: `nsem 2`, then one
 record per line, tab-separated fields. `plugins/csharp/CsharpExport/Model.lean` decodes it (every field checked against
 its class) and encodes it back; a file is exact when its records encode to its bytes (`noema-csharp check`). The record
 shapes are the `schema` list in `Model.lean`.
@@ -47,9 +47,10 @@ The exporter loads any `.sln`, `.slnx` or project file (`Loader.cs`), with no li
   items and compiler properties, HintPath references, referenced projects' outputs and its packages' compile assemblies
   from `obj/project.assets.json`.
 * Every analyzer the command line names is loaded and its source generators run on the compilation (no generator is
-  named in the exporter). An analyzer built against a newer compiler than the exporter's Roslyn 4.11 is refused by Roslyn
-  (`newer-compiler`, with the version); the .NET 10 interop and regex generators are such, so `[LibraryImport]` and
-  `[GeneratedRegex]` members stay without their generated part and are recorded as such.
+  named in the exporter). The exporter is built against the compiler assemblies of the SDK that builds it
+  (`sdk/<version>/Roslyn/bincore`, NM-36), so the generators the SDK and its targeting packs ship (interop, regex,
+  ASP.NET Core, Razor) are never newer than it and run; their sources are exported as `gen` files. An analyzer built
+  against a newer compiler still is refused by Roslyn and recorded (`newer-compiler`, with the version).
 * Projects are ordered by dependency depth, then by name. Paths are relative to the root (the solution's folder, or the
   folder above a project's own), or anchored at `{nuget}/` or `{dotnet}/`.
 * Load health is data: `load`, `unloaded`, `loaded`, `analyzer`, `loadproblem` and `loaddiag` records (shapes in

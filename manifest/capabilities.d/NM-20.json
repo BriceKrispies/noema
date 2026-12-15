@@ -8,7 +8,7 @@
    "plugins/csharp/exporter/NoemaCsExport/Program.cs"
   ],
   "limitations": [
-   "Source generators built against a newer Roslyn than the exporter's 4.11 are refused by Roslyn and recorded as analyzer newer-compiler; the .NET 10 LibraryImport and GeneratedRegex generators are among them",
+   "Source generators built against a newer Roslyn than the exporter's are refused by Roslyn and recorded as analyzer newer-compiler (since NM-36 the exporter uses the SDK's own Roslyn, so the SDK's generators run)",
    "packages.config is restored by the exporter itself from local sources (RestoreSources, the global packages folder, local nuget.config sources) into the solution's packages folder; repositoryPath in nuget.config is not read",
    "A project with no design-time command line is loaded from its evaluation (load mode evaluation), which may miss compiler arguments that targets add"
   ]
