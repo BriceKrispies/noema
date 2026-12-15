@@ -1,7 +1,6 @@
-# Classic-editing parity matrix (aggregate, round 4): command-line options
+# Classic-editing matrix (aggregate, round 4): command-line options
 
-Companion to `pixel-editor.md` (method, status vocabulary, counts) and `pixel-editor-tools.md`. One row per option of the reference command-line page
-(reference editor command-line documentation, no address kept, fetched 2026-12-07), in the order of the page's option groups. The option table with the Eidovra spelling is `editor/pixel/classic/part-d.md` §3.2;
+Companion to `pixel-editor.md` (method, status vocabulary, counts) and `pixel-editor-tools.md`. One row per command-line option. The option table with the Eidovra spelling is `editor/pixel/classic/part-d.md` §3.2;
 the requirement column names the requirement that states the behaviour. Round 3 listed these options in grouped rows only, and 18 of them (`--dithering-algorithm`, `--dithering-matrix`, `--import-layer`,
 `--sheet-width`, `--sheet-height`, `--trim-sprite`, `--trim-by-grid`, `--slice`, `--filename-format`, `--tagname-format`, `--oneframe`, `--frame-tag`, `--split-grid`, `--inner-padding`,
 `--border-padding`, `--shape-padding`, `--merge-duplicates`, `--crop`) had no row of their own.

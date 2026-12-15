@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCENARIOS = ROOT / "tools" / "eidovra-e2e" / "scenarios"
 
-# Brief sections whose product requirements are capabilities (e2e.md section 2.2).  Section 8 (classic-editing parity) is the
-# parity rows; sections 1 to 4 and 18 to 24 are architecture, process, performance and verification obligations that no
+# Brief sections whose product requirements are capabilities (e2e.md section 2.2).  Section 8 (classic editing) is the
+# classic-editing rows; sections 1 to 4 and 18 to 24 are architecture, process, performance and verification obligations that no
 # person's input shows.
 PRD_SECTIONS = {5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17}
 # A product requirement whose every criterion is verified by one of these methods shows nothing a person drives.
@@ -87,8 +87,8 @@ def inventory(defs, spec: Path) -> list[dict]:
         seen.add(cid)
         rows.append({"id": cid, "source": source, "title": title, "path": path, "line": line})
 
-    # 1. Classic-editing parity: one capability per feature row of the four matrix parts; the two session and preference
-    #    tables of part D and each parity-gap file are one capability each (they are lists of settings and gaps).
+    # 1. Classic editing: one capability per feature row of the four matrix parts; the two session and preference
+    #    tables of part D and each classic-editing gap file are one capability each (they are lists of settings and gaps).
     for part in PARITY_PARTS:
         f = spec / "editor" / "pixel" / "classic" / f"{part}.md"
         if not f.exists():
