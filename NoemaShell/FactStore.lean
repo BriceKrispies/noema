@@ -1,5 +1,6 @@
 import NoemaShell.Shell
 import Noema.Query.Engine
+import Noema.Query.Derived
 /-!
 # Reading and writing the objects of a query (WG-6596)
 
@@ -74,8 +75,12 @@ def commitOps (h : Rpc.Hooks) (sv : Server) (puts : List (ObjId × SemObject)) (
 /-- The query index of the head snapshot of a store database. -/
 def loadIndex (dbPath : String) : IO Noema.Query.Index := do
   let (db, sv) ← openServer dbPath
+  -- the engine also answers from the derivation's edges (lowered declared heads)
   let ix := match head? sv with
-    | some snap => Noema.Query.Index.ofEntries snap.entries
+    | some snap =>
+      let es := snap.entries
+      let ix := Noema.Query.Index.ofEntries es
+      { ix with facts := ix.facts ++ Noema.Query.derivedEdges es }
     | none => {}
   Sqlite.close db
   return ix

@@ -9,12 +9,13 @@ import Noema.Graph.Hash
 
 The relations a program reads (`docs/design/query-datalog.md`, `docs/design/extractors-as-rules.md`), taken from one
 snapshot: its index (constructs, facts, files), the tokens and trees of its layer-1 files, the resolver rows
-(`q.Rows`, `Noema.Query.Relations`) and the rows of the last derivation (`q.Derived`). Every one of them is reserved: a
-program cannot define it.
+(`q.Rows`, `Noema.Query.Relations`), the rows of the last derivation (`q.Derived`) and, for a program run after a
+derivation, the typed rows of its declared heads (`q.DRows`), each under its relation's name. Every one of them is
+reserved: a program cannot define it.
 
 Relations are materialised on demand: a program gets the rows of the relations it names, and those its built-ins read
-(`eval_string` reads `const_value`, `literal`, the template texts, `child`, `text`, `resolves` and `assign`; `inside`
-reads `node`). When every `node` literal of a program names its kind, only nodes of those kinds are made, and `langs`
+(`eval_string` reads `const_value`, `literal`, the template texts, `child`, `text`, `resolves`, `assign` and `arg`, and
+the program's own `fold_member`; `inside` reads `node`). When every `node` literal of a program names its kind, only nodes of those kinds are made, and `langs`
 keeps the syntax relations to the files of those grammars. The index of a relation on the positions a literal binds
 (`node` by kind, `child` by parent and by child) is built when first asked for (`Db.index`). Pure: the caller gives
 the tokens and the walked trees of a file.
@@ -62,6 +63,9 @@ structure Source where
   fired : List (String × Nat) := []
   /-- keep the syntax relations to files of these grammars -/
   langs : Option (List String) := none
+  /-- the typed rows of the last derivation's declared heads; empty for `derive` itself, whose rules never read their
+  own output -/
+  wide : List DRowSet := []
 
 /-- The predicates a program names, and those its built-ins read. -/
 def namedPreds (rules : List Rule) : List String :=
@@ -72,7 +76,7 @@ def namedPreds (rules : List Rule) : List String :=
     | .simple (.cmp ..) => []
     | .agg _ _ _ body => body.filterMap fun | .pos a => some a.pred | .neg a => some a.pred | .cmp .. => none
   let extra := (if atoms.contains "eval_string" then
-      ["const_value", "literal", "@template", "child", "text", "resolves", "assign", "node"] else []) ++
+      ["const_value", "literal", "@template", "child", "text", "resolves", "assign", "arg", "node"] else []) ++
     (if atoms.contains "inside" then ["node"] else []) ++
     (if atoms.contains "data_key" then ["@datapath"] else [])
   (atoms ++ extra).eraseDups
@@ -152,6 +156,9 @@ def baseFor (src : Source) (rules : List Rule) : List (String × Rel) × List St
       | ⟨.unknown rel a h r at_, _, _⟩ => some [s rel, s a, s h, s r, s at_.file, .nat at_.sl]
       | _ => none)]
   if has "fired" then out := out ++ [("fired", src.fired.toArray.map fun (r, n) => [s r, .nat n])]
+  -- declared heads of the last derivation: reserved by name, rows made when named
+  for rel in (src.wide.map (·.schema.name)).eraseDups do
+    out := out ++ [(rel, if has rel then src.wide.foldl (fun acc w => if w.schema.name == rel then acc ++ w.tuples else acc) #[] else #[])]
   -- resolver rows
   let rowsOf (rel : String) : Rel := match Relations.spec? rel with
     | none => #[]
@@ -243,5 +250,15 @@ private def demo : List (String × Rel) :=
 #guard (match evaluate (baseFor { ix := {}, toksOf := fun _ => none } []).1 (({ rules := [{ head := ⟨"call", []⟩, body := [], line := 1 }] } : Program)) with
   | .error e => e.startsWith "datalog.reserved" | .ok _ => false)
 #guard nodeKinds [{ head := ⟨"p", [.var "X"]⟩, line := 1, body := [.simple (.pos ⟨"node", [.var "X", .val (.str "call_expression"), .var "_", .var "_", .var "_"]⟩)] }] == some ["call_expression"]
+
+-- a declared head of the last derivation is a base relation of a later program, by its name, and reserved
+private def wideBase : List (String × Rel) :=
+  let w : DRowSet := ⟨⟨"route", [("H", .str), ("V", .str), ("S", .node)]⟩, "a.cs", "q.ruleset:0",
+    [⟨"route", ["cs:M", "GET", "a.cs#4"], "q.ruleset:0", "rule:r.dl:3@q.rule:0", ⟨"syn.file:r:a.cs", "a.cs", 3, 1, 3, 9⟩⟩]⟩
+  (baseFor { ix := {}, toksOf := fun _ => none, wide := [w] }
+    [{ head := ⟨"q", []⟩, line := 0, body := [.simple (.pos ⟨"route", [.var "H", .var "V", .var "S"]⟩)] }]).1
+#guard (run wideBase "x(H) :- route(H, \"GET\", _). ? x(H).").toOption.map (·.map fun (_, rows) => rows.map Tuple.line) ==
+  some [["cs:M"]]
+#guard (match run wideBase "route(\"a\", \"b\", \"c\")." with | .error e => e.startsWith "datalog.reserved" | .ok _ => false)
 
 end Noema.Query.Datalog
