@@ -759,7 +759,7 @@
   "claim_no": 14,
   "source_file": "spec/editor/pixel/tools/pencil-eraser-spray.md",
   "source_line": 89,
-  "source_text": "**Tick model (recorded in `classic/part-a.md`).** the pixel editor's documentation does not give the spray tick model (S2 lists the tool only).",
+  "source_text": "**Tick model (recorded in `classic/part-a.md`).** The reference documentation does not give the spray tick model (S2 lists the tool only).",
   "type": "reference",
   "evaluator": "builtin",
   "target_file": "spec/editor/pixel/classic/part-a.md",
@@ -2166,7 +2166,7 @@
   "claim_no": 3,
   "source_file": "spec/editor/pixel/tools/text-tool.md",
   "source_line": 297,
-  "source_text": "pixel editor pastes the text as a floating image that can still be moved",
+  "source_text": "The paste is atomic (ADR-0477)",
   "type": "unchecked",
   "evaluator": "pending-runner",
   "target_file": "",
@@ -2178,7 +2178,7 @@
   "workgraph": "",
   "check": "",
   "falsifier": "",
-  "reason": "The sentence describes the pixel editor's floating-paste behaviour, a fact about an external product that the repository can cite but not check."
+  "reason": "The sentence states that the paste is atomic (ADR-0477), a repository decision; no check is given."
  },
  {
   "id": "PC-C2-93",
@@ -2232,13 +2232,13 @@
   "claim_no": 4,
   "source_file": "spec/editor/pixel/tools/text-tool.md",
   "source_line": 300,
-  "source_text": "the pixel editor's page names none",
+  "source_text": "no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it",
   "type": "decision-record",
   "evaluator": "builtin",
   "target_file": "spec/editor/pixel/shortcuts/index.md",
   "anchor": "",
   "must_contain": [
-   "| `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it (the pixel editor page names no chord for Insert Text)"
+   "| `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it"
   ],
   "must_not_contain": [],
   "table_rows": [],
