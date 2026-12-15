@@ -35,7 +35,7 @@ function facts(ts,program,files) {
     if (!symbols.has(id)) {
       const sf = n.getSourceFile();
       symbols.set(id,{id,name:n.name?.getText(sf) || (n === sf ? fileName(sf) : ts.SyntaxKind[n.kind]),
-        kind:ts.SyntaxKind[n.kind],file:fileName(sf),span:span(sf,n.name || n)});
+        kind:ts.SyntaxKind[n.kind],file:fileName(sf),span:span(sf,n)});
     }
     return id;
   }

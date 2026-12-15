@@ -31,6 +31,11 @@ applicable `export-space` (value, type, namespace). Import bindings record the
 written module specifier, default/named/namespace form and explicit type-only
 mode in `import-module`, `import-form` and `import-usage`.
 
+Pass `--repo NAME` to `noema-query file-census`, `literals` or `datalog`
+when selecting the project's token stream. The file census marks each
+registered file as `plugin-source`. Literal searches and Datalog's `body`
+hashes use the compiler's declaration spans and the native writer's tokens.
+
 `set-constant` accepts a scalar JSON value for an explicit const or enum member
 initializer. `rename --file PATH --at LINE:COLUMN --name NAME` selects an identifier
 by its one-based UTF-16 position. The compiler identifies the binding and its
