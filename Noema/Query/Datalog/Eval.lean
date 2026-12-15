@@ -13,8 +13,46 @@ abbrev Tuple := List Val
 abbrev Rel := Array Tuple
 abbrev Binding := Std.HashMap String Val
 
-/-- Built-in tests and functions on strings: not relations, never heads. -/
-def builtins : List String := ["starts_with", "ends_with", "contains", "segments", "route_match", "route_tail"]
+/-- Built-in tests and functions: not relations, never heads. Each with its arity and the positions that must be bound
+before it runs; the others it binds. -/
+def builtinSigs : List (String × Nat × List Nat) :=
+  [("starts_with", 2, [0, 1]), ("ends_with", 2, [0, 1]), ("contains", 2, [0, 1]), ("route_match", 2, [0, 1]),
+   ("segments", 3, [0, 1]), ("route_tail", 3, [0, 1]), ("inside", 2, [0, 1]),
+   ("eval_string", 2, [0]), ("route_join", 3, [0, 1]), ("route_fill", 4, [0, 1, 2]), ("display", 2, [0]),
+   ("sql_touch", 3, [0])]
+
+def builtins : List String := builtinSigs.map (·.1)
+
+/-- The built-ins that build strings. They may not appear in a recursive component (decision 4 of
+`docs/design/csharp-parity.md`), which keeps the set of strings a program can make finite. -/
+def constructors : List String := ["eval_string", "route_join", "route_fill", "display"]
+
+/-- Built-ins that are named but not available in the pure evaluator: using one is a named refusal. -/
+def unavailable : List (String × String) :=
+  [("sql_touch", "it parses SQL with the SQL plugin's grammar, which the pure evaluator cannot run")]
+
+/-- `eval_string`'s depth bound. -/
+def evalDepth : Nat := 12
+
+/-- A route template joined to a prefix: `~/` at the start of the template drops the prefix. -/
+def routeJoin (a b : String) : String :=
+  let segs (x : String) := (x.splitOn "/").filter (· != "")
+  let parts := if b.startsWith "~/" then segs (b.drop 2).toString else segs a ++ segs b
+  "/" ++ "/".intercalate parts
+
+/-- A template with every `[name]` and `{name}` token replaced by `v`. -/
+def routeFill (t name v : String) : String :=
+  (t.replace ("[" ++ name ++ "]") v).replace ("{" ++ name ++ "}") v
+
+/-- A `tref:` as written in source: without the prefix and without `global::`. -/
+def displayRef (r : String) : String :=
+  let x := if r.startsWith "tref:" then (r.drop 5).toString else r
+  x.replace "global::" ""
+
+#guard routeJoin "api/shop" "items/{id}" == "/api/shop/items/{id}" && routeJoin "api/" "~/health" == "/health" &&
+  routeJoin "" "" == "/"
+#guard routeFill "[controller]/{id}" "controller" "orders" == "orders/{id}"
+#guard displayRef "tref:global::Shop.Bus.IConsumer<global::Shop.Orders.Placed>" == "Shop.Bus.IConsumer<Shop.Orders.Placed>"
 
 /-- A route `[prefix:]VERB /path` without its first `n` path segments: what a gateway that strips them forwards. -/
 def routeTail (r : String) (n : Nat) : Option String :=
@@ -56,17 +94,15 @@ def Atom.vars (a : Atom) : List String := a.args.foldr (fun t acc => t.vars ++ a
 /-- The variables a simple literal binds, or the unbound variable it needs (safety). -/
 def Simple.check (bound : List String) : Simple → Except String (List String)
   | .pos a =>
-    if a.pred == "segments" || a.pred == "route_tail" then
-      match a.args with
-      | [p, n, _] => match (p.vars ++ n.vars).find? (!bound.contains ·) with
+    match builtinSigs.find? (·.1 == a.pred) with
+    | some (_, arity, ins) =>
+      if a.args.length != arity then .error s!"{a.pred} takes {arity} arguments"
+      else
+        let need := ins.foldr (fun i acc => ((a.args[i]?).map Term.vars |>.getD []) ++ acc) []
+        match need.find? (!bound.contains ·) with
         | some v => .error s!"variable {v} of {a.pred} is not bound"
         | none => .ok (bound ++ a.vars)
-      | _ => .error s!"{a.pred} takes three arguments"
-    else if builtins.contains a.pred then
-      match a.vars.find? (!bound.contains ·) with
-      | some v => .error s!"variable {v} of {a.pred} is not bound"
-      | none => .ok bound
-    else .ok (bound ++ a.vars)
+    | none => .ok (bound ++ a.vars)
   | .neg a =>
     match a.vars.find? (!bound.contains ·) with
     | some v => .error s!"variable {v} under negation is not bound"
@@ -89,7 +125,23 @@ def Lit.check (bound : List String) : Lit → Except String (List String)
     | some v => .error s!"aggregated variable {v} is not bound by the aggregate's body"
     | none => if bound.contains res then .ok bound else .ok (bound ++ [res])
 
+/-- The built-ins a literal names. -/
+def Lit.builtinsUsed : Lit → List String
+  | .simple (.pos a) => if builtins.contains a.pred then [a.pred] else []
+  | .simple _ => []
+  | .agg _ _ _ body => body.filterMap fun
+      | .pos a => if builtins.contains a.pred then some a.pred else none
+      | _ => none
+
+def Rule.builtinsUsed (r : Rule) : List String := r.body.flatMap Lit.builtinsUsed
+
+/-- Whether a rule builds strings: it names a constructor built-in. -/
+def Rule.constructs (r : Rule) : Bool := r.builtinsUsed.any (constructors.contains ·)
+
 def Rule.check (base : List String) (r : Rule) : Except String Unit := do
+  match r.builtinsUsed.findSome? fun b => (unavailable.find? (·.1 == b)) with
+  | some (b, why) => throw s!"datalog.builtin_unavailable: line {r.line}: {b}: {why}"
+  | none => pure ()
   if base.contains r.head.pred || builtins.contains r.head.pred then
     throw s!"datalog.reserved: line {r.line}: {r.head.pred} is a base or built-in relation"
   let bound ← (r.body.foldlM (fun (b : List String) (l : Lit) => l.check b) ([] : List String)).mapError (s!"datalog.unsafe: line {r.line}: " ++ ·)
@@ -125,6 +177,45 @@ def strata (rules : List Rule) : Except String (Std.HashMap String Nat) := Id.ru
   let cyc := rules.filter (fun r => s.getD r.head.pred 0 > n) |>.map (·.head.pred)
   return .error s!"datalog.unstratifiable: a relation depends on itself through negation or an aggregate ({", ".intercalate cyc.eraseDups})"
 
+/-- The derived relations each head reads, directly. -/
+def depGraph (rules : List Rule) : Std.HashMap String (List String) :=
+  let heads := rules.map (·.head.pred)
+  rules.foldl (fun g r =>
+    let ds := (r.body.flatMap fun l => l.deps.map (·.1)).filter heads.contains
+    g.insert r.head.pred ((g.getD r.head.pred []) ++ ds).eraseDups) {}
+
+/-- The relations reachable from `p` in one step or more. -/
+def reachable (g : Std.HashMap String (List String)) (p : String) : List String := Id.run do
+  let mut seen : List String := []
+  let mut todo := g.getD p []
+  for _ in [0:g.size + 1] do
+    let fresh := todo.filter (!seen.contains ·)
+    if fresh.isEmpty then break
+    seen := seen ++ fresh
+    todo := (fresh.flatMap fun q => g.getD q []).eraseDups
+  return seen
+
+/-- Whether `p` is in a recursive component of the rules: it reaches itself. -/
+def recursive (rules : List Rule) (p : String) : Bool := (reachable (depGraph rules) p).contains p
+
+/-- Refuse a rule that builds strings in a recursive component (`datalog.constructs_in_recursion`). -/
+def checkConstructs (rules : List Rule) : Except String Unit :=
+  match rules.find? (fun r => r.constructs && recursive rules r.head.pred) with
+  | some r => .error s!"datalog.constructs_in_recursion: line {r.line}: {r.head.pred} is recursive and builds strings ({", ".intercalate (r.builtinsUsed.filter constructors.contains)})"
+  | none => .ok ()
+
+/-- A program that passes the check has no string-building rule in a recursive component. -/
+theorem checkConstructs_sound (rules : List Rule) (h : checkConstructs rules = .ok ()) :
+    ∀ r ∈ rules, r.constructs = true → recursive rules r.head.pred = false := by
+  intro r hr hc
+  unfold checkConstructs at h
+  cases hf : rules.find? (fun r => r.constructs && recursive rules r.head.pred) with
+  | some r' => rw [hf] at h; cases h
+  | none =>
+    have := List.find?_eq_none.mp hf r hr
+    simp only [hc, Bool.true_and] at this
+    simpa using this
+
 /-! ## Evaluation -/
 
 /-- The relations and the indexes asked of them. -/
@@ -149,8 +240,10 @@ def Db.add (d : Db) (p : String) (t : Tuple) : Db × Bool :=
     let idx := d.idx.fold (fun acc k m => if k.1 == p then acc.insert k (pushAt m (project t k.2) t) else acc) d.idx
     ({ rels := pushAt d.rels p t, sets, idx }, true)
 
+/-- The base relations as they come. A base relation is never a head, so it needs no set of its rows: a repeated row only
+repeats a binding, and every head row and aggregate is taken as a set. -/
 def Db.ofBase (base : List (String × Rel)) : Db :=
-  base.foldl (fun d (p, rows) => rows.foldl (fun d t => (d.add p t).1) d) {}
+  { rels := base.foldl (fun m (p, rows) => if rows.isEmpty then m else m.insert p ((m.getD p #[]) ++ rows)) {} }
 
 /-- The index of `p` on positions `pos`, built and kept if it was not there. -/
 def Db.index (d : Db) (p : String) (pos : List Nat) : Db × Std.HashMap Tuple Rel :=
@@ -184,6 +277,71 @@ def unify (b : Binding) (args : List Term) (t : Tuple) : Option Binding :=
 
 def segmentsOf (path : String) (n : Nat) : String := "/".intercalate ((path.splitOn "/").take n)
 
+/-- The rows of `p` whose positions `pos` hold `key`. -/
+def Db.lookup (d : Db) (p : String) (pos : List Nat) (key : Tuple) : Db × Rel :=
+  let (d, m) := d.index p pos
+  (d, m.getD key #[])
+
+def strAt (t : Tuple) (i : Nat) : Option String := match t[i]? with | some (.str s) => some s | _ => none
+
+/-- `Node` lies within `Ancestor`'s byte range in the same file (`node` rows). -/
+def Db.inside (d : Db) (n a : String) : Db × Bool :=
+  let (d, rn) := d.lookup "node" [0] [.str n]
+  let (d, ra) := d.lookup "node" [0] [.str a]
+  match rn[0]?, ra[0]? with
+  | some [_, _, Val.str fn, Val.nat s, Val.nat e], some [_, _, Val.str fa, Val.nat s', Val.nat e'] =>
+    (d, fn == fa && s' ≤ s && e ≤ e')
+  | _, _ => (d, false)
+
+/-- The one value of a node in a two-column relation, when it has exactly one. -/
+def Db.single (d : Db) (p : String) (n : String) : Db × Option String :=
+  let (d, rs) := d.lookup p [0] [.str n]
+  (d, if rs.size == 1 then (rs[0]?).bind (strAt · 1) else none)
+
+/-- The string an expression node evaluates to, to depth `fuel`: its constant (`const_value`), its literal, a template's
+text with `{}` for its holes (`@template`), the parts of a `+` or of parentheses, or the single value assigned to what it
+resolves to. A part it cannot know is `{}`. -/
+def Db.evalString (d : Db) : Nat → String → Db × String
+  | 0, _ => (d, "{}")
+  | f + 1, n =>
+    let (d, cv) := d.single "const_value" n
+    match cv with
+    | some v => (d, v)
+    | none =>
+    let (d, lv) := d.single "literal" n
+    match lv with
+    | some v => (d, v)
+    | none =>
+    let (d, tv) := d.single "@template" n
+    match tv with
+    | some v => (d, v)
+    | none =>
+    let (d, kids) := d.lookup "child" [0] [.str n]
+    let ks := (kids.qsort fun a b => (a[1]?.getD (Val.nat 0)).cmp (b[1]?.getD (Val.nat 0)) == .lt).toList.filterMap (strAt · 2)
+    let textOf (d : Db) (x : String) : Db × Option String := d.single "text" x
+    match ks with
+    | [a, o, b] =>
+      let (d, ot) := textOf d o
+      let (d, at_) := textOf d a
+      let (d, bt) := textOf d b
+      if ot == some "+" then
+        let (d, x) := d.evalString f a
+        let (d, y) := d.evalString f b
+        (d, x ++ y)
+      else if at_ == some "(" && bt == some ")" then d.evalString f o
+      else (d, "{}")
+    | _ =>
+      let (d, decl) := d.single "resolves" n
+      match decl with
+      | none => (d, "{}")
+      | some s =>
+        let (d, asg) := d.lookup "assign" [1] [.str s]
+        match asg.toList with
+        | [row] => match strAt row 2 with
+          | some v => d.evalString f v
+          | none => (d, "{}")
+        | _ => (d, "{}")
+
 /-- The bindings an atom gives for one binding, appended to `out`: from the index of its bound positions, from `delta`
 when given, or from the built-in. -/
 def matchAtom (d : Db) (a : Atom) (b : Binding) (out : Array Binding) (delta : Option Rel := none) : Db × Array Binding :=
@@ -200,6 +358,16 @@ def matchAtom (d : Db) (a : Atom) (b : Binding) (out : Array Binding) (delta : O
       | none => out)
   | "segments", [some (.str s), some (.nat n), _] =>
     (d, match unify b a.args [.str s, .nat n, .str (segmentsOf s n)] with | some b' => out.push b' | none => out)
+  | "inside", [some (.str n), some (.str x)] => let (d, c) := d.inside n x; (d, if c then out.push b else out)
+  | "eval_string", [some (.str n), _] =>
+    let (d, v) := d.evalString evalDepth n
+    (d, match unify b a.args [.str n, .str v] with | some b' => out.push b' | none => out)
+  | "route_join", [some (.str x), some (.str y), _] =>
+    (d, match unify b a.args [.str x, .str y, .str (routeJoin x y)] with | some b' => out.push b' | none => out)
+  | "route_fill", [some (.str t), some (.str nm), some (.str v), _] =>
+    (d, match unify b a.args [.str t, .str nm, .str v, .str (routeFill t nm v)] with | some b' => out.push b' | none => out)
+  | "display", [some (.str r), _] =>
+    (d, match unify b a.args [.str r, .str (displayRef r)] with | some b' => out.push b' | none => out)
   | p, _ =>
     if builtins.contains p then (d, out) else
     let pos := (List.range vals.length).filter fun i => (vals.getD i none).isSome
@@ -300,12 +468,27 @@ def stratum (d : Db) (rules : List Rule) (fuel : Nat) : Except String Db := Id.r
 def evaluate (base : List (String × Rel)) (prog : Program) (fuel : Nat := 100000) : Except String Db := do
   let baseNames := base.map (·.1)
   for r in prog.rules do r.check baseNames
+  checkConstructs prog.rules
   let s ← strata prog.rules
   let top := s.fold (fun m _ v => max m v) 0
   let mut d := Db.ofBase base
   for k in List.range (top + 1) do
     d ← stratum d (prog.rules.filter fun r => s.getD r.head.pred 0 == k) fuel
   return d
+
+/-- A program the evaluator accepts builds no string in a recursive component (decision 4 of
+`docs/design/csharp-parity.md`): the check is part of every evaluation. -/
+theorem evaluate_no_constructs_in_recursion (base : List (String × Rel)) (prog : Program) (fuel : Nat) (d : Db)
+    (h : evaluate base prog fuel = .ok d) :
+    ∀ r ∈ prog.rules, r.constructs = true → recursive prog.rules r.head.pred = false := by
+  apply checkConstructs_sound
+  unfold evaluate at h
+  simp only [bind, Except.bind] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · rename_i hc; exact hc
 
 /-- The rows of a query, ordered and cut. -/
 def answer (d : Db) (q : Query) : List Tuple :=
@@ -354,5 +537,24 @@ private def edges : List (String × Rel) :=
 #guard (match runText edges "p(X) :- !e(X, _)." with | .error e => e.startsWith "datalog.unsafe: line 1: variable X" | .ok _ => false)
 #guard (match runText edges "p(X) :- e(X, _), !p(X)." with | .error e => e.startsWith "datalog.unstratifiable" | .ok _ => false)
 #guard (match runText edges "e(X, X) :- e(X, _)." with | .error e => e.startsWith "datalog.reserved" | .ok _ => false)
+-- string built-ins: allowed outside recursion, refused inside it
+#guard (runText edges "j(X, R) :- e(X, Y), route_join(X, Y, R). ? j(\"a\", R).").toOption == some [["a\t/a/b"]]
+#guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), route_join(X, \"z\", R)." with
+  | .error e => e.startsWith "datalog.constructs_in_recursion: line 1: p" | .ok _ => false)
+#guard (match runText edges "q(X) :- e(X, Y), sql_touch(X, Y, _)." with
+  | .error e => e.startsWith "datalog.builtin_unavailable" | .ok _ => false)
+#guard (match runText edges "q(R) :- route_join(X, \"a\", R), e(X, _)." with
+  | .error e => e.startsWith "datalog.unsafe" | .ok _ => false)
+-- eval_string: constants, `+`, parentheses, a single assignment followed through a resolved name
+private def exprs : List (String × Rel) :=
+  [("const_value", #[[.str "c1", .str "/api"]]),
+   ("literal", #[[.str "l1", .str "/items"]]),
+   ("child", #[[.str "p", .nat 0, .str "c1"], [.str "p", .nat 1, .str "op"], [.str "p", .nat 2, .str "id"],
+               [.str "g", .nat 0, .str "lp"], [.str "g", .nat 1, .str "p"], [.str "g", .nat 2, .str "rp"]]),
+   ("text", #[[.str "op", .str "+"], [.str "lp", .str "("], [.str "rp", .str ")"]]),
+   ("resolves", #[[.str "id", .str "local:x"]]),
+   ("assign", #[[.str "s1", .str "local:x", .str "l1"]]),
+   ("n", #[[.str "g"], [.str "q"]])]
+#guard (runText exprs "v(N, S) :- n(N), eval_string(N, S). ? v(N, S).").toOption == some [["g\t/api/items", "q\t{}"]]
 
 end Noema.Query.Datalog

@@ -52,6 +52,25 @@ def commitObjects (h : Rpc.Hooks) (sv : Server) (objs : List (ObjId × SemObject
     | none => st := st'
   return .ok st
 
+/-- Commits `puts`, then removes `removes`, in transactions of `batch` operations. A change or removal of a stored
+value needs an equivalence unless the transaction authorizes it: `authorize` names the objects whose change or removal
+is intended. Returns the server after the last commit, or the first error. -/
+def commitOps (h : Rpc.Hooks) (sv : Server) (puts : List (ObjId × SemObject)) (removes : List ObjId) (message : String)
+    (authorize : Std.HashSet ObjId := {}) (batch : Nat := 200) : IO (Except String Server) := do
+  let ops : List (ObjId × J) := puts.map (fun (id, o) => (id, J.obj [("put", .arr [.str id, encObject o])])) ++
+    removes.map fun id => (id, J.obj [("remove", .str id)])
+  let mut st := sv
+  let mut n := 1
+  for grp in chunks batch ops do
+    let auth := (grp.filter fun (id, _) => authorize.contains id).map fun (id, _) => J.str id
+    let (st', resp) ← Rpc.step h st (req n "txn.commit" (J.obj [("message", .str message), ("ops", .arr (grp.map (·.2))),
+      ("authorizedChanges", .arr auth)]))
+    n := n + 1
+    match errorOf resp with
+    | some e => return .error s!"txn.commit: {String.ofList (e.toList.take 600)}"
+    | none => st := st'
+  return .ok st
+
 /-- The query index of the head snapshot of a store database. -/
 def loadIndex (dbPath : String) : IO Noema.Query.Index := do
   let (db, sv) ← openServer dbPath

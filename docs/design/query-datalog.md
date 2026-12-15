@@ -32,6 +32,16 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
   * `route_match(R1, R2)`: two routes `[prefix:]VERB /path` agree: the same prefix, the same verb or `*`, the same
     number of segments, each equal or `{}` on either side (a route template against a concrete path).
     `route_tail(R, N, T)`: `T` is `R` without its first `N` path segments (what a gateway that strips a prefix forwards).
+  * `inside(Node, Ancestor)`: both bound; `Node` lies within `Ancestor`'s byte range in the same file.
+  * value built-ins (NM-22), each binding its last argument from the others: `eval_string(Node, S)` (the string an
+    expression evaluates to, depth 12: its `const_value`, its `literal`, a template's text with `{}` for each hole, the
+    parts of `+` and of parentheses, the single value assigned to what it `resolves` to; any other part is `{}`),
+    `route_join(A, B, R)` (`B` under the prefix `A`; `~/` drops the prefix), `route_fill(T, Name, Value, R)` (every
+    `[Name]` and `{Name}` of `T` replaced), `display(Ref, S)` (a `tref:` without the prefix and `global::`).
+    `eval_string`, `route_join`, `route_fill` and `display` build strings: a rule naming one may not be in a recursive
+    component (`datalog.constructs_in_recursion`), so the strings a program can make stay finite
+    (`Noema.Query.Datalog.evaluate_no_constructs_in_recursion`). `sql_touch` is named and refused
+    (`datalog.builtin_unavailable`): it needs the SQL plugin's parser, which the pure evaluator cannot run.
 * **Query**: `? p(t, ...) [order by V [desc], ...] [limit N].` Rows are printed tab-separated, sorted by every column
   unless `order by` says otherwise.
 * Comments run from `%` to the end of the line.
@@ -54,18 +64,29 @@ Base relations, from the index (the predicates are reserved and cannot be heads)
 | `unknown(Rel, Src, Hint, Reason, File, Line)` | every relation no link step could resolve, with its reason |
 | `body(Name, Hash)` | the SHA-256 of a construct's tokens, comments and layout left out, and every token equal to its own short name left out, so two copies under different names agree |
 | `file(Path)` | every layer-1 file |
+| `node(Id, Kind, File, Start, End)`, `child(Parent, Index, Child)`, `text(Id, Token)`, `literal(Id, Value)`, `region(Host, Lang, Child)`, `encloses(Construct, Node)` | the syntax relations of layer 1 (`Noema.Query.SynRel`, `docs/design/extractors-as-rules.md`); a node id is `<path>#<pre-order index>` |
+| the resolver relations: `decl`, `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_ref`, `type_ref_arg`, `type_param`, `overrides`, `implements_member`, `member_type`, `param`, `attribute`, `call`, `call_type_arg`, `receiver`, `arg`, `value_type`, `const_value`, `assign`, `lambda`, `catch`, `catch_filter`, `throw`, `guard`, `metric`, `resolves`, `manifest` | the `row` lines exporters commit (`Noema.Query.Relations`, `docs/design/csharp-parity.md`); `resolves` also holds every `call` site and target |
+| `derived(Rel, Src, Dst, How, File, Line)`, `derived_unknown(Rel, Src, Hint, Reason, File, Line)` | the rows of the last `derive` (`Noema.Query.Derive`) |
+| `fired(Rule, N)` | each rule's row count in the last `derive`, the rule named `<file>:<line>` |
+
+Relations are made on demand: a program gets the rows of the relations it names and those its built-ins read. When
+every `node` literal names its kind, only nodes of those kinds are made.
 
 The anonymous function a test registrar (`test`, `it`, `describe` and their modifiers) or a route registration takes is a construct, named `test(title)` or `GET /path`, so tests and handlers can be sources of facts.
 
 A prelude of rules names the common relations: `calls(A, B)`, `effect(A, E)`, `consumes(A, E)`, `provides(A, E)`,
-`reads(A, X)`, `writes(A, X)`, `lines(F, L)`.
+`reads(A, X)`, `writes(A, X)`, `lines(F, L)`. Each of the six relations unions the link steps' `fact` rows and the
+`derived` rows of the same name. `derive` itself runs without the prelude, so rules never read derived rows.
 
 ## Where it lives
 
 The language, its evaluation and the base relations are pure core (`Noema/Query/Datalog/Syntax.lean`, `Eval.lean`,
 `Base.lean`): nothing in them knows a language, and their checks are `#guard`s that run in `lake build`.
 `noema-query --db DB [--repo R] datalog FILE...` (or `-e TEXT`) loads the index once and answers every query of the
-programs, each answer after a `### line N: relation` header and followed by its row count.
+programs, each answer after a `### line N: relation` header and followed by its row count; `--stats` prints the size
+of each base relation and the load and answer times. `noema-query --db DB derive --repo R [--rules DIR]` evaluates
+every rule file under `rules/` as one program and commits the derived rows (`docs/design/extractors-as-rules.md`);
+`--check` compares each file's rows with its `.expected` fixture instead, `--write-expected` writes them.
 
 `plugins/query/datalog/callers-cents.dl` states `callers` (calls, and calls through HTTP endpoints) as rules;
 `plugins/query/examples.sh` checks that it gives the engine's resolved rows one for one.
