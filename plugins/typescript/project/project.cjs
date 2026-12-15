@@ -129,8 +129,10 @@ function main(args) {
     throw Error("usage: noema-ts project COMMAND --db DB --repo NAME (see noema-ts project --help)");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
-  const readStore = () => JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo]));
-  const stored=readStore();
+  const readStore = (file) => JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo,
+    ...(file ? ["--file",file] : [])]));
+  if (cmd === "show" && !o.file) throw Error("show requires --file with an existing project-relative path");
+  const stored=readStore(cmd === "show" ? o.file : undefined);
   if (o.base !== undefined && String(stored.base) !== o.base) throw Error("stale project revision");
   if (cmd === "write") {
     if (!o.out || !stored.files.length) throw Error("write requires an existing project and a new destination");
