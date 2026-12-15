@@ -48,6 +48,7 @@ noema-lang-test B
 noema-rust-target-test B
 noema-host-test B
 noema-docs B
+noema-ingest-test A
 "
 
 # Build every test executable first, then warm every cache the timed tests use (WG-6275, WG-6278).  Not
@@ -68,10 +69,11 @@ noema-docs B
 build_start=$(date +%s%N)
 # the lake target of an exe is its name without the hyphens (noema-gate-test -> noemagatetest), except where the
 # lakefile names the target differently: noema-rust-target-test is the lean_exe noemaruststarget
+# noemadist is the executable the ingest test runs on its fixture (WG-7042)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
 targets=$(echo "$TESTS" | awk 'NF {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
-if ! lake build $targets noemaleanbatch noemaleanindex noemalang Noema:static NoemaShell:static > out-test-build.log 2>&1; then
+if ! lake build $targets noemaleanbatch noemaleanindex noemalang noemacli Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1

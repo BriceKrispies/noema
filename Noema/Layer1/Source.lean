@@ -4,7 +4,7 @@ import Noema.Git.Object
 # Source provenance (layer 1, WG-6475; the source object is the ingest's, WG-6539)
 
 Layer 1 of `docs/VISION.md` holds, next to the syntax trees, where every source file came from.  That provenance
-is the ingest's source object (`SemObject.source`, `Noema.Ingest.SourceDecl`): repository, commit, path, git mode,
+is the ingest's source object (`SemObject.source`, `Noema.Ingest.SourceDecl`): repository, path, git mode,
 git blob id, SHA-256 and the exact bytes, named by `Noema.Ingest.sourceId` (repository, mode, blob id and path,
 so an unchanged file is the same object at every commit and is never written twice).  A file's syntax tree, or its
 exact bytes when no tree is trusted, names its source object by that id (`syn.File.source`).
@@ -22,9 +22,9 @@ def blobIdOf (bytes : ByteArray) : String := Git.objectName .blob bytes
 def sourceIdOfBytes (repository mode path : String) (bytes : ByteArray) : ObjId :=
   Ingest.sourceId repository mode (blobIdOf bytes) path
 
-/-- The source object of a file read at `commit`. -/
-def sourceObject (repository commit mode path : String) (bytes : ByteArray) : SemObject :=
-  .source (Ingest.sourceOf repository commit
+/-- The source object of a file. -/
+def sourceObject (repository mode path : String) (bytes : ByteArray) : SemObject :=
+  .source (Ingest.sourceOf repository
     { path, mode, gitBlob := blobIdOf bytes, bytes := bytes.toList })
 
 end Noema.Layer1

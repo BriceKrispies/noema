@@ -397,7 +397,7 @@ def build (c : Cfg) (files : List String) : IO UInt32 := do
       | .error m => do IO.eprintln s!"{e.path}: {m}"; return 1
       srcBytes := srcBytes + t.length
       let sid := Layer1.sourceIdOfBytes c.repo "100644" e.path (Layer1.print t)
-      pending := pending.push (sid, Layer1.sourceObject c.repo c.commit "100644" e.path (Layer1.print t))
+      pending := pending.push (sid, Layer1.sourceObject c.repo "100644" e.path (Layer1.print t))
       pending := pending.push (Layer1.fileId c.repo e.path, .value ⟨.adt Layer1.tFile [], f.value⟩)
       let mut ps : Array SynPos := #[]
       for it in f.items do

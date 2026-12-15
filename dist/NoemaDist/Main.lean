@@ -23,10 +23,11 @@ private def tsvPlugin : NoemaShell.Plugin where
 private def configOracle : NoemaShell.Plugin where
   name := "config-oracle"
   elaborators := [{
+    name := "config-oracle"
     claims := fun p => p.startsWith DataFormats.Oracle.root && p.endsWith ".txt"
     writer := fun snap _ sha => DataFormats.Oracle.writer snap sha
     read := fun inputs path expected => do
-      match DataFormats.Oracle.inputFor inputs.paths path with
+      match DataFormats.Oracle.inputFor (← inputs.list "corpus/") path with
       | .error e => return .error e
       | .ok (format, input) =>
         let b ← inputs.bytes input
@@ -40,6 +41,7 @@ private def nlSource : NoemaShell.Plugin :=
 private def capabilityDocuments : NoemaShell.Plugin where
   name := "capability-documents"
   elaborators := [{
+    name := "capability-documents"
     claims := fun p => p.startsWith "manifest/capabilities.d/" && p.endsWith ".json"
     writer := fun snap _ sha => do
       let obj ← snap.get? ("data.json.source:" ++ sha)

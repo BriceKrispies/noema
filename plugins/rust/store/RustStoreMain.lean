@@ -143,7 +143,7 @@ def commit (c : Cfg) : IO UInt32 := do
           | some t' => if encode t' != e.blob then do IO.eprintln s!"{e.path}: model does not read back to the blob"; return 1
           | none => do IO.eprintln s!"{e.path}: model does not read back"; return 1
           srcBytes := srcBytes + t.length
-          objs := objs.push (sid, sourceObject c.repo c.commit "100644" e.path (print t))
+          objs := objs.push (sid, sourceObject c.repo "100644" e.path (print t))
           objs := objs.push (fileId c.repo e.path, .value ⟨.adt tFile [], d⟩)
     let m1 ← IO.monoMsNow
     modelMs := modelMs + (m1 - m0)

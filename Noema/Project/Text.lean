@@ -112,7 +112,7 @@ def objectLine (id : ObjId) : SemObject → String
   | .spirv b => s!"spirv {id} : {b.length} bytes (opaque)"
   | .value d => s!"value {id} : {d.ty} = data value of {d.val.size} nodes"
   | .source d => s!"source {id} : {d.repo} {d.path} ({d.mode}, {d.bytes.length} bytes, sha256 {d.sha256})"
-  | .census d => s!"census {id} : {d.repo} at {d.commit}, {d.entries.length} files"
+  | .census d => s!"census {id} : {d.repo} tree {d.tree}, {d.entries.length} files"
   | .primitive d =>
     let fast := match d.fast with
       | none => "no fast path"

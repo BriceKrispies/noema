@@ -26,14 +26,15 @@ def Level.name : Level → String
   | .semantics => "semantics"
   | .meaning => "meaning"
 
-/-- A plugin's claim on files. `claims path bytes` is decided from the repository path and the exact bytes
-only, so the same file is always claimed by the same plugin. -/
+/-- A plugin's claim on files. `claims path` is decided from the repository path alone (WG-7042): the census of a
+tree is then known from its listing, without reading a blob, and the same path is always claimed by the same
+plugin. -/
 structure Claimer where
   name : String
-  claims : String → List UInt8 → Bool
+  claims : String → Bool
 
 /-- The first plugin that claims a file, if any. -/
-def classify (cs : List Claimer) (path : String) (bytes : List UInt8) : Option Claimer :=
-  cs.find? fun c => c.claims path bytes
+def classify (cs : List Claimer) (path : String) : Option Claimer :=
+  cs.find? fun c => c.claims path
 
 end Noema.Ingest

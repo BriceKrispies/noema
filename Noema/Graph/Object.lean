@@ -325,13 +325,12 @@ structure CmdSchemaDecl where
   commands : List CmdDecl
   deriving Repr, Inhabited, DecidableEq
 
-/-- One file of an ingested repository (layer 1, WG-6539): its exact bytes and provenance. `commit` is the
-commit whose ingest stored the object; a file found unchanged at a later commit reuses the object, so
-`commit` names where the bytes were first ingested. `mode` is git's mode string, `gitBlob` the git blob
-id (SHA-1, hex), `sha256` the SHA-256 of `bytes` (hex). -/
+/-- One file of an ingested repository (layer 1, WG-6539): its exact bytes and where they sit in a tree.
+It names no commit (WG-7042, `docs/design/incremental-ingest.md`): the same file is the same object, with the
+same content, at every commit, and the commit is named only by the ingest's root. `mode` is git's mode string,
+`gitBlob` the git blob id (SHA-1, hex), `sha256` the SHA-256 of `bytes` (hex). -/
 structure SourceDecl where
   repo : String
-  commit : String
   path : String
   mode : String
   gitBlob : String
@@ -347,11 +346,12 @@ structure CensusEntry where
   reason : String
   deriving Repr, Inhabited, DecidableEq
 
-/-- The census of one commit of an ingested repository (WG-6539): every file with its level and reason,
-sorted by path. -/
+/-- The census of one ingested tree (WG-6539): every file with its level and reason, in tree order. `tree` is the
+tree's key (git's tree id, with `:path` for a subtree; WG-7042): a census names no commit, so equal trees ingested
+by the same toolchain give the same census. -/
 structure CensusDecl where
   repo : String
-  commit : String
+  tree : String
   entries : List CensusEntry
   deriving Repr, Inhabited, DecidableEq
 
