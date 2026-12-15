@@ -66,6 +66,8 @@ fn button_state(ns: &[Node], id: u32) -> Option<(bool, bool)> {
         Node::Button { id: b, enabled, selected, .. } | Node::IconButton { id: b, enabled, selected, .. }
         | Node::GlyphButton { id: b, enabled, selected, .. } | Node::FaceButton { id: b, enabled, selected, .. }
         | Node::Tab { id: b, enabled, selected, .. } if *b == id => Some((*enabled, *selected)),
+        Node::TabStrip { tabs, selected, .. } if tabs.iter().any(|t| t.id == id) =>
+            tabs.iter().position(|t| t.id == id).map(|i| (tabs[i].enabled, i as u32 == *selected)),
         Node::Clip(_, children) | Node::Region { children, .. } | Node::Group { children, .. } | Node::Scoped { children, .. } => button_state(children, id),
         _ => None,
     })
@@ -126,6 +128,13 @@ pub fn dump_view(nodes: &[crate::model::Node]) -> String {
                     &format!("{}\t{}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" }), face.pic.name()),
                 Node::Tab { id, rect, label, face, selected, enabled, .. } => ln(out, "tab", Some(*id), *rect, &fl(*enabled, *selected),
                     &format!("{}\t{}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" }), face.pic.name()),
+                Node::TabStrip { rect, label, tabs, selected, .. } => {
+                    ln(out, "tab_strip", None, *rect, "", label.as_str(), "-");
+                    for (i, t) in tabs.iter().enumerate() {
+                        ln(out, "tab", Some(t.id), *rect, &fl(t.enabled, i as u32 == *selected),
+                            &format!("{}\t{}", t.label.as_str(), if t.face.show_text { t.face.text.text.as_str() } else { "" }), t.face.pic.name());
+                    }
+                }
                 Node::Dropdown { id, rect, label, face, options, selected, enabled, .. } => ln(out, "dropdown", Some(*id), *rect, &fl(*enabled, false),
                     &format!("{}\t{}\t{}\t{selected}", label.as_str(), if face.show_text { face.text.text.as_str() } else { "" },
                         options.iter().map(|o| format!("{}={}", o.label.as_str(), o.face.pic.name())).collect::<Vec<_>>().join("|")), face.pic.name()),

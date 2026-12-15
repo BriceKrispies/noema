@@ -19,7 +19,7 @@ def run(args, *, cwd=None, expected=0):
 def main():
     root = Path.cwd()
     original = run(["git", "show", f"HEAD:{PATH}"])
-    exe = root / ".lake/build/bin" / ("noema-dist.exe" if os.name == "nt" else "noema-dist")
+    exe = root / ".lake/build/bin" / ("noema.exe" if os.name == "nt" else "noema")
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp) / "source"
         file = tree / PATH
