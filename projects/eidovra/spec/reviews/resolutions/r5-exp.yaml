@@ -1,0 +1,111 @@
+- id: DEF-EXP-R3-200
+  status: resolved
+  resolution_evidence: "decisions/ADR-0774.md item 2 and the corrected consequences of decisions/ADR-0772.md state the outcome of a grammar water output with physics_enabled = true: it holds a FluidRegion, so compile returns err:export.collider_unsupported with kind fluid_region and no package; a water floor trigger heightfield exports only from a physics set without a FluidRegion. export/rig-physics-scene.md section 9 (table and rule 3b) states the same; AC-EXP-048.4 is rewritten so that its first clause is reachable (water outputs refused) and its second clause covers sets without a FluidRegion; AC-EXP-048.1 and AC-EXP-048.6 name water outputs. The water-trigger export claim is removed from ADR-0772 Consequences. GRM correction raised as DEF-GRM-R5-555."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R3-420
+  status: resolved
+  resolution_evidence: "decisions/ADR-0774.md item 1 records the ruling that v1 encodes a PHY collider shape only when a grammar or reference scenario emits it, so Cylinder, Prism and Plane are refused (kinds cylinder, prism, plane) on a stated rule; export/rig-physics-scene.md section 9 rule 3a cites it. The Heightfield-on-non-static-owner refusal is placed as rule 3c (kind heightfield_owner) in the ordered list: collider rules 3a to 3c are each applied to the whole description in that order, then constraint rules 3d to 3g (previously lettered a to d). AC-EXP-048.4 checks heightfield_owner and AC-EXP-048.5 checks the order."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R3-262
+  status: resolved
+  resolution_evidence: "export/runtime-format.md section 8 item 5 now names R32 uint (r32uint) or the engine's equivalent unsigned 32-bit integer for the depth code DC = D + 2^31 with NO_DEPTH = 0 and states that an i32 cannot hold codes above 2^31 - 1; no signed 32-bit depth format remains in export/ (grep for sint and R32 sint). export/raster-maps.md section 5 cites ADR-0432 only."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R4-795
+  status: resolved
+  resolution_evidence: "New export/generated-sources.md (REQ-EXP-070, REQ-EXP-071, AC-EXP-070.1 to 070.3, AC-EXP-071.1 and 071.2, TEST-EXP-070) and decisions/ADR-0775.md. export/compile-pipeline.md: ExportSources gains generators and scatters (total is the sum of six lists), ExportTarget::RuntimePackage gains both lists, profile rules 4 and 10, ResolvedSource kinds Generator and Scatter, ResolvedValue::Generator and ::Scatter, limit scatter_placements. A generator instance is one AssetDecl built from its stored parts output; a scatter rule is one ScatterDecl in SceneDecl.scatters (export/rig-physics-scene.md section 8, export/runtime-schema.md scene.scatters, export/runtime-format.md rules scatter_member and scatter_count, export/engine-interop.md section 8 item 4). Generated placements and scatter rules of a scene source are implied sources. Manifest entries per object are not one: an instance has sum over meshes of (2 + u + j + w) buffer entries, a scatter rule has exactly two (generated-sources.md sections 2 and 3). The count change for AC-SCN-211.4 is raised as DEF-SCN-R5-557; step 21 of SCN-02 needs no new list because the scene source implies the generated content."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R1-039
+  status: resolved
+  resolution_evidence: "export/atlas-sheet.md section 5.1 example JSON writes the frame tag as \"repeat\": \"2\" (quoted decimal string, rule 4 and AC-EXP-023.2). The key set is the one read from the Aseprite writer (decisions/ADR-0773.md item 1); the section carries no provisional marker, and the fixture of AC-EXP-023.1 is the regression check pinned to an Aseprite version. The stale consequence text of ADR-0757 is superseded by ADR-0773 and listed for the decisions owner in DEF-ARCH-R5-556."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R2-644
+  status: open
+  resolution_evidence: "The export side is complete: decisions/ADR-0773.md item 2 records that ADR-0759 is superseded by ADR-0770 (collider part revised by ADR-0772 and ADR-0774) and ADR-0495 by ADR-0760 for Packed, and ADR-0757 stands on the verified key set. The status lines are outside the export area; the owner action is tracked by DEF-ARCH-R4-587 and the additional listing of ADR-0774, ADR-0775 and the ADR-0757 consequence by DEF-ARCH-R5-556."
+  resolved_by: conv-r5-exp
+  reviewed_by: ""
+  confirm_note: "Reopened: the status lines of decisions/ADR-0759.md (superseded by ADR-0770) and decisions/ADR-0495.md (superseded for Packed by ADR-0760) still read accepted with no supersession note. That owner action is open as DEF-ARCH-R4-587 and DEF-ARCH-R5-556, so the required resolution is not done. The ADR-0757 layout path is accepted under the DEF-EXP-R1-039 confirmation."
+- id: DEF-EXP-R4-571
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md: composition_inexact is keyed on composition_flattened = false (warning list text and section 4.1 step 2b); its keys may be empty and the message names the parallax or haze case; ExportManifest gains scene_targets (type SceneTargetEntry with target_index, scene, composition_exact, composition_flattened). Owner decision on default partitions recorded in decisions/ADR-0775.md item 4 and compile-pipeline.md section 4: the warning is raised whenever a band gets a non-zero parallax offset at the target's camera delta and not at delta (0, 0). AC-EXP-007.2 in export/compile-requirements.md is restated for composition_flattened, empty keys, the manifest flags and the default partition."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R4-422
+  status: resolved
+  resolution_evidence: "export/raster-maps.md section 5 now reads (ADR-0432) with ADR-0428 removed; export/runtime-format.md section 8 item 5 is the u32 depth code (see DEF-EXP-R3-262)."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R4-637
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md cmd:export.write: ExportDestination::BrowserStorage { folder: StoreFolderName } with the rule [a-z0-9._-]{1,128} of persistence/store-requests-io.md section 1 (a violating folder is err:export.path_invalid, rule folder_name, before any effect); the Effects text maps err:store.target_exists to err:export.destination_exists, err:store.write_failed to err:export.write_failed, err:store.write_partial to err:export.write_partial and err:store.corrupt to err:export.encode_failed; the Errors line lists err:export.path_invalid and err:export.encode_failed; the until-it-exists clause is removed."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R4-810
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md section 8 and 9 Surfaces lines: every ui:panel.export_settings.<section> is replaced by ui:panel.export_settings with the section or control named in prose (nine lines); the MCP and CLI names are unchanged. No ui:panel.export_settings.* identifier remains in export/. Left for UI: frontend/application-shell/workspaces-presets.md still names ui:panel.export_settings.package (DEF-UI-R5-559)."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R4-700
+  status: resolved
+  resolution_evidence: "export/_interfaces.md lines 74 to 77 hold the shell identifiers only in a prose cell that cites the owner file, not as first-column rows, and specval reports no duplicate definition in export/. The removed id ui:panel.export.package appears nowhere in export/. The requested replacement ui:panel.export_settings.package is not used: ruling R10.4 makes the registry row ui:panel.export_settings the only panel id, so compile-pipeline.md names that id and the package section in prose (see DEF-EXP-R4-810)."
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-GRM-R5-555
+  documents: [synthesis/grammars/flora-env/08-physics-wind.md, decisions/ADR-0774.md, decisions/ADR-0772.md, export/rig-physics-scene.md]
+  description: "DEF-GRM-R4-585 asks GRM to write that the water floor trigger heightfield exports. Every physics-enabled water output carries a FluidRegion (flora 05 section 2.6; 08 section 8), and export refuses a FluidRegion (kind fluid_region, no package; ADR-0774 item 2; rig-physics-scene.md section 9 rule 3b). A water output with physics_enabled = true is therefore refused, and the water floor trigger heightfield exports only from a physics set without a FluidRegion, which no grammar output is."
+  severity: high
+  subsystem: GRM
+  required_resolution: "In 08 section 9a and REQ-GRM-568 state that a water output with physics_enabled = true is refused by export with err:export.collider_unsupported, kind fluid_region and no package, and that water exports with physics_enabled = false; remove the claim that the water floor trigger exports. Rocks, prop hulls, bush trigger ellipsoids without chains and terrain export; chain rows are refused with the kind of the first refused constraint."
+  raised_by: conv-r5-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R5-556
+  documents: [decisions/README.md, decisions/ADR-0757.md, decisions/ADR-0770.md, decisions/ADR-0771.md, decisions/ADR-0772.md]
+  description: "decisions/README.md does not list ADR-0774 (physics refusal ruling) and ADR-0775 (generated sources, composition warning). ADR-0757 Consequences still says the per-frame key set is verified by fixture and must be generated before the AC can pass, which ADR-0773 item 1 replaces. ADR-0772 is revised by ADR-0774 for its water consequence."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "List ADR-0774 and ADR-0775 in decisions/README.md and add to ADR-0757 a note that its consequence is replaced by ADR-0773 item 1; together with DEF-ARCH-R4-587."
+  raised_by: conv-r5-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R5-557
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, reference-scenarios/SCN-02-interactive-vegetation-3.md, export/generated-sources.md]
+  description: "AC-SCN-211.4 expects exactly three ManifestEntry rows, one per object. ExportManifest.entries has one row per file. export/generated-sources.md defines the files: a generator instance has sum over its meshes of (2 + u + j + w) buffer entries plus the textures of textured meshes, a scatter rule has exactly two (placements and member_of). Step 21 and 22 of SCN-02 need no generators or scatters list, because the scene source implies the generated placements and scatter rules. Step 21 to 23 of SCN-02 also name the removed ids ui:panel.export_settings.add_profile, .compile and .write, which are not registry rows (ruling R10.4)."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Restate AC-SCN-211.4: the manifest of qry:export.package holds the entries of the tree instance (its mesh buffers), the bush instance and the grass scatter rule (exactly two buffer entries), counted by generated-sources.md sections 2 and 3, and SceneDecl.scatters holds one ScatterDecl for sct_00000000000ZN0000000000006; delete the sentence that says step 21 lists the new sources. Replace the ui:panel.export_settings.<section> ids of steps 21 to 23 by ui:panel.export_settings and name the control in prose."
+  raised_by: conv-r5-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R5-558
+  documents: [environments/scatter.md, environments/queries.md, export/generated-sources.md]
+  description: "export/generated-sources.md section 3 needs the full placement set of a scatter rule over the scene extent, after overrides, in member-key order. ENV defines TileRuleResult per tile (scatter.md section 3) and qry:scatter.preview_tile for one tile, but no function or query returns the set of one rule over the whole extent."
+  severity: medium
+  subsystem: ENV
+  required_resolution: "Define a pure function scatter_set(scene, rule) returning Vec<ScatterPlacement> in member-key order with overrides applied (scatter.md section 6), state its bound (at most 1,048,576 placements, err:scatter.* otherwise) and cite it as the source of ScatterSourceValue.placements."
+  raised_by: conv-r5-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R5-559
+  documents: [frontend/application-shell/workspaces-presets.md, export/compile-pipeline.md]
+  description: "frontend/application-shell/workspaces-presets.md (line 143) names ui:panel.export_settings.package inside a preset dock tree, and the application-shell _interfaces.md names it as a section of the Export settings panel. The panel registry (ruling R10.4) has only ui:panel.export_settings; export/compile-pipeline.md now names only that id."
+  severity: low
+  subsystem: UI
+  required_resolution: "Replace ui:panel.export_settings.package in the preset by ui:panel.export_settings (or add a registry row and a panel document for the package section) and update the _interfaces.md row."
+  raised_by: conv-r5-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

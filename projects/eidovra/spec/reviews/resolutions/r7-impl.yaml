@@ -1,0 +1,255 @@
+- id: DEF-IMPL-R7-680
+  documents: [implementation/work-packages.md, implementation/work-packages-2.md, implementation/dependency-graph.md, implementation/noema-build-route.md]
+  description: >-
+    The gate order cannot be followed because WP-02 waits for a Noema task that waits for WP-02. work-packages.md, WP-02 "Depends on": "WP-01; WG-6291 (Rust emitter for `eidovra-core`); WG-6579 (vertical slice, which fixes the emitted command shape)". dependency-graph.md section 10, gate G1 (which contains WP-02): "Noema WG-6579 and WG-6581 are complete before this gate runs". The same section's gate G2 places the slice's agreement check: "The palette model (WP-07) and the sprite command `cmd:sprite.create` (WP-20, Aseprite structure) agree with Noema's reference machine", and states "The slice is emitted by the Rust emitter for the crates of WP-02 and WP-04 (WG-6291)". So WG-6579 needs the emitted WP-02 and WP-04 crates and the packages of G2 (WP-07 and WP-20), while WP-02 in G1 needs WG-6579 complete. ADR-0015 build order places the slice at step 2 and the trusted runtime interface WG-6581 at step 3, yet G1 requires WG-6581 complete. noema-build-route.md repeats the conflict ("WP-02 is gated in G1" beside the slice row). dependency-graph.md section 1 and section 4 nevertheless assert that the graph is acyclic and that every edge lies in the same or an earlier gate. Result: no core crate can pass its gate and the slice cannot complete.
+  severity: critical
+  subsystem: IMPL
+  required_resolution: >-
+    Decide and document the order of WG-6579 relative to WP-02 and WP-04: either move the slice's emitted-crate requirement and its agreement check so that WG-6579 completes before G1 using only packages in G0 (or a stated subset), or remove WG-6579 and WG-6581 from G1 and place the slice in the gate that its agreement check actually needs. Update the WP-02, WP-03, WP-20 and WP-48 Depends on fields, dependency-edges.md section 1, the gate table of dependency-graph.md section 10 and noema-build-route.md so that they agree with ADR-0015 build order steps 1 to 4. Add the Noema tasks to the edge list.
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    Decision: WG-6579 completes before G1 on slice-local definitions (palette model and cmd:sprite.create) emitted by WG-6291 in Noema-owned crates outside the Eidovra workspace, so it waits for no package. dependency-graph.md section 10 gate rows G0, G1, G2 and new section 10.1 (Noema prerequisites by gate; ADR-0015 steps 1 to 4); WP-02 Depends on (WG-6579 completes before G1), WP-03 (WG-6579 through WP-02), WP-07 and WP-20 (adopt the slice definitions, rerun its agreement check in G2), WP-48 unchanged; noema-build-route.md rows 2 and 4 and both tables; dependency-edges.md new section 1.1 (Noema task edges with first gate) and regenerated section 1 and the diagram. Check procedure of plan-integrity.md step 5 reports no dependency on a later gate.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-681
+  documents: [implementation/work-packages-3.md, implementation/dependency-graph.md]
+  description: >-
+    The conformance harness is described as the mechanism that every other gate runs in, but it completes last and no other package depends on it. work-packages-3.md, WP-48 Scope: "This package builds the harness that every other package's gate runs in." dependency-graph.md section 1, principle 5: "The conformance harness (WP-48) depends only on WP-01 and WP-02, so it can be built early; its completion gate is G9". Section 10 adds: "WP-48 and WP-49 appear in G9 only." No package in G0 to G8 names WP-48 in Depends on (dependency-edges.md section 1), and no gate states which harness parts (property tests drawn from eidovra-seed, golden images, snapshot tests, replay and state-hash checks, UI interaction tests) must exist before G9. An implementer of WP-02, WP-05 or WP-09 therefore cannot tell whether the harness they need exists when their gate runs, and cannot build it inside the package scope because WP-48 owns it.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Split the harness into the parts the early gates need, give each part its own package or name the parts in the Scope of WP-48, add the corresponding Depends on edges from every package whose gate runs them, and place those parts in the gate where they first run. Alternatively, state for each gate which harness capabilities it uses and which of its tests run without the harness. Correct the sentence "every other package's gate runs in" so that it matches the chosen structure, and update dependency-edges.md section 1 and section 10 to match.
+  raised_by: final-r7-impl
+  status: open
+  resolution_evidence: >-
+    The harness is split by first use. New WP-50 (work-packages-3.md, G0, depends on WP-01 and WG-6291) owns eidovra-seed (REQ-ARCH-100, REQ-ARCH-101 moved from WP-02) and the generic drivers of eidovra-conformance (REQ-VER-003 moved from WP-48); gate TEST-ARCH-100 to TEST-ARCH-102, TEST-VER-001, TEST-VER-003, TEST-VER-004, TEST-VER-057. Every package except WP-01 and WP-49 now lists WP-50 in Depends on (all of work-packages.md, work-packages-2.md, work-packages-3.md; regenerated edges in dependency-edges.md section 1). WP-48 Scope no longer claims to be the harness every gate runs in; it owns content and the full runs in G9. dependency-graph.md section 1 principle 5, section 10 (G0 row), new section 10.2 (capabilities by gate), sections 2, 5, 6, 7, 8, 12.
+  resolved_by: fixer-r7-impl
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r7-impl. The split is sound and the gate checks pass (every gate test is defined, every
+    verifying test sits in its owner's gate, no dependency on a later gate, no cycle). One contradiction remains in
+    dependency-graph.md section 10.2: the row "Corpora, golden records, ..." places golden records in WP-48 at gate G9,
+    while the paragraph below it says a package's own golden-image tests run in that package's gate and "do not wait for
+    WP-48". A golden-image test in WP-09 (G4) has nothing to compare against until a golden record exists, and nothing
+    says who records it. State that each package records the goldens of its own gate tests (and WP-48 owns only the
+    corpus and scenario goldens), or move those tests to a later gate, and correct the row.
+
+- id: DEF-IMPL-R7-682
+  documents: [implementation/plan-integrity.md, tools/specval.py]
+  description: >-
+    The verification method of TEST-IMPL-001 describes a check that does not exist, so REQ-IMPL-001 cannot be verified. plan-integrity.md, TEST-IMPL-001 Method: "The coordinator runs `python tools/specval.py --check`, which reports every identifier and reference error, and a read-only check over the registry and the implementation files that applies the rules of AC-IMPL-001.1 and AC-IMPL-001.2". tools/specval.py validates only that each WP heading has the fields Requirements, Depends on and Completion gate (the WP field list at its line 72). It does not check that each REQ is in exactly one Requirements field, that each TEST in a gate exists (beyond reference syntax), that a test verifying a criterion of a package requirement is in that package's gate, or that every Depends on entry lies in the same or an earlier gate of section 10. The rules of AC-IMPL-001.1 and AC-IMPL-001.2 are therefore unverified, and the gate WP-49 cannot pass as written. The specval run for area IMPL reports 0 errors, which is not evidence for these rules. The concrete violations in DEF-IMPL-R7-683 and DEF-IMPL-R7-685 were not caught for that reason.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Either implement the four rules of AC-IMPL-001.1 and AC-IMPL-001.2 in tools/specval.py (or a checker that specval --check runs) and make TEST-IMPL-001 name that code, or rewrite TEST-IMPL-001 Method so that it states a verification this repository can run. Run the new check and resolve every violation it reports.
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    plan-integrity.md TEST-IMPL-001 Method rewritten as two parts: python tools/specval.py --check (what it does today) and seven stated mechanical steps (single owner, gate test defined, verifying test in owner gate, one gate row per package, dependency in same or earlier gate, no cycle, section 5 counts). The steps were run on the files in this change: 0 violations after resolving 13 unowned requirements and 50 missing gate tests (dependency-graph.md section 12). tools/specval.py is outside this area; the implementation request is raised as DEF-VER-R7-990.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-683
+  documents: [implementation/work-packages-2.md, traceability/requirements-index.md, frontend/application-shell/testing.md]
+  description: >-
+    Two must requirements have no owning package and their verifying tests are in no completion gate. The Requirements fields of work-packages-2.md list REQ-UI-140 to REQ-UI-145 (WP-29), but no package lists REQ-UI-146 or REQ-UI-147. requirements-index.md gives "| REQ-UI-146 | must | Terrain has an editing surface ... | AC-UI-146.1 | TEST-UI-135 |" and "| REQ-UI-147 | must | Start-up probes for recoverable projects ... | AC-UI-147.1 | TEST-UI-136 |". Their tests TEST-UI-135 and TEST-UI-136 appear in no implementation file. In addition, REQ-UI-018 is owned by WP-29, and its verifying test TEST-UI-134 ("### TEST-UI-134 — File menu reaches project import and export", frontend/application-shell/testing.md, Verifies AC-UI-018.1) is absent from the WP-29 Completion gate and from every other gate. The package-level rule in AC-IMPL-001.1 ("Each REQ- identifier in the registry whose prefix is not REQ-PRD or REQ-SCN appears in exactly one Requirements field") is violated for two requirements, and brief section 23 (every requirement has verifiable acceptance) cannot be met through the gates.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Add REQ-UI-146 and REQ-UI-147 to the Requirements field of the package that owns the panel registry terrain surface and the start-up recovery probes (WP-29 or the package that delivers them, with the Depends on edges that package needs). Add TEST-UI-134, TEST-UI-135 and TEST-UI-136 to that package's Completion gate. Re-count the per-package totals in dependency-graph.md section 5 and section 12 after the change.
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    REQ-UI-146 and REQ-UI-147 added to WP-29 Requirements, with WP-38 added to its Depends on (the start-up probe reads recoverable projects, REQ-PER-120 in WP-38, gate G1). TEST-UI-134, TEST-UI-135, TEST-UI-136, TEST-UI-137 and TEST-UI-138 added to the WP-29 Completion gate. Counts re-derived from the fields in dependency-graph.md sections 5 and 12. The same sweep found and assigned REQ-ANI-054 (WP-16), REQ-AUTO-017 (WP-43), REQ-ENV-030 (WP-17), REQ-ENV-123 (WP-18), REQ-PLAT-035 (WP-39), REQ-SYN-041 to REQ-SYN-043 (WP-11), REQ-UI-464, REQ-UI-875, REQ-UI-876 (WP-32) and REQ-VER-024 (WP-48), and added 50 verifying tests to their owner gates.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-684
+  documents: [implementation/work-packages.md, architecture/rulings-r1.md, decisions/ADR-0616.md]
+  description: >-
+    The tick conversion is placed in the trusted runtime package although the rulings make it core logic. work-packages.md, WP-03 Scope lists "the host-independent dispatch loop `eidovra-runtime` (the single owner of the current `AppState`), the job pool `eidovra-jobs`, the timer adapter, progress cadence, and the tick conversion of rulings-r1 R2.5". rulings-r1.md R2.5 states "The **core** converts tick times into an explicit step count for the live physics sandbox" and that "the conversion is core logic, not adapter logic". ADR-0616 moves the conversion into core logic. The WP-03 crates are the runtime and job pool, which are boundary code under ADR-0015. Other packages describe the conversion as core behaviour (WP-15: "the core's tick conversion"; WP-16: "the core's tick handling"; WP-21: "the core conversion of rulings-r1 R2.5"), so no package clearly owns the core conversion function. An implementer following WP-03 would place core logic in an adapter, which contradicts R2.5 and the purity rules of contracts section 2.
+  severity: high
+  subsystem: IMPL
+  required_resolution: >-
+    Remove the tick conversion from the WP-03 Scope and name the package that implements the core steps_owed conversion and the handling of Command::App(AppCommand::Tick) (the transition path of WP-02, or the package that owns the physics sandbox), with its crate, Requirements and gate. Keep WP-03 limited to the timer adapter that delivers the Tick command.
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    work-packages.md WP-03 Scope: the tick conversion removed; WP-03 keeps the timer adapter that delivers Command::App(AppCommand::Tick). WP-02 Scope names the Tick step of transition (timer expiry, ordered TickSubscriber calls, commands.md section Tick algorithm). WP-15 Scope names the core conversion steps_owed (REQ-PHY-055, TEST-PHY-119, TEST-PHY-120, ADR-0616) as the TickSubscriber of eidovra-physics; WP-16 and WP-21 Scope name the animation TickSubscriber. dependency-graph.md section 8 new row Tick to step count.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-685
+  documents: [implementation/work-packages-3.md]
+  description: >-
+    Two acceptance tests are gated in a package other than the one that owns their requirements. work-packages-3.md, WP-36 Requirements (line 16) includes "REQ-PER-116" and "REQ-PER-117". The WP-36 Completion gate (line 18) includes TEST-PER-119 but not TEST-PER-116 or TEST-PER-117. The WP-38 Completion gate (line 32) names "TEST-PER-116, TEST-PER-117, TEST-PER-118". persistence/tests.md verifies these criteria: "**Verifies:** AC-PER-116.1" and "**Verifies:** AC-PER-117.1". Under AC-IMPL-001.1, every TEST whose Verifies field names a criterion of a package's requirement must be named in that package's gate. WP-36 can therefore complete without verifying REQ-PER-116 and REQ-PER-117.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add TEST-PER-116 and TEST-PER-117 to the WP-36 Completion gate. Keep them in WP-38 only if WP-38 also owns a requirement they verify, and state that in the gate text. Check the other gate memberships against the Verifies fields with the check described in DEF-IMPL-R7-682.
+  raised_by: final-r7-impl
+  status: rejected
+  resolution_evidence: >-
+    The cited mapping is stale. persistence/tests.md now has TEST-PER-116 verifying AC-PER-118.1 and AC-PER-118.2, TEST-PER-117 verifying AC-PER-120.1 and AC-PER-120.2, and the criteria of REQ-PER-116, REQ-PER-117 and REQ-PER-119 verified by TEST-PER-121, TEST-PER-122 and TEST-PER-124. REQ-PER-118 and REQ-PER-120 are owned by WP-38, whose gate holds TEST-PER-116, TEST-PER-117 and TEST-PER-123; WP-36 owns REQ-PER-116, REQ-PER-117, REQ-PER-119 and REQ-PER-122 and its gate holds TEST-PER-121, TEST-PER-122, TEST-PER-124 and TEST-PER-119. The requested check over all gates was run (plan-integrity.md step 3) and reported 0 verifying tests outside the owner gate after the additions listed under DEF-IMPL-R7-683. The mapping is recorded in dependency-graph.md section 12.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-686
+  documents: [implementation/dependency-graph.md, traceability/registry.json]
+  description: >-
+    The acceptance-test status in dependency-graph.md section 12 is stale and sends owners to write tests that exist. The text reads: "The criteria of REQ-ASE-053, REQ-PER-116 to REQ-PER-119, REQ-PHY-066 to REQ-PHY-068 and REQ-UI-018 have no verifying test yet; DEF-ASE-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 ask their owners for one, and the gate of the package that owns each takes the test when it is added." The registry verifies each of these criteria: AC-ASE-053.1 by TEST-ASE-075 (editor/aseprite/parity/part-a.md, "### TEST-ASE-075 — Verification of AC-ASE-053.1"), AC-PER-116.1 to AC-PER-119.1 by TEST-PER-116 to TEST-PER-119 (persistence/tests.md), AC-PHY-066.1 to AC-PHY-068.3 by TEST-PHY-066 to TEST-PHY-068 (physics/tests.md), and AC-UI-018.1 by TEST-UI-134. TEST-ASE-075 is in the WP-27 gate, and TEST-PHY-066 to TEST-PHY-068 are in the WP-15 gate. Only TEST-UI-134 is missing from a gate (DEF-IMPL-R7-683). The section therefore misstates the verification state and asks for duplicate tests.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Rewrite the paragraph to name the verifying tests and gates from the registry, and withdraw or re-target DEF-ASE-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 according to the actual gaps (for example, the missing gate membership of TEST-UI-134 and the gate placement of TEST-PER-116 and TEST-PER-117).
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    dependency-graph.md section 12 paragraph on acceptance criteria rewritten: names the verifying tests and gates from the area files (TEST-ASE-075 in WP-27, TEST-PER-116 to TEST-PER-124 split between WP-36 and WP-38, TEST-PHY-132 to TEST-PHY-139 in WP-15, TEST-UI-134 to TEST-UI-137 in WP-29) and no longer asks owners for tests that exist. The only criteria without a test, AC-UI-141.1 to AC-UI-141.3, are raised as DEF-UI-R7-992. DEF-ASE-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 are not edited here (other areas' files); their gaps no longer exist except as re-targeted in DEF-UI-R7-992.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-687
+  documents: [decisions/ADR-0015.md, implementation/noema-build-route.md, implementation/work-packages.md]
+  description: >-
+    The SPIR-V stage of the native shader path has no Noema task and no package dependency. ADR-0015 states: "Shaders are emitted as SPIR-V first for native backends, with WGSL as a second printer over the same shader definitions for the browser". work-packages.md, WP-10 Depends on lists only "WG-6580 (WGSL target, after SPIR-V for native)". noema-build-route.md row 4 reads "WGSL target (after SPIR-V for native); elementary float functions | WG-6580, WG-6582", and no row, Noema task identifier or package names a SPIR-V target. dependency-graph.md section 1, principle 4 lists the Noema capabilities that each package depends on and omits SPIR-V. A native GPU build (WP-10) therefore depends on a Noema capability that is not tracked, and the gate of WP-10 (TEST-REN-070 to TEST-REN-082) cannot be scheduled against a known prerequisite.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add a Noema task (or name the existing one) for the SPIR-V target to noema-build-route.md, dependency-graph.md principle 4 and the WP-10 Depends on field, placed in the build-route row that precedes WG-6580. If the native path is to use WGSL through wgpu, record that decision as an ADR and remove the SPIR-V-first wording from ADR-0015 consequences that the packages rely on.
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    New ADR-1115 (accepted): native backends take the emitted WGSL through wgpu and naga, so no SPIR-V printer or Noema task is needed; rendering/gpu-architecture.md already validates the shaders for WGSL, SPIR-V and MSL with naga. WP-10 Depends on, noema-build-route.md row 4 and the WG-6580 table row, and dependency-graph.md section 1 principle 4 state this. The wording of ADR-0015 is not edited by this area; the mark of supersession in part is raised as DEF-ARCH-R7-991.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-688
+  documents: [implementation/dependency-graph.md, implementation/work-packages-2.md, implementation/work-packages.md]
+  description: >-
+    The per-package requirement counts in dependency-graph.md section 5 do not match the Requirements fields, so the single-owner total in section 12 cannot be reproduced from the documents. The WP-02 row gives "| 36 |" requirements, but the WP-02 Requirements field in work-packages.md lists 37 identifiers (REQ-ARCH-010 to 015, 020 to 023, 030 to 033, 036, 040 to 048, 050 to 053, 080 to 082, 094, 095, 100, 101, 128, 129). The WP-13 row gives "| 69 |", but the WP-13 Requirements field in work-packages-2.md lists REQ-GRM-500 to REQ-GRM-569 and REQ-GRM-600 (71 identifiers). dependency-graph.md section 12 then claims "The per-package counts sum to 1960", and the claimed total is consistent only with the stale row values. An error in the counts can hide a requirement listed twice or not at all, which is the failure the count is meant to exclude.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Recount every Requirements field and correct the section 5 rows, the total in section 5 and the total in section 12. Verify that the registry's REQ identifiers outside REQ-PRD and REQ-SCN each appear in exactly one field, and record the check in the section 12 text.
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    Section 5 rows (requirements, depends, Noema, gate tests) regenerated from the Requirements, Depends on and Completion gate fields of all 50 packages: WP-02 35 (after REQ-ARCH-100 and REQ-ARCH-101 moved to WP-50), WP-13 71, WP-29 73 and so on; total 2003 in sections 5 and 12, with the single-owner check recorded in section 12 (2002 requirement headings other than REQ-PRD and REQ-SCN plus REQ-IMPL-001).
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-689
+  documents: [implementation/dependency-graph.md]
+  description: >-
+    The blockers table in section 11 is a snapshot that disagrees with the current registry, and brief section 23 requires that no critical or high deficiency remain unresolved. Section 11 states: "Totals in the summary: 11 critical and 151 high open." The current validator run for area IMPL (python tools/specval.py --check --area IMPL) reports "deficiencies: 2237 total, 20 open critical/high". The table lists the packages that each open critical or high item blocks, so an implementer reading section 11 is told that 162 open items block WP-01 to WP-47, while the registry reports 20. The section is not labelled as a dated snapshot with its source, so the gate status it implies cannot be checked against the registry.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Replace the fixed counts with a statement that refers to the generated summary (reviews/deficiency-summary.md) and the validator output, or regenerate the table from the registry in the same change, with the generation date and command. Re-check each subsystem row against the registry.
+  raised_by: final-r7-impl
+  status: resolved
+  resolution_evidence: >-
+    dependency-graph.md section 11 no longer states counts: it refers to reviews/deficiency-summary.md and python tools/specval.py --check --area <CODE>, and keeps the subsystem to package map (IMPL row added, WP-50 added to ARCH and VER).
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R7-690
+  documents: [implementation/work-packages-2.md]
+  description: >-
+    The WP-33 Completion gate is malformed, so a parser or a reader can misread which tests are gated. work-packages-2.md, WP-33 Completion gate: "**Completion gate:**, TEST-UI-873, TEST-UI-874 TEST-UI-380, TEST-UI-381, ..." has a stray comma before its first identifier and no comma between TEST-UI-874 and TEST-UI-380. The gate field has been hand-edited, and the defect is easy to repeat in other gates. The WP-13 Scope also says "kinds ... of REQ-GRM-500 to REQ-GRM-564" while its Requirements field lists REQ-GRM-500 to REQ-GRM-569 and REQ-GRM-600.
+  severity: low
+  subsystem: IMPL
+  required_resolution: >-
+    Rewrite the WP-33 Completion gate as a single comma-separated list of TEST identifiers and correct the WP-13 Scope range to match its Requirements field.
+  raised_by: final-r7-impl
+  status: open
+  resolution_evidence: >-
+    WP-33 Completion gate is one sorted comma-separated list followed by the scenario sentence; the same normalisation was applied to every gate that had a tail list after a sentence (WP-13, WP-15, WP-20, WP-21, WP-27, WP-31, WP-33, WP-35, WP-36, WP-38, WP-43, WP-44, WP-47) and to the long WP-12 and WP-13 lists. WP-13 Scope range corrected to REQ-GRM-500 to REQ-GRM-569 and REQ-GRM-600.
+  resolved_by: fixer-r7-impl
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r7-impl. The WP-33 gate (work-packages-2.md, line 123) is now one comma-separated list, and the
+    WP-13 scope range is corrected. The WP-31 gate (work-packages-2.md, line 109) is not: it still reads "TEST-UI-500.
+    through TEST-UI-559 and TEST-UI-633, TEST-UI-635, TEST-UI-645, TEST-UI-646: TEST-UI-500, TEST-UI-501, ..." with
+    TEST-UI-500 to TEST-UI-559 listed twice and no scenario sentence. The resolution_evidence says WP-31 was normalised,
+    which is not true. Rewrite that gate as one comma-separated list of TEST identifiers, each listed once.
+
+- id: DEF-IMPL-R3-801
+  status: resolved
+  resolution_evidence: >-
+    Single owner: the heading-based check over all area files reports no requirement with zero or several owners (dependency-graph.md section 12), including REQ-UI-146 and REQ-UI-147 (WP-29) and the 11 further requirements listed under DEF-IMPL-R7-683. AC-IMPL-001.1 holds for every verifying test (50 added to owner gates), and the ordering check finds no dependency on a later gate and no cycle. The rule that a requirement implies its criteria is stated in dependency-graph.md section 12 and in the work-packages.md introduction.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R6-420
+  status: resolved
+  resolution_evidence: >-
+    TEST-ASE-075 (Verifies AC-ASE-053.1) is in the WP-27 Completion gate, which owns REQ-ASE-053 (work-packages-2.md, WP-27).
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R6-571
+  status: resolved
+  resolution_evidence: >-
+    Current mapping of persistence/tests.md: TEST-PER-121 (AC-PER-116.1), TEST-PER-122 (AC-PER-117.1) and TEST-PER-124 (AC-PER-119.1) are in the WP-36 gate with TEST-PER-119; TEST-PER-123 (AC-PER-118.1) is in the WP-38 gate with TEST-PER-116, TEST-PER-117, TEST-PER-118 and TEST-PER-120.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R6-496
+  status: resolved
+  resolution_evidence: >-
+    TEST-PHY-132 to TEST-PHY-139 are in the WP-15 Completion gate, and TEST-PHY-140 to TEST-PHY-146 (verifying AC-PHY-058.2, AC-PHY-010.5, AC-PHY-007.4, AC-PHY-055.3, AC-PHY-006.3, AC-PHY-052.3, AC-PHY-039.4) were added by the same check.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-IMPL-R6-630
+  status: resolved
+  resolution_evidence: >-
+    WP-29 gate now holds TEST-UI-134, TEST-UI-135, TEST-UI-136, TEST-UI-137 and TEST-UI-138, and WP-29 Requirements hold REQ-UI-146 and REQ-UI-147. TEST-UI-131 (Verifies AC-UI-142.1, AC-UI-142.2) and TEST-UI-132 (AC-UI-145.1) stay in WP-32 and WP-33, which own REQ-UI-142 and REQ-UI-145; under AC-IMPL-001.1 a verifying test belongs to the gate of the package that owns its requirement, so adding them to WP-29 is not required and is not done.
+  resolved_by: fixer-r7-impl
+  reviewed_by: verify-r7-impl
+
+- id: DEF-VER-R7-990
+  documents: [tools/specval.py, verification/traceability.md, implementation/plan-integrity.md]
+  description: >-
+    tools/specval.py checks only that each WP heading has the fields Requirements, Depends on and Completion gate. The seven steps of TEST-IMPL-001 (plan-integrity.md: single owner of every requirement, gate tests defined, verifying test in the owner gate, one gate row per package, dependency in the same or an earlier gate, no cycle, section 5 counts) are applied by hand. They found 13 unowned requirements and 50 verifying tests missing from owner gates in the round-7 state, which specval did not report.
+  severity: high
+  subsystem: VER
+  required_resolution: >-
+    Implement the seven steps of the TEST-IMPL-001 Method in tools/specval.py (or a checker that specval --check runs), report violations as errors, and add the rule to the validator requirement REQ-VER-023 and its test TEST-VER-069. Then IMPL changes the Method sentence of TEST-IMPL-001 to name that code.
+  raised_by: fixer-r7-impl
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-991
+  documents: [decisions/ADR-0015.md, decisions/ADR-1115.md]
+  description: >-
+    ADR-0015 build order says shaders are emitted as SPIR-V first for native backends with WGSL as a second printer. ADR-1115 (accepted, IMPL range) decides that native backends take the same emitted WGSL through wgpu and that no SPIR-V printer is built, because no Noema task tracks SPIR-V and the rendering tests already validate WGSL, SPIR-V and MSL with naga. IMPL may not edit ADR-0015.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Mark the SPIR-V-first sentence of the ADR-0015 build order as superseded in part by ADR-1115 (status line or consequences), or reject ADR-1115 and name the Noema task for the SPIR-V target so that IMPL adds it to noema-build-route.md and to the WP-10 Depends on field.
+  raised_by: fixer-r7-impl
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-992
+  documents: [frontend/application-shell/menus-tools-window-settings-help.md, frontend/application-shell/testing.md]
+  description: >-
+    REQ-UI-141 (WP-29) has AC-UI-141.1, AC-UI-141.2 and AC-UI-141.3, and no TEST identifier names any of them in its Verifies field, so the WP-29 gate cannot verify the requirement (found by the single-owner and gate check of TEST-IMPL-001).
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Add TEST-UI tests verifying AC-UI-141.1 to AC-UI-141.3 to frontend/application-shell/testing.md. IMPL adds them to the WP-29 Completion gate when they exist.
+  raised_by: fixer-r7-impl
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

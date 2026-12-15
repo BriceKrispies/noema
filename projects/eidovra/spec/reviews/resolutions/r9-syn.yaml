@@ -1,0 +1,8 @@
+- id: DEF-SYN-R8-332
+  status: resolved
+  resolution_evidence: "spec/synthesis/nodes/constraint-attach-deform.md section 4.2 now justifies the unallocatable EVAL_NEUTRAL_INSTANCE by its replica field 0, outside every writer's namespace (data-model/identity.md section 1.2), and cites NativeIdRegistry::eval_neutral_instance for its construction."
+  resolved_by: conv-r9-syn
+  reviewed_by: confirm-r9-syn
+- id: DEF-SYN-R2-130
+  status: open
+  confirm_note: "not handled"

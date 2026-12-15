@@ -1,0 +1,42 @@
+- id: DEF-ASE-R5-840
+  status: open
+  confirm_note: "Reopened. TEST-ASE-075 exists in editor/aseprite/parity/part-a.md (Verifies AC-ASE-053.1), but the WP-27 Completion gate in implementation/work-packages-2.md (line 80) still does not list TEST-ASE-075 or any other test verifying REQ-ASE-053, so no completion gate names a verifying test. The required gate edit was raised as DEF-IMPL-R6-420, which is open. Set resolved once TEST-ASE-075 is in the WP-27 gate."
+  resolution_evidence: "editor/aseprite/parity/part-a.md: new TEST-ASE-075 (Verifies AC-ASE-053.1; inspection script over the Tiled Mode matrix row and the registry, behaviour verified by TEST-ASE-809 and TEST-ASE-810). The WP-27 completion gate in implementation/work-packages-2.md must list TEST-ASE-075; raised as DEF-IMPL-R6-420."
+  resolved_by: conv-r6-ase-a
+  reviewed_by: ""
+- id: DEF-IMPL-R6-420
+  documents: [implementation/work-packages-2.md, editor/aseprite/parity/part-a.md]
+  description: TEST-ASE-075 (new in part A, Verifies AC-ASE-053.1 of REQ-ASE-053) is not in the completion gate of WP-27 (the line listing TEST-ASE-001 to TEST-ASE-074 minus the omitted numbers), so no gate names a verifying test for REQ-ASE-053.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: Add TEST-ASE-075 to the Completion gate of WP-27 in implementation/work-packages-2.md and re-run python tools/specval.py --check.
+  raised_by: conv-r6-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R6-421
+  documents: [editor/aseprite/parity-gaps/session-help.md, editor/aseprite/parity-gaps/view.md, editor/aseprite/parity-gaps/transfer-profile.md, editor/aseprite/parity-gaps/sequence-cli.md]
+  description: Routing assigned to part A the open items DEF-ASE-R5-600, DEF-ASE-R5-601, DEF-ASE-R5-318 and DEF-ASE-R5-668, whose only fix is in editor/aseprite/parity-gaps/ (REQ-ASE-800 to REQ-ASE-810 text, close and recovery wording, SessionState citations, ui:menu and ui:modal citations). Part A has no write access there, so the items remain open and unchanged.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Owner of parity-gaps (part D): apply the required resolutions of DEF-ASE-R5-600 (confirmed close per ADR-0869 and persistence/closed-documents.md, no word force), DEF-ASE-R5-601 (qry:autosave.recoverable, cmd:autosave.recover, REQ-PER-120, AC-PER-120.1), DEF-ASE-R5-318 (SessionState.closed_retention_min, commands.md 5 step 4a, SessionState.tiled_mode keyed by (document, sprite)) and DEF-ASE-R5-668 (cite the ui:menu and ui:modal identifiers, remove requested from UI), then re-run python tools/specval.py --check --area ASE.'
+  raised_by: conv-r6-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R5-600
+  status: open
+  confirm_note: "not handled"
+- id: DEF-ASE-R6-422
+  documents: [decisions/ADR-0463.md, decisions/ADR-0466.md, decisions/ADR-0489.md, decisions/ADR-1152.md, decisions/ADR-0495.md, decisions/README.md]
+  description: Routing assigned to part A the open items DEF-ASE-R2-439, DEF-ASE-R3-342, DEF-ASE-R3-362, DEF-ASE-R4-450, DEF-ASE-R4-451, DEF-ASE-R5-317 and DEF-ASE-R5-421, which are status notes and README rows in decisions/. Part A may write only new ADRs, so none of them can be resolved by part A. Current state read in this round - ADR-0463 status accepted with the k-cycle repeat sentence, ADR-0495 status accepted, README row for ADR-0495 without supersession by ADR-0760, ADR-0489 and ADR-1152 without reciprocal notes.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Owner of the decision files (part C for ADR-0463 and ADR-0466 under ADR-0488, ARCH for ADR-0495 and decisions/README.md, part C or the coordinator for ADR-0489 and ADR-1152 notes): add the Status notes and the README status column entries named in the seven items, then re-run python tools/specval.py --check.'
+  raised_by: conv-r6-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

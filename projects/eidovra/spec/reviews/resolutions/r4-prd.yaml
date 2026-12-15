@@ -1,0 +1,8 @@
+# Round-4 convergence resolutions, area PRD (author label conv-r4-prd).
+# Work list r4-prd.txt: section A has no items, section B has no open deficiencies assigned to PRD,
+# section D has no validator errors located in requirements/ files.
+# Section C: R10.2 (contract amendments, ADR-0017) and R10.4 (panel ids) were checked against
+# spec/requirements/product*.md. The files cite no ui:panel ids, no withdrawn or aliased panel names,
+# no tolerance-based GPU acceptance and no superseded contract row, so no requirement text changed.
+# No new deficiencies were raised for other areas.
+[]

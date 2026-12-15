@@ -1,0 +1,322 @@
+- id: DEF-PERF-R7-480
+  documents: [performance/measurement.md, performance/budgets.md, performance/budgets-interactive.md, performance/budgets-scale.md]
+  description: 'Whole-run budgets have no defined verdict. measurement.md section 2.1 says that for whole-run quantities "n = N runs means N process runs, each contributing one value". AC-PERF-060.2 says "Every budget verdict is computed from three independent process runs". REQ-PERF-061 says the verdict is "the median over three runs of the run-level p95". Yet the startup, open and compile criteria state a p95 over n values of one set: AC-PERF-010.1 "over n = 20 runs (process launches ...)", AC-PERF-065.1 "measured as the 95th percentile of 20 runs", AC-PERF-029.2 "over n = 5 runs", AC-PERF-018.4 "over n = 10 runs". If one process launch is one run, its run-level p95 is that single value, so the verdict becomes a median of three launches rather than a p95 of 20. AC-PERF-018.2 also compares with "the p95 of AC-PERF-017.1 measured in the same run", although AC-PERF-017.1 is n = 20 cold runs, so "the same run" has no defined meaning.'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'For whole-run quantities define what one run is (a set of N launches, or one launch), the run-level statistic and how the three-run median applies to it. State the verdict of each whole-run criterion (AC-PERF-010.1, 010.2, 010.3, 015.4, 018.4, 028.1, 029.2, 065.1, 066.1) in those terms, and define "the same run" in AC-PERF-018.2.'
+  raised_by: final-r7-perf
+  status: open
+  resolution_evidence: >-
+    performance/measurement.md section 2.1 (a whole-run criterion names its run; n = N is the size of one run set; the verdict is the median over three run sets, ADR-1080), section 3 and sections 2.1 and 6 (REQ-PERF-061, AC-PERF-060.2, AC-PERF-061.1 use run sets). performance/budgets.md AC-PERF-065.1 and AC-PERF-066.1; performance/budgets-interactive.md AC-PERF-010.1, 010.2, 010.3, 015.4, 016.4 and 028.1; performance/budgets-scale.md AC-PERF-018.4 and AC-PERF-029.2 each state the run, the run-set size and the median-of-three verdict. AC-PERF-018.2 "measured in the same run" is replaced by a comparison with the verdict value of AC-PERF-017.1.
+  resolved_by: fixer-r7-perf
+  reviewed_by: ""
+  confirm_note: 'Reopened by verify-r7-perf. The listed criteria now name their run, run-set size and median-of-three verdict, but measurement.md section 2.1 says every whole-run criterion states its verdict in those terms (ADR-1080), and the unlisted whole-run criteria still do not: budgets-scale.md AC-PERF-017.1 (n = 20 cold runs), AC-PERF-020.3 (n = 5 runs), AC-PERF-022.3 (n = 100 runs), AC-PERF-022.4 (n = 30 runs each), AC-PERF-022.5 (n = 30 runs), AC-PERF-029.1 (n = 20 runs), AC-PERF-029.3 (n = 20 runs); budgets-interactive.md AC-PERF-015.1 (n = 100 runs) and AC-PERF-015.2 (n = 30 runs). Each needs a stated run, its run-set size and the verdict (median over three run sets), or an explicit statement that it is not a whole-run quantity.'
+- id: DEF-PERF-R7-481
+  documents: [performance/hardware.md, performance/measurement.md]
+  description: 'The class rows are both equalities and minimums. hardware.md section 3 says "Every row is an equality, including the physical core count" and "A machine that differs in any row is not an instance of the class", but its rows are minimums: "Installed memory ≥ 32 GiB", "Sustained clock, all cores ≥ 4.0 GHz", "GPU memory ≥ 8 GiB dedicated". Section 2 names the fields memory_bytes_min and sustained_ghz_min. Section 3a says RUN-REF-1 realizes HW-A when its probe record "equals every named row", and AC-PERF-001.1 treats a single-field change, such as the clock, as a mismatch. Under the minimum reading a 64 GiB or 5.0 GHz machine is HW-A; under the equality reading it is unmatched. An implementer of the probe comparator must choose one.'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'State for each row whether it is an equality, a minimum or a range. Make section 3, the field types of section 2, the probe comparator of AC-PERF-001.1 and the RUN-REF-1 matching rule of section 3a agree with that statement, and give the mismatch cases of AC-PERF-001.1 for each row type.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/hardware.md section 3 (each row typed equality, minimum or set; the sentence that every row is an equality is replaced), section 3a (RUN-REF-1 satisfies its named rows under their types), AC-PERF-001.1 (12 mismatch cases, one row failed under its type) and AC-PERF-001.2 (records exceeding the minimum rows are matched). ADR-1077.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-482
+  documents: [performance/budgets.md, performance/techniques-incremental.md, performance/tests.md]
+  description: 'The job variant list is incomplete. budgets.md section 2 says the step bound "applies to every JobKind variant" and that the list governing it is "the closed enumeration of architecture/effects-jobs.md section 3.2 (thirteen variants, rulings-r1 R2.7)". effects-jobs.md section 3.2 has fourteen rows, including "| `Geometry` | GEO |" with input GeometryJob, and effects-jobs.md line 310 says "The enum has fourteen unit variants (ADR-0142)". techniques-incremental.md section 4 has no Geometry row, so Geometry has no counted unit, no reference input and no step bound. AC-PERF-045.1 ("the thirteen JobKind variants", "13 of 13") and TEST-PERF-030 ("all thirteen JobKind variants") therefore leave one variant unbounded, and budgets.md says a variant outside the list "has no step bound and no verdict until ARCH adds it".'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'Add a Geometry row to the table of techniques-incremental.md section 4 (its unit, the counting owner GEO, and a reference input with its counted total). Change "thirteen" to "fourteen" in budgets.md section 2, techniques-incremental.md sections 4 and 13, AC-PERF-045.1 and TEST-PERF-030, and add the Geometry reference input to AC-PERF-045.1.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/techniques-incremental.md section 4: new Geometry row (unit one triangle visited, counting owner GEO, reference input WL-GEO-CHK with 2 093 058 counted units); "thirteen" changed to "fourteen" in section 4 and in AC-PERF-045.1 (14 of 14, WL-GEO-CHK added to the reference inputs). performance/budgets.md section 2 (fourteen variants), performance/tests.md TEST-PERF-030 (all fourteen). performance/workloads.md section 3 row WL-GEO-CHK. ADR-1082. The counter itself is raised as DEF-GEO-R7-895.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-483
+  documents: [performance/budgets-scale.md, performance/budgets.md]
+  description: 'AC-PERF-019.2 contradicts the physics figure that PERF claims to adopt unchanged. It requires "A command advancing WL-PHY-A by 8 steps inline takes at most 8 ms at p95 on HW-A". physics/performance.md section 4 has the row "Inline command | 5 steps of scene A (INLINE_STEP_LIMIT) | at most 8 ms total inside the command (5 × 1.5 ms = 7.5 ms)". budgets-scale.md section 3 says PERF "adopts them without change". At the step bound of AC-PERF-019.1 (1.5 ms per step), 8 steps take 12 ms, so AC-PERF-019.2 cannot pass whenever AC-PERF-019.1 passes.'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'Change AC-PERF-019.2 to the PHY inline case of INLINE_STEP_LIMIT steps (5 steps, 8 ms), or record a decision with PHY that changes the step count or the inline bound. Restate the criterion so its step count and bound are consistent with AC-PERF-019.1.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/budgets-scale.md AC-PERF-019.2 now measures the PHY inline case: INLINE_STEP_LIMIT (5) steps in at most 8 ms at p95 on HW-A (5 x 1.5 ms = 7.5 ms, physics/performance.md section 4). Commands above INLINE_STEP_LIMIT are stated to run as jobs. AC-PERF-019.1 is unchanged.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-484
+  documents: [performance/memory.md, performance/budgets.md, performance/_interfaces.md]
+  description: 'The render memory figures behind the job-peak criteria contradict REN. memory.md section 3 gives a G-buffer of "width × height × 14.125 bytes" and fragment lists of "about 40 bytes each", and says "The declared peak of a render job is the formula of this section". rendering/pipeline.md section 12 defines P = W*H*B_pix + F*B_frag + channels with B_pix = 29 and B_frag = 24, and output-outlines-transparency.md says "The record is 24 bytes". The word "about" also leaves the declared peak of AC-PERF-031.2 inexact. budgets.md gives JOB_BYTE_BUDGET_BROWSER = 256 MiB, while ADR-0418 defines RENDER_BYTE_BUDGET = 1 GiB "identical on every platform", which pipeline.md applies to wasm32. Under the REN formula with F = 8 fragments per pixel, a 1024 × 1024 render plans about 232 MB before shading and colour buffers, which is under 256 MiB, so the premise of AC-PERF-031.1 (that these requests exceed JOB_BYTE_BUDGET_BROWSER) does not hold. budgets.md also defines a second constant for the same render budget, against AC-PERF-027.2.'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'Replace the formula of memory.md section 3 with REN planned-bytes formula (B_pix, B_frag, channels, shading and colour buffers, exact integers). Make the browser render budget agree with ADR-0418 or record a decision that changes it. Reconcile AC-PERF-031.1 with the corrected arithmetic, and remove the duplicate constant or cite the single definition.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/memory.md section 3: the REN formula P = W*H*B_pix + F*B_frag + channels + R replaces the 14.125-byte and about-40-byte figures (B_pix 29, B_frag 24, F capped by MAX_FRAGMENT_ENTRIES, shading 4 bytes, colour 1 or 4 bytes), with worked values 240 123 904 bytes at 1024 x 1024 and 557 842 432 bytes at 2048 x 2048. performance/budgets.md section 2: JOB_BYTE_BUDGET_NATIVE row removed, so the native value is RENDER_BYTE_BUDGET of REN; JOB_BYTE_BUDGET_BROWSER kept as the browser profile threshold. AC-PERF-031.1 and TEST-PERF-023 use 2048 x 2048 requests whose P exceeds 256 MiB. ADR-1079. Applying the browser threshold in REN is raised as DEF-REN-R7-892.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-485
+  documents: [performance/_interfaces.md, performance/techniques-structural.md, performance/techniques-incremental.md, rendering/_interfaces.md]
+  description: 'PERF depends on REN operations that REN does not specify. performance/_interfaces.md (Consumes, REN) requires "Canonical flatten of one 64 × 64 tile (Render kind, FlattenedTileKey) and the stripe entry point of a view", and techniques-structural.md AC-PERF-042.1 says "REN provides the stripe entry point". No file under rendering/ contains the word "stripe", and rendering/_interfaces.md lists only PERF memory and atlas items for PERF. The tile flatten used by the inline dab path (input-to-photon.md section 2) and AC-PERF-050.3 is a RAS flatten (raster/compositing.md). Without a defined stripe entry point and tile flatten, AC-PERF-042.1, the Render kind of techniques-incremental.md section 1 and the stripe job steps of section 4 have no function to test.'
+  severity: high
+  subsystem: REN
+  required_resolution: 'REN specifies the tile-flatten and stripe entry points in rendering/ with signatures, error codes and a row in its _interfaces.md PERF Consumes entry. Alternatively PERF names the existing RAS flatten and the existing REN render operation and restates AC-PERF-042.1 and AC-PERF-050.3 on them.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/techniques-structural.md AC-PERF-042.1 names the stripe as the 64-row band step of REN's CanonicalRender job (rendering/rasterization.md section 7, rendering/pipeline.md section 1), tested by concatenating band-step outputs; performance/techniques-incremental.md section 1 names the RAS flatten (raster/compositing.md section 7) for the tile; performance/_interfaces.md Consumes rows for RAS and REN name these owners. ADR-1084. The observability of band-step outputs is raised as DEF-REN-R7-893.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-486
+  documents: [performance/budgets-interactive.md, performance/budgets.md]
+  description: 'AC-PERF-014.5 contradicts AC-PERF-016.4 and itself. Clause (b) names "the set-duration transaction of AC-PERF-016.4" as an inline command applied in the native frame loop. AC-PERF-016.4 defines that transaction as one cmd:txn.apply setting cmd:frame.set_duration on all 200 frames, so it has 200 sub-commands. Clause (c) requires "zero transactions with more than UI_INLINE_TXN_COMMANDS_MAX (100) sub-commands applied in the native frame loop", and budgets.md section 2 defines that constant as "Largest transaction the native frame loop applies inline". Clause (b) also applies each command bound, which is a p95 bound in AC-PERF-012.1, AC-PERF-015.3 and AC-PERF-016.4, to every frame interval with "zero exceptions".'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'Decide whether the 200-frame set-duration transaction runs inline, as a job or in the headless host. Make clauses (b) and (c) of AC-PERF-014.5 and AC-PERF-016.4 agree with that decision, and state the statistic (per frame, or p95 over runs) that clause (b) uses for each command bound.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/budgets-interactive.md AC-PERF-014.5: clause (b) lists the three inline commands (stroke commit 50 ms, whole-canvas fill 200 ms, 100-update transaction 50 ms) with a per-application frame statistic, and clause (c) stays; the 200-sub-command set-duration transaction is excluded from the frame loop. AC-PERF-016.4 is measured through the headless host. ADR-1081. The MCP routing rule is raised as DEF-MCP-R7-898.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-487
+  documents: [performance/hardware.md, performance/tests.md]
+  description: 'AC-PERF-002.2 cannot be verified by the method stated for it. hardware.md AC-PERF-002.2 says "Injected competing load in 10 of 10 test runs voids all 10". tests.md TEST-PERF-003, the method for AC-PERF-002.1 and AC-PERF-002.2, says "Recorded utilisation traces (captured once from a host, stored as fixtures) are replayed through the gate''s sampler" and "No load is generated on the host." Replaying stored traces does not inject competing load into a run, so the criterion and its test method disagree.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'Choose one method and state it in both places. Either replay a fixed set of recorded load traces that are defined as the injected load, or require a controlled injected load in the verification run. Update AC-PERF-002.2 and TEST-PERF-003 to match.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/hardware.md AC-PERF-002.2 uses a fixed set of ten recorded load traces as the injected load, each replayed as the load of one run and voiding it; performance/tests.md TEST-PERF-003 names the same traces as the injected load, with start decisions from recorded idle traces. No load is generated on the host.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-488
+  documents: [performance/measurement.md]
+  description: 'The clock read that produces frame intervals has no allowed module. measurement.md section 3 defines FrameSample.sampled_at as a "boundary clock reading", and frame_ms as the interval between presents "measured at the boundary ... with the clock of section 7". REQ-PERF-063 and AC-PERF-063.1 list the only modules that may read a clock (the harness, the platform event-delivery timing modules, the eidovra-ui input-translation module, the eidovra-runtime dispatch loop and wake-up adapter, and the eidovra-gpu timing module), and state that stamp reads exist only under the perf-stamps feature. The performance panel needs FrameSample values in release builds, where perf-stamps is off, and no listed module is named as the frame sampler. An implementer cannot tell where the release-build clock read occurs or whether AC-PERF-063.1 permits it.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'Name the frame-sampler module in REQ-PERF-063 and AC-PERF-063.1 and state whether its clock read is compiled under perf-stamps. Alternatively define frame_ms from the t4 stamp in a feature-independent way and say which module reads it.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/measurement.md section 3 names the frame sampler, the timing module of eidovra-gpu, which reads the clock for FrameSample.sampled_at and frame_ms in every build; REQ-PERF-063 and AC-PERF-063.1 separate stamp reads t0 to t4 (under perf-stamps) from the frame-boundary read. ADR-1078. performance/_interfaces.md REN row names the frame sampler.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-489
+  documents: [performance/tests.md, performance/budgets.md]
+  description: 'TEST-PERF-020 states "unit for the 20 values", while REQ-PERF-027 and AC-PERF-027.1 require all 21 constants of the budgets.md section 2 table ("21 of 21 constants equal"). The table in budgets.md section 2 has 21 rows.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'Change "the 20 values" in TEST-PERF-020 to the 21 constants of budgets.md section 2.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    The duplicate render constant of DEF-PERF-R7-484 was removed, so the table of performance/budgets.md section 2 has 20 rows. AC-PERF-027.1 reads "20 of 20", AC-PERF-027.2 reads "20 values" and TEST-PERF-020 reads "the 20 values", so the count and the table agree; the value 21 of the defect counted the removed duplicate. performance/_interfaces.md Provides row reads 20 constants. ADR-1079.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-490
+  documents: [performance/workloads.md]
+  description: 'AC-PERF-003.1 requires that "Each workload of section 3 is built 3 times on HW-A and once on HW-C-GPU" and states "Zero differences over 14 workloads (56 builds)". The section 3 catalogue defines 26 workload identifiers (WL-SPR-A, WL-SPR-I, WL-LRG, WL-STK, WL-UNDO-100, WL-UNDO-1000, WL-MCP, WL-DAB-LRG, WL-FOR-S, WL-FOR-M, WL-FOR-L, WL-GEN, WL-GEN-EDIT, WL-LIB, WL-CMP, WL-VIEW, WL-CAN-256, WL-CAN-VIEW, WL-ASSET-MAX, WL-PHY-A, WL-PHY-B, WL-RIG-AUTO, WL-ANI-BAKE, WL-ANI-CURVE, WL-PACK-A, WL-OPEN-HIST). The set of workloads that the replay covers is therefore not defined.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'State the workloads covered by AC-PERF-003.1 by identifier and the build count that follows from that list, or change "each workload of section 3" to the 14-item set and name it.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/workloads.md AC-PERF-003.1 names the replay set by identifier: WL-SPR-A, WL-SPR-I, WL-LRG, WL-STK, WL-UNDO-100, WL-MCP, WL-DAB-LRG, WL-FOR-S, WL-GEN, WL-LIB, WL-CAN-256, WL-ASSET-MAX, WL-RIG-AUTO and WL-ANI-CURVE (14 workloads, 56 builds); AC-PERF-003.2 refers to the same set; a workload outside the set is recorded at its first budget run.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-491
+  documents: [performance/budgets.md, performance/workloads.md]
+  description: 'AC-PERF-065.1 in budgets.md section 3 describes WL-PACK-A as "1 000 000 Object records, each with a 256-byte payload, file length about 256 MiB". workloads.md defines the WL-PACK-A payload as "212 bytes" and the record as 24 + 212 + 32 = 268 bytes, a file of 268 000 000 bytes. A 256-byte payload would give 312 000 000 bytes (about 298 MiB), so the workload definition matches the stated file size and the criterion text does not.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'Correct AC-PERF-065.1 to the 212-byte payload and 268-byte records of WL-PACK-A, or record a workload change under a new workload identifier.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/budgets.md AC-PERF-065.1 states the WL-PACK-A payload of 212 bytes, records of 268 bytes (24 + 212 + 32), a file of 268 000 000 bytes plus the pack-format header, about 256 MiB, matching performance/workloads.md WL-PACK-A.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-492
+  documents: [performance/workloads.md, architecture/crate-graph.md]
+  description: 'The crate name eidovra-fixtures has two meanings. workloads.md (header and section 1) says "The fixture code lives in eidovra-fixtures (crate graph)", and ADR-1051 places the reference workload builders there. The crate-graph row for eidovra-fixtures (kind tool, owner ARCH) says "The deliberately violating fixture crates of archlint.md. Never published." The workload builders are therefore not placed in a crate whose described purpose matches them, and the harness and tests depend on that crate.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Give the reference workload builders their own tool crate with a crate-graph row owned by PERF, or amend the eidovra-fixtures row to state both purposes. Update workloads.md to name the crate that the row defines.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/workloads.md names the builders' tool crate eidovra-workloads (header, section 1 Version, WL-PACK-A, the notes of section 3, INV-PERF-002); performance/tests.md, performance/index.md and performance/_interfaces.md name the same crate; ADR-1076 records the placement. The crate-graph row that the crate needs is raised as DEF-ARCH-R7-890.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-493
+  documents: [performance/input-to-photon.md, performance/_interfaces.md]
+  description: 'The presentation configuration that the brush bound depends on has no owning specification. input-to-photon.md section 1 says the interactive surface "is configured with present_mode = Fifo and desired_maximum_frame_latency = 1, and its swapchain texture is acquired inside S4 (ADR-1064)", and AC-PERF-011.4 requires that configuration. performance/_interfaces.md assigns "Presentation configuration (present_mode = Fifo, desired_maximum_frame_latency = 1, texture acquisition inside S4, ADR-1064)" to PLAT. No file under platforms/ or rendering/ contains present_mode or desired_maximum_frame_latency; those names appear only in ADR-1064 and in performance/. No platform or GPU specification requires the host to set them.'
+  severity: medium
+  subsystem: PLAT
+  required_resolution: 'PLAT states the presentation configuration (present mode, maximum frame latency, texture acquisition rule) in platforms/, and REN gpu-architecture.md refers to it. If PLAT already owns it, PERF cites the PLAT section in its _interfaces.md row.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/input-to-photon.md section 1 states that PLAT owns the presentation configuration and must state it in platforms/; performance/_interfaces.md PLAT row cites that owner entry. PERF relies on the ADR-1064 values until PLAT states them. The owner's statement is raised as DEF-PLAT-R7-894.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-494
+  documents: [performance/tests.md, performance/techniques-gpu.md]
+  description: 'TEST-PERF-008 says the per-dispatch timings "are a REN obligation (rendering/gpu-architecture.md section 4 times graph passes only; raised as DEF-REN-R5-615)", and techniques-gpu.md section 4 says the same. rendering/gpu-architecture.md type:PassTimings defines "dispatches: Vec<(SmolStr, u64)>" as "visibility-path dispatch name and elapsed microseconds", and rendering/commands.md qry:render.pass_timings returns "the per-dispatch entries (cs_depth_max, cs_ordinal_min, cs_resolve, and cs_shadow_depth_max when G2 ran)". The per-dispatch timing that AC-PERF-054.4 and TEST-PERF-008 read is therefore already specified by REN, and the statement that it is missing is out of date.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'Remove the statement that REN does not provide per-dispatch entries from TEST-PERF-008 and techniques-gpu.md section 4. Cite qry:render.pass_timings and PassTimings.dispatches, and name the dispatch entry used for each of cs_depth_max, cs_ordinal_min, cs_resolve and cs_shadow_depth_max.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/tests.md TEST-PERF-008 and performance/techniques-gpu.md section 4 cite PassTimings.dispatches (rendering/gpu-architecture.md section 4), read through qry:render.pass_timings (rendering/commands.md), with the entries cs_depth_max, cs_ordinal_min, cs_resolve (G1) and cs_shadow_depth_max (G2); the statement that the entries are a REN obligation is removed. The same change resolves DEF-PERF-R6-390 (routing list).
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-495
+  documents: [performance/techniques-incremental.md, performance/techniques-structural.md]
+  description: 'techniques-incremental.md section 1 gives the canonical render stripe as "One stripe of 64 raster rows of the view (CHUNK_LEN rule of techniques-structural.md section 3)". techniques-structural.md section 3 defines a canonical render stripe as "64 raster rows" and defines CHUNK_LEN as the generator reduction chunk of "1024 items". No CHUNK_LEN rule governs stripes.'
+  severity: low
+  subsystem: PERF
+  required_resolution: 'Replace "CHUNK_LEN rule" in techniques-incremental.md section 1 with the stripe rule of techniques-structural.md section 3 (64 raster rows).'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/techniques-incremental.md section 1 table: the canonical render stripe is the stripe rule of performance/techniques-structural.md section 3 (64 raster rows); the CHUNK_LEN reference is removed.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-496
+  documents: [performance/parallelism.md]
+  description: 'The fixed_tree_reduce block in parallelism.md section 2 documents "items.len() must equal tree.n", but no error is defined for a mismatch. The function reads the sequence from items and never uses tree.n, so a caller that passes a mismatched tree gets a result whose grouping is not the one the tree describes, and no error is returned.'
+  severity: low
+  subsystem: PERF
+  required_resolution: 'Either return a typed error from fixed_tree_reduce when items.len() differs from tree.n, or remove tree.n from the signature and derive the tree from items.len(). State the chosen rule in parallelism.md section 2.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/parallelism.md sections 2 and 2.1: fixed_tree_reduce takes items and op only and derives ReductionTree::new(items.len()), so no tree argument can mismatch; fixed_tree_reduce_parallel takes items, op and pool. performance/_interfaces.md Provides row updated. ADR-1075 amends the signature of ADR-1065. The principal's action on ADR-1065 is raised as DEF-ARCH-R7-896.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R7-497
+  documents: [performance/index.md, performance/hardware.md]
+  description: 'index.md section 16 says "Native: HW-A and HW-B on Windows 11 x64 (and Linux with Vulkan for HW-A)". hardware.md section 3 and ADR-1071 give the HW-A OS row as "Windows 10 build 19045 or later, or Windows 11, both x64; Linux x86-64 with Vulkan", which is the row that governs class identity and admits RUN-REF-1.'
+  severity: low
+  subsystem: PERF
+  required_resolution: 'Update index.md section 16 to match the HW-A OS row of hardware.md section 3.'
+  raised_by: final-r7-perf
+  status: resolved
+  resolution_evidence: >-
+    performance/index.md section 16 gives HW-A as Windows 10 build 19045 or later, or Windows 11, both x64, or Linux x86-64 with Vulkan, and HW-B as Windows 11 x64, as in hardware.md section 3 and ADR-1071.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-PERF-R6-390
+  status: resolved
+  resolution_evidence: >-
+    performance/techniques-gpu.md section 4 and performance/tests.md TEST-PERF-008 cite PassTimings.dispatches of type:PassTimings (rendering/gpu-architecture.md section 4) and qry:render.pass_timings (rendering/commands.md) for the per-dispatch p95 of AC-PERF-054.4 and the dispatch counts of AC-PERF-054.6; the statement that the entries are a REN obligation raised as DEF-REN-R5-615 is removed.
+  resolved_by: fixer-r7-perf
+  reviewed_by: verify-r7-perf
+- id: DEF-ARCH-R7-890
+  documents: [architecture/crate-graph.md, performance/workloads.md]
+  description: 'The reference workload builders are placed in the tool crate eidovra-workloads (ADR-1076, owner PERF), which has no row in the crate graph. The eidovra-fixtures row describes only the archlint violating fixtures.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Add a tool-crate row for eidovra-workloads owned by PERF, outside the functional core, with its dependency edges, and state in the eidovra-fixtures row that it holds only archlint fixtures.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R7-891
+  documents: [architecture/effects-jobs.md, architecture/_interfaces.md]
+  description: 'The budget table of effects-jobs.md and the PERF row of architecture/_interfaces.md cite JOB_BYTE_BUDGET_NATIVE (1 GiB) as a PERF constant. PERF withdrew that constant (ADR-1079), because its value is RENDER_BYTE_BUDGET of rendering/pipeline.md section 12 (ADR-0418).'
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Replace JOB_BYTE_BUDGET_NATIVE with RENDER_BYTE_BUDGET (REN, ADR-0418) in both places, and keep JOB_BYTE_BUDGET_BROWSER as the PERF browser render threshold.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R7-892
+  documents: [rendering/pipeline.md]
+  description: 'Section 12 applies RENDER_BYTE_BUDGET of 1 GiB on every platform and defines no browser threshold. ADR-1079 gives the browser profile a render threshold of JOB_BYTE_BUDGET_BROWSER (256 MiB) under ADR-0418 clause 3, so a browser render whose planned bytes lie between 256 MiB and 1 GiB has no defined refusal.'
+  severity: high
+  subsystem: REN
+  required_resolution: 'State in section 12 that a render on the browser profile is refused with err:render.limit_exceeded (limit memory) when P exceeds JOB_BYTE_BUDGET_BROWSER, state the profile of each threshold, and state that F is the fragment entry count capped by MAX_FRAGMENT_ENTRIES.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R7-893
+  documents: [rendering/rasterization.md, rendering/pipeline.md]
+  description: 'AC-PERF-042.1 compares the concatenated outputs of the 64-row band steps of the CanonicalRender job with the whole-frame output. The rasteriser specifies equality of band execution for any worker count but not that each band step delivers its output rows to the job adapter in observable form.'
+  severity: medium
+  subsystem: REN
+  required_resolution: 'State that each band step of CanonicalRender delivers the output rows of its band, that the concatenation in band order equals the whole-frame output for every worker count, and name the job-adapter step output that carries them.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R7-894
+  documents: [platforms/, performance/input-to-photon.md]
+  description: 'The interactive surface configuration present_mode = Fifo, desired_maximum_frame_latency = 1 and texture acquisition inside stage S4 (ADR-1064) is needed by the brush bound of AC-PERF-011.4. No file under platforms/ or rendering/ states it; the names appear only in ADR-1064 and in performance/.'
+  severity: medium
+  subsystem: PLAT
+  required_resolution: 'State the presentation configuration (present mode, maximum frame latency, texture acquisition rule) in platforms/, and have the REN gpu-architecture section that presents the surface refer to it.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GEO-R7-895
+  documents: [geometry/commands.md, geometry/index.md]
+  description: 'The GeometryJob forms of commands.md section 5 have no counted unit. PERF defines the unit of Geometry as one triangle visited by the CheckMesh pass (ADR-1082) and needs GEO to count it for the step bound of AC-PERF-045.1.'
+  severity: medium
+  subsystem: GEO
+  required_resolution: 'Provide the triangle visitor counter of the CheckMesh pass, state that one step reports at most JOB_STEP_BUDGET_UNITS units, and state the counted total of CheckMesh on the largest grid within MAX_MESH_VERTICES.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R7-896
+  documents: [decisions/ADR-1065.md, architecture/crate-graph.md]
+  description: 'ADR-1065 gives fixed_tree_reduce a tree parameter that the function never reads. ADR-1075 (performance area) removes that parameter and derives the tree from the input length. ADR-1065 is in the principal range and still states the old signature.'
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'The principal records ADR-1065 as superseded in part by ADR-1075 for its signature; no other change follows.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R7-897
+  documents: [performance/measurement.md]
+  description: 'ADR-1080 makes a whole-run criterion with n = N use 3N runs in three run sets. The stack gate and its run budget do not yet count these runs or keep each run set separately in the run log.'
+  severity: low
+  subsystem: VER
+  required_resolution: 'The stack gate counts the 3N runs of each whole-run criterion of the performance tier in its run budget, and its run log stores each run set separately.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R7-898
+  documents: [mcp/]
+  description: 'AC-PERF-014.5(c) and ADR-1081 require that a transaction of more than UI_INLINE_TXN_COMMANDS_MAX (100) sub-commands is not applied in the native frame loop and runs in the headless host or as a job. The MCP area does not state this routing.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'State in the cmd:txn.apply tool description that a transaction of more than 100 sub-commands is routed to the headless host or to a job, never to the native frame loop.'
+  raised_by: fixer-r7-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

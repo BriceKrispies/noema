@@ -1,0 +1,386 @@
+# Round 3 deficiencies raised by the scenario writer for SCN-05 (Autonomous MCP workflow), label write-r3-scn-05.
+# Each entry is for the owning area; none is resolved by SCN. Numbering starts at 875 for round 3.
+- id: DEF-PER-R3-875
+  documents:
+    - spec/reference-scenarios/SCN-05-autonomous-mcp.md
+    - spec/data-model/project-document.md
+    - spec/rendering/art-direction/materials-patterns.md
+    - spec/mcp/agent-sessions.md
+    - spec/persistence/revisions-branches.md
+  description: "SCN-05 step 15 corrects the bars pattern with cmd:material.pattern_update on a pattern that lives in ProjectState Libraries.patterns (data-model/project-document.md). Branches and their revisions are document-scoped (agent-sessions.md section 1 and 5.1, REQ-MCP-040 isolation). A project library edit made on an agent branch is therefore not isolated: it would be visible on main before promote, which contradicts the isolation the agent-sessions model promises and that SCN-05 REQ-SCN-501 checks. No document-scoped way to change a stripe duty exists (the grammar exposes only instance overrides, fauna 05 section 3.4)."
+  severity: high
+  subsystem: PER
+  required_resolution: "Decide the scope of library entries that a branch may change. Either branch-scope the pattern (and material) library per branch, or give the correction a document-scoped carrier (an override tier of EDIT, or a generator instance parameter bound to the pattern) and state which revision records it. Name the chosen commands and their revision behaviour in persistence/revisions-branches.md and data-model/project-document.md, then re-point SCN-05 step 14 and 15 to them."
+  raised_by: write-r3-scn-05
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R3-876
+  documents:
+    - spec/mcp/worked-session.md
+    - spec/reference-scenarios/SCN-05-autonomous-mcp.md
+  description: "mcp/worked-session.md uses names that no area defines and an output format that no area defines. It calls ik_chain_set_length (defined command: cmd:ik.chain_update), material.set_pattern_contrast (no such command; cmd:material.pattern_update takes a PatternSpec with no contrast field), generator.set_parameter (defined command: cmd:generator.instance_set_params), rig.skeleton and validate.asset as query names (defined: qry:asset.get, qry:rig.evaluate, qry:validate.asset), ik.target_out_of_reach (no such issue code; reach is IkReport.reached from qry:rig.evaluate) and creatures/creature-01.glb (no glTF target exists; EXP's engine output is the RuntimePackage erf.json package, export/runtime-format.md section 1)."
+  severity: medium
+  subsystem: MCP
+  required_resolution: "Make worked-session.md use the defined command, query and export names of SCN-05 (reference-scenarios/SCN-05-autonomous-mcp.md part 1 steps 4 to 19) or state that it is an illustrative sketch that SCN-05 supersedes. Re-run specval --check --area MCP after the change."
+  raised_by: write-r3-scn-05
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RIG-R3-877
+  documents:
+    - spec/rigging/commands.md
+    - spec/rigging/pixels-validation.md
+    - spec/rigging/ik.md
+    - spec/reference-scenarios/SCN-05-autonomous-mcp.md
+  description: "SCN-05 steps 12 and 13 assume that an IK chain that cannot reach its target is visible to an agent through the validation path (qry:validate.asset, qry:rig.validate). The rule set of pixels-validation.md (V01 to V15 and the section 4 warnings) has no reach rule, and RigIssue carries no reach code. Reach is reported only as IkReport.reached and error by qry:rig.evaluate. An agent that validates an asset therefore sees no failure for an unreachable chain, so the articulation check of SCN-05 depends on a second query that the validation report does not mention."
+  severity: medium
+  subsystem: RIG
+  required_resolution: "State whether an unreachable chain at the rest pose is a validation warning (a rule code in pixels-validation.md section 4 that qry:rig.validate reports), an error, or deliberately not validated. If it is validated, add the rule and its code to pixels-validation.md and to the RigIssue codes; if not, say so, and SCN-05 keeps the qry:rig.evaluate check."
+  raised_by: write-r3-scn-05
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R3-878
+  documents:
+    - spec/export/compile-pipeline.md
+    - spec/export/runtime-format.md
+    - spec/reference-scenarios/SCN-05-autonomous-mcp.md
+  description: "An export profile has two asset lists that name the same assets: ExportSources.assets (compile-pipeline.md section 1) and the assets of its RuntimePackage target (compile-pipeline.md, ExportTarget::RuntimePackage). The specification does not state whether they must be equal, whether the target list must be a subset of the sources, or what happens when a source is listed but no target names it. SCN-05 step 19 writes both lists with the same two accepted assets, which is one reading among several."
+  severity: medium
+  subsystem: EXP
+  required_resolution: "State the relation between ExportSources.assets and each RuntimePackage and NativePackage target's assets as a validation rule with its error code (for example err:export.profile_invalid with a rule detail), and an AC that checks it. Then SCN-05 step 19 needs no further change, or SCN-05 is adjusted to the stated rule."
+  raised_by: write-r3-scn-05
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-879
+  documents:
+    - spec/verification/golden-snapshot-subjective.md
+    - spec/rendering/art-direction/reference-golden.md
+    - spec/reference-scenarios/SCN-05-autonomous-mcp-2.md
+  description: "SCN-05 names golden records scn-05.creature-01.before.side.256.golden, scn-05.creature-01.after.side.256.golden and the family, locomotion and revision goldens. The golden key is GoldenKey (scene, view, width), and the scene is a reference scene id of reference-scenes.md (art-direction reference-golden.md section on keys). No rule admits a scenario scene (a scene that is not one of the reference scenes), and no rule says whether a non-render golden (family member hashes, locomotion state hash, revision count) is a GoldenRecord with a manifest entry."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Define how a scenario's fixture goldens are keyed: either register scn-05 as a reference scene with its views and width, or define a scenario golden kind with a GoldenKey variant. Also state the record type for non-image values (a hash list, a state hash, a count) and where its manifest entry lives. Then SCN-05 part 2 can cite the exact keys."
+  raised_by: write-r3-scn-05
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-920
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/synthesis/grammars/fauna/05-mammal-families.md, spec/rendering/art-direction/materials-patterns.md, spec/rendering/art-direction/fixtures.md]
+  description: "P4 and step 14 define the bars pattern with circumferential_period_m absent (P4) or 0.09 (step 14). materials-patterns.md (rule R-WRAP and Lattice conversion) requires K = 256 * pixels_per_metre * circumferential_period_m to be a whole number and every t length to divide K, otherwise pattern_lattice returns err:material.pattern_invalid. At pixels_per_metre 16 (default) K is 368.64 and at 32 (the fauna 05 section 3.4 reference value) K is 737.28, so the step 14 dry run cannot return applied false with errors 0 and step 15 cannot apply. P4 and fauna 05 section 3.4 omit the mandatory PatternSpec field. P4 also never fixes the art direction (pixels_per_metre and the rest), which the golden records depend on."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Give each P4 pattern and the step 14 and 15 PatternSpec a circumferential_period_m whose K is whole and divisible by every t length at the pixels_per_metre that P4 fixes; add the art direction fields the goldens read to the preconditions; correct the fauna 05 section 3.4 pattern entries the same way and re-check them against materials-patterns.md Lattice conversion."
+  raised_by: review-r3-scn-05
+  status: open
+  resolution_evidence: "Changed spec/reference-scenarios/SCN-05-autonomous-mcp.md: P4 gives circumferential_period_m 0.0899658203125 for reference-quadruped-bars (K = 256 * 32 * value = 737, whole; Stripes axis U has no t length) and 0.5595703125 for reference-quadruped-spots (K = 4584 = 8 * 573, a multiple of the cell length Q(0.07) = 573). P7 adds the art direction of the fixture (pixels_per_metre 32.0, zoom 1.0, as the reference input ref-quad-patterned). Step 14 and 15 PatternSpec in SCN-05-autonomous-mcp-3.md carry the bars value. NOT changed here: the pattern entries of spec/synthesis/grammars/fauna/05-mammal-families.md section 3.4 lie outside this fixer's files; the fauna owner must add the same circumferential_period_m values and art direction, and this scenario pins its own values meanwhile."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: ""
+  confirm_note: "Reopened: the SCN side is fixed (P4 and steps 14 and 15 carry circumferential_period_m with whole K), but the required fauna correction is not made. fauna/05-mammal-families.md section 3.4 still has no circumferential_period_m (0 matches) and no art direction fields. Only the fauna entries remain open."
+- id: DEF-SCN-R3-921
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/synthesis/grammars/fauna/05-mammal-families.md]
+  description: "Step 4 says the overrides carry every family parameter of fauna 05 section 3.4 and that its table lists 27 values, but the JSON gives five keys. Section 3.4 is a text parameter set, not a table, with 20 family parameters (body_length_m, body_depth_m, body_width_m, neck_length_m, neck_bend_deg, head_length_m, head_radius_m, ear_len_m, tail_length_m, tail_bend_deg, front_upper_m, front_lower_m, hind_upper_m, hind_lower_m, foot_len_m, leg_radius_m, front_attach_t, hind_attach_t, foot_kind, toes) and 4 common parameters. Absent keys take the version defaults, which differ from section 3.4 (body_depth_m default 0.16 against 0.17, hind_upper_m default 0.21 against 0.22), so the base instance and the family hashes of AC-SCN-502.1 cannot be reproduced from the step as written."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Write the complete overrides object of step 4 with the 20 section 3.4 values (and the common parameters if they are overrides), and correct the count in step 4 to 20 family parameters."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "SCN-05-autonomous-mcp-3.md step 4 overrides now carry the 20 family parameters of fauna 05 section 3.4 (body_length_m through toes, values as in section 3.4) and the 4 common parameters (symmetry, scale_jitter, asymmetry, joint_blend_m); the count text reads 20 family parameters, not 27 values."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-922
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/synthesis/commands.md]
+  description: "AC-SCN-502.2 reads the parameter values through qry:generator.inspect, but that query returns Vec<NodeView> and no values (synthesis/commands.md, qry:generator.inspect: 'No values are returned'). The member seeds Seed(20260101).derive(member key) are not returned by any listed query either, so the criterion cannot be checked with the query it names."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Name a query that returns the resolved parameters and the member seed of an instance, with its parameters and result, or restate AC-SCN-502.2 against a query that exists."
+  raised_by: review-r3-scn-05
+  status: open
+  resolution_evidence: "AC-SCN-502.2 in SCN-05-autonomous-mcp-2.md now reads the member configuration by qry:variation.member (its overrides and seed, spec/synthesis/commands.md section 4 and variation.md section 3.4) and states the seed as Seed(20260101).derive(StreamKey::new('variation.member.' + decimal(k))). qry:generator.inspect is no longer named for values."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: ""
+  confirm_note: "Reopened: AC-SCN-502.2 now names qry:variation.member, but TEST-SCN-502 in SCN-05-autonomous-mcp-2.md still reads the member parameter values with qry:generator.inspect, the query that returns no values. The test method must name qry:variation.member."
+- id: DEF-SCN-R3-923
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/mcp/agent-sessions.md, spec/mcp/security.md]
+  description: "AC-SCN-511.1 requires exactly one audit entry for each call of steps 2 to 22, none Pending, with seq 1 to N. Under agent-sessions.md section 6.2 an entry is appended as Pending before the envelope is submitted, so the qry:agent.audit call of step 22 has its own entry Pending when it is read. Step 2 (agent_open) comes from the bootstrap actor before any session exists and no session log receives it (REQ-MCP-025 covers calls with a valid session). Steps 1 and 3 are tools/list, which is not a tool call. Steps 7, 9, 12 and 13 issue multi-item calls, and the criterion does not say whether an entry counts a call or an item, so N is not determined."
+  severity: high
+  subsystem: SCN
+  required_resolution: "State the audit unit (one entry per tool call that reaches decoding with the session's token), state that agent_open is not in the session log, state the outcome of the step 22 read's own entry (or exclude it), and give the expected N for the run."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "AC-SCN-511.1 in SCN-05-autonomous-mcp-2.md fixes the audit unit: one entry per MCP tool call that reaches decoding with the session token (agent-sessions.md 6.2, REQ-MCP-025). agent_open is refused under the bootstrap actor and has no session log; tools/list and resources/read are not tool calls. Expected N for steps 4 to 20 is 30, with the per-step counts stated; the step 21 read's own entry (seq 31) is Pending and excluded."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-924
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/mcp/agent-sessions.md]
+  description: "F9 and AC-SCN-512.2 require every session-requiring tool to return err:agent.session_closed after step 21. Step 22 calls agent_audit after the close and expects entries, citing agent-sessions.md section 3.4 for readability of a closed session's audit. Section 3.4 only retains 1024 closed records in the state view, the host log is lost with the session (section 12), and section 3.2 says a call after closing fails with err:agent.session_closed. No text states that qry:agent.audit is answered on a closed session, so F9 and step 22 cannot both hold."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Decide whether the host-answered qry:agent.audit is exempt from err:agent.session_closed. If it is, state the exemption in agent-sessions.md sections 3.2 and 10 and narrow F9 and AC-SCN-512.2 to session-changing and session-reading tools; if not, move the audit read before step 21. Correct the section 3.4 citation either way."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Steps 21 and 22 are swapped in SCN-05-autonomous-mcp-3.md: qry:agent.audit is step 21, read while the session is open; cmd:agent.close is step 22. F9, AC-SCN-511.1, AC-SCN-512.1, AC-SCN-512.2, TEST-SCN-511, TEST-SCN-512 and the traceability rows for steps 21 and 22 in SCN-05-autonomous-mcp-2.md are updated. The section 3.4 citation is removed from the scenario."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-925
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/mcp/agent-sessions.md]
+  description: "F1 says 'after step 2 of 64 open sessions' and that the audit entry is Rejected. P1 starts with no open session, and no step or fixture opens 63 further sessions (each needs its own token record, replica and branch). A refused agent_open comes from the bootstrap actor, which has no session log (agent-sessions.md section 6.2), so 'the audit entry is Rejected' names no log."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Give the F1 fixture (how the 63 extra sessions are opened and under which policy) and state where a refused agent_open is audited, or change F1's audit statement."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "F1 in SCN-05-autonomous-mcp-2.md names the fixture: 63 further sessions (labels creatures-b01 to creatures-b63, profile exporter-promote, base main) are opened before step 2, and the 65th agent_open is sent by the bootstrap actor. It states that the refused call has no session log (agent-sessions.md 6.2), so no audit entry is claimed."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-926
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/physics/commands.md, spec/mcp/resources.md]
+  description: "F7 needs a sim.step failure at step 700 of the locomotion run, and F8 needs the step 10 render evicted from the derived store. Neither trigger is among the fixtures of P7 or the golden list of part 2, and no input of the creature-01 fixture is named that makes sim.step fail at step 700 or makes the derived store evict a given entry. Without them the failure rows cannot be replayed and err:sim.step_failed with details.step 700 is not reproducible."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Name the injected fixture input for each trigger (an invalid pending input at step 700 applied by the fixture, and a named eviction command or test hook for the derived store) and list them in P7 and the part 2 fixture list."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "F7 in SCN-05-autonomous-mcp-2.md names the injected input F7-input (queued after cmd:sim.step count 699, rejected when applied at step 700) and the nested cause err:sim.input_invalid under err:sim.step_failed with details.step 700 (physics/errors.md). F8 names the eviction: policy.max_bytes set to 0 and evict(store, policy, pinned) with no pinned entry (incremental-computation.md section 4)."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-927
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/export/compile-pipeline.md, spec/mcp/generic-tools.md]
+  description: "F5 is triggered by 'a profile whose destination escapes the export directory'. ExportProfile (compile-pipeline.md section 1) has no destination or path field: the destination is a PLAT FileToken on cmd:export.write, and generic-tools.md section 8 writes only to the profile's configured directory. The trigger cannot be built from the profile type as defined, so the path_refused row has no reproducible input."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "State the containment trigger in terms of defined inputs (a FileToken whose directory lies outside the export root, or a failing ExportName rule) and the code it returns, and align F5 with step 19's containment row."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "F5 in SCN-05-autonomous-mcp-2.md triggers containment with a folder FileToken whose canonical path lies outside the export root and returns err:permission.path_refused with details.rule F-SEC-08 (security/filesystem-scope.md section 2). Step 19 in SCN-05-autonomous-mcp-3.md lists the same code."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-928
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/persistence/commands-history-revision-branch.md, spec/mcp/generic-tools.md]
+  description: "Step 20 and AC-SCN-509.1 expect result.target_head = R3, and step 20 says PER records one revision for the promotion. cmd:branch.fast_forward returns {head: RevisionId}, and its Undo says a promote is a move of the target head 'with an undo entry and no revision'. The result field name and the revision statement both contradict the owner's definition."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Use the owner's result field (head) in step 20 and AC-SCN-509.1, and state the undo-entry-without-revision behaviour; then correct the revision count the run expects after step 20 (or change PER if a revision is intended)."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Step 20 in SCN-05-autonomous-mcp-3.md and AC-SCN-509.1 in SCN-05-autonomous-mcp-2.md use result.head (the field of cmd:branch.fast_forward, persistence/commands-history-revision-branch.md). The undo of the promotion is one undo entry on main with no revision, as that command states; the revision count does not grow."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-929
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/mcp/generic-tools.md, spec/data-model/prefixes.md]
+  description: "Step 20 passes source brn_01HZ7QN0A1B2C3D4E5F6G7H8J9 and target brn_main. brn_main is not a valid identifier (the body is not 26 Crockford base32 characters and contains i). Step 2 never states the BranchId that cmd:branch.create returns for agent/creatures-a-3f9c01ab, so the id in step 20 is derived from no step. promote takes branch names (source_branch, target_branch) while the command takes BranchId values, and the scenario does not state the lookup from name to id."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "State the BranchId that step 2 returns as a named value B, state the lookup of 'main' to its BranchId, and replace brn_main with a valid identifier or with the looked-up value."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "P3 gives the BranchId of main, brn_01HZ7QM0A1B2C3D4E5F6G7H8J9 (M), in SCN-05-autonomous-mcp.md; step 2 returns B = brn_01HZ7QN0A1B2C3D4E5F6G7H8J9 from cmd:branch.create; step 20 in SCN-05-autonomous-mcp-3.md passes both ids and states that the branch names are resolved to these ids. brn_main is removed."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-930
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/data-model/validation.md]
+  description: "Steps 8, 12 and 14 and AC-SCN-504.1 and AC-SCN-505.1 assert errors = 0 in a validation report. data-model/validation.md section 1 defines ValidationReport as { issues } with is_valid(), and RigIssue lists have no errors count either. No field named errors exists, so an implementer must invent the count."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Replace 'errors = 0' with the defined check (no issue of severity Error, or is_valid() true) in steps 8, 12 and 14 and in both ACs, and name the query that returns the report for each step."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "errors = 0 is replaced by ValidationReport.is_valid() (data-model/validation.md section 1; no issue of severity Error) in steps 8, 12 and 14 (SCN-05-autonomous-mcp-3.md), AC-SCN-504.1 and AC-SCN-505.1 (SCN-05-autonomous-mcp-2.md); warnings are allowed."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-931
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/data-model/operations.md, spec/mcp/generic-tools.md]
+  description: "Step 8 composes qry:validate.asset { asset }, but ValidateQuery::Asset takes project, document and asset (data-model/operations.md). The generic validate input is {scope, id} and carries neither project nor document, so the composition cannot be built from the step's arguments."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "State which project and document the generic validate call resolves (the session's document and its project), and list them in the composition of step 8."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Step 8 in SCN-05-autonomous-mcp-3.md composes qry:validate.asset { project prj_01HZ7Q2A8B4C6D8E0F2G4H6J8K, document doc_01HZ7Q3K8M2R5T9V1W3X5Y7Z9A, asset } (the ValidateQuery::Asset payload of data-model/operations.md); the generic validate input supplies the asset id only."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-932
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/mcp/generic-tools.md, spec/rendering/commands.md]
+  description: "Step 10 calls render_preview with frame 0 but records cmd:render.canonical { binding, frames: null }. cmd:render.canonical takes frames: Option<FrameRange> and None renders the whole frame_range, so the job renders every frame, not frame 0, and the request hash of the frame-0 preview is not the one the job stores. generic-tools.md section 7 writes the composition as frames = frame, an integer that is not the payload type."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Define the mapping from frame to the frames payload (a FrameRange with first and last equal to the frame, or the chain rule of rendering/commands.md), correct step 10 and generic-tools.md section 7 to it, and state the request hash it produces."
+  raised_by: review-r3-scn-05
+  status: open
+  resolution_evidence: "Step 10 in SCN-05-autonomous-mcp-3.md composes cmd:render.canonical with frames {first 0, last 0}, the inclusive FrameRange of frame 0 (rendering/commands.md section 2, camera.md section 5), and states scale 1 as the default. The request hash is that of the frame 0 request."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: ""
+  confirm_note: "Reopened: SCN-05 step 10 is fixed, but mcp/generic-tools.md section 7 (render_preview, line 179) still composes cmd:render.canonical with frames = frame, which the required resolution says to correct."
+- id: DEF-SCN-R3-933
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/rigging/retarget-locomotion.md, spec/rigging/commands.md]
+  description: "Several payloads carry placeholders the harness cannot fill from the scenario: step 12 and step 13 use node '<root node id>'; step 13 uses gait '<GaitSpec>' and cites retarget-locomotion.md section 4 (the GaitSpec type is in section 3); step 19 uses runtime '<ErfOptions of P6, unchanged>'; step 13 passes pose 'rest', which is not a Pose value (qry:rig.evaluate takes pose: Pose, and the rest pose is Pose::rest())."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Give each value concretely: the root node id of each member as a fixture value, the GaitSpec field values or a named fixture, the ErfOptions value, the Pose encoding of the rest pose, and the correct section of retarget-locomotion.md."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Placeholders filled: root node ids of each member as fixtures nod_01HZ7QD0A1B2C3D4E5F6G7H8J9, nod_01HZ7QD1A1B2C3D4E5F6G7H8J9 and nod_01HZ7QD2A1B2C3D4E5F6G7H8J9 (P8, SCN-05-autonomous-mcp.md; used in steps 12 and 13); GaitSpec fixture walk-4 with its field values (P9, retarget-locomotion.md section 3.1); ErfOptions read from qry:export.profile_get (P6, step 19); Pose::rest() written as empty bone and ik maps (rigging/data-structures.md); 'rest' removed as a Pose value."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-934
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/rigging/commands.md]
+  description: "AC-SCN-504.2 requires an IkReport for every chain at the rest pose and at the gait samples of steps 0 and 600, and violated false for every JointLimitStatus. Step 13 issues pose.locomotion for those samples but no rig.evaluate or pose.limit_status at the sampled poses. The sampled pose is the output of pose.locomotion and must be passed to the later queries, which a single query batch does not do."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Split step 13 into two rounds (the pose.locomotion results first, then rig.evaluate and pose.limit_status with each returned pose), and state the pose argument of each query in that order."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Step 13 in SCN-05-autonomous-mcp-3.md is split into round 1 (rig.evaluate and pose.limit_status at rest, pose.locomotion at steps 0 and 600) and round 2 (rig.evaluate and pose.limit_status at the Pose values that round 1 returned). The step-13 call count (4) is in AC-SCN-511.1."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-935
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/mcp/security.md]
+  description: "Step 1 expects tools/list before any session to list exactly one tool, agent_open, and treats any other listed tool as a protocol violation. REQ-MCP-042 says only that agent_open is the one callable tool without a session, and REQ-MCP-029 filters tools/list for an agent session. No requirement fixes the tools/list of a connection without a session, so the expected result of step 1 has no normative source."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Add a requirement and an AC to mcp/security.md that fix the tools/list result for a connection without a session, or change step 1 to check only that every other tool is refused with err:agent.session_required."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Step 1 in SCN-05-autonomous-mcp-3.md no longer requires tools/list to list exactly one tool. It checks that agent_open is listed and that txn_execute with no token is refused with err:agent.session_required (security.md section 1, agent-sessions.md section 11)."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-936
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/security/capabilities.md]
+  description: "P2 names the profile exporter-promote, 'exporter plus branch.promote'. capabilities.md section 9 defines four profiles (author, reviewer, exporter, bridge); a profile is data in GrantPolicy and is installed only by permission.set_policy from a human or by the preference file. The scenario neither defines the composed profile nor says how it is installed, yet step 2's granted set and the err:permission.invalid_name recovery depend on it."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Either give exporter-promote as an explicit policy fixture with its capability list and how it is installed, or use exporter with a human grant of branch.promote at Document scope; state the resulting granted set in P2 and in step 2."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "P2 in SCN-05-autonomous-mcp.md defines exporter-promote as the exporter profile of capabilities.md section 9 plus BranchPromote, installed by cmd:permission.set_policy from the user actor before step 1 (the boundary replaces a policy only through permission.set_policy). The granted set of step 2 follows from it; ExportUnaccepted is not in it."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-937
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/export/compile-pipeline.md, spec/mcp/generic-tools.md]
+  description: "Step 19 expects 'files_written and atomic true' on the export result, but the MCP ExportResult fields are status, job, manifest and written (generic-tools.md section 8); files_written and atomic are fields of EXP's cmd:export.write result, which the MCP export does not return. The err:export.write_failed row says 'failed path; not atomic' and recovers by deleting partial files, but EXP's native write is atomic (a staging folder renamed at the end, destination unchanged on failure) and its details are path and os_code. generic-tools.md section 8 also says the gate reads export_metadata.accepted, a field EXP does not define (ExportMeta.acceptance)."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Use the ExportResult fields for the MCP output and the cmd:export.write result for the write; correct the write_failed row to the native atomic behaviour with details path and os_code; align generic-tools.md section 8 with ExportMeta.acceptance."
+  raised_by: review-r3-scn-05
+  status: open
+  resolution_evidence: "Step 19 in SCN-05-autonomous-mcp-3.md uses the ExportResult fields status, manifest and written, and the atomic flag of cmd:export.write (compile-pipeline.md section 8). The write_failed row is stated with the native atomic protocol: staging folder removed, destination unchanged, details path and os_code. The gate reads ExportMeta.acceptance (compile-pipeline.md section 4.1 step 2a). generic-tools.md section 12 is not changed here (outside this fixer's files)."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: ""
+  confirm_note: "Reopened: SCN-05 step 19 is fixed, but mcp/generic-tools.md section 12 (export, line 316) still says the gate reads export_metadata.accepted, a field EXP does not define. The required alignment with ExportMeta.acceptance is not made."
+- id: DEF-SCN-R3-938
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md]
+  description: "AC-SCN-507.1 compares the step 18 entry count with scn-05.revisions.golden, the count of this scenario's own family changes. TEST-SCN-507 instead runs step 18 on 'the family of 1001 changed entries from the fixture', a different fixture. The golden count and that fixture cannot both describe the same run, and the paging check (1000 and 1001 entries) is not the scenario's run."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Make TEST-SCN-507 run the scenario fixture against scn-05.revisions.golden, and move the paging check to its own named fixture and test."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "AC-SCN-507.1 and TEST-SCN-507 in SCN-05-autonomous-mcp-2.md run step 18 on the scenario fixture against scn-05.revisions.golden. The paging check moved to AC-SCN-507.2 with the fixture scn-05-paging and TEST-SCN-513."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-939
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md]
+  description: "AC-SCN-505.3 requires the pixel difference between the before and after records to equal 'the count recorded in scn-05.creature-01.before.side.256.golden against the after record'. The before golden records one canonical render, not a count against the after record, so the expected number is undefined and the criterion cannot be checked."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Name the file or manifest entry that holds the differing-pixel count of the pair, or state the count as a constant in the criterion."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "AC-SCN-505.3 in SCN-05-autonomous-mcp-2.md names the golden scn-05.creature-01.delta.golden, which records the count of pixels that differ between the before and after records; the record is listed in the fixtures."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-940
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/physics/commands.md, spec/mcp/generic-tools.md]
+  description: "Step 16 expects simulate's events to equal the golden count, and AC-SCN-506.2 compares an events count at step 1200. generic-tools.md section 10 defines simulate's events as the events of the final step, SimReceipt::Stepped's events is the count of one sim.step call, and the session event_log is the events since sim.init. The scenario does not say which of these the golden records."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Choose the quantity the golden records (the session event_log length at step 1200 is the likely intent), name it identically in simulate's output, step 16 and AC-SCN-506.2, and correct the golden description."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "The events quantity is the events field of the simulate result, the events of the final step (generic-tools.md section 10). Step 16 in SCN-05-autonomous-mcp-3.md and AC-SCN-506.2 in SCN-05-autonomous-mcp-2.md name it identically, and the golden records that count."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-941
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/rigging/ik.md, spec/rigging/data-structures.md]
+  description: "AC-SCN-504.2 is classed exact, but its criterion bounds the error by 'the tolerance of its chain'. That is an approximate bound whose value is IkChain::tolerance (default 1e-7 m, data-structures.md); identifiers.md section 4 requires an approximate criterion to state its tolerance. IkReport.reached already encodes error <= tolerance, so the error bound is redundant as written."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Restate the criterion with the tolerance value or with IkReport.reached alone, and set the class to match."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "AC-SCN-504.2 in SCN-05-autonomous-mcp-2.md states reached true, which rigging/ik.md defines as error <= tolerance, and drops the separate error bound. The class is exact."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-942
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md]
+  description: "AC-SCN-506.2 says 'over two runs on different native targets (x86-64 and wasm32)'. wasm32 is not a native target, and TEST-SCN-506 says each native target and wasm32, so the run count and the target list differ between the two."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Name the targets and the run count once and use the same wording in AC-SCN-506.2 and TEST-SCN-506."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "AC-SCN-506.2 and TEST-SCN-506 in SCN-05-autonomous-mcp-2.md name the same targets: one run each on the native x86-64 and aarch64 targets and one run on wasm32 (contracts section 10)."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-943
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/rendering/pipeline.md]
+  description: "Step 9 sets output.channels to an empty array. ChannelSet is a u16 bit set in which COLOUR is always required (pipeline.md), and no rendering document states its JSON encoding, so the payload cannot be encoded as written."
+  severity: low
+  subsystem: SCN
+  required_resolution: "State the JSON encoding of ChannelSet in pipeline.md and give the step 9 value in that encoding."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Step 9 in SCN-05-autonomous-mcp-3.md sets output channels to 1, the u16 ChannelSet value of COLOUR, the only bit the output needs (rendering/pipeline.md section 2)."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-944
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md]
+  description: "The conventions say rows 2, 4, 5, 6, 9, 15, 17 and 20 change state and the others are queries, reads or dry runs. Step 16 changes the session sandbox (sim.init and sim.step) and step 21 changes session state (agent.close removes grants and the binding), so the list is incomplete."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Add rows 16 and 21 to the list of state-changing rows, or state the distinction between session state and the derived store that excludes them."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "The conventions in SCN-05-autonomous-mcp.md list the state-changing rows 2, 4, 5, 6, 9, 15, 16, 17, 19, 20 and 22, and note that the renders of rows 10 and 15 write only the derived store."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-945
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/reference-scenarios/SCN-05-autonomous-mcp-2.md, spec/frontend/panels/agent-changes.md, spec/frontend/application-shell/panel-registry.md]
+  description: "The expected result of the run requires that ui:panel.agent_sessions shows the session as Closed and that ui:panel.agent_changes lists branch B against main. No acceptance criterion or TEST in part 2 verifies either panel, so this requirement is untested."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Add an AC and a ui-interaction TEST under a scenario requirement for the two panel observations, or remove them from the expected result."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "AC-SCN-512.3 and TEST-SCN-514 in SCN-05-autonomous-mcp-2.md verify ui:panel.agent_sessions (Closed) and ui:panel.agent_changes. The expected result in SCN-05-autonomous-mcp.md now states that agent_changes lists the changes of B from R0 to R3, because B equals main after the promotion."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-946
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp-2.md]
+  description: "AC-SCN-508.1 checks for zero matches of creature-02's payload SHA-256, but creature-02 is not compiled in the run, so no step produces that hash and the fixture does not say where it comes from."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Name the fixture that records creature-02's payload SHA-256 (a golden or a separate compile of its payload with the same ErfOptions) and add it to the golden list."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "scn-05.creature-02.payload.golden is added to the fixtures in SCN-05-autonomous-mcp-2.md (compiled payload hash of creature-02 alone with the ErfOptions of P6), and AC-SCN-508.1 matches that hash against the written files."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05
+- id: DEF-SCN-R3-947
+  documents: [spec/reference-scenarios/SCN-05-autonomous-mcp.md, spec/persistence/diff-merge.md, spec/mcp/generic-tools.md]
+  description: "Step 18 lists qry:revision.diff as the composition of compare_revisions with scope 'document'. qry:revision.diff takes { document, from, to, key } and returns items with no scope and no page parameter; the scope value and the cursor paging belong to the MCP composition, which the step does not show."
+  severity: low
+  subsystem: SCN
+  required_resolution: "State the composition in step 18: the scope selects the document or project diff, and cursor paging is applied by the MCP layer over the PER result."
+  raised_by: review-r3-scn-05
+  status: resolved
+  resolution_evidence: "Step 18 in SCN-05-autonomous-mcp-3.md composes qry:revision.diff { document, from, to, key: null } for scope document (diff-merge.md section 1), and the MCP layer pages the items at 1000 per page with nextCursor (generic-tools.md section 9)."
+  resolved_by: fix-r3-scn-05
+  reviewed_by: verify-r3-scn-05

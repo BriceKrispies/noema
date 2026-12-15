@@ -1,0 +1,43 @@
+- id: DEF-ENV-R3-832
+  status: resolved
+  resolution_evidence: "environments/commands-scene.md cmd:scene.set_wind Surfaces now names ui:panel.scene_settings (Wind zones section, the single home of the zone list), ui:menu.scene.wind (opens that section) and states that the Scene settings group of ui:panel.scene_hierarchy only shows the count; environments/interaction-physics.md new section 2.2 gives every WindZone field, control input, range and unit, the azimuth/elevation to direction formula, the default new zone, the Apply mapping (one cmd:scene.set_wind with the whole list) and the refusals err:scene.wind_invalid and err:scene.limit_exceeded. The UI-side control spec is raised as DEF-UI-R5-540."
+  resolved_by: conv-r5-env
+  reviewed_by: confirm-r5-env
+- id: DEF-ENV-R4-330
+  status: resolved
+  resolution_evidence: "environments/canonical-fixture.md section 1 now states the serialization.md section 6 form; section 2 and 3 values rewritten with snake_case variants (constant, m32, exact, midground, authored, surface) and band_haze as []; the stale 'to be added by DOM' sentence in section 4 removed. Values unchanged, so domain/examples.md section 4.2 and the fixture are the same JSON."
+  resolved_by: conv-r5-env
+  reviewed_by: confirm-r5-env
+- id: DEF-ENV-R3-848
+  status: resolved
+  resolution_evidence: "environments/tests.md TEST-ENV-088 Method now selects the equality check by composition_flattened = true, asserts the warning with straddling keys when composition_exact = false, and asserts the warning with empty keys and no equality when composition_exact = true and composition_flattened = false. AC-ENV-089.1 and AC-ENV-089.2 (requirements-depth-render.md) and depth-render.md section 5.3 already use composition_flattened. The EXP warning condition (compile-pipeline.md keys composition_inexact on composition_exact) is open as DEF-EXP-R4-571."
+  resolved_by: conv-r5-env
+  reviewed_by: confirm-r5-env
+- id: DEF-ENV-R4-698
+  status: open
+  confirm_note: "Not gone: the commands-scene.md Surfaces of cmd:scene.object_add, object_update, object_delete, object_duplicate and object_move still name plain-text panels ('outliner', 'inspector', 'viewport', 'scene hierarchy') instead of registry identifiers (ui:panel.scene_hierarchy, ui:panel.viewport, and an identifier or registered section for the inspector). The required resolution says each plain-text panel name in the Surfaces of cmd:scene.* is replaced. Name those, then re-confirm."
+  resolution_evidence: "environments/commands-scene.md Surfaces of every cmd:scene.* now name ui:panel.scene_settings (with the section), ui:panel.depth_layers for cmd:scene.set_layers, ui:panel.project_explorer and the matching ui:menu.scene.* entries; commands-terrain-biome.md names ui:menu.scene.terrain, ui:menu.scene.biome and ui:panel.biomes; commands-scatter.md names ui:panel.scatter_rules and ui:menu.scene.bake_scatter. Terrain editing has no registered surface: raised as DEF-UI-R5-541."
+  resolved_by: conv-r5-env
+  reviewed_by: ""
+- id: DEF-UI-R5-540
+  documents: [frontend/panels/scene-settings.md, frontend/panels/scene-hierarchy.md, environments/interaction-physics.md]
+  description: The Wind zones section of ui:panel.scene_settings is only a count and a [list] button; it has no zone list editor controls. ENV now fixes the fields, ranges and value construction in environments/interaction-physics.md section 2.2 (this closes the cause of DEF-UI-R4-570). scene-hierarchy.md says scene settings are edited in the properties panel, while scene-settings.md and the registry put them in ui:panel.scene_settings.
+  severity: high
+  subsystem: UI
+  required_resolution: 'In frontend/panels/scene-settings.md specify the Wind zones list editor (rows, add and remove, the seven fields of interaction-physics.md section 2.2 with their ranges, Apply sending one cmd:scene.set_wind with the whole list, disabled states, refusal display) with ui: identifiers, and make scene-hierarchy.md state that its Wind zones group opens the ui:panel.scene_settings section rather than naming the properties panel.'
+  raised_by: conv-r5-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R5-541
+  documents: [environments/commands-terrain-biome.md, frontend/application-shell/panel-registry.md, frontend/panels/scene-hierarchy.md]
+  description: cmd:terrain.update, cmd:terrain.set_heights and cmd:terrain.delete have no registered UI surface. The registry has no terrain panel or sculpt tool, and the Terrain group of ui:panel.scene_hierarchy is not selectable; only ui:menu.scene.terrain (create) exists.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add a terrain editing surface (a registered panel or a hierarchy inspector, with a sculpt tool that writes one cmd:terrain.set_heights per stroke) and bind cmd:terrain.update and cmd:terrain.delete to controls with ui: identifiers.'
+  raised_by: conv-r5-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

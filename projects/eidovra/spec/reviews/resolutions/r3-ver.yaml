@@ -1,0 +1,194 @@
+- id: DEF-VER-R1-803
+  status: open
+  confirm_note: 'Reopened: SEC section 1 now registers U1 to U21 (format readers U15 to U20, stdio frame U21), but ADR-1113 rule 1, AC-VER-013.6 and fuzzing.md section 2.2 still bind the bijection to U1 to U14 and call fuzz_mcp_frame a non-registry target, so the full-registry range is not stated. Restate the range against SEC section 1 rows U1 to U21 in ADR-1113 rule 1, AC-VER-013.6 and fuzzing.md section 2.2. SEC section 4 still lists 24 of the 29 targets of fuzzing.md section 2 (DEF-SEC-R3-600 open).'
+  resolution_evidence: |-
+    verification/fuzzing.md: the header now cites ADR-1111 as amended by ADR-1113 (rules 1 and 2) and states that the
+    table of section 2 is the only target list; section 2.1 holds 23 decoder targets, one per decoder entry point of the
+    registry (U1 to U14, with U1, U7 and U8 having two entry points each) and per format reader of
+    editor/aseprite/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode,
+    fuzz_fli_decode; fuzz_png_decode and fuzz_gif_decode cover png-gif.md); fuzz_palette covers the ADR-0355 palette
+    readers inside U13; fuzz_preferences, fuzz_batch_ndjson, fuzz_file_frame and fuzz_clipboard_image cover U10, U11,
+    U12 and U14. Section 2.2 holds the six function and text targets. fuzzing.md section 10 and AC-VER-013.4 now say
+    "every target of section 2" instead of a count. decisions/ADR-1113.md (new, accepted) amends ADR-1111 rules 1 and 2
+    so that the bijection of AC-VER-013.6 is bound to the full registry range U1 to U14 and the format readers, and
+    records that no fixed count is a criterion. The SEC side (untrusted-input.md section 4 must name the same targets,
+    with U10 to U14) is raised as DEF-SEC-R3-600, which tracks DEF-SEC-R2-820.
+  resolved_by: conv-r3-ver
+  reviewed_by: ""
+- id: DEF-VER-R2-858
+  status: open
+  confirm_note: 'Reopened: AC-VER-023.1 and TEST-VER-069 specify the backtick-fragment rule, but tools/specval.py implements no such check and no negative fixture exists; the required validator rule is absent. Closes with DEF-VER-R3-601.'
+  resolution_evidence: |-
+    verification/traceability.md REQ-VER-023 and AC-VER-023.1 define the rule: an identifier position written as a
+    backtick-quoted fragment (a backtick inside an identifier token, or an identifier with a missing or empty segment) is
+    an error at its line, and the negative fixture set holds one seeded fragment for each identifier form of
+    identifiers.md section 2 in the heading and field-value positions. TEST-VER-069 (verification/tests.md) names the
+    fixture run. The check itself is in tools/specval.py, which this author may not edit; it is raised as DEF-VER-R3-601.
+    The shell documents named by DEF-UI-R1-600 contain no such fragment (validator run for area VER: zero errors).
+  resolved_by: conv-r3-ver
+  reviewed_by: ""
+- id: DEF-VER-R1-823
+  status: resolved
+  resolution_evidence: |-
+    verification/numerics.md section 4 rule 5 is extended from approximate tests to every exact test whose oracle is a
+    reference function (AC-VER-004.2 blend_reference, AC-VER-004.3 the nearest-colour reference): the reference is written
+    in the eidovra-conformance test crate, does not call production code, and no committed table is the oracle of a
+    computed function. verification/property-exhaustive.md AC-VER-004.2 is unchanged in its binding: it names
+    blend_reference(mode, a, b), written from the integer formulas of raster/blend-modes.md, and reads no committed
+    expected-value file. verification/types.md type:ExhaustiveDomain field oracle is restated: test-crate reference
+    function only, with BlendMode domains named as blend_reference. verification/tests.md TEST-VER-005 names
+    blend_reference and states that no committed expected-value file is read.
+  resolved_by: conv-r3-ver
+  reviewed_by: confirm-r3-ver
+- id: DEF-VER-R2-345
+  status: resolved
+  resolution_evidence: |-
+    verification/types.md: type:RubricItem gains the five ART view items DetailNature (R1), CreaturePattern (R2),
+    LayerDepth (R3), PaletteHarmony (R4) and DitherDeliberate (R5) of rendering/art-direction/constraints-metrics.md,
+    alongside the six scene items; type:ReviewSubject gains ArtViewJudgement { key: GoldenKey, art_direction_hash:
+    ContentHash }; type:GoldenManifestEntry documents that the golden revision history and the art direction hash are
+    ART's GoldenRevision values keyed by GoldenKey (rendering/art-direction/reference-golden.md), so they are not stored
+    twice. verification/golden-snapshot-subjective.md section 3.1 (new) defines the ART review rule for these records:
+    two reviewers, a third record only when the first two differ by 2 or more, the median of three, a pass at 3.0 or
+    more, and the reviewer and implementer labels differ. AC-VER-011.2 now checks the item set per subject (six items
+    for a scene record, five for an ArtViewJudgement record). The ART record check AC-ART-025.2 is the VER validator
+    applied to these records (golden-snapshot-subjective.md section 3.1).
+  resolved_by: conv-r3-ver
+  reviewed_by: confirm-r3-ver
+- id: DEF-VER-R2-370
+  status: open
+  confirm_note: 'Reopened: REQ-VER-023 and AC-VER-023.2 are specified, but tools/specval.py has no area-scoped cross-area or duplicate-heading check and no two-area Pattern fixture exists. Closes with DEF-VER-R3-601.'
+  resolution_evidence: |-
+    verification/traceability.md REQ-VER-023 and AC-VER-023.2 require the area-scoped check to report every identifier
+    that is defined in a file of another area and every heading that defines an identifier already defined in the same
+    area, with a negative fixture in which two areas define the type name Pattern (the check must fail for each of the two
+    areas). TEST-VER-069 (verification/tests.md) names the fixture run. The check is in tools/specval.py and is raised
+    as DEF-VER-R3-601.
+  resolved_by: conv-r3-ver
+  reviewed_by: ""
+- id: DEF-VER-R2-371
+  status: open
+  confirm_note: 'Reopened: AC-VER-023.3 is specified, but tools/specval.py has no per-area unnamed-criterion check and no fixture exists. Closes with DEF-VER-R3-601.'
+  resolution_evidence: |-
+    verification/traceability.md REQ-VER-023 and AC-VER-023.3 require the area-scoped check to report, with file and line,
+    every AC-<AREA>-<NNN>.<n> and INV-<AREA>-<NNN> heading that no TEST Verifies field names, with a negative fixture of
+    one criterion and one invariant with no TEST in each of 10 areas. TEST-VER-069 names the fixture run. The check is in
+    tools/specval.py and is raised as DEF-VER-R3-601.
+  resolved_by: conv-r3-ver
+  reviewed_by: ""
+- id: DEF-VER-R2-372
+  status: open
+  confirm_note: 'Reopened: AC-VER-023.4 is specified, but tools/specval.py has no Errors/Returned-by two-way check and no fixture exists. Closes with DEF-VER-R3-601.'
+  resolution_evidence: |-
+    verification/traceability.md REQ-VER-023 and AC-VER-023.4 require the check to report, in both directions, a code named in
+    a command's Errors field that the area's error catalogue does not list with that command in its Returned-by column, and
+    a Returned-by entry whose command's Errors field does not name the code (a catalogue table of codes owned by another
+    area is read by identifier in a non-first column), with a negative fixture of one mismatch in each direction for each
+    of 10 commands. TEST-VER-069 names the fixture run. The check is in tools/specval.py and is raised as DEF-VER-R3-601.
+  resolved_by: conv-r3-ver
+  reviewed_by: ""
+- id: DEF-VER-R2-736
+  status: resolved
+  resolution_evidence: |-
+    verification/performance.md section 4 step 3 and AC-VER-017.6 are rewritten to expect a miss: a seeded corruption of one
+    byte of the stored output under an unchanged request key is refused by the lookup, which recomputes the hash of the
+    stored output against output_hash (ADR-0871), records store.derived_corrupt with the key, returns the recomputed output
+    equal to the original and changes no head, revision or document value (persistence/dependencies-cache-gc.md AC-PER-093.2).
+    verification/tests.md TEST-VER-028 names the same expectation. The ADR-0871 consequence for ARCH's derived entry is
+    the ARCH side and is not in this author's files.
+  resolved_by: conv-r3-ver
+  reviewed_by: confirm-r3-ver
+- id: DEF-VER-R2-790
+  status: open
+  confirm_note: 'Reopened: AC-VER-001.4 requires agreement on every input of set X, but the Capability::parse set (every text of length 0 to 40 bytes drawn from the grammar alphabet, security/capabilities.md section 8) cannot be enumerated, so the criterion cannot be executed as written. Define X per function as a finite enumerated set (a stated token set up to a stated length, or a stream-rule sample with a stated count).'
+  resolution_evidence: |-
+    verification/test-kinds-tooling.md section 1.2 (new) is the catalogue of the agreement check between the Rust emitted by
+    Noema and Noema's reference machine for authorize, authorize_query, required_permissions, covers, scope_covers,
+    Capability::parse (with Capability::text), contain_text, and the core decoders decode_command, decode_query and
+    decode_batch_line, each with its input set X; it states that property, exhaustive, round-trip and fuzz tests of these
+    functions run on the emitted code as a regression check. AC-VER-001.4 (new, class exact, method conformance) requires
+    a passing check on every input of each set in the agreement record of the stack tip, and verification/tests.md
+    TEST-VER-067 verifies it.
+  resolved_by: conv-r3-ver
+  reviewed_by: ""
+- id: DEF-VER-R1-838
+  status: resolved
+  resolution_evidence: |-
+    verification/property-exhaustive.md section 1 rule 7 now governs every criterion that describes its inputs as random,
+    generated or seeded, whether or not it cites the rule (the libFuzzer seeds of fuzzing.md are excluded). The
+    command-conformance.md section 3 mutations make no draw (the section says so), and AC-VER-007.2 in
+    verification/replay-conformance.md cites rule 7. verification/property-catalogue.md AC-VER-021.5 now draws its times
+    by rule 7 with the permitted key StreamKey("vectors." + file_name), and verification/test-data.md section 1
+    (vectors/clip-samples.tsv) uses that key with the line ordinal as the draw index, so the key is no longer
+    StreamKey("vectors.clip-samples." + clip_name). The corpus key StreamKey("corpus." + log_id) of
+    replay-conformance.md section 4 is the key rule 7 permits. verification/numerics.md section 4 cites rule 7 for every
+    random input.
+  resolved_by: conv-r3-ver
+  reviewed_by: confirm-r3-ver
+- id: DEF-VER-R2-681
+  status: open
+  confirm_note: 'Reopened: the premise correction (one context eidovra.token.v1, confirmed against mcp/security.md 4.2) is right, but the required recording of the digest is not done. vectors/token-digest.tsv does not exist in the tree, so TEST-MCP-031 has no value to check and MCP security.md 4.2 cites nothing. Closes with DEF-VER-R3-602 and DEF-MCP-R3-603.'
+  resolution_evidence: |-
+    verification/test-data.md section 1 adds vectors/token-digest.tsv, the TEST-MCP-031 fixture, generated only by the
+    command conformance vectors token-digest with the reference BLAKE3 derive-key implementation, for the input bytes 00 01
+    02 ... 1f. The premise of three derive-key contexts does not match spec/mcp/security.md section 4.2, which names one
+    context, eidovra.token.v1, used by every token kind; the fixture therefore has one line. The digest values are not
+    computed in this round (no program is run by this author); their generation is raised as DEF-VER-R3-602 and the MCP
+    citation of the committed digest as DEF-MCP-R3-603.
+  resolved_by: conv-r3-ver
+  reviewed_by: ""
+- id: DEF-SEC-R3-600
+  documents: [security/untrusted-input.md, verification/fuzzing.md, decisions/ADR-1113.md]
+  description: SEC section 4 of untrusted-input.md names 17 harnesses. Its list is not the target list of fuzzing.md section 2, which has 29 targets. The six format readers of editor/aseprite/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode, fuzz_fli_decode) and the six function and text targets (fuzz_mcp_frame, fuzz_canonical_decode, fuzz_id_text, fuzz_cli_args, fuzz_replay_log, fuzz_transaction_sequence) are not named in SEC section 4, and SEC's fixed count of 17 is text that ADR-1113 removes from the criteria. The R1 confirm of DEF-VER-R1-803 still applies to SEC.
+  severity: high
+  subsystem: SEC
+  required_resolution: SEC section 4 names exactly the targets of verification/fuzzing.md section 2 (the 23 decoder targets, one per registry entry point and format reader, and the six function and text targets), with the same names and oracles where VER's oracle is the stronger one; AC-SEC-023.1 and AC-SEC-023.2 apply to the set of fuzzing.md section 2 without a count; the sanitizer statement follows fuzzing.md section 10. This supersedes the scope of DEF-SEC-R2-820, which tracks the same change.
+  raised_by: conv-r3-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-601
+  documents: [tools/specval.py, verification/traceability.md, verification/tests.md]
+  description: The validator rules of REQ-VER-023 (traceability.md) are specified but not implemented in tools/specval.py. The rules are backtick-quoted identifier fragments (DEF-VER-R2-858), area-scoped reporting of cross-area and duplicate definitions (DEF-VER-R2-370), unnamed criteria and invariants (DEF-VER-R2-371), and Errors and Returned-by agreement in both directions (DEF-VER-R2-372). tools/ is outside the write set of the VER author, so these four deficiencies are resolved on the specification side only.
+  severity: medium
+  subsystem: VER
+  required_resolution: Implement the four checks of AC-VER-023.1 to AC-VER-023.4 in tools/specval.py, each with its negative fixture set, so that TEST-VER-069 runs them; report every seeded defect at its line; the committed tree reports zero errors from these checks.
+  raised_by: conv-r3-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-602
+  documents: [verification/test-data.md, verification/tests.md]
+  description: The TEST-MCP-031 fixture vectors/token-digest.tsv (test-data.md section 1) does not yet exist. Its digest is produced only by the conformance harness command conformance vectors token-digest (reference BLAKE3 derive-key, context eidovra.token.v1, input 00 01 02 ... 1f), and no run of a program was allowed in round 3.
+  severity: low
+  subsystem: VER
+  required_resolution: Run the command once on the coordinator's checkout, commit vectors/token-digest.tsv with its provenance entry and its hash in the vectors manifest, and let TEST-MCP-031 read it.
+  raised_by: conv-r3-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R3-603
+  documents: [mcp/security.md, mcp/tests.md, verification/test-data.md]
+  description: MCP security.md section 4.2 states that the digest of the reference vector is a fixture of TEST-MCP-031 that the verification area produces, but it does not cite the committed file. Once DEF-VER-R3-602 is closed, the digest is known only through that file.
+  severity: low
+  subsystem: MCP
+  required_resolution: After vectors/token-digest.tsv is committed, security.md section 4.2 cites the file and its digest value, and tests.md TEST-MCP-031 names the file as its fixture.
+  raised_by: conv-r3-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-604
+  documents: [decisions/README.md, decisions/ADR-1113.md]
+  description: decisions/ADR-1113.md (new, accepted, in the VER range 1100 to 1149) is not listed in decisions/README.md, which identifiers.md section 1.1 requires for every ADR.
+  severity: low
+  subsystem: VER
+  required_resolution: Add the row ADR-1113 to decisions/README.md with the title of the record, in the same form as the row of ADR-1111 (the README is outside the VER write set, so the row is added by the principal or by the owner of the README).
+  raised_by: conv-r3-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

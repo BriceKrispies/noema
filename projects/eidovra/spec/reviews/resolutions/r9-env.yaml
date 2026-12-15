@@ -1,0 +1,29 @@
+# Round 9 convergence, area ENV (author conv-r9-env).
+# DEF-ENV-R7-391 and DEF-ENV-R7-840 stay open and are not listed as handled: the byte layout of scatter section 6.1 is
+# exact, but the 16-byte fingerprint vector for the TEST-ENV-119 inputs can only be produced by running the Noema reference
+# machine, which this convergence pass does not run. The vector must be recorded in environments/tests.md by a coordinator run.
+- id: DEF-ENV-R8-319
+  status: open
+  confirm_note: "Still missing: environments/interaction-physics.md section 6 (row 'Trigger volumes') says the sandbox 'PHY sandbox, which emits DomainEvent', attributing the scene trigger event to PHY and contradicting section 1.1 and ADR-0092 item 4. The row must name cmd:scene.report_triggers as the emitter of evt:scene.trigger_entered and PHY only as the source of the TriggerEntry entries."
+  resolution_evidence: "environments/commands-scene.md: new variant SceneCommand::ReportTriggers, new command cmd:scene.report_triggers (Satisfies REQ-ENV-101; Payload { project, document, scene, triggers: [TriggerEntry] } with PHY's TriggerEntry from physics/commands.md cmd:sim.step; Errors err:scene.not_found, err:scene.trigger_unknown, plus the gates; Undo None; Surfaces MCP scene_report_triggers, CLI scene report-triggers, UI none). Its algorithm emits one evt:scene.trigger_entered per entry, in order, and changes no state. The header rule of the file now lists it among the commands that emit events. environments/interaction-physics.md section 1.1: cmd:sim.step emits no scene event (ADR-0092 item 4); the evt:scene.trigger_entered row names cmd:scene.report_triggers as its emitter; the section 7 table gains err:scene.trigger_unknown. environments/errors.md: row err:scene.trigger_unknown (index). environments/incremental.md section 6: row scene.report_triggers with class none. environments/_interfaces.md: PHY row for SimReceipt::Stepped and TriggerEntry, and the owned-event line names the emitter. PHY's cmd:sim.step result already lists the entries (physics/commands.md), so no PHY change is needed for this item."
+  resolved_by: conv-r9-env
+  reviewed_by: ""
+- id: DEF-ENV-R8-375
+  status: open
+  confirm_note: "Still missing: the PHY half of the required resolution. physics/forces-fields.md section 5.1 still gives origin as the corner of cell (0, 0) and does not state that per-cell values sit at cell centres; that statement is DEF-PHY-R9-510, which is open. The ENV half in interaction-physics.md section 5 is correct, but the water field mapping stays ambiguous by half a cell until PHY states the convention."
+  resolution_evidence: "environments/interaction-physics.md section 5: table rows for both water sources now give dims = (grid.size - 1, grid.size - 1) for Basin and (64, 64) for Outline; a new paragraph Sample-to-cell convention (exact) states that GRM samples sit at origin + (i cell_m, j cell_m), that the field has size - 1 cells per side with origin at the grid's minimum corner, that dims · cell_size equals the grid extent ((size - 1) cell_m for a basin, side for an outline), and that PHY's cell values are required to sit at cell centres. GRM's grid (synthesis/grammars/flora-env/05-terrain-water.md section 2.8) is unchanged. The PHY statement is raised as DEF-PHY-R9-510 (physics/forces-fields.md section 5.1)."
+  resolved_by: conv-r9-env
+  reviewed_by: ""
+- id: DEF-PHY-R9-510
+  documents:
+  - physics/forces-fields.md
+  - environments/interaction-physics.md
+  description: DisplacementFieldSpec (forces-fields.md section 5.1) defines origin as the corner of cell (0, 0) and dims as cells along X and Z, but does not say where a cell's value sits. Section 6 places a cell at its centre (origin + (ix + 0.5, iz + 0.5) · cell_size), and ENV (interaction-physics.md section 5) now relies on that placement to map a GRM sample grid onto a field of size - 1 cells whose extent is exactly the grid's extent. Without a stated convention the water field's mapping is ambiguous by half a cell.
+  severity: medium
+  subsystem: PHY
+  required_resolution: In physics/forces-fields.md section 5.1, state that every per-cell value of a DisplacementFieldSpec (vegetation d and v, water eta and eta_v) sits at the cell centre origin + (ix + 0.5, iz + 0.5) · cell_size, and that the field covers the rectangle [origin, origin + dims · cell_size] on the XZ plane. Keep section 6 as the reference formula.
+  raised_by: conv-r9-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

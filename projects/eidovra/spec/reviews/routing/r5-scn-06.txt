@@ -1,0 +1,19 @@
+Round-5 convergence work list for 'scn-06' (area SCN; files reference-scenarios/SCN-06).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (2), most severe first
+- DEF-SCN-R4-636 [medium] docs=['reference-scenarios/SCN-06-cross-platform.md', 'persistence/store-requests-io.md', 'persistence/import-export.md']: SCN-06 steps 12 and 21 open or import a picked file. The conversion from a FilePickOutput::Opened FileRef to a StoreLocation::BrowserHandle, the expired-handle error err:platform.file_handle_expired and the scratch destination of an import are now defined in persistence/store-requests-io.md section 3 and persistence/import-export.md section 2.1, but the scenario does not use them. || REQUIRED: In steps 12 and 21, name the command issued from the pick result (cmd:project.open or cmd:project.import with BrowserHandle { token: file.token }), the expired-handle failure in ProjectOpenFailed, and the unsaved scratch copy of the import, and cite REQ-PER-119 and import-export.md section 2.1.
+- DEF-SCN-R4-699 [medium] docs=['reference-scenarios/SCN-06-cross-platform.md']: SCN-06 steps 12, 18 and 19 say no menu row exists for the project import, the save into browser storage and the project export. The File menu now has ui:menu.file.import_project, ui:menu.file.save_as with the browser target choice Browser storage (Opfs) and ui:menu.file.export_project with the target Download (menus-file-edit-view-image-layer-select.md sections 1 and 8). || REQUIRED: Cite those rows and the target choices in steps 12, 18 and 19 and remove the statement that no row exists.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+

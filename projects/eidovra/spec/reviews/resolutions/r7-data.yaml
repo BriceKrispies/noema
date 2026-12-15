@@ -1,0 +1,373 @@
+- id: DEF-DATA-R7-120
+  documents: [data-model/serialization.md, persistence/object-model.md, data-model/project-document.md, domain/concepts.md]
+  description: >-
+    The kind-3 Document body carries a derived field outgoing that is declared a pure function of the document value, but no DATA field or reference row names another document, so the value cannot be computed from the document. serialization.md section 4.1 says "It is a pure function of the document value, so equal documents have equal bytes and equal content hashes". persistence/object-model.md section 3.1 says "Cross-document references are Id<Document> values inside the referring document (DATA project-document.md section 4)", but project-document.md section 4 is the name grammar, and references.md defines no Id<Document> field. A scene placement names an asset only through AssetRef { project, asset }, resolved by AssetLocator (environments/model-scene.md, ObjectContent::Asset). A placement in doc_FOREST that names an asset of doc_TREES therefore leaves outgoing empty, so PER's referrer lookup (dependencies-cache-gc.md section 1.2, err:document.referenced) allows deleting doc_TREES and leaves a dangling reference. domain/concepts.md section 4 requires the opposite ("placements in other documents that name its assets block the deletion"), and INV-DATA-015 forbids it.
+  severity: critical
+  subsystem: DATA
+  required_resolution: >-
+    Name the field or fields that carry another document's identity (for example a document id in AssetRef, owned by ENV, or an explicit stored list), or state the exact derivation of outgoing from the document value and remove the purity claim where it does not hold. Correct the citation in persistence/object-model.md section 3.1. Add an acceptance criterion for deleting a document that a scene placement in another document names, and a test for it.
+  raised_by: final-r7-data
+  status: open
+  resolution_evidence: "data-model/serialization.md section 4.1 (outgoing defined through the project AssetLocator; no purity claim; decoder does not recompute it); data-model/validation.md INV-DATA-024 (scenes) and new INV-DATA-033; data-model/project-document.md sections 1.1 and 1.3 (AssetLocator with assets and scenes lists, locate_scene, build_asset_locator errors); data-model/references.md R17/R21/R33/R35 deletion paragraph, new AC-DATA-020.3; data-model/tests.md TEST-DATA-020 and TEST-DATA-043; domain/concepts.md new AC-DOM-011.3 and domain/tests.md TEST-DOM-011; decisions/ADR-0220.md. The PER citation in persistence/object-model.md section 3.1 is PER's file: raised as DEF-PER-R7-710."
+  resolved_by: fixer-r7-data
+  reviewed_by: ""
+  confirm_note: "Reopened. The DATA side is fixed: serialization.md 4.1 derives outgoing through the AssetLocator and no longer claims purity. The defect's own text, however, required persistence/object-model.md section 3.1 to be corrected, and that file still says outgoing is a pure function of the document value, that the decoder recomputes it, and cites project-document.md section 4. The contradiction is live; it is tracked as DEF-PER-R7-710 (open, PER). Stays open until that PER text is corrected."
+
+- id: DEF-DATA-R7-121
+  documents: [data-model/commands-asset.md, data-model/operations.md, data-model/references.md, data-model/errors.md]
+  description: >-
+    cmd:asset.delete collects only R17 and R21 referrers. The reference table gives two more Reject rows that name the deleted asset: R33 ("ScatterRule members of kind Asset ... Reject (R17 rule)") and R35 ("ObjectOverride::content naming an asset ... Reject"). commands-asset.md algorithm step 2 says "collect every scene placement (ENV) in any document of the project that names the asset (R17), and every export profile of the project whose roots name the asset (R21). If there is one, return err:asset.in_use". operations.md section 1.3 lists the delete scope as "R13, R17 and R21 across the project, R19, R20, R25", and errors.md gives err:asset.in_use only for R17. Deleting an asset that a scatter rule member or an object override names therefore succeeds and leaves INV-DATA-015 violated, while REQ-DATA-021 requires the declared Reject policy.
+  severity: high
+  subsystem: DATA
+  required_resolution: >-
+    Add R33 and R35 to the asset.delete algorithm, to the operations.md section 1.3 scope row, to the err:asset.in_use referrer rule list in errors.md, and to AC-DATA-029.2. State the sort order of the referrer list including the two new rules.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/commands-asset.md cmd:asset.delete (Errors, algorithm step 2 adds R33 and R35 with sort order R17, R21, R33, R35) and AC-DATA-029.2; data-model/operations.md section 1.3 asset.delete row; data-model/errors.md err:asset.in_use row; data-model/references.md deletion paragraph for R17, R21, R33, R35."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-122
+  documents: [data-model/project-document.md, data-model/operations.md, architecture/state-model.md, persistence/store-api.md, decisions/ADR-0210.md]
+  description: >-
+    Every DATA command is gated on membership in SessionState::open_projects. project-document.md section 1.2 says the set is "owned by ARCH", operations.md section 1 step 1 relies on it, and ADR-0210 says "ARCH must add open_projects to SessionState". The ARCH state model (architecture/state-model.md, SessionState) has no open-projects field, and no ARCH document defines this gate or raises err:validate.project_not_open. PER models the same fact differently: persistence/store-api.md section 5 says "Each open project has a binding ... session state ... through the persistence session", and store-api.md defines err:project.opening for a project whose open is still in progress. An implementer cannot tell whether the open set is a field of SessionState, derived from the persistence session's bindings, or both, or where the gate sits in the transition order.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    ARCH adds the open-set field to SessionState, or PER and DATA adopt the StoreBinding set as the single source. ARCH defines the project gate in transition.md with its position relative to err:project.not_found and err:project.opening, and the error it raises. DATA text cites the defined name.
+  raised_by: final-r7-data
+  status: open
+  resolution_evidence: "DATA side unchanged and consistent with ADR-0210 (operations.md section 1 step 1, project-document.md section 1.2, INV-DATA-030). The missing SessionState::open_projects field, the transition gate and its error are ARCH's: raised as DEF-ARCH-R7-714."
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R7-123
+  documents: [data-model/references.md, data-model/identity.md, persistence/import-export.md, persistence/commands-project-document.md]
+  description: >-
+    references.md section 4 defines an import into a "destination project" in which "an imported authored id absent from the destination project is kept" and only colliding ids are replaced (step 2). identity.md section 7 answers "Is the id stable across import? Yes ... conflicting ids are remapped". persistence/import-export.md section 2 defines project import with mode Copy ("every id in the source is replaced by a fresh authored id") and mode KeepIds ("the source ids are kept", refused when open). commands-project-document.md defines cmd:project.import as the import command. No DATA command performs the document or asset import that references.md section 4 describes, and no command surface is named for it. The two specifications give different id outcomes for the same operation.
+  severity: high
+  subsystem: DATA
+  required_resolution: >-
+    Decide which import governs. Either PER's project.import rules govern, and references.md section 4 is restricted to an internal step with a stated caller, or DATA adds an import command with its own payload, Surfaces, errors and acceptance criteria. Align identity.md section 7 with the chosen rule.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/references.md section 4 now states its scope: cmd:project.import (PER) is the only import command, its KeepIds and Copy modes follow persistence/import-export.md sections 2 and 3, and the steps 1 and 2 of section 4 are the rules of a future DATA command that adds entities to an existing project (none is defined). data-model/identity.md section 7 import row aligned with import-export.md."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-124
+  documents: [data-model/identity.md, data-model/components.md, environments/model-scene.md]
+  description: >-
+    DerivationKey is declared without derive attributes (identity.md section 3, "pub struct DerivationKey { ... }"), so Clone, Debug, PartialEq, Eq and Ord are not specified for it. Other areas depend on them: environments/model-scene.md declares Scene::overrides as OrdMap<DerivationKey, ObjectOverride> and says "Ordered by DATA's Ord of DerivationKey", and components.md section 3 declares Provenance::Generated { key: DerivationKey } inside a type that derives PartialEq. identity.md never defines the Ord relation (field order or ascending canonical bytes).
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    State the derived traits of DerivationKey and define its Ord relation precisely, for example derived field-order Ord or ascending order of the canonical encoding. Cite the definition from model-scene.md and from the ordered lists of member keys.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/identity.md section 3: DerivationKey derives Clone, Debug, PartialEq, Eq and Hash; a paragraph defines Ord as the lexicographic order of canonical_encoding(key) bytes, with PartialOrd delegating to it."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-125
+  documents: [data-model/components.md, data-model/errors.md, data-model/validation.md]
+  description: >-
+    SchemaId::new returns Result<Self, SchemaIdError>, and SchemaIdError has a Reserved variant. The doc comment on fn is_reserved(&self) -> bool says "The name starts with eidovra. and is rejected with Reserved". Section 6 says an extension whose schema is reserved "is rejected with err:component.invalid_payload", and AC-DATA-019.3 requires that "the reserved check returns true exactly when the name begins with eidovra." If new rejects reserved names, a reserved SchemaId cannot be built, is_reserved never returns true, and the invalid_payload path is unreachable. If new accepts them, the Reserved variant is never produced. No document chooses between these readings, and errors.md section 2.2 maps INV-DATA-019 to err:component.invalid_payload without saying which check produces it.
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    Choose one behaviour. Either SchemaId::new rejects names beginning with eidovra. with SchemaIdError::Reserved, the command and decoder map that error to err:component.invalid_payload, and is_reserved is removed; or new accepts them and is_reserved is the check that the command performs. Update SchemaIdError, the decoder mapping and AC-DATA-019.3 to match.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/components.md type:SchemaId: SchemaIdError::Reserved removed; SchemaId::new accepts every well-formed name; is_reserved is the check made by cmd:component.add/set (commands-component.md step 5) and INV-DATA-019, which return err:component.invalid_payload; AC-DATA-019.3 unchanged in meaning."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DOM-R7-126
+  documents: [domain/lifecycle.md, domain/_interfaces.md, domain/tests.md]
+  description: >-
+    lifecycle.md section 1.1 maps ContentCategory::SimulationState to the Session layer only and says "a recorded run is classified with Derived by its own row". Section 1 has one C5 row and no second row for recorded runs, and the functions layer(), identity_kind() and invalidation() each return a single value. The closed type therefore cannot express the Derived layer, the ContentHash identity and the invalidation of a recorded run. domain/_interfaces.md contract issue 1 says "lifecycle.md section 1.1 states this as two rows", which is not what section 1.1 contains. TEST-DOM-001 compares "the seven ContentCategory variants" row by row against section 1, which cannot check the split.
+  severity: medium
+  subsystem: DOM
+  required_resolution: >-
+    Make recorded runs a distinct category variant with its own section 1 row and its own layer, identity and invalidation values, or make the functions return the layer, identity kind and invalidation per value. Correct the statement in domain/_interfaces.md and update TEST-DOM-001 to the chosen form.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "domain/lifecycle.md section 1 table: C5 split into two rows (live state, session; recorded run, derived with content-hash identity); section 1.1 ContentCategory has variants SimulationState and SimulationRecording and the layer, identity_kind and invalidation mappings for both; AC-DOM-001.1 and TEST-DOM-001 count eight variants; domain/_interfaces.md Provides row and contract issue 1 corrected."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DOM-R7-127
+  documents: [domain/lifecycle.md, domain/index.md, requirements/source-brief.md]
+  description: >-
+    Brief section 3 requires "Specify the ownership, lifecycle, identity, dependencies, versioning, invalidation, and persistence of every category". The lifecycle.md section 1 table has no owner column, and lifecycle.md names no owner for C4 (derived representations, "computed on request from C1 to C3 data, for example a mesh for a view or a lookup table for a palette"). Owners appear only in prose for C1 (DATA), C2 (SYN generator), C3 (EDIT), C5 (PHY), C6 (REN) and C7 (EXP), so the ownership obligation is not met for C4 and is not stated uniformly.
+  severity: medium
+  subsystem: DOM
+  required_resolution: >-
+    Add an Owner column to the section 1 table naming the owning area for each of the seven categories. Name the owner of C4 representations for each representation kind (for example REN for meshes, ART for palette lookup tables) in section 2.4.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "domain/lifecycle.md section 1 table has an Owner column for all seven categories (C2 SYN, C3 EDIT, C5 PHY, C6 REN, C7 EXP, C1 DATA, C4 per kind); section 2.4 names the owner of C4 representations (REN for view meshes, ART for palette and ramp lookup tables) and the rule for other kinds."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-128
+  documents: [data-model/references.md, environments/scatter.md, environments/_interfaces.md]
+  description: >-
+    references.md row R32 gives cardinality "0..16 and 0..64" for "ScatterRule::biomes and ExclusionRule::against". Read in row order, that assigns 0..16 to biomes and 0..64 to exclusions. environments/scatter.md states the opposite: biomes are "at most 64 (DATA row R32)" and exclusion radii are "at most MAX_EXCLUSIONS_PER_RULE (16)". environments/_interfaces.md (alias R-ENV-6) also gives 0..64 for biomes and 0..16 for against. The validator bound for each field therefore depends on which text is read.
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    Correct R32 to biomes 0..64 and against 0..16, matching scatter.md and environments/_interfaces.md, or amend scatter.md through an ADR. Make the row's per-field cardinality explicit.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/references.md R32 gives the cardinality per field: ScatterRule::biomes 0..64 (target Biome) and ExclusionRule::against 0..16 (target ScatterRule), matching environments/scatter.md and environments/_interfaces.md."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-129
+  documents: [data-model/references.md, synthesis/instances-and-versioning.md, environments/_interfaces.md, environments/model-terrain-biome.md]
+  description: >-
+    Two reference rows name fields that no owner's type defines. R18 names "GeneratorInstance::definition", but SYN's GeneratorInstance (synthesis/instances-and-versioning.md) has the field "generator", which domain/examples.md section 3.1 also uses. R29 names "Biome::ground_material", which environments/_interfaces.md records as "withdrawn in ENV, model-terrain-biome section 3", and no ENV document defines it. R29 also gives cardinality "1 and 0..1" where ENV gives "1". INV-DATA-015 cannot resolve these rows against the owners' types.
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    Rename the R18 field to "generator". Remove Biome::ground_material from R29 and give R29 cardinality 1, matching ENV, or cite the ENV decision that keeps the field and its cardinality.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/references.md R18 renamed to GeneratorInstance::generator (synthesis/instances-and-versioning.md section 3); R29 names TerrainLayer::material only, cardinality 1, with Biome::ground_material recorded as withdrawn (environments/model-terrain-biome.md section 3 has no material field on Biome)."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-130
+  documents: [data-model/references.md, data-model/commands-asset.md, editor/non-destructive/model.md]
+  description: >-
+    Row R19 is "Conflict target node | Node | 1 | same document | Cascade (the conflict is removed)", and commands-asset.md step 3 removes "every Conflict whose target node is in the asset". EDIT's type:Conflict (editor/non-destructive/model.md) has no node field. It holds layer, entry (OverrideEntryKey), kind, old_anchor (EditAnchor) and candidates (Vec of EditAnchor). A node is reachable only through an EditAnchor::Surface. Pixel anchors name a render binding and Bone anchors name an asset. The cascade therefore has no defined mapping for Pixel or Bone conflicts, and the "Node, 1" cardinality cannot be checked against the type.
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    Define the node of a conflict as a function of its anchors (for example the node of a Surface anchor in old_anchor), and state the rule for Pixel and Bone anchors, or state that conflicts are removed with their host layer. Align R19 and commands-asset.md step 3 with that rule.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/references.md R19 rewritten: the conflict's anchors (old_anchor and candidates) name a Node (Surface, Object), an Asset (Bone) or a RenderBinding (Pixel); cascade when any anchor names a removed target; World anchors stated as outside the row. data-model/commands-asset.md cmd:asset.delete step 3 states the same rule."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-131
+  documents: [data-model/project-document.md, persistence/object-model.md]
+  description: >-
+    project-document.md section 1.1 says the project root object "has exactly the fields of persistence/object-model.md section 3.1 (ADR-0866): id, scope, documents, branches and id_counters". The PER ProjectRoot in object-model.md (object kind 1) also has "pins: OrdSet<ObjectRef<BakedChannels>>", which the DATA list omits. The field list of the kind-1 object therefore differs between the two documents, and an implementer following "exactly" omits pins.
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    Change project-document.md section 1.1 to name the full PER field list including pins, or defer the field list to PER without the word "exactly".
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/project-document.md section 1.1 lists the complete PER ProjectRoot field list (id, scope, documents, branches, id_counters, pins) and no longer says 'exactly' for DATA fields."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-132
+  documents: [data-model/operations.md, data-model/tests.md, data-model/validation.md]
+  description: >-
+    qry:validate.project is specified as returning "a ValidationReport ... plus project-level rules (INV-DATA-013, 024, 031)". TEST-DATA-039 requires that "an injected duplicate authored id across two entity maps is reported by validate.project with INV-DATA-029", and INV-DATA-029 is scoped "within one project". INV-DATA-027 (counter dominance over the project state) and INV-DATA-028 (replica validity) are also project-level rules and are not named. validation.md section 4 gives no mapping from the query to the rules. An implementer cannot tell which project-level rules the query reports.
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    List every project-level rule that qry:validate.project reports in operations.md section 3, including at least INV-DATA-013, 024, 027, 028, 029 and 031, and make TEST-DATA-039 cite the same query and rule set.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/operations.md section 3 qry:validate.project lists the project-level rules INV-DATA-013, 024, 027, 028, 029, 031 and 033, and states that INV-DATA-030 is an AppState rule not reported by it; data-model/tests.md TEST-DATA-039 cites the same rule set."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-133
+  documents: [data-model/project-document.md, data-model/operations.md]
+  description: >-
+    build_asset_locator(state, project) is declared to return Result<AssetLocator, ModelError>, but no error is defined for it. The cases an implementer must decide are a project id absent from ProjectState::projects, and a state in which one asset id is held by two documents (which INV-DATA-024 forbids). Neither case appears in the locator's text, the errors.md table or the operations.md query tables.
+  severity: medium
+  subsystem: DATA
+  required_resolution: >-
+    Define the error code and details for each failing case of build_asset_locator, or make it infallible and state how a duplicate asset id is reported. Cite the defined behaviour from project-document.md section 1.3.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/project-document.md section 1.3: build_asset_locator errors are ModelError::ProjectNotFound (err:project.not_found) and ModelError::DuplicateId (err:validate.duplicate_id); data-model/errors.md section 1 enum variants, section 2 rows for err:validate.duplicate_id and err:project.not_found, section 2.1 mapping, and section 2.2 row for INV-DATA-024."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-134
+  documents: [data-model/asset-node.md, data-model/errors.md]
+  description: >-
+    asset-node.md section 4.1 starts the traversal with the stack "[Enter(root, nodes[root].transform.to_affine())]". That is undefined when root is not a key of nodes. world_transforms accepts an effective tree supplied by EDIT, so the case is reachable from a non-stored input. errors.md section 2 lists err:node.not_found only for "a child listed in a tree is missing", and the qry:node.world_transforms error list in operations.md has no case for a missing root.
+  severity: low
+  subsystem: DATA
+  required_resolution: >-
+    State the error for a root absent from nodes (for example err:node.not_found with details.node equal to the root), add it to errors.md section 2 and to the query's error list.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/asset-node.md section 4.1 step 0: an absent root returns err:node.not_found with details.node = root before any traversal; data-model/errors.md err:node.not_found row names this case."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-135
+  documents: [data-model/references.md]
+  description: >-
+    references.md section 4 step 4 lists "R01 to R04" among the rows whose Import column reads Remap, but row R04 reads "Not applicable (not stored)" for Import. Step 4 omits R12 (sprite of a surface payload), whose Import column reads "Remap". Step 5, the list of kept targets, also omits R12. The import of a surface payload's sprite reference is therefore not stated.
+  severity: low
+  subsystem: DATA
+  required_resolution: >-
+    Make the step 4 row list match the Import column (remove R04 and add R12), or change the R04 Import column to match step 4.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/references.md section 4 step 4 list now reads R01 to R03 (R04 is not stored) and R06 to R14 (R12 included, Import column Remap); step 5 is unchanged because R12 is a Remap row and belongs to step 4."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DATA-R7-136
+  documents: [data-model/limits.md, data-model/serialization.md, persistence/object-model.md]
+  description: >-
+    limits.md section 2 says "Object kinds: 1 to 3 defined here; 4 reserved ...; 5 to 15 reserved for DATA; 16 to 21 registered by PER; 22 to 65535 for other owners". serialization.md section 4 registers kind 22 (CelBuffer) to PER ("Kinds 16 to 22 are registered by PER") and reserves 23 to 65535 for other owners, and persistence/object-model.md section 4.1 agrees with serialization.md. The two DATA documents disagree about the owner of kind 22.
+  severity: low
+  subsystem: DATA
+  required_resolution: >-
+    Correct limits.md section 2 to "16 to 22 registered by PER; 23 to 65535 for other owners".
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/limits.md object-kinds row: 16 to 22 registered by PER (22 is CelBuffer), 23 to 65535 for other owners, as serialization.md section 4 and persistence/object-model.md section 4.1 state."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DOM-R7-137
+  documents: [domain/examples.md, environments/canonical-fixture.md]
+  description: >-
+    examples.md section 4.2 says the scene extent is "inside [MIN_SCENE_EXTENT_M, MAX_SCENE_EXTENT_M] (limits.md)" and gives "(limits.md)" as the source of MAX_TILES_PER_SCENE. The domain directory has no limits document, and data-model/limits.md does not define these constants. They are defined by the ENV limits, which canonical-fixture.md cites as "limits section 4" and "limits section 5". A reader cannot resolve the citation from the text.
+  severity: low
+  subsystem: DOM
+  required_resolution: >-
+    Cite the ENV limits document by its path and section for MIN_SCENE_EXTENT_M, MAX_SCENE_EXTENT_M, MAX_TILES_PER_SCENE and DEFAULT_LOD_THRESHOLDS_PX, in examples.md section 4.2.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "domain/examples.md sections 4.2 cite environments/limits.md: MIN_SCENE_EXTENT_M and MAX_SCENE_EXTENT_M and MAX_TILES_PER_SCENE in section 1, DEFAULT_LOD_THRESHOLDS_PX in section 5."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-ARCH-R7-138
+  documents: [architecture/contracts.md, data-model/identity.md, decisions/ADR-0017.md, architecture/rulings-r1.md]
+  description: >-
+    contracts.md section 6.3 declares the DerivationKey field "pub semantic_key: SmolStr", while rulings-r1 R3.4 makes SemanticKey SYN's type, and data-model/identity.md section 3 uses SemanticKey. ADR-0017 amends contracts section 9.2 to list SemanticKey under SYN but does not amend section 6.3. The binding contract text and the data model disagree on the field's type.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Amend contracts.md section 6.3 to "pub semantic_key: SemanticKey" (SYN type, rulings-r1 R3.4), recorded in an ADR as ADR-0017 does for section 9.2.
+  raised_by: final-r7-data
+  status: open
+  resolution_evidence: "DATA side already correct: data-model/identity.md section 3 uses SemanticKey for DerivationKey::semantic_key. The contracts.md section 6.3 field type is ARCH's (contracts.md is not writable by DATA): raised as DEF-ARCH-R7-712."
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R7-139
+  documents: [data-model/commands-asset.md, data-model/commands-node.md, data-model/errors.md]
+  description: >-
+    Duplicate tags in a payload (cmd:asset.create field tags, cmd:node.set_semantic_tags field tags) return err:component.invalid_payload. errors.md section 2 defines that code's details as issues: List of Map with rule, severity and message. No DATA rule id covers a duplicate tag: INV-DATA-009 requires each tag to pass SemanticTag::new, and the stored tag set is an ordered set. The issues entry therefore has no rule to report, and the rule-to-code table in errors.md section 2.2 has no row for this case.
+  severity: low
+  subsystem: DATA
+  required_resolution: >-
+    Name a rule id for duplicate tags (or use a dedicated code), and add a row for it to the errors.md section 2.2 rule-to-code table with its details keys.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "data-model/validation.md INV-DATA-009 statement adds that no tag occurs twice in one set; data-model/errors.md section 2.2 INV-DATA-009 row covers asset.create and node.set_semantic_tags with a duplicate tag (err:component.invalid_payload, issues with rule INV-DATA-009)."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-DOM-R7-140
+  documents: [domain/lifecycle.md, domain/_interfaces.md, physics/queries.md, architecture/contracts.md]
+  description: >-
+    lifecycle.md section 1.2 and domain/_interfaces.md name the pair "(SimRunKey, StepIndex)" and say StepIndex is "the u64 step count of contracts section 7.1 (SimState::step)". contracts.md section 7.1 has no StepIndex; it lists "Simulation time ... u64 step". No area defines StepIndex as an identifier, and physics/queries.md uses a field "step: u64". The Provides row therefore names a type that no owner defines.
+  severity: low
+  subsystem: DOM
+  required_resolution: >-
+    Either have PHY define StepIndex as a type alias for the run key's step count, or use "u64 step count" in the DOM pair. Align domain/_interfaces.md with the choice.
+  raised_by: final-r7-data
+  status: resolved
+  resolution_evidence: "domain/lifecycle.md section 1.1 comment and section 1.2 use (SimRunKey, u64) with the u64 named as the step count of contracts 7.1 (physics/queries.md step: u64); domain/_interfaces.md Provides row aligned; no DOM type StepIndex."
+  resolved_by: fixer-r7-data
+  reviewed_by: verify-r7-data
+
+- id: DEF-PER-R7-710
+  documents: [persistence/object-model.md, persistence/dependencies-cache-gc.md, persistence/commands-project-document.md, data-model/serialization.md, data-model/validation.md]
+  description: >-
+    object-model.md section 3.1 says outgoing is a pure function of the document value and that the decoder recomputes it, and cites DATA project-document.md section 4 for cross-document references. DATA (ADR-0220) defines outgoing through the project AssetLocator (rows R17, R21, R33, R35), so it is not a function of the document alone, and the kind-3 decoder does not recompute it. dependencies-cache-gc.md section 1.1 repeats the 'stored form' statement without the derivation.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    Replace the purity sentence and the decoder rule in persistence/object-model.md section 3.1 by the derivation of data-model/serialization.md section 4.1 and ADR-0220; cite data-model/references.md rows R17, R21, R33 and R35 instead of project-document.md section 4. On project open, check every stored outgoing set against INV-DATA-033 and refuse a mismatch with err:store.corrupt. Make cmd:document.delete apply the asset rule of cmd:asset.delete (R21, R33, R35 and R17) to each asset of the deleted document, because project-level references are not in any outgoing set. Add the acceptance criterion of AC-DATA-020.3 to persistence/commands-project-document.md.
+  raised_by: fixer-r7-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R7-711
+  documents: [export/compile-pipeline.md, data-model/references.md]
+  description: >-
+    ExportSources (export/compile-pipeline.md) lists sprites, clips, generators and scatter rules, which name objects of other documents. data-model/references.md declares no row for these fields, and references.md states that every reference field an owner declares must have a row. Their deletion and import policy is therefore undefined, and they are outside the outgoing derivation of ADR-0220.
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    Declare a reference row for each ExportSources list (sprites, clips, generators, scatters) with its scope, deletion policy, duplication and import rule, in cooperation with DATA, or state that the list is project-scoped and checked by the owner's delete command. Then extend ADR-0220 if they are cross-document.
+  raised_by: fixer-r7-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-712
+  documents: [architecture/contracts.md, data-model/identity.md]
+  description: >-
+    contracts.md section 6.3 declares DerivationKey::semantic_key as SmolStr, while rulings-r1 R3.4 and data-model/identity.md section 3 use SemanticKey (owned by SYN). ADR-0017 amended section 9.2 but not section 6.3.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Amend contracts.md section 6.3 to 'pub semantic_key: SemanticKey' (SYN type) and record it in an ADR, as ADR-0017 does for section 9.2.
+  raised_by: fixer-r7-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SYN-R7-713
+  documents: [synthesis/instances-and-versioning.md, domain/examples.md]
+  description: >-
+    instances-and-versioning.md section 9 gives the GeneratorInstance of the limb generator as gin_0000000000000G00000000000H (lines 307 and 505). Counter 17 is the terrain id ter_0000000000000G00000000000H in domain/examples.md section 0.1, so the two ids collide. domain/examples.md uses gin_...G for this instance in every place (sections 0.1, 3.1, 3.2). section 9 also cites no agreed Generator id beyond gen_...N.
+  severity: medium
+  subsystem: SYN
+  required_resolution: >-
+    Change the GeneratorInstance id in synthesis/instances-and-versioning.md section 9 and section 9.1 (lines 307, 505 and any related text) to gin_0000000000000G00000000000G, and keep the generator id gen_0000000000000G00000000000N in both files. Then the examples can cite SYN section 9 for the Generator and GeneratorInstance values.
+  raised_by: fixer-r7-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-714
+  documents: [architecture/state-model.md, architecture/transition.md, data-model/project-document.md, persistence/store-api.md]
+  description: >-
+    SessionState in architecture/state-model.md section 2 has no open_projects field, and no ARCH document defines the project-open gate or err:validate.project_not_open. ADR-0210 says ARCH must add it. PER (persistence/store-api.md section 5) models the same fact as persistence-session bindings and err:project.opening, so the source of the open set is ambiguous.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add open_projects: OrdSet<Id<Project>> to SessionState in state-model.md, or adopt the StoreBinding set of PER as the single source and say so in ADR-0210; define the project gate in transition.md with its position relative to err:project.not_found and err:project.opening and the error it raises; DATA text (project-document.md section 1.2, operations.md section 1 step 1) then cites the defined name.
+  raised_by: fixer-r7-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+# Work-list item (routing r7-data.txt section B)
+- id: DEF-DOM-R3-160
+  documents: [domain/examples.md]
+  status: open
+  resolution_evidence: "domain/examples.md: the generator is named by its id gen_...N in section 0.1 (symbol cell now 'limb generator', not gen_OAK) and section 0.2 (same), and the GeneratorInstance is gin_...G in sections 0.1, 3.1 and 3.2, with a note in section 0.1 that synthesis/instances-and-versioning.md section 9 must name the same instance. The SYN side (section 9 still gives gin_...H, which collides with ter_...H) is raised as DEF-SYN-R7-713."
+  resolved_by: fixer-r7-data
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r7-data. examples.md now names the GeneratorInstance gin_0000000000000G00000000000G (sections 0.1, 3.1, 3.2), but synthesis/instances-and-versioning.md section 9 (lines 312 and 565) still gives the instance as gin_...H, which the example assigns to ter_...H. The defect requires the same instance id in both files. The DOM text cannot agree alone; the open item is DEF-SYN-R7-713 (SYN, section 9 changed to gin_...G)."

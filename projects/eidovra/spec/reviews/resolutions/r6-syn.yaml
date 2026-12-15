@@ -1,0 +1,42 @@
+- id: DEF-SYN-R4-510
+  status: open
+  confirm_note: "generated-parts.md 1.5 states PartId(k) is stable for a Mesh body 'if and only if' the ascending raw sequences at positions 0 to k are equal, and says a change of raw value at position j <= k 'has moved PartId(k) to a different surface'. Both are false as stated: before raw parts {1,2,3}, after {0,2,3}, PartId(2) names raw 3 before and after (the same surface) while the sequences differ, so the rule reports it unstable and the 'has moved' sentence is wrong. The sound claim is only the sufficient direction (equal sequences imply the same surface at PartId(k)); the converse must be stated as not guaranteed, and AC-SYN-040.3 and TEST-SYN-100 must not describe the rule's classification as stability of the surface. Also the resolution text repeats the 'if and only if' claim. Consumer side (DEF-EDIT-R6-345) remains open."
+  resolution_evidence: "spec/synthesis/generated-parts.md: section 1.4 now claims stability only for the node id and PartId(0); new 1.5 states the claim per body variant (Shape: fixed table position; Mesh: PartId(k) is stable if and only if the ascending sequence of distinct raw Mesh3::parts values at positions 0 to k is equal before and after, with no wider claim because no SYN rule pins raw values to a surface identity). type:GeneratedSurface gains raw: Option<u32>, the raw part value of a Mesh surface, so the query exposes the pinned identity; REQ-SYN-040 statement and AC-SYN-040.1 include raw; AC-SYN-040.2 is narrowed to node ids and PartId(0); new AC-SYN-040.3 (property, exact) tests the Shape and Mesh rule with at least 1,000 cases whose surface count is equal and whose raw sequences differ. TEST-SYN-100 in spec/synthesis/tests.md verifies AC-SYN-040.3. EDIT consumption of raw is raised as DEF-EDIT-R6-345."
+  resolved_by: conv-r6-syn
+  reviewed_by: ""
+- id: DEF-EDIT-R6-345
+  documents: [editor/non-destructive/model.md, editor/non-destructive/reconciliation.md, synthesis/generated-parts.md]
+  description: reconciliation.md section 2.2 relies on EditAnchor::Surface PartId following the part key. For a generated PartBody::Mesh, generated-parts.md 1.5 states that PartId(k) is a rank among distinct raw Mesh3::parts values and is stable only when the raw values at positions 0 to k are unchanged; GeneratedSurface now carries raw for this.
+  severity: high
+  subsystem: EDIT
+  required_resolution: In reconciliation.md section 2.2, state that for a Mesh-bodied generated node the anchor is re-resolved through the row of qry:generator.parts whose raw equals the raw recorded at creation (record raw with the anchor or its surface record), and that an anchor with no row of equal raw is unresolved; add an acceptance criterion in which the surface count is equal and a raw value differs.
+  raised_by: conv-r6-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R6-346
+  documents: [synthesis/instances-and-versioning.md, domain/examples.md]
+  description: The complete Generator of instances-and-versioning.md section 9.1 needs two 64-character lowercase hexadecimal ContentHash values, the semantic_hash and graph_hash of the tapered-limb source (vectors V-LIMB-SEM and V-LIMB-GRAPH, TEST-SYN-095). The conformance vector store records neither, so the JSON still carries a bracketed stand-in for each (DEF-SYN-R2-130, DEF-SYN-R4-332).
+  severity: high
+  subsystem: VER
+  required_resolution: Compute V-LIMB-SEM and V-LIMB-GRAPH from the section 9 source with the reference machine, record both vectors in the conformance store with their hex values, and name the values in a verification document so SYN can replace the two stand-ins in section 9.1.
+  raised_by: conv-r6-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R6-347
+  documents: [semantics/limits-and-fuel.md, decisions/ADR-0272.md, decisions/ADR-0296.md]
+  description: ADR-0272 and ADR-0296 item 4 name two codes (err:generator.limit_exceeded, err:grm.param_out_of_range) for a raised library budget. The SYN and GRM range 0250 to 0299 has no free number and the area authors may not allocate numbers in 0001 to 0099, so the single code cannot be recorded by a superseding ADR (DEF-SYN-R4-360).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: The principal allocates a number from 0018 to 0099 and decides one code for a raised budget on a request through cmd:generator.evaluate. If it is err:generator.limit_exceeded (the code SYN already implements in LB2 and AC-SYN-036.1), the ADR supersedes ADR-0296 item 4 and GRM aligns 08 section 3 and 09 section 1 rule 6; if it is err:grm.param_out_of_range, SYN changes LB2 and AC-SYN-036.1.
+  raised_by: conv-r6-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R2-130
+  status: open
+  confirm_note: "not handled"

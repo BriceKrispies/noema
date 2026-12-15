@@ -1,0 +1,10 @@
+- id: DEF-UI-R9-300
+  status: resolved
+  resolution_evidence: "frontend/interactions/selection-commands.md section 1: new placement paragraph under '## 1. Types' stating that SelectionTarget and SelectionScope are defined in the crate eidovra-ui-model (architecture/crate-graph.md, ADR-0022 item 1), and that eidovra-core holds them only as the values of SessionState.selection, so there is no edge from eidovra-ui-model to eidovra-core."
+  resolved_by: conv-r10-ui-viewport
+  reviewed_by: confirm-r10-ui-viewport
+- id: DEF-ARCH-R7-923
+  status: resolved
+  resolution_evidence: "UI side only: frontend/interactions/selection-commands.md section 1 now names the crate eidovra-ui-model for SelectionTarget and SelectionScope (the placement note required by R8 and R9 of this deficiency). The crate-graph part (architecture/crate-graph.md eidovra-ui-model row and section 3.1 edges, no edge to eidovra-core) was confirmed by R8 and R9 and is not changed here; architecture/state-model.md is not changed by this round."
+  resolved_by: conv-r10-ui-viewport
+  reviewed_by: confirm-r10-ui-viewport

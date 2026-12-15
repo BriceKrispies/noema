@@ -1,0 +1,14 @@
+- id: DEF-SCN-R3-881
+  status: resolved
+  resolution_evidence: >-
+    RIG side complete and now explicit about the scenario's case. rigging/retarget-locomotion.md: sections 3.1 and 3.2
+    (GaitSpec has no optional fields; LegPhase chain, phase and rest_offset sources; Walk phases i / N and duty 0.75),
+    section 4.4 (one step per qry:pose.locomotion call) and section 4.5 (Pose to PoseEntry table, owner rule: the caller of
+    cmd:anim.key_pose converts; a channel the clip lacks receives no entry) with a new worked-count bullet in section 4.5:
+    a clip with only the four leg Position channels receives four entries per pose, nine when the root Translation and four
+    Weight channels exist. AC-RIG-063.5, AC-RIG-064.1, REQ-RIG-064, TEST-RIG-024 and TEST-RIG-026 verify it. The current
+    SCN-01-creature-synthesis-2.md step 25 already gives the full GaitSpec, four queries and Position-only entries, which
+    agrees with section 4.5; the remaining scenario work (naming channel ids, correcting AC-SCN-106.1 and AC-SCN-106.2) is
+    owned by SCN and tracked in the open DEF-SCN-R4-525, so no duplicate is raised.
+  resolved_by: conv-r5-rig
+  reviewed_by: confirm-r5-rig

@@ -1,0 +1,25 @@
+- id: DEF-SYN-R7-140
+  status: resolved
+  resolution_evidence: "Already in the documents at the start of this round and re-checked against all three files: the evaluator takes no instance id (semantics/evaluation.md sections 1 and 2); joint_chain bone ids are evaluation ids with root GeneratorInstance(EVAL_NEUTRAL_INSTANCE) (nodes/constraint-attach-deform.md section 4.2); instance-bound ids are created after the run by bind_skeleton (semantics/seeds-and-keys.md section 5.2); instances-and-versioning.md section 5 states that equal run keys give equal Skeleton values; AC-SYN-041.1 in requirements-closure.md tests it (REQ-SYN-041)."
+  resolved_by: conv-r8-syn
+  reviewed_by: confirm-r8-syn
+  confirm_note: "Accepted. Side note, not a reopen: nodes/constraint-attach-deform.md section 4.2 justifies the uniqueness of EVAL_NEUTRAL_INSTANCE by 'an allocated counter starts at 1 (data-model/identity.md section 4.1)', but identity.md section 4.1 starts allocation at counter 0. The reserved replica 0 (identity.md section 1.2, DEF-DATA-R7-722) is the real reason no allocation produces it; the citation should be corrected."
+- id: DEF-SYN-R4-510
+  status: resolved
+  resolution_evidence: "synthesis/generated-parts.md section 1.4 no longer claims that PartId(0) names a stable surface for every body: it states that the number 0 is positional, that PartId(0) names the same surface for a Shape body of the same variant, and that for a Mesh body it follows the one-directional rule of 1.5 with k = 0. AC-SYN-040.2 is restated to assert node-id stability and positional PartId(0) only, and to record raw at position 0 for Mesh bodies without claiming stability. REQ-SYN-040, AC-SYN-040.1, AC-SYN-040.3 and qry:generator.parts are unchanged. Consumer side stays with DEF-EDIT-R6-345."
+  resolved_by: conv-r8-syn
+  reviewed_by: confirm-r8-syn
+- id: DEF-SYN-R7-713
+  status: resolved
+  resolution_evidence: "synthesis/instances-and-versioning.md section 9 (source record) and section 9.1 (JSON) now give the GeneratorInstance id gin_0000000000000G00000000000G, matching domain/examples.md sections 0.1, 3.1 and 3.2 and no longer colliding with ter_0000000000000G00000000000H. The generator id gen_0000000000000G00000000000N is unchanged in both files."
+  resolved_by: conv-r8-syn
+  reviewed_by: confirm-r8-syn
+- id: DEF-SYN-R4-332
+  status: open
+  resolution_evidence: "The required alternative 'state the id mapping to counter 21 explicitly' is met by synthesis/instances-and-versioning.md section 9: the Generator is stored under gen_0000000000000G00000000000N, counter 21, with the JSON form of section 9.1 in serialization.md section 6 shape, the corrected source of DEF-SYN-R7-143, and the two ContentHash fields defined as the recorded vectors V-LIMB-SEM and V-LIMB-GRAPH (verification/test-data.md, TEST-SYN-095, DEF-VER-R7-720). The 64-character values need BLAKE3 over the canonical encoding and are computed by the reference machine, not by this specification."
+  resolved_by: conv-r8-syn
+  reviewed_by: ""
+  confirm_note: "Reopened. The id mapping does not make the Generator complete: synthesis/instances-and-versioning.md section 9.1 still carries bracketed stand-ins for semantic_hash and graph_hash, so the Generator value that domain/examples.md section 3.1 needs is not decodable. The resolution text says the values need the reference machine, which is DEF-VER-R7-720 (open). This entry closes only when the 64-character hex values are written into section 9.1 from the recorded vectors."
+- id: DEF-SYN-R2-130
+  status: open
+  confirm_note: "not handled"

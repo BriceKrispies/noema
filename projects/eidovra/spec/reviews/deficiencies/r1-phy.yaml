@@ -1,0 +1,936 @@
+- id: DEF-PHY-R1-001
+  documents:
+  - physics/bodies.md
+  - physics/constraints.md
+  - physics/requirements-model.md
+  - physics/sim-state.md
+  description: bodies.md section 6.1 derives the bending compliance as alpha_bend = L / (E I) with units rad/(N m), and constraints.md section 3.6 applies that alpha to the Bending constraint, whose C =
+    d_k - d0_k is a length in metres. An XPBD length constraint needs its compliance in m/N, as the stretch compliance alpha_stretch = L / (E A) already is; L/(E I) has units s^2/(kg m^2) and is off by
+    a factor of L^2 from the cantilever relation that AC-PHY-026.1 uses (tip deflection F L^3 / (3 E I), which implies an m/N compliance of order L^3/(E I)). Every BeamChain bending default, and so the
+    trees, bushes, hair and tails built from it, would be wrong by a length-dependent factor. AC-PHY-026.1 also gives no segment length L or radius r, so the check cannot be run as written.
+  severity: critical
+  subsystem: PHY
+  required_resolution: Derive the Bending compliance for the second-difference constraint in m/N from a stated beam relation (state the derivation and the exponent of L), use the same unit in bodies.md
+    section 6.1 and constraints.md section 3.6, keep rad/(N m) only for angle-based Dihedral constraints, and give L, r, segment count and load in AC-PHY-026.1 so the 5 percent test is checkable.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/bodies.md 6.1 (bending compliance alpha_bend = L^3/(2 E I) = 2 L^3/(pi E r^4), m/N, derivation stated; stretch L/(E A)); physics/constraints.md 2, 3.2 (Bending alpha in m/N);
+    ADR-0610; physics/requirements-models.md AC-PHY-026.1 (cantilever check)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-002
+  documents:
+  - physics/constraints.md
+  - physics/sim-state.md
+  - physics/requirements-solver.md
+  description: constraints.md section 3.7 defines the dihedral constraint as C = acos(clamp(n1 . n2, -1, 1)) - rest_angle. acos returns an unsigned angle in [0, pi], so the constraint cannot tell a fold
+    from its mirror image, does not restore an inverted triangle pair, and its gradient is singular where the angle is 0 or pi. The rest angle in sim-state.md section 4.2 step 6 inherits the unsigned form.
+    AC-PHY-013.5 (finite-difference gradient agreement) would pass on this unsigned form while the behaviour for folded cloth is wrong.
+  severity: high
+  subsystem: PHY
+  required_resolution: Define a signed dihedral angle (for example atan2 of the edge-aligned component of n1 x n2 against the shared edge, with the sign convention stated), give its four gradients explicitly,
+    state the sign of the build rest angle, and add an acceptance criterion that an inverted triangle pair is restored to its rest sign.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/constraints.md 3.7 (signed dihedral phi = atan2 with explicit gradients; acos removed); physics/requirements-solver.md AC-PHY-013.7; decisions/ADR-0615.md
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-003
+  documents:
+  - physics/constraints.md
+  - physics/determinism.md
+  description: constraints.md section 3.5 wraps the signed angle with phi = 2 atan2(v . axis, w) and says phi is wrapped into (-pi, pi] with phi <- phi - 2 pi only if phi > pi. atan2 returns values in (-pi,
+    pi], so phi lies in (-2 pi, 2 pi]; a value at or below -pi is not wrapped and is outside the stated range. An AngularLimit whose rotation has passed -pi (for example a spin limit) would then clamp to
+    the wrong branch.
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Wrap both ends (add 2 pi when phi <= -pi as well as subtract when phi > pi), or state the range as (-2 pi, 2 pi] and the consequence for min and max, and add an acceptance criterion
+    with a limit around -3 rad. Confirm r1: AC-PHY-013.8 only exercises a limit near +pi; add a criterion with a limit near -3 rad (for example limits [-3.1, -2.9] with a relative rotation of -3.0 rad)
+    that the projection clamps to the limit, since the lower end is the case this deficiency raised. [R2 confirm: AC-PHY-013.8 covers only a limit near +pi. No criterion with a limit near -3 rad (for example
+    limits [-3.1, -2.9] with a relative rotation of -3.0 rad, projected to the limit) exists in requirements-solver.md.]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'constraints.md section 3.5 keeps the principal-branch rule (sign normalisation gives w >= 0, so phi in [-pi, pi]). New AC-PHY-013.12 in requirements-solver.md: AngularLimit [-2.9,
+    -2.7] rad with relative rotation -3.0 rad projects to -2.9 rad (the lower end near -pi), not to the +3.28 rad branch. tests.md TEST-PHY-128.'
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-004
+  documents:
+  - physics/constraints.md
+  - physics/bodies.md
+  - physics/sim-state.md
+  description: 'constraints.md section 3.3 step 3 computes a Hinge limit from the twist of R_b^-1 R_a about axis_a with atan2 and applies the section 3.5 form. R_b^-1 R_a is not a pure twist, so the twist
+    must be extracted by a swing-twist decomposition, which is not specified. The limit also has no rest reference: the relative rotation at build is not subtracted, and the zero of RIG JointLimit (which
+    RestBone.limit carries in sim-state.md section 4.1) is not stated. Articulated joint limits (bodies.md section 5) therefore have no defined zero or measurement.'
+  severity: high
+  subsystem: PHY
+  required_resolution: 'Specify the swing-twist decomposition formula for the twist about axis_a, subtract the build-pose relative rotation so the limit is measured from the rest pose, state the sign and
+    zero of the RIG JointLimit in that frame, and add an acceptance criterion for a hinge limit with a non-zero swing. Confirm r1: AC-PHY-013.9 rotates only about axis_a (a pure twist), so no criterion
+    covers a hinge with a non-zero swing; add one whose relative rotation has a swing component, and state whether the 0.3 rad rotation is applied after the build pose. [R2 confirm: AC-PHY-013.9 is a pure
+    twist about axis_a. The required criterion for a hinge with a non-zero swing component is absent, and the criterion does not say whether the harness rotation is applied after the build pose (it says
+    it is measured from the build pose only).]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'constraints.md section 3.3 step 3 rewritten: Q = conj(R_a) x R_b, D = Q x conj(Q0) (identity at build), explicit swing-twist about axis_a (tau_raw = (w, (v . axis_a) axis_a)), swing
+    s = D x conj(tau) removed by steps 1 and 2, phi = 2 atan2(tau.v . axis_a, tau.w) with tau.w >= 0, sign positive by the right-hand rule and zero at the RIG rest pose. bodies.md section 5: anchors a.local
+    and b.local defined (head of child minus centre of mass), frame conversion by the fixed build rotation P. sim-state.md section 4.1 RestBone carries joint: JointLimit. requirements-solver.md AC-PHY-013.9
+    states the harness rotation is applied after the build pose; new AC-PHY-013.10 (hinge with non-zero swing), AC-PHY-013.11 (RIG sign and zero). tests.md TEST-PHY-128.'
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-005
+  documents:
+  - physics/models.md
+  - physics/constraints.md
+  - physics/bodies.md
+  description: constraints.md section 1 lets an Endpoint target a Particle or a Rigid body, and the Hinge constraint uses R_a and R_b and axis_a, axis_b. Particles have no orientation (ParticleState in
+    bodies.md section 3.1 has only position, velocity, inverse mass and radius). models.md section 9.2 attaches a Rigid falling branch to 'the trunk' by a Hinge, but models.md section 1 makes the trunk
+    a BeamChain, that is particles. The falling-branch model cannot be built as specified and the Hinge has no particle form.
+  severity: high
+  subsystem: PHY
+  required_resolution: Either restrict Hinge endpoints to rigid bodies and define the trunk attachment as a rigid body or Anchored pin, or define the frame of a particle endpoint (from neighbouring particles)
+    with its gradients. State the choice in models.md section 9.2 and add an acceptance criterion for the attachment.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/constraints.md 1 and 3.3 (Hinge endpoints are rigid bodies only); physics/models.md 9.2 (falling branch joins an Anchored collar, not a trunk particle)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-006
+  documents:
+  - physics/colliders.md
+  - physics/solver.md
+  - physics/requirements-model.md
+  - physics/requirements-solver.md
+  description: solver.md section 1 step 4 runs the broad phase and narrow phase once per step, on step-start positions, with CONTACT_MARGIN = 0.002 m. colliders.md section 5.2 linearises only the manifold
+    of that step. A pair that is not within 2 mm at step start never enters a manifold for that step, so any motion of more than about 2 mm per step is invisible to the contact solver until the next step.
+    At the default 120 Hz a body at 0.24 m/s moves 2 mm per step, and the box of AC-PHY-015.1 falling from 0.5 m reaches about 3.1 m/s, moving about 2.6 cm per step. Penetration then accumulates inside
+    one step, contrary to REQ-PHY-015 and TEST-PHY-031. solver.md section 6 reports only a per-substep radius test as tunnel_risk, which does not describe this latency.
+  severity: high
+  subsystem: PHY
+  required_resolution: Specify a swept or motion-inflated broad phase (for example AABBs inflated by the per-step displacement bound, max_speed times the step time, or a per-substep broad phase), define
+    the contact margin relative to motion, and add an acceptance criterion that a body at max_speed cannot exceed a stated penetration in one step.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/solver.md 1 step 4 and 5.1; physics/colliders.md 3.1 and 5.1 (admission at CONTACT_MARGIN + MOTION_MARGIN); physics/sim-state.md 8 (MOTION_MARGIN); decisions/ADR-0611.md;
+    physics/requirements-solver.md AC-PHY-015.4
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-007
+  documents:
+  - physics/bodies.md
+  - physics/requirements-model.md
+  - physics/requirements-solver.md
+  - physics/tests.md
+  description: The brief (section 11) requires articulated bodies, and bodies.md section 5 defines them (one rigid body per bone, Hinge joints with RIG JointLimit, err:physics.articulated_missing_collider).
+    No requirement, acceptance criterion or test covers them. AC-PHY-004.1 counts entities only for chains and meshes. No criterion checks hinge anchor coincidence or axis alignment (constraints.md section
+    3.3), joint limits from RIG, or the missing-collider error. Anchored bodies have no criterion of their own. Hinge is exercised only by its break threshold in AC-PHY-032.1.
+  severity: high
+  subsystem: PHY
+  required_resolution: 'Add REQ-PHY and AC-PHY entries and TEST-PHY entries for Articulated bodies (per-bone entity counts, hinge coincidence and alignment tolerances, JointLimit honoured, missing-collider
+    error) and for Anchored bodies and their pins. Confirm r1: no REQ, AC or TEST covers Articulated bodies (per-bone entity counts, hinge anchor coincidence and axis alignment tolerances, JointLimit honoured,
+    the missing-collider error) or Anchored bodies and their pins; REQ-PHY-044 covers only Driven roots and missing bones. Add those criteria and their TEST-PHY entries. [R2 confirm: No REQ, AC or TEST
+    covers articulated per-bone entity counts, hinge anchor coincidence and axis alignment tolerances, JointLimit honoured for a Hinge, the err:physics.articulated_missing_collider error, or Anchored bodies
+    and their pins. AC-PHY-051.1 and AC-PHY-051.2 cover only the Ball to ConeTwist mapping.]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'New requirements-convergence.md: REQ-PHY-061 (AC-PHY-061.1 entity and constraint counts, .2 anchor and alignment at build, .3 joint limit in motion, .4 articulated_missing_collider,
+    .5 bone_not_found) and REQ-PHY-062 (AC-PHY-062.1 static shape, .2 pin target, .3 pin index refusal, .4 pins do not move). Tests TEST-PHY-121 to TEST-PHY-124 in tests.md. index.md lists the file. bodies.md
+    section 3 Articulated row corrected to the joint table of section 5.'
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-008
+  documents:
+  - physics/models.md
+  - physics/bodies.md
+  - physics/sim-state.md
+  description: models.md section 3 gives hair strands radius = 0.0003 m. bodies.md section 2 requires ChainSpec.radius in [MIN_RADIUS, 1.0], and sim-state.md section 8 sets MIN_RADIUS = 0.0005 m. The hair
+    model is therefore rejected by the spec's own validation, and its acceptance criteria (AC-PHY-027.1, AC-PHY-027.2) cannot be reached as written.
+  severity: high
+  subsystem: PHY
+  required_resolution: Set a hair radius at or above MIN_RADIUS and state the drag and mass consequences, or justify a different MIN_RADIUS in sim-state.md section 8; re-check the hair acceptance criteria
+    against the new value.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/models.md 3 (hair radius 0.0005 m = MIN_RADIUS, with the drag consequence stated); physics/sim-state.md 8 (MIN_RADIUS)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-009
+  documents:
+  - physics/commands.md
+  - physics/performance.md
+  - physics/sim-state.md
+  - physics/queries.md
+  description: commands.md section 3 cmd:sim.step returns SimReceipt::JobStarted when the count exceeds INLINE_STEP_LIMIT or the simulation exceeds the inline limits, and performance.md section 2 says the
+    job output is the final state, the events and an optional recording. Nothing defines how that output replaces the session state and event log, what happens to pending inputs while the job runs, whether
+    sim.step, sim.play ticks, sim.set_config or sim.reset are admitted while it runs, or what a cancelled or failed job leaves behind. Interactive stepping of Scene B (65536 particles) and of any count
+    above 8 is therefore undefined.
+  severity: high
+  subsystem: PHY
+  required_resolution: 'Define the job lifecycle: the session records a job reference; pending inputs are captured into the job input; completion arrives as Command::EffectResult and replaces the state
+    and appends the events; sim-mutating commands are refused with a named error while a job runs; cancel and failure leave the previous state unchanged. Add an acceptance criterion for each.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/commands.md sim.step (inline versus job); physics/sim-jobs.md 1 (which operations are jobs), 3 (start) and 5 (result); physics/requirements-extensions.md REQ-PHY-045; decisions/ADR-0612.md
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-010
+  documents:
+  - physics/bodies.md
+  - physics/sim-state.md
+  - physics/models.md
+  - physics/index.md
+  - physics/_interfaces.md
+  description: 'bodies.md section 3.4 sets a Driven root from ''the RIG Pose the simulation was given (sim-state.md section 5)''. sim-state.md section 5 has no Pose input, only SetDriverTarget { body: u32,
+    position }. BuildInput (sim-state.md section 4.1) carries no pose. models.md sections 3 and 6 say the root follows the RIG head bone of the pose each step, and _interfaces.md says the pose arrives as
+    SetDriverTarget inputs. The index space of SetDriverTarget.body (u32) is also unclear, because driver_targets is ''per driven particle or rigid'' while every other input uses BodyRef. The spec does
+    not say who evaluates the RIG pose per step, nor how a non-driven body is rejected. Hair and tails depend on this path.'
+  severity: high
+  subsystem: PHY
+  required_resolution: Choose one source for driver positions (the per-step input list), type it as BodyRef, add an error for a non-driven target, delete the 'Pose the simulation was given' wording, and
+    state how a RIG pose becomes those inputs in interactive, baked and replayed runs.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/bodies.md 3.4 (Driven root driven by SetDriverTarget); physics/sim-state.md 5 (SetDriverTarget { body: BodyRef, position }, SimState::driver_targets); physics/commands.md
+    sim.set_driver (SetDriverArgs body: BodyRef); physics/errors.md (err:sim.body_not_driven)'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-011
+  documents:
+  - physics/colliders.md
+  - physics/solver.md
+  - physics/sim-state.md
+  - physics/queries.md
+  description: colliders.md section 2 rule 5 and solver.md section 5.4 require TriggerEntered and TriggerLeft, which are transitions of pair overlap between steps. SimState (sim-state.md section 2) has
+    no field that records the trigger overlap of the previous step, so the transition is not a function of the state, and INV-PHY-008 (hash covers all state) cannot hold for it. colliders.md section 1 also
+    says trigger results are reported by 'sim.inspect', which is not a command in commands.md.
+  severity: high
+  subsystem: PHY
+  required_resolution: Add the ordered set of overlapping trigger pairs to SimState, include it in the state hash, define its update at the step boundary, and either define sim.inspect or replace it with
+    qry:sim.events.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/sim-state.md 2 (SimState::trigger_overlaps: Vec<(u32, BodyRef)>); physics/colliders.md 2 rule 5 (overlap set and entry/exit events); physics/solver.md 5.4; physics/determinism.md
+    4 (hash covers trigger_overlaps); physics/requirements-model.md AC-PHY-007.3'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-012
+  documents:
+  - physics/determinism.md
+  - physics/recording-modes.md
+  - physics/queries.md
+  - physics/requirements-models.md
+  - physics/invariants.md
+  description: determinism.md section 4 defines the canonical encoding only for SimState. The hashes and checks of the spec also depend on encodings of SimRecording, SimInput, TimedInput, SimEvent, TimedEvent,
+    PositionFrames, BakedChannels and PhysicalDescription (recording-modes.md sections 2, 4.2 and 5), and RecordingInfo.encoded_bytes depends on the same. None of these has a defined encoding or decoder.
+    The recording hash checks (AC-PHY-037.2, TEST-PHY-083), the description round trip (AC-PHY-040.1, TEST-PHY-088) and INV-PHY-008 cannot be implemented from the text.
+  severity: high
+  subsystem: PHY
+  required_resolution: 'Add an encoding table for every hashed or serialised type (field order, length prefixes, Option tags, enum discriminants, nested types), a format version for each, and a decoder
+    with round-trip tests for each type. Confirm r1: no round-trip criterion covers RecordingEntry (encoding.md section 2, tag 0x06); AC-PHY-037.4 and AC-PHY-048.1 cover SimRecording, BakedChannels and
+    PhysicalDescription only. Add a round-trip criterion and TEST entry for RecordingEntry, and for SimState and SimConfig unless they are stated to be covered only nested in SimRecording.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/encoding.md rewritten: framing rule §1 (tag u8, format_version u16, payload_len u32), per-type field layouts §2 for SimState (0x01), SimRecording (0x02), BakedChannels (0x03),
+    PhysicalDescription (0x04), SimConfig (0x05), RecordingEntry (0x06), PhysicsDefaults (0x07), hash domains §3, decoder rules §4. Decision: spec/decisions/ADR-0621.md. Round-trip requirement REQ-PHY-058
+    with AC-PHY-058.1 (requirements-sandbox.md); determinism.md §4 hash uses blake3::derive_key.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-013
+  documents:
+  - physics/recording-modes.md
+  - physics/commands.md
+  - physics/performance.md
+  - physics/determinism.md
+  description: recording-modes.md section 2 and commands.md sim.record_stop place a SimRecording only in the derived store, which contracts.md section 3 defines as optional cache files that are 'never treated
+    as source'. A recording evicted from derived is lost, and sim.replay then returns err:sim.recording_inactive. The brief (section 11) requires recording and replaying experiments, and PHY says it 'does
+    not persist simulation runs'. An experiment can therefore not survive a restart, and the spec gives no persistence path for it.
+  severity: high
+  subsystem: PHY
+  required_resolution: Define a persisted recording artefact (a project store object referenced from history or an experiment record, under PER), or state an explicit retention guarantee for derived recordings,
+    and add an acceptance criterion that a recording survives restart and replays identically.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/recording-modes.md 2.4 (stored as immutable project-store object under its hash, no revision; lookup order); physics/commands.md sim.record_stop (Undo and storage); physics/requirements-extensions.md
+    REQ-PHY-048
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-014
+  documents:
+  - physics/recording-modes.md
+  - physics/commands.md
+  - physics/errors.md
+  description: commands.md section 3 (cmd:sim.replay, around line 413) says the session state is replaced by the replay's final state 'only when the user selects load'. No load command exists in SimCommand
+    (commands.md section 1.1) and no other command starts a session from a recording's initial state (sim.init takes an asset or scene scope only).
+  severity: medium
+  subsystem: PHY
+  required_resolution: Add cmd:sim.load_recording with Satisfies, Payload, Result, Errors, Undo, Surfaces, or delete the sentence and state how a replayed session is entered.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/commands.md sim.replay (replay does not change the session; sim.load_recording used instead); physics/recording-modes.md 2.4 cmd:sim.load_recording; physics/commands.md 1.4
+    (LoadRecordingArgs); physics/requirements-extensions.md AC-PHY-048.2
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-015
+  documents:
+  - physics/forces-fields.md
+  - physics/solver.md
+  - physics/sim-state.md
+  - physics/bodies.md
+  description: LinearDrag (coefficient up to 1e4 kg/s) and wind drag are applied as explicit accelerations a = F/m (solver.md section 2 step 1). Explicit Euler damping leaves the stable range when h c /
+    m exceeds 2, and particle mass has no lower bound beyond being positive (ParticleChain particle_mass is in (0, MAX]). sim-state.md section 6.2 checks only the mass ratio. Light particles under strong
+    drag therefore diverge, and the speed clamp of solver.md step 10 hides the divergence instead of preventing it.
+  severity: high
+  subsystem: PHY
+  required_resolution: Add a build-time check of h c / m (and of the wind drag coefficient over particle mass) with err:sim.unstable_parameters, or treat LinearDrag implicitly as linear_damping is, and
+    add an acceptance criterion for the boundary.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/solver.md 2 step 3 (implicit linear drag, division by 1 + h c / m); physics/forces-fields.md 2 and 4 (LinearDrag implicit); physics/solver.md 6 (stability: drag has no bound);
+    decisions/ADR-0615.md; physics/requirements-models.md AC-PHY-022.2'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-016
+  documents:
+  - physics/sim-state.md
+  - physics/queries.md
+  - physics/requirements-models.md
+  description: sim-state.md section 3 defines Contact.normal_impulse as the sum of normal multipliers 'divided by h^2', models.md section 11 calls lambda_k / h^2 summed over substeps 'the contact impulse',
+    and queries.md ContactPointView exposes normal_impulse. constraints.md section 2 gives lambda the units kg m (it is Delta lambda = C divided by inverse mass), so lambda / h^2 is a force in newtons,
+    not an impulse. An impulse for a substep is lambda_j / h, summed over substeps. The exported quantity is wrong by a factor of h and mislabelled, and no acceptance criterion checks it.
+  severity: high
+  subsystem: PHY
+  required_resolution: Define normal_impulse as the sum over substeps of lambda_j / h (units N s), or rename the quantity to a force and keep the division by h^2; make sim-state.md section 3, models.md
+    section 11 and queries.md agree, and add an acceptance criterion for a resting contact.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/sim-state.md 3 (Contact.normal_impulse = sum of lambda_j / h, N s); physics/models.md 11 (contact force lambda / h^2, impulse per step); physics/queries.md (normal_impulse);
+    physics/requirements-model.md AC-PHY-010.3
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-017
+  documents:
+  - physics/sim-state.md
+  - physics/requirements-models.md
+  - physics/tests.md
+  - physics/queries.md
+  description: The scene build path does not reach the simulation. sim-state.md section 4.1 BuildInput holds only one asset's nodes and bones. commands.md section 1.3 says a Scene scope builds one BuildInput
+    per asset instance. environments/interaction-physics.md section 6 says ENV provides terrain colliders, scene object colliders and wind zones to the PHY sandbox. No field of BuildInput or SimConfig carries
+    those inputs, and no build order rule covers instance colliders or scene fields.
+  severity: high
+  subsystem: PHY
+  required_resolution: Add a scene build input (instance transforms, scene colliders, displacement and water field specifications, wind sources) with its build order and validation, and state how the Scene
+    scope passes it to build_sim.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/sim-state.md 4.4 (SceneBuildInput, InstanceBuild, SceneCollider; build order is instance order); physics/commands.md 1.3 (Scene scope builds a SceneBuildInput); physics/requirements-extensions.md
+    REQ-PHY-046 with AC-PHY-046.1 and 046.2
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-018
+  documents:
+  - physics/colliders.md
+  - physics/sim-state.md
+  - environments/interaction-physics.md
+  - environments/_interfaces.md
+  - physics/_interfaces.md
+  description: 'environments/interaction-physics.md section 3 and environments/_interfaces.md require a terrain collider Collider::Heightfield { size, cell_m, heights } that is consumed by name from PHY.
+    colliders.md section 1 has no heightfield shape: ColliderShape is Sphere, Capsule, Box, Cylinder, Prism and Plane. PHY''s own _interfaces.md says terrain is a Plane on a Static owner, which is flat
+    and cannot represent the hills that ENV produces. Terrain collision is therefore unspecified and contradictory.'
+  severity: high
+  subsystem: PHY
+  required_resolution: 'Add a Heightfield collider shape with validation, a bounded broad-phase interval, its contact manifold against sphere, capsule and box, and a cost bound, and correct the terrain
+    row of physics/_interfaces.md; or state in ENV that terrain is flat and drop the heightfield. Confirm r1: environments/_interfaces.md (PHY row, line 45) still names Collider::Heightfield { size, cell_m,
+    heights }, while physics/colliders.md section 1 has Heightfield { nx, nz, cell_m, heights }; align the ENV contract with the PHY shape.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/colliders.md §1 ColliderShape::Heightfield { nx, nz, cell_m, heights } with validation (nx, nz >= 2, MAX_HEIGHTFIELD_CELLS), §3.1 bounded interval, §4.4 per-triangle convex-hull
+    pairs with MAX_HEIGHTFIELD_CANDIDATES, §5.1 manifold through the generic rule. ENV's differing field naming is raised as DEF-ENV-R2-550 because the consumer text is outside PHY.
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-019
+  documents:
+  - physics/colliders.md
+  - environments/interaction-physics.md
+  description: 'environments/interaction-physics.md section 2 allows a TriggerSpec volume to be a convex hull of up to 32 vertices (described as a PHY limit). PHY has no general convex hull shape: colliders.md
+    section 1 has only primitives and the Prism, which is extruded in Y. An ENV trigger volume of arbitrary convex form has no PHY representation.'
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Add a ConvexHull shape with its validation, support function and volume rules, or have ENV restrict trigger volumes to the existing shapes. Confirm r1: environments/interaction-physics.md
+    section 2 and environments/limits.md (MAX_TRIGGER_HULL_VERTICES) still describe the 32-vertex convex hull as a PHY limit, while physics/colliders.md section 9 says PHY has no general hull and ENV decomposes
+    it; align the ENV text with the decomposition rule and its build step.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/colliders.md §9 rewritten: a trigger takes any valid shape, including ConvexHull (up to 32 vertices, ENV TriggerSpec) and Ellipsoid (GRM trigger); decomposition is no longer
+    required. Limit constant MAX_CONVEX_HULL_VERTICES = 32 in physics/sim-state.md §8. Decision: spec/decisions/ADR-0617.md. ENV limit alignment raised as DEF-ENV-R2-551.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-020
+  documents:
+  - physics/models.md
+  - physics/bodies.md
+  - physics/sim-state.md
+  - physics/errors.md
+  description: models.md section 9.1 requires a vine attachment that breaks at break_force = 5 N and AC-PHY-031.1 checks it. RootSpec::Pinned (bodies.md section 2) creates an Anchor with compliance 0 and
+    no break threshold, and break_force lives on the authored Constraint (constraints.md section 1), not on RootSpec. The authored form of a breakable attachment to an Anchored pin is therefore not defined.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Define the breakable vine attachment as an authored Constraint (an Anchor from the root particle to an Anchored pin, with ConstraintRef resolution), state that RootSpec::Pinned is
+    unbreakable, and align models.md section 9.1 and AC-PHY-031.1.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/models.md 9.1 (vine: RootSpec::Free with an authored Anchor, break_force 5 N, ConstraintRef::Node and ConstraintRef::Anchor); physics/constraints.md 1 and 3.4 (authored Anchor
+    form); physics/bodies.md 2 (Pinned is unbreakable, not used for vines)'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-021
+  documents:
+  - physics/sim-state.md
+  - physics/colliders.md
+  - physics/models.md
+  - physics/bodies.md
+  - physics/errors.md
+  description: sim-state.md section 4.2 step 4 resolves a collider owner to a rigid body index, or to fixed when the owner is Static or absent. A ColliderOwner::Bone may name a bone that is a particle of
+    a ChainSource::Bones chain (bodies.md section 2), or a bone inside a Driven or Rigid body, and no rule maps that to a body or particle, nor to a follows index in ColliderState. The character of models.md
+    section 4 is a Kinematic body whose colliders are moved by SetColliderTarget, but solver.md section 1 step 2 names SimState::collider_targets, which does not exist (the field is ColliderState.target),
+    and the precedence between the body transform and the target is not stated. No error code covers the unresolved bone case.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Add an owner-resolution table for every body kind, rename collider_targets to ColliderState.target, state the precedence between body pose and SetColliderTarget for colliders attached
+    to kinematic bodies, and add an error code or map for unresolved bone owners.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/sim-state.md 4.2 step 4 (collider owner resolution table: rigid, particle, fixed for Static or absent owners)'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-022
+  documents:
+  - physics/solver.md
+  - physics/constraints.md
+  - physics/requirements-solver.md
+  description: solver.md section 2 step 8 applies restitution inside the substep loop, but section 5.3 defines v_n0 as the normal relative velocity 'at the start of the step' and places the bounce 'after
+    the velocity update (section 2 step 7)'. Applied in each substep with the same v_n0, the bounce is recomputed each substep, and the RESTITUTION_THRESHOLD test uses a step-start velocity while the normal
+    velocity changes within the step. Whether restitution is per substep or per step is not stated, which changes results.
+  severity: medium
+  subsystem: PHY
+  required_resolution: State whether restitution is applied once per step or per substep, define the velocity it tests and the velocity it sets, and make AC-PHY-015.3 match that rule.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/solver.md 1 step 5b and 5.3 (restitution once per step, v_n0 at the start of the step, applied after the last substep); physics/solver.md 1 step 8 (no restitution in the substep
+    loop); physics/requirements-solver.md AC-PHY-015.3
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-023
+  documents:
+  - physics/constraints.md
+  - physics/sim-state.md
+  - physics/requirements-solver.md
+  description: 'A Spring has two damping parameters: Spring.damping_force (N s/m, constraints.md section 3.2, applied as velocity damping with zeta = damping_force / m_eff) and Constraint.damping (1/s,
+    applied to every constraint with damping > 0 by constraints.md section 5). The spec does not say whether both apply to a Spring, which would damp it twice, nor which one a Spring uses.'
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Keep one damping parameter for Spring (damping_force), state that Constraint.damping does not apply to Spring or define the combination, and add a criterion that distinguishes the
+    two. Confirm r1: no criterion distinguishes Spring.damping_force from Constraint.damping; add a criterion where a Spring''s relative normal velocity decays at zeta = damping_force / m_eff, and a Spring
+    with a non-zero Constraint.damping is refused with err:physics.invalid_parameter (path damping). [R2 confirm: No criterion shows a Spring relative normal velocity decaying at zeta = damping_force /
+    m_eff. AC-PHY-059.1 checks the refusal and states the rate only.]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'constraints.md sections 3.2 and 5 keep one damping for a Spring (damping_force, rate zeta = damping_force (w_a + w_b)), with Constraint::damping zero for Spring and refused otherwise
+    (AC-PHY-059.1). New AC-PHY-059.2 in requirements-sandbox.md: a Spring with damping_force 2 takes relative normal velocity 1 m/s to 1 - 1/240 m/s in one damping application at h = 1/480 s, and decays
+    by (1 - 1/240)^480 over 480 applications. tests.md TEST-PHY-130.'
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-024
+  documents:
+  - physics/constraints.md
+  - physics/solver.md
+  description: constraints.md section 2 says rigid orientations are updated and renormalised 'after all constraints of a substep have been projected once', citing solver.md section 3 step 5, which does
+    not exist. solver.md section 2 step 6 renormalises 'after each full iteration' and has no separate update. With solver_iterations greater than 1 the two readings give different results.
+  severity: low
+  subsystem: PHY
+  required_resolution: Choose one renormalisation point, state it once in solver.md section 2 step 6, and correct the citation in constraints.md section 2.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/constraints.md 2 (renormalisation after each full iteration, citing solver.md 2 step 6); physics/solver.md 2 step 6
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-025
+  documents:
+  - physics/requirements-models.md
+  - physics/forces-fields.md
+  - physics/solver.md
+  description: AC-PHY-022.2 requires v after N substeps to equal v0 / (1 + h c / m)^N within relative 1e-12. forces-fields.md section 4 and solver.md section 2 step 1 apply LinearDrag as an explicit force
+    -c v, which gives v (1 - h c / m) per substep. Only linear_damping (solver step 3) is the implicit form. At h = 1/480 and c/m of order 1 the difference is about 4e-6, far above the stated tolerance,
+    so the criterion fails against the spec's own integrator.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Either make LinearDrag implicit like linear_damping and keep the criterion, or change AC-PHY-022.2 to the explicit recurrence with a tolerance derived from h.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/solver.md 2 step 3 and physics/forces-fields.md 4 (LinearDrag implicit: v divided by 1 + h c / m); physics/requirements-models.md AC-PHY-022.2 (matches the implicit form)'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-026
+  documents:
+  - physics/requirements-models.md
+  - physics/solver.md
+  description: AC-PHY-020.1 requires the velocity after two impulses in one step to be f64 bit-equal to (J1 + J2)/m plus gravity, summed in list order. The step recovers velocity from positions (solver.md
+    section 2 step 7, v = (x - x_prev)/h) after damping and projection, so the post-step velocity is not that expression bit for bit. The criterion cannot be met by the algorithm it tests, and the order
+    of impulse, gravity and prediction is not written out.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Write the exact arithmetic order of an impulse within the step, and either define the reference as the output of that arithmetic or relax the criterion to a stated relative tolerance.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/requirements-solver.md AC-PHY-020.1 (relative tolerance 1e-9, summation order stated as list order); physics/solver.md 2 step 7 (velocity recovered from positions is not used
+    for impulse checks)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-027
+  documents:
+  - physics/requirements-models.md
+  - physics/forces-fields.md
+  description: AC-PHY-025.2 requires the sum of vertical velocities to stay constant to relative 1e-12 over 10,000 substeps. A poke changes eta, not velocity (forces-fields.md section 7), and FieldState
+    starts with zero velocity, so the initial sum is zero, and a relative tolerance on a zero quantity is undefined. The criterion does not test momentum conservation. There is also no way to set an initial
+    vertical velocity, so the test needs a body source.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Rewrite the criterion on a case with non-zero total vertical velocity (state how it is produced, for example a body source), or conserve and test sum eta with the stated tolerance.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/requirements-models.md AC-PHY-025.2 (constructed state with damping 0, no bodies, sum of eta_v to relative 1e-12); physics/forces-fields.md 7 (pokes change eta, not velocity)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-028
+  documents:
+  - physics/requirements-models.md
+  - physics/queries.md
+  - physics/solver.md
+  description: AC-PHY-032.2 requires the arrival time of a branch released from 2 m to match sqrt(4/9.81) within relative 1e-3. The arrival is observed at step boundaries (queries.md qry:sim.body), so its
+    resolution is 1/120 s, about 1.3 percent of the 0.639 s fall. The symplectic scheme also arrives about 1/(2N), roughly 1.6e-3 for N near 307 substeps, later than the continuous time. The tolerance is
+    below the measurement resolution and below the scheme's own bias, so the criterion cannot be met as written.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Define the measurement (interpolated crossing time between step states, or substep-level records) and a tolerance above the quantisation, or compare against the discrete-scheme time
+    computed from the same integrator.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/requirements-models.md AC-PHY-032.2 (crossing time by linear interpolation of the two bracketing steps, tolerance 5e-3 s)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-029
+  documents:
+  - physics/requirements-models.md
+  - physics/tests.md
+  description: Several acceptance criteria depend on parameters they do not state. AC-PHY-026.1 (cantilever) gives no segment length, radius, segment count, settle criterion or load time. AC-PHY-029.1 (cloth)
+    gives no cloth size in metres, no total_mass, no pin set and no settle criterion. AC-PHY-030.2 (tail) gives no tail length or stiffness and does not define 'curvature error'. AC-PHY-027.1 and 027.2
+    (hair) give no strand length or root motion. These criteria are not reproducible as written.
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Give every numeric parameter, scene geometry, settle criterion and measured quantity inside each affected criterion or its test, so the test can be written without guessing. Confirm
+    r1: AC-PHY-027.1 still gives no amplitude or frequency for the root sinusoid, AC-PHY-026.1 says ''after settling'' with no settle criterion, and AC-PHY-030.2 uses ''curvature error'' without defining
+    it; put those values and the definition inside the criteria.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'Numeric parameters added inside the criteria: physics/requirements-models.md AC-PHY-026.1 (load applied at step 0, settle when tip speed below 1e-4 m/s for 1 s, 120 Hz with 4 substeps,
+    chain bending compliance of bodies.md §6.1), AC-PHY-027.1 (root sinusoid amplitude 0.02 m at 1 Hz along x, gravity on), AC-PHY-030.2 (tail arc 0.5 rad at radius 0.5 m, E = 1e6 Pa, curvature error defined
+    as max |d − d0| / |d0| over interior particles). AC-PHY-029.1 already states mass, pin row, thickness and settle criterion.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-030
+  documents:
+  - physics/colliders.md
+  - physics/requirements-model.md
+  - physics/tests.md
+  description: colliders.md section 5.1 gives manifold rules for Box-on-Plane and Prism-on-Plane (four lowest vertices) and a generic support-based rule for Any-Plane. It does not say how many points, in
+    what order, or with which tangent basis a Sphere, Capsule or Cylinder produces against a Plane. A Cylinder has no vertices, so 'four lowest vertices' does not apply to it, and the Capsule and Sphere
+    cases are left to the generic rule without a stated ordering.
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'State one manifold rule for every convex kind against Plane (or the generic rule with its ordering), and add a property criterion for sphere, capsule and cylinder manifolds. Confirm
+    r1: AC-PHY-010.4 says a Sphere produces exactly one point, but colliders.md section 5.1 applies the generic rule (four tangent offsets, duplicates removed only within 1e-6 m) to Sphere, which yields
+    up to four points, so the claim that step 4 leaves one point is false; fix the rule or the criterion. Capsule and Cylinder plane manifolds still have no criterion.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/colliders.md §5.1: one manifold rule per kind against Plane. Box and Prism take the four lowest vertices (ties by lower index); Sphere takes exactly one point (p0), with
+    steps 3 to 5 not applied; Capsule, Cylinder, Ellipsoid and ConvexHull use the generic rule with tangent basis from the smallest component axis and fixed ordering p0, e1, -e1, e2, -e2. Sphere one-point
+    rule also fixes the conflict with AC-PHY-010.4 (requirements-model.md). Property criterion for capsule, cylinder, ellipsoid and hull added as AC-PHY-060.2 (requirements-sandbox.md, REQ-PHY-060).'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-031
+  documents:
+  - physics/determinism.md
+  - physics/requirements-solver.md
+  - physics/tests.md
+  description: determinism.md section 2.3 says atan2 and acos are the only non-correctly-rounded operations of the step, and that the conformance scenes must agree on every target. The golden scenes G1
+    to G5 (TEST-PHY-040 to 044) use no AngularLimit, Hinge or Dihedral constraint, no articulated body, no deformable mesh, no driven root, no trigger and no recording. The cross-target check therefore
+    never exercises the transcendental paths it is meant to protect.
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Add golden scenes that cover Hinge with an angular limit, a Dihedral cloth, a Driven tail and a trigger, and a golden recording replay, and map each acceptance criterion of AC-PHY-019
+    to them. Confirm r1: TEST-PHY-040 to 044 (golden scenes G1 to G5) still use no AngularLimit, Hinge, Dihedral, driven root, trigger or recording, and TEST-PHY-112 is unit tests only; add golden scenes
+    covering those and map each AC-PHY-019 criterion to them.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/determinism.md §2 rule 3: transcendental allow-list reduced to atan2 and tan, both from Noema elementary functions (contracts §10.3, WG-6582; ADR-0620). §6 conformance: golden
+    scenes G1 to G11 (TEST-PHY-040 to 044, 114 to 119) cover Hinge with angular limit, ConeTwist, Dihedral cloth, driven tail, trigger ellipsoid and hull. AC-PHY-019.1 in requirements-solver.md now names
+    all eleven scenes. New tests TEST-PHY-116 to TEST-PHY-119 in tests.md.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-032
+  documents:
+  - physics/recording-modes.md
+  - physics/requirements-models.md
+  description: recording-modes.md section 3.2 says that with stride 1 the mapping frame = floor(time * step_rate) is 'exact' and frame k is at time k / step_rate. In f64, (k / step_rate) * step_rate can
+    round just below k, so floor returns k - 1 for some frames. The claim of exactness is false for the floating-point mapping, and REN deformation would sample the previous frame at those times.
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Specify an integer mapping (for example a frame index computed from integer microseconds or a rational time) or a stated rounding rule, and add an acceptance criterion over every
+    frame index of a long recording. Confirm r1: REQ-PHY-039 in requirements-models.md still states time_us = (s * 1_000_000) / step_rate with integer division, not the round-half-up formula of recording-modes.md
+    section 3.2; align it. No criterion tests frame(t_us) over every frame index of a long recording; add one. [R2 confirm: AC-PHY-039.2 in requirements-models.md is still the chain rotation criterion.
+    The claimed frame(time_us(s)) = s criterion over every frame index of a long recording is absent.] [R3: recording-modes.md section 3.2 (line 172) still says the exactness claim is checked by AC-PHY-039.2,
+    which is the chain rotation criterion; it must cite AC-PHY-039.3. The integer mapping and AC-PHY-039.3 are confirmed; the stale cross-reference remains.]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/recording-modes.md section 3.2 states the integer mappings time_us(s) = (2 s 1000000 + r) / (2 r) (round half up) and frame(t_us) = (t_us r + 500000) / 1000000 minus initial.step,
+    both in i128 with floor division, and the exactness claim as the integer statement. Its cross-reference now names AC-PHY-039.3 (was AC-PHY-039.2, the chain rotation criterion). AC-PHY-039.3 in physics/requirements-models.md
+    checks frame(time_us(k)) = k for every k from 0 to 1 000 000 at rates 30, 120, 997 and 1000. REQ-PHY-039 and AC-PHY-039.1 in requirements-models.md already state the round-half-up time_us formula; no
+    further change was needed.
+  resolved_by: conv-r4-phy
+  reviewed_by: confirm-r4-phy
+- id: DEF-PHY-R1-033
+  documents:
+  - physics/recording-modes.md
+  - physics/sim-state.md
+  - physics/solver.md
+  - physics/requirements-solver.md
+  description: PositionFrames stores particle positions only, and their index is the global build-order particle index (solver.md section 4). recording-modes.md section 3.2 says REN replaces the vertices
+    of a DeformableMesh by the particles with 'vertex index = particle index', but a multi-body asset has earlier particles before the mesh, and PositionFrames has no per-body offset. Rigid bodies (Rigid
+    and Articulated) are not recorded in frames at all, so an articulated asset's deformation source cannot be formed from the recording.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Add a body-to-index-range table to the frames (or the recording), state how a vertex maps to a particle, and either record rigid transforms in frames or state that rigid motion reaches
+    render only through bake.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/recording-modes.md 2.1 (rigid_count and rigid_poses added to PositionFrames), 2.4 (BodyEntry with first_particle and particle_count), 3.2 (vertex v is particle first_particle
+    + v; rigid bodies use RigidPose by rigid index)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-034
+  documents:
+  - physics/performance.md
+  - physics/requirements-models.md
+  description: performance.md section 4 requires Scene A to run a step in at most 1.5 ms and an inline command of 8 steps of Scene A to finish in at most 8 ms. Eight steps at 1.5 ms take 12 ms, so the inline
+    budget is violated by the spec's own step budget at the inline limit INLINE_STEP_LIMIT = 8 (sim-state.md section 8).
+  severity: medium
+  subsystem: PHY
+  required_resolution: Lower INLINE_STEP_LIMIT so that its product with the step budget fits 8 ms, or raise the inline budget to the product and state the reasoning.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/performance.md 2 (inline command of 5 steps, 7.5 ms within the 8 ms budget); physics/sim-state.md 8 (INLINE_STEP_LIMIT = 5)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-035
+  documents:
+  - physics/commands.md
+  - physics/determinism.md
+  - physics/recording-modes.md
+  - architecture/contracts.md
+  description: 'contracts.md section 8 says simulation advances only through explicit step commands and that wall-clock time never enters a simulation. commands.md sim.play and determinism.md section 8
+    derive the number of steps per Tick from the timestamp difference (capped at INLINE_STEP_LIMIT). The count is recorded, so replay is exact, but the spec does not reconcile this with the contract: the
+    step count of a session is a function of wall-clock time, and the rule is weakened by the cap without being stated as an exception.'
+  severity: medium
+  subsystem: PHY
+  required_resolution: State the Tick-derived count as an explicit recorded session input, or move the time-to-steps policy out of the core, and record the exception in the contract or an ADR.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/determinism.md 8 (adapter converts Tick into explicit sim.step counts); physics/commands.md sim.play (counts are arguments of the recorded command); decisions/ADR-0613.md;
+    physics/_interfaces.md contract issue 7
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-036
+  documents:
+  - physics/errors.md
+  - physics/sim-state.md
+  - physics/_interfaces.md
+  - physics/commands.md
+  description: Several references have no error code. An Articulated root bone that is not in the asset, a RootSpec::Driven bone that is not in the asset, RestBone parents, and a ColliderOwner::Bone of
+    a chain particle are not covered by any err:physics.* code. _interfaces.md maps only the constraint form and the chain form of a missing bone, and errors.md section 2.1 has no bone_not_found code.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Add err:physics.bone_not_found (or map each case explicitly to an existing code), list it in the Errors of each command that resolves bones, and cover it in the error table test.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/errors.md (PhysError::BoneNotFound with err:physics.bone_not_found; PhysError::BodyNotDriven with err:sim.body_not_driven; PhysError::JobActive with err:sim.job_active); physics/bodies.md
+    3.2 and 7
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-037
+  documents:
+  - physics/recording-modes.md
+  - physics/requirements-models.md
+  - physics/bodies.md
+  description: recording-modes.md section 4.2 says a bake has 'one key per step of the recording', while AC-PHY-039.1 requires N + 1 keys for an N-step recording, and section 4.1 does not say whether the
+    end state is sampled. BakeSelection.bodies names rigid bodies whose keys target the node (BakeTarget::Node), so articulated bones (each a rigid body) cannot be baked with BakeTarget::Bone although the
+    type exists. The last particle of a Bones chain has no segment direction, so its Rotation (section 4.3) is undefined.
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Define the key set as the inclusive step range, define Bone targets for articulated bodies in BakeSelection, define the rotation of the last particle of a chain, and align AC-PHY-039.1
+    with the definition. Confirm r1: the REQ-PHY-039 Statement still says one key per step per channel, which contradicts AC-PHY-039.1 and recording-modes.md section 4.1 (N + 1 keys, inclusive of both ends);
+    align the statement. [R2 confirm: REQ-PHY-039 Statement in requirements-models.md still says one key per step per channel, which contradicts AC-PHY-039.1 and recording-modes.md section 4.1 (N + 1 keys).
+    The bone target and last-particle rotation parts are defined (recording-modes.md sections 4.2 and 4.3), so only the statement remains.]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'requirements-models.md REQ-PHY-039 statement states N + 1 keys per channel, inclusive of both ends (matches AC-PHY-039.1 and recording-modes.md section 4.1). recording-modes.md section
+    4.2 adds the BakeSelection selection rules: a rigid, anchored or articulated body bakes to Node or Bone(b) (BakeTarget::Bone for ArticulatedBone), and a chain or mesh index in the wrong list is err:physics.invalid_parameter
+    with path selection. section 4.3 keeps the last particle translation-only.'
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-038
+  documents:
+  - physics/determinism.md
+  - physics/constraints.md
+  - physics/requirements-solver.md
+  description: determinism.md section 2.8 and the normalisation rule of solver.md section 6 skip a projection when a norm is below 1e-12. The sphere and capsule supports (colliders.md section 4.2) and the
+    spring and wind normalisations divide by |d| with no stated behaviour at d = 0. GJK can be called with a zero direction at a coincident point, and the spec does not say which support point is returned.
+  severity: low
+  subsystem: PHY
+  required_resolution: 'State the zero-direction support result for every shape, and add an acceptance criterion for coincident centres in GJK. Confirm r1: no acceptance criterion covers coincident centres
+    in GJK (colliders.md section 4.2); add one that states and checks the support direction and the skip count for coincident sphere and capsule centres.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/colliders.md §4.2 step 1 gives the zero-direction support result for every shape ((0, 1, 0) for Sphere, Capsule and Ellipsoid; lower index for Box, Cylinder, Prism and ConvexHull;
+    sign(0) = +1) and counts one degenerate projection. physics/solver.md §6 cross-refers to it. Acceptance criterion for coincident centres: AC-PHY-060.1 (REQ-PHY-060, physics/requirements-sandbox.md).'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-039
+  documents:
+  - physics/forces-fields.md
+  - physics/bodies.md
+  - physics/solver.md
+  description: forces-fields.md section 4 says gravity acts on particles with gravity_scale 1. PhysicsBody.gravity_scale (bodies.md section 1) is a field of every body, and a ParticleChain has a PhysicsBody.
+    Whether a chain's gravity_scale applies to its particles is not stated. Separately, solver.md section 2 step 1 defines torques only for applied forces, so wind and gravity on a rigid body are not stated
+    to produce no torque, and the point of application of field forces is unspecified.
+  severity: medium
+  subsystem: PHY
+  required_resolution: State that gravity_scale applies to particle chains through the body (or remove it for chains), and state the point of application and torque of field forces on rigid bodies.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/forces-fields.md 4 (Gravity acts as m g gravity_scale of the owning body, rigid body or each particle; field forces at the centre of mass)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-040
+  documents:
+  - physics/colliders.md
+  - physics/requirements-model.md
+  - physics/dimensionality-units.md
+  - physics/bodies.md
+  description: dimensionality-units.md section 2 says a flat disc (Cylinder with half_height 0) is a valid collider. bodies.md section 4.2 and section 7 require FromDensity mass to come from finite-volume
+    colliders, and a disc has zero volume. A body whose only collider is a disc with FromDensity mass therefore has zero mass, and no error code or rule covers it. AC-PHY-002.2 gives the disc body no mass.
+  severity: low
+  subsystem: PHY
+  required_resolution: State the mass of a body whose colliders are all zero-volume (reject with a named code, or require Explicit mass), and give the AC-PHY-002.2 body its mass.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/bodies.md 4.2 and 7 (FromDensity on a zero-volume collider fails with the invalid_parameter path mass; flat discs need an explicit mass); physics/requirements-model.md AC-PHY-002.2
+    (explicit mass = 1.0 kg)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-041
+  documents:
+  - physics/queries.md
+  - physics/index.md
+  - physics/requirements-models.md
+  description: 'queries.md section 2.2 describes energy and potential. The potential is written -m g x without a dot product or the gravity_scale rule, and the elastic term is given two different formulas:
+    the type comment has the sum of 1/2 lambda^2 alpha / h^2 and section 2.2 has 0.5 lambda^2 alpha. With F = lambda / h^2 (constraints.md section 4) the elastic energy is 1/2 alpha F^2 = 1/2 lambda^2 alpha
+    / h^4, so neither formula is in joules.'
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Fix the elastic term to 1/2 lambda^2 alpha / h^4 (or the stated equivalent), state the dot product and gravity_scale rule for the potential, make the type comment and section 2.2
+    identical, and add an acceptance criterion for a single spring at rest. Confirm r1: no acceptance criterion covers the elastic energy of a single spring at rest (queries.md section 2.2, one-half alpha
+    (lambda / h^2)^2); add one. [R2 confirm: The formula in queries.md section 2.2 is fixed, but no acceptance criterion for the elastic energy of a single spring at rest was added, as the deficiency requires.]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'queries.md section 2.2 and type:EnergyReport state the same elastic term, 1/2 alpha (lambda / h^2)^2 (joules), and the potential with the dot product and gravity_scale rule; these
+    were confirmed unchanged. New AC-PHY-016.3 in requirements-solver.md: a Spring of stiffness 200 N/m, rest 1.0 m, held at extension 0.1 m by 20 N has elastic energy 1.0 J within relative 2e-3. tests.md
+    TEST-PHY-129.'
+  resolved_by: conv-r3-phy
+  reviewed_by: confirm-r3-phy
+- id: DEF-PHY-R1-042
+  documents:
+  - physics/invariants.md
+  - physics/requirements-models.md
+  - physics/colliders.md
+  description: bodies.md section 6.1 sets the membrane stretch compliance of every DeformableMesh edge to alpha = 1/(E t), independent of edge length and of the tributary width the edge carries. A membrane
+    edge's stiffness scales with its width over its length, so this compliance is correct only for a uniform square grid. The assumption is not stated, and irregular DeformableMesh inputs (for example a
+    cloak mesh of mixed triangles) get wrong stiffness per edge without any error or warning.
+  severity: low
+  subsystem: PHY
+  required_resolution: 'State the uniform-mesh assumption and reject or warn on non-uniform meshes, or derive the per-edge compliance from edge length and tributary width and state the formula. Confirm
+    r1: bodies.md section 6.1 says alpha_stretch = 1/(E t) on every edge of a uniform square grid, but a boundary edge has A_R = 0 and so alpha = 2/(E t); restrict the statement to interior edges or state
+    both values.'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/bodies.md §6.1: stretch compliance is per edge, alpha_stretch = ℓ_e² / (E · t · (A_L + A_R)), with the uniform square-grid values stated per edge class (interior axis-aligned
+    1/(E t); interior diagonal and boundary 2/(E t)). The membrane stiffness no longer assumes one value for every edge; irregular meshes use the same formula per edge.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-PHY-R1-043
+  documents:
+  - physics/sim-state.md
+  - physics/requirements-models.md
+  description: sim-state.md section 8 lists the limits, but MAX_QUERY_ROWS = 65536 is defined only inside queries.md (sections 2 and 3). The spec's rule that every constant is stated where used (contracts
+    section 17, rule 5) is met for this constant only by queries.md, so the limit table is incomplete.
+  severity: low
+  subsystem: PHY
+  required_resolution: Move MAX_QUERY_ROWS into the sim-state.md section 8 table and reference it from queries.md.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/sim-state.md 8 (MAX_QUERY_ROWS = 65536 stated where the constant is defined); physics/queries.md 2 and 3 (refers to sim-state.md 8)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-044
+  documents:
+  - physics/commands.md
+  - physics/requirements-models.md
+  description: 'commands.md section 4 binds the UI recordings list to sim.replay and sim.bake, and the UI needs to list existing recordings and bakes. PHY queries have no list query: qry:sim.recording_info
+    requires a hash the UI does not have. Separately, cmd:sim.apply_force rejects a force above MAX_FORCE_ACCELERATION times mass only ''at the step it applies'' (section 3), so a command that returns success
+    can fail later, while REQ-PHY-033 and the validation rule of sim-state.md section 5 say inputs are validated before the step.'
+  severity: low
+  subsystem: PHY
+  required_resolution: Add qry:sim.recordings listing the derived recordings and bakes with their hashes, and validate the force bound when the command is accepted (or state the deferred error and its timing
+    in the command's Errors).
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/queries.md qry:sim.recordings (new: RecordingEntry list of recordings and bakes, read-only, REQ-PHY-049 with AC-PHY-049.1); physics/commands.md surfaces (sim.load_recording
+    and bake listing)'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-045
+  documents:
+  - physics/colliders.md
+  - physics/forces-fields.md
+  description: colliders.md section 3.1 says planes are excluded from the sweep, and in the same bullet says the unbounded interval is represented by f64::MIN and f64::MAX. Those are the largest finite
+    values, not infinities, so an interval represented by them would not compare correctly against the expanded bounds of other colliders if it were ever placed in the endpoint list. The two statements
+    are inconsistent.
+  severity: low
+  subsystem: PHY
+  required_resolution: Remove the sentinel values, and state that planes never appear in the endpoint list.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: physics/colliders.md 3.1 (planes have no interval and are never in the endpoint list; the f64::MIN and f64::MAX sentinel is removed); physics/colliders.md 4.1 (plane pairs by the
+    analytic path); physics/colliders.md 3.1 (Heightfield bounded interval)
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-PHY-R1-046
+  documents:
+  - physics/models.md
+  - physics/forces-fields.md
+  - physics/requirements-models.md
+  description: models.md section 8 applies the water source term to 'the cell under its centre' of a body without naming which cell, and the ordering of that source relative to the field update (forces-fields.md
+    section 6, which runs before constraint projection, against models.md section 8, which runs after the body velocity update) is not stated. The brief's water displacement requirement is met only by the
+    source term and pokes; there is no body-to-water response beyond the surface, and this scope limit is not recorded as a limit in the model.
+  severity: low
+  subsystem: PHY
+  required_resolution: State which cell is sampled, the order of the source and the field update, and record the absence of buoyancy and drag as a stated limit.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'physics/models.md 8 (cell and order bullet: floor((x - origin)/cell_size), source after velocity update and before field update in the same substep); physics/solver.md 2 step 2b
+    (order of fields)'
+  resolved_by: fix-r1-phy
+  reviewed_by: confirm-r1-phy
+- id: DEF-ENV-R1-602
+  documents:
+  - environments/interaction-physics.md
+  - physics/forces-fields.md
+  - physics/requirements-models.md
+  description: environments/interaction-physics.md section 2 defines WindZone with bounds (an Aabb3 in which the zone acts), direction, speed, and a sinusoidal gust with phase from Seed::derive, and converts
+    it with ForceField::from_wind to a PHY ForceField kind Wind. PHY's ForceField::Wind(WindField) (forces-fields.md section 2) has no bounds, no direction or speed, and uses seeded value noise with a GustSpec
+    (section 3). The two gust models differ, and a zone that acts only inside a box cannot be represented in PHY. contracts.md section 17 rule 2 forbids a second representation of an owned concept.
+  severity: high
+  subsystem: ENV
+  required_resolution: 'Make ENV convert a WindZone into PHY''s WindField, or give PHY a bounded wind field, and use one gust model; remove the sinusoidal form from ENV or move it to PHY with its own acceptance
+    criterion. [R2 confirm: environments/_interfaces.md still lists the withdrawn sinusoidal wind as consumed: the ARCH row names wind_velocity(zone, t_s) evaluated at step_index / step_rate, and the ARCH
+    Seed row says ''including the wind gust phase''. These rows must be removed so ENV''s consumed names match ADR-0715.]'
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'environments/interaction-physics.md section 2 and 2.1: WindZone is converted by wind_field into PHY WindField (base
+
+    velocity, GustSpec with amplitude, frequency, spatial_scale, octaves, seed, bounds = Some(zone.bounds)); the sinusoidal
+
+    gust and wind_velocity are withdrawn, so PHY''s value noise is the only gust model. environments/_interfaces.md Consumes
+
+    rows for ARCH (Seed, TimeUs) no longer list wind_velocity or a gust phase; the PHY row names WindField with bounds as
+
+    PHY''s (physics/forces-fields.md section 2 and 4, REQ-PHY-063), which exists now.'
+  resolved_by: conv-r3-env
+  reviewed_by: confirm-r3-env
+- id: DEF-ENV-R1-603
+  documents:
+  - environments/interaction-physics.md
+  - physics/models.md
+  - physics/index.md
+  description: 'environments/interaction-physics.md section 5 says a water body ''provides a PHY fluid region (name fixed by PHY)''. PHY has no fluid region: ADR-0606 and models.md section 8 define water
+    only as a height field, and PHY''s interface list has no fluid type. ENV''s hook therefore points at a PHY construct that does not exist.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: Replace the fluid-region reference with the PHY height-field water field specification (FieldKind::Water with its grid and origin), and state the ENV-to-PHY mapping.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'spec/environments/interaction-physics.md section 5: a water body is a PHY FieldKind::Water(WaterParams) inside DisplacementFieldSpec at the terrain water level; there is no fluid
+    region. spec/environments/_interfaces.md PHY row for FieldKind::Water. spec/environments/requirements-depth-render.md REQ-ENV-103 and AC-ENV-103.1 check the level by the declared surface_m.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-EXP-R1-670
+  documents:
+  - export/_interfaces.md
+  - export/rig-physics-scene.md
+  - physics/constraints.md
+  description: export/_interfaces.md (row PHY, line 46) lists PHY Constraint kinds Fixed, Hinge, Ball and Distance. PHY's ConstraintKind (constraints.md section 1) has Distance, Spring, Hinge, Anchor, AngularLimit,
+    Bending and Dihedral, and no Fixed or Ball. The export encoding of constraints is therefore written against kinds that do not exist, and Spring, Anchor, AngularLimit, Bending and Dihedral are unmapped.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Rewrite the EXP constraint encoding against PHY's ConstraintKind list, with each kind mapped or marked unsupported by err:export.constraint_unsupported.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 9: the constraint encoding is written against PHY ConstraintKind (physics/constraints.md section 1). Distance (alpha = 0) and Hinge (alpha = 0,
+    axis_a, limit) are encoded; Spring, Anchor, AngularLimit, Bending and Dihedral, compliant constraints and particle endpoints are refused with err:export.constraint_unsupported and a named kind (rule
+    3). Fixed and Ball are removed from ConstraintDecl and from export/runtime-schema.md (neither is a PHY kind; ADR-0770 section 3). export/engine-interop.md section 7.3 and AC-EXP-054.2 are restated for
+    Hinge and Distance. export/_interfaces.md PHY row lists the PHY ColliderShape and ConstraintKind variants.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-PHY-R1-047
+  documents:
+  - animation/drivers.md
+  - animation/_interfaces.md
+  - physics/recording-modes.md
+  description: 'animation/drivers.md section 2 addresses recorded physics by TrackName (grammar [a-z][a-z0-9_.]{0,63}) and track_sample(track, component, index), and animation/_interfaces.md lists these
+    as PHY-provided. PHY defines neither a track namespace nor a track sampling function: SimRecording holds PositionFrames and inputs, and BakedChannels holds keys addressed by BakeTarget. A RecordedSource
+    cannot be resolved to a PHY value as specified.'
+  severity: medium
+  subsystem: PHY
+  required_resolution: 'Define the PHY track namespace (which bodies, particles and fields have which tracks and components), the track_sample signature and its exactness rule, and add it to physics/_interfaces.md;
+    or ANI should consume BakedChannels only. Confirm r1: animation/drivers.md section 2 and the PHY row of animation/_interfaces.md still treat track_sample and a PHY TrackName namespace as provided by
+    PHY; withdraw them there, consistent with physics/_interfaces.md contract issue 8.'
+  raised_by: review-r1-phy
+  status: rejected
+  resolution_evidence: 'Rejected for PHY. PHY defines no TrackName namespace and no track_sample function, and none is added: recorded physics is addressed by BakedChannels keys under BakeTarget (physics/recording-modes.md
+    §4.2), which is the PHY output ANI may consume. The track namespace and track_sample text in animation/drivers.md §2 and the PHY rows of animation/_interfaces.md (lines 41, 43) belong to ANI and are
+    raised as DEF-ANI-R2-550. Rationale: a track namespace that PHY does not own would be a second source of identity for the same bodies.'
+  resolved_by: integ-r2-phy
+  reviewed_by: confirm-r2-phy
+- id: DEF-AUTO-R1-027
+  documents:
+  - automation/_interfaces.md
+  - physics/commands.md
+  description: 'automation/_interfaces.md (row PHY, line 23) names cmd:sim.run for the CLI form ''sim run''. PHY defines no sim.run command: the sandbox commands are sim.init, sim.play, sim.step, sim.replay,
+    sim.bake and the others of commands.md section 3.'
+  severity: low
+  subsystem: AUTO
+  required_resolution: Replace cmd:sim.run with the PHY commands that the CLI form maps to, or have PHY define the command.
+  raised_by: review-r1-phy
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 4.5: sim run is the composition of cmd:sim.init and cmd:sim.step (PHY), and no cmd:sim.run appears anywhere in
+
+    spec/automation. spec/automation/_interfaces.md Consumes names the two PHY commands.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp

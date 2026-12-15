@@ -1,0 +1,16 @@
+- id: DEF-GRM-R5-750
+  status: resolved
+  resolution_evidence: "synthesis/grammars/common.md section 6.1 (rule PM-MAP) maps each PartMesh to a GenPart: key, emitter (grm.segment for Body, grm.extremity for Extremity, plus the ancestor path of fauna/02-pipeline.md section 5), ordinal, body, transform, tags, material; states that the Body row of ordinal 0 is the SCN-01 step 9 row. New AC-GRM-140.2 in fauna/09-library-exposure.md and TEST-GRM-109 in fauna/10-verification.md check the mapping on ref-quad-patterned."
+  resolved_by: conv-r6-grm-fauna
+  reviewed_by: confirm-r6-grm-fauna
+- id: DEF-GRM-R3-280
+  status: open
+  resolution_evidence: "fauna/04-surface.md section 2.2: the lattice circumference is now Q = lat.circumference_q, distinct from the sides count K, in the definition line and in the R-WRAP sentence (sample_pattern(lat, (s, t + Q)), AC-ART-017.6); K is left as the sides count everywhere."
+  resolved_by: conv-r6-grm-fauna
+  reviewed_by: ""
+  confirm_note: "fauna/04-surface.md section 2.2 is fixed (Q in line 67 and R-WRAP, K as sides, Result propagation), but the claim 'K is left as the sides count everywhere' is false: fauna/_interfaces.md contract-issue item 6 (lines 89 and 91 in the note closing DEF-GRM-R3-280) still writes sample_pattern(lat, (s, t + K)) for the lattice circumferential period, using K as the lattice circumference, the same overloading the earlier reopen named. Still missing: change K to Q (or lat.circumference_q) in that note, and the note's 'closed in this round' wording must follow."
+- id: DEF-GRM-R5-345
+  status: resolved
+  resolution_evidence: "fauna/09-library-exposure.md section 1 rule 6: the 'until SYN aligns' clause and the DEF-GRM-R3-160 reference are replaced by a citation of synthesis/semantics/limits-and-fuel.md rule LB2: err:generator.limit_exceeded at the registry boundary, err:grm.param_out_of_range on a direct library call, same bound, final rule."
+  resolved_by: conv-r6-grm-fauna
+  reviewed_by: confirm-r6-grm-fauna

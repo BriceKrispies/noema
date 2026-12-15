@@ -1,0 +1,235 @@
+- id: DEF-ARCH-R11-280
+  documents: [editor/aseprite/parity/part-d-session.md, architecture/state-model.md, decisions/ADR-0499.md, formats/_interfaces.md]
+  description: >-
+    The open-document set has two incompatible definitions. editor/aseprite/parity/part-d-session.md section 1 places it in
+    SessionState ("ARCH session (`SessionState`), type `DocumentTab`") and section 3.1 defines `DocumentTab { document, title,
+    dirty, untitled_index }` and `OpenDocuments { tabs: Vec<DocumentTab>, active }`, where order is tab order. ADR-0499 Decision
+    states "The open-document set is session state in tab order". architecture/state-model.md section 2 says SessionState "is the
+    only place where the session fields of rulings R4.1 are stored", and its SessionState carries `documents: OrdMap<Id<Document>,
+    OpenDocument>` and `active_document: Option<Id<Document>>`. An OrdMap has no tab order, and OpenDocument (section 2, type
+    OpenDocument) holds only `id`, `branch`, `saved_at` and `view`, so no SessionState field carries a title, an untitled index or
+    tab order. part-d-session.md stores `dirty: bool` in DocumentTab, while state-model.md derives dirty from
+    `OpenDocument::is_dirty`. REQ-ASE-740 (tab order), REQ-ASE-741 (titles and untitled names) and REQ-ASE-745 (dirty flag) cannot
+    be built from the ARCH state as written. formats/_interfaces.md line 41 lists DocumentTab and OpenDocuments as ARCH session types
+    while part-d-session.md section 3.1 declares `Owner: ASE`, so the owner of these types is also contradictory.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    ARCH and ASE agree on one session representation of the open-document set: an ordered tab sequence in SessionState that
+    carries the title and untitled index, with dirty derived through OpenDocument::is_dirty and not stored. Add the field to
+    SessionState in architecture/state-model.md section 2, remove the duplicate active-document field, and state the owner of
+    DocumentTab and OpenDocuments (ARCH, or ASE with a ruling that says why). Update REQ-ASE-740, REQ-ASE-741 and REQ-ASE-745 to
+    name the fields.
+  raised_by: final-r11-ase-cd
+  status: open
+  resolution_evidence: >-
+    ASE side corrected in editor/aseprite/parity/part-d-session.md (section 1 owner table; type DocumentTab with no dirty member and the owner statement; OpenDocuments with the single active field; REQ-ASE-740, REQ-ASE-741, REQ-ASE-745 name SessionState.tabs, DocumentTab.title, DocumentTab.untitled_index and OpenDocument::is_dirty) and in editor/aseprite/formats/_interfaces.md (ARCH row for SessionState.tabs, ASE row for DocumentTab and OpenDocuments). Owner of the types is ASE (content), ARCH owns the storing field. The SessionState change in architecture/state-model.md section 2 is raised as DEF-ARCH-R11-790.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: the ASE side is fixed in part-d-session.md and formats/_interfaces.md, but architecture/state-model.md SessionState still has documents and active_document and no tabs field, so ARCH and ASE still disagree. Tracked by DEF-ARCH-R11-790 (open)."
+- id: DEF-ARCH-R11-281
+  documents: [editor/aseprite/selection/clipboard.md, editor/aseprite/selection/_interfaces.md, architecture/state-model.md, editor/aseprite/parity-gaps/transfer-profile.md, editor/aseprite/parity/part-d-session.md]
+  description: >-
+    The session clipboard has no field in the ARCH session state, though the ASE parity requirements depend on one.
+    editor/aseprite/selection/clipboard.md (the `ClipboardState` section) says "It is a field of `SessionState` (ARCH)", and
+    selection/_interfaces.md names "`SessionState` (field `clipboard: ClipboardState`)" as an ARCH row. architecture/state-model.md
+    section 2 lists every SessionState field and has no clipboard field, and it says `SessionState` "is the only place where the
+    session fields of rulings R4.1 are stored; no other struct may carry session data". parity/part-d-session.md section 1 lists
+    "Clipboard | session (ARCH)". REQ-ASE-744 (cross-document copy and paste, AC-ASE-744.1) and REQ-ASE-814 (AC-ASE-814.1, "the
+    session clipboard before and after the call are equal") rely on this field, so the state their criteria test has no defined
+    location.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add `clipboard: ClipboardState` to SessionState in architecture/state-model.md section 2 and record the change as a contract
+    amendment (ADR-0017 or a new ruling), so that the state model and selection/_interfaces.md agree. Confirm that the clipboard is
+    excluded from undo and from the document hash, as selection/clipboard.md section 2 states.
+  raised_by: final-r11-ase-cd
+  status: open
+  resolution_evidence: >-
+    ASE side corrected in editor/aseprite/parity/part-d-session.md (section 1 clipboard row names SessionState.clipboard, excluded from undo and from every document hash; REQ-ASE-744 names SessionState.tool_settings, SessionState.colour and SessionState.clipboard) and formats/_interfaces.md. The state-model field and the amendment are raised as DEF-ARCH-R11-791; selection/clipboard.md and selection/_interfaces.md already name the field.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: the ASE side names SessionState.clipboard, but architecture/state-model.md SessionState still has no clipboard field. Tracked by DEF-ARCH-R11-791 (open)."
+- id: DEF-ASE-R11-282
+  documents: [editor/aseprite/formats/ase-chunks.md, editor/aseprite/parity-gaps/transfer-profile.md, editor/aseprite/formats/types.md]
+  description: >-
+    The import of a colour profile chunk with a gamma, whose profile is none, has no defined outcome. formats/ase-chunks.md
+    section 3.3, row `0x2007`, says "Type 0 gives `none` ... Gamma (flag 1) to `eidovra.colour_profile.gamma`" and marks the round
+    trip "Exact for none, srgb and gamma", and its export row writes the gamma "with the gamma when present" for type 0.
+    parity-gaps/transfer-profile.md section 4 defines `ColourProfile::None` with no gamma field, says the decoder "returns
+    `err:sprite.profile_invalid_gamma` when `kind` is `none` and `gamma` is present, before any command is built", and says
+    `eidovra.colour_profile.gamma` "is absent when `gamma` is `None` or the kind is `none`". An Aseprite file with a type 0 chunk
+    and gamma flag 1 can therefore be read as a stored none-with-gamma value (which the model cannot hold), as a silently dropped
+    gamma (which contradicts "Exact"), or as a refusal (which the 0x2007 row does not list). Separately, formats/types.md section 5
+    defines `ColourProfileRecord { kind: ProfileKind (None, Srgb, Icc), gamma: Option<f64> }` for the same chunk, with no stated
+    mapping to `ColourProfile` and a different gamma type.
+  severity: high
+  subsystem: ASE
+  required_resolution: >-
+    State one rule for a none profile whose chunk has a gamma flag (for example: the gamma is dropped with a named warning, listed
+    in section 3.4 of ase-chunks.md, and the round-trip claim is narrowed; or the model admits it), and give the exact mapping from
+    ColourProfileRecord to ColourProfile for every ProfileKind, including Icc. Add an acceptance criterion and a fixture for the
+    none-with-gamma case under REQ-ASE-609 or REQ-ASE-578, so the rule is verifiable.
+  raised_by: final-r11-ase-cd
+  status: resolved
+  resolution_evidence: >-
+    Rule: a type 0 chunk with gamma flag 1 gives ColourProfile::None, the gamma is dropped and the warning NoneProfileGammaDropped is recorded. Changed formats/ase-chunks.md (row 0x2007 import and export and round-trip cells, section 3.4 loss table, section 6.4 warning list), formats/types.md (AseFormatWarning variant NoneProfileGammaDropped; mapping table from ColourProfileRecord to ColourProfile for None, Srgb and Icc), formats/ase-chunks-requirements.md (REQ-ASE-609 statement, AC-ASE-609.1 narrowed, new AC-ASE-609.3 with generated inputs, TEST-ASE-609), parity-gaps/transfer-profile.md section 4 (decoder never builds the none-with-gamma pair).
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R6-421
+  status: resolved
+  resolution_evidence: >-
+    parity-gaps files checked: session-help.md carries the confirmed close, qry:autosave.recoverable, cmd:autosave.recover and REQ-PER-120 with AC-PER-120.1 in AC-ASE-803.1 and AC-ASE-804.1; the words requested from UI no longer occur in sequence-cli.md, transfer-profile.md or view.md, which cite ui:modal.sequence_confirm and ui:menu.view.tiled_mode.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R5-601
+  status: resolved
+  resolution_evidence: >-
+    parity-gaps/session-help.md: AC-ASE-803.1 cites REQ-PER-120 and AC-PER-120.1; REQ-ASE-803 names qry:autosave.recoverable and cmd:autosave.probe; REQ-ASE-804 names cmd:autosave.recover.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R7-984
+  status: resolved
+  resolution_evidence: >-
+    parity-gaps/session-help.md REQ-ASE-803 names qry:autosave.recoverable, REQ-ASE-804 names cmd:autosave.recover and the discard path cmd:project.discard_recovery.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R8-457
+  status: resolved
+  resolution_evidence: >-
+    parity-gaps/session-help.md AC-ASE-803.1 cites REQ-PER-120 and AC-PER-120.1; statements of REQ-ASE-803 and REQ-ASE-804 name the three identifiers; grep for requested from UI in parity-gaps/ finds zero hits.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R9-631
+  status: resolved
+  resolution_evidence: >-
+    parity-gaps/transfer-profile.md chord resolution paragraph (section on REQ-ASE-814), Surfaces line and the criterion state: native Mod+Alt+N is cmd:clipboard.new_sprite_from_selection, web Mod+Alt+N is cmd:sprite.create (browser alternative of Mod+N), New project has no default chord (ADR-0024 item 2). traceability/aseprite-parity.md and traceability/commands.md are other areas; see DEF-ARCH-R11-792.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R8-692
+  status: resolved
+  resolution_evidence: >-
+    shortcuts/index.md: section 4.3 and the Mod+Alt+N row restate the web chord as the alternative of Mod+N (cmd:sprite.create); cmd:project.new row is unbound with the ADR-0024 item 2 reason; section 2.1 unbinding uses the unbind flag and cites the payload { command, args, chord, unbind, replace, profile, context }. The transfer-profile.md remainder is closed under DEF-ASE-R9-631.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R7-294
+  status: open
+  resolution_evidence: >-
+    structure/slices.md cmd:slice.create states the default of Slice.colour as Rgba8 { r: 0, g: 0, b: 255, a: 255 }, filled by the boundary or supplied by the file decoder; formats/_interfaces.md contract issue 8 and formats/ase-chunks.md 3.3 (reserved key rows) reference it.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: the default (0,0,255,255) is stated in structure/slices.md cmd:slice.create, but formats/ase-chunks.md section 3.3 does not reference it, though the resolution evidence says it does; the citation from slices.md to section 3.3 points at text that gives no default."
+- id: DEF-ASE-R8-587
+  status: resolved
+  resolution_evidence: >-
+    editor/aseprite/sheets/index.md section 2.4 references export/atlas-sheet.md section 2 (ADR-0760, ADR-0761) and the placement table row names it. The Superseded-for-Packed note in decisions/ADR-0495.md is outside this fixer scope; see DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: verify-r11-ase-cd
+- id: DEF-ASE-R9-525
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: the required change is the Status field of decisions/ADR-0495.md, which this fixer may not edit. It is carried by DEF-ARCH-R11-793. The sheets/index.md pointer part is done under DEF-ASE-R8-587.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0495.md Status still reads superseded for the whole record, not for Packed only. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-ASE-R2-439
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: decisions/ADR-0463.md and decisions/ADR-0466.md are existing decision files outside the write scope. Carried by DEF-ARCH-R11-793 (supersession by ADR-0488, amendment of ADR-0466). No file in this area depends on the wording.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0463.md still reads accepted with the k-cycle repeat rule and decisions/ADR-0466.md has no amendment note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-ASE-R3-342
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: same decision-file edits as DEF-ASE-R2-439; carried by DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0463.md still reads accepted with the k-cycle repeat rule and decisions/ADR-0466.md has no amendment note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-ASE-R6-315
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: decisions/ADR-0483.md is outside the write scope; the note is carried by DEF-ARCH-R11-793. The rule itself is stated in formats/ase-chunks.md section 4.1 rule 11.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0483.md has no Superseded in part by ADR-0146 item 12 note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-ASE-R7-663
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: the amendment note belongs in decisions/ADR-0489.md and the partition row in editor/aseprite/_interfaces.md (part A), both outside scope. parity-gaps/view.md already states the setting as cmd:tool.set_tiled_mode. Carried by DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0489.md and decisions/ADR-1152.md carry no refinement note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-ASE-R5-421
+  status: open
+  resolution_evidence: >-
+    Rejected for this fixer: refinement note in decisions/ADR-0489.md and reciprocal citation in decisions/ADR-1152.md are outside scope; carried by DEF-ARCH-R11-793.
+  resolved_by: fixer-r11-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: decisions/ADR-0489.md and decisions/ADR-1152.md carry no refinement note. Carried by DEF-ARCH-R11-793 (open)."
+- id: DEF-ARCH-R11-790
+  documents: [architecture/state-model.md, editor/aseprite/parity/part-d-session.md]
+  description: >-
+    editor/aseprite/parity/part-d-session.md section 3.1 now defines OpenDocuments { tabs: Vec<DocumentTab>, active } (DocumentTab has document, title and untitled_index, no dirty) as stored in SessionState.tabs, with dirty derived through OpenDocument::is_dirty. architecture/state-model.md section 2 SessionState has documents (an OrdMap, no order) and active_document but no tabs field, so tab order, title and untitled index have no home (REQ-ASE-740, REQ-ASE-741).
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add tabs: OpenDocuments (type owned by ASE, part-d-session.md section 3.1) to SessionState, remove active_document in favour of tabs.active, add the invariant that the key set of documents equals the set of tabs[i].document, and record the amendment in ADR-0017 or a new ruling.
+  raised_by: fixer-r11-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-791
+  documents: [architecture/state-model.md, editor/aseprite/selection/_interfaces.md, editor/aseprite/parity/part-d-session.md]
+  description: >-
+    SessionState in architecture/state-model.md section 2 has no clipboard field, while selection/clipboard.md, selection/_interfaces.md and parity/part-d-session.md (REQ-ASE-744, REQ-ASE-814) name SessionState.clipboard: ClipboardState, excluded from undo and from every document hash.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add clipboard: ClipboardState to SessionState, state that it is outside undo and outside the document hash and inside the conformance state hash decision of ARCH, and record the contract amendment.
+  raised_by: fixer-r11-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-792
+  documents: [traceability/aseprite-parity.md, traceability/commands.md]
+  description: >-
+    traceability/aseprite-parity.md line 142 and traceability/commands.md line 128 (as reported by DEF-ASE-R8-692) may still repeat the web-chord claim that Mod+Alt+N is New project; ADR-0024 item 2 makes it the browser alternative of Mod+N (cmd:sprite.create) and gives cmd:project.new no default chord. These files are outside the ASE write scope.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Regenerate or correct both rows to the ADR-0024 chords.
+  raised_by: fixer-r11-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R11-793
+  documents: [decisions/ADR-0463.md, decisions/ADR-0466.md, decisions/ADR-0483.md, decisions/ADR-0489.md, decisions/ADR-0495.md, decisions/ADR-1152.md]
+  description: >-
+    Existing decision records need status notes that only their owner may write: ADR-0463 repeat rule superseded by ADR-0488 and ADR-0466 amended (DEF-ASE-R2-439, DEF-ASE-R3-342); ADR-0483 superseded in part by ADR-0146 item 12 (DEF-ASE-R6-315); ADR-0489 refined by ADR-1152 and ADR-1158 for the tiled setting (DEF-ASE-R5-421, DEF-ASE-R7-663); ADR-0495 Status accepted with the line Superseded for Packed by ADR-0760 (DEF-ASE-R9-525, DEF-ASE-R8-587).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Write each note in its decision file and add the reciprocal citation in ADR-1152.
+  raised_by: fixer-r11-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-794
+  documents: [implementation/work-packages-3.md, editor/aseprite/parity/part-a.md, editor/aseprite/structure/pure-functions.md, editor/aseprite/parity-gaps/layer-merge.md]
+  description: >-
+    python tools/specval.py --check --area ASE reports REQ-ASE-054, REQ-ASE-579, REQ-ASE-821, REQ-ASE-822 and REQ-ASE-823 as listed in no Requirements field of a work package (step 1). The requirements exist and have criteria; only the work package assignment is missing, and work packages are outside the ASE write scope.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add each requirement to the Requirements field of the owning ASE work package and its tests to the Completion gate.
+  raised_by: fixer-r11-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

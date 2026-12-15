@@ -1,0 +1,307 @@
+- id: DEF-UI-R1-500
+  status: resolved
+  resolution_evidence: "viewport/state.md section 1.2 (binding cleared on document close), 1.3 (binding default None), 1.4 (ViewportBinding document source frame), 1.4.1 (viewport_request and viewport_request_hash; hash derived, not stored), 7.2 (probe reads the request hash), 8 (ViewportStatus::Rendering carries the request hash); overlays-inspection.md section 5 and manipulation.md section 6.1 use the same request; state.md section 3.5 FitTarget::Content names the REN source-bounds query (its definition is DEF-REN-R2-940); AC-UI-500.3 and TEST-UI-555 added in viewport/requirements.md and viewport/tests.md"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-502
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md section 5 (hit priority evaluated at the canvas cursor; Ctrl+. and Ctrl+, cycle candidates), section 7.2 (Enter model; keyboard click is the tool click, G-19), section 7.3 (keyboard form of each ManipulationKind); interactions/input-mapping.md section 3.5; AC-UI-559.2 and AC-UI-559.3 in interactions/requirements.md with TEST-UI-638 and TEST-UI-639"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-506
+  status: open
+  resolution_evidence: "viewport/manipulation.md section 1 (ManipulationTarget::PhysicsCollider), section 3.4 (preview then one sim.move_collider on release, kinematic-only rule, err:sim.collider_not_kinematic, citation of brief section 11), viewport/commands.md section 1 (HitKind PhysicsCollider); ADR-0995 names the collider move as preview-then-release, so no streamed exception is added; AC-UI-512.3 and TEST-UI-645 in viewport/requirements.md and viewport/tests.md"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: ""
+  confirm_note: "manipulation.md section 3.4 cites TEST-UI-556 for AC-UI-512.3, but TEST-UI-556 verifies AC-UI-501.6 (device edge widths). AC-UI-512.3 is verified by TEST-UI-645 (viewport/requirements.md and viewport/tests.md). Correct the citation in viewport/manipulation.md section 3.4."
+- id: DEF-UI-R1-507
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 1 (StoredNode when the node is in Asset.nodes, GeneratedNode otherwise, chosen at press), section 4.6 (node.set_transform for StoredNode; cmd:override.entry_set or entry_add for GeneratedNode); AC-UI-516.4 and TEST-UI-646 in viewport/requirements.md and viewport/tests.md"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-508
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 4.6 (Multi release is one Command::Transaction built from the final preview of every target, first error aborts with its index, one undo entry); AC-UI-516.5 in viewport/requirements.md with TEST-UI-554 (TEST-UI-554 now verifies AC-UI-516.5)"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-509
+  status: resolved
+  resolution_evidence: "viewport/commands.md section 1 (ZoomAnchor ViewCentre or Screen, SetZoomArgs.anchor, invalid anchor refused); interactions/input-mapping.md section 2.2 (G-03, G-05, G-06 use Screen anchors); viewport/state.md section 3.3 (anchor rule); AC-UI-501.5 in viewport/requirements.md with TEST-UI-633 (verifies AC-UI-501.5, covers wheel, Ctrl+wheel and pinch)"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-510
+  status: resolved
+  resolution_evidence: "interactions/input-mapping.md section 4.1 (transient pinch value clamped to [0.0625, 64.0] and never stored; committed value is the nearest committable value; Set stores only committable values); viewport/state.md section 3.2 (committable set: table entries and multiples of 0.25); viewport/requirements.md REQ-UI-501 statement; interactions/requirements.md AC-UI-553.1"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-511
+  status: resolved
+  resolution_evidence: "viewport/state.md section 3.2 states the display range [0.0625, 64.0] and the integer levels 1..=64 under rulings-r1 R5.3, which settles the owner decision on the maximum pixel-perfect zoom; the 16x figure is no longer a bound and the withdrawal is recorded in state.md section 3.2; CI-UI-01 is closed in viewport/_interfaces.md; the ADR-0974 and ADR-0988 record correction is raised as DEF-UI-R2-947 and the REN bound as DEF-REN-R2-941"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-513
+  status: resolved
+  resolution_evidence: "viewport/state.md section 7.1 (probe source precedence: canvas cursor when on, else pointer over canvas, else none); viewport/overlays-inspection.md section 5 (keyboard-only probing, readout hidden with cursor off and pointer off); AC-UI-509.3 in viewport/requirements.md with TEST-UI-558"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-514
+  status: resolved
+  resolution_evidence: "qry:ui.canvas_cursor is defined in frontend/application-shell/commands-queries.md (no parameters, returns the cursor of the focused viewport, None when off); UiState.canvas_cursor is keyed by PanelId in application-shell/types.md; accessibility/keyboard-focus.md section 3.3 now names that definition and CI-UI-09 (the stale CI-UI-11 reference is removed); interactions/state-machines.md section 7.1 corrected; viewport/_interfaces.md CI-UI-09 closed"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-515
+  status: open
+  resolution_evidence: "frontend/application-shell/types.md UiState (lines 28 to 51) declares viewports, sync_groups, outline_epochs, selection_primary and canvas_cursor, and Preferences (lines 162 to 163) declares viewport and reduced_motion; the viewport area keys its state to those fields (viewport/state.md section 1, viewport/_interfaces.md CI-UI-09 and CI-UI-16 closed). The placement of UiState.interaction is in conflict with ADR-0956 and is raised as DEF-UI-R2-943, not closed here"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: ""
+  confirm_note: "application-shell/types.md lines 50-51 state that the viewport interaction is UiTransient and not a UiState field, which contradicts rulings-r1 R4.3 and interactions/state-machines.md section 1.3 (UiState.interaction). UiState.interaction is still missing from the shell types. Add it to application-shell/types.md, or record the owner decision and ADR-0956 amendment, so that the shell and state-machines agree."
+- id: DEF-UI-R1-516
+  status: open
+  resolution_evidence: "interactions/state-machines.md section 4.2 row 10 (Pressed with CaptureLost or FocusLost to Idle), row 9 reference corrected to row 12, rows 24 and 25 and 26 completed, section 4.3 (commit synchronous, no Committing wait); section 1.3 records the storage as UiState.interaction under rulings-r1 R4.3, and the conflict with ADR-0956 is raised as DEF-UI-R2-943 and DEF-UI-R2-947"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: ""
+  confirm_note: "interactions/state-machines.md row 26 applies to a pinch state, but InteractionState (section 1.2) has no Gesture or pinch variant, so GestureEnd has no real source state and there is no Gesture-to-Idle row (the case named by the deficiency). The storage location is still split (UiState in section 1.3, UiTransient in application-shell/types.md lines 50-51) until DEF-UI-R2-943 is closed. Add the Gesture state with its rows, or state that pinch has no interaction state."
+- id: DEF-UI-R1-517
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 1 (ManipulationKind Preview includes the camera pan and orbit of section 7 and the collider move of section 3.4); viewport/commands.md cmd:viewport.pan (one call with the total delta at release, ADR-0995); interactions/state-machines.md section 1.1 (Preview comment); interactions/input-mapping.md G-01, G-07, G-08 agree"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-518
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md section 3.2 (preview kept for the whole Dragging state, discarded only on leaving Dragging or Committing); AC-UI-555.3 in interactions/requirements.md with TEST-UI-647; the one-frame rule is no longer stated"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-519
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md section 7.2 (press-again model: first Enter arms, second Enter commits, release does not commit), accessibility/keyboard-focus.md section 4.1 agrees; interactions/input-mapping.md section 6 (auto-repeat of Enter ignored); AC-UI-559.4 in interactions/requirements.md with TEST-UI-648"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-520
+  status: open
+  resolution_evidence: "interactions/state-machines.md section 1.2 (PressInfo.since and KeyboardArmed.since are Timestamp), section 4.1 (Tick is the only time source), section 8 (TOOLTIP_DWELL_MS = 500 measured from Tick); interactions/input-mapping.md section 4.4 (TOUCH_LONG_PRESS_MS = 500 by Tick) and section 6 (ENTER_TAP_WINDOW_MS and dwell by Tick); viewport/overlays-inspection.md section 8.2 (outline clock is Tick); AC-UI-558.2 with TEST-UI-603 on scripted Tick times"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: ""
+  confirm_note: "accessibility/index.md section 15 still gives the screen-reader description throttle (250 ms) with no clock, so the throttle is not stated as Tick-driven or as a declared UI-only clock. No test runs long-press timing (TOUCH_LONG_PRESS_MS) from scripted Tick time: TEST-UI-590 is a property over touch sequences and AC-UI-554.2 does not name scripted time. Add the throttle clock rule and the long-press test."
+- id: DEF-UI-R1-523
+  status: resolved
+  resolution_evidence: "viewport/state.md section 3.4 rule 2 (exact levels per scale: multiples of 4 at 1.25, even levels at 1.5, every integer level at 1.0 and 2.0; uneven widths floor or ceil of z times s), rule 4 (ScaleNotIntegral never shown at 1.0 or 2.0); AC-UI-501.3 covers scales 1.0 and 2.0; AC-UI-501.6 with TEST-UI-556 measures device-pixel edge widths at 1.25 and 1.50"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-524
+  status: resolved
+  resolution_evidence: "interactions/input-mapping.md section 3.5 (Ctrl+Arrow Up and Down dolly in Perspective; arrow rows conditioned on the view kind), gesture registry rows G-25 (keyboard orbit) and G-28 (dolly) in input-mapping.md section 5; viewport/manipulation.md section 7 (keyboard orbit and dolly are commands of the same kind); TEST-UI-635 covers the dolly path"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-525
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 2.1 (joint ring touch hit area TOUCH_HIT_MIN_PT = 32; cross-reference corrected to section 4.2 and interactions/input-mapping.md section 4.4), section 2.2 (IK end effector and pole touch 32), section 4.2 table (ruler strip and guide touch 32); AC-UI-516.3 lists these handles, TEST-UI-541"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-526
+  status: resolved
+  resolution_evidence: "viewport/manipulation.md section 2.2 pole commit (pose.set_ik_target with the pole field set to the clamped position and other fields kept; POLE_MIN_OFFSET_M clamp; err:pose.invalid_value discards the preview); AC-UI-516.6 in viewport/requirements.md with TEST-UI-553 (verifies AC-UI-516.6)"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-528
+  status: resolved
+  resolution_evidence: "interactions/input-mapping.md section 1 is the single rule (modifiers read at each move that updates the preview; committed value from the modifiers of the release event); viewport/manipulation.md section 2.1 cites input-mapping.md section 1; AC-UI-511.4 in viewport/requirements.md with TEST-UI-528"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-529
+  status: resolved
+  resolution_evidence: "viewport/state.md section 5 (yaw wrapped by wrap_pi into (-pi, pi]; validate refuses other values; DEFAULT pivot is the origin; reset_perspective sets the bounds centre; the struct comment matches); viewport/commands.md cmd:viewport.reset_perspective; AC-UI-514.1 uses the same range"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-531
+  status: resolved
+  resolution_evidence: "viewport/state.md section 3.1 and section 3.3 state z as logical points per canonical pixel, with the worked example z = 4 (a 10-point offset is 2.5 canonical pixels); section 3.5 and section 4.1 formulas use the same unit"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-532
+  status: resolved
+  resolution_evidence: "viewport/state.md section 4.1 sign rule (content follows the pointer; target moves by minus delta) with worked example; viewport/commands.md cmd:viewport.pan payload note; AC-UI-502.3 in viewport/requirements.md with TEST-UI-557 (10-point rightward drag at zoom 4 moves content 2.5 pixels rightward; Arrow Right moves the view right)"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-539
+  status: resolved
+  resolution_evidence: "accessibility/colour-blind.md section 5 (colour-channel difference cue: dot at the centre of each 4 by 4 physical-pixel block; alpha-only difference cue: hatch; unchanged: opacity step) and section 7 (compare rows); viewport/manipulation.md section 6.1 uses the same cues; accessibility/requirements.md AC-UI-605.2 now covers the compare categories, TEST-UI-622"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-540
+  status: resolved
+  resolution_evidence: "accessibility/requirements.md REQ-UI-609 restated for design-system surfaces, canvas overlays bounded by their non-colour cue and the luminance rule; AC-UI-609.1 scoped to design-system surfaces; new AC-UI-609.2 bounds the worst mean contrast at 1.9 (white against mean 0.5 gives 1.909; black against a mean above 0.5 gives at least 11), TEST-UI-640; accessibility/keyboard-focus.md section 5 refers to both"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-541
+  status: resolved
+  resolution_evidence: "accessibility/requirements.md AC-UI-600.2 narrowed: pointer samples quantised to integer canonical positions by round-half-even, pressure 1.0 in both runs, equality claimed only for velocity-independent tool classes (pencil, eraser, line, rectangle, fill); TEST-UI-611 unchanged in identity"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-542
+  status: resolved
+  resolution_evidence: "accessibility/requirements.md REQ-UI-602 statement covers every workspace of workspaces/index.md; AC-UI-602.3 (node builder, exact) covers every workspace; AC-UI-602.1 and AC-UI-602.2 state the sampling rule (the two reference workspaces in full plus one seeded control sample of each other workspace)"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-543
+  status: resolved
+  resolution_evidence: "accessibility/screen-readers.md section 1 is headed 'stated, not verified' and records that the no-DOM-bridge claim has no version or check against egui 0.38 and eframe 0.38; its verification is raised as DEF-PLAT-R2-946 (capability row CAP-PLAT-SCREEN-READER); the stale CI-UI-13 reference is removed"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-544
+  status: resolved
+  resolution_evidence: "accessibility/ui-scaling.md section 4 keeps touch hit areas at 32 points, not multiplied by the UI scale (ADR-0982 stands); accessibility/requirements.md AC-UI-607.2 scales the elements of ui-scaling.md section 3 only and states that touch hit areas are 32 points at every scale; TEST-UI-642 unchanged"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-545
+  status: open
+  resolution_evidence: "accessibility/ui-scaling.md section 2 gives the range 0.75 to 2.00 and the unit device pixels per logical point (s times u); accessibility/requirements.md REQ-UI-607 statement and AC-UI-607.1 cover six scales including 0.75; TEST-UI-641 lists 0.75"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: ""
+  confirm_note: "REQ-UI-607 statement now covers 0.75 to 2.00, but its heading in accessibility/requirements.md still reads 'UI scaling from 100 to 200 percent'. Correct the heading."
+- id: DEF-UI-R1-546
+  status: open
+  resolution_evidence: "viewport/overlays-inspection.md section 1 OverlayKind has Sockets, ContactPoints, Constraints, Anchors and Displacement; section 6.5 gives the drawn form and the cue of each; accessibility/colour-blind.md section 2.2 and section 7 give the colour and cue rows; AC-UI-510.3 in viewport/requirements.md with TEST-UI-559"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: ""
+  confirm_note: "The colours of the five new categories in viewport/overlays-inspection.md section 6.5 disagree with accessibility/colour-blind.md section 2.2: Sockets (#000000 outline vs #404040), Constraints (#56B4E9 vs dark sky), Anchors (#0072B2 vs #808080), Displacement (#D55E00 vs dark blue), ContactPoints (#009E73 vs dark green). Reconcile both tables; Anchors and Displacement also reuse the Z-axis and compare-difference colours."
+- id: DEF-UI-R1-549
+  status: resolved
+  resolution_evidence: "viewport/requirements.md AC-UI-507.3 rubric replaced by a reviewer judgement about the depth bands at 1x on the golden sheet and the visible checkerboard; the tautological luminance test is removed; the AC is bounded by AC-UI-507.1, which is exact"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-553
+  status: resolved
+  resolution_evidence: "interactions/selection-commands.md section 2 (Range recomputed from the anchor and the new focused item, applied as Replace of the full range; anchor rule: a plain arrow moves focus only and does not change the anchor; the anchor is set by Replace, Add and Toggle); interactions/state-machines.md section 7.5 agrees"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-554
+  status: resolved
+  resolution_evidence: "interactions/state-machines.md section 9 (LATENCY_BUDGET_P95_MS = 33.3, absolute at every refresh rate up to 120 Hz, two frames at 60 Hz and four at 120 Hz; the 120 Hz streamed body case must meet it); interactions/requirements.md REQ-UI-557 and AC-UI-557.1 state the rates; the citation to a missing section is corrected"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-UI-R1-555
+  status: resolved
+  resolution_evidence: "viewport/state.md section 3.5 one fit rule for every fit value: z is the largest DISPLAY_ZOOM_STEPS entry not above fit, with 0.0625 when none; it refines ADR-0974 (its integer rule is the fit >= 1 case); the shell menu description is a separate deficiency DEF-UI-R2-944 owned by the application shell"
+  resolved_by: integ-r2-ui-viewport
+  reviewed_by: confirm-r2-ui-viewport
+- id: DEF-REN-R2-940
+  documents: [rendering/commands.md, viewport/state.md, viewport/manipulation.md]
+  description: The viewport names a REN source-bounds query (FitTarget::Content, cmd:viewport.fit) and the PixelDiffCount job input of two RenderOutput buffers (compare difference count). Neither is defined by REN or ARCH (CI-UI-17).
+  severity: high
+  subsystem: REN
+  required_resolution: Define the REN query that returns the content box of a RenderBinding source in canonical pixels (with Satisfies, Parameters, Result and Errors) and the PixelDiffCount job input and output. Name them so that viewport/state.md section 3.5 and manipulation.md section 6.2 can reference them by identifier.
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R2-941
+  documents: [rendering/camera.md]
+  description: The display zoom bound of REN (DisplayZoom range [0.25, 16.0] in camera.md section 1 check 5) conflicts with rulings-r1 R5.3, which sets the display zoom to [0.0625, 64.0] and the pixel-perfect integer levels to 1..=64. The viewport now follows R5.3 (viewport/state.md section 3.2).
+  severity: high
+  subsystem: REN
+  required_resolution: Amend camera.md section 1 check 5 and the DisplayZoom description to [0.0625, 64.0], state the integer pixel-perfect levels 1..=64, and keep the export ZoomLevel 1..=8 (ADR-0414) unchanged.
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R2-942
+  documents: [rendering/commands.md, viewport/state.md]
+  description: The viewport probes pixels with qry:render.inspect_pixel using the request hash of viewport_request_hash (state.md section 1.4.1), which is a content hash of the RenderRequest. REN has not confirmed that the query accepts this hash (CI-UI-10).
+  severity: medium
+  subsystem: REN
+  required_resolution: Confirm in rendering/commands.md that qry:render.inspect_pixel takes a ContentHash of a stored canonical request and returns the PixelInspection of that output, with its error when the output is absent.
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-943
+  documents: [frontend/application-shell/types.md, frontend/interactions/state-machines.md]
+  description: rulings-r1 R4.3 names the gesture interaction state among the UiState fields, but application-shell/types.md (lines 50 to 51) keeps the viewport interaction in UiTransient under ADR-0956. The viewport area stores it as UiState.interaction (state-machines.md section 1.3) under the ruling. The two cannot both hold.
+  severity: high
+  subsystem: UI
+  required_resolution: Decide and record one location. If UiState, add interaction with its key type, default and persistence class to the shell types and remove the UiTransient note. If UiTransient, amend interactions/state-machines.md section 1.3 and the viewport interfaces. Either way, record it as an amendment of ADR-0956 or of rulings-r1 R4.3.
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-944
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/viewport/state.md]
+  description: The shell View menu binds Mod+0 to actual size and Mod+9 to fit, and describes fit as the largest integer zoom that fits. The viewport keymap binds Ctrl+1 to actual size and Ctrl+0 to fit (commands.md, input-mapping.md G-09 and G-10), and state.md section 3.5 now defines one fit rule with a table fallback.
+  severity: medium
+  subsystem: UI
+  required_resolution: Make the menu entries take their chord from the viewport keymap (Ctrl+1 actual size, Ctrl+0 fit), and make the fit description state the rule of viewport/state.md section 3.5. Closes the shell half of DEF-UI-R1-512 and DEF-UI-R1-555.
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-945
+  documents: [frontend/panels/_interfaces.md, frontend/panels/common.md]
+  description: DEF-UI-R1-302 (panels half). The panel files name cmd:selection.toggle and cmd:selection.range (validator errors at panels/_interfaces.md lines 108 and 109). Those verbs are not defined. The interactions owner defines cmd:selection.set with SelectionMode Toggle and Range to (interactions/selection-commands.md sections 1 and 2).
+  severity: high
+  subsystem: UI
+  required_resolution: Replace cmd:selection.toggle with cmd:selection.set and SelectionMode Toggle, and cmd:selection.range with cmd:selection.set and SelectionMode Range to, in panels/common.md section 5 rule 2, panels/_interfaces.md CR-3 and lines 108 and 109, and every panel's selection sentence. Remove both verbs from the withdrawn note, not only mark them unused. Then DEF-UI-R1-302 can be closed.
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R2-946
+  documents: [platforms/capability-matrix.md, frontend/accessibility/screen-readers.md]
+  description: ADR-0979 and accessibility/screen-readers.md section 1 state that egui's AccessKit integration does not wire a browser DOM tree and that eframe's web_screen_reader behaves as described. No version, source or date check is recorded for egui 0.38 and eframe 0.38 (ADR-0900), and the community bridge is documented against egui 0.36.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Record the verification of the no-DOM-bridge claim and of web_screen_reader against the pinned egui 0.38 and eframe 0.38 (source or documentation, version and date) on the CAP-PLAT-SCREEN-READER row, or record the row as stated and not verified.
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-947
+  documents: [decisions/ADR-0974.md, decisions/ADR-0988.md, decisions/ADR-0956.md]
+  description: Three accepted records are superseded in part by rulings-r1 and by this area's round-2 decisions, and no ADR number is free in the UI range 0950 to 0999 (all fifty numbers are in use). ADR-0974 and ADR-0988 give a 16x display zoom bound and an integer-only fit rule; rulings-r1 R5.3 sets [0.0625, 64.0] and viewport/state.md section 3.5 sets one table-based fit rule. ADR-0956 keeps gesture state transient; rulings-r1 R4.3 puts interaction in UiState.
+  severity: high
+  subsystem: UI
+  required_resolution: "The decisions owner allocates numbers for superseding records (outside the UI range if necessary) that state: the zoom bound [0.0625, 64.0] (R5.3) superseding the bound of ADR-0974 and ADR-0988; the fit rule of viewport/state.md section 3.5; and the placement of the gesture interaction state (R4.3) against ADR-0956. The files of the three records are not edited by this area."
+  raised_by: integ-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-984
+  documents: [frontend/application-shell/types.md, frontend/interactions/state-machines.md, architecture/rulings-r1.md]
+  description: "Ruling R4.3 lists interaction among the UiState fields the UI shell adds. application-shell/types.md (UiState, lines 28 to 51) omits UiState.interaction and states that the viewport's active interaction stays in UiTransient, so R4.3 is not applied in the shell. The viewport area keeps the interaction state in UiState (interactions/state-machines.md section 1.3). Overlaps DEF-UI-R1-515."
+  severity: high
+  subsystem: UI
+  required_resolution: "Add interaction (InteractionState of interactions/state-machines.md section 1.2) to UiState in application-shell/types.md with its default and persistence class, and remove the UiTransient statement; or record the decision that overrides R4.3 together with its ADR-0956 amendment (DEF-UI-R2-943)."
+  raised_by: confirm-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-985
+  documents: [frontend/components/index.md, frontend/application-shell/types.md, architecture/rulings-r1.md]
+  description: "rulings-r1 gives the type CommandRef to the UI shell (application-shell/types.md, a struct CommandRef(SmolStr)), with components referencing it. components/index.md section 6 defines a second type:CommandRef with a different shape (struct CommandRef { id: CommandId }), under Owner UI. Two definitions of one name with different shapes."
+  severity: high
+  subsystem: UI
+  required_resolution: "Delete the type:CommandRef definition in components/index.md section 6 and have Dispatch reference the application-shell CommandRef, or record an owner decision that renames one of the two types and update the referrers."
+  raised_by: confirm-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-986
+  documents: [architecture/rulings-r1.md, frontend/application-shell/commands-queries.md, frontend/panels/export-settings.md]
+  description: "rulings-r1 R7.3 accepts SEC's err:permission.path_refused and the token record and carriage, and names UI among the areas it touches. No UI file mentions err:permission.path_refused. cmd:ui.export_pick_destination stores a host-picked destination path with Errors: none, and the export write in panels/export-settings.md takes that path with no path-refusal error."
+  severity: high
+  subsystem: UI
+  required_resolution: "State in application-shell/commands-queries.md and panels/export-settings.md how a destination refused by SEC is reported (err:permission.path_refused, with its notification and the pending export cleared), and add the code to the Errors of cmd:ui.export_pick_destination and of the export write, or record that the path never reaches the core."
+  raised_by: confirm-r2-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

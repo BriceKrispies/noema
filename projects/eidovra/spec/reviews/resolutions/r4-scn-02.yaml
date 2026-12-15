@@ -1,0 +1,46 @@
+# Round-4 convergence resolutions for area SCN, author conv-r4-scn-02 (files SCN-02-*).
+- id: DEF-SCN-R3-904
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-3.md step 22 now writes both profiles in full as ExportProfile values (with id, name, sources, targets, runtime and notes): row (a) cmd:export.profile_update with profile physics Primitives, row (b) cmd:export.compile refused with err:export.collider_unsupported, row (c) cmd:export.profile_update with profile physics None, row (d) cmd:export.compile succeeds. The update payload is { id, expected_revision, profile } (export/compile-pipeline.md section 1). The same change gives every qry: row of SCN-02 its payload from the owner's Parameters (reopened note): reference-scenarios/SCN-02-interactive-vegetation.md steps 1 to 12 and reference-scenarios/SCN-02-interactive-vegetation-3.md steps 13 to 24, including qry:sim.state, qry:sim.colliders, qry:sim.recording_info, qry:export.profile_get, qry:export.package, qry:export.validate_package and qry:project.get. The notation paragraph of reference-scenarios/SCN-02-interactive-vegetation.md now states that queries use QueryEnvelope (rulings-r1 R2.2) and that a parameterless query is written {}.
+  resolved_by: conv-r4-scn-02
+  reviewed_by: confirm-r4-scn-02
+- id: DEF-SCN-R3-911
+  status: open
+  confirm_note: "Reopened. AC-SCN-211.4 says the package manifest holds exactly three ManifestEntry rows, but compile-pipeline.md section 3 defines one ManifestEntry per CompiledFile, and a runtime package also writes erf.json, buffers and textures (section 5 output paths), so the AC must name which rows are counted. The one-entry-per-object count is asserted before EXP confirms it (DEF-EXP-R4-795 is open and asks EXP to confirm or change it), and step 21 of SCN-02-interactive-vegetation-3.md still lists no generator or scatter source, so the AC cannot be produced as written."
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation-2.md adds AC-SCN-211.4 (Tree, bush and grass representations are in the package) under REQ-SCN-211, verified by TEST-SCN-206 (its Verifies line is updated). The AC requires exactly three ManifestEntry rows (one per object: gin_00000000000ZN0000000000003 tree, gin_00000000000ZN0000000000004 bush, sct_00000000000ZN0000000000006 grass scatter rule), each with a 64-character lowercase sha256_hex and a bytes value equal to the written file. The AC depends on a capability that EXP does not define (generator and scatter sources and their runtime representation), so that gap is raised as DEF-EXP-R4-795 for EXP, and the scenario side is now stated.
+  resolved_by: conv-r4-scn-02
+  reviewed_by: ""
+- id: DEF-SCN-R3-636
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-02-interactive-vegetation.md step 5 writes the viewport inspection mode as plain text with cmd:viewport.set_inspect and ui:panel.viewport (Part mode, frontend/viewport/commands.md); no ui:panel.viewport.inspect remains in any SCN-02 file. The validator reports zero errors for area SCN (python tools/specval.py --check --area SCN): REQ-SCN-200 is defined in reference-scenarios/SCN-02-interactive-vegetation-2.md, no REQ-SCN-299 or eff:Job reference remains in the SCN-02 files, and the Expected result field is present at the end of the main file.
+  resolved_by: conv-r4-scn-02
+  reviewed_by: confirm-r4-scn-02
+- id: DEF-EXP-R4-795
+  documents: [export/compile-pipeline.md, export/rig-physics-scene.md, reference-scenarios/SCN-02-interactive-vegetation-2.md]
+  description: >-
+    ExportSources (export/compile-pipeline.md section 1) names only assets, sprites, scenes and clips, and the runtime SceneDecl (export/rig-physics-scene.md section 8) has no entry for a generator instance or a scatter rule. SCN-02 packages the tree, the bush and the grass as runtime representations (brief section 21, export their runtime representations), but neither a source nor a runtime representation is defined for a generator instance or for a scatter member set. AC-SCN-211.4 of SCN-02 cannot be produced until EXP defines it.
+  severity: high
+  subsystem: EXP
+  required_resolution: >-
+    Define how a generator instance (grammar or Eidos) and a scatter rule's member set enter a RuntimePackage: add the corresponding sources to ExportSources, define their runtime representation (file kinds and the SceneDecl or manifest entry that carries them), and state the manifest entry count per object. Then confirm or change the one-entry-per-object count of AC-SCN-211.4 and list the new sources in step 21 of reference-scenarios/SCN-02-interactive-vegetation-3.md.
+  raised_by: conv-r4-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-796
+  documents: [frontend/application-shell/panel-registry.md, reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-3.md]
+  description: >-
+    Under rulings-r1 R10.4 the panel registry is the only list of ui:panel ids, and alias rows are removed. In frontend/application-shell/panel-registry.md the rows for ui:panel.project_explorer (line 41), ui:panel.generation_params (line 46) and ui:panel.export_settings (line 63) have a "see" form in their id column rather than a defining row, so the ids the scenarios use (ui:panel.project_explorer, ui:panel.generation_params, ui:panel.export_settings.add_profile, ui:panel.export_settings.compile, ui:panel.export_settings.write) have no clear defining row. SCN-02 uses these ids exactly as R10.4 requires.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Replace each "see" row of panel-registry.md with a defining row for its ui:panel id, or state in the registry which row defines it, and define the sub-element ids ui:panel.export_settings.add_profile, ui:panel.export_settings.compile and ui:panel.export_settings.write under the export panel, so that every id used by the reference scenarios appears once as a defined id.
+  raised_by: conv-r4-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

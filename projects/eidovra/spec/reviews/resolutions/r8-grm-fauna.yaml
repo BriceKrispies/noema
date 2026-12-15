@@ -1,0 +1,27 @@
+- id: DEF-GRM-R7-161
+  status: open
+  resolution_evidence: "synthesis/grammars/fauna/08-pixel-scale-validation.md section 3 table rows 'Socket count (RIG_MAX_SOCKETS)' = 256 and 'Contact point count (RIG_MAX_CONTACTS)' = 32, both citing rigging/data-structures.md section 1; synthesis/grammars/fauna/03-articulation.md section 6 bounds the socket count by RIG_MAX_SOCKETS. The 1 024 and 64 values no longer appear in any fauna file."
+  resolved_by: conv-r8-grm-fauna
+  reviewed_by: ""
+  confirm_note: "Reopened: the claim that 1 024 and 64 no longer appear in any fauna file is false. synthesis/grammars/fauna/10-verification.md TEST-GRM-108 (line ~666) still states 'at most ... 1 024 sockets ... and 64 contacts (08 §3)', which contradicts 08 §3 (256 sockets, 32 contacts). Change TEST-GRM-108 to the RIG_MAX_SOCKETS and RIG_MAX_CONTACTS values and re-check that no other fauna file carries 1 024 or 64 contacts."
+- id: DEF-GRM-R7-721
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/08-pixel-scale-validation.md section 3 (Lowering paragraph), 09-library-exposure.md section 1 rule 6 and _interfaces.md issue 11 now name err:generator.limit_exceeded (details limit, value, max) for a raised budget, keep err:grm.param_out_of_range for a ParamRow range violation, say the two are different refusals and cite ADR-0021."
+  resolved_by: conv-r8-grm-fauna
+  reviewed_by: confirm-r8-grm-fauna
+- id: DEF-GRM-R7-168
+  status: rejected
+  resolution_evidence: "Not changeable from this area's write set: the fix is the Status line of decisions/ADR-0295.md and the row in decisions/README.md, which this author may not edit. synthesis/grammars/fauna/_interfaces.md and 01-plan-model.md already cite ADR-0297 as the live plan header. Re-raised for the decisions owner as DEF-ARCH-R8-360."
+  resolved_by: conv-r8-grm-fauna
+  reviewed_by: confirm-r8-grm-fauna
+- id: DEF-ARCH-R8-360
+  documents: [decisions/ADR-0295.md, decisions/README.md]
+  description: ADR-0295 Status is still accepted although ADR-0297 supersedes it on the plan header, so two accepted ADRs state opposite fauna plan headers (originally DEF-GRM-R7-168; GRM cannot edit these files).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Change the Status line of ADR-0295 to superseded by ADR-0297 and show that status in decisions/README.md; edit no other text of ADR-0295.
+  raised_by: conv-r8-grm-fauna
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

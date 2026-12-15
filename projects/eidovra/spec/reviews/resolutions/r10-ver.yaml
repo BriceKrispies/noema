@@ -1,0 +1,64 @@
+- id: DEF-VER-R6-346
+  status: resolved
+  resolution_evidence: "R13.1 (rulings-r1): the value is an implementation deliverable and is written as its named vector. verification/test-data.md section 1 defines the input exactly, the file (vectors/limb-hashes.tsv), the generating command and, as changed this round, the integration step (completion gate of the producing work package, commit with provenance and vectors manifest hash, owners copy the values); synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 already name <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>."
+  resolved_by: conv-r10-ver
+  reviewed_by: confirm-r10-ver
+
+- id: DEF-VER-R3-160
+  status: resolved
+  resolution_evidence: "R13.1 (rulings-r1): the value is an implementation deliverable and is written as its named vector. verification/test-data.md section 1 defines the input exactly, the file (vectors/limb-hashes.tsv), the generating command and, as changed this round, the integration step (completion gate of the producing work package, commit with provenance and vectors manifest hash, owners copy the values); synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 already name <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>."
+  resolved_by: conv-r10-ver
+  reviewed_by: confirm-r10-ver
+
+- id: DEF-VER-R7-720
+  status: resolved
+  resolution_evidence: "R13.1 (rulings-r1): the value is an implementation deliverable and is written as its named vector. verification/test-data.md section 1 defines the input exactly, the file (vectors/limb-hashes.tsv), the generating command and, as changed this round, the integration step (completion gate of the producing work package, commit with provenance and vectors manifest hash, owners copy the values); synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 already name <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>."
+  resolved_by: conv-r10-ver
+  reviewed_by: confirm-r10-ver
+
+- id: DEF-VER-R8-321
+  status: resolved
+  resolution_evidence: "R13.1 (rulings-r1): the value is an implementation deliverable and is written as its named vector. verification/test-data.md section 1 defines the input exactly, the file (vectors/limb-hashes.tsv and vectors/token-digest.tsv), the generating command and, as changed this round, the integration step (completion gate of the producing work package, commit with provenance and vectors manifest hash, owners copy the values); synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 already name <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>."
+  resolved_by: conv-r10-ver
+  reviewed_by: confirm-r10-ver
+
+- id: DEF-VER-R9-766
+  status: resolved
+  resolution_evidence: "R13.1 (rulings-r1): the value is an implementation deliverable and is written as its named vector. verification/test-data.md section 1 defines the input exactly, the file (vectors/limb-hashes.tsv and vectors/token-digest.tsv), the generating command and, as changed this round, the integration step (completion gate of the producing work package, commit with provenance and vectors manifest hash, owners copy the values); synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 already name <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>."
+  resolved_by: conv-r10-ver
+  reviewed_by: confirm-r10-ver
+
+- id: DEF-VER-R2-681
+  status: resolved
+  resolution_evidence: "R13.1 (rulings-r1): the value is an implementation deliverable and is written as its named vector. verification/test-data.md section 1 defines the input exactly, the file (vectors/token-digest.tsv), the generating command and, as changed this round, the integration step (completion gate of the producing work package, commit with provenance and vectors manifest hash, owners copy the values); synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 already name <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>."
+  resolved_by: conv-r10-ver
+  reviewed_by: confirm-r10-ver
+
+- id: DEF-VER-R3-602
+  status: resolved
+  resolution_evidence: "R13.1 (rulings-r1): the value is an implementation deliverable and is written as its named vector. verification/test-data.md section 1 defines the input exactly, the file (vectors/token-digest.tsv), the generating command and, as changed this round, the integration step (completion gate of the producing work package, commit with provenance and vectors manifest hash, owners copy the values); synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2 already name <V-LIMB-SEM>, <V-LIMB-GRAPH> and <V-TOKEN-DIGEST>."
+  resolved_by: conv-r10-ver
+  reviewed_by: confirm-r10-ver
+
+- id: DEF-VER-R7-875
+  status: open
+  resolution_evidence: "traceability/identifiers.md is not a VER file. The CAP-PLAT form (owner platforms/, table-row definition rule) is held by DEF-ARCH-R9-618, which names identifiers.md and platforms/capabilities.md and is open with ARCH as the owner; this entry duplicates it. No VER document changed."
+  resolved_by: conv-r10-ver
+  reviewed_by: ""
+  confirm_note: "The CAP-PLAT form is still absent from traceability/identifiers.md (section 1 and section 2.2), so CAP-PLAT-* rows cannot be registered. The rejection names DEF-ARCH-R9-618, which is open and has no owner that has taken the change (rounds 8 and 9 each deferred it), so the defect is still present; a rejection that only points at an open duplicate does not close it. Reopened."
+
+- id: DEF-VER-R2-858
+  status: open
+  confirm_note: "not handled"
+
+- id: DEF-VER-R7-990
+  status: open
+  confirm_note: "not handled"
+
+- id: DEF-VER-R8-320
+  status: open
+  confirm_note: "not handled"
+
+- id: DEF-VER-R9-765
+  status: open
+  confirm_note: "not handled"

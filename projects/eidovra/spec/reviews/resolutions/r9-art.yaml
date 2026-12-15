@@ -1,0 +1,24 @@
+- id: DEF-ART-R7-243
+  status: resolved
+  resolution_evidence: "rendering/art-direction/requirements-pixels.md AC-ART-009.1 Criterion rewritten: d = clamp(((dot + 4096) >> 13), 0, 32768) with dot = N.x * L.x + N.y * L.y + N.z * L.z, and s = a + ((((32768 - a) * d) + 16384) >> 15), the same parenthesized forms as pixel-rules.md shade_value; the criterion cites the operator grouping stated in pixel-rules.md Shading value (a >> with a compound left operand has that operand in parentheses; no default C, Rust or WGSL order is relied on). pixel-rules.md shade_value and its grouping paragraph are unchanged in this round and were already correct after R8. The unparenthesized form in ADR-0426 item 2 is not an ART file and is raised as DEF-REN-R9-420."
+  resolved_by: conv-r9-art
+  reviewed_by: confirm-r9-art
+- id: DEF-ART-R8-405
+  status: open
+  confirm_note: "The Hash kind, its mapping to BandDither::Hash, the lattice coordinates xa and ya, the level formula and the index.md scope paragraph are now consistent with raster/dithering.md section 8.6 and ADR-0363. Still missing: the Bayer criterion in requirements-pixels.md AC-ART-009.2 (line 21) and the TEST-ART-044 method in testing.md (line 235) index the Bayer matrix by the names t_q and s_q, written as (t_q >> 8) mod k and (s_q >> 8) mod k with row y first. Neither name is defined anywhere in the spec. Replace them with the lattice coordinates that pixel-rules.md quantize defines (xa = surface_metric_q[0] >> 8, ya = surface_metric_q[1] >> 8, index D[ya mod k][xa mod k]), then reconfirm."
+  resolution_evidence: "rendering/art-direction/index.md section 2: the out-of-scope paragraph is replaced by the in-scope statement of both kinds, citing ADR-0363 and raster/dithering.md section 8.6, with the split of ownership (RAS threshold, ART windows, level mapping, lattice coordinates, choice of kind). index.md file table gains ../../decisions/ADR-0363.md and the test range is TEST-ART-001..047. rendering/art-direction/pixel-rules.md: DitherKind gains Hash { seed: u32 } mapped to BandDither::Hash { seed }; the Bayer kinds keep ART's window rule and are not routed through dither_select (reason stated, pinned by TEST-ART-010 and TEST-ART-044); quantize takes kind: DitherKind and its Hash branch computes the lattice coordinates xa = surface_metric_q[0] >> 8 and ya = surface_metric_q[1] >> 8 and the level (255 * x2 + w) div (2 * w), with the endpoint and monotonicity properties stated; the platform paragraph records the u32 wrapping of the Hash pattern. rendering/art-direction/requirements-pixels.md: new AC-ART-009.6 (Procedural band dither, Exact, property) under REQ-ART-009; AC-ART-009.2 restricted to the Bayer kinds; AC-ART-033.3 lists 255 * x2. rendering/art-direction/testing.md: new TEST-ART-047 verifies AC-ART-009.6 with a property method and endpoint checks. Validator: python tools/specval.py --check --area ART reports 0 errors."
+  resolved_by: conv-r9-art
+  reviewed_by: ""
+- id: DEF-REN-R9-420
+  documents:
+  - decisions/ADR-0426.md
+  - rendering/art-direction/requirements-pixels.md
+  description: "ADR-0426 decision item 2 states the linear-light formula as s = a + ((32768 - a) * d + 16384) >> 15 without parentheses around the shifted sum. Under the default C, Rust and WGSL operator order (+ binds tighter than >>) this reads as (a + ...) >> 15, which contradicts the stated range [a, 32768] and the grouping of rendering/art-direction/pixel-rules.md shade_value, which is s = a + ((((32768 - a) * d) + 16384) >> 15). ART has corrected its own files (AC-ART-009.1); the ADR text is still unparenthesized and is the source an implementer reads for the emitted code."
+  severity: medium
+  subsystem: REN
+  required_resolution: "In decisions/ADR-0426.md decision item 2, parenthesize the linear-light formula exactly as rendering/art-direction/pixel-rules.md shade_value (s = a + ((((32768 - a) * d) + 16384) >> 15) and d = clamp(((dot + 4096) >> 13), 0, 32768)), or annotate item 2 to say that the grouping is the one stated in pixel-rules.md Shading value. The ADR is in the REN and ART range (0400-0449); the owner of that range edits it, since ART may not."
+  raised_by: conv-r9-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

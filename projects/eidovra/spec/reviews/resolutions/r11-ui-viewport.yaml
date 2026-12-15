@@ -1,0 +1,267 @@
+- id: DEF-UI-R11-580
+  documents: [frontend/interactions/state-machines.md, frontend/viewport/manipulation.md, frontend/interactions/input-mapping.md]
+  description: >-
+    The drag lifecycle cannot represent drags that start on empty canvas. frontend/interactions/state-machines.md section 1.2 declares
+    `pub struct DragInfo { pub target: HitTarget, ... }` with a non-optional target. Row 2 of the section 4.2 table sends a press without a hit to
+    `Pressed (target None)`, and row 6 sends `Pressed` to `Dragging, preview from the first move`. Gestures that start on empty canvas are G-02 (tool
+    stroke), G-04 (orbit), G-08 (pan drag) and G-26 (compare divider) in frontend/interactions/input-mapping.md section 5, and the ruler guide drag of
+    state-machines.md section 3.4. Row 12 builds the release command "of `viewport/manipulation.md` section 4.6 built from `preview`", but the section 4.6
+    table has no row for viewport.set_perspective (orbit), viewport.pan, viewport.compare_set or guide.create from a ruler drag, and ManipulationKind has
+    no kind for a tool stroke. The transition function therefore has no defined DragInfo for these drags and no defined release command for them.
+  severity: critical
+  subsystem: UI
+  required_resolution: >-
+    Make DragInfo.target an Option or add a variant for canvas and camera drags. Add to the section 4.6 table, or to a new table in manipulation.md, the
+    release command of every drag that starts on empty canvas (orbit, pan, compare divider, guide create, tool stroke), with its payload and its
+    precondition. Add ACs and TESTs that drive each such drag through the transition table.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    Added interactions/canvas-drags.md (DragTarget, CanvasDrag, drag_target rules, release-command table for tool stroke, orbit, orthographic and Perspective pan, compare divider, ruler guide); state-machines.md section 1.2 (DragInfo.target is DragTarget, PressInfo.button and pan_held), section 4.1 (PointerPress), rows 6 and 12, section 3.4; input-mapping.md section 1 (UiButton), section 3.1, G-34; viewport/commands.md HitTarget::CompareDivider; AC-UI-555.4 verified by TEST-UI-591
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+
+- id: DEF-UI-R11-581
+  documents: [frontend/viewport/state.md, frontend/viewport/requirements.md, frontend/viewport/tiled-mode.md, frontend/viewport/commands.md]
+  description: >-
+    The write paths of ViewportState are not closed, so two of its fields have no defined writer. REQ-UI-500 in frontend/viewport/requirements.md states that
+    the state "is changed only by `viewport.*` and REN `camera.*`/`render.request_preview` commands". Yet frontend/viewport/state.md section 1.3 sets
+    `camera.view_width` and `view_height` to "the viewport's physical size in canonical pixels at zoom 1" in `default_for`, and no command in
+    frontend/viewport/commands.md section 2 sets the view size. No transition triggered by a panel resize is defined. The view size is needed for the view
+    centre C = (W/2, H/2) (state.md section 3.3, keyboard-focus.md section 3.1), for fit (state.md section 3.5) and for `ViewportStatus::Hidden` (state.md
+    section 8). Separately, state.md section 1.6 says `ViewportState.tiled` is "derived from that value for the bound sprite and from the visible
+    rectangle", while also saying "The setting is ASE's per-sprite session value and is not stored a second time". The field is stored, but no
+    transition is named that writes it when cmd:tool.set_tiled_mode changes the mode or when the visible rectangle changes, and commands.md section 2 has
+    no tiled command.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Name the transition that writes the viewport size (for example a shell-owned command or a documented exception to REQ-UI-500) and state when it runs.
+    Either remove ViewportState.tiled and compute TiledDisplay in eidovra-view from the ASE setting and the viewport size, or name the transitions that
+    write the field and add REQ-UI-500 exceptions for them. Add ACs and TESTs for both writers.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    viewport/state.md section 1.3 (view size writer: layout pass issues cmd:camera.set with Viewport target, REN command so no REQ-UI-500 exception), section 1.6 and ViewportState (tiled field removed, TiledDisplay computed in eidovra-view), tiled-mode.md section 1; AC-UI-500.4 (TEST-UI-500), AC-UI-520.3 (TEST-UI-562)
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+
+- id: DEF-UI-R11-582
+  documents: [frontend/interactions/selection-commands.md, frontend/interactions/_interfaces.md, frontend/application-shell/types.md]
+  description: >-
+    The selection set is per (actor, document), but its primary item is per document, so an agent's selection can change the human's inspector. Rulings
+    R10.1 (rulings-r1.md) say the selection set is per `(actor, document)` "so that an agent's selection never disturbs the human's", and R4.3 says
+    `selection_primary` is "per-document". frontend/interactions/selection-commands.md section 1 says `SelectionSet.primary` is filled "from
+    `UiState.selection_primary` of `document`". Section 2 says cmd:selection.set, clear and prune "sets `selection_primary` to the last item of the
+    resulting set", and that the command "writes `UiState.selection_primary`" with no actor. When an agent's envelope changes its own set, the document's
+    single selection_primary changes, which changes the primary item the human's Properties inspector shows. qry:selection.get run by the agent also
+    returns the human's primary item in SelectionSet.primary.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Key the presentation primary by (actor, document), or state that the human's primary is the only one shown and that agent commands never write it.
+    State which actor's primary qry:selection.get returns. Amend R4.3 or R10.1 accordingly and add a TEST that an agent's selection.set leaves the human's
+    selection_primary unchanged.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0027.md (selection_primary is the interactive actor's; other actors get a derived primary); interactions/selection-commands.md section 1 (SelectionSet.primary), cmd:selection.set_primary, qry:selection.get; AC-UI-560.3 verified by TEST-UI-598. The wording in application-shell/types.md is raised as DEF-UI-R11-940
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+
+- id: DEF-UI-R11-583
+  documents: [frontend/viewport/manipulation.md, frontend/interactions/input-mapping.md]
+  description: >-
+    The middle-button drag is bound to two different actions. frontend/viewport/manipulation.md section 7 says "Orbit: middle-button drag, or a
+    primary-button drag on empty canvas" and "Pan in perspective: middle-button drag with Shift". frontend/interactions/input-mapping.md section 3.2 says
+    "Middle-button drag, or Space held while dragging with the primary button (ADR-0976), pans the view", and gesture row G-08 in section 5 is "pan drag |
+    middle drag, or Space+primary drag | view | yes | pan on release" with no Shift condition. In a Perspective view a middle drag without Shift is
+    therefore both an orbit and a pan, and the input-mapping table does not say which view or modifier applies.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Choose one binding for a middle drag in orthographic and in Perspective views, and state it once. Make manipulation.md section 7 and input-mapping.md
+    section 3.2 and G-08 agree. Add an AC for the middle-drag result in each view, and cover the Shift modifier in G-08.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    interactions/input-mapping.md section 3.2 (one drag table per view kind), G-04, G-08; viewport/manipulation.md section 7 (orbit, pan in perspective); AC-UI-550.3 verified by TEST-UI-580
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+
+- id: DEF-UI-R11-584
+  documents: [frontend/viewport/manipulation.md, frontend/interactions/input-mapping.md]
+  description: >-
+    Ctrl+wheel and pinch have conflicting meanings in a Perspective view. frontend/viewport/manipulation.md section 7 says "Dolly: wheel (mouse, line delta)
+    and Ctrl+wheel, or pinch", each step issuing cmd:viewport.set_perspective with distance *= exp(-0.1 * steps). Gesture G-05 in
+    frontend/interactions/input-mapping.md section 5 is "Ctrl+wheel | any | zoom around the pointer, pixel-precise Set | set_zoom", so it applies in
+    every view including Perspective. G-21 and G-22 make a pinch a display-zoom gesture (set_zoom Set), and G-28 names only "wheel or Ctrl+Arrow Up/Down in
+    Perspective" as the dolly. The pinch is not in G-28. An implementation cannot decide from the spec whether Ctrl+wheel and pinch change the display zoom
+    or the perspective distance in a Perspective view.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    State the Perspective behaviour of Ctrl+wheel and of pinch once. Make G-05, G-21, G-22, G-28 and manipulation.md section 7 agree, and add the pinch
+    and Ctrl+wheel rows to the Perspective column of the relevant table, with the command each issues.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    Perspective dolly stated once: input-mapping.md section 2.2 wheel note, G-05, G-21, G-22, G-28, new G-35, section 4.1; state-machines.md GestureInfo.dolly, rows 18, 19 and 27; viewport/manipulation.md section 7 dolly bullet; AC-UI-553.3 verified by TEST-UI-587
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+
+- id: DEF-UI-R11-585
+  documents: [frontend/interactions/input-mapping.md, frontend/interactions/state-machines.md, frontend/viewport/manipulation.md, platforms/types.md]
+  description: >-
+    Trackpad rotate (G-24) has no input carrier, no transition and no acceptance criterion. frontend/interactions/input-mapping.md section 4.3 says "Trackpad
+    rotate changes Perspective yaw by the gesture angle delta (`viewport/manipulation.md` section 7) and is committed at gesture end", and G-24 maps it to
+    set_perspective at end. manipulation.md section 7 does not define a rotate gesture. The PLAT pinch type (platforms/types.md section 5, PinchInput)
+    carries only a multiplicative delta and a position, and platforms/native-host.md section 3 describes only the magnify gesture. state-machines.md section
+    4.1 has only `GestureChange { scale, centre }`, section 1.2 has `GestureKind { Pinch, Pan }`, and no row of the section 4.2 table handles a rotation.
+    REQ-UI-553 in frontend/interactions/requirements.md has no AC for rotate. The gesture cannot be delivered to the state machine, so G-24 cannot be
+    implemented from the specification.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Either remove G-24 and the section 4.3 text, or add a rotation input to PLAT's gesture types with its platform binding and delivery, a rotation field
+    and GestureKind variant in the state machine, a transition row, and a REQ-UI-553 AC with a TEST for the yaw change.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    G-24 and the section 4.3 rotate text withdrawn (no PLAT rotation input exists); input-mapping.md section 4.3 and G-24; TEST-UI-629 note; AC-UI-553.3 states a rotation event is ignored
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+
+- id: DEF-UI-R11-586
+  documents: [frontend/accessibility/keyboard-focus.md, frontend/interactions/input-mapping.md, frontend/interactions/state-machines.md]
+  description: >-
+    Enter on the canvas in a Perspective view has two incompatible meanings. frontend/accessibility/keyboard-focus.md section 2 says "Focus does not enter the
+    canvas through Tab alone when the canvas is in a `Perspective` view with no canvas tool; in that case Enter on the canvas region starts orbit arming".
+    The key table in frontend/interactions/input-mapping.md section 3.5 gives Enter, with the canvas cursor off in a Perspective view, "no effect". The
+    arming kinds are `pub enum KeyArm { Tool, Manipulation { target: HitTarget } }` (state-machines.md section 1.2), and no KeyArm variant or transition
+    row arms an orbit. The arrow keys already orbit in that state (input-mapping.md section 3.5), so the spec gives no defined effect for Enter and no
+    defined orbit arm.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Decide whether Enter arms an orbit. If it does, add a KeyArm variant, the transition rows, a keyboard form in the section 7.3 table and an AC.
+    If it does not, delete the sentence in keyboard-focus.md section 2 and state the Tab behaviour for a Perspective canvas.
+  raised_by: final-r11-ui-viewport
+  status: open
+  resolution_evidence: >-
+    Enter does not arm an orbit: accessibility/keyboard-focus.md section 2 now says Tab enters the canvas in every view and Enter has no effect in a Perspective view; AC-UI-559.7 criterion extended (TEST-UI-635)
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-ui-viewport. Enter still has two effects in a Perspective view with the canvas cursor off. Table interactions/input-mapping.md
+    section 3.5 and accessibility/keyboard-focus.md section 2 say Enter has no effect there (and in an orthographic view with the cursor off). But
+    interactions/state-machines.md section 4.2 row 4 arms on any Idle KeyDown of a manipulation key (Enter is the only one, section 7.2), with no cursor
+    condition, and section 7.2 step 1 arms the tool when no manipulation target is under the cursor, so a first Enter arms KeyArm::Tool and a second
+    Enter is a tool click. The Tab rule is fixed; the Enter rule is not. Fix: make row 4 and section 7.2 step 1 apply only while the canvas cursor is on
+    (or state the cursor-off Enter once in one place and cite it from row 4), and add the cursor-off Enter case to AC-UI-559.7.
+
+- id: DEF-UI-R11-587
+  documents: [frontend/viewport/manipulation.md, frontend/interactions/selection-commands.md]
+  description: >-
+    The gizmo attachment is undefined for most selection kinds. frontend/viewport/manipulation.md section 4.1 says the gizmo "is attached to the
+    `selection.items` of the active document: one selected target gives `Single`; several targets of the same kind give `Multi`; mixed kinds give `None`".
+    The attachment is built from `ManipulationTarget`, which has twelve variants. The `SelectionTarget` enum in
+    frontend/interactions/selection-commands.md section 1 has twenty-two variants. Layer, Frame, Cel, Tag, Tileset, Tile, PaletteEntry, Asset, Material,
+    Key, GenNode, Socket, Constraint, Chain and Body have no stated ManipulationTarget mapping, and the table in section 4.6 has no row for them. A
+    selection of only layers, frames or palette entries therefore has no defined GizmoAttachment, and it is not stated whether such a selection is
+    `None`, hidden, or an error. Multi also says "all same kind" without defining whether a kind is the SelectionTarget variant or the
+    ManipulationTarget variant.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Add a total mapping function from SelectionTarget to GizmoAttachment, with one row per SelectionTarget variant. Say which variants give None, which
+    give an error, and whether "same kind" means the SelectionTarget variant. Add an AC that drives a selection of each non-spatial kind.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    New viewport/gizmo-attachment.md: total mapping of all 21 SelectionTarget variants to ManipulationTarget or None, kind defined as the ManipulationTarget variant, attachment rule with pixel selection and mixed selection; manipulation.md section 4.1; AC-UI-516.7 verified by TEST-UI-554
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+
+- id: DEF-UI-R11-588
+  documents: [frontend/viewport/state.md, frontend/accessibility/ui-scaling.md, frontend/viewport/overlays-inspection.md, frontend/viewport/requirements.md]
+  description: >-
+    The meaning of the display scale factor `s` is defined two ways, and the pixel-perfect rules depend on it. frontend/viewport/state.md section 3.4 says "Let
+    `s` be the display scale factor (`pixels_per_point`, egui; `devicePixelRatio` in the browser)". frontend/accessibility/ui-scaling.md section 1 says "One
+    logical point is `s` device pixels, where `s` is the platform scale factor (the monitor scale)", and separately "Device pixels per logical point: `s * u`,
+    where `u` is the UI scale". The grid rule in overlays-inspection.md section 2 is "`z * s >= 4`", and the integer-level rule of state.md section 3.4 and the
+    ScaleNotIntegral warning use the same `s`. The spec does not say whether the UI scale `u` enters these rules. Under one reading a UI scale of 1.25 on a
+    1.0 platform gives `s = 1.25`, and the 1x pixel-perfect rule and the grid rule then change with the UI scale. Under the other reading they do not. AC-UI-501.3
+    and AC-UI-501.6 test only the platform scales 1.0, 2.0, 1.25 and 1.50 with no UI scale, so the test suite cannot detect the difference.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    State one definition of the scale that the viewport rules use, and say whether it is `s`, `s * u`, or both. Correct state.md section 3.4, ui-scaling.md
+    section 1 and overlays-inspection.md section 2 to use it. Add ACs at a UI scale of 0.75 and 1.50 for the pixel-perfect and grid rules.
+  raised_by: final-r11-ui-viewport
+  status: resolved
+  resolution_evidence: >-
+    One scale: s is the platform scale factor and u never enters canvas-pixel rules; p = s*u only sizes chrome. viewport/state.md section 3.4, accessibility/ui-scaling.md section 1, viewport/overlays-inspection.md section 2, viewport/index.md; AC-UI-501.8 (TEST-UI-504) and AC-UI-505.3 (TEST-UI-513) at u of 0.75 and 1.50
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+- id: DEF-UI-R6-633
+  status: resolved
+  resolution_evidence: "The viewport side stands (viewport/state.md section 3.7 and ViewportState.ease in UiState.viewports; viewport/_interfaces.md and interactions/state-machines.md section 1.3 cite R11.1). The three named files no longer place gesture state in UiTransient: a search of frontend/components/index.md, controls.md and numeric-and-curves.md finds no UiTransient text, and the only remaining use in frontend/components is the presentation field UiTransient.tab_focus of structure.md line 196, which R11.1 allows. No further change in this fixer's files."
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+- id: DEF-UI-R9-300
+  status: resolved
+  resolution_evidence: "interactions/selection-commands.md section 1 carries the placement note that SelectionTarget and SelectionScope are defined in the crate eidovra-ui-model (architecture/crate-graph.md, ADR-0022 item 1); eidovra-core holds them only as values of SessionState.selection."
+  resolved_by: fixer-r11-ui-viewport
+  reviewed_by: verify-r11-ui-viewport
+- id: DEF-UI-R11-940
+  documents: [frontend/application-shell/types.md]
+  description: >-
+    ADR-0027 makes UiState.selection_primary the presentation primary of the interactive actor only; other actors get a derived primary that is never
+    stored. frontend/application-shell/types.md section 2 (line 53 and line 78) still describes selection_primary as "primary selection of each open
+    document" without naming the actor.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    State in application-shell/types.md section 2 next to the field `selection_primary` that it is the interactive actor's primary item per document, that
+    commands of any other actor never read or write it, and cite ADR-0027 and interactions/selection-commands.md section 1.
+  raised_by: fixer-r11-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R11-941
+  documents: [platforms/types.md, platforms/native-host.md]
+  description: >-
+    The interaction state machine now takes the pointer button and the held Space key at a press (interactions/state-machines.md section 4.1 PointerPress
+    carries `button: UiButton` with Primary, Secondary and Middle, and `pan_held: bool`; interactions/input-mapping.md section 1). platforms/types.md
+    section 5 (PointerSample, PointerInput) has no button field, so the middle button, the pen barrel button and the Space key state are not delivered by
+    PLAT. The middle drag (pan or orbit) and the Space drag (pan) of input-mapping.md section 3.2 cannot be built without them.
+  severity: high
+  subsystem: PLAT
+  required_resolution: >-
+    Add a pointer button (Primary, Secondary, Middle) to the PLAT pointer input type with its native and browser bindings (the browser button index 0, 2, 1;
+    the pen eraser end and barrel button as Secondary), and state how a key-held query for Space reaches the pointer press, for example a held-keys set
+    in the input snapshot that the boundary reads when it builds the press.
+  raised_by: fixer-r11-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R11-942
+  documents: [frontend/application-shell/view-models.md, frontend/application-shell/docking.md]
+  description: >-
+    Two boundary duties now stated by the viewport area have no text in the shell. (1) The shell's translation of host input into InteractionEvent must fill
+    `button` and `pan_held` of PointerPress and convert egui pointer points to logical points by multiplying by the UI scale `u`
+    (accessibility/ui-scaling.md section 1, viewport/state.md section 3.4). (2) The layout pass issues cmd:camera.set with a Viewport target whenever a
+    viewport panel rectangle first appears or changes, with view_width and view_height computed by viewport/state.md section 1.3.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Name both duties in the shell's layout and input translation text (docking.md or view-models.md), with a reference to viewport/state.md section 1.3
+    and interactions/canvas-drags.md section 1, and an AC for the layout-pass writer if the shell owns one.
+  raised_by: fixer-r11-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

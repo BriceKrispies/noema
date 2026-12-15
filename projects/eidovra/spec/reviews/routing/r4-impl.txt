@@ -1,0 +1,48 @@
+Round-4 convergence work list for 'impl' (area IMPL; files implementation/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (3), most severe first
+- DEF-IMPL-R3-801 [high] docs=['implementation/', 'requirements/product.md']: The implementation directory holds only a build-route note. It defines no dependency graph, no work package identifiers (WP-NN), no completion gates and no IMPL requirements, so brief section 22 (implementation readiness) has no realising requirement. REQ-PRD-116 has no realiser. || REQUIRED: Define the implementation dependency graph (foundational types, architectural boundaries, subsystem dependencies, integration contracts, verification dependencies, reference scenarios, completion gates) and WP-NN work packages, each with Requirements, Depends on and Completion gate fields that cite exact REQ and AC identifiers.
+- DEF-IMPL-R3-965 [medium] docs=['implementation/dependency-graph.md', 'synthesis/grammars/fauna/10-verification.md']: TEST-037 is defined at synthesis/grammars/fauna/10-verification.md line 616 ('Mapping of the earlier humanoid acceptance test'). The identifier has no area code and does not match the form TEST-<AREA>-<NNN> of identifiers.md section 2.1. Its acceptance criterion AC-GRM-070.1 is also not in any gate. The defect is recorded here because the work-package gates are where it should be counted. || REQUIRED: Renumber it as TEST-GRM-NNN with a new number from the GRM range, leaving the old identifier withdrawn with the required body text, and name the new identifier in the WP-12 gate.
+- DEF-SCN-R3-950 [medium] docs=['implementation/dependency-graph.md', 'implementation/work-packages-3.md', 'reference-scenarios/SCN-06-cross-platform-2.md']: No work package names the SCN-06 test or criteria. TEST-SCN-601 to TEST-SCN-612 and AC-SCN-601.1 to AC-SCN-607.2 appear in no work package completion gate. dependency-graph.md lists SCN-06 only as "SCN-06 pass" in gate G8 and as a row mapping to WP-03, WP-10, WP-36, WP-38, WP-39 and WP-40. brief section 22 requires each work package to reference the exact requirements and acceptance criteria it needs. || REQUIRED: Name TEST-SCN-601 to TEST-SCN-612 in the completion gates of the work packages that deliver their subsystems (PER, PLAT, ASE and the conformance harness), with each test's owner package, and cite the AC-SCN identifiers in the same entries.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/aseprite/structure/errors.md:133, editor/aseprite/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

@@ -1,0 +1,89 @@
+- id: DEF-PERF-R7-480
+  status: open
+  confirm_note: "Reopened by confirm-r9-perf. The verdict rule of ADR-1080 (each whole-run criterion states its verdict as the median over three run sets) is not applied to every whole-run criterion, although this resolution relies on it and the ADR's consequence says each one does. These criteria count runs and state no verdict: AC-PERF-015.1 (n = 100 runs), AC-PERF-015.2 (n = 30 runs), AC-PERF-018.3 (n = 20 edits, each on a fresh copy), AC-PERF-019.1 (n = 20 builds), AC-PERF-020.3 (n = 5 runs, job wall time, p95), AC-PERF-021.1 (n = 20 opens), AC-PERF-022.3 (n = 100 runs), AC-PERF-029.1 (n = 20 runs) and AC-PERF-029.3 (n = 20 runs). Each must state its verdict in run-set terms, or the spec must say which of them are not whole-run criteria. AC-PERF-020.3 is also a p95 over n = 5 and is not among the criteria that measurement.md section 2.1 says state the maximum of their values. The AC-PERF-018.2 and the five-criterion fixes are accepted."
+  resolution_evidence: >-
+    (1) performance/budgets-scale.md AC-PERF-018.2 now takes 10 % of the verdict value of AC-PERF-017.1 on HW-A
+    (the median over its three HW-A run sets), states that the HW-B bound of AC-PERF-017.1 does not enter it, and
+    defines "the same run" as the run sets recorded for AC-PERF-017.1 in the run log of the same stack verification;
+    AC-PERF-017.1 says its HW-A verdict is the one used. (2) performance/measurement.md section 2.1, minimum-counts
+    bullet: the nearest-rank p95 of n below 20 values is the maximum, so AC-PERF-010.2, 015.4, 018.4, 028.1 and 029.2
+    (n = 5 or 10) state "the p95 over n runs, which is the maximum of those n values" (edited in
+    performance/budgets-interactive.md and performance/budgets-scale.md); no separate maximum rule remains.
+  resolved_by: conv-r9-perf
+  reviewed_by: ""
+- id: DEF-PERF-R8-390
+  status: open
+  confirm_note: "Reopened by confirm-r9-perf. performance/techniques-incremental.md section 4, the paragraph after the Geometry table, still says the counted total of Geometry on WL-GEO-CHK is 2 093 058 units (one per triangle). The table and workloads.md section 3 give 11 517 960 units in all (triangle pass 2 093 058, V1 and R 1 048 576 each, C 1 048 576, F 6 279 174, Sort 0). The same file therefore gives two totals for the input that AC-PERF-045.2 sums. The paragraph must state the per-phase sum, and the 2 093 058 figure must be attributed to the triangle pass only."
+  resolution_evidence: >-
+    New decisions/ADR-1085.md counts every form and phase of JobKind::Geometry: CheckMesh vertex phases V1, R, C, F
+    and Sort have units (vertex, vertex placement or pair test, vertex and incident-triangle pair, issue), V0 has none,
+    Command counts one result triangle, Triangulate one orient or containment test, BuildBvh one triangle per node pass.
+    performance/techniques-incremental.md section 4 gains the table of Geometry forms with unit and reference input
+    and AC-PERF-045.1 names WL-GEO-SUB, WL-GEO-TRI and WL-GEO-BVH. performance/workloads.md section 3 extends WL-GEO-CHK
+    with its counted units per phase (11 517 960 in all), adds WL-GEO-SUB, WL-GEO-TRI and WL-GEO-BVH, and the
+    WorkloadFamily enum gains Geometry. decisions/ADR-1082.md consequences point to ADR-1085. performance/tests.md
+    TEST-PERF-030 and performance/_interfaces.md updated. GEO side raised as DEF-GEO-R9-586.
+  resolved_by: conv-r9-perf
+  reviewed_by: ""
+- id: DEF-PERF-R7-782
+  status: resolved
+  resolution_evidence: >-
+    New decisions/ADR-1086.md fixes the single definition: eidovra-base::budgets holds ROTSPRITE_MAX_CELS and
+    ROTSPRITE_MAX_SIDE; RAS RotSpriteConfig::MAX_SOURCE_SIDE is an alias declared as = ROTSPRITE_MAX_SIDE, not a
+    literal. performance/budgets.md section 2 rows of both constants state the definition and the alias, and
+    AC-PERF-027.2 searches const items with a literal initialiser under a table name or alias name. RAS and ASE sides
+    raised as DEF-RAS-R9-585 and DEF-ASE-R9-587.
+  resolved_by: conv-r9-perf
+  reviewed_by: confirm-r9-perf
+- id: DEF-RAS-R9-585
+  documents: [raster/scaling-rotation.md, performance/budgets.md, decisions/ADR-1086.md]
+  description: >-
+    raster/scaling-rotation.md section 15 declares `pub const MAX_SOURCE_SIDE: u32 = 256` in type:RotSpriteConfig, a
+    literal with the meaning of ROTSPRITE_MAX_SIDE, which performance/budgets.md section 2 defines once in
+    eidovra-base::budgets (REQ-PERF-027, AC-PERF-027.2, ADR-1086).
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Declare `pub const MAX_SOURCE_SIDE: u32 = budgets::ROTSPRITE_MAX_SIDE;` in RotSpriteConfig and state in section 15
+    that the limit's one definition is the budgets constant.
+  raised_by: conv-r9-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GEO-R9-586
+  documents: [geometry/commands.md, geometry/mesh3.md, geometry/planar.md, geometry/spatial.md, decisions/ADR-1085.md]
+  description: >-
+    ADR-1085 gives every GeometryJob form and CheckMesh phase a counted unit: CheckMesh steps V1 and R (one vertex),
+    C (one vertex placement or pair test), F (one vertex and incident-triangle pair), Sort (one issue); Command (one
+    result triangle); Triangulate (one orient, edge-crossing or containment test); BuildBvh (one triangle per node
+    pass). geometry/commands.md section 5 says Command, Triangulate and BuildBvh have no counted unit, and
+    REQ-GEO-087 says the vertex-indexed phases report none.
+  severity: medium
+  subsystem: GEO
+  required_resolution: >-
+    Add the counters named in ADR-1085, state that each step reports at most JOB_STEP_BUDGET_UNITS units of one phase,
+    replace the "no counted unit" sentences, and add acceptance criteria for the counted totals on WL-GEO-CHK
+    (11 517 960), WL-GEO-SUB (2 088 968 in two steps) and the step bounds on WL-GEO-TRI and WL-GEO-BVH. Confirm that
+    WL-GEO-SUB (Loop, one level, 512 x 512 vertex grid) is admitted as a Command job.
+  raised_by: conv-r9-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R9-587
+  documents: [editor/aseprite/transform/resampling.md, performance/budgets.md, decisions/ADR-1086.md]
+  description: >-
+    editor/aseprite/transform/resampling.md section 3.3 says ROTSPRITE_MAX_SIDE is "equal to
+    RotSpriteConfig::MAX_SOURCE_SIDE". ADR-1086 makes the budgets constant the one definition and the RAS name an
+    alias of it.
+  severity: low
+  subsystem: ASE
+  required_resolution: >-
+    Say in resampling.md section 3.3 that the bound is eidovra-base::budgets::ROTSPRITE_MAX_SIDE, which
+    RotSpriteConfig::MAX_SOURCE_SIDE aliases.
+  raised_by: conv-r9-perf
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

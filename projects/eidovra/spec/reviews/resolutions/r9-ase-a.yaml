@@ -1,0 +1,52 @@
+- id: DEF-ASE-R7-985
+  status: resolved
+  resolution_evidence: "Merge Down is specified by REQ-ASE-821, REQ-ASE-822, REQ-ASE-823 (editor/aseprite/parity-gaps/layer-merge.md, ADR-1157), has the matrix row cmd:layer.merge_down in traceability/aseprite-parity.md section 4.4, and G10 is closed in its section 5. The Layers page is fetched as S17 in editor/aseprite/baseline.md; this round editor/aseprite/baseline.md section 3 and the gap table no longer say that Merge Down lacks a requirement."
+  resolved_by: conv-r9-ase-a
+  reviewed_by: confirm-r9-ase-a
+- id: DEF-ASE-R7-663
+  status: open
+  confirm_note: "Not gone. ADR-1158 exists and the REQ-ASE-053, AC-ASE-053.1, TEST-ASE-075 and matrix citations were moved to it, but the claim that editor/aseprite/_interfaces.md partition table lists ADR-1158 for part A is false (its row lists 0450-0456, 0471-0472, 0489, 1156). ADR-0489 still states that no part A identifier carries a tiled setting and has no amendment note; that note is DEF-ASE-R9-435, which is open."
+  resolution_evidence: "New decisions/ADR-1158.md records that ADR-1152 amends ADR-0489 items 1 and 2 (setting is a session value set by cmd:tool.set_tiled_mode and read by qry:tool.tiled_mode, specified in parity-gaps/view.md; draw.* payloads keep no tiling member; item 3 unchanged). editor/aseprite/parity/part-a.md: REQ-ASE-053, AC-ASE-053.1, TEST-ASE-075 and the matrix row Tiled Mode now cite ADR-1158 instead of ADR-1156 (which decides Mod+N and the cel zlib codec). editor/aseprite/_interfaces.md partition table lists ADR-1158 for part A."
+  resolved_by: conv-r9-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R7-983
+  status: open
+  confirm_note: "Not gone. The text of ADR-0489 is unchanged and still forbids a tiled setting on part A identifiers, with no pointer to ADR-1152 or ADR-1158. The required amendment in ADR-0489 is deferred to DEF-ASE-R9-435, which is open. Reopen until that note exists."
+  resolution_evidence: "decisions/ADR-1158.md amends ADR-0489 consequence 2 by name (ADR-1152 amendment, tool-namespace identifiers specified by parity-gaps/view.md, draw.* payloads without a tiling member as AC-ASE-053.1 requires). The in-place note on ADR-0489 is a decision file outside part A; it is raised as DEF-ASE-R9-435."
+  resolved_by: conv-r9-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R8-480
+  status: resolved
+  resolution_evidence: "editor/aseprite/_interfaces.md Provides table has a new EDIT row naming sprite_add_raster_layer(project, replica, sprite, name) and sprite_write_cel(project, replica, sprite, layer, frame, origin, pixels) with type:AseError and a pointer to editor/aseprite/structure/pure-functions.md sections 3 and 4."
+  resolved_by: conv-r9-ase-a
+  reviewed_by: confirm-r9-ase-a
+- id: DEF-ASE-R8-510
+  status: resolved
+  resolution_evidence: "The new EDIT row of editor/aseprite/_interfaces.md Provides lists the exact error set of each function (structure/pure-functions.md sections 3 and 4, matching editor/non-destructive/bake.md section 6), states which checks of cmd:layer.create and cmd:cel.create each function applies, and states that err:validate.id_exhausted is the DATA code returned unchanged from alloc_authored with no ASE code for id exhaustion."
+  resolved_by: conv-r9-ase-a
+  reviewed_by: confirm-r9-ase-a
+- id: DEF-ASE-R6-421
+  status: open
+  confirm_note: "not handled"
+- id: DEF-ASE-R9-435
+  documents: [decisions/ADR-0489.md, decisions/ADR-1152.md]
+  description: ADR-0489 items 1 and 2 are amended by ADR-1152, recorded in the new ADR-1158 (not ADR-1156, which DEF-ASE-R8-452 names by mistake). Neither ADR-0489 nor ADR-1152 carries a note pointing to ADR-1158.
+  severity: low
+  subsystem: ASE
+  required_resolution: "Owner of the decision files: add to ADR-0489 a Status note that items 1 and 2 are amended by ADR-1152 (see ADR-1158) and item 3 is unchanged, and add the reciprocal citation of ADR-0489 and ADR-1158 in ADR-1152. Replace the ADR-1156 citation of DEF-ASE-R8-452 by ADR-1158."
+  raised_by: conv-r9-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R9-436
+  documents: [decisions/README.md, decisions/ADR-1158.md]
+  description: decisions/README.md has no row for ADR-1158 (ADR-1152 amends ADR-0489 items 1 and 2), a new record of the ASE overflow range 1150 to 1159.
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Add the row "ADR-1158 | ADR-1152 amends ADR-0489 items 1 and 2: the Tiled Mode setting is a session value set by a tool-namespace command" with its link to decisions/README.md.'
+  raised_by: conv-r9-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

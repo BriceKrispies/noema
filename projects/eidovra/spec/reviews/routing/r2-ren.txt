@@ -1,0 +1,63 @@
+Round-2 integration work list for area 'ren' (codes REN; dirs rendering/).
+
+## A. Validator errors located in your files
+- rendering/_interfaces.md:34: reference to undefined ui:panel.viewport.camera_fields
+- rendering/_interfaces.md:34: reference to undefined ui:panel.viewport.zoom
+- rendering/_interfaces.md:34: reference to undefined ui:shortcut.viewport.zoom_in
+- rendering/_interfaces.md:34: reference to undefined ui:shortcut.viewport.zoom_out
+- rendering/_interfaces.md:34: reference to undefined ui:panel.viewport.pan
+- rendering/_interfaces.md:34: reference to undefined ui:shortcut.viewport.pan
+- rendering/_interfaces.md:34: reference to undefined ui:panel.viewport.reset_camera
+- rendering/_interfaces.md:34: reference to undefined ui:panel.viewport.preview_mode
+- rendering/_interfaces.md:34: reference to undefined ui:panel.viewport.status
+- rendering/_interfaces.md:34: reference to undefined ui:panel.render_bindings.add
+- rendering/_interfaces.md:34: reference to undefined ui:panel.render_bindings.edit
+- rendering/_interfaces.md:34: reference to undefined ui:panel.render_bindings.delete
+- rendering/_interfaces.md:34: reference to undefined ui:menu.render.snap_camera
+- rendering/_interfaces.md:34: reference to undefined ui:menu.render.render_canonical
+- rendering/_interfaces.md:35: reference to undefined ui:panel.lights.add
+- rendering/_interfaces.md:35: reference to undefined ui:panel.lights.edit
+- rendering/_interfaces.md:35: reference to undefined ui:panel.lights.delete
+- rendering/commands.md:112: reference to undefined ui:panel.viewport.camera_fields
+- rendering/commands.md:121: reference to undefined ui:panel.viewport.zoom
+- rendering/commands.md:121: reference to undefined ui:shortcut.viewport.zoom_in
+- rendering/commands.md:121: reference to undefined ui:shortcut.viewport.zoom_out
+- rendering/commands.md:131: reference to undefined ui:panel.viewport.pan
+- rendering/commands.md:131: reference to undefined ui:shortcut.viewport.pan
+- rendering/commands.md:140: reference to undefined ui:menu.render.snap_camera
+- rendering/commands.md:149: reference to undefined ui:panel.viewport.reset_camera
+- rendering/commands.md:160: reference to undefined ui:panel.render_bindings.add
+- rendering/commands.md:169: reference to undefined ui:panel.render_bindings.edit
+- rendering/commands.md:178: reference to undefined ui:panel.render_bindings.delete
+- rendering/commands.md:191: reference to undefined ui:menu.render.render_canonical
+- rendering/commands.md:206: reference to undefined ui:panel.viewport.preview_mode
+- rendering/gpu-capabilities.md:170: reference to undefined ui:panel.viewport.status
+
+## B. Identifiers in your namespaces that others reference but nobody defines (define them, or tell the referrers the right id via a deficiency)
+- cmd:light.create
+- cmd:light.delete
+- cmd:light.update
+- qry:light.list
+- qry:render.pass_timings
+
+## C. Open deficiencies assigned to you (9)
+- DEF-REN-R0-001 [high] in reviews/deficiencies/r0-architect.yaml: contracts.md section 13 lets the GPU renderer differ from the canonical renderer within stated tolerances for continuous-geometry previews. The Noema coordinator recommends an integer or fixed-point canonical pixel renderer so CPU and GPU (SPIR-V/WGSL emitted from the same Noema definitions) agree bit for bit, removing tolerances and the fallback rule. || REQUIRED: Decide (with ART) whether the canonical rasterization, shading-band selection, dithering and quantization are specified in integer/fixed-point arithmetic shared by CPU and GPU; if adopted, propose the contracts.md section 10/13 amendment as an ADR in the REN range and replace every tolerance-based GPU AC with an exact one.
+- DEF-REN-R1-101 [medium] in reviews/deficiencies/r1-arch.yaml: specval.py --check --area ARCH reports ERROR architecture/_interfaces.md:19: reference to undefined type:GpuOutput. ARCH's EffectOutput::Gpu(GpuOutput) (effects-jobs.md section 2.1) and the consumes row for REN depend on it, and REN's documents do not define it. The type is required for the Effect::Gpu result to compile. || REQUIRED: Define type:GpuOutput with a Rust block and its owner REN in the rendering area (GpuRequest's output), or change the ARCH reference to the REN identifier that defines it, and rerun specval --check --area ARCH until it reports no errors.
+- DEF-REN-R1-003 [high] in reviews/deficiencies/r1-data.yaml: rendering/camera.md section 5 defines RenderBinding with camera: Camera stored inline. DATA declares Document::cameras (OrdMap<Id<Camera>, Camera>) and row R15, a RenderBinding camera reference of type Id-Camera with Reject deletion. One field cannot be both an inline value and an id that the reference table checks, so the binding cannot be validated or encoded as both specifications say. || REQUIRED: Choose one representation. If the binding references a camera, change the field to Id<Camera> and keep R15 and Document::cameras; if the camera is inline, remove Document::cameras and R15 and state that the camera is not shared. Update rendering/camera.md and references.md together.
+- DEF-REN-R1-004 [high] in reviews/deficiencies/r1-data.yaml: camera.md section 5 says that deleting a referenced asset, clip or sprite removes the binding by cascade. DATA row R14 declares RenderBinding::sprite with deletion policy Reject, so deleting a sprite that a binding uses is refused in DATA and cascades in REN. The text also names a clip, but RenderBinding has no clip field, and DATA row R16 is conditional on REN declaring one. || REQUIRED: Make camera.md and references.md agree on the sprite policy (Reject, as R14 states, or a Cascade row), state whether a binding has a clip field, and if it does declare it with a row, otherwise remove the clip cascade from camera.md section 5.
+- DEF-REN-R1-005 [medium] in reviews/deficiencies/r1-data.yaml: Component::RenderLayer carries a RenderLayer payload that DATA assigns to REN, but no REN document defines the type (grep of the whole spec finds RenderLayer only in data-model and domain files). The component variant index and the encoding of the RenderLayer key cannot be completed. || REQUIRED: Define RenderLayer in REN (its fields, validation rule ids and the depth and occlusion rules named in components.md section 2), and cite it from data-model/components.md.
+- DEF-REN-R1-201 [high] in reviews/deficiencies/r1-edit.yaml: EDIT requires REN to render (binding, frame) with tiers 0 to 3 applied (_interfaces.md, REN row), to provide RenderBinding::detached_frames (REN-1), and to include override_hash(binding) in the render request hash (REN-2). rendering/pipeline.md and rendering/camera.md never mention EDIT, EffectiveAsset, surface maps, frame deltas, overrides or detached frames. RenderBinding (camera.md lines 135-143) has no detached_frames field. Without these, the canonical render cannot consume the EDIT tiers, bake.raster_detach has no defined render path, and the derived cache cannot be invalidated by an override change. || REQUIRED: Add to REN a section that consumes EffectiveAsset for tiers 0 to 3 (with the RenderSource rule for each source kind), add detached_frames to RenderBinding with its rule that a detached frame is not procedural, and add override_hash to the RenderRequest hash. Record the three REN items in EDIT's _interfaces.md as satisfied by identifier. Confirm r1: rendering/pipeline.md and rendering/camera.md contain no section consuming the EDIT tiers, no detached_frames field on RenderBinding and no override_hash in the render request hash; camera.md line 147 still says override layers are not touched by a binding. The resolution cites palette-ownership text that does not address these items. Add the REN section and the three items, and record them as satisfied in editor/non-destructive/_interfaces.md.
+- DEF-REN-R1-202 [high] in reviews/deficiencies/r1-exp.yaml: export/_interfaces.md Contract issue 6 says the normal space of REN RenderOutput.normal is not stated in rasterization.md section 4.3, and raster-maps.md section 6 assumes world space. The issue is rated high because a wrong space flips lighting, but the REN specification has not been amended. The conversion and every normal map depend on this statement. || REQUIRED: State the space of the octahedral normal in rasterization.md section 4.3 (world or object), with a test vector, and confirm that raster-maps.md section 6 matches.
+- DEF-REN-R1-001 [high] in reviews/deficiencies/r1-plat.yaml: python tools/specval.py --check --area PLAT reports "ERROR platforms/browser-host.md:64: reference to undefined type:GpuLimits" and "ERROR platforms/_interfaces.md:16: reference to undefined type:GpuLimits". The type is named as REN-owned in browser-host.md section 3.2, platforms/index.md section 7 and _interfaces.md, but contracts.md section 9.2 lists no GpuLimits under REN, and no REN document defines it. || REQUIRED: REN defines type:GpuLimits in its own directory with a Rust block and Owner field, and contracts.md section 9.2 lists it under REN. Until then the PLAT references are validator errors.
+- DEF-REN-R1-055 [low] in reviews/deficiencies/r1-ren.yaml: gpu-architecture.md section 6 says a preview larger than max_texture_dimension_2d uses canonical output for all five features. platforms/browser-host.md section 3 says the canvas backing store is clamped to max_texture_dimension_2d and the viewport renders at reduced resolution with the state Degraded. The two documents give different results for the same oversize view on WebGL2. || REQUIRED: Make the two documents agree on whether an oversize view is shown canonical at full size, or at a reduced resolution on the GPU, and name the state shown in the viewport status line. Confirm r1: browser-host.md section 3 (line 33) still says the viewport renders at reduced resolution and does not say what the presented image is. gpu-architecture.md section 6 says the view is not drawn on the GPU at all and the presented image is the canonical output downscaled by the integer factor k. The two documents still differ on the source of the oversize image. Make browser-host.md section 3 state the same rule and name the state in the viewport status line.
+
+## D. Principal rulings naming your area (spec/architecture/rulings-r1.md)
+| R1.1 | **Core placement rule.** Every type that appears anywhere inside `AppState`, `Command`, `QueryRequest`, `QueryResult`, `Effect`, `EffectResult`, `DomainEvent` or a `JobKind` input or output is a core type and lives in a core crate, whichever area owns its definition. Ownership (contracts §9) says who *defines* a type. ARCH's crate graph says *where it is placed*. Boundary crates contain adapter code only, never a type that the core names. This covers the PLAT effect request types, UI `Notification`, the MCP `agent.*` payloads and `AgentSession`, SEC `PermissionState` and capabilities, and REN `GpuRequest`/`GpuOutput`. | ARCH (crate graph), MCP, PLAT, SEC, UI, REN |
+| R4.5 | **Render bindings** (REN item 1). `Document` gains `render_bindings: OrdMap<Id<RenderBinding>, RenderBinding>`. REN owns `RenderBinding` and `FrameRange`. Contracts §3.1 is amended. | DATA, REN |
+| R5.1 | **Integer canonical pixel pipeline** (DEF-REN-R0-001, ADR-0016). Accepted, see ADR-0016. | REN, ART, RAS, PERF, VER |
+| R5.2 | **Presentation needs a GPU adapter** (C-PLAT-07). Accepted: the interface is drawn through wgpu. The CPU fallback of contracts §13 covers feature paths, not interface presentation. A software adapter (WARP or llvmpipe) is an acceptable adapter. Contracts §13 is amended. | PLAT, REN |
+| R5.3 | **Display zoom** (CI-UI-01). Aseprite parity requires zoom from 6.25% to 6400%. Display zoom is `[0.0625, 64.0]`, and the pixel-perfect integer levels are `1..=64`. The export zoom stays REN's `ZoomLevel`. | REN, UI viewport |
+| R5.6 | **Normals are world space** (EXP item 6), stated by REN. | REN |
+| R5.7 | **Part surface textures** (EXP item 7). REN provides a canonical part surface texture render mode, producing texels in the part's surface uv, for engine export. | REN, EXP |
+| R5.8 | **Tile atlas** (CI-PERF-06). REN adopts PERF's tile atlas for interactive display (ADR-1061). | REN |
+| R5.10 | **Texel counts** (GEO item 3) come from GEO's `texel_counts`, and nothing else stores a second count. | RAS, REN |

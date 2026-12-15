@@ -1,0 +1,170 @@
+- id: DEF-DATA-R7-120
+  status: resolved
+  resolution_evidence: 'DATA side complete: data-model/serialization.md section 4.1 (outgoing derived through the project AssetLocator, no purity claim, decoder does not recompute it), data-model/project-document.md
+    sections 1.1 and 1.3 (AssetLocator assets and scenes, locate_scene), data-model/validation.md INV-DATA-033, data-model/references.md AC-DATA-020.3 (deleting document T that a placement in F names is
+    refused with err:document.referenced, referrers {F}) and TEST-DATA-020, domain/concepts.md AC-DOM-011.3 and TEST-DOM-011, decisions/ADR-0220.md. The citation in persistence/object-model.md section 3.1
+    is PER''s file and is tracked by the existing open DEF-PER-R7-710; no DATA text contradicts it.'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-870
+  status: resolved
+  resolution_evidence: data-model/commands-asset.md cmd:asset.delete step 3 (R19 and R20 cascades removed; R13 binding removal kept and the layer hosted by a removed binding stays an orphan; Undo text;
+    new AC-DATA-029.6); data-model/commands-node.md cmd:node.delete step 4 and Undo, AC-DATA-030.2; data-model/references.md rows R19 and R20 now DeletionPolicy Keep, new variant Keep in type:DeletionPolicy,
+    paragraph on rows R19 and R20 and orphan layers, AC-DATA-021.1; data-model/validation.md INV-DATA-015 (R19 and R20 unchecked, orphan layer valid); data-model/operations.md section 1.3 scope rows and
+    validate.document; data-model/_interfaces.md EDIT row (DATA-1 adopted, no layers_hosting, no err:override.host_in_use); decisions/ADR-0223.md; data-model/tests.md TEST-DATA-029.
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-863
+  status: resolved
+  resolution_evidence: 'New data-model/identity-normalised.md: type:NormalisedContentHash and NormalisedContentHash::of(state, project, replica), input, rank-based id-remapping rule (session ids ranked
+    by counter, written as 2^63 + k, derived ids under a session root recomputed, id-keyed maps re-sorted, timestamps zeroed, counters and branches excluded), hash context eidovra.normalised-content.v1,
+    REQ-DATA-036 and AC-DATA-036.1 to 036.4; decisions/ADR-0221.md; data-model/tests.md TEST-DATA-044; data-model/index.md. MCP now cites type:NormalisedContentHash (follow-up raised as DEF-MCP-R8-333).'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-204
+  status: resolved
+  resolution_evidence: data-model/prefixes.md row pal now names LibraryPalette (Palette is a value with no id and no prefix); data-model/project-document.md type:Libraries palettes is OrdMap<Id<LibraryPalette>,
+    LibraryPalette>; data-model/_interfaces.md RAS row. RAS already restates the prefix in raster/palette.md section 6 and raster/_interfaces.md.
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-750
+  status: resolved
+  resolution_evidence: 'Same change as DEF-DATA-R7-204: data-model/prefixes.md row pal is LibraryPalette (owner RAS) and is the only palette row; data-model/project-document.md type:Libraries; data-model/_interfaces.md
+    RAS row.'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DOM-R3-160
+  status: resolved
+  resolution_evidence: 'domain/examples.md section 0.1 and section 3.1: generator gen_...N and instance gin_...G are the ids of synthesis/instances-and-versioning.md section 9 and 9.1 as they now stand
+    (SYN section 9 gives Id::<GeneratorInstance>(gin_0000000000000G00000000000G) and the Generator under gen_...N, with the JSON value in section 9.1); the stale statement that SYN uses gin_...H is removed.
+    No text names gen_OAK.'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-830
+  status: resolved
+  resolution_evidence: 'data-model/commands-asset.md cmd:asset.delete: step 2 calls ANI''s playback_refers_to_asset (animation/time.md section 4) before every other refusal, Errors lists err:anim.in_use
+    (ANI), new AC-DATA-029.7; data-model/_interfaces.md ANI row; data-model/tests.md TEST-DATA-029.'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-831
+  status: resolved
+  resolution_evidence: data-model/_interfaces.md ANI row confirms that qry:validate.asset and qry:validate.document call R-ANI-01 to R-ANI-14, R-ANI-W1 and R-ANI-W2 through INV-DATA-012 and name the calls;
+    data-model/operations.md results of qry:validate.asset and qry:validate.document.
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-792
+  status: resolved
+  resolution_evidence: data-model/serialization.md new section 3.2 (the nine LayerFlags fields in encoding order including movement_locked and derived, default false when absent for migrated data and in
+    JSON, round trip) and AC-DATA-023.3; data-model/tests.md TEST-DATA-023.
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-883
+  status: resolved
+  resolution_evidence: 'data-model/identity.md new section 3.0 states the admitted revision-id construction and cites ADR-0876. contracts.md is not an area file: the request to name ADR-0876 in section
+    6.1 is raised to ARCH as DEF-ARCH-R8-330.'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-905
+  status: resolved
+  resolution_evidence: 'New data-model/annotations.md: the #[user_authored] field attribute, its registry form (key user_authored per type), the six DATA fields (ProjectName.0, DocumentName.0, AssetName.0,
+    NodeName.0, DocumentMetadata.description, ValidationIssue.message, annotated in data-model/project-document.md and data-model/validation.md), REQ-DATA-037, AC-DATA-037.1 and 037.2; decisions/ADR-0222.md;
+    data-model/tests.md TEST-DATA-045. The extraction in tools/specval.py is raised as DEF-VER-R8-331, and SEC''s use of the key as DEF-SEC-R8-335.'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-722
+  status: resolved
+  resolution_evidence: 'data-model/identity.md section 1.2 (Evaluation instance: raw value 0, gin_00000000000000000000000000, reserved by replica 0, NativeIdRegistry::eval_neutral_instance, decoder acceptance
+    for Id<GeneratorInstance> only, Id::derived accepts the root), AC-DATA-001.4 and new AC-DATA-001.6; data-model/validation.md INV-DATA-001; data-model/tests.md TEST-DATA-001.'
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-DATA-R7-871
+  status: resolved
+  resolution_evidence: data-model/limits.md and data-model/validation.md INV-DATA-008 now use GEO_EPS_UNIT with a citation of geometry/tolerances.md; ROTATION_TOLERANCE removed; data-model/_interfaces.md
+    GEO row.
+  resolved_by: conv-r8-data
+  reviewed_by: confirm-r8-data
+- id: DEF-ARCH-R8-330
+  documents:
+  - architecture/contracts.md
+  - data-model/identity.md
+  - decisions/ADR-0876.md
+  description: contracts.md section 6.1 defines derived ids only over DerivationKey. ADR-0876 admits one content-derived revision id construction and says contracts.md section 6.1 must name it. DATA now
+    states the construction in data-model/identity.md section 3.0, but contracts.md is the principal's text and still has no mention.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: The principal adds one sentence to contracts.md section 6.1 (by ADR, ADR-0017 route) naming the revision-id construction of ADR-0876 as the one admitted exception to the DerivationKey
+    construction, with a pointer to data-model/identity.md section 3.0.
+  raised_by: conv-r8-data
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-VER-R8-331
+  documents:
+  - tools/specval.py
+  - traceability/identifiers.md
+  - data-model/annotations.md
+  description: 'The registry generator does not record field annotations. DATA defined the #[user_authored] attribute and its registry form in data-model/annotations.md section 2 (key user_authored per
+    type: field names in declaration order, tuple fields by position), but traceability/registry.json has no such key, so TEST-SEC-062 has nothing to read.'
+  severity: medium
+  subsystem: VER
+  required_resolution: Extend the registry generation so that every type entry carries the user_authored list extracted by the rule of data-model/annotations.md section 2, and document the key in traceability/identifiers.md
+    section 8. TEST-SEC-062 then reads it.
+  raised_by: conv-r8-data
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SYN-R8-332
+  documents:
+  - synthesis/nodes/constraint-attach-deform.md
+  - data-model/identity.md
+  description: synthesis/nodes/constraint-attach-deform.md section 4.2 says no allocation produces EVAL_NEUTRAL_INSTANCE because an allocated counter starts at 1 (data-model/identity.md section 4.1). identity.md
+    section 4.1 says the next unused counter of a replica is 0, so counters start at 0. The reason the id cannot be allocated is that its replica field is 0, which no writer holds (identity.md section 1.2,
+    DEF-DATA-R7-722).
+  severity: low
+  subsystem: SYN
+  required_resolution: 'Replace the justification in constraint-attach-deform.md section 4.2 by: the id has replica 0, which is outside every writer''s namespace (data-model/identity.md section 1.2), and
+    cite NativeIdRegistry::eval_neutral_instance for its construction.'
+  raised_by: conv-r8-data
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R8-333
+  documents:
+  - mcp/agent-sessions.md
+  - mcp/_interfaces.md
+  description: DATA now defines the id-normalised content hash as type:NormalisedContentHash (data-model/identity-normalised.md, REQ-DATA-036) but mcp/agent-sessions.md section 7.2 and mcp/_interfaces.md
+    still say its identifier does not exist and AC-MCP-043.2 is not verifiable.
+  severity: medium
+  subsystem: MCP
+  required_resolution: In agent-sessions.md section 7.2 and AC-MCP-043.2, cite type:NormalisedContentHash::of(state, project, replica) with the replica of the new session; remove the open row of mcp/_interfaces.md
+    for DEF-DATA-R7-863.
+  raised_by: conv-r8-data
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R8-335
+  documents:
+  - security/threat-model.md
+  - security/_interfaces.md
+  - data-model/annotations.md
+  description: DATA defined the user_authored annotation (data-model/annotations.md, ADR-0222) and annotated its six free-text fields. AC-SEC-035.1 still lists CI-SEC-26 as open and has no statement of
+    which key of the registry TEST-SEC-062 reads, and the other owners (ASE layer and tag names, EDIT layer names, PER import reports) have not annotated their fields.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Cite the registry key user_authored of data-model/annotations.md section 2 in REQ-SEC-035, AC-SEC-035.1 and TEST-SEC-062, close CI-SEC-26, and raise the annotation of each owner's
+    free-text fields to that owner.
+  raised_by: conv-r8-data
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-RAS-R7-204
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+  confirm_note: "not handled: no resolution entry carries this id. The content fix (data-model/prefixes.md row pal names LibraryPalette; project-document.md Libraries; raster/palette.md section 6) is filed as DEF-DATA-R7-204 and was checked by confirm-r8-data. Re-file it under DEF-RAS-R7-204 to close this item."

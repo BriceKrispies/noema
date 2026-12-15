@@ -1,0 +1,78 @@
+- id: DEF-EXP-R5-390
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0756.md: the Decision now states the u32 depth code DC = D + 2^31 with NO_DEPTH = 0 (ADR-0776, ADR-0432, export/raster-maps.md section 5) and the Consequences state that no signed variant exists; the i32 and i32::MIN wording is removed. decisions/ADR-0776.md Consequences updated to match. ADR-0756 lies in the EXP range 0750-0799 and the work list assigns the edit to EXP.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R7-403
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md: ExportError has the variants GeneratedUnavailable and GeneratedUnsupported (section 2), the Errors list of cmd:export.compile names err:export.generated_unavailable and err:export.generated_unsupported (section 8), and the section 10 table defines both with details instance, status and instance, part, kind. generated-sources.md section 6 references them.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R2-644
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0759.md: Status superseded, Superseded by ADR-0770 (collider items revised by ADR-0772, constraint rule by ADR-0777). decisions/ADR-0757.md: Consequences replaced by ADR-0773 item 1 (key set read from the Aseprite writer; AC-EXP-023.1 is the regression check). decisions/ADR-0773.md item 2 updated. ADR-0495 lies in the ASE range 0450-0499 and cannot be edited by EXP: raised as DEF-ASE-R8-587 (with DEF-ASE-R5-317 open).'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R5-316
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0759.md status superseded by ADR-0770; decisions/ADR-0770.md and decisions/ADR-0771.md carry a Revised by note (collider items revised by ADR-0772, per-constraint refusal by ADR-0777). decisions/README.md already lists ADR-0772 and ADR-0773; the new decisions/ADR-0778.md is to be listed there (raised as DEF-ARCH-R8-586).'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R7-705
+  status: resolved
+  resolution_evidence: 'Notes added in decisions/ADR-0756.md (depth rule replaced by ADR-0776), ADR-0759.md (superseded), ADR-0757.md (Consequences replaced by ADR-0773 item 1), ADR-0770.md and ADR-0771.md (Revised by ADR-0772 and ADR-0777). ADR-0495 (ASE range) raised as DEF-ASE-R8-587.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R7-711
+  status: resolved
+  resolution_evidence: 'New decisions/ADR-0778.md declares the four lists sprites, clips, generators and scatters project-scoped with policy Reject, Keep, Keep-must-resolve and no change to the ADR-0220 outgoing set (a profile is not document content). export/compile-pipeline.md section 2 states the policy after ExportSources; export/_interfaces.md records it. DATA adds the rows: DEF-DATA-R8-585.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R7-844
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 4 and 4.1 step 2b and AC-EXP-007.2 (export/compile-requirements.md) key composition_inexact on composition_flattened = false with keys = ExportPlan.straddling (possibly empty); export/_interfaces.md section "Composition warning key" records the adoption; ADR-0775 item 3.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R6-315
+  status: resolved
+  resolution_evidence: 'Status or note lines applied: decisions/ADR-0759.md (superseded by ADR-0770), ADR-0770.md and ADR-0771.md (revised by ADR-0772), ADR-0757.md (consequence replaced by ADR-0773 item 1), ADR-0772.md (water consequence revised by ADR-0774). ADR-0495 for Packed is in the ASE range: DEF-ASE-R8-587.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-EXP-R7-412
+  status: resolved
+  resolution_evidence: 'export/index.md section 20 lists AC-EXP-042.2 among the approximate criteria and export/rig-physics-scene.md section 16 lists AC-EXP-040.1 (1e-12) and AC-EXP-042.2 (1e-9 px) as the tolerance-bearing criteria.'
+  resolved_by: conv-r8-exp
+  reviewed_by: confirm-r8-exp
+- id: DEF-DATA-R8-585
+  documents: [data-model/references.md, decisions/ADR-0778.md, export/compile-pipeline.md]
+  description: 'ExportSources (export/compile-pipeline.md section 2) lists sprites, clips, generators and scatters, which name objects of other documents. data-model/references.md has no row for these four fields (row R21 covers assets and scenes only), although every declared reference field must have a row.'
+  severity: medium
+  subsystem: DATA
+  required_resolution: 'Add four rows to data-model/references.md for ExportSources.sprites (Sprite), clips (Clip), generators (GeneratorInstance) and scatters (ScatterRule): scope project (any document), deletion Reject, duplication Keep, import Keep and must resolve in the destination project, as ADR-0778 decides; confirm that the outgoing derivation of ADR-0220 is unchanged because a profile is not document content.'
+  raised_by: conv-r8-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R8-586
+  documents: [decisions/README.md, decisions/ADR-0778.md]
+  description: 'decisions/README.md does not list ADR-0778 (new, EXP range). The export area may not edit the README.'
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Add the row for ADR-0778 (The source lists of an export profile are project-scoped references with a Reject deletion policy) to decisions/README.md. DEF-ARCH-R7-850 is satisfied for ADR-0756, 0757, 0759, 0770, 0771 and 0772 by round-8 edits in the export area and can close once ADR-0495 is done.'
+  raised_by: conv-r8-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R8-587
+  documents: [decisions/ADR-0495.md, decisions/ADR-0760.md]
+  description: 'ADR-0495 (ASE range) is superseded for the Packed placement by ADR-0760 but its Status line reads accepted with no supersession note. The export area may not edit ADR-0495.'
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Add to decisions/ADR-0495.md the note "Superseded for Packed by ADR-0760" (a Superseded by line; the rest of the record stands), and update editor/aseprite/sheets/index.md section 2.4 to reference atlas-sheet.md section 2.'
+  raised_by: conv-r8-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,64 @@
+- id: DEF-ARCH-R7-923
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md: SelectionTarget and SelectionScope sit in eidovra-ui-model (section 2.1 row), whose dependency row in section 3.1 has no edge to eidovra-core and no crate depends on eidovra-ui-model; re-verified this round, no change needed. The one remaining item, the placement note in frontend/interactions/selection-commands.md section 1, is outside this area's files and is carried by the open DEF-UI-R9-300 (owner UI); raised again as DEF-UI-R10-300."
+  resolved_by: conv-r10-arch-graph
+  reviewed_by: confirm-r10-arch-graph
+- id: DEF-ARCH-R7-890
+  status: resolved
+  resolution_evidence: "architecture/crate-graph.md: eidovra-workloads tool row (PERF, section 2.3), its edges in section 3.3, the eidovra-fixtures row limited to archlint fixtures, and the 47-name criterion (27+14+6) re-verified. The remaining count in architecture/index.md line 13 (46 to 47) is outside this area's files and is carried by the open DEF-ARCH-R9-300 (owner ARCH, architecture/index.md); raised again as DEF-ARCH-R10-300."
+  resolved_by: conv-r10-arch-graph
+  reviewed_by: confirm-r10-arch-graph
+- id: DEF-PLAT-R7-970
+  status: resolved
+  resolution_evidence: "The required text belongs in platforms/conformance.md section 2.1, a file outside this area's files; nothing in architecture/crate-graph.md, archlint.md or enforcement-lints.md refers to it. Carried by the open DEF-PLAT-R9-300 and raised again for the owner as DEF-PLAT-R10-300 with the full required resolution."
+  resolved_by: conv-r10-arch-graph
+  reviewed_by: confirm-r10-arch-graph
+- id: DEF-ARCH-R8-317
+  status: resolved
+  resolution_evidence: "architecture/archlint.md: ARCH-LINT-019 compares QueryRequest with the qry: identifiers minus HOST_ANSWERED_QUERIES; ARCH-LINT-022 reports an evt: row whose emitting command is of another area than the namespace (AC-ARCH-167.1); four named fixtures in section 4.1 (ARCH-LINT-019/host-answered-*, ARCH-LINT-022/cross-area-emitter-*), 12 named and 68 total fixtures. Re-verified this round. The fixture counts in architecture/tests.md (lines 425 and 430, 66 and 10 to 68 and 12) are outside this area's files and are carried by the open DEF-ARCH-R9-301; raised again as DEF-ARCH-R10-301."
+  resolved_by: conv-r10-arch-graph
+  reviewed_by: confirm-r10-arch-graph
+- id: DEF-UI-R10-300
+  documents: [frontend/interactions/selection-commands.md, architecture/crate-graph.md]
+  description: selection-commands.md section 1 names no crate for SelectionTarget and SelectionScope; crate-graph.md places both in eidovra-ui-model (ADR-0022 item 1). Same problem as DEF-UI-R9-300.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add to selection-commands.md section 1 a placement note that SelectionTarget and SelectionScope are defined in the crate eidovra-ui-model, which has no dependency on eidovra-core.
+  raised_by: conv-r10-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R10-300
+  documents: [architecture/index.md, architecture/crate-graph.md]
+  description: architecture/index.md line 13 states 46 workspace members for crate-graph.md, which lists 47 (section 2.1 to 2.3, 27+14+6). Same problem as DEF-ARCH-R9-300.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Change 'The 46 workspace members' in architecture/index.md line 13 to 'The 47 workspace members'.
+  raised_by: conv-r10-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R10-301
+  documents: [architecture/tests.md, architecture/archlint.md]
+  description: tests.md lines 425 and 430 state 66 fixtures and 10 named fixtures for eidovra-archlint --self-test; archlint.md section 4.1 and AC-ARCH-120.1 state 68 fixtures and 12 named fixtures. Same problem as DEF-ARCH-R9-301.
+  severity: low
+  subsystem: ARCH
+  required_resolution: In the Method texts of the two TESTs at tests.md lines 425 and 430 replace 66 by 68 (the 56 rule pairs and the 12 named fixtures) and 10 by 12.
+  raised_by: conv-r10-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R10-300
+  documents: [platforms/conformance.md]
+  description: conformance.md section 2.1 states only that expected.json holds the state hash after each hop of c13-cross-host-move. SCN-06 (AC-SCN-602.1, AC-SCN-604.4) checks three hops. Same problem as DEF-PLAT-R9-300.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State in platforms/conformance.md section 2.1 that expected.json of c13-cross-host-move holds the entries hop1, hop2 and hop3 (hop3 equal to hop2 in value) and the SHA-256 entries of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra.
+  raised_by: conv-r10-arch-graph
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

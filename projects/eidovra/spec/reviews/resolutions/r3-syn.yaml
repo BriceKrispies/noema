@@ -1,0 +1,170 @@
+- id: DEF-SYN-R1-002
+  status: resolved
+  resolution_evidence: |-
+    Placement stated in spec/synthesis/_interfaces.md, Crate placement: eidovra-synth depends on eidovra-math, eidovra-seed,
+    eidovra-base, eidovra-geometry, eidovra-raster, eidovra-art and eidovra-rig. rasterize is a call through RasterizeProvider (trait
+    in eidovra-synth, implemented by eidovra-synth-render, which sits above eidovra-render-core). joint_chain calls Skeleton::chain of
+    eidovra-rig. spec/synthesis/nodes/noise-pattern-material.md section 5, new paragraph "Renderer", names the REN canonical render
+    entry point as the only renderer behind rasterize. spec/synthesis/nodes/constraint-attach-deform.md section 4 (joint_chain row) and
+    new section 4.1 (error mapping of RIG rules S1 to S5). The static criterion is AC-SYN-035.2 in spec/synthesis/requirements-runtime.md,
+    criterion extended to the exact eidovra-synth dependency set and the eidovra-synth-render dependencies; checked by TEST-SYN-083.
+    The crate-graph record is not SYN's: architecture/crate-graph.md still lacks the eidovra-rig edge of eidovra-synth and the
+    eidovra-synth-render row. That stays DEF-ARCH-R2-160 (open), so the r1 confirmation remains blocked on ARCH. DEF-ARCH-R3-160 is
+    raised for the GeneratorEval job input that now carries library_budgets.
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-SYN-R1-300
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/commands.md section 3, cmd:generator.graph_edit: payload is GraphEdit { document, generator, version, edits } (enum
+    GeneratorCommand::GraphEdit in section 2 updated). Result is fully defined: { version, new_version, allocated }, with new_version
+    false when the canonical text is unchanged. Errors add err:document.not_found. The AddNode key rule is Algorithm step 1: key
+    "n" + decimal(c), c = Generator::next_node_index increased until no node of the graph in any scope has that key, then the counter
+    is stored as c + 1; no randomness and no clock (contracts section 12). Surfaces name ui:panel.generator_graph.
+    cmd:generator.evaluate Surfaces name ui:panel.generation_params (was ui:panel.generation_parameters, an id the registry does not
+    define), so the Re-run control is named. python tools/specval.py --check --area SYN reports 0 errors.
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-SYN-R2-130
+  status: open
+  resolution_evidence: |-
+    type:SemanticKey is complete in spec/synthesis/semantics/seeds-and-keys.md section 2.1: Rust block with pub const
+    MAX_SEMANTIC_KEY_BYTES = 64, private SmolStr field, SemanticKey::new(&str) -> Result<SemanticKey, SemanticKeyError>, the error
+    enum SemanticKeyError { Empty, TooLong, BadFirstByte, BadByte } in check order, canonical encoding (postcard string), and the
+    error mapping (err:generator.invalid_argument reason bad_stream_key for SYN callers; err:validate.decode_failed reason
+    semantic_key for DATA). Decision recorded in spec/decisions/ADR-0274.md. Complete example values: new section 9 of
+    spec/synthesis/instances-and-versioning.md, with the Generator (id gen_0000000000000G00000000000D, source of syntax.md section 9,
+    three ParamSpec values, one OutputSpec) and the GeneratorInstance (id gin_0000000000000G00000000000H, override taper_ratio = 0.5,
+    seed 4242). The two ContentHash fields (semantic_hash, graph_hash) cannot be computed by SYN; they are pending on the conformance
+    vector store as DEF-VER-R3-160, and the domain example is DEF-DOM-R3-160.
+  resolved_by: conv-r3-syn
+  reviewed_by: ""
+  confirm_note: "Reopened. The type:SemanticKey part is complete (seeds-and-keys.md section 2.1). The required complete GeneratorInstance and Generator example values for domain/examples.md are not delivered: instances-and-versioning.md section 9 still holds placeholders for semantic_hash and graph_hash (pending DEF-VER-R3-160), and domain/examples.md still uses gen_OAK with no complete value (DEF-DOM-R3-160, open)."
+- id: DEF-GRM-R2-192
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/semantics/limits-and-fuel.md new section 2.1 (LibraryBudget { name, upper }, LibraryRunBudgets, rules LB1 to LB5):
+    a native library may take a lower value per run, never a higher one; undeclared names are err:generator.unknown_name; a raised
+    value is refused before any work with err:generator.limit_exceeded (details limit, value, max), never clamped; 0 and every value at
+    or below the bound are accepted; the library fails with its own code when a lowered budget is exceeded; fuel is unchanged; budgets
+    are not part of RunKey. spec/synthesis/commands.md section 3, cmd:generator.evaluate: payload library_budgets, errors and the refusal
+    order. spec/synthesis/semantics/evaluation.md section 1: EvalRequest.library_budgets. spec/synthesis/requirements-runtime.md
+    REQ-SYN-036 with AC-SYN-036.1 and AC-SYN-036.2; spec/synthesis/tests.md TEST-SYN-096. Decision in spec/decisions/ADR-0272.md. The
+    code for a raised value differs from the one ADR-0296 names; that is DEF-GRM-R3-160 (GRM).
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-GRM-R2-193
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/semantics/seeds-and-keys.md section 2.1 defines type:SemanticKey in SYN's directory with Owner, a rust block, the
+    constructor SemanticKey::new and its error enum, and the grammar of data-model/identity.md section 3.2 with the 1 to 64 byte bound
+    (ADR-0299, ADR-0274). spec/synthesis/language/types.md introduction now refers to that definition. Stale statements of the fauna
+    _interfaces (lines 21 and 105) are GRM's and are in DEF-GRM-R3-160.
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-SYN-R2-221
+  status: resolved
+  resolution_evidence: |-
+    Same definition as DEF-GRM-R2-193: spec/synthesis/semantics/seeds-and-keys.md section 2.1 (type:SemanticKey, owner SYN, rust block,
+    constructor, grammar of identity.md section 3.2, 1 to 64 bytes); spec/synthesis/language/types.md introduction refers to it;
+    spec/decisions/ADR-0274.md records it. The fauna and flora grammars can now refer to a SYN definition; their own text is GRM's.
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-SYN-R2-521
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/_interfaces.md Consumes, RIG row: Skeleton::chain(points, names, ids) with rigging/generation.md section 1.3
+    (type SkeletonChain) and rigging/commands.md section 6; SYN passes the caller-derived Id<Bone> values as ids.
+    spec/synthesis/nodes/constraint-attach-deform.md section 4, joint_chain row: ids[i] = Id::<Bone>::derived(DerivationKey { root,
+    node_path, semantic_key: SemanticKey::new(names[i]), ordinal: 0 }); points[0] must be at the node origin (rule S3). New section
+    4.1 maps every RIG rule S1 to S5 onto a joint_chain invalid_argument arg and reason (too_few_points, non_finite,
+    coordinate_range, length_mismatch, root_offset, zero_bone, bone_length, bad_name, duplicate_name); a RIG error after SYN's checks is
+    err:generator.internal.
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-SYN-R2-910
+  status: resolved
+  resolution_evidence: |-
+    spec/synthesis/commands.md section 2: GeneratorCommand::GraphEdit payload is { document: Id<Document>, generator, version, edits }.
+    spec/synthesis/commands.md section 3, cmd:generator.graph_edit: Payload names document (rulings-r1 R3.6), checked first; Errors
+    add err:document.not_found; Result text updated. The Evaluate payload also gains library_budgets (DEF-GRM-R2-192), documented in
+    cmd:generator.evaluate.
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-SYN-R2-911
+  status: resolved
+  resolution_evidence: |-
+    ui:panel.generation_parameters is replaced by ui:panel.generation_params in spec/synthesis/commands.md (cmd:generator.evaluate
+    Surfaces) and in spec/synthesis/_interfaces.md (UI row). The id is the one in spec/frontend/application-shell/panel-registry.md and
+    spec/frontend/panels/index.md. No occurrence of generation_parameters remains in spec/synthesis outside grammars.
+    python tools/specval.py --check --area SYN reports 0 errors (the two round-2 validator errors are gone).
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-ARCH-R3-160
+  documents: [architecture/effects-jobs.md, synthesis/semantics/evaluation.md, synthesis/semantics/limits-and-fuel.md]
+  description: |-
+    JobKind::GeneratorEval takes as input the owned fields of EvalRequest (ADR-0270). EvalRequest now carries library_budgets:
+    OrdMap<SmolStr, u64> (evaluation.md section 1; limits-and-fuel.md section 2.1, ADR-0272), so the job input description in
+    architecture/effects-jobs.md section 3.2 does not list the field.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: |-
+    architecture/effects-jobs.md section 3.2 lists library_budgets among the owned fields of the GeneratorEval input, as an ordered map
+    of SmolStr to u64, and states that it is canonically encoded like the other fields.
+  raised_by: conv-r3-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R3-160
+  documents: [synthesis/grammars/fauna/08-pixel-scale-validation.md, synthesis/grammars/fauna/09-library-exposure.md, decisions/ADR-0296.md, synthesis/grammars/fauna/_interfaces.md]
+  description: |-
+    ADR-0296 item 4 rejects a raised budget with err:grm.param_out_of_range. SYN's registry refuses the same request with
+    err:generator.limit_exceeded (limits-and-fuel.md section 2.1, rule LB2; commands.md cmd:generator.evaluate), and ADR-0272 records
+    that choice. In addition, fauna/_interfaces.md lines 21 and 105 say that the SemanticKey type is not defined in SYN's directory; it is
+    now defined in spec/synthesis/semantics/seeds-and-keys.md section 2.1 (ADR-0274).
+  severity: medium
+  subsystem: GRM
+  required_resolution: |-
+    GRM chooses one code for a raised budget and aligns 08 section 3, 09 section 1 and ADR-0296. If it keeps err:grm.param_out_of_range,
+    SYN changes LB2 to that code, and the change is raised to SYN. Fauna _interfaces.md lines 21 and 105 cite the SYN definition
+    instead of saying it is missing.
+  raised_by: conv-r3-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DOM-R3-160
+  documents: [domain/examples.md]
+  description: |-
+    domain/examples.md section 3.1 names the generator as "gen_OAK". That is not an authored id (identity.md section 2: prefix, underscore,
+    26 Crockford base32 characters), and the example has no complete Generator value. SYN now provides one in
+    synthesis/instances-and-versioning.md section 9.
+  severity: medium
+  subsystem: DOM
+  required_resolution: |-
+    Replace "gen_OAK" with gen_0000000000000G00000000000D and cite synthesis/instances-and-versioning.md section 9 for the Generator
+    value. The GeneratorInstance may keep gin_0000000000000G00000000000G, or take the section 9 id gin_0000000000000G00000000000H with its
+    overrides; the choice must be the same in both places.
+  raised_by: conv-r3-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R3-160
+  documents: [synthesis/instances-and-versioning.md]
+  description: |-
+    synthesis/instances-and-versioning.md section 9 gives the Generator of the tapered limb with its semantic_hash and graph_hash
+    left to the conformance vector store under the names V-LIMB-SEM and V-LIMB-GRAPH. Those vectors do not exist, and SYN cannot
+    compute BLAKE3 outputs.
+  severity: medium
+  subsystem: VER
+  required_resolution: |-
+    Create the two vectors for the source of instances-and-versioning.md section 9 (the text of syntax.md section 9, canonical print),
+    using the canonical encodings of data-model/serialization.md, and record their ContentHash values in the conformance store
+    (TEST-SYN-095). SYN then replaces the placeholders with the recorded values.
+  raised_by: conv-r3-syn
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

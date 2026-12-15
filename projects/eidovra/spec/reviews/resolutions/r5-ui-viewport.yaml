@@ -1,0 +1,74 @@
+- id: DEF-UI-R1-504
+  status: open
+  resolution_evidence: "frontend/accessibility/colour-blind.md section 1 rule 3, section 2.2 (Cue column made unique per category in every test set: guides are a straight dashed line, IkReach a dashed circle, forces an arrow with a filled triangular head and N readout, displacement an arrow with an open chevron head and m readout; assignment-history bullet replaces the claim of a colour-only pass), section 6.3 (pair classes: colour-separated at 0.10 or more, cue-separated at 0.02 or more with different cues, failing otherwise; zero failing pairs; output table with the class of each pair), section 7 (cue table aligned); frontend/accessibility/requirements.md REQ-UI-605, AC-UI-605.1, TEST-UI-621, TEST-UI-622; frontend/viewport/overlays-inspection.md section 6.5 (head styles). The palette cannot give every pair of up to 20 categories 0.10 under one deficiency, so the second channel is made a measured part of the test instead of a hand-computed table; the distances are the output of TEST-UI-621 in the stack gate."
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: ""
+  confirm_note: "Reopened: colour-blind.md section 6.3 now accepts a pair at 0.02 to 0.10 OKLab distance when the cues differ. That relaxes the 0.10 separation that ADR-0981 states, and ADR-0996 is not refined by any record (DEF-ARCH-R5-706 is open). Section 6 tabulates no distance and defers the pass to the stack gate, which is the outcome round 4 rejected. Re-assign the palette until every pair of every set reaches 0.10 under each simulation, tabulate the distances in section 6, or record the two-class rule in an ADR outside the UI range and make ADR-0981 and ADR-0996 agree with it."
+- id: DEF-UI-R1-516
+  status: open
+  resolution_evidence: "frontend/interactions/state-machines.md section 4.2 (rows 18, 19, 20 and 33 cover both gesture kinds; row 26 narrowed to GestureEnd in Idle, Hover, Pressed, Dragging, KeyboardArmed and PanChange in Pressed, Dragging, KeyboardArmed; row 32 sets start_zoom; rows 34 and 35 withdrawn as merged; new rows 43 to 46), new section 4.2.1 coverage matrix of all 72 (state, event) pairs replacing the implicit no-change rule (Idle to Hover is row 36, Hover to Idle row 16, Pressed plus FocusLost row 10 and Escape row 45, Gesture rows 18 to 20, 33, 42), section 1.3 storage as UiState.interaction (ADR-0146 item 2), section 10 TEST-UI-630 now checks the matrix; Committing is not a state (section 4.3)"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: ""
+  confirm_note: "Reopened: totality is not met. Row 38 covers Pressed with a Tick before the long-press time, and row 30 covers only a touch press past TOUCH_LONG_PRESS_MS, so a non-touch press with a Tick past that time matches no row whose guard holds; the guards do not partition the pair as section 4.2.1 claims. Rows 27 and 28 (Idle or Hover to Gesture) do not state GestureInfo.kind (Pinch, as section 2.2 implies). State the kind in both rows, and give row 38 the complement of row 30's guard."
+- id: DEF-UI-R4-316
+  status: resolved
+  resolution_evidence: "frontend/interactions/selection-commands.md (SelectionSet gains actor beside document as the SelectionKey, Frame variant comment, section 6 states that ARCH accepts Frame and Cel as stored items under ADR-0148 item 2; the intro already holds the set in SessionState per actor and document with UiState.selection_primary as presentation), frontend/interactions/index.md section 15 (SELECTION_ITEMS_MAX 4096 replaces SELECTION_MAX 65 536), frontend/viewport/_interfaces.md (ARCH row and CI-UI-05 closed)"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R4-692
+  status: resolved
+  resolution_evidence: "frontend/interactions/state-machines.md section 1.3 and frontend/viewport/_interfaces.md (gesture state location) now name UiState.interaction (key interaction, type InteractionState, default Idle, session-only, never persisted, cleared to Idle at application start; rulings-r1 R4.3, ADR-0146 item 2); the UiTransient statements and the conflict notes are removed"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R4-752
+  status: resolved
+  resolution_evidence: "frontend/viewport/manipulation.md section 1 (ManipulationTarget holds BodyId, AnchorRef, ColliderId), section 3.1 (release is cmd:sim.drag_release { anchor, at_step }; sim.release_forces never used for a body drag), section 3.2 (sim.apply_impulse carries at_step), section 3.4 (sim.move_collider carries at_step); frontend/interactions/requirements.md REQ-UI-556 and AC-UI-556.2 name cmd:sim.drag_release; frontend/interactions/state-machines.md sections 3.3, 7.3 and rows 13 to 15"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R2-854
+  status: resolved
+  resolution_evidence: "The addendum exists as decisions/ADR-0146.md items 1 and 7 (display range [0.0625, 64.0], 68-entry DISPLAY_ZOOM_STEPS, single fit rule of viewport/state.md section 3.5; listed in decisions/README.md); frontend/viewport/index.md section Amendment to ADR-0974, viewport/state.md section 3.2 and 3.5 and viewport/_interfaces.md CI-UI-01 now cite it. The viewport owner confirms that ui:menu.view.zoom_fit in frontend/application-shell/menus-file-edit-view-image-layer-select.md states the same rule word for word."
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R3-681
+  status: resolved
+  resolution_evidence: "decisions/ADR-0146.md items 1 and 7 amend ADR-0974 with the range, the table and the fit rule, and decisions/README.md lists ADR-0146; viewport files cite it (frontend/viewport/index.md, state.md section 3.2, _interfaces.md CI-UI-01)"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R4-318
+  status: resolved
+  resolution_evidence: "frontend/interactions/state-machines.md section 1.3 and frontend/viewport/_interfaces.md name UiState.interaction (ADR-0146 item 2, rulings-r1 R4.3); application-shell/types.md is unchanged"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R4-450
+  status: resolved
+  resolution_evidence: "New frontend/viewport/tiled-mode.md (REQ-UI-520, AC-UI-520.1, AC-UI-520.2, TEST-UI-562, TiledDisplay type, status line text, copies drawn only, cites REQ-ASE-053, ADR-0489, ADR-1152); frontend/viewport/state.md ViewportState.tiled, defaults row and section 1.6; frontend/viewport/overlays-inspection.md section 9 (copy offsets, count, layer, pointer rule, limit 288); frontend/viewport/index.md file table"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R4-542
+  status: resolved
+  resolution_evidence: "frontend/viewport/manipulation.md section 1 (PhysicsCollider { collider: ColliderId }), section 3.4 (sim.move_collider passes the hit ColliderId { instance, collider } unchanged, REQ-PHY-068); frontend/viewport/commands.md HitTarget::Collider(ColliderId) (HitTarget::Light replaced by KeyLight per rulings-r1 R9.1); AC-UI-512.3 in frontend/viewport/requirements.md cites REQ-PHY-068"
+  resolved_by: conv-r5-ui-viewport
+  reviewed_by: confirm-r5-ui-viewport
+- id: DEF-UI-R5-705
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/viewport/tiled-mode.md, editor/aseprite/parity-gaps/view.md]
+  description: "cmd:tool.set_tiled_mode lists as its UI surface a View menu submenu Tiled Mode with four entries (None, Both Axes, X Axis, Y Axis), rows requested from UI. The shell menu document has no row for Tiled Mode, so the command has no reachable graphical surface and REQ-UI-520 of the viewport has no way to turn the display on."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Add ui:menu.view.tiled_mode and four entry rows (none, both axes, x axis, y axis) to the View menu of the shell, each issuing cmd:tool.set_tiled_mode with the matching TiledMode, enabled when a sprite is bound, with no default chord."
+  raised_by: conv-r5-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R5-706
+  documents: [decisions/ADR-0996.md, frontend/accessibility/colour-blind.md, decisions/README.md]
+  description: "ADR-0996 and ADR-0981 require pairwise OKLab separation of co-visible overlay categories. The palette cannot meet 0.10 for every pair of every one of the twelve test sets under every simulated deficiency (rounds 3 and 4 measured failing pairs after each reassignment), so colour-blind.md section 6.3 now classifies a pair as colour-separated (0.10 or more) or cue-separated (0.02 or more with different cues). The UI ADR range 0950 to 0999 is full, so the decision record cannot be written by UI."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Record an ADR with a number outside the UI range that refines ADR-0996 and ADR-0981 with the two-class pair rule of frontend/accessibility/colour-blind.md section 6.3 (threshold 0.10 by colour, 0.02 plus a distinct cue), and list it in decisions/README.md."
+  raised_by: conv-r5-ui-viewport
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,33 @@
+# Round-4 convergence resolutions, area DS and UI components (author conv-r4-ds).
+# Scope: spec/frontend/design-system/ and spec/frontend/components/ only.
+# Entries with status resolved or rejected are DS deficiencies handled here; reviewed_by is left for the reviewer.
+# Entries whose id starts with DEF-UI-R4 are new deficiencies for the UI owner (identifiers.md section 7).
+- id: DEF-DS-R1-209
+  status: resolved
+  resolution_evidence: 'DS side: frontend/design-system/tokens.md section 1 (PanelMetrics viewport_min_w and viewport_min_h set to 480.0 and 320.0, ADR-0992); section 6 table rows (viewport minimum 480 x 320; floating default 280 x 320; tooltip maximum 280; window minimum 960 x 600); section 6.1 table of ShellMetrics readings, each naming one ThemeTokens field (splitter_hit, tooltip_max_width, float_min_w/h, float_default_w/h, float_title_h, tab_strip_h, context_bar_h, menu_bar_h, status_bar_h), with the earlier literals withdrawn; AC-DS-005.4 and TEST-DS-032 (b) compare each ShellMetrics reading with its ThemeTokens field in all four theme and density pairs; TEST-DS-032 (c) compares ShellLimits::VIEWPORT_MIN_W and VIEWPORT_MIN_H with PanelMetrics viewport floor fields. Shell side as observed in the current tree: frontend/application-shell/types.md section 9.1 reads ShellMetrics and no longer restates the SPLITTER_HIT, TOOLTIP_MAX_WIDTH, FLOAT_* or MIN_PANEL literals; frontend/application-shell/docking.md section 8 (lines 263 and 396) uses ShellMetrics::float_default_w x float_default_h (280 x 320). Remaining difference, accepted as a layout rule: MIN_WORKSPACE 1024 x 640 against window_min 960 x 600 (types.md section 9.2, must be at least). The 360 x 280 figure is no longer in docking.md.'
+  resolved_by: conv-r4-ds
+  reviewed_by: confirm-r4-ds
+- id: DEF-DS-R2-970
+  status: resolved
+  resolution_evidence: 'frontend/design-system/color.md section 2.1 defines ThemeColors::control_fill (dark #2F343C, light #E2E6EC; value row line 75, use line 97 as the same value as hover, workspace tool button and option field rest role line 121, contrast rows in section 4.2 lines 182-183 and 217-218). frontend/design-system/_interfaces.md round-4 status paragraph cites it. The citation by the workspace documents (frontend/workspaces/_interfaces.md contract issue 5 and frontend/mockups/index.md line 18, which still say no control-fill token exists) is a UI change and is raised as DEF-UI-R4-705, restating DEF-UI-R3-644.'
+  resolved_by: conv-r4-ds
+  reviewed_by: confirm-r4-ds
+- id: DEF-DS-R3-632
+  status: open
+  confirm_note: 'frontend/design-system/_interfaces.md contract issue 1 (lines 45-48), a document named in this deficiency, still tells the shell to replace MIN_PANEL_W (160) and MIN_PANEL_H (96) with ThemeTokens reads. tokens.md section 6.1 withdraws those rows and no shell constant exists for them. Withdraw the two names in that list (or record that they are withdrawn), then reconfirm.'
+  resolution_evidence: 'frontend/design-system/tokens.md: section 1 PanelMetrics viewport_min_w = 480.0 and viewport_min_h = 320.0 (was 320 and 240), per ADR-0992 and frontend/application-shell/types.md section 9.1 (ShellLimits VIEWPORT_MIN_W 480, VIEWPORT_MIN_H 320); section 6 viewport row changed to 480 x 320 and tied to those ShellLimits constants; section 6.1 no longer has any MIN_PANEL row, the earlier MIN_PANEL_W and MIN_PANEL_H rows are withdrawn with no shell reading, and the content floors side_min_w (160) and bottom_min_h (96) are stated as separate from SIDE_DOCK_MIN_W (200) and BOTTOM_DOCK_MIN_H (120); AC-DS-005.4 and TEST-DS-032 (c) check the viewport floor pair in all four pairs.'
+  resolved_by: conv-r4-ds
+  reviewed_by: ''
+- id: DEF-UI-R4-705
+  documents:
+    - frontend/workspaces/_interfaces.md
+    - frontend/mockups/index.md
+  description: 'The workspace documents still state that the design system has no control-fill token. frontend/workspaces/_interfaces.md contract issue 5 (line 72, recorded as DEF-UI-R2-978) says the mockups use the hover value for control fill because no control-fill token exists, and frontend/mockups/index.md line 18 gives the control fill as hover. The token exists: frontend/design-system/color.md section 2.1, ThemeColors::control_fill, #2F343C in the dark theme and #E2E6EC in the light theme, with contrast in section 4.2. This restates DEF-UI-R3-644.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Set the control-fill row of frontend/mockups/index.md (line 18) to the ThemeColors::control_fill value of each theme, and close contract issue 5 of frontend/workspaces/_interfaces.md by citing frontend/design-system/color.md section 2.1 in section 4 item 5. Both themes use the token; hover is no longer the fallback.'
+  raised_by: conv-r4-ds
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

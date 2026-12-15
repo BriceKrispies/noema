@@ -1,0 +1,162 @@
+# Round 2 integration, label integ-r2-per. Scope: PER area (spec/persistence/). Resolutions of DEF-PER-R1 items and DEF-UI-R1-625 (PER side), and new deficiencies DEF-<CODE>-R2-730 onward.
+- id: DEF-PER-R1-001
+  status: resolved
+  resolution_evidence: "persistence/object-model.md §3.1 cites ADR-0866: ProjectRoot is {id, scope, documents, branches, id_counters}; the counter map is held in the root. ADR-0866 amends ADR-0861 clause 3. data-model/project-document.md §1.1 still differs and is raised as DEF-DATA-R2-732. The duplicate id of this entry in r1-data.yaml is for the coordinator to renumber."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-004
+  status: resolved
+  resolution_evidence: "persistence/object-model.md §3.1 and S1 field list: ProjectRoot {id, scope, documents, branches, id_counters} (ADR-0866); no reference index. persistence/revisions-branches.md §4 names the branch table as the root's branches field and drops the 'kind 1 extension' wording. ADR-0866."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-012
+  status: resolved
+  resolution_evidence: "persistence/object-model.md §4 keeps OBJECT_BYTES_MAX for the envelope and adds the record-side boundary AC-PER-004.1 (an Object record payload is the 32-byte hash plus the envelope, so the envelope bound is checked against RECORD_PAYLOAD_MAX). persistence/pack-format.md §2 and §3 state the record-side refusal with err:store.record_too_large (nothing written). persistence/errors.md §1 lists err:store.record_too_large; persistence/store-api.md §6 has the matching failure row."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-022
+  status: resolved
+  resolution_evidence: "persistence/replay-determinism.md §2 states the complete replay input per revision kind (ADR-0868): Merge inputs [head(target), head(source), base]; Revert inputs [head(branch), revision]; Edit, Transaction and Registry have none; project.new and document.create Baselines have none; import Baselines are excluded from replay. persistence/diff-merge.md §2 and §5 use the same Merge inputs. REQ-PER-096 and AC-PER-096.1 exclude import baselines; persistence/replay-determinism.md §3 names the inputs in the algorithm and states the ADR-0015 agreement check. persistence/import-export.md §2 states the baselines are not replayable. persistence/tests.md TEST-PER-114 excludes them."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-023
+  status: resolved
+  resolution_evidence: "persistence/history-undo.md §5 rewritten (ADR-0867, ADR-0868): a human actor names any resident branch and an agent actor names only a branch it owns, with no checkout; inspection is by query (qry:revision.list, qry:revision.get, revision.load by name). Inputs [head(branch), revision]. Capability history.rewrite (SEC). AC-PER-044.2 added (a person reverts an agent revision by name). persistence/revisions-branches.md §6 binding rule and persistence/commands-history-revision-branch.md cmd:branch.checkout (bind the actor) support it. TEST-PER-044 extended in persistence/tests.md."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-024
+  status: resolved
+  resolution_evidence: "persistence/history-undo.md §6: undo stacks are rebuilt on open from at most DAG_WALK_MAX first-parent revisions per branch, read as a bounded walk; stacks of non-bound branches are lazy, built on first binding (ADR-0867). AC-PER-045.2 sets the open budget for a two-document, 100-revision fixture (DAG_WALK_MAX plus 2 times 100 times changes objects per document). persistence/store-api.md §4 History row is bounded to DAG_WALK_MAX. persistence/tests.md TEST-PER-045 adds the perf-regression open."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-032
+  status: resolved
+  resolution_evidence: "ADR-0870: pack scan bounds MAX_PACK_OBJECTS = 4,194,304, SCAN_CHUNK_BYTES = 8 MiB, index 48 bytes per object, open budget 3,000 ms on HW-A, refusal err:store.pack_too_large with reason object_count. persistence/pack-format.md constants block adds MAX_PACK_OBJECTS and SCAN_CHUNK_BYTES; §7 states the open bounds and the chunked scan; AC-PER-015.3 added. persistence/errors.md §1 row updated. persistence/tests.md TEST-PER-015 adds the budget and count refusal. The directory layout has no scan bound (ADR-0870)."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-040
+  status: resolved
+  resolution_evidence: "persistence/store-api.md §2: Close documents that Sync runs first; Close table row updated. persistence/commands-project-document.md cmd:project.close and cmd:document.close: algorithm is confirmed discard (if requested), then Sync, then Close; AC-PER-056.2 covers a crash during close. ADR-0869 records close without force (confirmed) and Sync before Close. persistence/autosave-recovery.md §3 and persistence/pack-format.md §5 agree with this. persistence/tests.md TEST-PER-056 adds the crash-point fuzz."
+  resolved_by: integ-r2-per
+  reviewed_by: confirm-r2-per
+- id: DEF-PER-R1-801
+  status: open
+  resolution_evidence: "ADR-0871: DerivedArtifactBody.output_hash = blake3::hash(output), verified on every lookup; mismatch is a miss plus the diagnostic store.derived_corrupt. persistence/dependencies-cache-gc.md §1 (rule 1) and §4 (output_hash field) and the verification sentence; AC-PER-093.2 (seeded single-byte corruption under an unchanged key). persistence/errors.md §1 lists the diagnostic. persistence/tests.md TEST-PER-093 adds the fuzz. The verification file's AC-VER-017.6 still expects detection by the request hash and is raised as DEF-VER-R2-736."
+  resolved_by: integ-r2-per
+  reviewed_by: ""
+  confirm_note: "ARCH DerivedEntry (architecture/state-model.md, type DerivedEntry) has no output hash, so the ARCH half of the required resolution (each DerivedEntry carries the content hash of its output and a lookup verifies it) is not raised in any open deficiency; only DEF-ARCH-R2-733 exists for ARCH. ADR-0871 says raised to ARCH, but no entry was filed. File the ARCH entry and state the field."
+- id: DEF-UI-R1-625
+  status: open
+  resolution_evidence: "PER side: persistence/commands-project-document.md §1 item 3 and cmd:project.close and cmd:document.close now have one rule (ADR-0869): close takes confirmed, not force; a dirty close without confirmed is refused with err:project.unsaved_changes or err:document.unsaved_changes; confirmed discard resets dirty heads by a RefUpdate of reason Recovery; agents are refused. persistence/errors.md §2 and §3 state the same meanings. The shell's force-close path is a frontend change, raised as DEF-UI-R2-731, so the shell side is not resolved here."
+  resolved_by: integ-r2-per
+  reviewed_by: ""
+  confirm_note: "persistence/commands-project-document.md REQ-PER-056 statement (around line 353) still reads project.close without force, which contradicts ADR-0869 (no force flag) and AC-PER-056.1 (confirmed). Reword the statement to without confirmed, so the shell and persistence rule agree."
+- id: DEF-PER-R1-029
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R1-046
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-730
+  documents: [frontend/revision-history.md, frontend/panels/_interfaces.md, frontend/workspaces/_interfaces.md]
+  description: "Frontend files name command and error ids that PER does not define: cmd:history.jump (frontend/revision-history.md line 42; frontend/panels/_interfaces.md lines 69 to 71), cmd:branch.discard (panels/_interfaces.md), cmd:branch.promote (panels/_interfaces.md) and err:branch.not_ancestor (workspaces/_interfaces.md line 59; mockups/mcp-activity.svg line 22). The PER ids are cmd:history.goto, cmd:branch.delete, cmd:branch.fast_forward and err:branch.not_fast_forward."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Replace each retired id with the PER id: cmd:history.jump to cmd:history.goto; cmd:branch.discard to cmd:branch.delete; cmd:branch.promote to cmd:branch.fast_forward; err:branch.not_ancestor to err:branch.not_fast_forward. Update the mockup text to match."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-731
+  documents: [frontend/application-shell/dialogs-notifications-progress.md, frontend/application-shell/commands-queries.md]
+  description: "The application shell offers a force-close of a dirty project or document. PER has no force flag (persistence ADR-0869): close takes confirmed, and a discard needs confirmed. The shell path must be removed or made to send confirmed after the user confirms."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Remove the force-close path from the shell, or make its confirmation dialog send confirmed: true, and cite persistence/commands-project-document.md cmd:project.close and cmd:document.close."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R2-732
+  documents: [data-model/project-document.md]
+  description: "project-document.md section 1.1 places id_counters in the ProjectRoot object and gives it a field list that differs from persistence/object-model.md §3.1 (ADR-0866): ProjectRoot is {id, scope, documents, branches, id_counters}."
+  severity: high
+  subsystem: DATA
+  required_resolution: "Make project-document.md §1.1 name the same ProjectRoot fields as persistence/object-model.md §3.1 and cite ADR-0866, and name the branch table as a root field."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-733
+  documents: [architecture/state-model.md]
+  description: "state-model.md does not name the per-actor branch bindings of PersistenceSession (ADR-0867: OrdMap<(ActorId, Id<Document>), BranchId>) or the actor view used by transition. The precondition DocumentHead (transition.md §3) must read the binding of the envelope's actor."
+  severity: high
+  subsystem: ARCH
+  required_resolution: "Add the bindings field and the actor view to state-model.md (S10 and the session field list), state that the DocumentHead precondition uses the binding of the envelope's actor, and cite ADR-0867."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R2-734
+  documents: [mcp/agent-sessions.md]
+  description: "agent-sessions.md §5.1 requires an agent session to send branch.checkout as the first step of each envelope. Rulings R4.2 and ADR-0867 withdraw that wrapping: an agent is bound once per document. promote composes branch.fast_forward (ADR-0814) and does not need checkout."
+  severity: high
+  subsystem: MCP
+  required_resolution: "Drop the per-envelope checkout from §5.1, state that the actor binding is set once by branch.checkout (or agent.open), and state that promote composes branch.fast_forward."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R2-735
+  documents: [security/capabilities.md]
+  description: "PER uses write.branch for merge and the trust rule for confirmed (commands-project-document.md §1 item 3). SEC has no branch.merge or permission.confirm_destructive capability. The confirmed rule (Human or Host trust may set confirmed; agents are refused) has no SEC statement."
+  severity: high
+  subsystem: SEC
+  required_resolution: "State in security/capabilities.md that merge is a write.branch write under Write(Namespace) and the ownership check, and state the confirmed rule (Human or Host trust only) for destructive close and discard, or name where it is defined."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R2-736
+  documents: [verification/performance.md]
+  description: "AC-VER-017.6 and performance.md §4 step 3 expect a seeded corruption under an unchanged request hash to be detected by the warm run's key check. ADR-0871 and AC-PER-093.2 make it a miss with the diagnostic store.derived_corrupt, verified through output_hash, with the recomputed output equal to the original."
+  severity: medium
+  subsystem: VER
+  required_resolution: "Rewrite AC-VER-017.6 and the step 3 text to expect a miss, the diagnostic store.derived_corrupt with the key, and a recomputed output equal to the original (ADR-0871, persistence AC-PER-093.2)."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R2-737
+  documents: [performance/budgets.md]
+  description: "ADR-0870 sets the pack open budget (3,000 ms on HW-A, MAX_PACK_OBJECTS 4,194,304, SCAN_CHUNK_BYTES 8 MiB) and AC-PER-045.2 sets the undo-stack rebuild bound (DAG_WALK_MAX plus 2 times 100 times changes objects per document). Neither budget is in the performance area."
+  severity: medium
+  subsystem: PERF
+  required_resolution: "Adopt the open budget of persistence/pack-format.md AC-PER-015.3 and the rebuild bound of persistence/history-undo.md AC-PER-045.2 in the performance budgets, with the same hardware label."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-AUTO-R2-738
+  documents: [cli/cli.md]
+  description: "PER's commands-history-revision-branch.md gives autosave.run a headless CLI form, eidovra autosave flush (MCP accepted from Host trust only, SEC host.clock). cli.md does not list it, and autosave.run is listed with no CLI form."
+  severity: low
+  subsystem: AUTO
+  required_resolution: "List eidovra autosave flush in cli.md as the headless form of autosave.run, with the Host trust note."
+  raised_by: integ-r2-per
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

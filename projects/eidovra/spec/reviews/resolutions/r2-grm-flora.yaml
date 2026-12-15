@@ -1,0 +1,131 @@
+- id: DEF-GRM-R1-557
+  status: open
+  resolution_evidence: "Flora side only. synthesis/grammars/flora-env/01-common-model.md section 5.2 already numbers ordinals over the whole output: the ordinal is the count of earlier parts with the same key in creation order, assigned by Assemble, so a parent copy cannot restart the count. synthesis/grammars/flora-env/14-output-types.md section 5 has no semantic_key_collision variant, and 13-verification.md TEST-GRM-512 asserts that no collision error is returned. The fauna-side edits (fauna 01-plan-model sections 2.2 and 3.5, 02 section 5, 03 sections 2.1 and 9, TEST-GRM-013, err:grm.semantic_key_collision in fauna 08) belong to the fauna integrator and are not covered by this entry."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: ""
+  confirm_note: "Flora side is consistent, but the defect is still in the fauna grammar and the entry is not removed. synthesis/grammars/fauna/01-plan-model.md section 2.2 (key(c) at line 351 and the ordinal rule at line 384), section 3.5 (line 506) and the requirement at line 696 still count ordinals under the same parent copy, so copies under one parent can still share (key, ordinal). The fauna-side edits named in resolution_evidence are not made. Reopen until fauna 01 section 2.2, 3.5 and TEST-GRM-013 are restated."
+- id: DEF-GRM-R1-501
+  status: resolved
+  resolution_evidence: "Junctions are PHY distance constraints of rest zero, emitted in GrmOutput.joints: synthesis/grammars/flora-env/08-physics-wind.md sections 2.4, 2.5 (Free child roots held by the junction), 8 (joints per kind) and 9. INV-GRM-551 restated for the output as 08 section 9 states it (12-requirements-kinds.md). AC-GRM-553.3 (14-requirements-review-r1.md) and TEST-GRM-587 (15-verification-review-r1.md) cover junction constraints. 10-worked-parameter-sets.md section 5 item 3 now states that the physics connection is kept by the junctions of 08 section 2.4. The DEF named REQ-GRM-553.2, which does not exist; the junction criterion is AC-GRM-553.3."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-502
+  status: resolved
+  resolution_evidence: "Stalled root result: 04-roots-vines-rocks.md section 1.4 (valid collars-only output, one UnreachedAttractors, no physics, colliders or wind; the 02 section 4 guard does not apply to roots) and new edge-case rows in section 4. 02-trees.md section 4 edge cases restrict the trunkless-tree guard to trees and bushes. Root fixtures added: 11-requirements-core.md REQ-GRM-519 / AC-GRM-519.1 (root fixture ends in Stalled at iteration 1), 12-requirements-kinds.md AC-GRM-533.2 (new, collars-only fixture), 14-requirements-review-r1.md AC-GRM-519.3 (root case), 13-verification.md TEST-GRM-519 and TEST-GRM-533, 15-verification-review-r1.md TEST-GRM-570."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-504
+  status: open
+  resolution_evidence: "Structural part resolved: 02-trees.md section 3.2 and step 3 of section 3.4 use the same 27-cell query as step 1 (cell size d_i, at least d_k), and step 4 of section 3.4 now states that each distance evaluation of steps 1 and 3 counts one work unit. The budget rule for the worked oak (10-worked-parameter-sets.md section 1: a run whose work_units exceed MAX_WORK_UNITS reduces attractor_count of that set in steps of 100, the budget is not raised) was already present. Open point for the reviewer: the expected work_units of seed 0x0A4B_0001 is not stated in the spec. It can only come from a conforming run, which this round does not perform, so it stays the TEST-GRM-561 golden value. Reopen if the fixture must exist before landing."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: ""
+  confirm_note: "Structural part is fixed (02-trees.md section 3.2 and step 3 of section 3.4 use the 27-cell query; step 4 counts each evaluation). Still missing: the required expected work_units of the oak (seed 0x0A4B_0001) or an analytic upper bound against MAX_WORK_UNITS in 10-worked-parameter-sets.md section 1, which the deficiency asked for. Section 1 (lines 70-76) defers it to a later conforming run, so whether the worked set meets its budget is still unanswered."
+- id: DEF-GRM-R1-509
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/05-terrain-water.md section 2.1: exact orientation by Shewchuk expansion arithmetic; when all four orientations are zero the edges intersect only if their x and z intervals overlap (touching counts), so a collinear disjoint pair does not intersect. 14-requirements-review-r1.md AC-GRM-543.2 now requires a collinear disjoint U-shaped ring to validate and the overlapping pair to be rejected. 15-verification-review-r1.md TEST-GRM-580 carries both cases. The footprint test of 06 section 1.2 step 4 reuses the same predicate."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-518
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/04-roots-vines-rocks.md section 1.4 states the rule: a root child clamped to less than 1e-9 m from its parent is not created, its attractors stay alive, and no zero-length edge exists. 02-trees.md section 11 already restricts the unit-length claim to unclamped kernels. 14-requirements-review-r1.md AC-GRM-517.3 retitled and rewritten to that rule; 15-verification-review-r1.md TEST-GRM-569 rewritten to match."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-529
+  status: open
+  resolution_evidence: "synthesis/grammars/flora-env/01-common-model.md section 5.1 states the DATA grammar of data-model/identity.md section 3.2 exactly (1 to 64 bytes, first byte in [a-z0-9], every byte in [a-z0-9._-]) and cites AC-GRM-506.4 and TEST-GRM-593 for the emitted-key check. New criterion AC-GRM-506.4 in 14-requirements-review-r1.md and new test TEST-GRM-593 in 15-verification-review-r1.md check every emitted SemanticKey."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: ""
+  confirm_note: "The grammar text in 01 section 5.1, AC-GRM-506.4 and TEST-GRM-593 are present, but the citation is wrong: data-model/identity.md section 3.2 (line 265 onward) now says DATA does not define or restate the SemanticKey grammar and that SYN owns it. 01 section 5.1 still says the grammar 'of data-model/identity.md section 3.2'. Correct the citation to the SYN definition (open DEF-SYN-R2-221) or to the stated source."
+- id: DEF-GRM-R1-532
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/14-output-types.md: section 1 defines the payloads named by StageValues (EnvelopeValues with DerivedQuantity, SkeletonValues, RadiiValues, SurfaceValues, FoliageValues, DisplaceValues, MaterialsValues, ReadabilityValues, PhysicsValues, CollidersValues) and PendingPart, Primitive and EmitterSample; StageState and StageOutput use them, StageOutput.diagnostics is GrmDiagnostic. Section 2 ReadabilityReport and RemovalReason, section 3 FootprintReason, section 4 GrmMaterial and RockMaterial, section 5 GrmError (one variant per err:grm code of 01 section 10). The local ContentHash and Diagnostic definitions are removed: ContentHash is the DATA type (rulings-r1 R8), and the diagnostic type is GrmDiagnostic of 01 section 6. GrmStage and GrmPlanHeader stay provisional until synthesis/grammars/common.md exists (rulings-r1 R6.7; new DEF-GRM-R2-223)."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-535
+  status: open
+  resolution_evidence: "Criteria for the budgets, roof forms, vine pose, blade shape, emitter laws and prop layouts are in 14-requirements-review-r1.md (AC-GRM-510.3 to 510.11, 514.3, 514.4, 529.3, 529.4, 534.3, 534.4, 547.3 to 547.5, 549.3, 550.3, 550.4, 552.3, 552.4) with tests in 15-verification-review-r1.md. Corrected in this round: AC-GRM-510.9 (a 257-edge chain is split into 256 and 1, and no vine exceeds 256 segments) and AC-GRM-550.4 (launch cone measured from the plan direction d). Added: AC-GRM-534.5 (vine rest pose) with TEST-GRM-594, and TEST-GRM-567 and TEST-GRM-585 aligned to those criteria."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: ""
+  confirm_note: "Items (a) to (f) now have ACs and TESTs. Item (g) is not covered: 03-bushes-grass-flowers.md section 1.6 (stem placement failure and bush edge cases), section 2.5 (grass blade_count 1 and blade_height_variance 0) and section 3.4 (flower head edge cases: head_tilt 0, petal_cup 1 with petal_length_ratio 1, petal_count 4 at head_tilt 1.2) have no AC or TEST; only AC-GRM-526.3 (zero leaves) exists. Add an AC and a TEST for each listed edge case."
+- id: DEF-GRM-R1-536
+  status: resolved
+  resolution_evidence: "synthesis/grammars/flora-env/04-roots-vines-rocks.md section 2.4 names the vine cluster streams and indices: centre offset from S(foliage, offset) at index 3k + a, size from S(foliage, size) at index k, cluster draw from S(foliage, cluster) at index k, following 02 section 6. REQ-GRM-534 (12-requirements-kinds.md) no longer requires the grammar to detect an unmatched anchor; AC-GRM-534.2 now covers only a non-finite resolved anchor position. The unmatched anchor is ENV's resolve_anchor, raised as DEF-ENV-R2-220."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-542
+  status: open
+  resolution_evidence: "synthesis/grammars/flora-env/02-trees.md section 4: the rescale is about the tip, so every tip keeps exactly tip_radius_m; the else branch is stated, and INV-GRM-512 (11-requirements-core.md) bounds radii by tip_radius_m with the stale factor s removed. synthesis/grammars/flora-env/09-readability.md section 2 rounds X_px to the 1/256 px grid before each comparison (ADR-0016), and section 6 restates the twig example for a chain whose every node has tip_radius_m, with the realised radii taken from the fixture. Open point for the reviewer: the oak's r(0) and its realised tip and twig radii are not stated, because they need a conforming run; they stay golden fixture values (10-worked-parameter-sets.md section 1)."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: ""
+  confirm_note: "The 02 section 4 rescale, INV-GRM-512 in 11 and the 09 section 6 twig example are fixed, but 02-trees.md section 10 (line 487) still bounds every radius by tip_radius_m * s, and s is undefined after the section 4 rescale. Restate that bound as tip_radius_m. Also the worked oak's r(0) and its final tip and twig radii are not stated in 10 section 1 (deferred to a run), so the required restatement of the pruning consequences is incomplete."
+- id: DEF-GRM-R1-552
+  status: resolved
+  resolution_evidence: "INV-GRM-551 (12-requirements-kinds.md) now states only the constraint-scope rule for the output, as 08 section 9 does; the pruning clause is removed and is carried by INV-GRM-555. 08-physics-wind.md section 2.3 reports a non-positive density or volume as err:grm.nonpositive_value, which 01-common-model.md section 10 defines; the non-finite code is not used for that case."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-555
+  status: resolved
+  resolution_evidence: "09-readability.md section 3 R1 lists the flower head centre and the atmosphere slab, matching section 5. The diagnostic is ThinPartKept (01 section 6 and 09 R3). 11-requirements-core.md REQ-GRM-515 and 14-requirements-review-r1.md AC-GRM-515.1 list 06 section 1.2 step 6, 06 section 1.3 and 06 section 4.1, with the code each document names. The 11 header gives the range REQ-GRM-500 to REQ-GRM-525, which includes REQ-GRM-517 to 522."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: confirm-r2-grm-flora
+- id: DEF-GRM-R1-556
+  status: open
+  resolution_evidence: "The mechanism is in synthesis/grammars/flora-env/10-worked-parameter-sets.md section 1: the oak's counts (parts, clusters, capsules, depth-1 chains, work_units) and first-mode frequency are golden values of the TEST-GRM-561 fixture with a BLAKE3 digest, produced by the first conforming run, and AC-GRM-563.1's depth-1 threshold is checked against that fixture. Open point for the reviewer: the numeric values and the derived threshold are not stated in this round because they need a conforming run, which this round does not perform. Reopen if the fixture must exist before landing."
+  resolved_by: integ-r2-grm-flora
+  reviewed_by: ""
+  confirm_note: "10-worked-parameter-sets.md section 1 still gives no expected parts, clusters, capsules, depth-1 chains, work_units, first-mode frequency or BLAKE3 digest; it defers them to the TEST-GRM-561 fixture, so the depth-1 threshold of AC-GRM-563.1 is not derived. The required golden values are not in the spec."
+- id: DEF-ENV-R2-220
+  documents: [synthesis/grammars/flora-env/04-roots-vines-rocks.md, synthesis/grammars/flora-env/12-requirements-kinds.md, environments/_interfaces.md]
+  description: The unmatched vine anchor requirement (err:grm.anchor_unresolved for a vine plan whose anchor matches no part of the target output) moved from REQ-GRM-534.2 of the grammar to ENV. ENV has no requirement, acceptance criterion or test for resolve_anchor's error.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Define resolve_anchor's err:grm.anchor_unresolved error with a REQ, an AC for the unmatched case (anchor key and ordinal, with the error details of 04 section 2.3) and a TEST, in environments/. The grammar keeps only the non-finite check of AC-GRM-534.2.
+  raised_by: integ-r2-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R2-221
+  documents: [synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/fauna/01-plan-model.md, architecture/rulings-r1.md]
+  description: Rulings-r1 R3.4 makes SemanticKey a SYN type that GRM uses. No SYN document defines type:SemanticKey. The fauna grammar defines it under GRM (synthesis/grammars/fauna/01-plan-model.md), and flora uses the name without a definition.
+  severity: medium
+  subsystem: SYN
+  required_resolution: Define type:SemanticKey in the SYN directory with its owner, Rust block and the grammar of data-model/identity.md section 3.2 as its validity rule. The fauna and flora grammars then reference it.
+  raised_by: integ-r2-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R2-222
+  documents: [data-model/identity.md]
+  description: data-model/identity.md section 3.2 states that SemanticKey is the grammar-owned type of GRM. Rulings-r1 R3.4 makes SYN its owner, and GRM only uses it.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Change the sentence before section 3.2 to name SYN as the owner of SemanticKey, and keep the validity grammar of section 3.2 unchanged, since the grammars of flora and fauna emit keys under it.
+  raised_by: integ-r2-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R2-223
+  documents: [synthesis/grammars/common.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/flora-env/14-output-types.md, synthesis/grammars/fauna/01-plan-model.md]
+  description: Rulings-r1 R6.7 names synthesis/grammars/common.md as the owner of GrmPlanHeader, GrmStage, GrmDiagnostic and the err:grm.* table, and both grammar kinds must adopt it. The file does not exist at round 2. The flora directory writes its parts against the R6.7 names and marks them provisional (01 section 1.3, section 3 and section 6, 14 sections 1 and 5). The fauna integrator owns the file, so this directory does not create it.
+  severity: high
+  subsystem: GRM
+  required_resolution: The fauna integrator writes synthesis/grammars/common.md with the one GrmStage enumeration that covers both kinds (the flora stages of 01 section 3 and the fauna stages), the one GrmPlanHeader, the one GrmDiagnostic and the err:grm.* table. Flora then deletes the provisional copies and references the file.
+  raised_by: integ-r2-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R2-912
+  documents: [synthesis/grammars/common.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/flora-env/14-output-types.md]
+  description: Rulings-r1 R6.7 requires flora to adopt synthesis/grammars/common.md and delete its own stage, diagnostic and header types. The file now exists and defines GrmPlanHeader, GrmStage and GrmDiagnostic, but flora still defines its own GrmPlanHeader (01-common-model.md section 1.3), GrmStage (01 section 3, 14 section 1) and GrmDiagnostic (01 section 6), and still marks them provisional (01 line 57). The err:grm.* table of common.md has no err:grm.nonpositive_value, which 01 section 10 and 08 section 2.3 use.
+  severity: high
+  subsystem: GRM
+  required_resolution: Flora deletes its local GrmPlanHeader, GrmStage and GrmDiagnostic, removes the provisional markers, and references common.md by name, with its stage list matching common.md's GrmStage. The owner of common.md adds err:grm.nonpositive_value to the shared err table so 01 section 10 and 08 section 2.3 reference a defined code.
+  raised_by: confirm-r2-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

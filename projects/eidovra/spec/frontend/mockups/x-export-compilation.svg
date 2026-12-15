@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">
+<!-- Export and compilation workspace, updated drawing (ui:ws.export_compilation) for the expansion brief sections 7 and 12; differences from export-compilation.svg are listed in the ledger of WG-6849 (uib). Rectangles: left dock 300 (one group), centre (DOC above a 280-point group), right dock 360 (520 and 475). Chrome colours: mockups/index.md section 1; artwork fills are sample content. -->
+<rect x="0" y="0" width="1920" height="1080" fill="#1B1D21"/>
+<rect x="0" y="0" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="16" fill="#E6E8EB">File</text>
+<text x="48" y="16" fill="#E6E8EB">Edit</text>
+<text x="88" y="16" fill="#E6E8EB">View</text>
+<text x="126" y="16" fill="#E6E8EB">Image</text>
+<text x="176" y="16" fill="#E6E8EB">Layer</text>
+<text x="220" y="16" fill="#E6E8EB">Select</text>
+<text x="266" y="16" fill="#E6E8EB">Sprite</text>
+<text x="312" y="16" fill="#E6E8EB">Generate</text>
+<text x="370" y="16" fill="#E6E8EB">Geometry</text>
+<text x="438" y="16" fill="#E6E8EB">Rig</text>
+<text x="474" y="16" fill="#E6E8EB">Animation</text>
+<text x="536" y="16" fill="#E6E8EB">Physics</text>
+<text x="600" y="16" fill="#E6E8EB">Scene</text>
+<text x="644" y="16" fill="#E6E8EB">Tools</text>
+<text x="686" y="16" fill="#E6E8EB">Window</text>
+<text x="736" y="16" fill="#E6E8EB">Settings</text>
+<text x="796" y="16" fill="#E6E8EB">Help</text>
+<rect x="0" y="24" width="1920" height="32" fill="#2A2E35"/>
+<rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
+<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
+<rect x="8" y="64" width="24" height="24" fill="#1F4470"/>
+<rect x="8" y="96" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="128" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="160" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="192" width="24" height="24" fill="#2F343C"/>
+<rect x="0" y="1056" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">job compile 62%   profile Engine atlas   validation 2 warnings   loss items 3   destination unwritten</text>
+<text x="12" y="44" fill="#E6E8EB">Export</text>
+<rect x="70" y="30" width="170" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="76" y="44" fill="#A3A9B3">Profile: Engine atlas</text>
+<rect x="248" y="30" width="180" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="254" y="44" fill="#A3A9B3">Pipeline: Release build</text>
+<rect x="442" y="34" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<rect x="445" y="37" width="6" height="6" fill="#3D8BD9"/>
+<text x="460" y="45" fill="#A3A9B3">Dry run</text>
+<rect x="526" y="30" width="100" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="576.0" y="44" fill="#E6E8EB" text-anchor="middle">Validate</text>
+<rect x="1560" y="30" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1625.0" y="44" fill="#E6E8EB" text-anchor="middle">Preview atlas</text>
+<rect x="1810" y="30" width="100" height="20" fill="#3D8BD9"/>
+<text x="1860.0" y="44" fill="#E6E8EB" text-anchor="middle">Export</text>
+<rect x="40" y="56" width="300" height="1000" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="57" width="298" height="23" fill="#2A2E35"/>
+<rect x="41" y="57" width="142" height="22" fill="#22252A"/>
+<rect x="41" y="77" width="142" height="2" fill="#3D8BD9"/>
+<text x="52" y="73" fill="#E6E8EB">Document hierarchy</text>
+<text x="194" y="73" fill="#A3A9B3">Asset browser</text>
+<text x="53" y="100" fill="#A3A9B3">Forest project</text>
+<rect x="45" y="109" width="290" height="22" fill="#1F4470"/>
+<text x="67" y="124" fill="#E6E8EB">Hero.eidovra  (3 animations)</text>
+<text x="67" y="148" fill="#A3A9B3">Oak.eidovra</text>
+<text x="67" y="172" fill="#A3A9B3">Village (scene)</text>
+<text x="67" y="196" fill="#A3A9B3">Tileset Meadow</text>
+<rect x="345" y="56" width="1210" height="715" fill="#16181C" stroke="#3A404A"/>
+<rect x="346" y="57" width="1208" height="23" fill="#2A2E35"/>
+<rect x="346" y="57" width="76" height="22" fill="#22252A"/>
+<rect x="346" y="77" width="76" height="2" fill="#3D8BD9"/>
+<text x="357" y="73" fill="#E6E8EB">Viewport</text>
+<text x="1475" y="73" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">300%</text>
+<rect x="585" y="146" width="512" height="400" fill="#2F343C" stroke="#7A8190"/>
+<rect x="593" y="154" width="96" height="96" fill="#6FA66B"/>
+<rect x="599" y="160" width="84" height="84" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="697" y="154" width="96" height="96" fill="#3E7B5C"/>
+<rect x="703" y="160" width="84" height="84" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="801" y="154" width="96" height="96" fill="#A9C27A"/>
+<rect x="807" y="160" width="84" height="84" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="905" y="154" width="96" height="96" fill="#6FA66B"/>
+<rect x="911" y="160" width="84" height="84" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="1009" y="154" width="76" height="96" fill="#3E7B5C"/>
+<rect x="1015" y="160" width="64" height="84" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="593" y="258" width="64" height="112" fill="#A9C27A"/>
+<rect x="599" y="264" width="52" height="100" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="665" y="258" width="64" height="112" fill="#6FA66B"/>
+<rect x="671" y="264" width="52" height="100" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="737" y="258" width="128" height="64" fill="#3E7B5C"/>
+<rect x="743" y="264" width="116" height="52" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="873" y="258" width="128" height="64" fill="#A9C27A"/>
+<rect x="879" y="264" width="116" height="52" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="737" y="330" width="72" height="40" fill="#6FA66B"/>
+<rect x="743" y="336" width="60" height="28" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="817" y="330" width="72" height="40" fill="#3E7B5C"/>
+<rect x="823" y="336" width="60" height="28" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="897" y="330" width="100" height="40" fill="#A9C27A"/>
+<rect x="903" y="336" width="88" height="28" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="593" y="378" width="160" height="72" fill="#6FA66B"/>
+<rect x="599" y="384" width="148" height="60" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="761" y="378" width="160" height="72" fill="#3E7B5C"/>
+<rect x="767" y="384" width="148" height="60" fill="none" stroke="#E6E8EB" stroke-dasharray="3 3"/>
+<rect x="737" y="258" width="128" height="64" fill="none" stroke="#3D8BD9" stroke-width="2"/>
+<text x="585" y="136" fill="#E6E8EB" font-size="11">Atlas 1 of 2: 512 x 512   14 sprites   fill 71%   padding 2   extrude 1   trim on</text>
+<text x="585" y="568" fill="#A3A9B3" font-size="11">Normal atlas (synchronised): same layout, 14 sprites</text>
+<text x="357" y="100" fill="#E6E8EB" font-size="11">Selected: Hero_run_03  source 64 x 64  trimmed 58 x 52  offset 3, 6</text>
+<text x="1541" y="759" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end" font-size="11">packing preview is computed, not written</text>
+<rect x="345" y="776" width="1210" height="280" fill="#22252A" stroke="#3A404A"/>
+<rect x="346" y="777" width="1208" height="23" fill="#2A2E35"/>
+<rect x="346" y="777" width="142" height="22" fill="#22252A"/>
+<rect x="346" y="797" width="142" height="2" fill="#3D8BD9"/>
+<text x="357" y="793" fill="#E6E8EB">Export loss report</text>
+<text x="499" y="793" fill="#A3A9B3">Jobs</text>
+<text x="549" y="793" fill="#A3A9B3">Performance</text>
+<text x="360" y="819" fill="#E6E8EB">Feature</text>
+<text x="660" y="819" fill="#E6E8EB">Target</text>
+<text x="880" y="819" fill="#E6E8EB">Outcome</text>
+<text x="1160" y="819" fill="#E6E8EB">Affected</text>
+<line x1="354" y1="827" x2="1546" y2="827" stroke="#3A404A" stroke-width="1"/>
+<text x="360" y="845" fill="#A3A9B3">Clipping mask (Hero body)</text>
+<text x="660" y="845" fill="#A3A9B3">PNG atlas</text>
+<text x="880" y="845" fill="#A3A9B3">flattened at export</text>
+<text x="1160" y="845" fill="#A3A9B3">12 frames</text>
+<text x="360" y="871" fill="#A3A9B3">Colour cycling (Water)</text>
+<text x="660" y="871" fill="#A3A9B3">GIF</text>
+<text x="880" y="871" fill="#E0A23B">not representable; dropped</text>
+<text x="1160" y="871" fill="#A3A9B3">1 asset</text>
+<text x="360" y="897" fill="#A3A9B3">Skeletal rig and mesh</text>
+<text x="660" y="897" fill="#A3A9B3">Aseprite file</text>
+<text x="880" y="897" fill="#A3A9B3">baked to frames</text>
+<text x="1160" y="897" fill="#A3A9B3">3 animations</text>
+<text x="360" y="931" fill="#A3A9B3" font-size="11">Every loss is listed before the export runs and stored with the export result. Export is not silent.</text>
+<rect x="360" y="949" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<rect x="363" y="952" width="6" height="6" fill="#3D8BD9"/>
+<text x="378" y="960" fill="#A3A9B3">Require acknowledging dropped features</text>
+<rect x="360" y="991" width="400" height="6" fill="#3A404A"/>
+<rect x="360" y="991" width="248.0" height="6" fill="#3D8BD9"/>
+<text x="772" y="998" fill="#A3A9B3" font-size="11">Compile 62%   staging ./build/.staging/atlas-7f3</text>
+<rect x="1444" y="987" width="96" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1492.0" y="1001" fill="#E6E8EB" text-anchor="middle">Cancel</text>
+<rect x="1560" y="56" width="360" height="520" fill="#22252A" stroke="#3A404A"/>
+<rect x="1561" y="57" width="358" height="23" fill="#2A2E35"/>
+<rect x="1561" y="57" width="123" height="22" fill="#22252A"/>
+<rect x="1561" y="77" width="123" height="2" fill="#3D8BD9"/>
+<text x="1572" y="73" fill="#E6E8EB">Export settings</text>
+<text x="1573" y="101" fill="#E6E8EB">Targets</text>
+<rect x="1577" y="117" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<rect x="1580" y="120" width="6" height="6" fill="#3D8BD9"/>
+<text x="1595" y="128" fill="#A3A9B3">PNG atlas</text>
+<rect x="1577" y="139" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<rect x="1580" y="142" width="6" height="6" fill="#3D8BD9"/>
+<text x="1595" y="150" fill="#A3A9B3">Normal map atlas</text>
+<rect x="1577" y="161" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<rect x="1580" y="164" width="6" height="6" fill="#3D8BD9"/>
+<text x="1595" y="172" fill="#A3A9B3">Engine data (JSON)</text>
+<rect x="1577" y="183" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<text x="1595" y="194" fill="#A3A9B3">GIF preview</text>
+<text x="1573" y="217" fill="#E6E8EB">Sources</text>
+<text x="1577" y="239" fill="#A3A9B3">Hero.eidovra</text>
+<text x="1905" y="239" fill="#A3A9B3" text-anchor="end" font-size="11">accepted</text>
+<text x="1577" y="261" fill="#A3A9B3">Oak.eidovra</text>
+<text x="1905" y="261" fill="#A3A9B3" text-anchor="end" font-size="11">accepted</text>
+<text x="1577" y="283" fill="#A3A9B3">Village (scene)</text>
+<text x="1905" y="283" fill="#E0A23B" text-anchor="end" font-size="11">not accepted</text>
+<text x="1573" y="301" fill="#E6E8EB">Destination</text>
+<rect x="1573" y="309" width="334" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1579" y="323" fill="#A3A9B3">../game/assets/atlas</text>
+<rect x="1573" y="339" width="334" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1579" y="353" fill="#A3A9B3">If exists: Fail</text>
+<text x="1573" y="383" fill="#F2766B" font-size="11">Conflict: destination exists, policy Fail</text>
+<rect x="1560" y="581" width="360" height="475" fill="#22252A" stroke="#3A404A"/>
+<rect x="1561" y="582" width="358" height="23" fill="#2A2E35"/>
+<rect x="1561" y="582" width="255" height="22" fill="#22252A"/>
+<rect x="1561" y="602" width="255" height="2" fill="#3D8BD9"/>
+<text x="1572" y="598" fill="#E6E8EB">Export profiles, pipelines and sync</text>
+<text x="1827" y="598" fill="#A3A9B3">Log</text>
+<rect x="1571" y="832" width="100" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1621.0" y="846" fill="#E6E8EB" text-anchor="middle">New profile</text>
+<rect x="1681" y="832" width="100" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1731.0" y="846" fill="#E6E8EB" text-anchor="middle">Duplicate</text>
+<text x="1571" y="896" fill="#A3A9B3">Pipeline Release build (3 steps)</text>
+<rect x="1573" y="906" width="334" height="24" fill="#2F343C" stroke="#3A404A"/>
+<text x="1581" y="922" fill="#E6E8EB">1 Validate assets</text>
+<rect x="1573" y="936" width="334" height="24" fill="#2F343C" stroke="#3A404A"/>
+<text x="1581" y="952" fill="#E6E8EB">2 Pack atlases</text>
+<rect x="1573" y="966" width="334" height="24" fill="#2F343C" stroke="#3A404A"/>
+<text x="1581" y="982" fill="#E6E8EB">3 Export engine data</text>
+<text x="1573" y="628" fill="#A3A9B3" font-size="11">Watching ../game/assets   engine: Godot project</text>
+<rect x="1573" y="644" width="12" height="12" fill="#2F343C" stroke="#7A8190"/>
+<rect x="1576" y="647" width="6" height="6" fill="#3D8BD9"/>
+<text x="1591" y="655" fill="#A3A9B3">Live sync on export</text>
+<text x="1575" y="690" fill="#A3A9B3">atlas_1.png</text>
+<text x="1905" y="690" fill="#A3A9B3" text-anchor="end" font-size="11">in sync</text>
+<text x="1575" y="714" fill="#A3A9B3">atlas_1_n.png</text>
+<text x="1905" y="714" fill="#A3A9B3" text-anchor="end" font-size="11">in sync</text>
+<text x="1575" y="738" fill="#A3A9B3">hero.json</text>
+<text x="1905" y="738" fill="#E0A23B" text-anchor="end" font-size="11">changed externally</text>
+<rect x="1573" y="762" width="110" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1628.0" y="776" fill="#E6E8EB" text-anchor="middle">Review change</text>
+<rect x="1693" y="762" width="110" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1748.0" y="776" fill="#E6E8EB" text-anchor="middle">Overwrite</text>
+<rect x="1813" y="762" width="100" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1863.0" y="776" fill="#E6E8EB" text-anchor="middle">Import back</text>
+<text x="1573" y="812" fill="#A3A9B3" font-size="11">An external edit is never overwritten silently.</text>
+<g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
+<circle cx="446" cy="44" r="10" fill="#E0A23B"/><text x="446" y="48">1</text>
+<circle cx="322" cy="68" r="10" fill="#E0A23B"/><text x="322" y="72">2</text>
+<circle cx="1121" cy="206" r="10" fill="#E0A23B"/><text x="1121" y="210">3</text>
+<circle cx="1895" cy="68" r="10" fill="#E0A23B"/><text x="1895" y="72">4</text>
+<circle cx="530" cy="818" r="10" fill="#E0A23B"/><text x="530" y="822">5</text>
+<circle cx="640" cy="788" r="10" fill="#E0A23B"/><text x="640" y="792">6</text>
+<circle cx="1895" cy="116" r="10" fill="#E0A23B"/><text x="1895" y="120">7</text>
+<circle cx="1895" cy="593" r="10" fill="#E0A23B"/><text x="1895" y="597">8</text>
+<circle cx="1798" cy="44" r="10" fill="#E0A23B"/><text x="1798" y="48">9</text>
+<circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
+</g>
+</svg>

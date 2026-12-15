@@ -1,0 +1,15 @@
+- id: DEF-SEC-R3-628
+  status: resolved
+  resolution_evidence: "spec/security/permission-commands.md: section 2 Surfaces of cmd:permission.grant (Grant control of ui:panel.agent_permissions), cmd:permission.revoke (ui:menu.tools.agent_revoke, per-row Revoke of ui:panel.agent_permissions, Revoke control of the MCP activity workspace), cmd:permission.revoke_all (ui:menu.tools.agent_revoke_all, Revoke all of ui:panel.agent_permissions, workspace Revoke), cmd:permission.apply_profile (Apply profile of ui:panel.agent_permissions) and cmd:permission.set_policy (Policy menu of ui:panel.agent_permissions); section 7 rewritten to list the native UI commands and their controls; new REQ-SEC-039 with AC-SEC-039.1 (user actor revokes one grant from the UI, agent actor sends zero envelopes); spec/security/index.md requirement table row for REQ-SEC-039 and the permission-commands.md row. Controls and enable rule cited from spec/frontend/panels/agent-permissions.md (Controls), spec/frontend/application-shell/menus-tools-window-settings-help.md section 6 and spec/frontend/workspaces/mcp-activity.md section 7.4; read, not edited."
+  resolved_by: conv-r6-sec
+  reviewed_by: confirm-r6-sec
+- id: DEF-SEC-R5-302
+  status: resolved
+  resolution_evidence: "spec/security/host-hardening.md section 4.2 type:PairingStatus: field types now follow ADR-0144 point 1 (BridgeLink::Paired origin is SmolStr and connected_at is Timestamp; no String or i64 remains in PairingStatus); BridgeState.connected_at_ms (i64) replaced by BridgeState.connected_at: Timestamp so that the bridge connection time has one representation; PairingStatus is stated as plain data in crate eidovra-ui-model (ADR-0144 point 1) with no eidovra-security type and no token. spec/security/_interfaces.md ARCH row updated to the same field types. spec/security/index.md section 6 already names PairingStatus in host-hardening.md and is unchanged."
+  resolved_by: conv-r6-sec
+  reviewed_by: confirm-r6-sec
+- id: DEF-SEC-R5-666
+  status: resolved
+  resolution_evidence: "spec/security/permission-commands.md: section 2 cmd:permission.revoke Surfaces now names ui:menu.tools.agent_revoke and the per-row Revoke of ui:panel.agent_permissions, both enabled for the user actor only (REQ-UI-803); section 7 sentence on revoke corrected (cmd:permission.revoke is issued by ui:menu.tools.agent_revoke, the per-row Revoke and the workspace Revoke control). New acceptance criterion AC-SEC-039.1 under new REQ-SEC-039 (section 6 of permission-commands.md; index row in spec/security/index.md): the user actor revokes one exact grant from ui:menu.tools.agent_revoke and from the per-row Revoke, each issuing exactly one cmd:permission.revoke with that actor, capability and scope, in 100 of 100 sessions."
+  resolved_by: conv-r6-sec
+  reviewed_by: confirm-r6-sec

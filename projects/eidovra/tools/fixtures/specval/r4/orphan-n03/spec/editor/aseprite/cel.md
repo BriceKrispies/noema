@@ -1,0 +1,11 @@
+# The cel commands
+
+### cmd:cel.create — Command
+
+- **Satisfies:** REQ-ASE-001
+- **Payload:** none
+- **Result:** none
+- **Errors:** err:cel.not_found
+- **Undo:** inverse
+- **Surfaces:** UI: none
+

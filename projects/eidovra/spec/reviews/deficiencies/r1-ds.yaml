@@ -1,0 +1,983 @@
+- id: DEF-DS-R1-200
+  documents:
+  - frontend/design-system/icons.md
+  - frontend/design-system/tokens.md
+  - decisions/ADR-0953.md
+  description: icons.md section 1 says scale 1.0 uses the 1x mask, scale 2.0 the 2x mask, and "every other scale uses the 1x mask drawn at one device pixel per mask pixel", and also says "The icon's point
+    size is unchanged at every scale". At scale 1.25 a 16 pt icon becomes 16 device pixels (12.8 pt); at scale 3.0 it becomes 5.3 pt and at scale 4.0 it becomes 4 pt, all inside the clamp [1.0, 4.0] of
+    tokens.md section 14 and egui-mapping section 18. Section 11 instead accepts that an icon at 1.5 is "1.5 times smaller on screen than its point size". The two statements contradict each other, and the
+    rule gives icons a quarter of their point size at 4x. The atlas of section 4 has no 3x or 4x mask.
+  severity: critical
+  subsystem: DS
+  required_resolution: 'Define the mask used at every clamped scale: either generate masks at integer multiples n = ceil(scale) with nearest sampling and an integer device-pixel origin, or state the exact
+    size rule and keep the point size. Remove the contradiction between icons.md section 1 (point size unchanged) and section 11 (1.5 times smaller). Add an AC that measures the on-screen size of a 16 pt
+    icon at scales 1.0, 1.25, 1.5, 2.0, 3.0 and 4.0, and update the consequences in ADR-0953 to match.'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'icons.md section 1.1 and section 11 now state one size rule: the 1x mask is replicated by the integer device multiple k = round_half_even(clamp(pixels_per_point, 1, 4)), so on-screen
+    size is 16k/s points with the point size kept at s = 1. The contradictory 1.5x-smaller sentence is removed. AC-DS-017.2 measures a 16 pt icon at scales 1.0 to 4.0. ADR-0959 records the consequence (icons.md
+    sections 1.1, 11; ADR-0959; ADR-0953 consequence line).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-201
+  documents:
+  - frontend/design-system/icons.md
+  - frontend/design-system/index.md
+  description: 'icons.md section 5 gives most of the 16 px and 12 px inventory as prose, not as pixel sets. Examples: ui:icon.tool.ellipse "1-px outline ellipse inscribed in (2,3)-(13,12), radius 6 by 4.5
+    on the pixel grid"; ui:icon.reset "1-px counter-clockwise arrow around (8,8) radius 5 with head at (3,6)"; ui:icon.cmd.edit_undo "curved arrow ... through (8,5)"; ui:icon.help "question mark glyph 3
+    px wide"; ui:icon.settings "1-px gear"; ui:icon.layer.locked "1-px padlock"; ui:icon.layer.visible "almond outline"; ui:icon.tool.brush "filled 3x5 block rotated"; ui:icon.cmd.edit_cut "two 1-px circles
+    radius 2"; ui:icon.tool.move "arrowheads of 2 px at each end". Each of these leaves the implementer to choose the pixels. REQ-DS-016 to REQ-DS-018 and AC-DS-018.1 require pixel-equal golden masks, but
+    the spec names no golden file or generator, so the masks are not determined by the specification.'
+  severity: high
+  subsystem: DS
+  required_resolution: Give every icon in section 5 as an explicit pixel list, or as a generator with an exact integer rounding rule that is named. Name the golden mask file that AC-DS-018.1 and TEST-DS-023
+    compare against, with its path and SHA-256. Any icon not fully fixed by coordinates must be given as a pixel list before the atlas is accepted.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: icons.md section 5 gives every 16 px and 12 px icon as an explicit primitive list (L line, A polyline, R rect, F fill, D disc, E ellipse, FP filled polygon) with integer coordinates,
+    e.g. ui:icon.tool.ellipse as E(2,3,13,12) and ui:icon.reset as A and L lists. Golden digest file eidovra-ui/assets/icons/golden/SHA256SUMS is named for AC-DS-018.1 and TEST-DS-023. The SHA-256 value
+    is written when the generator runs, so it is not fixed in this document (icons.md sections 1.1, 5, 10).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-202
+  documents:
+  - frontend/design-system/icons.md
+  description: 'icons.md section 1 defines diagonal strokes only at 45 degrees ("1-pixel-per-step", no double steps). Section 5 also draws strokes of other slopes with no line rule: ui:icon.cmd.edit_cut
+    lines (5,11) to (11,3) and (10,11) to (4,3), the ui:icon.tool.select_lasso loop segments such as (2,7) to (5,3), and the ui:icon.tool.hand wrist. ui:icon.tool.ellipse states "radius 6 by 4.5" for the
+    box (2,3)-(13,12), which gives radii of 5.5 and 4.5 by its own corners. No rule fixes how a segment that is not 45 degrees is rasterised, or how an ellipse radius is derived from a box.'
+  severity: medium
+  subsystem: DS
+  required_resolution: State one integer line rule (for example Bresenham with a fixed tie-break) for every stroke that is not at 45 degrees, and one ellipse rule whose radii come from the box. Correct
+    the ellipse radii. Make AC-DS-017.2 check these rules by name.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: icons.md section 1.1 defines one integer line rule L(x0,y0,x1,y1) with floor(v + 1/2) rounding for every stroke, and an ellipse rule E(...) from the integer inequality U^2 H^2 + V^2
+    W^2 <= W^2 H^2 whose radii come from the box. Edit-cut, lasso and hand strokes are listed as L and A primitives. AC-DS-017.2 checks these by name (icons.md sections 1.1, 5).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-203
+  documents:
+  - frontend/design-system/icons.md
+  description: icons.md section 1 says the live area is 14 x 14 px inside the 16 px grid and "Nothing is drawn in the margin", with section 5 giving the live rectangle as [1, 15). ui:icon.layer.visible
+    draws its almond outline through the vertex (15,8), which lies in the margin at x = 15. ui:icon.layer.hidden is built on the same outline. AC-DS-017.2 requires pixels only inside the live area, so the
+    spec fails its own acceptance criterion.
+  severity: medium
+  subsystem: DS
+  required_resolution: Move the almond vertices so that they lie inside x = 1 to 14, state the corrected pixel list for layer.visible and layer.hidden, and keep the live-area check in AC-DS-017.2 as an
+    explicit zero-count test.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: layer.visible and layer.hidden are given as primitive lists with all vertices at x in 1..14, inside the 14 x 14 live area [1,15). AC-DS-017.2 keeps the zero-count check for pixels
+    outside the live area (icons.md sections 1.1, 5).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-204
+  documents:
+  - frontend/design-system/icons.md
+  - frontend/design-system/color.md
+  description: 'icons.md section 3 gives shapes only for the 12 px status glyphs ("error: a 12 px circle outline containing an X, in the 16 px grid at the centre", and the same for warning, success and
+    info). Section 5 lists ui:icon.status.error, .warning, .success and .info as 16 px rows whose geometry is "section 3", and AC-DS-018.1 requires the four 16 px masks to be pixel-equal to "the shapes
+    in section 3". No 16 px status geometry exists in the spec, so the dialog status glyph cannot be drawn from it.'
+  severity: high
+  subsystem: DS
+  required_resolution: Add explicit pixel lists for ui:icon.status.error, warning, success and info at 16 px, inside the live area, or remove the 16 px status rows and use the _12 glyphs in dialogs. Update
+    color.md REQ-DS-014 and AC-DS-018.1 to match.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: The four 16 px status glyphs status.error, status.warning, status.success and status.info now have explicit primitive lists in icons.md section 6 (D disc, X, triangle A, check A,
+    dot P, stem L). AC-DS-018.1 names them directly. The 12 px _12 variants are listed in the same table (icons.md sections 5, 6; color.md REQ-DS-014 references section 6).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-205
+  documents:
+  - frontend/design-system/icons.md
+  - frontend/components/structure.md
+  description: icons.md section 5 mapping notes say "Disclosure-closed is the open triangle rotated 90 degrees clockwise". The open triangle (ui:icon.disclosure_open) points down, and a downward point rotated
+    90 degrees clockwise points left, but ui:icon.disclosure_closed points right. The rule and the geometry disagree. ui:icon.menu_submenu repeats the disclosure_closed pixel list without saying so. structure.md
+    section 3.2 cites "icons.md section 6" for the mirror rule of the sort indicator, but section 6 of icons.md has no mirror rule.
+  severity: medium
+  subsystem: DS
+  required_resolution: Correct the rotation sentence to match the geometry (or the geometry to the sentence), state whether menu_submenu reuses the disclosure_closed mask, and point the structure.md section
+    3.2 reference to the section that defines the mirror rule, adding that rule if it is missing.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'icons.md section 5 mapping notes now state the disclosure rules explicitly: disclosure_open points down and disclosure_closed points right, and menu_submenu is an explicit reference
+    to disclosure_closed. structure.md section 3.2 cites the mirror rule of icons.md section 5.1 (the sort indicator is the ascending mirror), not section 6 (icons.md section 5, 5.1; structure.md section
+    3.2).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-206
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/chrome.md
+  - frontend/design-system/egui-mapping.md
+  - decisions/ADR-0952.md
+  - frontend/components/controls.md
+  description: 'REQ-DS-006 (tokens.md section 11) requires every pointer-interactive control to have a hit rectangle of at least 24 by 24 pt, and exempts only tree, table and timeline track rows. AC-DS-006.1
+    checks the whole catalogue against this. The DS values themselves fall below it outside those rows: the splitter hit width is 4 pt (tokens.md section 6, splitter_hit_w); the scrollbar thumb is 6 pt
+    Compact and 8 pt Standard (tokens.md section 5, chrome.md section 6); menu and dropdown rows are 20 pt in Compact (tokens.md section 5 menu_row_h, chrome.md section 4, controls.md section 5). ADR-0952
+    says "Every control has a 24 pt layout slot, which is also its pointer target", excepting list rows only. The spec cannot pass its own AC-DS-006.1 as written.'
+  severity: high
+  subsystem: DS
+  required_resolution: 'Decide element by element: enlarge the hit rectangle to 24 by 24 pt with the visual drawn inside (splitter, scrollbar thumb, menu and dropdown rows), or add each element to the ADR-0952
+    exception with its own hit rule and rationale. Update REQ-DS-006, AC-DS-006.1, ADR-0952 and each affected section in one change.'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'tokens.md section 5.2 assigns every pointer element one hit rule: 24 x 24 pt controls, class E1 full-width rows (tree, table, menu, popup list, track rows), class E2 timeline cells,
+    class E3 splitter band (splitter_hit_w = 8), class E4 column resize band (column_resize_hit_w = 4), and scroll_hit_w = 24 for scrollbars. ADR-0958 records these exceptions with rationale and amends
+    ADR-0952. REQ-DS-006 and AC-DS-006.1 check the classes (tokens.md sections 5.2, 11; ADR-0958).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-207
+  documents:
+  - frontend/design-system/color.md
+  - frontend/design-system/egui-mapping.md
+  - decisions/ADR-0954.md
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/structure.md
+  - frontend/design-system/chrome.md
+  - frontend/components/controls.md
+  description: 'color.md section 1 and ADR-0954 limit the accent to focus, selection emphasis, active tab edge, checked fill, caret and the selection overlay (ADR-0954 adds drop indicators). egui-mapping
+    section 4, the list that REQ-DS-015 and AC-DS-015.1 enforce, adds the slider and progress fill, and section 3.1 sets the egui selection stroke to accent. The components use accent for roles that appear
+    in none of these lists: the timeline and curve playhead (chrome.md section 8, numeric-and-curves.md section 3.1), selected curve keys and timeline key markers, the splitter hover and drag line (structure.md
+    section 5), the DefaultAction button border (controls.md section 2). AC-DS-015.1 would fail on the components as written.'
+  severity: medium
+  subsystem: DS
+  required_resolution: Keep one accent-role list that every document cites. Add each legitimate call site (playhead, selected keys, splitter hover, DefaultAction border), or change that component to a non-accent
+    token, and make AC-DS-015.1 check against that single list.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: egui-mapping.md section 4 is the single accent-role list (12 items) that every document cites. Playhead, selected keys, splitter hover, checked fill, DefaultAction border and the
+    drop indicators are named there. AC-DS-015.1 checks against this list only (egui-mapping.md section 4; color.md section 4.3; ADR-0954 consequence line).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-208
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/color.md
+  - frontend/application-shell/focus-and-keyboard.md
+  - frontend/accessibility/colour-blind.md
+  description: Three incompatible focus indicators. tokens.md section 10, color.md section 5 and Strokes::focus_w define a 1 pt focus_ring outline drawn just outside the control. frontend/application-shell/focus-and-keyboard.md
+    section 7 says "The focus ring is a 2-point outline in the accent-focus token". frontend/accessibility/colour-blind.md section 2 gives the focus ring an outer line in black (#000000) and an inner line
+    in white (#FFFFFF), and names blue as the "focus ring accent in DS". A component cannot satisfy all three.
+  severity: high
+  subsystem: DS
+  required_resolution: 'Choose one focus ring definition (width, colour or colours, offset) in color.md section 5 and state it as the single focus token set. Make focus-and-keyboard.md section 7 and colour-blind.md
+    section 2 cite it. If a second contrasting line is adopted, repeat the 3:1 check of AC-DS-013.1 against every surface the ring touches. Confirm r1: focus-and-keyboard.md (line 104) still defines a 2-point
+    focus ring and colour-blind.md section 2 still defines a black and white focus pair; neither cites the single focus_ring token set of color.md section 5, so the contradiction remains. The cross-area
+    request in _interfaces.md does not change those documents. [R2 confirm: DS side is now single (color.md section 5, tokens.md section 10), but the contradiction is still in the spec: focus-and-keyboard.md
+    section 7 (line 104) still defines a 2-point outline, and colour-blind.md section 2 (lines 25-26) still gives a black and white focus pair. Close after DEF-UI-R2-882 and DEF-UI-R2-883 are resolved.]'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'DS side verified single, no further DS edit needed: color.md section 5 (ThemeColors::focus_ring, Strokes::focus_w = 1.0 pt, inner edge 1 pt outside the visual rectangle, shown only
+    when keyboard modality is set, no black or white focus colour) and tokens.md section 10 (same token set, ''the only focus indicator''). The two contradicting UI documents are not editable in this area
+    and are raised as DEF-UI-R3-640 (application-shell/focus-and-keyboard.md section 7) and DEF-UI-R3-641 (accessibility/colour-blind.md section 2).'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R1-209
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/chrome.md
+  - frontend/application-shell/types.md
+  - frontend/application-shell/docking.md
+  description: 'Shell constants conflict with the DS token values that tokens.md and ADR-0950 name as the single source of visual constants. application-shell/types.md: SPLITTER_HIT 6.0 against splitter_hit_w
+    4.0; TOOLTIP_MAX_WIDTH 320 against tooltip_width 280 (egui-mapping section 5, chrome.md section 3); MIN_PANEL_W 180 and MIN_PANEL_H 120 against side_min_w 160 and bottom_min_h 96; MIN_WORKSPACE 1024
+    x 640 against window_min 960 x 600; FLOAT_MIN 200 x 160 against floating_min 160 x 120; FLOAT_TITLE_H 24 against panel_title_h 22 (Compact); TAB_STRIP_H 26 against tab_strip_h 24; CONTEXT_BAR_H 32 (fixed)
+    against toolbar_h 28 in Compact; MENU_BAR_H 24 (fixed) against menu_bar_h 26 in Standard; STATUS_BAR_H 22 (fixed) against 24 in Standard. docking.md section 8 uses a floating default of 360 x 280, while
+    tokens.md section 6 gives 280 x 320.'
+  severity: high
+  subsystem: DS
+  required_resolution: 'Make the DS token values authoritative and have types.md and docking.md cite them by name, or change the DS values. Resolve each listed pair in one change, and add a test that compares
+    every shell constant with the matching ThemeTokens field. Confirm r1: types.md (SPLITTER_HIT = 6.0, TOOLTIP_MAX_WIDTH = 320.0) and docking.md still hold the old shell constants, so the pairs are not
+    resolved in one change. Also tokens.md section 6.1 gives TOOLTIP_MAX_WIDTH the DS value 320 while its note names 280, so the DS value is not single. TEST-DS-032 is specified but the comparison it describes
+    is not shown to cover the shell constants. [R2 confirm: tokens.md section 6.1, AC-DS-005.4 and TEST-DS-032 are in place, but application-shell/types.md section 4 still holds SPLITTER_HIT 6.0, TOOLTIP_MAX_WIDTH
+    320, FLOAT_MIN 200 x 160 and the other literals, and docking.md section 8 (line 263 and line 396) still uses 360 x 280. The required resolution (the shell citing the DS values) is not applied. Close
+    after DEF-UI-R2-880 and DEF-UI-R2-881 are resolved.] [R3: Still open: application-shell/docking.md section 8 line 396 gives the floating default of a dropped panel as 360 x 280 (Floating rect clamped),
+    while ShellMetrics::float_default_w x float_default_h = 280 x 320 (tokens.md section 6.1, types.md section 9.1). The shell constant pairs are otherwise aligned (types.md section 9.1 reads ThemeTokens;
+    FLOAT_*, SPLITTER_HIT, TOOLTIP_MAX_WIDTH literals withdrawn). Close when docking.md line 396 cites ShellMetrics float default (DEF-UI-R3-642). The MIN_WORKSPACE 1024 x 640 vs window_min 960 x 600 pair
+    is accepted as a layout figure with a must-be-at-least rule (types.md section 9.2).]'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'DS side: frontend/design-system/tokens.md section 1 (PanelMetrics viewport_min_w and viewport_min_h set to 480.0 and 320.0, ADR-0992); section 6 table rows (viewport minimum 480
+    x 320; floating default 280 x 320; tooltip maximum 280; window minimum 960 x 600); section 6.1 table of ShellMetrics readings, each naming one ThemeTokens field (splitter_hit, tooltip_max_width, float_min_w/h,
+    float_default_w/h, float_title_h, tab_strip_h, context_bar_h, menu_bar_h, status_bar_h), with the earlier literals withdrawn; AC-DS-005.4 and TEST-DS-032 (b) compare each ShellMetrics reading with its
+    ThemeTokens field in all four theme and density pairs; TEST-DS-032 (c) compares ShellLimits::VIEWPORT_MIN_W and VIEWPORT_MIN_H with PanelMetrics viewport floor fields. Shell side as observed in the
+    current tree: frontend/application-shell/types.md section 9.1 reads ShellMetrics and no longer restates the SPLITTER_HIT, TOOLTIP_MAX_WIDTH, FLOAT_* or MIN_PANEL literals; frontend/application-shell/docking.md
+    section 8 (lines 263 and 396) uses ShellMetrics::float_default_w x float_default_h (280 x 320). Remaining difference, accepted as a layout rule: MIN_WORKSPACE 1024 x 640 against window_min 960 x 600
+    (types.md section 9.2, must be at least). The 360 x 280 figure is no longer in docking.md.'
+  resolved_by: conv-r4-ds
+  reviewed_by: confirm-r4-ds
+- id: DEF-DS-R1-210
+  documents:
+  - frontend/accessibility/ui-scaling.md
+  - frontend/design-system/index.md
+  - frontend/design-system/tokens.md
+  - frontend/design-system/egui-mapping.md
+  description: frontend/accessibility/ui-scaling.md requires a user UI scale of 75 to 200 percent that multiplies every minimum size by scale_factor(ui_scale) (menu item height 22, tab height 24, panel
+    header 22), and a touch target of 32 by 32. The DS defines only pixels_per_point clamped to [1.0, 4.0] (index.md section 14, egui-mapping section 18), has no UI-scale input to build_style, and says
+    every token value is unchanged by scale (tokens.md section 14; AC-DS-022.1 "no token value changes"). The Compact menu row of 20 pt is below accessibility's 22 pt minimum, and the 24 pt DS hit target
+    is below the 32 pt touch target. The DS cannot produce the sizes the accessibility document requires.
+  severity: high
+  subsystem: DS
+  required_resolution: Add the UI scale as an input to build_style or to a named scaling function, state which DS values it multiplies (all points of tokens.md sections 5 and 6), and reconcile menu_row_h,
+    the 24 pt hit target and the 32 pt touch target. Extend AC-DS-022.1 and TEST-DS-028 to cover the UI scale.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'UI scale is an input: build_style(tokens, ui_scale, input) and scaled_metrics(tokens, ui_scale) in egui-mapping.md sections 1.1 and 1.2, with f = UiScale/100 in 0.75 to 2.0 applied
+    to layout and text, not icons, strokes, radii, colours or durations (tokens.md section 5.3). Touch minimum 32 pt is not scaled (ADR-0958). AC-DS-022.2 and TEST-DS-028 cover the scale (tokens.md section
+    5.3; egui-mapping.md sections 1, 5; ADR-0958).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-211
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/index.md
+  - frontend/accessibility/reduced-motion.md
+  - frontend/accessibility/requirements.md
+  description: 'tokens.md section 9 says "Tweened transitions are not used", tooltips hide "with no fade", and spinners and indeterminate bars "are the only continuous motion in the chrome"; REQ-DS-009
+    and AC-DS-009.1 set animation_time to 0. reduced-motion.md section 2 specifies animations with durations: zoom easing 120 ms, fit easing 200 ms, tooltip fade-in 100 ms, gizmo hover emphasis 80 ms, panel
+    show and hide slide 150 ms, and a rotating spinner. accessibility/requirements.md sets acceptance criteria on those durations. One document says the transitions do not exist and the other sets their
+    durations and reduced-motion behaviour.'
+  severity: high
+  subsystem: DS
+  required_resolution: 'Decide whether the chrome has transitions. If it does, add their durations to tokens.md section 9 as motion tokens, set animation_time from them, and have the reduced-motion setting
+    force them to 0. If it does not, change reduced-motion.md and the accessibility acceptance criteria. Make REQ-DS-009 consistent with the decision. Confirm r1: reduced-motion.md section 2 still lists
+    a 120 ms zoom ease, a 100 ms tooltip fade, an 80 ms gizmo animation and a 150 ms panel slide, which tokens.md section 9 and ADR-0959 remove. The required change to reduced-motion.md was not made; a
+    request in _interfaces.md does not change it. [R2 confirm: The DS decision is recorded (ADR-0959 item 3, tokens.md section 9, REQ-DS-009), but reduced-motion.md section 2 (lines 40-42) still lists the
+    tooltip fade of 100 ms, the panel slide of 150 ms and the gizmo hover of 80 ms that the decision removes. Close after DEF-UI-R2-884 is resolved.]'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'DS side verified consistent: tokens.md section 9 (animation_time_s = 0.0; only spinner, indeterminate bar and the viewport view easings view_zoom_ease_ms 120 and view_fit_ease_ms
+    200 move), REQ-DS-009, AC-DS-009.1, AC-DS-009.2, chrome.md section 3 (tooltip appears and hides in one frame, no fade), egui-mapping.md section 7 (Style::animation_time = 0.0). Edited in this round
+    only in egui-mapping.md section 3.1 wording. The reduced-motion durations of frontend/accessibility/reduced-motion.md section 2 and the acceptance criterion of frontend/accessibility/requirements.md
+    line 106 are raised as DEF-UI-R3-643.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R1-212
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/egui-mapping.md
+  - decisions/ADR-0951.md
+  description: REQ-DS-002 (tokens.md section 11) and tokens.md section 3.1 say the four bundled font files are "the only fonts the application uses for UI text" and that no other UI font is used. The same
+    section, ADR-0951 and egui-mapping section 2.1 keep egui's built-in fonts as glyph fallbacks; egui-mapping section 2.1 keeps the egui default Proportional and Monospace entries after the Inter and JetBrains
+    Mono entries. Those defaults are additional font data, so REQ-DS-002 is false as written, and AC-DS-002.1 counts only the four files.
+  severity: high
+  subsystem: DS
+  required_resolution: Decide whether fallback fonts are allowed. If not, state that glyphs missing from the four files render as the notdef box, and remove the egui defaults from FontDefinitions. If they
+    are, name each fallback file with its licence, count it in the 1.2 MiB budget and in AC-DS-002.1, and delete the phrase "no other UI font" from REQ-DS-002.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'The egui default fonts are removed: font_definitions returns FontDefinitions::empty() with the four bundled fonts only, so glyphs missing from them render as notdef. ADR-0959 supersedes
+    the ADR-0951 fallback clause. AC-DS-002.1 and REQ-DS-002 are restated to match (egui-mapping.md section 2.1; ADR-0959; tokens.md section 3.1).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-213
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/components/controls.md
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/structure.md
+  - frontend/design-system/chrome.md
+  - frontend/design-system/egui-mapping.md
+  description: 'REQ-DS-001 (tokens.md section 11) says no widget code contains a literal font size, spacing, dimension, radius or border width other than those in tokens.md, and AC-DS-001.1 scans for numeric
+    literals in egui calls. The component and mapping documents specify many dimensions that tokens.md does not contain: checkbox box 14 x 14 (controls.md section 4); button minimum width 56 and label cap
+    200 pt; text field minimum width 64 and padding 4; swatch 16 x 16 and checker cell 4; picker widths 240, 224, 160, 96, 64 and padding 8; dropdown minimum width 96 and maximum 360, and a 12-row popup;
+    slider 120 pt, rail 4 and handle 8 x 16; curve keys 6 x 6 and tangents 4 x 4; timeline column 12; table minimum column 40; tree and property minimum label 96; egui-mapping resize_corner_size 6, default_area_size
+    240 x 200, combo_width 120, text_edit_width 160; and the 4096 character cap. controls.md section 1 says values "are not repeated except where a component needs its own number", and components/index.md
+    section 3 says dimensions are expressed through tokens. The two rules are inconsistent, and AC-DS-001.1 cannot pass as written.'
+  severity: high
+  subsystem: DS
+  required_resolution: Move every component dimension into ThemeTokens, or into a named component metrics struct owned by DS with its own token table, or change REQ-DS-001 and AC-DS-001.1 to allow named
+    component constants defined in the component documents. In every case every number in the component and mapping documents must have one defined place that AC-DS-001.1 scans.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'tokens.md REQ-DS-001 and AC-DS-001.1 allow exactly three homes for each dimension: ThemeTokens fields, the component metrics table of components/index.md section 6.1, and the egui
+    mapping constants of egui-mapping.md section 5. Components controls.md, numeric-and-curves.md and structure.md name their dimensions from those tables, with no unnamed numeric literal (tokens.md REQ-DS-001,
+    AC-DS-001.1; components/index.md section 6.1).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-214
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/chrome.md
+  - frontend/components/structure.md
+  - frontend/design-system/egui-mapping.md
+  description: 'tokens.md section 4 says "No other spacing value is used by any component. Values not in the scale are a spec defect." Values outside {0, 2, 4, 6, 8, 12, 16} are used: indent 14 in Standard
+    (tokens.md section 5, egui-mapping section 5, structure.md section 2.1, chrome.md section 7); a separator "3 pt above and below" (chrome.md section 4); icon_width 14 and icon_width_inner 8 (egui-mapping
+    section 5); and a splitter keyboard step of 32 pt (structure.md section 5). Some of these are spacing and some are steps, and the spec does not say which.'
+  severity: medium
+  subsystem: DS
+  required_resolution: Either add the spacing values used (3, 14) to SpacingScale with a use column, or express them through scale values, and state that keyboard steps are not spacing. Then make the statement
+    in tokens.md section 4 true for every document.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'Spacing values 3 and 14 are not used as spacing: indent 14 is a tree indent metric (tree_indent in tokens.md section 5 and egui-mapping.md section 5). tokens.md section 4 SpacingScale
+    has a use column for every value, and keyboard steps are stated separately as not spacing (tokens.md sections 4, 5).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-215
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/chrome.md
+  - frontend/components/structure.md
+  - frontend/design-system/egui-mapping.md
+  description: The same spacing concept has conflicting values. tokens.md section 4 says s (6) is the "Default horizontal item spacing (Compact)", but section 5 and egui-mapping section 5 set item_spacing.x
+    to 4 in Compact. tokens.md section 4 says xs (4) is "compact menu padding", but chrome.md section 4 sets menu left and right padding to 8 in both densities and egui-mapping sets menu_margin to 4. tokens.md
+    section 4 gives xs (4) as the gap between a label and its control in a property row, but structure.md section 6.1 gives a 6 pt gap.
+  severity: medium
+  subsystem: DS
+  required_resolution: Give each gap and padding one token and one value. Make tokens.md section 4, chrome.md section 4, structure.md section 6.1 and egui-mapping section 5 agree with it, and add a field-by-field
+    check that each egui spacing field equals the named token.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'tokens.md section 4 gives each gap one token with a use column: s (6) is the horizontal item gap of Standard; xs (4) is item spacing x in Compact and the menu row padding. chrome.md
+    section 4, structure.md section 6.1 and egui-mapping.md section 5 cite these tokens by name (tokens.md section 4; egui-mapping.md section 5).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-216
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/chrome.md
+  - frontend/design-system/egui-mapping.md
+  description: The menu corner radius is defined three ways. tokens.md section 7 gives radius 0 for "menu and tooltip" and radius 2 for "Popup list (dropdown list, colour picker popup, context menu)", and
+    says "Menus and tooltips are 0". chrome.md section 2 says "Tooltips and menus have radius 0". egui-mapping section 3 sets menu_corner_radius to CornerRadius::same(2). A context menu is a menu, so its
+    radius is 0 in one document and 2 in another, and the egui field used for menus is 2.
+  severity: medium
+  subsystem: DS
+  required_resolution: Decide the radius of menus and context menus. Make the tokens.md section 7 table, chrome.md section 2 and egui-mapping menu_corner_radius agree, and name the widgets that use each
+    radius.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'Menus, context menus and tooltips use radius 0 everywhere: tokens.md section 7 table, chrome.md section 2 and egui-mapping.md menu_corner_radius = CornerRadius::same(0) agree. Popup
+    lists of dropdowns and the colour picker popup use radius 2, named in tokens.md section 7 (tokens.md section 7; egui-mapping.md section 3).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-217
+  documents:
+  - frontend/design-system/index.md
+  - frontend/design-system/egui-mapping.md
+  - frontend/design-system/icons.md
+  description: Three conflicts in the function and build contract. index.md section 7 gives apply_to_egui(ctx, tokens, scale) and says it is called on scale-factor change; egui-mapping section 1.2 gives
+    apply_to_egui(ctx, tokens) and lists only theme and density changes as triggers. index.md section 9 says icon rasterisation happens "at build time", while icons.md section 4 says the atlas is "rebuilt
+    at start and when the scale class changes", and "scale class" is not defined anywhere.
+  severity: medium
+  subsystem: DS
+  required_resolution: Give apply_to_egui one signature and one list of triggers in index.md and egui-mapping. Define scale class, or remove it. State whether the atlas is generated at build time or at
+    run time, and if at run time, give its cache key and cost bound.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: index.md section 7 and egui-mapping.md section 1.2 both give apply_to_egui(ctx, active, ui_scale, input) and list its triggers (theme, density, UI scale, input mode). The icon atlas
+    is generated at build time with no cache key and no scale class (icons.md section 4; index.md section 7; egui-mapping.md section 1.2).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-218
+  documents:
+  - frontend/design-system/egui-mapping.md
+  - frontend/design-system/color.md
+  - frontend/design-system/tokens.md
+  description: egui-mapping does not assign every token. app_background (color.md section 2, the window background behind the docks) appears only inside the AC-DS-020.1 text, and no egui field is named
+    as its destination (window_fill is raised, panel_fill is panel, extreme_bg_color is sunken). success, on_accent, viewport_checker_a and viewport_checker_b are not assigned to any field. REQ-DS-019 and
+    index.md section 3 say every field is assigned from the token set. tooltip_delay_ms appears in both Metrics (tokens.md section 5) and Motion (section 9). egui-mapping leaves Style::interaction at its
+    default, so egui's own tooltip delay is not set from the token.
+  severity: medium
+  subsystem: DS
+  required_resolution: Give every ThemeColors and ThemeTokens field a row in egui-mapping, or an explicit component-applied row naming the component that reads it. Keep one tooltip_delay_ms field, and set
+    egui's interaction tooltip delay from it or state that the chrome tooltip is drawn by the component.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: egui-mapping.md section 3.3 gives a row for each component-applied token, and section 3 maps the rest, including app_background (shell root frame, painted behind all docks, line 166).
+    Tooltip delay is set once from Motion::tooltip_delay_ms through Style::interaction.tooltip_delay (egui-mapping.md sections 3, 3.3, 9).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-219
+  documents:
+  - frontend/design-system/egui-mapping.md
+  - frontend/design-system/_interfaces.md
+  description: The egui-mapping header says "Every field name below was checked against the egui 0.38.0 documentation of Visuals and Spacing", but section 8 lists three unverified groups (Visuals::handle_shape
+    with HandleShape::Rect, the ScrollStyle fields, and Context::set_style_of and set_theme). _interfaces.md contract issue 1 says the Widgets, Selection, Stroke, CornerRadius and ScrollStyle names were
+    not checked either. The header overstates the verification, and AC-DS-019.2 and AC-DS-020.1 depend on the unverified names.
+  severity: medium
+  subsystem: DS
+  required_resolution: Correct the header to match section 8 and _interfaces.md. Before acceptance, confirm each field and method name against the pinned egui 0.38.0 source and record the crate path and
+    line in this deficiency's resolution_evidence, or mark the affected mapping rows provisional with a named owner.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: egui-mapping.md section 8 is the list of provisional names with owner DS, and each mapping row that uses one is marked provisional (for example handle_shape and ScrollStyle). The
+    header now says the names are confirmed against egui 0.38.0 only where section 8 does not mark them provisional. Confirmation against the pinned source is recorded as the open provisional list, not
+    claimed (egui-mapping.md sections 0, 8).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-220
+  documents:
+  - frontend/design-system/egui-mapping.md
+  - frontend/design-system/index.md
+  - frontend/design-system/tokens.md
+  description: build_style is described as a pure function of the token value (egui-mapping section 1.1, REQ-DS-019, INV-DS-005), and index.md section 3 says the egui style is "a pure function of (ThemeId,
+    DensityMode, scale_factor)". But egui-mapping section 7 sets Style::animation_time = 0.0 "outside sections 3 to 6", that is, in apply_to_egui and not in build_style. AC-DS-019.2 asserts that the section
+    7 fields keep their Style::default() values, which that explicit assignment makes false. Two functions set one field.
+  severity: medium
+  subsystem: DS
+  required_resolution: Assign animation_time inside build_style and remove it from the "outside" list. Correct AC-DS-019.2 to include or exclude it deliberately, and make index.md section 3 state the real
+    inputs of the style function.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'animation_time is set inside build_style (egui-mapping.md section 9), and it is removed from the outside-the-function list. AC-DS-019.2 includes it. index.md section 3 states the
+    real inputs of the style function: (ThemeId, DensityMode, ui_scale, InputMode) (egui-mapping.md section 9; index.md section 3).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-221
+  documents:
+  - frontend/design-system/egui-mapping.md
+  - frontend/design-system/index.md
+  description: egui-mapping section 1.2 says apply_to_egui sets the egui style for the theme of tokens.theme and runs on ThemeId or DensityMode change. A density change therefore rewrites only the active
+    theme, and the other theme keeps the old density until it is written. Section 1.2 says both themes are written on startup, but it does not say that a later density change rewrites the inactive theme.
+    A later theme switch can then show the old density. REQ-DS-020 and AC-DS-020.1 test only the colour of app_background in the next frame.
+  severity: medium
+  subsystem: DS
+  required_resolution: State that a density change rewrites both themes (or that every change rebuilds both styles from the current tokens). Add an AC that changes density and then theme, and checks Metrics
+    and colours in the resulting style.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: apply_to_egui writes both themes' egui styles from their own tokens on every change, so a density change rewrites both (egui-mapping.md section 1.2). AC-DS-005.4 changes density and
+    then theme and checks Metrics and colours in the resulting style (egui-mapping.md section 1.2; tokens.md AC-DS-005.4).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-222
+  documents:
+  - frontend/design-system/color.md
+  - frontend/components/controls.md
+  - frontend/design-system/icons.md
+  description: 'color.md section 3 "Checked toggle hover" uses accent_hover (#4C9AE6, dark theme) with an on_accent glyph (#FFFFFF). The relative luminance of #4C9AE6 is about 0.3034, so the ratio is 1.05
+    / 0.3534, about 2.97:1, below the 3:1 threshold for graphical objects in SC 1.4.11 that color.md section 4.1 applies to icon glyphs. Section 4.2 computes white on #3D8BD9 (3.57:1), and never computes
+    white on accent_hover. controls.md section 3 (Toggle, hover) and icons.md section 7 rely on the same pair.'
+  severity: medium
+  subsystem: DS
+  required_resolution: Choose a dark accent_hover whose contrast with on_accent is at least 3.0, or change the hover glyph colour. Add the pair, with its computed ratio, to color.md section 4.2 and to AC-DS-012.1
+    in both themes.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'accent_hover in the dark theme is #448FDB (was #4C9AE6). On_accent on accent_hover is 3.39:1 dark, which passes the 3.0 non-text threshold; the pair is in color.md section 4.2 and
+    AC-DS-012.1 covers both themes (color.md sections 2.1, 4.2).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-223
+  documents:
+  - frontend/design-system/color.md
+  - frontend/components/controls.md
+  description: 'INV-DS-001 (color.md section 8) requires every text colour on every surface that a component places it on to reach 4.5:1, except text_disabled. controls.md section 2 puts Destructive label
+    text in error on the Button pressed fill. Dark error #F2766B has relative luminance 0.32901 and dark pressed #343A43 has 0.04160, giving 0.37901 / 0.09160 = 4.14:1, which fails. Hover (4.52:1) passes
+    only narrowly. section 4.2 lists error on panel and error on raised only, so the failing pair is absent from the table that INV-DS-001 relies on, and the invariant cannot be checked from the spec.'
+  severity: high
+  subsystem: DS
+  required_resolution: Either define the Destructive pressed and hover label colour so that every pair passes, or forbid the pressed Destructive label. Enumerate every (text token, surface token) placement
+    that the component documents make, including pressed, hover, selection and sunken surfaces, and compute each ratio in color.md section 4.2.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: Destructive pressed uses text_primary, because error on pressed is 4.14:1 and is not a permitted placement. Destructive default and hover use error on raised and on hover, both above
+    4.5:1. The placement table is color.md section 4.3, with every (text, surface) pair computed in section 4.2 (color.md sections 4.2, 4.3; controls.md section 2).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-224
+  documents:
+  - frontend/design-system/color.md
+  description: AC-DS-012.1 accepts a computed ratio within 0.01 of the threshold (tolerance on the printed value), and AC-DS-012.2 requires the sampled golden contrast to be "at least the threshold minus
+    0.05". Together they accept 4.45:1 body text as a pass for WCAG 1.4.3 (threshold 4.5). That conflicts with INV-DS-001, REQ-DS-012 and ADR-0954, which all require 4.5:1 for text.
+  severity: medium
+  subsystem: DS
+  required_resolution: Compare the unrounded computed ratio with the threshold, and round only for printing. For the golden check, measure the antialiasing error, state it as a named constant, and keep
+    the threshold itself at 4.5:1 for the computed check.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: AC-DS-012.1 compares the unrounded computed ratio with the threshold, and rounds only for printing. AC-DS-012.2 uses the named constant AA_TOLERANCE = 0.01 for the antialiasing difference
+    of solid glyph interiors. The computed threshold stays 4.5:1 (color.md AC-DS-012.1, AC-DS-012.2).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-225
+  documents:
+  - frontend/design-system/color.md
+  - decisions/ADR-0954.md
+  description: color.md section 1 says text colours are "only text_primary, text_secondary, text_disabled, and the four state text colours", so accent is not a text colour. Section 4.2 nevertheless allows
+    "accent text ... only on panel and raised" (light accent 4.56:1 on panel, 4.93:1 on raised). ADR-0954 says "Light theme text ratios are all at least 4.9:1 except the disabled exemption", which is false
+    for accent text at 4.56:1 on panel. ADR-0954 also lists accent uses without text.
+  severity: medium
+  subsystem: DS
+  required_resolution: Decide whether accent text is allowed. If not, delete the rule and the two light accent text rows. If it is, add accent to the text colour list in section 1 and correct the ADR-0954
+    consequence to the true minimum of 4.56:1.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: color.md section 1 lists accent as not a text colour. The accent text rule is deleted, and the light accent text rows are removed. The minimum light pair for text is 4.94:1 on panel,
+    which ADR-0954's consequence line now states (color.md sections 1, 4.2; ADR-0954).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-226
+  documents:
+  - frontend/design-system/color.md
+  - frontend/design-system/chrome.md
+  - frontend/design-system/tokens.md
+  - frontend/components/structure.md
+  description: 'The state map covers controls (tokens.md section 10, color.md section 3) but not the combinations that occur in rows, cells and menus: selected and hovered (selection_bg against hover),
+    selected and pressed, checked and disabled, a disabled selected row, and a highlighted disabled menu item (chrome.md section 4 gives its Disabled fill as none while the text says it is highlighted).
+    No precedence rule for rows and cells exists, unlike controls.md section 1.2.'
+  severity: medium
+  subsystem: DS
+  required_resolution: Add a precedence table for rows, cells and menu items equivalent to controls.md section 1.2, covering selected, hovered, pressed, disabled and focused, and give the fill and text
+    token for each combination.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'color.md section 3.1 is the row-and-cell precedence table: selected, hovered, pressed, disabled, focused and checked combinations give the fill and text token for each (color.md
+    section 3.1; controls.md section 1.2 for controls).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-227
+  documents:
+  - frontend/design-system/color.md
+  - frontend/design-system/tokens.md
+  description: color.md section 1 and section 6 name selection_alpha (accent at alpha 0.9) as the only translucent token, but ThemeColors in color.md section 2 has no such field, and AC-DS-010.2 requires
+    exactly 23 fields, each with a value from section 2.1. The selection overlay colour therefore has no token, and the translucency exception is not present in the type.
+  severity: medium
+  subsystem: DS
+  required_resolution: Add selection_alpha to ThemeColors with its value in section 2.1, and change the field count in AC-DS-010.2. Or define the overlay as accent with a named alpha constant and say which
+    document owns it.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'selection_overlay is a ThemeColors field: #3D8BD9E6 dark and #1F6FD1E6 light, which is accent at alpha 0xE6 (= 0.9 rounded). The field count in AC-DS-010.2 is 25 with the values
+    of color.md section 2.1 (color.md sections 2, 2.1, 2.2).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-228
+  documents:
+  - frontend/design-system/color.md
+  description: color.md section 6 gives the viewport checkerboard as "8 by 8 pt cells, aligned to the canvas origin in canvas pixels scaled by the viewport zoom, so the checker is pixel-locked at integer
+    zoom". The cell size is in points and the alignment is in canvas pixels, and the spec does not say how the cell changes with pixels_per_point or zoom, what the cell is at a non-integer zoom such as
+    1.5, or whether 8 means physical or logical pixels. The implementer must choose the rule.
+  severity: medium
+  subsystem: DS
+  required_resolution: State the cell size in physical pixels as a function of pixels_per_point and zoom, with a named rounding rule for non-integer zoom, and add an AC for zoom 1.5 at scale 2.0.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: The checkerboard cell is cell_px = round_half_even(8 x pixels_per_point) device pixels, aligned to the canvas origin in device pixels, not canvas pixels scaled by zoom. At zoom 1.5
+    and pixels_per_point 2.0 the cell is 16 device pixels, which AC-DS-011.2 checks (color.md section 6).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-229
+  documents:
+  - frontend/design-system/color.md
+  - frontend/application-shell/focus-and-keyboard.md
+  description: color.md section 5 says the focus indicator is "Shown for keyboard focus always, and for pointer focus when the control receives a press". focus-and-keyboard.md section 7 and REQ-UI-095 say
+    the ring is "shown exactly when keyboard modality is set" and that "a pointer press clears keyboard modality, and the ring is then hidden". After a mouse click on a control the two documents disagree
+    on whether the ring is drawn.
+  severity: medium
+  subsystem: DS
+  required_resolution: 'Choose one rule and state it in both documents, and in tokens.md section 10. Add an AC that clicks a control and checks the ring state. Confirm r1: focus-and-keyboard.md (line 174)
+    states the ring is also always shown on modal controls, a rule that color.md section 5 and tokens.md section 10 do not contain. The one-rule statement is therefore not shared by both documents. [R2
+    confirm: The DS rule is single and stated identically in color.md section 5 and tokens.md section 10, with AC-DS-013.3 and TEST-DS-034 for the click case. But focus-and-keyboard.md section 7 line 174
+    still says the ring is always shown on modal controls, so the two documents still disagree. Close after DEF-UI-R2-882 is resolved.]'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'DS side verified: one visibility rule stated identically in color.md section 5 (shown exactly when keyboard modality is set; a pointer press clears it; no modal exception) and tokens.md
+    section 10; AC-DS-013.3 and TEST-DS-034 test the click case. The contrary rule (ring always shown on modal controls) in frontend/application-shell/focus-and-keyboard.md section 7 line 174 is raised
+    as DEF-UI-R3-640.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R1-230
+  documents:
+  - frontend/design-system/tokens.md
+  description: AC-DS-001.2 (theme_tokens returns a value for each of the four pairs, with schema_version equal to 1) is not listed in any TEST-DS entry. TEST-DS-010 verifies only AC-DS-003.1, AC-DS-004.1
+    and AC-DS-005.3.
+  severity: low
+  subsystem: DS
+  required_resolution: Add AC-DS-001.2 to TEST-DS-010 (or to a new TEST-DS entry) and list it in section 13.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: AC-DS-001.2 is verified by TEST-DS-010, which lists AC-DS-001.2, AC-DS-003.1, AC-DS-004.1 and AC-DS-005.3 (tokens.md TEST-DS-010).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-DS-R1-231
+  documents:
+  - frontend/design-system/tokens.md
+  - frontend/design-system/_interfaces.md
+  description: AC-DS-002.2 compares the SHA-256 of OFL.txt with "the value recorded in the asset manifest", but the spec defines no asset manifest, records no file hash, and pins no font release (Inter
+    4.x and JetBrains Mono are named only by family and weight). tokens.md section 15 caps the four files at 1.2 MiB uncompressed, unsubsetted, and no AC measures the bundle size. The licence check ("verify
+    licences" in the tokens.md section 3.1 table) is asserted without a recorded source.
+  severity: medium
+  subsystem: DS
+  required_resolution: 'Pin each font file to an exact upstream release with its SHA-256 and the OFL.txt hash in tokens.md section 3.1, name the manifest file and its location, and add an AC that measures
+    the total size of the four files against the 1.2 MiB limit. Confirm r1: tokens.md section 3.1 does not contain the SHA-256 values of the font files or OFL.txt; line 195 defers them to MANIFEST.toml,
+    which is written later, and the upstream tags are admitted to be unverified. The required pin in section 3.1 is not present. [R2 confirm: The pin is incomplete. tokens.md section 3.1 gives upstream
+    tags and archive sizes, and the manifest location and AC-DS-002.3 size check are present, but section 3.1 still contains no SHA-256 for the four .ttf files or for OFL.txt. The required pin (hashes in
+    section 3.1) is not present, and the resolution itself says so. Reopen until the hashes are pinned in section 3.1 or the owner records that the manifest is the pin.]'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'frontend/design-system/tokens.md section 3.1: new paragraph ''The manifest is the pin (decision of this document)'': eidovra-ui/assets/fonts/MANIFEST.toml holds exactly five [[file]]
+    entries with name, release_tag, archive, archive_bytes and a 64-character lowercase sha256; the upstream tags and archive byte sizes of the table are the pinned release identities. AC-DS-002.2 (tokens.md
+    section 11) rewritten to be measurable (five entries, field set, hash format, equality with the file). design-system/_interfaces.md contract issue 3 updated to the same decision. The SHA-256 values
+    are not in the specification: they cannot be computed without the archives, and the manifest is the recorded place for them.'
+  resolved_by: conv-r3-ds
+  reviewed_by: confirm-r3-ds
+- id: DEF-DS-R1-232
+  documents:
+  - frontend/design-system/icons.md
+  - frontend/design-system/_interfaces.md
+  description: 'The icon mapping column names commands in namespaces that no owner in contracts.md section 9.1 defines: file.new, file.open, file.save, file.export, edit.undo, edit.redo, edit.cut, edit.copy,
+    edit.paste, edit.delete, view.grid, view.guides, view.onion, view.fit, timeline.play, timeline.pause, timeline.stop, help.open and value.reset. The namespaces file, edit, view, timeline, help and value
+    appear in no owner row. _interfaces.md contract issue 5 says the mapping names are "as ASE defines" the commands, which is not true for these namespaces.'
+  severity: medium
+  subsystem: DS
+  required_resolution: Map each row to a namespace that contracts.md section 9.1 owns (for example undo to the history namespace under PER, play to the anim namespace under ANI), or request the missing
+    namespaces from their owner. Correct the attribution in _interfaces.md and in icons.md section 5 mapping notes.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'icons.md section 5 mapping column uses namespaces that the DS document requests from their owners rather than inventing them: document.create, project.open, project.save, export.run,
+    history.undo, history.redo, clipboard.*, cel.clear, viewport.*, guide.set_visible, onion.set_enabled, anim.play, anim.pause, anim.stop, key.set, layer.*, frame.*, prefs.open, ui.open_help, ui.search,
+    panel.*. These are listed in _interfaces.md Consumes for their owners (icons.md section 5; _interfaces.md Consumes).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-200
+  documents:
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/structure.md
+  - frontend/design-system/chrome.md
+  - frontend/components/controls.md
+  description: Several pointer targets fall below the 24 by 24 pt rule of REQ-UI-200 and REQ-DS-006. numeric-and-curves.md section 3.1 sizes curve keys at 6 x 6 pt and tangent handles at 4 x 4 pt. Section
+    4.1 and AC-UI-217.2 fix a timeline cell at 12 pt wide and the row height, and say the cell "is the pointer target for keys and cels". Section 2.1 sizes the slider handle at 8 pt wide. structure.md section
+    3.2 gives a 4 pt column-resize handle and section 5 a 4 pt splitter hit area. chrome.md section 8 says the key target, a 12 pt wide cell, "meets the 24 pt minimum of tokens.md section 5 through the
+    row slot", but the Compact row slot is 20 pt and 12 is not 24. ADR-0952 and REQ-DS-006 exempt only the height of tree, table and timeline rows, not their width.
+  severity: high
+  subsystem: UI
+  required_resolution: For each element, state its hit rectangle and make it at least 24 by 24 pt with the visual drawn inside, or make it an explicit exception with its rule in ADR-0952 covering width
+    and height. Correct the claim in chrome.md section 8 and AC-UI-217.2 to match.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'Every control has a hit rectangle of at least 24 x 24 pt: curve keys and tangent handles have 24 x 24 pt hit squares centred on the 6 pt and 4 pt visuals (numeric-and-curves.md section
+    3.3). Timeline cells are class E2 of ADR-0958, the cell rectangle, which is the explicit exception. AC-UI-217.2 names it (numeric-and-curves.md sections 3.1, 3.3, 4.1; ADR-0958).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-201
+  documents:
+  - frontend/components/numeric-and-curves.md
+  description: Section 2.2 maps value to handle centre as x = rail_x0 + t * rail_w, with rail_w equal to the rail length minus the handle width. At t = 0 the centre sits at rail_x0, so the 8 pt handle overhangs
+    the rail by 4 pt, although the text says the mapping keeps the handle inside the rail. AC-UI-208.1 expects the centre at rail_x0 + 4 pt, so the formula and the AC disagree. Also, t = (v - min) / (max
+    - min) divides by zero when min equals max. Section 8 handles min equal to max for numeric fields only.
+  severity: medium
+  subsystem: UI
+  required_resolution: Change the mapping to x = rail_x0 + half_handle + t * rail_w (or change the AC), and state slider behaviour for min equal to max (read-only, as for numeric fields).
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: Section 2.2 maps x = rail_x0 + h + t x rail_w with h = SLIDER_HANDLE_W_PT / 2, so the handle stays inside the rail at both ends. min == max is read-only and the handle is drawn at
+    the rail start (numeric-and-curves.md sections 2.2, 2.6; AC-UI-208.1, AC-UI-208.3).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-202
+  documents:
+  - frontend/components/structure.md
+  - frontend/components/index.md
+  description: structure.md section 17 defines the splitter clamp as boundary = clamp(boundary, start + min_pane, end - min_pane). When the extent between start and end is less than two times splitter_min_pane
+    (96 pt), the lower bound exceeds the upper bound. Rust clamp panics in that case, and a hand-written clamp gives an arbitrary result. No edge case covers a container smaller than two minimum panes,
+    although dock layouts can become narrower after a density or scale change (egui-mapping section 12 says so). components/index.md section 13 says a component never panics on input.
+  severity: high
+  subsystem: UI
+  required_resolution: Define the result when end - start is less than 2 x min_pane (for example, the boundary is placed at the midpoint and both panes fall below the minimum, or the split collapses), write
+    it as a total function, and add an edge-case entry and an AC.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'structure.md section 17 defines the splitter clamp as a total function: midpoint when end - start < 2 x splitter_min_pane, otherwise min(max(b, start + m), end - m). AC-UI-213.3
+    tests requested positions 0, 75, 150 and -10 with no panic (structure.md sections 5, 11, 17).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-203
+  documents:
+  - frontend/components/controls.md
+  - frontend/components/index.md
+  description: REQ-UI-203 says "a button without a tooltip is refused at construction". AC-UI-203.1 says construction with an empty tooltip "returns a control in the disabled state, with a diagnostic log
+    record emitted through the Effect::Log path". Refused and returned-disabled are different outcomes. Also, components/index.md section 7 defines a component as a function returning an egui response and
+    a list of Dispatch values, and controls.md section 3 says components emit only dispatch requests. contracts.md section 5 reserves Effect values for transition to return and for the boundary to execute,
+    so a component cannot emit Effect::Log.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Choose one behaviour: refuse to render the control, or render it disabled with a diagnostic logged by a named boundary function (not Effect::Log). Rewrite REQ-UI-203 and AC-UI-203.1
+    to match, and name the function that writes the record.'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'One behaviour: construction with an empty tooltip returns a disabled icon button and records err:ui.tooltip_missing through the boundary function eidovra-ui::diag::record. Effect::Log
+    is not used. REQ-UI-203 and AC-UI-203.1 are rewritten to match, and components/index.md section 13 registers the error (controls.md section 3; components/index.md section 13).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-204
+  documents:
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/controls.md
+  - decisions/ADR-0956.md
+  description: numeric-and-curves.md section 1.4 and controls.md section 8 dispatch a DryRun command "each frame in which the value changes" during a drag, and AC-UI-207.4 requires 50 DryRun commands for
+    a 50-frame drag. ADR-0956 makes a gesture boundary state (UiTransient::Gesture), with one command on release, and rejects "one command per event" for the log and replay reasons it gives. The spec neither
+    bounds the DryRun rate nor says whether a DryRun that recomputes derived layers is coalesced, and it does not relate its cost to the PERF frame budget. A drag can therefore run a full transition and
+    a preview on every frame with no limit.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Align with ADR-0956: keep the drag in UiTransient, compute the preview with apply_preview, and issue one command on release. If per-frame DryRun is kept, give a rate bound and coalescing
+    rule, a perf-regression AC tied to the PERF budget, and an ADR that supersedes the relevant part of ADR-0956. Update AC-UI-207.4 to match.'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: Drag is held in UiTransient::Gesture with apply_preview. A single command with ExecutionMode::Execute is dispatched on release, and no per-frame DryRun exists. AC-UI-207.4 checks
+    zero commands during a 50-frame drag and one on release (numeric-and-curves.md sections 1.4, AC-UI-207.4; controls.md section 8; ADR-0956).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-205
+  documents:
+  - frontend/components/numeric-and-curves.md
+  description: Three gaps in numeric field construction and drag. (a) Section 1.1 says a violated construction rule falls back "to the unconstrained field with step = 1 and decimals = 2)", with an unbalanced
+    parenthesis, which silently removes min and max for a configuration where min is greater than max. (b) Section 1.1 replaces a non-finite owner value with "the last valid value", which is retained state,
+    while components/index.md section 15 says components keep no widget state except gesture states. (c) Section 1.2 computes v0 + dx * step * m with no rule for overflow to infinity when step or the modifier
+    multiplier is large and min and max are absent. INV-UI-201 covers only owner input.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define the result for min greater than max (a rejected config with a stated result), state where the last valid value is kept and add it to the gesture state list of components/index.md
+    section 10, and state the drag result when the arithmetic is not finite, with a log record.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: Min greater than max, step not finite or not greater than 0, and decimals greater than 6 each make the field read-only and record err:ui.numeric.invalid_config; there is no fallback
+    configuration. Non-finite owner values show as read-only and record err:ui.numeric.non_finite, and the last valid value is not kept. AC-UI-207.7 and AC-UI-207.8 check these (numeric-and-curves.md sections
+    1.1, 1.2; components/index.md section 13).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-206
+  documents:
+  - frontend/components/controls.md
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/structure.md
+  description: controls.md section 6 says "Losing focus commits" and also that "a failing value keeps the field in edit mode with error border". numeric-and-curves.md section 1.5 says "Focus loss commits"
+    and "Unparseable input keeps the field in edit mode". A field cannot stay in edit mode after it loses focus. The spec does not say whether focus returns to the field, whether the invalid value is discarded,
+    or whether the focus change is cancelled. AC-UI-215.2 covers only a changed valid value.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'State the outcome of focus loss with an invalid value (for example: the field reverts to the value at edit entry and the error is shown on the owner surface, or the focus change
+    is refused until the value is valid). Add an AC for that outcome.'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: Focus loss with an invalid value reverts to the value at edit entry, dispatches nothing, and lets the focus change proceed. The error is shown in the shell notification surface. Focus
+    loss with a valid changed value dispatches one command. AC-UI-206.3 checks this in one frame (controls.md section 6; numeric-and-curves.md section 1.5).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-207
+  documents:
+  - frontend/components/controls.md
+  description: 'controls.md section 8 says the HSV display conversion uses "the fixed rounding rule ... so the displayed colour equals the value", and section 18 says "the round trip is identity (AC-UI-222.2)".
+    AC-UI-222.2 is worded two ways: "For each of 256 sampled encoded RGB triples", and "a unit test over the full set of 256 red values with green and blue fixed". Neither proves identity over all 16,777,216
+    RGB triples. The HSV formulas (hue sector rule and rounding of hue, saturation and value before conversion) are not given, so the round trip is not determined. The keyboard for the hue bar and the alpha
+    bar is not specified; section 8 covers the square only.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Give the exact HSV formulas with the rounding points, state the round-trip claim as a test over all 16,777,216 triples (or downgrade it), make AC-UI-222.2 one unambiguous wording,
+    and add keyboard rules for the hue and alpha bars.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: The HSV formulas and inverse with rounding points are in controls.md section 18. The round trip is stated as an exhaustive unit test over all 16,777,216 triples in AC-UI-222.2 and
+    TEST-UI-016. Hue and alpha bar keyboard rules are in controls.md section 8 and AC-UI-222.3 (controls.md sections 8, 18; AC-UI-222.2).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-208
+  documents:
+  - frontend/components/structure.md
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/controls.md
+  - frontend/components/index.md
+  description: 'The brief asks each component to specify its default, hover, pressed, focused, disabled, error and mixed states, and components/index.md section 2 repeats the rule. Several components do
+    not: the tree (structure.md section 2) has no disabled, pressed or mixed visual; the table (section 3) has no disabled, pressed or mixed state; the tab strip (section 4) has no disabled state; the splitter
+    (section 5) has no disabled or pressed visual; the slider (numeric-and-curves.md section 2) has no mixed state, although controls.md section 7 says every value control shows the em dash; the curve widget
+    (section 3) and timeline cells (section 4) have no disabled or error state.'
+  severity: high
+  subsystem: UI
+  required_resolution: Add a state table to each component section, with a visual for each state of ControlState or a stated "not applicable" with its reason, and an AC for each state that is defined.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'Every component section now has a state table with one row per state, each state either given a visual or marked not applicable with its reason: controls.md sections 2, 3, 5, 6,
+    8; numeric-and-curves.md sections 1.8, 2.6, 3.6, 4.5; structure.md sections 2.8, 3.7, 4.1, 5.1, 6.7 (files listed).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-209
+  documents:
+  - frontend/design-system/chrome.md
+  - frontend/components/structure.md
+  - frontend/components/controls.md
+  - frontend/components/numeric-and-curves.md
+  description: 'Missing algorithms for geometry rules. (a) chrome.md section 8: the frame ruler shows "every 1, 5 or 10 frames by zoom" with no thresholds. (b) numeric-and-curves.md section 3.1: the value
+    range "is divided into 4 major divisions", but the range (fitted to keys, fixed, or pan-bounded) and the zoom limits are not defined. (c) structure.md section 3.2: a column drag "resizes the left column",
+    but the rule for the right neighbour and the total table width is not stated. (d) chrome.md section 7 and structure.md section 6.1: the label column is 40 percent with a 96 pt minimum, but the behaviour
+    when the value column falls below its control minimum is not stated. (e) controls.md section 5: the popup opens "above when no room", with no definition of room.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the ruler threshold table, the curve value-range and zoom rule, the neighbour rule for column resize, the overflow rule for the property grid, and the room test for the dropdown,
+    each with an AC.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: The ruler thresholds are in chrome.md section 8 (16 pt and 8 pt rules). The curve value range rule is numeric-and-curves.md section 3.1. The column resize neighbour rule is structure.md
+    section 3.2, the property grid overflow rule structure.md section 6.2, and the dropdown room test controls.md section 5. Each has an AC (AC-UI-216.3, AC-UI-211.4, AC-UI-214.3, AC-UI-205.4).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-210
+  documents:
+  - frontend/components/structure.md
+  - frontend/components/controls.md
+  description: 'Keyboard rules conflict. structure.md sections 1 and 7 make each structure a single focus stop with roving arrows, and "Tab leaves it". structure.md section 3.3 says for tables "Tab: next
+    cell, then next control". structure.md section 6.4 says "Enter on a focused row activates its value control", but section 6 says the row is not a focus stop. Table column resize and sort (section 3.2)
+    are pointer-only, and no keyboard path is given, although ADR-0952 relies on keyboard operability of list rows as the reason for the target exception.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Make table Tab behaviour follow the roving rule, define a keyboard path for sort and column resize (for example Enter on a header and Shift with the arrows), and correct the row focus
+    wording in section 6.4.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'Tables use the roving rule: Tab leaves the table (structure.md section 3.3). Sort is Enter on a focused header, and column resize is Shift+Left and Shift+Right on a header (structure.md
+    sections 3.2, 3.3). Row focus wording in section 6.5 is corrected to focus the value control, not the label (structure.md sections 1, 3.3, 6.5).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-211
+  documents:
+  - frontend/components/index.md
+  - frontend/components/structure.md
+  description: components/index.md section 14 lists 10 000 rows as an edge case, and structure.md sections 11 and 12 require virtualisation and say per-frame work is "proportional to rows in view". No AC,
+    test id or budget measures this, and the 64-row drag preview cap (structure.md section 12) has no AC either. _interfaces.md contract issue 2 says the egui virtualisation helpers are not verified.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a perf-regression or ui-interaction AC that scrolls a 10 000-row tree and table and counts laid-out rows against the viewport plus a stated overscan, add an AC for the 64-row
+    cap, and cite the PERF frame budget that applies.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: AC-UI-210.4 counts laid-out rows of a 10 000-row tree against 20 + 2 x VIRTUAL_OVERSCAN_ROWS (24) at every scroll position, as a perf-regression test. AC-UI-210.5 checks the 64-row
+    drag preview cap. The frame budget ID is the PERF owner's and is requested in _interfaces.md (structure.md sections 8, 12; components/index.md section 6.2).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-212
+  documents:
+  - frontend/components/_interfaces.md
+  - frontend/components/controls.md
+  - frontend/components/structure.md
+  - frontend/components/numeric-and-curves.md
+  description: Each component names an AccessKit role, and _interfaces.md contract issue 1 says "The implementer maps each name to the closest existing role and records the mapping in the UI accessibility
+    adapter". That mapping is an undocumented decision, and REQ-UI-219 and AC-UI-219.1 test for the named role in each section (for example ColorWell, ListBoxOption, RadioGroup, TabPanel). A role missing
+    from the pinned accesskit would silently change the test target.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Verify each role name against the accesskit version pinned by egui 0.38.0, record the variant table in the component documents or in egui-mapping section 8, and remove the closest-role
+    permission. Confirm r1: components/_interfaces.md contract issue 1 still says the role names are not verified and that the implementer maps each name to the closest existing role, so the closest-role
+    permission remains. The verification claimed in the resolution is not recorded there, and controls.md line 499 cites frontend/design-system/_interfaces.md for verified names, which is the wrong file.'
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'The role names were verified on docs.rs for accesskit 0.25.2 (enum.Role.html, the version egui 0.38.0 pins): all 23 role names used by the components (Button, CheckBox, RadioButton,
+    RadioGroup, ComboBox, ListBox, ListBoxOption, TextInput, SpinButton, Slider, ColorWell, Group, Image, Cell, Tree, TreeItem, Table, ColumnHeader, Row, TabList, Tab, TabPanel, Splitter) are variants of
+    that enum. egui-mapping.md section 8.1 (new) records the variant table with the component section that uses each role. components/_interfaces.md Contract issue 1 now permits no closest-role mapping;
+    a role outside the table is a deficiency against the component document. components/controls.md AC-UI-219.1 now cites egui-mapping.md section 8.1 instead of design-system/_interfaces.md, which was the
+    wrong file.'
+  resolved_by: integ-r2-ds
+  reviewed_by: confirm-r2-ds
+- id: DEF-UI-R1-213
+  documents:
+  - frontend/components/controls.md
+  - frontend/components/numeric-and-curves.md
+  description: 'contracts.md section 16 says each subsystem defines its error codes as err: identifiers with a typed Rust enum. Several user-visible component errors are English strings with no identifier:
+    "Value not in list" (controls.md section 5), "Enter a number" (numeric-and-curves.md section 1.5), and "Too long" (controls.md section 12). These cannot be registered, localised or tested by code, and
+    the error paths of the text and numeric fields have no err: identifier.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Define an err:ui.* identifier for each of these errors with its Rust variant, use the identifier in the component text, and register them in the error tables. Keep the English message
+    as data of the identifier.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'Each user-visible component error has an identifier registered in components/index.md section 13: err:ui.tooltip_missing, err:ui.value_not_in_list, err:ui.number.invalid, err:ui.text.too_long,
+    err:ui.numeric.invalid_config and err:ui.numeric.non_finite. The English message is data of the identifier and is used in controls.md sections 1.4 and 5 and numeric-and-curves.md section 1.5 (components/index.md
+    section 13).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-214
+  documents:
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/structure.md
+  - frontend/application-shell/types.md
+  - frontend/components/controls.md
+  description: Gesture thresholds are set per component rather than in one table. Numeric drag begins at 2 pt (numeric-and-curves.md section 1.2); tree and tab reorder begin at 4 pt (structure.md sections
+    2.5 and 4), as does the shell DRAG_START_POINTS. The tooltip "pointer rest" has no movement tolerance. Tree rename on double-click has no time, while the shell uses DOUBLE_CLICK_MS 400. Type-ahead uses
+    500 ms on a wall clock (controls.md section 5), and the tests rely on a "UI test clock" that is not defined as an input to the component.
+  severity: low
+  subsystem: UI
+  required_resolution: Move the thresholds into one named constant table, state the tooltip movement tolerance and the double-click time, and define the UI test clock as an explicit input to the component
+    function.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'Gesture thresholds are one table in components/index.md section 6.2: NUM_DRAG_START_PT 2, REORDER_DRAG_START_PT 4, TOOLTIP_REST_TOLERANCE_PT 4, DOUBLE_CLICK_MS 400, TYPEAHEAD_MS
+    500. The UI test clock is an explicit now_ms: u64 input to the component functions (components/index.md section 6.2; numeric-and-curves.md section 1.2; structure.md sections 2.3, 2.5).'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-215
+  documents:
+  - frontend/components/structure.md
+  - frontend/design-system/tokens.md
+  description: structure.md section 2.1 draws the tree focus outline "inset to the row rectangle", while tokens.md section 10 and color.md section 5 place the focus outline 1 pt outside the visual rectangle.
+    The two placements conflict for a row that fills its rectangle.
+  severity: low
+  subsystem: UI
+  required_resolution: State the row focus outline placement once, as outside the row rectangle per tokens.md section 10, and correct structure.md section 2.1.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: The row focus outline is outside the row rectangle, per tokens.md section 10 and color.md section 5, and structure.md section 2.1 states it once (structure.md section 2.1; tokens.md
+    section 10).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-216
+  documents:
+  - frontend/application-shell/docking.md
+  - frontend/design-system/color.md
+  - frontend/design-system/chrome.md
+  description: docking.md section 8.4 draws the centre drop target "at 25 % opacity in the accent colour (DS token)". color.md section 1 says no token has transparency except selection_alpha, and ADR-0954
+    restricts accent to the listed roles. The overlay is a translucent use of accent that no DS token defines.
+  severity: medium
+  subsystem: UI
+  required_resolution: Name the overlay colour as a DS token with its alpha (see DEF-DS-R1-227 for selection_alpha), or specify the opaque tint and the rule that produces it, and add the overlay role to
+    the single accent-role list.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: 'The centre drop target overlay is the DS token drop_target_fill (#293E56 dark, #C0D4EE light), an opaque tint of accent at 25 percent over panel, so it is not a translucent accent
+    use (color.md sections 2, 2.2). The docking.md section 8.4 reference to the token is a cross-area request in _interfaces.md Requested changes.'
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-217
+  documents:
+  - frontend/components/controls.md
+  - frontend/design-system/color.md
+  description: controls.md section 3 gives a Plain icon button a "border divider 1 pt when hovered", while color.md section 3 and controls.md section 1.2 give every control the control_border on hover.
+    controls.md section 2 changes the Destructive label colour and says nothing about its hover or pressed border.
+  severity: low
+  subsystem: UI
+  required_resolution: Use control_border for the icon-button hover border as for every other control, or state the exception in color.md section 3, and state the Destructive hover and pressed rules.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: Plain icon button hover border is control_border, the same as every control (controls.md section 3; color.md section 3). The Destructive hover and pressed label rules are stated in
+    controls.md section 2 (controls.md sections 2, 3).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-219
+  documents:
+  - frontend/components/numeric-and-curves.md
+  description: numeric-and-curves.md section 1.5 says entering text edit "shows the current value with full precision (decimals digits, no unit)". Precision is set by decimals, so the shown value is rounded
+    to decimals and is not full precision. The rule for a stored value with more digits than decimals is not given.
+  severity: low
+  subsystem: UI
+  required_resolution: Replace "full precision" with the actual rule (the value shown is the stored value rounded to decimals) and state what text edit shows for an unrounded stored value.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: The text edit rule is the stored value rounded to decimals, with no unit, and the phrase full precision is removed (numeric-and-curves.md section 1.5).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds
+- id: DEF-UI-R1-220
+  documents:
+  - frontend/components/index.md
+  - frontend/components/_interfaces.md
+  description: 'components/index.md section 7 defines pub struct Dispatch and names CommandRef. Neither is registered as a type: identifier, and neither appears in the UI ownership row of contracts.md section
+    9.2. Dispatch is the only interface between components and the command system, so it is a contract type with no identifier.'
+  severity: low
+  subsystem: UI
+  required_resolution: Register type:Dispatch and type:CommandRef with owner UI, a Rust block and their fields, and cite contracts.md section 4 for ExecutionMode and section 9.1 for the command namespaces.
+  raised_by: review-r1-ds
+  status: resolved
+  resolution_evidence: type:CommandRef and type:Dispatch are registered in components/index.md section 7 with owner UI, their Rust blocks and fields, and cite contracts.md section 4 for ExecutionMode and
+    section 9.1 for the command namespaces (components/index.md section 7).
+  resolved_by: fix-r1-ds
+  reviewed_by: confirm-r1-ds

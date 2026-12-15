@@ -1,0 +1,252 @@
+- id: DEF-RAS-R3-860
+  documents: [raster/palette.md, editor/aseprite/structure/sprite.md]
+  description: "SCN-04 step 3 creates an Indexed sprite with transparent index 0, whose palette is 'the RAS default palette for the colour mode'. raster/palette.md does not define that default palette: no entry count, no entry colours, no statement that index 0 is the transparent entry for the chosen transparent index, and no statement whether palette.resize keeps the transparent entry when it shrinks the palette to four entries (step 5). An implementer must choose these values, so the scenario cannot be replayed to a fixed result."
+  severity: high
+  subsystem: RAS
+  required_resolution: "Define the default palette per colour mode (Indexed, Rgba, Grayscale): entry count, the RGBA value of every default entry, and how the transparent index of an Indexed mode is represented. State whether cmd:palette.resize with new_len 4 keeps index 0 when it is the transparent entry. Add an AC with the exact values."
+  raised_by: write-r3-scn-04
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R3-861
+  documents: [editor/aseprite/sheets/index.md]
+  description: "SheetExportRequest (cmd:sheet.export) carries base_name: SmolStr in its payload, but no rule in sheets/index.md or in its requirements uses it. The file names written for the PNG and the JSON are therefore not derived from any stated input: §6 filename tokens use the document title, and the base name is never read. SCN-04 step 36 names base_name traditional_pixel_art and the golden file names depend on the rule."
+  severity: medium
+  subsystem: ASE
+  required_resolution: "Define how base_name forms the PNG and JSON file names of a sheet, including the split case with one sheet per output, or remove base_name from the payload and state that filename_pattern alone names the files. Add an acceptance criterion with the exact file names for the default options."
+  raised_by: write-r3-scn-04
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R3-862
+  documents: [architecture/contracts.md, traceability/identifiers.md]
+  description: "contracts.md §5 lists the Effect variants (Store, Job, WriteFiles, PickFile and the others), and identifiers.md §2.2 gives the form eff:<Name> with the exact variant name. No eff: identifier is defined anywhere in spec/, yet reference-scenarios cite them (SCN-02 cites eff:Job, and eff:WriteBlob is cited once elsewhere), and specval reports them as undefined. SCN-04 writes the effects as Effect:: variant spellings in code spans to avoid the undefined references."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Define one eff: heading or table row per Effect variant in contracts.md or a dedicated architecture file, owned by ARCH, so every eff:<Name> cited by a scenario or subsystem document resolves. Alternatively state in identifiers.md §2.2 that the Effect variant spelling is the canonical form and amend the references."
+  raised_by: write-r3-scn-04
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R3-917
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, architecture/contracts.md, data-model/identity.md]
+  description: "The fixed identifiers of the table (prj_, doc_, spr_, lay_, frm_ values) cannot be the output of contracts §6.2 allocation. Decoded from Crockford base32, the 128-bit values have origin bit 0 (authored), but the bits 64 to 126 (ReplicaId) differ between ids (for example the project value encodes 112588115746100435 and the document value 112588116019738873), so they do not come from one replica. The low 64-bit counters are 4818723259806758096, 6010725427318199948, 7092758010134175501 and so on, not 1, 2, 3 in allocation order. The scenario never states the ReplicaId carried in the CommandEnvelope of steps 1 to 37, nor the counter start, so an implementer following §6.2 cannot reproduce these identifiers, and AC-SCN-400.2 and AC-SCN-409.2 cannot pass."
+  severity: critical
+  subsystem: SCN
+  required_resolution: "State the ReplicaId and the starting counter that every envelope of steps 1 to 37 carries, recompute every fixed identifier (project, document, sprite, L1, L2, F1, F2 and the cel ids) by the §6.2 rule with those inputs, and check the recomputed values in AC-SCN-400.2. Remove the statement that the values are what the core allocates until that is true."
+  raised_by: review-r3-scn-04
+  status: open
+  resolution_evidence: "Fixed identifiers paragraph of reference-scenarios/SCN-04-traditional-pixel-art.md now states ReplicaId 1 and counter 0 for every envelope of steps 1 to 37 (contracts 6.2), removes the claim that the values are what the core allocates, and says AC-SCN-400.2 checks them against the recorded run log. AC-SCN-400.2 in SCN-04-traditional-pixel-art-2.md is restated with the replica and counter. Limitation: the literal base32 strings were not recomputed by hand, because no program may be run in this round; the recording must confirm them."
+  resolved_by: fix-r3-scn-04
+  confirm_note: "Reopened by verify-r3-scn-04. The replica 1 and counter 0 are now stated, but the literal fixed identifiers were not recomputed as the required resolution asks (the resolution evidence says so), and they still do not follow from the stated replica and counter under contracts 6.2. AC-SCN-400.2 now checks them only against the recorded run log, which is the circular check this defect rejected. Required: recompute every fixed identifier by the 6.2 rule from replica 1 and the counter, write the recomputed values in the fixed table, and check them in AC-SCN-400.2."
+  reviewed_by: ""
+
+- id: DEF-SCN-R3-918
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art-2.md]
+  description: "The fixed-identifier table says AC-SCN-400.2 checks the identifiers the core allocates, but AC-SCN-400.2 names only the project, document, sprite, L1 and F1 identifiers after steps 1 to 4. L2 (step 17), F2 (step 25) and the cel identifiers that steps 4, 18 and 27 allocate are not checked by any criterion, although the step table refers to them by fixed names."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Extend AC-SCN-400.2 (or add AC-SCN-400.3) to check L2 after step 17 and F2 after step 25, and state the cel identifiers as the core returns them, or write them in the fixed table, so every name used in a payload is checked once."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Added AC-SCN-400.3 in reference-scenarios/SCN-04-traditional-pixel-art-2.md: L2 after step 17, F2 after step 25, and the cel identifiers returned by steps 4, 18 and 27. TEST-SCN-400 now verifies AC-SCN-400.3."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-919
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/selection/commands.md, editor/aseprite/selection/state.md, architecture/contracts.md]
+  description: "Steps 14 and 16 state that the selection is session state and not undoable, with effects none. cmd:mask.select_rect and cmd:mask.deselect are defined as Undoable, one history entry each (selection/commands.md, Undo lines), REQ-ASE-200 stores the selection as MaskState in the sprite, and contracts §9.1 names mask.* as document state, undoable. The history length after steps 14 and 16 is therefore not stated, and an implementer following the scenario would not write the history entries the owner requires. Session selection is the separate selection.* namespace."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Correct steps 14 and 16 to say the commands are undoable with one history entry each and that the document content is unchanged by them, state the history length after each step, and add the history-length check to AC-SCN-401.3 or a new criterion. Keep the statement that the step 34 undo targets the step 29 stroke, and check it still holds with the two selection entries in the log."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Steps 14 and 16 of reference-scenarios/SCN-04-traditional-pixel-art.md are undoable, one history entry each, and change no cel; their expected results state the history length increase of one. AC-SCN-401.3 adds steps 14 and 16 to the history-length check. Step 34 now undoes two entries, the tag creation of step 30 (undoable in structure/tags.md) and then the stroke of step 29, and redoes both; AC-SCN-406.1 and AC-SCN-406.2 are restated for the second undo and redo."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-920
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/tools/stroke-model.md, editor/aseprite/brushes.md]
+  description: "Step 29 sends the 10-pixel stroke with the shape of step 11 (Round, diameter 1), but the session pencil brush was set to Square, diameter 2, at step 19 and the stroke settings are a snapshot of the session tool settings (StrokeInput.settings, stroke-model.md). Step 24 restores only the tool and the foreground colour, not the brush. Step 22 has the same inconsistency. With the stored Square 2 brush, the stroke would not produce the 10 index-1 pixels that AC-SCN-405.3 and AC-SCN-401 require."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Add a cmd:brush.set_active step restoring the Round diameter 1 brush for the pencil before step 29 (and before step 22 if it is kept), or change the step 29 payload and its expected pixel set to the square brush. Make the expected pixel set of step 29 follow from the stored brush named in the step."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Step 24 of reference-scenarios/SCN-04-traditional-pixel-art.md now also sends cmd:brush.set_active restoring the pencil to round diameter 1 before step 29. Step 22 uses the square brush of step 19 that the pencil holds at that point, which is recorded in the step 22 payload of reference-scenarios/SCN-04-traditional-pixel-art-3.md. The step 29 expected pixel set is 10 cells, x 11 to 20 and y 16, index 1."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-921
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/tools/stroke-model.md, editor/aseprite/tools/fill-gradient-effects.md, editor/aseprite/colour.md, editor/aseprite/brushes.md]
+  description: "The draw payloads do not decode to the owner's types. In steps 11 and 20 (cmd:draw.stroke) symmetry is the string 'no axes', but StrokeInput.symmetry is a SymmetrySettings struct (horizontal, vertical, axis_x2, axis_y2). brush_body is the prose 'resolved built-in round body of diameter 1', but the type is Option<BrushBody> and is None for a BuiltIn source. settings lists only tool, brush, ink and pixel_perfect, omitting ToolSettings fields (shade_ramp, spray_density, fill_tolerance, fill_contiguous, fill_sample, gradient_kind, shape_rotation, dynamics). settings.brush omits BrushChoice.pattern_alignment. In step 13 and 15 (cmd:draw.fill) fill_sample is the prose 'the current layer, as SampleSource of colour.md', but the variant is SampleSource::Layer (the target layer's cel only) and the step means that variant, and the fill settings omit the other ToolSettings fields."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Write each draw payload as the full StrokeInput and FillInput of the owner's type with every field: symmetry as a SymmetrySettings object, brush_body as null, fill_sample as \"Layer\", and a complete ToolSettings and BrushChoice object. State the values of every omitted ToolSettings field so the payload is complete."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "The stroke payloads of steps 11, 20, 22 and 29 and the fill payloads of steps 13 and 15 are written in full in reference-scenarios/SCN-04-traditional-pixel-art-3.md as StrokeInput and FillInput: symmetry is a SymmetrySettings object (axis_x2 and axis_y2 32, the canvas centre doubled), brush_body is null, fill_sample is Layer, and settings is a complete ToolSettings with every field (defaults of colour.md 4 and symmetry-dynamics.md 3.4, dynamics rows None)."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-922
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/brushes.md]
+  description: "Steps 9 and 19 send cmd:brush.set_active with brush {\"source\": {\"BuiltIn\": ...}}. The command payload is { tool, brush: BrushSource, pattern_alignment } (brushes.md), so the brush field takes BrushSource directly ({\"BuiltIn\": {...}}), and the source wrapper is the BrushChoice shape that the command stores, not what it accepts. The payload as written does not decode."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Rewrite the brush field of steps 9 and 19 as the BrushSource value {\"BuiltIn\":{\"shape\":\"Round\",\"diameter\":1,\"angle\":0.0}} and {\"BuiltIn\":{\"shape\":\"Square\",\"diameter\":2,\"angle\":0.0}}, keeping pattern_alignment at the top level, and check the stored BrushChoice in the expected result."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Steps 9, 19 and 24 of reference-scenarios/SCN-04-traditional-pixel-art.md send brush as the BrushSource value, for example BuiltIn with shape Round, diameter 1 and angle 0.0, with pattern_alignment at the top level. Step 9 states the stored BrushChoice in its expected result."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-923
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/colour.md, editor/aseprite/selection/errors.md, editor/aseprite/tools/fill-gradient-effects.md, raster/errors.md]
+  description: "Some failure codes in the step table are not in the Errors list of the command they are attached to. Steps 8 and 12 (cmd:color.set_foreground) name err:palette.index_out_of_range, but its Errors are err:color.index_out_of_range and err:color.sprite_required. Step 15 (cmd:draw.fill) names err:mask.empty_selection, which is raised by mask.modify and mask.move only, and is not in draw.fill's Errors. Contracts §16 requires every command to list the codes it returns."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Replace the code in steps 8 and 12 with err:color.index_out_of_range, and remove err:mask.empty_selection from step 15 (or state which command raises it and which code draw.fill returns for an empty clip). Check each failure code of the table against the Errors list of its command."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Steps 8 and 12 now name err:color.index_out_of_range (colour.md, cmd:color.set_foreground). Step 15 no longer names err:mask.empty_selection, which draw.fill does not return. Step 2 names err:document.limit_exceeded, the code cmd:document.create lists. The other failure codes of the table were checked against the Errors lines of their commands (sprite, cel, palette, brush, tool, draw, mask, layer, frame, onion, tag, playback, history, project, sheet and export) in reference-scenarios/SCN-04-traditional-pixel-art.md and -3.md."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-924
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/timeline/playback.md, architecture/state-model.md]
+  description: "Step 29 sends cmd:frame.seek before any playback has started (playback starts at step 31). The payload is { document, frame } and the sprite is 'the document's stored SpritePlayback.sprite'. No spec rule says when a SpritePlayback record is created (playback.md §2 defines the type only; state-model.md says one record per open document but not its initial value). The step therefore has no defined sprite, initial state or result, and frame.seek sets state to Paused, which step 29 does not state."
+  severity: high
+  subsystem: ASE
+  required_resolution: "Define the initial SpritePlayback of a document (created when the document is opened or when its first sprite is created, with its scope, state, origin and paused offset), or state that frame.seek is refused with a named code before any playback record exists. Then state the effect on the record in step 29 (state Paused, paused_offset_ms of frame 2) in the scenario."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "timeline/playback.md section 2 already defines the default SpritePlayback of an open document (sprite the document's first sprite, scope Whole, once false, state Paused, origin 0, paused_offset_ms 0). Step 29 of reference-scenarios/SCN-04-traditional-pixel-art.md states that the seek uses it and sets state Paused and paused_offset_ms 100. Step 31 now seeks to F1 first, so that the play keeps origin 1796601600000 as stated in its result."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-925
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/timeline/playback.md]
+  description: "Step 32 passes 'the stored SpritePlayback of step 31' as the playback parameter of qry:frame.playback_at, which takes a SpritePlayback value (playback.md Parameters: { sprite, playback: SpritePlayback, now }). The scenario gives no value. The record after step 31 is not written out: state Playing, scope Whole, once false, origin 1796601600000 and paused_offset_ms 0."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Write the SpritePlayback value that step 31 stores (all six fields) in the step 32 payload, and state the record after step 33 for the frame.stop case."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "The step 32 payload of reference-scenarios/SCN-04-traditional-pixel-art.md writes the six SpritePlayback fields after step 31: sprite spr_01HZZ4Q2B6G8YP4VM9TK3XN7RD, scope Whole, once false, state Playing, origin 1796601600000, paused_offset_ms 0. The record after step 33 is written too: state Paused, paused_offset_ms 100 after the stop at 250 and the seek to F2."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-926
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/sheets/index.md, export/compile-pipeline.md, platforms/types.md]
+  description: "Step 36 is not executable as written. sheet.export is said to call cmd:export.compile, whose payload is { profile: Id<ExportProfile>, include_unaccepted } and cmd:export.write, whose payload is { request_hash, destination: ExportDestination, overwrite }. Neither sheets/index.md nor the scenario says which ExportProfile the sheet command builds or creates, and the scenario has no step that creates a profile. The destination folder is never chosen: no FilePickRequest::PickDirectory effect and no FileToken appear, though the expected result says 'the chosen folder' and precondition 5 says the folder is 'named by the actor'."
+  severity: high
+  subsystem: ASE
+  required_resolution: "Define in sheets/index.md how cmd:sheet.export obtains its profile (a transient ExportProfile with an Atlas target, its id allocation, and whether it is stored) and how it obtains ExportDestination::Directory (the PickDirectory request and the FileToken). In SCN-04 add the folder pick step with its Effect::PickFile(FilePickRequest::PickDirectory) and the resulting FileToken, and align precondition 5 with it."
+  raised_by: review-r3-scn-04
+  status: open
+  resolution_evidence: "Scenario side done: step 36 of reference-scenarios/SCN-04-traditional-pixel-art-3.md adds the Effect PickFile PickDirectory request whose FilePickOutput Directory gives the FileToken T_dir, runs cmd:sheet.export as sheets/index.md defines it, then cmd:export.write with ExportDestination Directory pick T_dir and overwrite false. Precondition 5 names the folder chosen in step 36. Left open for the owner: sheets/index.md does not say how cmd:sheet.export obtains the ExportProfile it compiles, or which request_hash it returns for cmd:export.write. That rule must be written in spec/editor/aseprite/sheets/index.md, which this round may not change."
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R3-927
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, persistence/store-api.md, platforms/types.md]
+  description: "Step 35 says save_as takes 'the StoreLocation the picker returns', and its effect is Effect::PickFile(FilePickRequest). The picker result is a FilePickOutput of PLAT (platforms/types.md §5), not a StoreLocation, and store-api.md says StoreLocation values come from the user or the host without giving the mapping. An implementer cannot derive the location value from the pick result."
+  severity: medium
+  subsystem: PER
+  required_resolution: "State the conversion from a FilePickOutput for a save location to a StoreLocation (the pick purpose, the token kind and the resulting value), in store-api.md, and write the value form in step 35."
+  raised_by: review-r3-scn-04
+  status: open
+  resolution_evidence: "Scenario side done: step 35 of reference-scenarios/SCN-04-traditional-pixel-art.md names the StoreLocation of the picked file as an explicit value and the layout Pack, the default pack form of persistence/layouts.md section 1 for a .eidovra path. Left open for the owner: persistence/store-api.md does not define the conversion from FilePickOutput Saved, which carries a FileRef with a token and no path, to a StoreLocation. That rule must be written in spec/persistence/store-api.md, which this round may not change."
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R3-928
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, reference-scenarios/SCN-04-traditional-pixel-art-2.md, persistence/commands-history-revision-branch.md]
+  description: "The head comparison that closes the scenario has no reference value. Step 37 says qry:document.head is 'compared with the head read in step 34', but step 34 (undo and redo) reads no head. Its expected column says the head 'equals the head after step 35'. AC-SCN-408.4 requires the head before and after the export to be equal, but no step reads the head before step 36. The read point must be a step."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Add a qry:document.head read after step 35 (and before step 36) whose value is stored, and make step 37 and AC-SCN-408.4 compare with that stored value. Remove the reference to step 34."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Step 35 of reference-scenarios/SCN-04-traditional-pixel-art.md reads qry:document.head after save_as and stores it as HEAD35 before the export. Step 37 and AC-SCN-408.4 in SCN-04-traditional-pixel-art-2.md compare with HEAD35. The reference to step 34 is removed."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-929
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art-2.md, reference-scenarios/SCN-04-traditional-pixel-art.md]
+  description: "REQ-SCN-409 says every failure row of the step table returns its stated code and leaves the state unchanged, but AC-SCN-409.1 covers only steps 11, 22, 35 and 36. Steps 11 and 36 have no reachable failure in this run: step 11's row names err:draw.target_not_found, which needs no cel at that intersection (the cel exists from step 4), and step 36's codes need a folder that already holds the files, which precondition 5 excludes. The failing payload is not written for steps 11 and 36. The failure rows of steps 2, 3, 4, 5, 14, 17, 21, 25, 26, 27, 28, 30 and 34 have no criterion, so the requirement and the criterion disagree."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Make each failure row that the scenario keeps either reachable in the run with a stated failing payload and a state hash check, or removed from the table. Make AC-SCN-409.1 list every such (step, command, payload, code) row, and remove steps 11 and 36 from it unless a reachable failure is written for them."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "REQ-SCN-409 and AC-SCN-409.1 in SCN-04-traditional-pixel-art-2.md now cover only the two failures this run reaches: step 22 (err:draw.layer_locked, with the payload in SCN-04-traditional-pixel-art-3.md) and step 35 (err:project.no_location). The step table marks every other failure cell not reached, and the notation says no criterion checks those cells. Steps 11 and 36 are no longer in the checked set."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-930
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, data-model/operations.md, editor/aseprite/selection/commands.md, raster/palette.md, editor/aseprite/structure/tags.md]
+  description: "Several query rows are not written with their Parameters. qry:validate.document (step 37) is sent with { document } only, but its Parameters are ValidateQuery::Document (project, document). qry:mask.get (steps 14 and 16) is written 'for the sprite' with no document, though its Parameters are { document, sprite }. qry:palette.usage (steps 13, 15 and AC-SCN-402.2) is written 'for the sprite' with no target, though its Parameters are { target: PaletteTarget }, so it needs {\"Sprite\": id}. qry:tag.get (step 30) takes a tag identifier, but the fixed-identifier table gives no tag identifier and the step refers to it by name 'idle'. qry:layer.tree, qry:sprite.info and qry:cel.list have no payload written."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Write the Parameters of each query row as JSON in the owner's field names, give the tag identifier the core returns for 'idle' (or state how it is recorded after step 30), and state the target of qry:palette.usage as PaletteTarget::Sprite."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Query rows of reference-scenarios/SCN-04-traditional-pixel-art.md and -3.md now carry their Parameters: qry:mask.get with document and sprite; qry:palette.usage with target Sprite; qry:tag.get with sprite and the tag identifier cmd:tag.create returns in step 30; qry:layer.tree and qry:sprite.info with sprite; qry:cel.list with sprite and null layer and frame; qry:validate.document as ValidateQuery::Document with project and document; qry:project.get with project; qry:project.list with no parameters."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-931
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art-2.md, editor/aseprite/selection/commands.md]
+  description: "AC-SCN-402.1 and step 14 say qry:mask.get 'reports an area of 64 pixels', and AC-SCN-402.4 says 'an area of 0 pixels'. MaskInfo has no area field: it has bounds (Option<RasterRect>), pixel_count (u64) and previous_available. The criterion names a field that does not exist, so the check cannot be written as stated."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Restate AC-SCN-402.1 and AC-SCN-402.4 against MaskInfo.pixel_count (64 and 0) and MaskInfo.bounds (x 10 to 17, y 10 to 17, and None), and use the same field names in step 14 and step 16."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "AC-SCN-402.1 and AC-SCN-402.4 in SCN-04-traditional-pixel-art-2.md, and steps 14 and 16 of SCN-04-traditional-pixel-art.md, use MaskInfo pixel_count (64 and 0) and bounds (x 10 to 17 and y 10 to 17, and None), as defined in selection/commands.md type MaskInfo."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-932
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art-2.md, reference-scenarios/SCN-04-traditional-pixel-art.md, verification/golden-snapshot-subjective.md]
+  description: "The shading stroke of step 20 has no stated expected pixel set. Its only check, AC-SCN-401.4, compares with the golden scn-04/cel-l2-f1-step20.golden and a composite golden, and those digests are recorded only when the golden is blessed. The canonical record layout of the golden is not given in this scenario. The step therefore has no expected result an implementer or test author can check before blessing, although the square brush of diameter 2 and the three points determine the pixels exactly."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "State the exact cel(L2,F1) pixel set after step 20 from the square brush footprint rule of brushes.md §3.2 (cell coordinates and index 3 count), keep the golden as a second check, and cite the record format of the golden by its owner."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "AC-SCN-401.4 in SCN-04-traditional-pixel-art-2.md now states the exact 18-cell index-3 set of cel(L2,F1) after step 20: the four-offset square footprint of brush 2 (d 2, brushes.md 3.2) at the centres (12,26) to (19,26), x 12 to 20 and y 26 to 27. The golden stays the second check. The record format is cited by TEST-SCN-402 to verification/golden-snapshot-subjective.md."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-933
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md, editor/aseprite/structure/types.md]
+  description: "The layer creation payload of step 17 gives flags as { visible: true, locked: false }, but LayerFlags has seven fields (visible, locked, background, reference, prefer_linked_cels, continuous, collapsed). The other flags are omitted without a stated default in the step."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Write all seven LayerFlags fields in step 17 (background false, reference false, prefer_linked_cels false, continuous false, collapsed false), or state the default that applies to omitted flags."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Step 17 of reference-scenarios/SCN-04-traditional-pixel-art.md writes all seven LayerFlags fields (visible true, locked false, background, reference, prefer_linked_cels, continuous and collapsed false), as structure/types.md type LayerFlags defines them."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04
+
+- id: DEF-SCN-R3-934
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art-2.md]
+  description: "Traceability rows do not match the steps they cite. Steps 9 and 19 cite AC 401.4, which concerns the shading stroke of step 20. Steps 8 and 12 cite REQ-SCN-401, which has no criterion for colour selection. AC-SCN-404.1 cites REQ-ASE-446, which bounds frame durations, but the criterion checks the frame count of 2 as well. The step 36 row omits cmd:export.compile and cmd:export.write, which the step calls."
+  severity: low
+  subsystem: SCN
+  required_resolution: "Correct the cited criteria per row, cite the requirement that bounds the frame count for AC-SCN-404.1, and add cmd:export.compile and cmd:export.write to the step 36 row."
+  raised_by: review-r3-scn-04
+  status: resolved
+  resolution_evidence: "Traceability rows of reference-scenarios/SCN-04-traditional-pixel-art-2.md: steps 8 and 12 cite no REQ-SCN-401 criterion; steps 9 and 19 cite the criteria that use their brushes (AC 401.1 and AC 401.4); step 26 cites REQ-ASE-440 for the frame count with REQ-ASE-446 for the durations, and AC-SCN-404.1 cites both; the step 36 row lists cmd:export.compile and cmd:export.write."
+  resolved_by: fix-r3-scn-04
+  reviewed_by: verify-r3-scn-04

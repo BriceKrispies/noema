@@ -1,0 +1,26 @@
+# Round-4 convergence resolutions for area SCN, SCN-05 (autonomous MCP workflow), label conv-r4-scn-05.
+# DEF-SCN-R4-630 (high, raised by conv-r4-per in resolutions/r4-per.yaml) is not closed here: steps 14 and 15 are
+# marked blocked in SCN-05-autonomous-mcp-3.md until ART names the document-scoped carrier (DEF-ART-R4-631).
+- id: DEF-SCN-R3-937
+  status: resolved
+  resolution_evidence: "spec/reference-scenarios/SCN-05-autonomous-mcp-3.md step 19, Expected observable result: the MCP export result is ExportResult (status, manifest, written; mcp/generic-tools.md section 12) and files_written and atomic are stated as fields of the cmd:export.write result (export/compile-pipeline.md section 8), which the MCP export does not return; step 19 Failure conditions: err:export.write_failed (path, os_code) with the native atomic protocol (staging folder removed, destination unchanged). The acceptance gate reads ExportMeta.acceptance (compile-pipeline.md section 4.1 step 2a), which generic-tools.md section 12 also names. No file of export/ or mcp/ was changed by this resolution."
+  resolved_by: conv-r4-scn-05
+  reviewed_by: confirm-r4-scn-05
+- id: DEF-SCN-R3-920
+  status: open
+  confirm_note: "Not gone. The registered deficiency's reopened required resolution is the fauna correction: spec/synthesis/grammars/fauna/05-mammal-families.md section 3.4 still has no circumferential_period_m (zero matches). The SCN-05 values alone do not close it, and the resolution explicitly leaves fauna 05 unchanged. The cited IDs are also not the registered description (frontend action names in SCN-03/SCN-04)."
+  resolution_evidence: "Verified present, no further change: spec/reference-scenarios/SCN-05-autonomous-mcp.md P4 sets circumferential_period_m 0.0899658203125 (reference-quadruped-bars, K = 737) and 0.5595703125 (reference-quadruped-spots, K = 4584); P7 installs the art direction with pixels_per_metre 32.0 and zoom 1.0; SCN-05-autonomous-mcp-3.md step 14 and 15 PatternSpec carry the bars value. Fauna 05 section 3.4 is outside this file set and is not changed here."
+  resolved_by: conv-r4-scn-05
+  reviewed_by: ""
+- id: DEF-SCN-R3-922
+  status: open
+  confirm_note: "Not gone. The reopened required resolution is that TEST-SCN-502 in spec/reference-scenarios/SCN-05-autonomous-mcp-2.md (Method, line 260) still reads member parameters with qry:generator.inspect, which returns the graph and no values (spec/synthesis/commands.md section 4). AC-SCN-502.2 alone is fixed; the test method still names the wrong query."
+  resolution_evidence: "Verified present, no further change: spec/reference-scenarios/SCN-05-autonomous-mcp-2.md AC-SCN-502.2 reads the member configuration through qry:variation.member (spec/synthesis/commands.md section 4), not qry:generator.inspect."
+  resolved_by: conv-r4-scn-05
+  reviewed_by: ""
+- id: DEF-SCN-R3-932
+  status: open
+  confirm_note: "Not gone. The reopened required resolution covers mcp/generic-tools.md section 7 (render_preview, step 3 at line 179), which still composes cmd:render.canonical with frames = frame. That is a bare frame number, not a FrameRange, and the file was not corrected. SCN-05 step 10 alone is fixed."
+  resolution_evidence: "Verified present, no further change: spec/reference-scenarios/SCN-05-autonomous-mcp-3.md step 10 composes cmd:render.canonical with frames {first 0, last 0} (the inclusive FrameRange of frame 0, rendering/commands.md section 2) and states scale 1 as the default."
+  resolved_by: conv-r4-scn-05
+  reviewed_by: ""

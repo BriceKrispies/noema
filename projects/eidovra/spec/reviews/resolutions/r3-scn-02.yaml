@@ -1,0 +1,511 @@
+- id: DEF-SYN-R3-830
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, synthesis/commands.md, synthesis/grammars/common.md]
+  description: >-
+    SCN-02 instantiates the grammar-kind generators Tree, Bush and Grass (flora-env 01 section 1.1) through cmd:generator.instance_create, which takes a generator id and version. No SYN command or query defines how a grammar-kind library generator is registered, named, listed or addressed by id. cmd:generator.create accepts only Eidos source text, and qry:generator.list has no grammar-kind filter. The scenario cannot be completed without a defined way to obtain the library generator ids.
+  severity: high
+  subsystem: SYN
+  required_resolution: >-
+    Define how native grammar libraries (GrmKind variants) appear in the project library: a query that lists them with their ids and versions, and a rule for their id allocation and naming. Then state in synthesis/commands.md which of cmd:generator.instance_create and qry:generator.list addresses them.
+  raised_by: write-r3-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R3-831
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/commands.md, physics/sandbox-control.md, physics/sim-state.md]
+  description: >-
+    cmd:sim.move_collider addresses its collider by a raw u32 index (MoveColliderArgs.collider). Bodies have stable identifiers (BodyId, sandbox-control section 2), but colliders do not, and no query lists the collider indices of the built simulation: qry:sim.state reports only collider_count. A client that moves a character collider through the sandbox must guess an index that changes across rebuilds.
+  severity: high
+  subsystem: PHY
+  required_resolution: >-
+    Give colliders a stable identifier usable by sim.move_collider, in the form of BodyId (for example a ColliderId of the owner node or bone plus the collider id), resolved at command time the way resolve_body does. Add a query that lists colliders with their stable id and their index. Update MoveColliderArgs, sim.move_collider and the error table.
+  raised_by: write-r3-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R3-832
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, environments/commands-scene.md, environments/interaction-physics.md, frontend/application-shell/panel-registry.md]
+  description: >-
+    cmd:scene.set_wind declares its UI surface as the scene panel "wind" list, but no ui: identifier defines that list or any wind-zone editor. The frontend documents contain no reference to wind zones. The actor cannot reach the command from the desktop application, so the wind step of SCN-02 has no defined frontend interaction.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Name the wind list in the scene panel with a ui: identifier (for example ui:panel.scene_hierarchy.wind or a dedicated panel), and state its controls and the command each one sends. Alternatively name the existing panel that edits Scene::wind and bind the control to cmd:scene.set_wind. Record the element in the frontend panel registry.
+  raised_by: write-r3-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R3-833
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, export/compile-pipeline.md, export/runtime-format.md, synthesis/grammars/flora-env/08-physics-wind.md]
+  description: >-
+    SCN-02 requires exporting the runtime representations of a tree, a bush and grass with their physics, as the brief's clause "export their runtime representations" and the physical responses of the sandbox imply. Under the v1 status table of flora-env 08 section 9a, every beam chain, particle chain, junction and compliance-bearing constraint is refused (err:export.constraint_unsupported), and convex hulls and ellipsoids are refused (err:export.collider_unsupported). ADR-0770 is cited for these refusals, but the note of 08 section 9a states that its premise (PHY has neither kind) is out of date. As written, no vegetation with physics can be exported in v1.
+  severity: high
+  subsystem: EXP
+  required_resolution: >-
+    Decide and record in ADR-0770 or a successor whether v1 encodes particle chains, beam chains, junctions with rest zero, compliances and the ConvexHull and Ellipsoid kinds. If yes, define their ERF encoding in runtime-format.md and rig-physics-scene.md section 9. If no, state in the scenario that exported vegetation has no physics, and add the scenario step that proves the physics is refused. Either way, add an AC for the chosen rule in the export area.
+  raised_by: write-r3-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R3-834
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, synthesis/grammars/flora-env/02-trees.md, synthesis/grammars/flora-env/03-bushes-grass-flowers.md, synthesis/grammars/flora-env/08-physics-wind.md]
+  description: >-
+    The plan field physics_enabled (flora-env 02 section 1 and 03) gates all physics output (08 section 6.2), and the export of SCN-02 depends on it. It appears in the plan structs but not in the parameter table of section 1.2, so it is not clear that cmd:generator.instance_set_params (ParamSpec overrides, instances-and-versioning section 3.2) can change it. The scenario has no defined command that turns vegetation physics off for export.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    State whether physics_enabled is a ParamSpec of the flora libraries. If it is, add its row to the parameter table with its bool type and default. If it is not, name the command or the instance field that sets it and add the row to the scenario steps.
+  raised_by: write-r3-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-835
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, architecture/state-model.md, physics/commands.md]
+  description: >-
+    physics/commands.md section 1.3 says SimSession is stored in SessionState (contracts section 3), and sim.init creates it, but architecture/state-model.md lists no simulation field in SessionState. The state transitions of every sim.* command in SCN-02 name a session field that the architecture does not define.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add a field to SessionState for the simulation session, for example sim: Option<SimSession>, owned by PHY with the type of physics/commands.md section 1.3, and list it in state-model.md section 1 with its absence meaning Stopped.
+  raised_by: write-r3-scn-02
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-884
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/commands.md, physics/sim-jobs.md, physics/sim-state.md, physics/sandbox-control.md]
+  description: >-
+    Step 17 sends ten cmd:sim.step commands with count 60 and expects SimReceipt::Stepped after each. physics/sim-state.md section 8 and physics/sim-jobs.md define INLINE_STEP_LIMIT = 5, and cmd:sim.step returns SimReceipt::JobStarted for any count above it. The expected receipts are therefore wrong, and the row sends the next cmd:sim.move_collider with no step that waits for the job, although the move is refused with err:sim.job_active while a SimJob runs.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Rewrite step 17 so each 60-step segment waits until the SimJob completes (qry:sim.state reports step 60, 120, and so on) before the next move, and list JobStarted and the completion as the receipts. Alternatively send counts of at most 5 inside the inline limit. Correct the expected result, the effects column and TEST-SCN-205 to match.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 17 in reference-scenarios/SCN-02-interactive-vegetation-3.md rewritten: each 60-step segment is one sim.step with count 60, which returns SimReceipt::JobStarted; the next sim.move_collider waits until the Step job completes and qry:sim.state reports step S + 60. Expected receipts are JobStarted then Stepped { step, events }. err:sim.job_active added for a move sent during a job (sim-jobs §4). TEST-SCN-205 unchanged in scope."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-885
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, reference-scenarios/SCN-02-interactive-vegetation.md, physics/sandbox-control.md, physics/sim-state.md]
+  description: >-
+    AC-SCN-207.2 expects the collider x readback at step 60 to be -4.8 m and at step 540 to be 4.8 m. Under sandbox-control.md section 3 a move with at_step S is applied in the step that starts at S, so the collider holds the target of the last applied input. With the scenario's moves, x is -6.0 m at step 60 (the S = 0 target still holds) and 3.6 m at step 540 (the S = 480 target holds). Only the value at step 600 (4.8 m) agrees with the rule. The AC would fail on a conforming implementation. Also the collider position is not queryable (DEF-PHY-R3-831), so the readback must go through the character body.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Recompute the AC values from the at_step semantics (-6.0 m at step 60, 3.6 m at step 540, 4.8 m at step 600), or change the scenario so that the stated values hold, and name the query that returns the character position (qry:sim.body on the character's BodyRef, see DEF-SCN-R3-900).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "AC-SCN-207.2 in reference-scenarios/SCN-02-interactive-vegetation-2.md now gives the character body x (qry:sim.body on Rigid(0)) as -6.0, -6.0, 3.6 and 4.8 m at steps 0, 60, 540 and 600, with the at_step rule of sandbox-control §3 stated. The collider is no longer read back."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-886
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, reference-scenarios/SCN-02-interactive-vegetation.md, export/rig-physics-scene.md, export/compile-pipeline.md, synthesis/grammars/flora-env/03-bushes-grass-flowers.md]
+  description: >-
+    AC-SCN-211.1 and step 22 require the Primitives compile to fail with err:export.constraint_unsupported. The bush of step 6 carries a trigger ellipsoid (flora-env 03 colliders, derived as flora-env 08 section 5.3; semi-axes spread_m / 2 and height_m / 2) when physics is enabled. rig-physics-scene.md section 9 rule 3 checks all collider refusals before any constraint refusal, and rule 3a refuses the Ellipsoid shape with err:export.collider_unsupported, kind ellipsoid, before the trigger rule 3b applies. The first refusal of this scene is therefore err:export.collider_unsupported, not err:export.constraint_unsupported.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Change the expected code in step 22 and AC-SCN-211.1 to err:export.collider_unsupported with details kind ellipsoid, and state that the constraint refusals of DEF-EXP-R3-833 are not reached in this scene. Alternatively state the bush physics flag that removes the ellipsoid, and name the code that results.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 22 in reference-scenarios/SCN-02-interactive-vegetation-3.md and AC-SCN-211.1 in reference-scenarios/SCN-02-interactive-vegetation-2.md now expect err:export.collider_unsupported with details kind ellipsoid (rig-physics-scene §9 rule 3a precedes 3b and the constraint rules). The constraint refusal is stated as not reached in this scene."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-887
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md, synthesis/grammars/flora-env/03-bushes-grass-flowers.md, environments/interaction-physics.md]
+  description: >-
+    AC-SCN-209.3 requires a TriggerEntered event for the bush envelope. The bush is at (-3.0, 0.0, 2.0). Its trigger ellipsoid has semi-axes spread_m / 2 = 0.7 m (spread_m default 1.4, and step 6 overrides only wind_drag_coefficient) and height_m / 2 = 0.55 m, centred at the bush origin plus (0, 0.55, 0). The character path runs along z = 0 with a capsule of radius 0.3 m, so it covers z in [-0.3, 0.3]. The ellipsoid covers z in [1.3, 2.7]. The bodies never overlap, so the event cannot occur and AC-SCN-209.3 cannot hold for a conforming implementation.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Place the bush, set its spread_m or the character path so that the trigger volume is reached (for example a bush at z = 0 or a spread_m override large enough that the ellipsoid reaches z = 0.3 m), and recompute the AC. State the overlap distance in the AC.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Bush placed at (-3.0, 0.0, 0.5) m in step 10 of reference-scenarios/SCN-02-interactive-vegetation.md: the envelope (radii 0.7, 0.55, 0.7 m, centre (-3.0, 0.55, 0.5)) spans z from -0.2 to 1.2 m and overlaps the character capsule (radius 0.3 m on z = 0) by 0.5 m. AC-SCN-209.3 in reference-scenarios/SCN-02-interactive-vegetation-2.md states the event step 119 to 121 and the overlap depth."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-888
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md, environments/incremental.md, environments/scatter.md]
+  description: >-
+    Step 1 sets the chunking to "ChunkConfig default", which is TileSize::M32 (incremental.md section 2, DEFAULT_TILE_M = 32). AC-SCN-208.2 counts the members of tile (0, 0) of 8.0 m by 8.0 m and expects 128 members (2.0 per m^2 over 64 m^2). With the default 32 m tile, tile (0, 0) is 32 m by 32 m and holds about 2048 members. The AC and step 1 contradict each other, and scatter.md requires each spacing and exclusion radius to be at most the tile side.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Set the chunking of step 1 explicitly to TileSize::M8 (the value of ChunkConfig with tile_m = M8 and max_tiles = 65 536), or change the AC to the 32 m tile. State the value in the step payload.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 1 of reference-scenarios/SCN-02-interactive-vegetation.md sets chunking explicitly to tile_m M8 and max_tiles 65536, so tile (0, 0) is 8.0 m. AC-SCN-208.2 in reference-scenarios/SCN-02-interactive-vegetation-2.md uses T = 8.0 m."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-889
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, environments/requirements-scatter.md, environments/scatter.md]
+  description: >-
+    AC-SCN-208.2 requires the member count of tile (0, 0) to lie in 96 to 160. environments/requirements-scatter.md and scatter.md section 4.3 state that density_per_m2 is a nominal rate and that no lower bound on the realized rate is claimed, only the upper bound 4 (1 + r / T)^2 times density_per_m2 times f. A conforming implementation may therefore return fewer than 96 members, and the AC is not guaranteed by the owner's rules.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Replace the AC with a criterion the owner guarantees (the upper bound of scatter.md section 4.3, plus the exact member list of AC-SCN-208.1), or record in ENV a lower-bound rule for the scenario's configuration, and cite it in the AC.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "AC-SCN-208.2 in reference-scenarios/SCN-02-interactive-vegetation-2.md replaced by the owner upper bound of scatter §4.3 (AC-ENV-046.1): at most 551 members for tile (0, 0) of 8.0 m, r = 0.3 m, density 2.0. No lower bound is asserted, as the owner claims none."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-890
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, synthesis/grammars/flora-env/03-bushes-grass-flowers.md, physics/models.md, physics/sim-state.md]
+  description: >-
+    Step 15 starts a sandbox in which "the character, the trees, the bush and the grass are bodies". Scattering the grass rule of step 8 at 2.0 per m^2 over the 64 m by 64 m footprint gives about 8 192 grass members. physics/models.md section 2 represents grass as a Field tier (one vegetation cell per patch, no bodies) or as a Hero tier of one ParticleChain per blade, capped at MAX_HERO_BLADES = 256 per simulation. Neither tier makes every grass member a body, and the scenario does not select a tier or LOD policy. The expected result of sim.init cannot be derived from the owner rules.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    State which grass tier the sandbox uses for the scatter members (and the LOD policy that selects it), correct the sentence "the grass [...] are bodies" to what that tier simulates, and state the expected Initialised counts (bodies, particles, constraints, colliders) for it. Alternatively reduce the grass density so the count stays within MAX_HERO_BLADES, and say so in step 8.
+  raised_by: review-r3-scn-02
+  status: open
+  resolution_evidence: "Step 15 of reference-scenarios/SCN-02-interactive-vegetation-3.md states that the character is the only rigid body, trees and bush are beam chains, and grass is in the Field tier (physics/models §2). The Initialised counts are given by a derivation (bodies 1, particles and constraints from the beam chains, colliders 3 + trunk capsules). Grass blades are not bodies."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: ""
+  confirm_note: "Step 15 of SCN-02-interactive-vegetation-3.md still says the trees and the bush are particle chains and bodies, which contradicts the derivation in the same file (bodies = 1, the character only; tree and bush are beam chains). Correct the sentence to match the derivation."
+- id: DEF-SCN-R3-891
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, environments/model-scene.md, environments/commands-scene.md]
+  description: >-
+    Step 14 gives the character object the payload "asset": "ast_01HZX7MAG7J2YR9WT3NQK6VB8C". environments/model-scene.md defines ObjectContent::Asset { asset: AssetRef, clip, time } and AssetRef is a struct { project: Id<Project>, asset: Id<Asset> }. A bare id does not deserialize into AssetRef, so the cmd:scene.object_add payload of step 14 is wrong against its owner's definition.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Write the asset content as "asset": {"project": "prj_01HZX7M4Q2K9TR5VBN8WJ3GD6C", "asset": "ast_01HZX7MAG7J2YR9WT3NQK6VB8C"} in step 14 and check every other AssetRef in the scenario (none is used elsewhere).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 14 of reference-scenarios/SCN-02-interactive-vegetation-3.md writes the asset as the AssetRef pair { project: prj_01HZX7M4Q2K9TR5VBN8WJ3GD6C, asset: ast_00000000000ZN0000000000009 }. No other AssetRef is used in the scenario."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-892
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, environments/commands-terrain-biome.md, environments/model-terrain-biome.md]
+  description: >-
+    Step 2 gives the terrain source as "TerrainSourceValue flat variant". TerrainSourceValue has only two variants, Authored { grid: HeightField } and Generated { instance, footprint, size }, and no flat variant. HeightField requires origin, cell_m, nx, nz and heights, none of which the step gives. The cliffs value "CliffRule none" is not a CliffRule either: the type has slope_threshold_rad and cliff_layer, with no none variant. The step cannot be executed from its payload, and the expected terrain.sample values of AC-SCN-200.2 depend on the grid chosen.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Give the source as the Authored variant with a literal HeightField covering the 64 m footprint (origin, cell_m, nx, nz, and nx * nz zero heights), the elevation as literal base_m 0.0 and height_scale 0.0, and cliffs as literal slope_threshold_rad and cliff_layer null. Keep the layers and water_level_m literal.
+  raised_by: review-r3-scn-02
+  status: open
+  resolution_evidence: "Step 2 of reference-scenarios/SCN-02-interactive-vegetation.md gives TerrainSourceValue::Authored with a literal HeightField (origin (-32, -32), cell_m 64.0, nx 2, nz 2, heights [0.0, 0.0, 0.0, 0.0]), ElevationSpec literal (base_m 0.0, height_scale 0.0) and CliffRule literal (slope_threshold_rad 0.9, cliff_layer null). Layers are literal: one base layer with material mat_01HZX7MPW3K6RB9TV5QN2XJ4DF (precondition 4 of reference-scenarios/SCN-02-interactive-vegetation.md), because model-terrain-biome §2 requires between 1 and 16 layers, so an empty list is not valid. water_level_m null."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: ""
+  confirm_note: "Step 2 still gives layer 0 min_m -4096.0 and max_m 4096.0. model-terrain-biome section 2 requires the base layer min_m and max_m to equal 0.0 (err:terrain.base_layer_invalid otherwise). Write them as 0.0."
+- id: DEF-SCN-R3-893
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, environments/commands-terrain-biome.md, environments/model-terrain-biome.md]
+  description: >-
+    Step 3 sends cmd:biome.create with value { "id": "bio_...", "name": "meadow", "elevation_m": [0.0, 2.0], "slope_rad": [0.0, 0.5] }. BiomeValue has no id field (the id is allocated by the command, and the Result is Id<Biome>), it requires priority (u16), moisture and temperature, and the four ranges are FieldRange { min, max } structs, not two-element arrays. The payload would be rejected on decode.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Replace the payload with a literal BiomeValue: name, priority, elevation_m as {"min": 0.0, "max": 2.0}, slope_rad as {"min": 0.0, "max": 0.5}, and moisture and temperature as ranges (for example {"min": 0.0, "max": 1.0}). Remove the id, and state how the biome id is obtained (the Result of the command, see DEF-SCN-R3-896).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 3 of reference-scenarios/SCN-02-interactive-vegetation.md gives the BiomeValue literally (name, priority 0, FieldRange structs for elevation_m, slope_rad, moisture and temperature). The id is removed; it is the Result of the command (bio_00000000000ZN0000000000002)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-894
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, environments/commands-scatter.md, environments/scatter.md]
+  description: >-
+    Step 8 gives the ScatterRuleValue with only name, stream_key, members, biomes, density_per_m2, density_field, elevation_m and slope_rad, and writes "the remaining fields are those of environments/scatter.md section 5". The owner states that every payload field is explicit, with no defaults. The missing fields are moisture, temperature, scale, spacing (Spacing.min_distance_m, which the density rule needs: 2.0 * pi * r^2 must not exceed 1, so r must be at most about 0.399 m), cluster, exclusions and allow_submerged. The elevation_m and slope_rad arrays must also be FieldRange structs. The rule cannot be created from the step as written.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Write every ScatterRuleValue field literally in step 8 (spacing.min_distance_m, for example 0.3; scale, moisture, temperature as FieldRange; cluster null; exclusions []; allow_submerged false), and express elevation_m and slope_rad as FieldRange structs.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 8 of reference-scenarios/SCN-02-interactive-vegetation.md writes every ScatterRuleValue field: stream_key Default, FieldRange structs, scale {1.0, 1.0}, spacing min_distance_m 0.3 (2.0 pi 0.3^2 = 0.566 <= 1), cluster null, exclusions [], allow_submerged false."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-895
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/commands.md, synthesis/commands.md, synthesis/grammars/flora-env/08-physics-wind.md]
+  description: >-
+    Steps 15 and 16 (sim.init, sim.reset) use the tree whose wind drag was changed in step 12, but step 12 leaves the instance Pending until its GeneratorEval job completes, and the scenario does not require the job to finish first. The owner specs define no result for a scene build over an instance that is not Current. Step 15's recovery says "wait for the job of step 12" under err:sim.job_active, but that code refers to a sandbox SimJob (physics/commands.md section 3), not to a generator job. An implementer cannot know whether sim.init reads the old or the new drag, or which error to return.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Add a row or a precondition that waits until qry:generator.status is Current for every instance of steps 4 to 12 before step 15. State in the scene-build rules of ENV and PHY what an instance that is not Current contributes (refused with a named code, or built from the last output), and use that code in step 15.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 15 of reference-scenarios/SCN-02-interactive-vegetation-3.md waits until qry:generator.status is Current for the three instances (the job of step 12 has completed) before sim.init. The err:sim.job_active recovery is removed, since a generator job is not a SimJob (sim-jobs §1)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-896
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, data-model/identity.md, data-model/prefixes.md, architecture/contracts.md]
+  description: >-
+    The "fixed identifiers" table gives scene, biome, generator instance, scatter rule, object, asset and export profile ids that cmd:scene.create, cmd:biome.create, cmd:generator.instance_create, cmd:scatter.rule_create, cmd:scene.object_add, cmd:asset.create and cmd:export.profile_create allocate with alloc_authored (contracts section 6.2). The allocated id is a function of the ReplicaId of the envelope and the per-replica counter in ProjectState. The preconditions fix neither (no replica, no id_counters), and the command payloads carry no id, so the listed ids cannot be reproduced and the later rows that name them (terrain.create, biome, scatter, sim and export) cannot be executed as written.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Add to the preconditions the ReplicaId of the envelope (a literal value) and the id_counters of the project, so that the allocation order of steps 1 to 24 yields the listed ids; or change every row to take the id from the Result of the earlier command and list the id values as derived in the scenario run.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Preconditions 8 of reference-scenarios/SCN-02-interactive-vegetation.md fix replica 2026 and an empty id_counters entry. The authored ids of the fixed table are recomputed by the alloc_authored layout of contracts §6.1 and §6.2 (replica in bits 64 to 126, counter in bits 0 to 63) for the allocation order of the steps (counters 0 to 13), and the table gives the counter of each. Every row uses the new ids."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-897
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, synthesis/commands.md]
+  description: >-
+    Steps 5, 6 and 12 and the expected result of step 5 use qry:generator.output with {"document", "instance"} only. synthesis/commands.md defines the parameters as { document, instance, output }, and the output is a named GenValue. The scenario never names the output (for example the tree output that holds the trunk chain, the branch chains and the FoliageWindResponse), so the query cannot be issued and AC-SCN-201.1, AC-SCN-203.1 and AC-SCN-205.1 cannot be checked.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Name the output of each flora library (its GRM output name for the tree, bush and grass) in the scenario, and add it as the output field of every qry:generator.output row. State the FoliageWindResponse output name, which step 5 and step 9 read.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Every qry:generator.output row of reference-scenarios/SCN-02-interactive-vegetation.md (step 5 and step 6) and of reference-scenarios/SCN-02-interactive-vegetation-2.md names the output: parts, physics, colliders, bounds, or wind (GRM envelope fields of flora-env 01 §6, 02 §7, 03 §1.5, 2.4 and 3.3, 08 §7). The FoliageWindResponse output is wind."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-898
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, environments/interaction-physics.md, environments/model-scene.md]
+  description: >-
+    Steps 9 and 10 give "interactive": { "wind": "FoliageWindResponse read in step 5", "trigger": null } and "FoliageWindResponse of the bush output". InteractiveSpec has four fields: wind, trigger, body (Option<PhysicsBody>) and starts_dynamic (bool, required). The payload omits body and starts_dynamic, and the wind value is a textual reference, not a JSON value. The payload cannot be executed without reading the value out of the output and choosing starts_dynamic.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Write the interactive value literally in both rows: the FoliageWindResponse fields copied from the outputs of steps 5 and 6, "body": null, "starts_dynamic": false, and for the bush the literal TriggerSpec (volume as a trigger Collider, event name).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Steps 9 and 10 of reference-scenarios/SCN-02-interactive-vegetation.md write the interactive value: wind copied from the step 5 output, trigger null (tree) or a literal TriggerSpec (bush: volume copied from the bush colliders output, event bush_entered), body null, starts_dynamic false."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-899
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/bodies.md, physics/commands.md]
+  description: >-
+    Step 13 sends physics.body_set with body { motion, kind, mass, material }. PhysicsBody also has the required fields gravity_scale, linear_damping, angular_damping and drag_area, and bodies.md gives their defaults (1.0, 0.0, 0.0, and pi times r^2 of the largest collider radius, computed at body_set time). The row does not state those values, so the stored body and its drag area are not determined by the payload.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Write the four fields literally in step 13 (gravity_scale 1.0, linear_damping 0.0, angular_damping 0.0, drag_area = pi * 0.3^2 as the literal value 0.2827433388230814), or state that the stored defaults apply and say which values result.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 13 of reference-scenarios/SCN-02-interactive-vegetation-3.md writes the PhysicsBody with all seven fields: motion Kinematic, kind Rigid, mass FromDensity, PhysicalMaterial DEFAULT literal (1000.0, 1.0e9, 0.5, 0.6, 0.4, 0.1, 0.002), gravity_scale 1.0, linear_damping 0.0, angular_damping 0.0, drag_area 0.2827433388230814 (pi times 0.3 squared)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-900
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/queries.md, physics/sim-state.md, physics/sandbox-control.md]
+  description: >-
+    Step 19 names "qry:sim.body for the tree's branch body and the bush's stem body" and "qry:sim.events since step 0" without payloads. qry:sim.body takes BodyQueryArgs { body: BodyRef } where BodyRef is Rigid(u32) or Particle(u32) (sim-state.md section 2), and qry:sim.events takes EventsArgs { from_step, limit }. No row says how the branch particle, the stem particle or the character body is identified, and the limit is missing. DEF-PHY-R3-831 covers colliders only; bodies have a BodyId that sandbox-control.md section 2 resolves at command time, and the scenario does not use it.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Name the BodyId of the character body, of the tree's branch particle nearest the path and of the bush stem particle (as they are assigned at build), state how a client obtains them (qry:sim.bodies with its build order), and give the EventsArgs values (from_step 0, a stated limit).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 19 of reference-scenarios/SCN-02-interactive-vegetation-3.md names BodyQueryArgs as Rigid(0) for the character and Particle(p), Particle(s) for the branch and stem, with p and s selected by a stated rule on qry:sim.bodies at step 0; EventsArgs is { from_step 0, limit 4096 } (within MAX_EVENTS_PER_STEP * 64)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-901
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/commands.md, physics/recording-modes.md, architecture/contracts.md]
+  description: >-
+    Step 18 lists the effects of cmd:sim.record_stop as "none". physics/commands.md (record_stop Undo) and recording-modes.md section 2.1 say the recording is stored as an immutable project-store object under its hash and cached in derived. A project-store write is an Effect (contracts section 5, Effect::Store), so the transition does return an effect, and the effect column contradicts the owner.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Set the effects of step 18 to the store effect the owner defines (Effect::Store with a StoreRequest for the recording object, as recording-modes.md specifies), and name the derived cache write as not an effect if the owner so defines it.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 18 of reference-scenarios/SCN-02-interactive-vegetation-3.md lists Store(StoreRequest) for the recording object under its hash (recording-modes §2.4) as the effect; the derived cache copy is stated as not an effect."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-902
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md, physics/recording-modes.md, physics/commands.md]
+  description: >-
+    AC-SCN-210.1 compares the state_hash at step 600 of the replay job with the state_hash at step 600 "of step 18". Step 18 returns SimReceipt::RecordingStopped { hash }, which is the recording hash, not a state hash, and step 18 reads no state hash. ReplayResult names the field final_hash, not state_hash. The value to compare is not named in the row that should produce it.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Name the source of the comparison value: the state_hash returned by qry:sim.state at step 600 (taken in step 17 or 18), or the checkpoint at end_step of qry:sim.recording_info. Use the owner's field name for the replay value (final_hash, with the checkpoint compared at step 600).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "AC-SCN-210.1 in reference-scenarios/SCN-02-interactive-vegetation-2.md compares ReplayResult.final_hash of step 20 with the state_hash that qry:sim.state reported at step 600 in step 17. Step 18 is no longer the source."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-903
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/commands.md]
+  description: >-
+    Step 18 expected failure list includes err:sim.limit_exceeded (details.limit = MAX_RECORDING_BYTES). The owner's error list of cmd:sim.record_stop (physics/commands.md section 3) has err:sim.not_initialised, err:sim.recording_inactive and err:sim.job_active only. The limit is reported by cmd:sim.record_start and by the step that would cross it (recording-modes.md section 2.1), so the scenario names an error the command does not return.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Remove the error from step 18 and state that the limit is checked at cmd:sim.record_start or at the step that crosses it, or add the code to the owner's error list of cmd:sim.record_stop with the owner's rule.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "err:sim.limit_exceeded removed from step 18 of reference-scenarios/SCN-02-interactive-vegetation-3.md. It is listed in step 17 as returned by the sim.step that would cross MAX_RECORDING_BYTES (recording-modes §2.1), which the scenario does not reach."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-904
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md, export/compile-pipeline.md]
+  description: >-
+    Step 21 creates the profile with runtime physics "None". Step 22 says "the first compile attempt uses physics: Primitives", and AC-SCN-211.1 requires that refusal, but no row sends cmd:export.profile_update to set Primitives before the compile, and no row sends the later update back to None. The recovery sentence of step 22 names cmd:export.profile_update, which replaces the whole profile value (export-settings panel and compile-pipeline.md), so the update payload must restate every field of the profile. The sequence of compile attempts is not executable as written.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add explicit rows: profile_update to physics Primitives, compile (refused, see DEF-SCN-R3-886), profile_update to physics None with the complete ExportProfile value, compile (succeeds). Give the complete ExportProfile value in each update.
+  raised_by: review-r3-scn-02
+  status: open
+  resolution_evidence: "Step 22 of reference-scenarios/SCN-02-interactive-vegetation-3.md lists explicit rows: (a) profile_update to Primitives with the complete ExportProfile, (b) compile refused, (c) profile_update to None with the complete ExportProfile, (d) compile succeeds. The update payload is { id, expected_revision, profile } (compile-pipeline §1)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: ""
+  confirm_note: "Profiles P1 and P0 are defined only as the profile of step 21 with runtime.physics changed. The required resolution asks for the complete ExportProfile value in each update, and the notation requires literal payloads. Write both full profiles literally in rows (a) and (c) of step 22."
+- id: DEF-SCN-R3-905
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, export/compile-pipeline.md, frontend/panels/export-settings.md]
+  description: >-
+    Step 23 sends cmd:export.write with a FileToken from the platform folder picker, but the write flow of ui:panel.export_settings.write runs cmd:ui.export_pick_destination and cmd:ui.export_cancel first (frontend/panels/export-settings.md), and the row does not name that command. The scenario's error for an existing folder, err:export.name_collision, is defined by compile-pipeline.md as two outputs sharing a path; an existing destination folder with overwrite false is err:export.destination_exists.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add the cmd:ui.export_pick_destination row before the write, with its payload and result. Replace err:export.name_collision in step 23 with err:export.destination_exists and its recovery (choose another folder or set overwrite true).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 23 of reference-scenarios/SCN-02-interactive-vegetation-3.md adds cmd:ui.export_pick_destination with its request_hash before cmd:export.write (export-settings flow). err:export.name_collision replaced by err:export.destination_exists with the recovery of the flow (pick an empty folder or confirm overwrite)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-906
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, environments/commands-terrain-biome.md, environments/commands-scatter.md]
+  description: >-
+    Two failure rows name codes the owner's command does not return. Step 2 names err:scene.invalid_extent for cmd:terrain.create, whose error list has err:terrain.outside_extent and no scene.invalid_extent, and its recovery ("reduce the terrain grid") does not match. Step 3 names err:scatter.invalid_range for cmd:biome.create, whose error list has err:biome.invalid_range and no scatter code. Contracts section 4 requires each command to list the errors it returns, so the scenario may not use codes outside the list.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Use err:terrain.outside_extent (step 2, with the grid rule of model-terrain-biome.md) and err:biome.invalid_range (step 3) with the recovery each owner's error table states.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 2 of reference-scenarios/SCN-02-interactive-vegetation.md names err:terrain.outside_extent with the grid recovery; step 3 names err:biome.invalid_range with the range recovery. err:scene.invalid_extent and err:scatter.invalid_range are removed from these rows."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-907
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md, architecture/contracts.md, physics/commands.md, export/compile-pipeline.md]
+  description: >-
+    Many payload fields are prose, not JSON values, although the notation says "Payloads are JSON values". Examples: scene chunking, lod and layers ("ChunkConfig default" and similar); the terrain elevation as prose; sim.init config ("SimConfig defaults for the remaining fields"); cmd:export.profile_create sources ("all sources of the document"), runtime.format_version ("current ERF version"), texture_layout ("AtlasLayout default") and the PhysicalMaterial default of step 13; cmd:generator.evaluate limits "defaults" (a string where the limits type is an object); cmd:asset.create tag and PhysicsBody prose; step 9 wind "FoliageWindResponse read in step 5". An implementer must choose values the scenario does not give.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Replace every prose payload field with the literal JSON value, or with a reference to a named default constant that the owner defines (with its value). Keep the notation's rule that a type with fields not reproduced names its defining document.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Prose payload fields replaced by literal values in reference-scenarios/SCN-02-interactive-vegetation.md and reference-scenarios/SCN-02-interactive-vegetation-3.md: chunking { tile_m M8, max_tiles 65536 }, lod { mode Exact, thresholds_px [0.5, 4.0] }, layers = the default partition of depth-render §1.3 with its three bands and bounds stated, terrain grid and elevation literal, sim.init config = SimConfig::default_config literal, export sources, format_version {1, 0}, texture_layout AtlasLayout literal, PhysicalMaterial DEFAULT literal, generator evaluate limits null, AssetRef literal. The wind and trigger values are copies of earlier receipts, stated as such."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-908
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, reference-scenarios/SCN-02-interactive-vegetation.md]
+  description: >-
+    AC-SCN-205.1 has two clauses: the drag coefficient after step 12 (verifiable after the generator job) and the sandbox body of the tree after sim.reset (step 16). TEST-SCN-200 runs steps 1 to 14 only and lists AC-SCN-205.1, so it cannot observe the sim.reset clause. TEST-SCN-205 runs steps 15 to 20 and does not list AC-SCN-205.1. The second clause is therefore not verified by any test as listed.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Split AC-SCN-205.1 into a generator clause (verified by TEST-SCN-200) and a sandbox clause (verified by TEST-SCN-205), and list each AC under the test that runs its steps. Name how the sandbox body's drag area and coefficient are read (qry:sim.body on the tree body, see DEF-SCN-R3-900).
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "AC-SCN-205.1 (generator clause, TEST-SCN-200) and AC-SCN-205.3 (sandbox clause, TEST-SCN-205) in reference-scenarios/SCN-02-interactive-vegetation-2.md. TEST-SCN-200 and TEST-SCN-205 list the ACs of the steps they run, and AC-SCN-207.2 is moved to TEST-SCN-205."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-909
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, frontend/viewport/overlays-inspection.md]
+  description: >-
+    REQ-SCN-202 states that the Part inspection of step 5 shows each part of the tree in a distinct categorical colour. AC-SCN-202.1 asserts only that the canonical render matches a golden record byte for byte. The golden record does not establish distinct colours, and the golden is whatever the first run produced. Nothing in the AC tests the statement, and overlays-inspection.md section 3.3.2 defines the colour assignment that would be checked.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add an exact AC that the part colour of each part id of the tree output (from qry:generator.output) is distinct, and that the colour equals the section 3.3.2 palette entry for that part id. Keep the golden AC as the second criterion.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "AC-SCN-202.2 added in reference-scenarios/SCN-02-interactive-vegetation-2.md: each part id p of the three instances is coloured by overlays-inspection §3.3.2 (PART_BASE[(p-1) mod 7], variant ((p-1) div 7) mod 2), exact. AC-SCN-202.1 golden kept as the second criterion."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-910
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md, source-brief.md]
+  description: >-
+    Brief section 21 asks to "inspect their structures" for the tree, bush and grass. Step 5 inspects only the tree (Part mode), and no requirement or AC covers the bush's stems or the grass's blades. The inspection of the bush and grass structures is therefore not specified.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add the Part-inspection rows for the bush and the grass instance (cmd:viewport.set_inspect and qry:generator.output with their output names), and add a requirement and AC for each, or state in the scenario why the brief's plural is met by the tree.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 5 of reference-scenarios/SCN-02-interactive-vegetation.md inspects the bush and the grass in Part mode with qry:generator.output for their parts; REQ-SCN-202 statement and AC-SCN-202.2 in reference-scenarios/SCN-02-interactive-vegetation-2.md cover the three instances."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-911
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, reference-scenarios/SCN-02-interactive-vegetation-2.md, source-brief.md, export/compile-pipeline.md]
+  description: >-
+    Brief section 21 asks to "export their runtime representations" (tree, bush and grass). The package of steps 21 to 23 has only the scene (RuntimePackage with assets [] and scenes [scn]), and AC-SCN-211.2 checks only that the manifest lists one scene and validates. No AC checks that the tree, bush and grass representations (or the scatter members) are in the package, so the clause is not verified.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add an AC that the manifest of qry:export.package lists the entries for the tree, bush and grass instances (or the scatter members of the grass rule) with their content hashes, and state the expected entry count per object.
+  raised_by: review-r3-scn-02
+  status: open
+  resolution_evidence: "AC-SCN-211.3 added in reference-scenarios/SCN-02-interactive-vegetation-2.md: the SceneDecl of the manifest holds the objects tree_01, bush_01 and character_01 with their bounds_m, and one biome entry meadow. Grass scatter members are verified by TEST-SCN-204 only, because the SceneDecl of rig-physics-scene §8 has no scatter entry."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: ""
+  confirm_note: "AC-SCN-211.3 checks tree_01, bush_01 and character_01 only: no grass entry or scatter member and no content hashes. The required resolution asks for the package entries of tree, bush and grass (or the grass scatter members) with their content hashes. Add them, or state how the grass representation is verified in the package with its hashes."
+- id: DEF-SCN-R3-912
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, traceability/identifiers.md]
+  description: >-
+    The scenario header says tests are "TEST-SCN- followed by the two-digit scenario number", but the file defines TEST-SCN-200 to TEST-SCN-208. identifiers.md section 2.1 requires at least three digits, so a two-digit form would be invalid, and the header does not match the numbers used. The rule that names the form is wrong.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Correct the header to state the form the file uses (TEST-SCN-<NNN> with three digits, the test numbers allocated from the requirement block of the scenario), and check the header against identifiers.md section 2.1.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Header of reference-scenarios/SCN-02-interactive-vegetation.md states the test form TEST-SCN-<NNN> with three digits and names TEST-SCN-200 to TEST-SCN-208 (identifiers §2.1)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-913
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md, synthesis/grammars/flora-env/03-bushes-grass-flowers.md]
+  description: >-
+    REQ-SCN-204 states that the grass output of step 7 has blade placements inside the scatter tile of the grass rule. AC-SCN-204.1 checks only that one "blade tile of 1.0 m by 1.0 m" holds 1 to 40 blades. "Blade tile" is not a term of the owner specs in this scenario, and no criterion checks that placements lie inside the tile. The statement and the AC do not match.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Name the grass output and the tile it is evaluated over (the scatter tile of step 8, with its size from DEF-SCN-R3-888), and add an exact AC that every placement lies in the tile bounds, with the blade count of that tile stated as the owner's value for seed 1001.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "AC-SCN-204.1 in reference-scenarios/SCN-02-interactive-vegetation-2.md rewritten: the grass output parts (one Polyline per blade) hold 1 to 40 blades, and every blade's first point lies inside the grass output bounds. The blade tile term is removed."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-914
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md]
+  description: >-
+    Step 6 says the bush is generated "at the origin plus (-3.0, 0.0, 2.0) m", but a generator instance has no placement; the placement is step 10. The sentence can be read as a second placement with the bush at (-3, 0, 2) and the origin, which is ambiguous.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    Change step 6 to say that the instance is generated at the origin of its own space, and that its placement is step 10.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Step 6 of reference-scenarios/SCN-02-interactive-vegetation.md says the instance is generated in the origin of its own space; its placement is step 10."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-915
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md]
+  description: >-
+    Precondition 5 makes ui:ws.procedural_synthesis the active workspace, but step 1 operates in ui:ws.scene_composition and no row switches workspaces. The workspace of each step is therefore undefined.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    Add a workspace-switch row (ui:ws.scene_composition) before step 1, or name the workspace each step uses in its ui: column.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "Precondition 6 of reference-scenarios/SCN-02-interactive-vegetation.md names ui:ws.scene_composition for steps 1 to 20; steps 21 to 23 name ui:ws.export_compilation in their ui column."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02
+- id: DEF-SCN-R3-916
+  documents: [reference-scenarios/SCN-02-interactive-vegetation-2.md]
+  description: >-
+    REQ-SCN-212 and AC-SCN-212.1 require the canonical render of "the scene at the end of step 20". Step 20 changes no state, and the spec does not state whether the canonical render reads the sandbox pose at step 600 (bodies moved by the wind) or the authored and generated state only. The golden image therefore depends on an undefined input.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    State the render input of the golden (the authored and generated state, or the sandbox pose at step 600 as a named state), and cite the owner's rule that makes it so.
+  raised_by: review-r3-scn-02
+  status: resolved
+  resolution_evidence: "AC-SCN-212.1 in reference-scenarios/SCN-02-interactive-vegetation-2.md states the render input: the document state at the head revision (authored and generated content); the sandbox pose at step 600 is not an input, by contracts §2 rule 1 (pure function of explicit inputs)."
+  resolved_by: fix-r3-scn-02
+  reviewed_by: verify-r3-scn-02

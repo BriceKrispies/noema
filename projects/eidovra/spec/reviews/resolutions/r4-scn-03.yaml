@@ -1,0 +1,47 @@
+# Round-4 convergence resolutions for area SCN, files reference-scenarios/SCN-03-*.md (label conv-r4-scn-03).
+# Format: identifiers.md section 7. Only conv-r4-scn-03 writes this file.
+# Work list (spec/reviews/routing/r4-scn-03.txt): section A (validator errors) none; section B (open deficiencies) none
+# assigned to this area; section C (R10 rulings) R10.4 and R10.2 name SCN files ("all"); section D none located in these files.
+
+- id: R10.4
+  status: resolved
+  resolution_evidence: >-
+    Panel ids in spec/reference-scenarios/SCN-03-environment-synthesis-2.md now use only the registry ids of
+    spec/frontend/application-shell/panel-registry.md. Steps 38, 40, 41 and 42 named the non-registry sub-ids
+    ui:panel.export_settings.targets, .compile, .package, .validate and .write; they now name ui:panel.export_settings and the
+    section or action in prose. Step 26 names ui:panel.scene_settings (wind section); step 27 names ui:panel.depth_layers (band list);
+    step 28 names ui:panel.scene_settings (atmosphere section). Entry DEF-UI-R3-846 in the "Deficiencies raised" list of
+    spec/reference-scenarios/SCN-03-environment-synthesis-3.md is updated to cite these rows. Checked: every ui:panel id in SCN-03-*.md
+    is a registry row (grep of the registry against the three files, zero misses after the change).
+  resolved_by: conv-r4-scn-03
+  reviewed_by: confirm-r4-scn-03
+
+- id: R10.2
+  status: resolved
+  resolution_evidence: >-
+    Checked the amended identifiers the SCN-03 files use against contracts.md section 5 (eff rows), section 14 and ADR-0017:
+    Effect::Job, Effect::Emit, JobKind::Compile, JobKind::SimRun and JobKind::CanonicalRender are names that ADR-0017 and contracts
+    section 14 list; SceneObjectKind::Light follows rulings R9.1 (ENV scene object, not a Document table). No identifier in the
+    three files needed a text change for R10.2. Files unchanged for this item.
+  resolved_by: conv-r4-scn-03
+  reviewed_by: confirm-r4-scn-03
+
+- id: DEF-EXP-R4-810
+  documents: [export/compile-pipeline.md, reference-scenarios/SCN-03-environment-synthesis-2.md]
+  description: >-
+    export/compile-pipeline.md names ui:panel.export_settings sub-ids as Surfaces of its commands: ui:panel.export_settings.add_profile,
+    .sources, .targets, .delete_profile, .compile, .profiles, .write, .package and .validate (lines 627 to 770). The panel registry
+    (spec/frontend/application-shell/panel-registry.md, ruling R10.4) is the only list of ui:panel ids and has one row,
+    ui:panel.export_settings. The nine sub-ids are not registry rows, so the Surfaces lines name ids no document defines.
+    SCN-03 step 38 to 42 were corrected by conv-r4-scn-03 to use the registry id and a section name in prose.
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    Replace each ui:panel.export_settings.<section> in the Surfaces lines of export/compile-pipeline.md with ui:panel.export_settings
+    and name the section or action in prose (for example "the targets section of ui:panel.export_settings"), or add registry rows
+    for the sections through UI. Keep the MCP and CLI surface names unchanged.
+  raised_by: conv-r4-scn-03
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

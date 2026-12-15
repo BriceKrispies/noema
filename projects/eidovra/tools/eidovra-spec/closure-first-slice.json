@@ -1,0 +1,40 @@
+{
+  "name": "first-slice",
+  "task": "WG-6695",
+  "description": "Closure of the first runnable slice: the RAS palette model, cmd:sprite.create and what it depends on, the view model of ui:statusbar.app, the timer wake effect.",
+  "decision_tables": [
+    "cmd:sprite.create"
+  ],
+  "behaviour_fields": {
+    "cmd:sprite.create": [
+      "Gating",
+      "Effects",
+      "Limits"
+    ]
+  },
+  "text_tables": [
+    "ui:statusbar.app",
+    "ui:panel.palette_remap"
+  ],
+  "blocks": [
+    "palette.name_ok",
+    "palette.new",
+    "palette.default",
+    "transition.wake",
+    "ui.statusbar.saving",
+    "gen.SpriteCreate",
+    "gen.PaletteName",
+    "gen.PaletteEntry"
+  ],
+  "generators": {
+    "cmd:sprite.create": "gen.SpriteCreate",
+    "type:PaletteName": "gen.PaletteName",
+    "type:PaletteEntry": "gen.PaletteEntry"
+  },
+  "kernel_images": [
+    "Id<T>",
+    "OrdMap<K, V>",
+    "usize",
+    "[T; N]"
+  ]
+}

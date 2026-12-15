@@ -1,0 +1,132 @@
+# Round 3 convergence, label conv-r3-mcp. Scope: MCP files spec/mcp/ and AUTO files spec/automation/, new ADRs 0815 and 0816, amended ADR-0805 and ADR-0811. Resolutions of the MCP and AUTO deficiencies on the round-3 work list, and new deficiencies for other owners numbered from 500. The validator errors of the A items (SCN-05, ui:panel.mcp, ui:menu.help.mcp_status, cmd:sim.run references) are removed; python tools/specval.py --check --area MCP and --area AUTO report 0 errors. DEF-MCP-R1-029 is not resolved here (see the final report of the round; the test vector needs the reference implementation).
+- id: DEF-MCP-R1-027
+  status: resolved
+  resolution_evidence: "spec/mcp/hosting.md §5: Chrome page re-read 2026-12-07 with its update note (2025-09-29) and its Chrome 138 and 142 statements; Firefox rewritten from the MDN page (last modified 2026-08-12, permissions local-network and loopback-network, WebSockets listed, no Firefox version stated); Safari rewritten from WebKit PR 76405 (opened 2026-10-09, last push 2026-10-23, open, no shipping claim); the unverified Firefox bug and version claims removed; the mixed-content statement narrowed to what the Chrome page states. §4.3 step 2 and REQ-MCP-036 / AC-MCP-036.1 carry no Private Network Access header. spec/decisions/ADR-0805.md Decision and Consequences amended (header withdrawn, back-pointer to ADR-0813). spec/mcp/tests.md platform matrix paragraph names the Firefox and Safari open verification."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-ARCH-R2-101
+  status: open
+  confirm_note: "Reopened: AgentQueryResult (core crate eidovra-agent) has an Audit variant holding AuditPage, but AuditPage and AuditEntry are host state (agent-sessions.md section 6.1 and the AuditPage placement line). Rulings R1.1 requires every type inside QueryResult to live in a core crate. Place the audit page types in a core crate, or answer qry:agent.audit through a host-answered result type outside AgentQueryResult."
+  resolution_evidence: "spec/mcp/agent-sessions.md §9 new headings type:AgentCommand (Open, Close), type:AgentQuery (Session, Sessions, Audit), type:AgentQueryResult (Session, Sessions, Audit), type:AuditPage, each with Owner MCP and placement in eidovra-agent (ADR-0107, rulings R1.1); spec/mcp/_interfaces.md ARCH row names them by identifier. type:AgentSession was already defined in agent-sessions.md §9 and is changed by the DEF-MCP-R2-792 and DEF-MCP-R2-793 entries."
+  resolved_by: conv-r3-mcp
+  reviewed_by: ""
+- id: DEF-AUTO-R2-957
+  status: resolved
+  resolution_evidence: "spec/automation/cli.md §2: the cli actor holds Human base rights minus every host.* capability and runs only with the ccr_ credential (host-hardening.md K1, K3); a run without it is cli-unauthenticated with no authority. The pair-host row is removed from cli.md §4.5 and pairing is a native-app function of the user actor (spec/mcp/hosting.md §8, security.md M-12). spec/automation/headless.md §2 step 4 and §9 and spec/automation/index.md §4 no longer name pair-host. spec/decisions/ADR-0816.md decision 1 and 3; ADR-0811 amended."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R2-734
+  status: resolved
+  resolution_evidence: "spec/mcp/agent-sessions.md §5.1: no per-envelope checkout (the earlier sentence is gone); the binding is stated to be set once, by agent.open (§8 step 6), removed by agent.close, changed by no other command, and never sent as branch.checkout; §7.2 states that promote composes cmd:branch.fast_forward."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R2-792
+  status: resolved
+  resolution_evidence: "spec/mcp/agent-sessions.md §8 cmd:agent.open: algorithm steps 1 to 8 apply the required ScopeArg (missing is err:app.invalid_payload), G9 before any grant rule (Host scope is err:permission.invalid_scope), G8b for the bootstrap actor (profile is a GrantPolicy key, else err:permission.invalid_name, no explicit capability), the session limit and token key check, the session insert with profile and scope, and the installation of the granted set in the same transition (a refused opening installs nothing); Errors lists the codes. §9 AgentOpenPayload and AgentOpenResult carry profile and scope; AgentSession and AgentSessionView record profile and scope (CI-SEC-08). spec/mcp/security.md §3.1 and REQ-MCP-042 aligned. spec/decisions/ADR-0815.md decisions 4 and 5."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-AUTO-R2-790
+  status: open
+  confirm_note: "Reopened: cli.md section 4.6 (lines 113 to 116) still says the CLI holds the profile grants and that unaccepted assets are kept out by the profile; under the Human base rights of ADR-0816 the cli actor holds export.unaccepted, so the sentence is wrong and contradicts the no-profile rule. automation/_interfaces.md SEC row (line 20) and CI-AUTO-04 (line 51) still name a profile for the cli and sdk actors. Remove the profile statements and state the base-rights consequence for unaccepted export."
+  resolution_evidence: "spec/automation/cli.md §2: Human trust needs the ccr_ credential (K1, K3), a run without it is cli-unauthenticated with no authority, the authority is the Human base rights minus host.*, and the --profile option is removed (the profile sentence is replaced by the base-rights rule that SEC accepts). spec/automation/cli.md §9 aligned. spec/automation/sdk.md §2 Authority paragraph: the in-process client runs as actor sdk with Human base rights minus host.*; a connected SdkRun is actor sdk under the same credential rule (K3, C7). spec/decisions/ADR-0816.md decisions 1, 2 and 4; ADR-0811 consequence on profiles recorded as withdrawn (ADR-1017 item 5). This closes the AUTO part of DEF-SEC-R1-001."
+  resolved_by: conv-r3-mcp
+  reviewed_by: ""
+- id: DEF-MCP-R1-046
+  status: resolved
+  resolution_evidence: "python tools/specval.py --check --area MCP reports 0 errors. spec/mcp/_interfaces.md and spec/mcp/hosting.md use ui:panel.mcp_operations (defined by spec/frontend/panels/mcp-operations.md); the optional ui:menu.help.mcp_status is no longer an identifier reference (DEF-UI-R2-676 is cited as text); SCN-05 is replaced by the DEF-SCN-R2-679 pointer in spec/mcp/_interfaces.md, spec/mcp/hosting.md and spec/mcp/worked-session.md. No cmd:sim.run identifier is referenced in spec/mcp or spec/automation."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-AUTO-R1-022
+  status: resolved
+  resolution_evidence: "python tools/specval.py --check --area AUTO reports 0 errors. spec/automation/_interfaces.md line of SCN-05 now cites the DEF-SCN-R2-679 pointer; cmd:sim.run is no longer referenced as an identifier."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R1-048
+  status: resolved
+  resolution_evidence: "spec/mcp/security.md REQ-MCP-031 and AC-MCP-031.2 return err:permission.bind_refused for a non-loopback address; F-2 and F-3 return err:permission.path_refused; err:agent.invalid_arguments is kept for argument shape only (spec/mcp/tool-generation.md §5 step 5). spec/mcp/worked-session.md containment rows (export path refusals, 7 export and the rejected export row) now name err:permission.path_refused."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R1-049
+  status: resolved
+  resolution_evidence: "spec/mcp/security.md §2 and §3 use the SEC names and profiles (write.agent, read.permission, read.agent, read.diag, export.unaccepted, host.user) and the capabilities.md §9 profiles (exporter is author plus write.export); spec/mcp/resources.md agent.read replaced by read.agent; the user-confirmation step for ExportUnaccepted is stated in spec/mcp/security.md §3.3 as the native app dialog that issues a Manual grant as the user actor. spec/mcp/index.md and protocol.md use export.unaccepted. CI-MCP-06 in spec/mcp/_interfaces.md already records the SEC names."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R1-300
+  status: resolved
+  resolution_evidence: "MCP side: spec/mcp/hosting.md §8 names the host status read as qry:agent.bridge (host-answered, BridgeState, no token or digest) and the pairing changes as cmd:agent.pair_browser and cmd:agent.unpair_browser, which is the ADR-0960 read-by-qry and write-by-cmd rule; spec/mcp/tool-generation.md §8 now gives the pairing commands and qry:agent.bridge the host.user capability (security.md M-12), not host.clock, host.effects and write.diag. The panel file is UI's; its wording is raised as DEF-UI-R3-500."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-ARCH-R2-104
+  status: resolved
+  resolution_evidence: "spec/decisions/ADR-0816.md decision 5: eidovra-sdk is the in-process automation client library (remote transports inside it, automation/sdk.md §2); eidovra-headless is the binary target of boundary crate eidovra-cli (crate-graph §2.2, ARCH-LINT-001), not a separate crate, and eidovra-sdk does not depend on it. spec/automation/sdk.md §2 Crate placement paragraph and spec/automation/cli.md §1 state the same."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R2-130
+  status: open
+  confirm_note: "Reopened: generic-tools.md line 316 still composes export_metadata.accepted, a field EXP does not define. The EXP field is ExportMeta.acceptance (AcceptanceState, value Accepted, compile-pipeline.md). Name that field in the composition."
+  resolution_evidence: "DEF-EXP-R2-130 is answered by spec/export/compile-pipeline.md type:ExportMeta, field acceptance: AcceptanceState (Accepted). the export-metadata step of spec/mcp/worked-session.md names asset_set_export_metadata with export_meta.acceptance = Accepted; the accepted flag is removed from the tool argument list. spec/mcp/_interfaces.md DATA row names ExportMeta.acceptance."
+  resolved_by: conv-r3-mcp
+  reviewed_by: ""
+- id: DEF-MCP-R2-790
+  status: resolved
+  resolution_evidence: "spec/mcp/tool-generation.md §5 step 8 and §3.2: a denied command or query returns err:permission.denied with no details; the destructive refusal keeps reason destructive_not_allowed and no capability detail. spec/mcp/security.md §3.2 states that the refusal names neither the capability nor the target (the capability is only in the AuthorizationDenied audit record). spec/mcp/worked-session.md refused-permission row has no details. spec/mcp/_interfaces.md SEC rows updated. AC-SEC-002.5 and TEST-SEC-072 remain SEC's host-side verification."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R2-791
+  status: resolved
+  resolution_evidence: "spec/mcp/security.md §2.1 M-13 (cmd:branch.merge, generated tool branch_merge, needs write.branch and branch.merge on the destination branch) and M-14 (a call whose reserved key confirmed is true needs destructive.confirm). spec/mcp/tool-generation.md §3.2 adds the reserved key confirmed (boolean, default false) and §5 step 8 applies M-14. Names follow capabilities.md §8.1 and the §9 profiles (normalised across spec/mcp and spec/automation)."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R2-793
+  status: resolved
+  resolution_evidence: "spec/mcp/agent-sessions.md §2.2 to §2.4: the TokenRecord (host-hardening.md §2.1) is the only stored form, keyed by blake3::derive_key(eidovra.token.v1, raw bytes); the agent token travels only in the Authorization header (T7) and never as a tool argument; stdio uses the connection binding of §2.4. AgentSession stores the record key, no token hash (§9). spec/mcp/security.md §4.2 all three token rows use eidovra.token.v1 and the TokenRecord key; spec/mcp/hosting.md §4.3 and §8 use the TokenRecord and eidovra.token.v1. spec/mcp/tool-generation.md §3.2 and §5, spec/mcp/generic-tools.md and spec/mcp/worked-session.md remove the agent_session argument. spec/decisions/ADR-0815.md decision 3."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R2-910
+  status: resolved
+  resolution_evidence: "spec/mcp/hosting.md §4.3 and §8 and spec/mcp/_interfaces.md UI rows name ui:panel.mcp_operations; no ui:panel.mcp reference remains in spec/mcp or spec/automation (python tools/specval.py --check --area MCP reports 0 errors)."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-AUTO-R2-821
+  status: resolved
+  resolution_evidence: "spec/automation/headless.md AC-AUTO-009.1 restated on decoded pixels: for each request of the golden corpus (the four views listed in the criterion), the headless PNG decodes to pixels equal to the golden with the same GoldenKey, compared as ADR-1112 rule 2 and AC-VER-009.6 state. The PNG byte identity stays in EXP REQ-EXP-010 only. The corpus size in the deficiency (40 requests) does not match the four views the AC names; the AC keeps its own corpus list."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-AUTO-R2-738
+  status: resolved
+  resolution_evidence: "spec/automation/cli.md §4.5 table: row autosave flush names autosave.run (PER) as its headless form, with the Host trust note (host.clock, SEC M-6): the cli actor is refused with err:permission.denied and no details, and the command runs only for an actor that holds host.clock."
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-UI-R3-500
+  documents: [frontend/panels/mcp-operations.md, mcp/hosting.md]
+  description: "The MCP panel file describes the host status as an MCP-owned host state read through the boundary and the pairing and unpairing as host actions that are not commands. ADR-0960 requires panels to read through qry: identifiers and to write through cmd: identifiers. MCP now names the status read as qry:agent.bridge and the pairing changes as cmd:agent.pair_browser and cmd:agent.unpair_browser (mcp/hosting.md §8)."
+  severity: medium
+  subsystem: UI
+  required_resolution: "In frontend/panels/mcp-operations.md, name the status read as qry:agent.bridge (type BridgeState, host-answered) and the pairing and unpairing actions as cmd:agent.pair_browser and cmd:agent.unpair_browser, with the Pair control enabled only for the user actor. Name ui:panel.mcp_operations as the panel identifier, and remove any host action that is not a command."
+  raised_by: conv-r3-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R3-500
+  documents: [security/capabilities.md, mcp/security.md, decisions/ADR-0815.md]
+  description: "MCP now carries an agent session on stdio by a connection binding that is made by the connection's own agent.open and held as connection state outside AppState (agent-sessions.md section 2.4). SEC's connection layer (security.md section 1 and capabilities.md section 3.1) does not state this binding, and host-hardening.md T7 says tokens travel only in the Authorization header, which stdio does not have."
+  severity: medium
+  subsystem: SEC
+  required_resolution: "SEC confirms or amends the stdio connection binding of ADR-0815 decision 2 in its connection model (capabilities.md section 3.1 and host-hardening.md section 2), and states that the bootstrap actor's authority is the only authority of a stdio connection before its agent.open. SEC also confirms that agent.open takes the profile name and the required ScopeArg as its payload (grants.md G8b and G9), as ADR-0815 decision 4 uses them."
+  raised_by: conv-r3-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R3-501
+  documents: [security/_interfaces.md]
+  description: "The SEC interface row CI-SEC-22 still records that MCP derives the agent token with the context eidovra.agent-token.v1 and passes it as the agent_session tool argument, and that MCP's agent session has a token hash of its own. ADR-0815 withdraws both: the token travels only in the Authorization header and is keyed as the SEC TokenRecord under eidovra.token.v1."
+  severity: medium
+  subsystem: SEC
+  required_resolution: "SEC updates the CI-SEC-22 row of security/_interfaces.md to the ADR-0815 carriage and context, and confirms that the TokenRecord kinds Agent and Discovery carry the session actor and the bootstrap actor as host-hardening.md section 2 states."
+  raised_by: conv-r3-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

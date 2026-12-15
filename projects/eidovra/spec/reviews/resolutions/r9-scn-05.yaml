@@ -1,0 +1,18 @@
+- id: DEF-SCN-R8-602
+  status: resolved
+  resolution_evidence: >-
+    spec/reference-scenarios/SCN-05-autonomous-mcp-3.md, step 2 row: the Command or query column is one command envelope under the
+    bootstrap actor `bootstrap` whose only command is `cmd:agent.open` with the AgentOpenPayload of the call (no transaction, no
+    `cmd:branch.create`); the transition creates branch `B` (`agent/creatures-a-3f9c01ab` from `main` at `R0`) and the session,
+    binding and grants together, per agent-sessions.md section 3.1 and section 8 steps 4 to 7. The State transition, Expected
+    observable result and Failure columns keep their values (err:branch.name_exists and err:permission.invalid_name are the
+    errors of cmd:agent.open in agent-sessions.md section 8). spec/reference-scenarios/SCN-05-autonomous-mcp.md: actors list
+    (the connection acts as the reserved actor `bootstrap`, trust none, no grants, security/capabilities.md section 3.1; the
+    `mcp-boot-<R_boot>` actor is withdrawn, ADR-0818 decision 5); precondition P1 (the bootstrap actor holds no grants, its
+    only permitted command is `cmd:agent.open` under rule G8b, agent-sessions.md sections 1 and 3.1, security.md section 1; no
+    `write.agent` or `write.branch`); the definition of `B` (created by `cmd:agent.open` in step 2, not by `cmd:branch.create`);
+    Step-to-MCP index row 2 (`agent_open` sends the single command `cmd:agent.open` under the bootstrap actor).
+    spec/reference-scenarios/SCN-05-autonomous-mcp-2.md: traceability row for step 2 lists `cmd:agent.open` as the sole command.
+    The MCP-side map of section 10 of mcp/worked-session.md is not an SCN file and stays with DEF-MCP-R8-765.
+  resolved_by: conv-r9-scn-05
+  reviewed_by: confirm-r9-scn-05

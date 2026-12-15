@@ -1,0 +1,16 @@
+{
+  "cmd": [
+    "C:\\Users\\Brice\\AppData\\Local\\Temp\\claude\\s\\315110824485\\scratchpad\\wg6834\\noema-app-soak.exe",
+    "window",
+    "--size",
+    "1920x1080",
+    "--drive",
+    "C:\\Users\\Brice\\AppData\\Local\\Temp\\claude\\s\\315110824485\\scratchpad\\wg6834\\soakD12\\run.trace",
+    "--frames",
+    "520"
+  ],
+  "rc": 0,
+  "wall_s": 81.5,
+  "peak_job_bytes": 422420480,
+  "killed": null
+}

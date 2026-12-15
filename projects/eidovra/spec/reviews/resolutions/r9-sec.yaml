@@ -1,0 +1,135 @@
+- id: DEF-SEC-R8-335
+  status: resolved
+  resolution_evidence: >-
+    security/threat-model.md REQ-SEC-035 statement now names the registry key `user_authored` of each type
+    (identifiers.md section 8, data-model/annotations.md section 2) and the owner rule of annotations.md section 1.
+    AC-SEC-035.1 criterion reads the key `user_authored` for each type, splits (a) over the agent-visible result types
+    and (b) over every type of the registry, and names the annotated field that each of the five categories must find
+    (DATA's asset name, note and validation message; ASE's layer name; PER's import report). security/tests.md
+    TEST-SEC-062 method reads the same key. security/_interfaces.md CI-SEC-26 is closed (status row added, round 9).
+    The owners' annotations that AC-SEC-035.1 still needs are raised as DEF-ASE-R9-602, DEF-EDIT-R9-603 and
+    DEF-PER-R9-604 below.
+  resolved_by: conv-r9-sec
+  reviewed_by: confirm-r9-sec
+- id: DEF-SEC-R8-601
+  status: open
+  confirm_note: "The PermissionChanged paragraph does not match the SecurityEvent variant in security/audit-and-secrets.md section 2.1. The variant has the fields caller, command, capability, scope and removed_count, and no concerned-actor field, but the paragraph says 'concerned actor host'. It also never states the value of command or scope, which an implementer needs to build the record. Name the command string and the ScopeRecord value for the key change, drop the concerned-actor wording, then reconfirm."
+  resolution_evidence: >-
+    security/audit-and-secrets.md section 3: the preference table gains the row `mcp.allow_destructive` (Rust field: the
+    boolean of the start-up input of each MCP connection, mcp/security.md section 3.2; unit and type: JSON boolean
+    true or false, default false), and the section states that the key is not a preference and that PLAT owns its store,
+    default and load path (platforms/native-host.md section 10.2). A new paragraph states that a value which is not the
+    JSON literal true reads as false with no error to the caller (the native-host.md section 10.2 validation rule), and that
+    a read finding the value changed records PermissionChanged (caller host, capability mcp.allow_destructive,
+    removed_count zero) before the new value applies, so every change of the key is a recorded security event.
+  resolved_by: conv-r9-sec
+  reviewed_by: ""
+- id: DEF-SEC-R8-631
+  status: open
+  confirm_note: "The library-entry resolution is stated, but its two dependencies are still open. project_of_library is not defined by PER (DEF-PER-R9-600). The refusal order does not agree with AC-PER-118.1, which still says every agent library envelope returns err:branch.library_scope, while capabilities.md section 4.3 step 2 gives err:permission.denied for an agent without the project-scope grant (DEF-PER-R9-601). The resolution also says PER states the refusal order in the same terms, which is not yet true. Reopen this item until PER closes DEF-PER-R9-600 and DEF-PER-R9-601, then reconfirm."
+  resolution_evidence: >-
+    security/capabilities.md section 4.3 step 2 rewritten: Document uses project_of(&ProjectState, id); any other T uses
+    owner_of(&ProjectState, id) and project_of(&ProjectState, document) (persistence/target-resolution.md REQ-PER-130);
+    owner_of gives None for Revision and Checkpoint, which are unresolved for agents. A new bullet states how a library
+    entry (persistence/library-scope.md section 1 rule 1) resolves to project scope through project_of_library, which PER
+    must name (DEF-PER-R9-600), and that an agent without the library command's project-scope grant gets
+    err:permission.denied while an agent with it reaches err:branch.library_scope. security/_interfaces.md Consumes row
+    for PER and the CI-SEC-11 status row cite REQ-PER-130 and record CI-SEC-11 as resolved for owner_of and project_of.
+    The PER-side function and the PER-side refusal-order statement are raised as DEF-PER-R9-600 and DEF-PER-R9-601.
+  resolved_by: conv-r9-sec
+  reviewed_by: ""
+- id: DEF-SEC-R8-617
+  status: resolved
+  resolution_evidence: >-
+    security/grants.md section 4.1 step 2: the placeholder "PLAT names the variant" is replaced by
+    Clipboard(ClipboardRequest::Read(_)), cited to platforms/types.md section 1 and ClipboardRequest::reads_clipboard
+    (AC-PLAT-036.3). security/_interfaces.md CI-SEC-28 status row records the PLAT resolution.
+  resolved_by: conv-r9-sec
+  reviewed_by: confirm-r9-sec
+- id: DEF-PER-R9-600
+  documents: [persistence/target-resolution.md, security/capabilities.md, security/_interfaces.md]
+  description: >-
+    security/capabilities.md section 4.3 step 2 resolves an identifier of a library entry (LibraryPalette, Generator,
+    Material, ColorRamp, Pattern, Brush of Libraries, and project-level ExportProfile) to project scope through a function
+    project_of_library(&ProjectState, id) -> Option<Id<Project>>. persistence/target-resolution.md states that owner_of gives
+    None for every library entry and defines no lookup from a library entry to its project. An implementer of the agent
+    authorization path has no defined way to find the project of a library entry.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    PER defines project_of_library(&ProjectState, Id<T>) -> Option<Id<Project>> in persistence/target-resolution.md for every
+    library entry kind of library-scope.md section 1 rule 1, with a total rule (None for an identifier no project's Libraries
+    hold), an acceptance criterion and a test naming it, and lists it in persistence/_interfaces.md for SEC.
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R9-601
+  documents: [persistence/library-scope.md, persistence/target-resolution.md, mcp/agent-sessions.md]
+  description: >-
+    persistence/library-scope.md rule 2 and AC-PER-118.1 say that every library command envelope from an agent actor returns
+    err:branch.library_scope. security/capabilities.md section 4.3 step 2 (round 9) makes that refusal reachable only for an
+    agent that holds the library command's grant at project scope; an agent with a document-scoped grant is refused with
+    err:permission.denied by the authorization step, which runs first (contracts R2.3). The two documents give different
+    answers for an agent with a document-scoped grant, and AC-PER-118.1 does not condition on the grant.
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    PER states in library-scope.md rule 2 and in AC-PER-118.1 that the library refusal applies to an agent that passes
+    authorization for the library command at project scope, and that an agent without that grant gets err:permission.denied
+    as for any unreachable target; the criterion counts the two cases separately. MCP's AC-MCP-027.3 (mcp/agent-sessions.md)
+    is aligned by the MCP owner in the same change.
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R9-602
+  documents: [security/threat-model.md, data-model/annotations.md, editor/aseprite/_interfaces.md]
+  description: >-
+    REQ-SEC-035 and AC-SEC-035.1 require, for the five categories of free text, at least one field annotated user_authored
+    under the registry key user_authored of its type. The layer-name category has no annotated field, because ASE's layer and
+    tag name fields carry user-typed text and are not annotated (the owner rule of data-model/annotations.md section 1).
+  severity: medium
+  subsystem: ASE
+  required_resolution: >-
+    ASE annotates each layer name and tag name field of its own types with #[user_authored] in its type definitions
+    (data-model/annotations.md section 1 and section 2), so that the generated registry lists them under the key
+    user_authored, and states the annotation in the owning requirement and in a test that reads the key.
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EDIT-R9-603
+  documents: [security/threat-model.md, data-model/annotations.md, editor/non-destructive/_interfaces.md]
+  description: >-
+    Override layers and edit-space layers of EDIT carry user-typed layer names. AC-SEC-035.1 checks every type of the registry
+    for annotated free text, and the EDIT layer-name fields are not annotated, so the registry does not record them under the
+    key user_authored.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: >-
+    EDIT annotates each user-typed name field of its own types with #[user_authored] (data-model/annotations.md section 1 and
+    section 2) and names the annotation in its requirement for layer names, so the registry lists it under user_authored.
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R9-604
+  documents: [security/threat-model.md, data-model/annotations.md, persistence/_interfaces.md]
+  description: >-
+    Import reports of PER quote text from the imported file. AC-SEC-035.1 requires an annotated field for the import-report
+    category, and PER's report fields carry no #[user_authored] annotation, so the check finds none.
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    PER annotates each field of its import report types that carries text quoted from an imported file with #[user_authored]
+    (data-model/annotations.md section 1 and section 2), so that the generated registry lists it under user_authored.
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,32 @@
+- id: DEF-GEO-R9-586
+  resolution_evidence: "Counters added for every GeometryJob form and CheckMesh phase, in the units of ADR-1085 (ADR-1085 itself is not edited; GEO's text matches it). spec/geometry/mesh3.md: Algorithm: validation gains a Counted units paragraph (triangle pass T units by TriangleVisitor; V1 and R V units each; C V placements plus one unit per vertex-pair test; F 3T units when every index is valid; Sort one unit per issue; V0 none; each step reports at most JOB_STEP_BUDGET_UNITS units of one phase, may end mid-loop, and a V2-skipped phase reports none). spec/geometry/planar.md: Algorithm: triangulate gains a Counted units paragraph (every orient call, every closed-triangle containment test, every edge-crossing test of step 3a is one unit; step 4 costs N orient plus N(N-3) containment units for N convex vertices without holes; phases bridging, initial classification, clipping; steps may end between two predicate calls); the sentence 'Each job step is one loop iteration' is replaced. spec/geometry/spatial.md: Algorithm: BVH construction gains a Counted units paragraph (passes 2a always, 2c when the step c condition holds, 2e when the median rule applies, 2f for inner nodes; n units per pass per node; steps of at most JOB_STEP_BUDGET_UNITS). spec/geometry/commands.md: REQ-GEO-087 restated so every phase is counted (the 'vertex-indexed phases report no units' sentence is removed); AC-GEO-087.1 gives the per-phase totals on WL-GEO-CHK (triangle pass 2 093 058 in steps 1 048 576 and 1 044 482; V1 1 048 576; R 1 048 576; C 1 048 576 placements and 0 pair tests; F 6 279 174 in six steps; Sort 0; total 11 517 960); AC-GEO-087.2 states 4T + 3V + P + I; new AC-GEO-085.2 admits WL-GEO-SUB as a Command job (2 088 968 units in steps of 1 048 576 and 1 040 392; direct command refused with limit_exceeded); commands.md section 5 replaces the 'no counted unit' sentence with a Counted units list for all four forms and extends the Size bullet with the Command admission rule. New AC-GEO-014.4 (planar.md, WL-GEO-TRI: 1 046 528 units in step 4, steps at most 2^20), AC-GEO-063.3 (spatial.md, WL-GEO-BVH: root passes 2a, 2c and 2f of 1 048 576 units each in one step, no 2e at the root). spec/geometry/tests.md: TEST-GEO-087 Method updated; new TEST-GEO-088 (AC-GEO-085.2), TEST-GEO-017 (AC-GEO-014.4), TEST-GEO-065 (AC-GEO-063.3). Validator: python tools/specval.py --check --area GEO reports 0 errors. Two residual wording gaps are raised for PERF as DEF-PERF-R10-345 and DEF-PERF-R10-346."
+  resolved_by: conv-r10-geo
+  reviewed_by: ""
+  status: open
+  confirm_note: "Reopened by confirm-r10-geo. The counted-unit content in geometry/ is substantively in place and the arithmetic checks out (triangle pass 2 093 058, F 3T = 6 279 174, total 11 517 960; WL-GEO-TRI step 4 1 024 + 1 045 504 = 1 046 528; WL-GEO-SUB 2 088 968 = 1 048 576 + 1 040 392 and 512x512 grid gives 1 046 529 vertices; BVH passes 2a/2c/2f at 2^20 with no 2e at the root). But the claim 'validator reports 0 errors' is false: python tools/specval.py --check --area GEO reports 6 errors. Still missing: (1) TEST-GEO-017, TEST-GEO-065 and TEST-GEO-088 verify AC-GEO-014.4, AC-GEO-063.3 and AC-GEO-085.2 of WP-06 but are not in WP-06's Completion gate (implementation/work-packages.md:63, AC-VER-023.5). The new criteria are therefore not enforced by any work package. This is a new inconsistency created by this change; the WP-06 gate sits outside the geometry/ files. (2) REQ-GEO-087 is listed in no work package Requirements field (geometry/commands.md:269, AC-VER-023.5); whether this predates the change must be checked. (3) err:geometry.triangulation_failed (geometry/errors.md:22) and err:geometry.vertex_map_invalid (geometry/errors.md:34) are named by no Errors field, acceptance criterion or test (AC-VER-023.4). (4) Minor: traceability/requirements-index.md:894 still gives the REQ-GEO-087 title as 'counts its work in triangles'; the file is generated, so regenerating it clears this. The resolution's validator claim must be corrected once the counts are 0."
+- id: DEF-PERF-R10-345
+  documents:
+  - performance/techniques-incremental.md
+  - geometry/planar.md
+  description: 'The Geometry row of the counted-unit table (techniques-incremental.md section 4) gives the Triangulate later steps as one ear-clipping iteration each, at most 4 096 units. GEO (planar.md, Algorithm: triangulate, Counted units) defines the steps as consecutive runs of at most JOB_STEP_BUDGET_UNITS predicate calls that may end between two calls, so a step is not one iteration. One iteration is not bounded by 4 096: it scans list candidates, and each convex candidate costs one orient unit and L minus 3 containment units, so a single iteration can cost up to about L times (L minus 2) units, where L is the list length (bridging a hole adds 2 entries to the list). The step bound that holds is JOB_STEP_BUDGET_UNITS.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: Replace the later-step statement of the Triangulate row with the step rule of planar.md (Counted units): steps are runs of at most JOB_STEP_BUDGET_UNITS predicate calls of one phase, and a step may end inside an ear-clipping iteration. Keep the initial classification figure 1 046 528 for WL-GEO-TRI, which GEO confirms in AC-GEO-014.4. Make AC-PERF-045.1 check the Triangulate row against the step bound only.
+  raised_by: conv-r10-geo
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PERF-R10-346
+  documents:
+  - decisions/ADR-1085.md
+  - geometry/planar.md
+  description: 'ADR-1085 counts the containment tests of Triangulate as those of steps 3c and 4. The clipping loop (step 5 of planar.md) evaluates the step-4 ear test on each candidate it scans, and each such evaluation makes containment tests. The ADR does not say whether these are counted, so the unit is ambiguous for every ear test after the initial classification. GEO counts them as the ear test of step 4, wherever it is evaluated (planar.md, Algorithm: triangulate, Counted units).'
+  severity: low
+  subsystem: PERF
+  required_resolution: State in ADR-1085 that the containment units of Triangulate include the ear test of step 4 wherever step 5 evaluates it, as planar.md defines, or record the alternative that step 5 reuses stored ear status and name the algorithm change that this requires.
+  raised_by: conv-r10-geo
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

@@ -1,0 +1,37 @@
+Round-6 convergence work list for 'sec' (area SEC; files security/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (3), most severe first
+- DEF-SEC-R3-628 [medium] docs=['security/permission-commands.md']: cmd:permission.revoke (section 2) and cmd:permission.revoke_all (section 2) state Surfaces 'UI: none', so no human control in the UI revokes an agent's grants (DEF-UI-R1-402). The shell now provides ui:menu.tools.agent_revoke_all (application-shell/menus-tools-window-settings-help.md section 6, REQ-UI-141), which issues cmd:permission.revoke_all with the agent's actor. || REQUIRED: Name ui:menu.tools.agent_revoke_all in the Surfaces of cmd:permission.revoke_all, and state which human-trust commands the native UI issues. [R4: attempted: spec/security/permission-commands.md section 2, cmd:permission.revoke_all, Surfaces now names ui:menu.tools.agent_revoke_all (Tools
+menu and agent access modal, REQ-UI-141, which issues this command with the agent's actor). The section 7 surfaces summary states
+which human-trust commands the native UI issues: cmd:permission.revoke_all only, through that menu row; grant, revoke,
+apply_profile and set_policy have no native UI control, and the preferences dialog writes the policy file rather than issuing
+set_policy. The menu row and REQ-UI-141 are in spec/frontend/application-shell/menus-tools-window-settings-help.md section 6, read
+and not edited.] [R5: Not resolved. Section 7 of security/permission-commands.md still says the native UI issues cmd:permission.revoke_all only
+and that grant, revoke, apply_profile and set_policy have no native UI control. Section 2 still gives UI: none for
+cmd:permission.revoke, cmd:permission.grant, cmd:permission.apply_profile and cmd:permission.set_policy. The UI area
+defines controls for them: frontend/application-shell/menus-tools-window-settings-help.md section 6 row
+ui:menu.tools.agent_revoke (cmd:permission.revoke, AC-UI-141.3); frontend/panels/agent-permissions.md Controls table (Revoke
+per row, Revoke all, Apply profile, Policy menu, Grant, user actor only); frontend/workspaces/mcp-activity.md section 7
+(Revoke for one capability). security/_interfaces.md UI row also requests the ui: controls for revoke and revoke_all
+(DEF-UI-R1-402). SEC must state the native UI controls of each permission command in its Surfaces (section 2) and in
+section 7 to match the UI documents, or the UI area must remove them; the section 7 sentence must then be restated.]
+- DEF-SEC-R5-302 [medium] docs=['security/index.md', 'decisions/ADR-0144.md']: HostSnapshot.pairing has type PairingStatus, a SEC type that no document defines (no type:PairingStatus row exists). ADR-0144 places it in eidovra-ui-model as plain data with no eidovra-security type and no token. || REQUIRED: Define type:PairingStatus in a SEC document as plain data (state values such as unpaired, awaiting, paired, with no token and no secret), using only types of eidovra-base, and state that it is compiled in eidovra-ui-model (ADR-0144). [R5: Not resolved as written. PairingStatus is defined (security/host-hardening.md section 4.2) and carries no token, but its
+field types do not match ADR-0144 point 1, which fixes the field types of the eidovra-ui-model data types as u64, f64,
+Timestamp (eidovra-base), SmolStr and Vec. The definition uses String for origin and i64 for connected_at_ms, and the
+resolution's claim that it is plain data over eidovra-base types only (String, i64, u64) misstates the ADR. SEC must use
+the ADR-0144 types (SmolStr for origin, Timestamp for the connection time, with u64 for the deadline as stated) or request
+an ADR-0144 amendment from the decisions area, and restate the claim accordingly.]
+- DEF-SEC-R5-666 [medium] docs=['security/permission-commands.md']: permission-commands.md sections 2 and 7 give cmd:permission.revoke 'UI: none' and say the native UI issues only cmd:permission.revoke_all. The shell now has ui:menu.tools.agent_revoke and the per-row Revoke of ui:panel.agent_permissions, both issuing cmd:permission.revoke for the user actor (application-shell/menus-tools-window-settings-help.md, AC-UI-141.3). || REQUIRED: State both UI surfaces for cmd:permission.revoke in section 2 and correct the sentence of section 7, with an acceptance criterion that the user actor can revoke one grant from the UI.
+
+## C. New principal rulings (R11) — apply those naming your area
+## R11. Rulings after round 5
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R11.1 | **Gesture state lives in `UiState`** (DEF-UI-R3-680). `UiState.interaction` holds the viewport and panel gesture state machine, with default `Idle`. It is never persisted: it is not part of layouts or preferences. Keeping it in the core state makes gestures replayable and testable as data, which the functional core requires. ADR-0956's `UiTransient` is superseded on this point: the boundary keeps only raw platform handles (pointer capture tokens and IME composition handles), never a gesture state. `interactions/state-machines.md` section 1.3 and `viewport/_interfaces.md` name `UiState.interaction`. | UI |
+| R11.2 | **No local highlight sets** (DEF-UI-R3-664 item 1). Under R4.4 and R10.1, `SelectionTarget` covers every selectable kind, so panels never keep a local highlight set. ADR-0961's interim local-highlight clause is superseded. ADR-0986's bounded list of ten kinds becomes variants of `SelectionTarget`, and `frontend/panels/common.md` section 5.5 rule 7 reads the session selection. | UI, ARCH |
+| R11.3 | **Editorial ADR fixes** (DEF-UI-R3-664 items 2–4). Panel ids and command names cited inside earlier ADRs are corrected in place to the registry names (ADR-0960, ADR-0966, ADR-0967). This is a correction of references, not a change of decision. The commands `cmd:ui.sampler_pause`, `cmd:ui.export_pick_destination` and `cmd:ui.export_cancel` join ADR-0967's write list. Records that need a new number when an area's range is full take the next free number in the principal range 0018–0099. | UI |
+

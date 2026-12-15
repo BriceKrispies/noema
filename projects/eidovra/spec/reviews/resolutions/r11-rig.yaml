@@ -1,0 +1,169 @@
+- id: DEF-RIG-R11-320
+  documents: [rigging/retarget-locomotion.md, rigging/index.md, animation/retarget-onion-playback.md]
+  description: 'Pose transfer rotation rule contradicts the requirement text and the translation rule of the same section. retarget-locomotion.md section 2.1 gives r_d = normalize(r_s ⊗ δ) with δ = rest_delta(s) = canon(normalize(conj(R_rest_src) ⊗ R_rest_dst)) (M2), while its translation rule uses t_d = scale · rotate(conj(δ), t_s) and the rule of R_rest_dst ⊗ r_d must reproduce the source frame. Under the stated composition (q_local = R_rest ⊗ r, section 2.1 of transform-fk.md), the destination world rotation R_dst ⊗ r_d equals R_dst ⊗ r_s ⊗ conj(R_src) ⊗ R_dst, which is neither the source world rotation R_src ⊗ r_s nor the source relative rotation r_s. REQ-RIG-051 states that "rotations are the source''s relative rotations applied in the destination''s rest frames", which requires r_d = r_s or world preservation r_d = conj(δ) ⊗ r_s. The only rotation check, AC-RIG-051.2, uses identical rest rotations where δ is the identity, so no acceptance criterion detects the error for unequal rests. ANI adopts the same formula (AC-RIG-051.5), so the error propagates into clip.retarget.'
+  severity: critical
+  subsystem: RIG
+  required_resolution: 'Choose one rule and state it once: either r_d = r_s (relative rotation kept) or r_d = normalize(conj(δ) ⊗ r_s) (world rotation preserved, the form that matches the translation rule and the conj(R_rest) ⊗ form used in transform-fk.md section 6). Correct section 2.1, M2 and REQ-RIG-051, add an acceptance criterion for unequal rest rotations that compares the destination world rotation with the source world rotation (or relative rotation) bit for bit, and have ANI adopt the corrected formula.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "Rule changed to the world-preserving form. spec/rigging/retarget-locomotion.md section 2.1: retarget_rotation(q, delta) = normalize(conj(delta) x q) (conj(delta) first, q second), with the derivation that the destination world rotation is R_dst x conj(delta) x r_s = R_src x r_s; the translation rule is unchanged and uses the same conj(delta). REQ-RIG-051 statement rewritten (source world rotations kept, expressed in destination rest frames). AC-RIG-051.5 operand order changed to conj(delta) x q. New AC-RIG-051.6 (unequal rest rotations, destination world rotation equals source world rotation after canon on both sides, 1e-12). spec/rigging/tests.md TEST-RIG-018 Verifies and Method extended with AC-RIG-051.6. ANI adoption raised as DEF-ANI-R11-810. Note: this reverses the operand order fixed under DEF-RIG-R7-325 in round 8."
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-RIG-R11-321
+  documents: [rigging/ik.md, rigging/data-structures.md, rigging/commands.md, rigging/_interfaces.md, data-model/prefixes.md, decisions/ADR-0200.md]
+  description: 'Chain and contact ids have no prefix, yet the specification uses them as entity ids. ik.md line 18 says "Entity addressed by Id<IkChain> (prefix ikc)" and index.md line 105 and _interfaces.md line 16 cite ikc and cpt as DATA prefixes. data-model/prefixes.md has no ikc or cpt row, and its section 1 (lines 80 to 82) says IkChain and ContactPoint are "values inside RIG''s Skeleton payload" with "no stored id". ADR-0200 says the prefix "is fixed per entity type (prefixes.md)", and contracts.md section 6.1 says the prefix is fixed per type, with derived ids built on it. RIG nevertheless keys maps and payloads by these ids: data-structures.md line 326 (ik_chains: OrdMap<Id<IkChain>, IkChain>), line 327 (contacts: OrdMap<Id<ContactPoint>, ContactPoint>), line 444 (ik: OrdMap<Id<IkChain>, IkTargetState>), and commands.md section 4.3 (chain: Id<IkChain>, contact: Option<Id<ContactPoint>>). Without a prefix the text form, the parse-time type check of ADR-0200, JSON encoding and derived ids of IkChain and ContactPoint cannot be built, and INV-DATA-002 cannot be satisfied for an entity type that implements IdKind.'
+  severity: critical
+  subsystem: DATA
+  required_resolution: 'Decide, in DATA, whether IkChain and ContactPoint are addressable entities. If yes, add rows ikc (IkChain, RIG) and cpt (ContactPoint, RIG) to prefixes.md section 1 and remove them from the not-stored list. If no, change RIG to key chains and contacts by RigName or by an index with a stated stability rule, and remove every Id<IkChain> and Id<ContactPoint> reference. In either case correct the sentence "Ids are DATA''s: bon_, ikc_, cpt_, sck_, skl_" in index.md and _interfaces.md, which also lists skl that no Skeleton id uses.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "Chains and contact points are keyed by RigName, not by Id, which is the no-id option the reviewer allowed. spec/rigging/ik.md section 1: new paragraph stating that chains have no Id and are keyed by name; IkChain comment; IkReport.chain is RigName and IkReport is not Copy. spec/rigging/data-structures.md: section 0 prefix sentence (bon_ and sck_ only); Skeleton.ik_chains is OrdMap<RigName, IkChain> and contacts is OrdMap<RigName, ContactPoint> with a name-namespace rule; Pose.ik is OrdMap<RigName, IkTargetState>; ContactPoint.chain is Option<RigName>. spec/rigging/commands.md: section 1.4 (chains and contacts have no Id), section 2 RigIssue.chain and RigError variants, section 4.2 bone.update rule 3, section 4.3 chain_create result, chain_update, chain_remove, contact_set, contact_remove payloads, section 4.6 pose.set_ik_target payload, section 6 rows. spec/rigging/generation.md section 1.2: PlanIds holds bones only. spec/rigging/transform-fk.md: E1, E3, and the criteria use RigName order. spec/rigging/retarget-locomotion.md section 1.2 (RetargetMap.chains, map_chain, ChainTarget). spec/rigging/index.md line 105 and spec/rigging/_interfaces.md DATA row list bon_ and sck_ only. spec/data-model/prefixes.md is unchanged. Cross-area references raised as DEF-ANI-R11-812 and DEF-UI-R11-813."
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-RIG-R11-322
+  documents: [rigging/command-criteria.md, rigging/ik.md, rigging/transform-fk.md, rigging/tests.md]
+  description: 'AC-RIG-020.1 contradicts the evaluation rules it depends on. It requires, for 100,000 random two-link chains with lo < d < hi, that "the end effector equals the target within RIG_EPS_FRAME ... and reached is true, in 100% of cases". But reached is computed in E5 from the post-limit transforms (ik.md section 4.7, transform-fk.md section 5 E5), E4 clamps every bone including bones[0] (transform-fk.md section 5 E4, ik.md rule C8 "The limit of bones[0] is applied by E4 and reported"), and transform-fk.md section 5 states that "a solved chain that violates a limit is clamped and its chain reports target not reached". The criterion neither restricts the root limit to Free nor excludes this case, and TEST-RIG-008 draws its chains from rig-rand-chain, which carries no limit specification. A criterion that holds for Free roots and fails for the Hinge root presets of pixels-validation.md section 3.1 (LegUpper, ArmUpper) cannot be verified as written.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Restrict AC-RIG-020.1 to the solver geometry (end effector equals the target before limits, which REQ-RIG-020 states) and move the reached flag claim to a criterion that states the limit condition, or restrict the random chains to a Free root link and state that condition in the criterion and in rig-rand-chain. Make TEST-RIG-008 use the same condition.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "spec/rigging/ik.md AC-RIG-020.1 (under REQ-RIG-020) split: (a) the solver end effector E of section 4.5, before the weight blend and E4, equals the target; (b) for chains whose bones[0] joint is Free with weight 1, the evaluated end effector equals the target and reached is true. Limited root joints are excluded from (b) with a statement that E5 then reports reached on the clamped transforms. spec/rigging/tests.md TEST-RIG-008 Method restricts part (b) to chains with a Free root drawn from rig-rand-chain."
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-RIG-R11-323
+  documents: [rigging/skinning.md, rigging/data-structures.md, rigging/commands.md, data-model/validation.md]
+  description: 'The frame relation between a Skin and its Skeleton is undefined. skinning.md line 7 says the vertices are "the node''s Geometry mesh vertices, in node-local (object) space, authored in the skeleton''s bind pose", and section 3 applies the palette M(b) = W(b) ∘ inverse(B(b)), whose frame is the object space of the node that carries the Skeleton (data-structures.md lines 14 to 15). data-model/validation.md line 144 requires only "a Geometry component on the same node and a Skeleton component in the same asset", and data-model/components.md line 89 likewise says "in the same asset". Nothing requires the Skin node to be the Skeleton node, and commands.md section 4.4 (skin.set_weights, skin.auto_weights, skin.remap_vertices) address the Skin by its node with the Skeleton looked up by asset only. A Skin on a node other than the Skeleton node would mix two object spaces with no transform between them, so the deformed positions of qry:skin.deform and the Evaluation palette cannot be built as specified.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'State a rule and validate it: either the Skin node must equal the node carrying the Skeleton (refused otherwise with a named err code and a rule in the error table), or define the transform from the Skin node''s object space to the Skeleton node''s object space and its use in skinning.md section 3 and in qry:skin.deform. Add a criterion for the refusal or for the transform.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "Rule chosen: a Skin is valid only on the node that carries the Skeleton. spec/rigging/skinning.md new section 0 (Frame of the skin). spec/rigging/commands.md: err:skin.node_mismatch added to cmd:skin.auto_weights, cmd:skin.set_weights and cmd:skin.remap_vertices errors and to qry:skin.deform (checked after err:skin.no_skeleton); section 6 row err:skin.node_mismatch (details node, skeleton_node); section 2 RigError variant SkinNodeMismatch. spec/rigging/command-criteria.md new AC-RIG-083.27 with refusal and unchanged state. spec/rigging/tests.md TEST-RIG-level list for AC-RIG-083 extended. Stored-state rule requested of DATA as DEF-DATA-R11-811."
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-RIG-R11-324
+  documents: [rigging/commands.md, rigging/generation.md, rigging/skinning.md, rigging/data-structures.md]
+  description: 'An empty skeleton is reachable, and the operations on it are undefined. commands.md section 1.6 exempts an empty skeleton from the single-root rule ("a command that would leave a non-empty skeleton without exactly one root ..."), and cmd:bone.remove (section 4.2) removes a bone and its descendants with errors only bone.not_found and bone.in_use, so removing the sole root leaves zero bones. data-structures.md section 4.2 sets only maxima on bones. With zero bones, cmd:skin.auto_weights (generation.md section 3.2 states only maxima; its errors in commands.md section 4.4 list no rule for this case) must produce, for every vertex, one to four influences summing to 1 (INV-RIG-003, skinning.md section 4), which is impossible; the geodesic extremum m(v) of generation.md section 3.1 is a reduction over an empty list; and cmd:skin.set_weights creating a Skin (commands.md section 4.4) must give each unlisted vertex the nearest bone of an empty bind pose. None of these cases has a defined error code or rule.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Decide whether a skeleton may have zero bones. If not, refuse the removal of the last root in cmd:bone.remove with err:rig.invalid_skeleton and a named rule, and add the minimum to section 1.6. If yes, add a named rule (for example skeleton_empty) to the errors of cmd:skin.auto_weights and cmd:skin.set_weights and to generation.md section 3.2, and state the result of each operation on an empty skeleton. Add an acceptance criterion for each.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "Decision: a skeleton has at least one bone. spec/rigging/commands.md section 1.6: a command leaving zero bones returns err:rig.invalid_skeleton (rule empty) before any change; section 4.2 cmd:bone.remove errors add rule empty; section 4.4 cmd:skin.auto_weights and cmd:skin.set_weights errors add rule empty; section 6 invalid_skeleton row lists empty. spec/rigging/pixels-validation.md V15 covers zero bones as empty. spec/rigging/generation.md section 3.2: empty skeleton refused before computation, and m(v) is a maximum reduction defined for one or more bones. spec/rigging/data-structures.md section 4 rule text (zero bones is an empty violation). spec/rigging/command-criteria.md AC-RIG-083.14 (refusal named) and new AC-RIG-083.26."
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-RIG-R11-325
+  documents: [rigging/commands.md, architecture/contracts.md, rigging/pixels-validation.md]
+  description: 'The bind pose is stored without the finiteness or unit checks that the contracts require. commands.md section 4.1 (cmd:rig.set_bind_pose) states: "The bind pose is checked by rule V12 (pixels-validation.md section 2) only: bone ids and the empty ik map. It is not run through E1 of transform-fk.md section 5". V12 checks only bone ids and the ik map, so a bind pose with a NaN rotation or translation, or a non-unit quaternion, is accepted and stored. contracts.md section 10 rule 4 says "NaN and infinity are never stored in domain state. Validation rejects them at every boundary (command payloads, deserialization)", and transform-fk.md section 5 E1 requires unit rotations. The same command''s error list includes err:pose.invalid_value (field, rule), which no rule in the command text produces, so the list and the "V12 only" statement contradict each other.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Make the bind pose checks explicit: finiteness of every translation and rotation, and the unit band of every rotation (the E1 checks without the division step, or with it, stated once), with err:pose.invalid_value and the field and rule names. Keep V12 for bone ids and the ik map only, and say that the two sets of checks are applied in a stated order.'
+  raised_by: final-r11-rig
+  status: open
+  resolution_evidence: "spec/rigging/commands.md section 4.1 cmd:rig.set_bind_pose: two stated steps. Step 1 is the E1 value checks without division (rules non_finite, unit_band, swing_beyond_90, err:pose.invalid_value with field and rule); step 2 is V12 (bone ids and empty ik map). spec/rigging/pixels-validation.md: new stored-form rule V16 (bind pose values); V15 unchanged in role; the stored-data paragraph names the bind pose as the exception. Rule-count references changed to V01 to V16 in commands.md section 2 comment, command-criteria.md AC-RIG-083.10, _interfaces.md (two rows), tests.md TEST-RIG-072.1. spec/rigging/command-criteria.md new AC-RIG-083.25 (bind pose value checks), listed in tests.md AC-RIG-083 Verifies."
+  resolved_by: fixer-r11-rig
+  reviewed_by: ""
+  confirm_note: "Reopened: spec/rigging/pixels-validation.md line 144 (criterion of V-rule validation, 'For each rule V01 to V15') still counts fifteen rules after V16 was added (line 121) and the resolution evidence names V16. It must read V01 to V16, as TEST-RIG-072.1 and AC-RIG-083.10 already do. The two-step bind pose check (commands.md section 4.1), V16 and AC-RIG-083.25 are confirmed."
+
+- id: DEF-RIG-R11-326
+  documents: [rigging/generation.md, rigging/command-criteria.md, rigging/commands.md, rigging/tests.md]
+  description: 'The plan validation has no rule names for most of its checks, and one range is not validated. generation.md section 1.2 step 1 names only the rules contact_radius, contiguous and gap, and then says "A failure of any other rule returns err:rig.invalid_skeleton with the rule name" without listing those names. AC-RIG-040.3 requires, for two roots, a forward parent index, a duplicate (role, side, ordinal), a non-unit direction and a zero length, a rejection "with the matching details.rule", and commands.md section 6 refers to "the plan rules of generation.md section 1.2" without naming them, so the exhaustive test TEST-RIG-015 cannot assert the names. PlanLimb.links is declared as "2..=RIG_MAX_CHAIN_BONES" (generation.md line 58), but no step of section 1.2 checks it, and the rule that "each joint with a limb must be followed by a path of single children that forms its chain" has no rule name or error code.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Enumerate every plan validation rule with its name (for example root_count, parent_index, names, name_taken, role_ordinal_taken, direction, length, links_range, limb_path) in generation.md section 1.2 and in the error table of commands.md section 6, add the missing links range and limb path checks, and list the names in AC-RIG-040.3.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "spec/rigging/generation.md section 1.2 step 1 lists every plan rule name in order: root_count, parent_index, joint_count, names, role_ordinal, length, direction, contact_radius, links_range, limb_path, limb_end, contiguous, gap. links_range, limb_path and limb_end are new checks (limb_end: no two limbs end at one joint). spec/rigging/generation.md AC-RIG-040.3 names every rule. spec/rigging/commands.md section 6 invalid_skeleton row lists the plan rule names. The exhaustive test TEST-RIG-015 is unchanged in method and now asserts these names."
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-RIG-R11-327
+  documents: [rigging/retarget-locomotion.md, rigging/command-criteria.md, rigging/tests.md]
+  description: 'REQ-RIG-062 and AC-RIG-062.1 cannot be satisfied for valid gait specifications. retarget-locomotion.md section 4.1 makes the clock discrete, phi(n) = (n mod cycle_steps) / cycle_steps, and section 4.2 gives bob(n) = -bob · (1 - cos(4π·phi(n))) / 2. The minimum of bob over one cycle equals -bob only when some phi(n) equals 1/4 or 3/4, which requires cycle_steps to be a multiple of 4. For cycle_steps = 9 (inside [8, 65536], section 3.3) the minimum is -0.9698 · bob, reached at phi = 2/9 and 7/9. AC-RIG-062.1 requires "the minimum of bob(n) equals -bob ... within 1e-12" for 1,000 random gait specs, and REQ-RIG-062 states that the offset "reaches both bounds within each cycle".'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Choose one of: restrict the cycle_steps range of the bob statement to multiples of 4 (in section 3.3 and the table of section 1), or define bob over the continuous phase so that its bounds are reached for every cycle length, or state the reached extremum for each cycle length. Correct REQ-RIG-062 and AC-RIG-062.1 to the chosen definition and make TEST-RIG-019 use it.'
+  raised_by: final-r11-rig
+  status: open
+  resolution_evidence: "Chosen restriction: cycle_steps must be a multiple of 4. spec/rigging/retarget-locomotion.md section 3.3 table row cycle_multiple added; RetargetGait field comment; REQ-RIG-062 statement explains why bounds are reached; AC-RIG-062.1 draws multiples of 4 and states the exact phase 1/4 sample; the gait validation criterion (100,000 specs) counts the multiple-of-4 rule. spec/rigging/data-structures.md RIG_GAIT_CYCLE_STEPS_MIN note. spec/rigging/tests.md TEST-RIG-019 Method uses multiples of 4 for 062.1 and cycle_steps in {8, 12, 16} for 061.2."
+  resolved_by: fixer-r11-rig
+  reviewed_by: ""
+  confirm_note: "Reopened: spec/rigging/retarget-locomotion.md line 399, the AC-RIG-061.2 criterion, still draws cycle_steps from {8, 9, 16}. 9 is not a multiple of 4 and section 3.3 (row cycle_multiple) now refuses it, so the criterion contradicts the restriction. TEST-RIG-019 uses {8, 12, 16}; the criterion must use the same set. REQ-RIG-062 and AC-RIG-062.1 are confirmed."
+
+- id: DEF-RIG-R11-328
+  documents: [rigging/retarget-locomotion.md, rigging/data-structures.md, rigging/commands.md, rigging/pixels-validation.md]
+  description: 'The gait step threshold for a leg depends on a contact point that is not unique. retarget-locomotion.md section 4.3 says the threshold θ_i is "the threshold of the chain''s contact point when one exists, else step_threshold", which presumes at most one contact point per chain. ContactPoint.chain is Option<Id<IkChain>> (data-structures.md line 533). Nothing forbids two contact points naming one chain: cmd:ik.contact_set (commands.md section 4.3, errors listed) checks the bone, the chain existence and the threshold range only, and rule V09 (pixels-validation.md section 2) checks the same. Two contacts with different thresholds on one chain give two values of θ_i, so the gait state machine of section 4.3 is not a function of the spec and the asset as written.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Add a uniqueness rule for ContactPoint.chain (at most one contact per chain, enforced by cmd:ik.contact_set and rule V09 with a named rule and error field), or define which contact is used when several name the chain. Add a criterion that exercises the chosen rule.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "Uniqueness rule chain_taken (field chain). spec/rigging/data-structures.md section 6.2: ContactPoint.chain comment; REQ-RIG-006 statement; AC-RIG-006.1 criterion. spec/rigging/commands.md section 4.3 cmd:ik.contact_set payload, result and errors (err:ik.contact_invalid with field chain, rule chain_taken). spec/rigging/pixels-validation.md rule V09. spec/rigging/command-criteria.md AC-RIG-083.18 (replacement by current name) and new AC-RIG-083.28 (second contact on one chain refused, own-chain replacement accepted). spec/rigging/tests.md AC-RIG-083 Verifies extended."
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-RIG-R11-329
+  documents: [rigging/data-structures.md, rigging/ik.md, rigging/transform-fk.md, rigging/commands.md, architecture/contracts.md]
+  description: 'The end-effector orientation values are never validated. data-structures.md line 424 declares IkTargetState.orientation: Option<Quat>, and ik.md line 56 declares IkTarget.orientation: Option<Quat>. The chain validity rules C1 to C8 (ik.md section 2) check position and pole only, and E1 of transform-fk.md section 5 checks the bone rotations of the pose only. cmd:pose.set_ik_target (commands.md section 4.6) and AC-RIG-083.19 say "every value is finite (the checks of E1 ...)", which does not cover the orientation. The solver of ik.md section 3.1 uses o · Y, which is correct only for a unit quaternion. A non-finite or non-unit orientation is therefore stored and used, which contracts.md section 10 rule 4 forbids, and the implementer must decide whether to normalise or refuse it.'
+  severity: high
+  subsystem: RIG
+  required_resolution: 'Add a validation for IkTarget.orientation and IkTargetState.orientation (finite components and unit norm within GEO_EPS_UNIT, or a normalisation rule stated once), with a rule name in C1 to C8 or in cmd:ik.chain_create, cmd:ik.chain_update and cmd:pose.set_ik_target and with a named error field. Add the matching acceptance criterion to AC-RIG-083.15, 083.16 and 083.19.'
+  raised_by: final-r11-rig
+  status: resolved
+  resolution_evidence: "Rule O1 (orientation_unit) added to spec/rigging/ik.md section 2: when target.orientation is Some(o), every component is finite and | |o| - 1 | <= GEO_EPS_UNIT; checked, never normalised. REQ-RIG-023 and AC-RIG-023.1 extended to C1 to C8 and O1. spec/rigging/commands.md: cmd:ik.chain_create, cmd:ik.chain_update and bone.update rule 3 check C1 to C8 and O1; cmd:pose.set_ik_target errors name field orientation and rule orientation_unit; section 6 pose.invalid_value row extended. spec/rigging/command-criteria.md AC-RIG-083.15 and 083.16 (O1 in the acceptance rule) and AC-RIG-083.19 (orientation finite and unit, refused with field orientation). spec/rigging/pixels-validation.md V08 extended; spec/rigging/tests.md TEST-RIG-011 Method extended to O1.
+  resolved_by: fixer-r11-rig
+  reviewed_by: verify-r11-rig
+
+- id: DEF-ANI-R11-810
+  documents: [animation/retarget-onion-playback.md, animation/_interfaces.md, rigging/retarget-locomotion.md]
+  description: 'RIG changed the single rotation rule to retarget_rotation(q, delta) = normalize(conj(delta) x q) (retarget-locomotion.md section 2.1, DEF-RIG-R11-320). The ANI Rotation row of clip.retarget (retarget-onion-playback.md section 1.1) still gives normalize(q x delta). AC-RIG-051.5 requires bit-identical rotations on both sides, so the two forms now disagree on every key with a non-identity rest delta.'
+  severity: high
+  subsystem: ANI
+  required_resolution: 'In retarget-onion-playback.md section 1.1, change the Rotation row and its criterion (AC-ANI-049.2) to normalize(conj(delta) x q) with conj(delta) first and q second, delta = rest_delta(bone) read from the RetargetMap, no division of q by its norm, no canonicalisation of the product; cite retarget-locomotion.md section 2.1 and AC-RIG-051.5; keep the translation rule t = scale x rotate(conj(delta), t_s) already adopted. animation/_interfaces.md row for RIG must cite the same rule.'
+  raised_by: fixer-r11-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R11-811
+  documents: [data-model/validation.md, data-model/components.md, rigging/skinning.md]
+  description: 'validation.md line 144 requires for a Skin only a Geometry component on the same node and a Skeleton component in the same asset. RIG requires the Skin node to be the node that carries the Skeleton (skinning.md section 0): the skin vertices and the palette share one object space only on that node. The commands refuse other nodes with err:skin.node_mismatch, but a stored Skin on another node would still be possible through component writes, and its deformation would mix two object spaces with no transform between them.'
+  severity: high
+  subsystem: DATA
+  required_resolution: 'Add to the Skin component rules (validation.md near line 144 and components.md near line 89) that the Skin node carries the asset Skeleton, with a named rule and error code (RIG names the command form err:skin.node_mismatch with details node and skeleton_node), and add an acceptance criterion that refuses a Skin on another node.'
+  raised_by: fixer-r11-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ANI-R11-812
+  documents: [animation/_interfaces.md, animation/retarget-onion-playback.md, animation/model.md]
+  description: 'ANI names chains by Id<IkChain>: retarget-onion-playback.md section 1 (map_chain(source: Id<IkChain>) -> Option<Id<IkChain>>), animation/_interfaces.md line 33 and model.md line 288 (IkTarget { chain: Id<IkChain>, part }). RIG has no Id for chains (ik.md section 1, DEF-RIG-R11-321): a chain is keyed by its RigName in Skeleton::ik_chains, and RetargetMap::map_chain takes and returns RigName (retarget-locomotion.md section 1.2).'
+  severity: high
+  subsystem: ANI
+  required_resolution: 'Replace each Id<IkChain> in these ANI documents with RigName, state that the chain name is the key of Skeleton::ik_chains, and keep the None behaviour of map_chain. Check that stored chain targets in the clip hold the RigName, so that a rename is handled as a key change by the RIG command.'
+  raised_by: fixer-r11-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R11-813
+  documents: [frontend/interactions/selection-commands.md, frontend/panels/ik-targets.md, frontend/viewport/commands.md, frontend/viewport/manipulation.md]
+  description: 'UI names chains by Id<IkChain>: SelectionTarget::Chain(Id<IkChain>) (selection-commands.md lines 23 and 56, with the chain order row; viewport/commands.md line 116), the chain selection in panels/ik-targets.md line 60, and IkEndEffector and IkPole in viewport/manipulation.md lines 29 and 30 with chain: Id<IkChain>. Chains have no Id (ik.md section 1), so these types name an identifier that is never stored and cannot be selected or sent to cmd:pose.set_ik_target, whose chain field is RigName.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Replace Id<IkChain> with RigName in each of these documents and state that the chain name is the key of the skeleton chain map; keep SelectionTarget::Chain under UI ownership (rulings R4.4, R11.2) and change its ordering row from chain order to chain name order.'
+  raised_by: fixer-r11-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

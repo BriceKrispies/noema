@@ -1,0 +1,51 @@
+- id: DEF-VER-R7-990
+  status: resolved
+  resolution_evidence: "tools/specval.py check_plan() implements the seven steps of TEST-IMPL-001 as AC-VER-023.5 (step 1 requirement owners and Requirements fields, step 2 gate tests defined, step 3 verifying tests in the owner's Completion gate, step 4 one gate row per package, step 5 dependency in the same or an earlier gate, step 6 cycles by strongly connected components, step 7 counts and the requirement total of dependency-graph.md section 5); each violation is an error with file and line and the tag AC-VER-023.5. Seven fixtures under tools/fixtures/specval/r5/ (requirement-unowned-or-doubled, gate-test-undefined, verifying-test-not-in-gate, package-in-two-gate-rows, dependency-in-later-gate, dependency-cycle, counts-differ) pass. On the committed tree the check reports 124 errors (30 step 1, 93 step 3, 1 step 7) for the area authors."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-VER-R8-320
+  status: resolved
+  resolution_evidence: "tools/specval.py implements AC-VER-023.1 (check_fragments), AC-VER-023.2 (duplicate and foreign-area definitions in validate(), area filter in_area()), AC-VER-023.3 (validate()), AC-VER-023.4 as restated by R12.1 (check_error_codes) and AC-VER-023.5 (check_plan). The fixture sets of validator-fixtures.md sections 2 to 6 exist under tools/fixtures/specval/r1 to r5 (80 fixtures, built by tools/specval_fixtures.py, manifest.sha256) and python tools/specval.py --fixtures runs them: all 79 seeded fixtures pass; r2/whole-tree-clean fails until the area authors clear the errors the committed tree reports."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-VER-R9-765
+  status: resolved
+  resolution_evidence: "Implemented in tools/specval.py: the eff: and term: heading and field forms of AC-VER-023.1 (FRAG, BROKEN, POS_HEAD, POS_FIELD in check_fragments), AC-VER-023.2 (validate(): one error per repeated definition naming both files, and ownership errors, both tagged and area-scoped through Err.paths and Err.areas), the one-directional AC-VER-023.4 (check_error_codes: dangling Errors codes at the Errors line, orphaned err: codes at their definition), the seven steps of AC-VER-023.5 (check_plan) and the option --spec-root. The fixture trees of validator-fixtures.md sections 1 to 6 are under tools/fixtures/specval/ (r1: 24, r2: 5, r3: 21, r4: 23, r5: 7) with expected.txt, run.txt and a sha256 manifest; python tools/specval.py --fixtures is the runner that TEST-VER-069 calls. Not done here: the restatement of AC-VER-023.4 in traceability.md already follows R12.1 and was not changed; the committed tree still reports errors (see DEF-IMPL-R9-616)."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-IMPL-R9-616
+  status: resolved
+  resolution_evidence: "tools/specval.py: validate() (AC-VER-023.2 and .3), check_fragments() (AC-VER-023.1 with the eff and term forms), check_error_codes() (AC-VER-023.4), check_plan() (AC-VER-023.5), run_fixtures() (the runner: verifies manifest.sha256, then for each tools/fixtures/specval/<rule>/<fixture> runs python tools/specval.py --check --spec-root <fixture>/spec --area <code> for each code of run.txt and once over the whole tree, and compares the set of path:line: tag lines with expected.txt). tools/specval_fixtures.py builds the 80 fixtures (python tools/specval.py --build-fixtures). Open: the Method sentence of TEST-IMPL-001 still has to be changed by IMPL to name this code, and the committed tree reports 243 errors (118 AC-VER-023.4 orphaned codes, 124 AC-VER-023.5, 1 ADR-0520 missing field) that the area authors must clear before the whole-tree-clean fixture passes."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-ARCH-R9-615
+  status: resolved
+  resolution_evidence: "tools/specval.py user_authored_fields() extracts, for each type: definition, the names of the fields preceded by #[user_authored] in its rust block (declaration order, tuple fields by position, enum-variant fields as Variant.field), and Defn.to_json() writes the list under the key user_authored for every type entry (empty list when none). A registry written with --registry-out lists ProjectName.0, DocumentName.0, AssetName.0, NodeName.0, DocumentMetadata.description and ValidationIssue.message for the six DATA types of annotations.md section 3, and every one of the 1109 type entries has the key. The key is documented in traceability/identifiers.md section 8."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-VER-R2-858
+  status: resolved
+  resolution_evidence: "tools/specval.py check_fragments() rejects backtick-quoted fragments in identifier positions: a backtick-quoted stem with a missing or empty segment (REQ-ASE-, AC-ASE-, INV-ASE-, TEST-ASE-, cmd:, qry:, err:, evt:, eff:, ui:, type:, term:, or a trailing dot) or a backtick inside an identifier token, in a heading or in the Satisfies, Verifies, Errors, Requirements, Depends on, Surfaces, Result, Payload, Parameters, Owner and Completion gate fields; code fences are skipped. The 24 negative fixtures tools/fixtures/specval/r1/heading-* and r1/field-* (twelve forms in two positions, each with a correct neighbouring identifier) all pass. The committed tree reports zero AC-VER-023.1 errors."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-VER-R2-370
+  status: resolved
+  resolution_evidence: "tools/specval.py validate() reports AC-VER-023.2 errors for a definition repeated in a file of another area, naming both files, and --area filtering (in_area, Err.paths, Err.areas) keeps the error in the run of each of the two areas. Fixture tools/fixtures/specval/r2/pattern-two-areas (type:Pattern in rendering/art-direction/ and editor/aseprite/) is reported under --area ART and under --area ASE."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-VER-R2-372
+  status: resolved
+  resolution_evidence: "tools/specval.py check_error_codes() replaces the two-directional Returned-by comparison by the one-directional check of ruling R12.1: every err: code in an Errors field of a cmd or qry (continuation lines included) resolves to a definition (reported at the line of the Errors field), and every defined err: code is named by an Errors field, an acceptance criterion or a test (reported at its definition). Fixtures tools/fixtures/specval/r4/dangling-c01 to c10, orphan-n01 to n10 and the three edge fixtures pass."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-VER-R3-601
+  status: resolved
+  resolution_evidence: "The validator rules of REQ-VER-023 are implemented in tools/specval.py (AC-VER-023.1 check_fragments, AC-VER-023.2 and .3 validate(), AC-VER-023.4 check_error_codes, AC-VER-023.5 check_plan) and the negative fixture sets of validator-fixtures.md sections 2 to 6 exist under tools/fixtures/specval/ and are run by python tools/specval.py --fixtures."
+  resolved_by: tools-r10
+  reviewed_by: confirm-r10-tools
+- id: DEF-VER-R8-331
+  status: open
+  resolution_evidence: "Same change as DEF-ARCH-R9-615: tools/specval.py user_authored_fields() and Defn.to_json() add the key user_authored to every type entry of traceability/registry.json; the key is documented in traceability/identifiers.md section 8."
+  resolved_by: tools-r10
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r10-tools. The generator is correct: python tools/specval.py --check --registry-out writes the key on all 1109 type entries. The committed spec/traceability/registry.json has no user_authored key on any type entry, so the claim that the committed registry carries the key is false until the registry is regenerated and committed."

@@ -1,0 +1,5 @@
+- id: DEF-ASE-R9-587
+  status: resolved
+  resolution_evidence: "editor/aseprite/transform/resampling.md section 3.3: the Limits table row for the RotSprite source region per side now names the bound as eidovra-base::budgets::ROTSPRITE_MAX_SIDE (performance/budgets.md section 2, ADR-1086), which RAS RotSpriteConfig::MAX_SOURCE_SIDE (raster/scaling-rotation.md section 15) aliases as = budgets::ROTSPRITE_MAX_SIDE, never a literal; the 'equal to' wording is removed. The paragraph after the table now names the same budgets constant instead of the RAS declaration. No identifiers changed; the value 256 and err:transform.work_limit_exceeded are unchanged."
+  resolved_by: conv-r10-ase-b
+  reviewed_by: confirm-r10-ase-b

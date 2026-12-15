@@ -1,0 +1,70 @@
+- id: DEF-DOM-R3-461
+  status: open
+  resolution_evidence: >-
+    domain/examples.md section 4.1 and the doc_FOREST object in section 4.2 write kind as the one-key object
+    {"placement": {"asset": {asset, clip, time}}} (SceneObjectKind::Placement(ObjectContent::Asset), environments/model-scene.md
+    section 3.x). Section 0.1 has the row mat_GROUND counter 22 P mat_0000000000000G00000000000P, and section 0.2 cites
+    environments/canonical-fixture.md section 4 for it. Section 4.3 is rewritten to cite canonical-fixture.md sections 2, 3 and 4
+    as the authority for the values of Climate, SceneAtmosphere, LayerPartition, ChunkConfig, LodPolicy and Terrain, and gives a
+    one-to-one table from the fixture's Rust variant names to the serialization.md section 6 JSON written in section 4.2 (no value is
+    chosen by DOM). The fixture's own form is conformed by ENV under DEF-ENV-R4-330 (assigned to ENV in round 5); DOM side is done.
+  resolved_by: conv-r5-data
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r5-data. The ENV side is done: DEF-ENV-R4-330 is resolved and environments/canonical-fixture.md is now in the serialization.md section 6 JSON form, with values identical to examples.md section 4.2. But domain/examples.md section 4.3 still says the fixture uses Rust variant names and that 'until that lands the two files differ only in the rows above', and it keeps the Rust-name to JSON mapping table. Both statements are now false. Still missing: DOM removes that mapping table and the 'until that lands' sentence, and states that the section 4.2 JSON is identical to the fixture's section 2 to 4 values."
+- id: DEF-DATA-R3-541
+  status: open
+  resolution_evidence: >-
+    data-model/serialization.md section 4.1 now states the kind-3 body sprites as OrdMap<Id<Sprite>, ObjectRef<Sprite>>, the type of
+    PER persistence/object-model.md S3, with ObjectRef<Sprite> encoded as the 32 bytes of its ContentHash (the type parameter is a
+    marker). The registry table of section 4 already registers kind 22 CelBuffer (StoredPixelBuffer, S6, RAS), states kind 4 reserved
+    and never assigned, states that the kind-3 body is the PER stored form S3 with assets embedded and sprites held by reference, and
+    keeps 5 to 15 for DATA and 23 to 65535 for other owners.
+  resolved_by: conv-r5-data
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r5-data. The kind-3 body is declared to be the PER stored form S3 'every field', but S3 (persistence/object-model.md section 3, rule S3 and section 3.1) adds the derived field outgoing: OrdSet<Id<Document>> to the Document value. data-model/serialization.md section 4.1 describes the body as the complete Document value in declaration order and does not list outgoing; project-document.md type:Document has no outgoing field. Still missing: section 4.1 states whether outgoing is part of the kind-3 body, where it sits in declaration order, and that it is written identically to S3 (or PER removes it from S3). Without that, the bytes and the content hash of a Document object are not determined by DATA's text."
+- id: DEF-DOM-R3-160
+  status: open
+  resolution_evidence: >-
+    domain/examples.md uses gen_0000000000000G00000000000D, the id that synthesis/instances-and-versioning.md section 9 gives the
+    limb.tapered Generator, in sections 0.1 (gen_OAK counter 13), 0.2, 3.1 (GeneratorInstance::generator) and 3.2 notes, and
+    domain/tests.md. Counters are global, so nod_HOUND_TAIL moves to counter 21 (nod_0000000000000G00000000000N; asset node order and
+    children order unchanged because the tail stays last). The instance keeps gin_0000000000000G00000000000G (SYN section 9 uses
+    gin_...H, which collides with ter_...H counter 17); section 3 notes state the choice. The Generator's JSON value remains with SYN
+    (DEF-SYN-R4-332); examples.md names it by id only. The reference scenario SCN-03 still names gen_...N, raised as DEF-SCN-R5-330.
+  resolved_by: conv-r5-data
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r5-data. The cited agreement does not hold. synthesis/instances-and-versioning.md section 9 (the example values) still writes the limb.tapered Generator as Id::<Generator>(\"gen_0000000000000G00000000000N\") with 'counter 21', and gives the instance as gin_...H, and says counter 13 is another entity. domain/examples.md now uses gen_...D (counter 13) for gen_OAK and gin_...G, so the two files name different ids for the same Generator. Still missing: one generator id agreed by SYN section 9 and examples.md (SYN section 9 changed to gen_...D, or examples.md changed back), and the SYN section 9 text cited by examples.md section 0.2 and 3.1 must match it. The reference to DEF-SCN-R5-330 (SCN-03) is a separate open item."
+- id: DEF-DATA-R4-632
+  status: resolved
+  resolution_evidence: >-
+    data-model/project-document.md type:Libraries entry gains a Scope rule: every field is project scope, never per branch (ADR-0873;
+    persistence/library-scope.md section 1 rule 1), library commands are refused from agent envelopes with err:branch.library_scope
+    (rule 2), document-specific variants use a document-scoped carrier (rule 4).
+  resolved_by: conv-r5-data
+  reviewed_by: confirm-r5-data
+- id: DEF-DATA-R4-345
+  status: resolved
+  resolution_evidence: >-
+    data-model/identity.md adds section 1.2 (built-in namespace, replica 0): NATIVE_ID_COUNTER_MAX = 14, NativeCounter, the sealed
+    NativeIdRegistry::generator_id constructor for Id<Generator> only, Id::is_native, and replica()/counter() semantics. Id::authored
+    keeps its precondition and cannot return replica 0; ReplicaId::new(0) stays ReplicaError::Zero; no project writer can obtain the
+    capability. Decoder rule updated in AC-DATA-001.4, new AC-DATA-001.5, INV-DATA-001 (validation.md) and TEST-DATA-001 (tests.md).
+  resolved_by: conv-r5-data
+  reviewed_by: confirm-r5-data
+- id: DEF-SCN-R5-330
+  documents: [reference-scenarios/SCN-03-environment-synthesis.md, domain/examples.md]
+  description: >-
+    SCN-03 names the library generator gen_0000000000000G00000000000N (gen_OAK) as the generator of domain examples section 4. After
+    the round-5 change of domain/examples.md section 0.1, gen_OAK is gen_0000000000000G00000000000D (the id of
+    synthesis/instances-and-versioning.md section 9) and counter 21 N belongs to nod_HOUND_TAIL, so the scenario names an id that
+    the example does not use.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    In SCN-03-environment-synthesis.md (and any -2 or -3 variant that repeats it) replace gen_0000000000000G00000000000N with
+    gen_0000000000000G00000000000D wherever it names gen_OAK.
+  raised_by: conv-r5-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

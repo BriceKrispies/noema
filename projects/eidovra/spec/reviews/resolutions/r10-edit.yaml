@@ -1,0 +1,22 @@
+- id: DEF-EDIT-R8-693
+  status: open
+  confirm_note: "Not closed. Three EDIT commands still cite no ui:control identifier: cmd:override.entry_add, cmd:override.entry_set and cmd:override.pixel_paint. UI has now defined the controls in panel-registry-edit-controls.md section 4 (ui:control.viewport.override_gizmo_commit, ui:control.surface_inspector.override_entry_create, ui:control.surface_inspector.override_entry_value, ui:control.viewport.override_pixel_target), so the 'no control exists' text in overrides-commands.md Surfaces fields and the 'Until those controls exist' text in _interfaces.md UI-1 row are stale. EDIT must cite these identifiers in those three Surfaces fields and close the UI-1 row of editor/non-destructive/_interfaces.md. The required resolution is not met; the earlier EDIT claim of closure is not valid."
+  resolution_evidence: "EDIT side. Every Surfaces field of the EDIT commands that has a graphical surface now cites its ui:control identifier: overrides-commands.md cmd:override.layer_create (ui:control.document_hierarchy.override_layer_new), layer_rename (override_layer_name), layer_set_enabled (override_layer_enabled), layer_delete (override_layer_delete), entry_remove (override_entry_delete); bake.md cmd:bake.node (ui:control.document_hierarchy.bake_node), bake.layer (bake_layer), bake.raster_detach (ui:control.render_bindings.detach_raster); conflicts-commands.md conflict.keep (ui:control.generation_params.conflict_keep), conflict.reanchor (conflict_reanchor), conflict.discard (conflict_discard), conflict.bake (conflict_bake). The three commands whose controls UI has not defined (cmd:override.entry_add, cmd:override.entry_set, cmd:override.pixel_paint) no longer claim a control: their Surfaces fields name the panels and state that no ui:control identifier exists, pointing to DEF-UI-R9-480 (entry_add and entry_set) and DEF-UI-R10-450 (pixel_paint, new, raised for UI in this file). The UI-1 row of editor/non-destructive/_interfaces.md is restated as open for those three commands and closed for the rest. The defining controls are UI's; EDIT's side is correct and the cross-area gap is raised above as the rule for cross-area fixes requires. Reviewer to confirm the closure of this entry or to keep it open until DEF-UI-R9-480 and DEF-UI-R10-450 resolve."
+  resolved_by: conv-r10-edit
+  reviewed_by: ""
+- id: DEF-EDIT-R9-603
+  status: resolved
+  resolution_evidence: "editor/non-destructive/model.md type:OverrideLayer field name carries #[user_authored] (line before the field) and type:OverrideLayerName tuple field 0 is annotated (pub struct OverrideLayerName(#[user_authored] SmolStr)); editor/non-destructive/overrides-commands.md type:LayerSummary field name carries #[user_authored]; editor/non-destructive/requirements-model.md REQ-EDIT-001 Statement names the layer name as user-typed text and the annotation of those three fields, so the generated registry lists them under user_authored. EDIT has no other user-typed name field (EditSpace and EditAnchor carry no text; ConflictSummary carries no name)."
+  resolved_by: conv-r10-edit
+  reviewed_by: confirm-r10-edit
+- id: DEF-UI-R10-450
+  documents: [frontend/application-shell/panel-registry-edit-controls.md, editor/non-destructive/overrides-commands.md]
+  description: "cmd:override.pixel_paint (editor/non-destructive/overrides-commands.md) is reached by pixel editing in ui:panel.viewport when the draw target is an override layer. panel-registry-edit-controls.md defines controls for the other EDIT commands but no control identifier for the pixel-paint target (choosing an override layer and binding frame as the draw target, or the stroke that sends one pixel_paint per stroke). Its Surfaces field therefore cites the panel only."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Define in panel-registry-edit-controls.md a control identifier of the form ui:control.viewport.<name> for the pixel-paint draw target of an override layer (its enabled state, what a stroke sends, and its refusal display for err:override.pixel_entry_parked and err:override.pixel_view_mismatch), then the Surfaces field of cmd:override.pixel_paint cites that identifier in place of the panel-only text."
+  raised_by: conv-r10-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

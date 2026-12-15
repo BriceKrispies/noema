@@ -1,0 +1,134 @@
+- id: DEF-ANI-R1-674
+  status: resolved
+  resolution_evidence: >-
+    time.md section 5.3 (clip end, wrap and late ticks; ADR-0657, ADR-0668, ADR-0670) is the playback table with one row per
+    loop mode for clip end, playhead wrap, events across a wrap and the late-tick cap, plus rows for a target change while
+    playing (refused with err:anim.playback_busy) and for layer-clip, state-clip or driver edits while playing. time.md
+    AC-ANI-015.1 is rewritten with four ticks of 1000 ms, so the late-tick cap (AC-ANI-014.3) and the wrap list both hold.
+    New acceptance criteria time.md AC-ANI-013.3 (target change refused while playing) and AC-ANI-013.4 (edits keep the playhead).
+    anim-commands.md cmd:anim.play lists err:anim.playback_busy; errors.md defines err:anim.playback_busy. New ADR-0670 records
+    the rule. TEST-ANI-051 verifies AC-ANI-013.3, AC-ANI-013.4, AC-ANI-014.3, AC-ANI-015.1 and AC-ANI-015.3. The frontend
+    workspace document is raised as DEF-UI-R3-442.
+  resolved_by: conv-r3-ani
+  reviewed_by: confirm-r3-ani
+- id: DEF-ANI-R2-550
+  status: resolved
+  resolution_evidence: >-
+    drivers.md section 2: TrackName and track_sample are withdrawn. RecordedSource now names a BakedChannels object (baked:
+    ContentHash, pinned per ADR-0660), a BakeTarget (target), a BakedProperty (property), a component and an offset. Sampling
+    (section 2.1) interpolates between the BakedKeys bracketing the integer time_us, with hold outside the key range. AC-ANI-042.1
+    to AC-ANI-042.4 are rewritten on BakedKeys and the baked object. _interfaces.md PHY rows now cite BakedChannels, BakeTarget,
+    BakedProperty and BakedKey (physics/recording-modes.md section 4.2); the TrackName row and the step_rate and track_sample
+    rows are removed; the PER row names BakedChannels. clip-commands.md cmd:clip.import_baked BakedBinding replaces track with
+    source_target and source_property, and its algorithm uses each BakedKey time_us. errors.md recording_unavailable and
+    recording_not_pinned rows and references.md A14 follow. ADR-0669 records the change and amends the source clause of ADR-0660.
+    The pin of a BakedChannels object is raised to PHY as DEF-PHY-R3-440.
+  resolved_by: conv-r3-ani
+  reviewed_by: confirm-r3-ani
+- id: DEF-ANI-R2-520
+  status: resolved
+  resolution_evidence: >-
+    _interfaces.md Consumes rows for RIG: rest_value and solve_ik are adopted with RIG's signatures, rest_value(skeleton, bone)
+    -> Option<BonePose> and solve_ik(skeleton, pose) -> Result<SolvedPose, RigError>, with skeleton read from ANI state.
+    blending.md section 7 (Rest adapter) and section 8 (IK adapter) state the adoption and no longer name rest_value(&state,
+    target) or solve_ik(&AnimOutput, &state). retarget-onion-playback.md section 1.1: the Translation row already states
+    scale times rotate(conj(delta), v) (the factor the review said was missing); the table layout is repaired (two rows that
+    followed a paragraph are back in the table). AC-ANI-049.3 states the same rule.
+  resolved_by: conv-r3-ani
+  reviewed_by: confirm-r3-ani
+- id: DEF-ANI-R1-675
+  status: resolved
+  resolution_evidence: >-
+    model.md section 1 (Export variant names) gives the one-to-one mapping of AnimCurve::Constant to Step, Linear to Linear,
+    Bezier to Bezier, and LoopMode::Once, Loop and PingPong to the same names. The ANI variant names are confirmed against the
+    enum definitions in model.md section 1 (LoopMode) and AnimCurve. The sentence that said EXP cites this table is corrected: EXP is
+    asked to cite it, and the citation is the open deficiency DEF-EXP-R2-584 (export/_interfaces.md is EXP's file, not edited here).
+  resolved_by: conv-r3-ani
+  reviewed_by: confirm-r3-ani
+- id: DEF-ANI-R2-433
+  status: resolved
+  resolution_evidence: >-
+    drivers.md section 5.1 states that it is the single table of sprite-tag sequences: the timeline (ADR-0488,
+    editor/aseprite/timeline/playback.md section 3.1), qry:frame.playback_at and the clip of clip.create_from_tag all play the
+    sequence S for repeat r >= 1. New acceptance criterion drivers.md AC-ANI-046.3 (sequence equals S for 1,000 random tags, all four
+    directions, repeat 0 to 4; sampled frame equals the frame of section 5.2) verifies AC-ASE-531.2 together with the clip side.
+    New test TEST-ANI-050 (Verifies AC-ASE-531.2 and AC-ANI-046.3) is added to tests.md.
+  resolved_by: conv-r3-ani
+  reviewed_by: confirm-r3-ani
+- id: DEF-ANI-R2-761
+  status: open
+  confirm_note: "curves.md section 6 still states the worst case of the reduction as about 6.7 x 10^7 evaluations (n squared for n = 8,192), which contradicts curves.md section 6.2 and limits.md section 5 (the worst case is (n - 2)(n - 1)/2 = 33,542,145 units). Reconcile the section 6 complexity sentence with section 6.2: state what one evaluation is and give the worst-case count of section 6.2."
+  resolution_evidence: >-
+    drivers.md section 3.3 names the step counters of AnimBake (one step is one channel, units are its M key samples, with
+    M <= MAX_BAKE_SAMPLES < 2^20 = JOB_STEP_BUDGET_UNITS of ADR-1054 and ADR-1070; a reducing bake counts each popped range
+    as curves.md section 6.2 states). curves.md section 6.2 (new) names the CurveSimplify unit (one key point examined per popped
+    range), the step bound (at most 8,190 units per step) and the total bound (n - 2)(n - 1)/2 = 33,542,145 for n = 8,192,
+    with new acceptance criterion AC-ANI-023.3. drivers.md section 3.3 states that a bake of 1,000,000 samples is refused
+    (at the request gate when reduce is true, at commit when reduce is false, since commit refuses more than
+    MAX_KEYS_PER_CHANNEL = 65,536 keys). limits.md section 5 (new) states the largest admitted requests: AnimBake M = 65,536
+    (D = 65,535,000 us at 1000 Hz, reduce false), M = 8,192 (reduce true) and CurveSimplify n = 8,192. The workload values are
+    raised to PERF as DEF-PERF-R3-441.
+  resolved_by: conv-r3-ani
+  reviewed_by: ""
+- id: DEF-PHY-R3-440
+  documents:
+  - physics/_interfaces.md
+  - physics/recording-modes.md
+  - animation/drivers.md
+  - decisions/ADR-0669.md
+  description: >-
+    ADR-0660 requires a Recorded driver's source to be a pinned project object. ANI now reads the baked keys of a PHY
+    BakedChannels object (animation/drivers.md section 2, ADR-0669). PHY defines no command or effect that pins a
+    BakedChannels object in the project store, and recording-modes.md section 1 classes Baked as derived only. Without the pin,
+    clip.set_driver and anim.layer_set refuse every physics-recorded driver with err:anim.recording_not_pinned.
+  severity: high
+  subsystem: PHY
+  required_resolution: >-
+    PHY defines how a BakedChannels object enters the project store as a pinned object (a sim command or effect in namespace sim,
+    its refusal rule, and the ObjectRef root it creates), and states that ANI's Recorded drivers reference it by ContentHash
+    (animation/drivers.md section 2, animation/references.md A14). PER exposes the pinned object to ANI's sampling.
+  raised_by: conv-r3-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R3-441
+  documents:
+  - performance/workloads.md
+  - animation/limits.md
+  - decisions/ADR-1070.md
+  description: >-
+    WL-ANI-BAKE (performance/workloads.md) bakes M = 1,000,000 samples without reduction. The animation commit refuses a channel
+    above MAX_KEYS_PER_CHANNEL = 65,536 keys with err:key.limit_exceeded (animation/drivers.md section 3.3), so the workload
+    is not an admitted input. WL-ANI-CURVE uses MAX_REDUCE_SAMPLES keys, which is not the largest CurveSimplify request
+    (MAX_SIMPLIFY_POINTS = 8,192).
+  severity: medium
+  subsystem: PERF
+  required_resolution: >-
+    Set WL-ANI-BAKE to one channel of a clip of D = 65,535,000 us sampled at R = 1000 Hz with reduce false (M = 65,536 samples,
+    the largest admitted, animation/limits.md section 5). Set WL-ANI-CURVE to 8,192 keys (MAX_SIMPLIFY_POINTS), with the unit of
+    ADR-1070 for CurveSimplify (one key point examined, animation/curves.md section 6.2). State the counted units of both in the
+    workload rows.
+  raised_by: conv-r3-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-442
+  documents:
+  - frontend/workspaces/animation.md
+  - animation/time.md
+  description: >-
+    frontend/workspaces/animation.md describes the loop toggle (section 3) and the playhead advance on ticks (section 7.1) without
+    stating the playback rules at clip end, across a loop wrap, for a late tick, and for a target change during playback. These
+    are fixed by animation/time.md section 5.3 (with err:anim.playback_busy from ADR-0670).
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    The workspace document cites animation/time.md section 5.3 for the clip-end, wrap, late-tick and target-change rules, and
+    states the behaviour of its loop toggle and transport controls by reference to those rows, without restating them.
+  raised_by: conv-r3-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,307 @@
+- id: DEF-GRM-R7-160
+  documents: [synthesis/grammars/fauna/09-library-exposure.md, synthesis/grammars/common.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/instances-and-versioning.md, synthesis/libraries-and-mounts.md]
+  description: >-
+    The library descriptor that GRM registers with SYN cannot be built as written. common.md section 6 requires every
+    library to declare one output (`parts`, `GenType::Parts`), but fauna/09-library-exposure.md section 1
+    `FaunaLibraryDescriptor` has only `library`, `grammar_version` and `families`, with no output declaration. Its
+    `FamilyEntry.params` is typed `&'static [ParamSpec]` in GRM's own form (flora-env/01-common-model.md section 2.1:
+    `name: &'static str`, `unit`, `min`, `default`, `max`, `jitter`). SYN defines a different `ParamSpec`
+    (synthesis/instances-and-versioning.md: `name: SmolStr`, `ty: GenType`, `default: GenValue`,
+    `range: Option<(GenValue, GenValue)>`), and libraries-and-mounts.md section 3 rule N2 checks overrides against
+    "the descriptor's ParamSpec values". Two incompatible ParamSpec types exist, and the one SYN consumes is not the one GRM emits.
+  severity: high
+  subsystem: GRM
+  required_resolution: >-
+    GRM drops its own ParamSpec and maps each family row to SYN's ParamSpec, stating exactly how unit, range, default and
+    jitter (0 for every fauna row) are carried. FaunaLibraryDescriptor declares the output `parts` of common.md section 6 with
+    its OutputSpec. SYN and GRM state the same descriptor shape, and SYN names the field types it reads.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/09-library-exposure.md section 1: FaunaLibraryDescriptor.outputs is the OutputSpec list [parts, GenType::Parts]; FamilyEntry.params is a function returning SYN's ParamSpec, one per row. AC-GRM-140.1 restated. synthesis/grammars/common.md section 6.2 (rule PR-MAP) maps every row field by field (name, ty from unit, default, range; jitter not carried). GRM's own row type is renamed ParamRow in fauna/05, 06, 09, 10, _interfaces.md and flora-env/01, 02, 05, 11, 13."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-161
+  documents: [synthesis/grammars/fauna/08-pixel-scale-validation.md, rigging/data-structures.md, rigging/generation.md]
+  description: >-
+    GRM's S11 budgets admit artifacts that RIG cannot build. fauna/08-pixel-scale-validation.md section 3 lists
+    "Socket count | 1 024 | budget_exceeded | S11" and "Contact point count | 64 | budget_exceeded | S11". RIG's
+    rigging/data-structures.md section 1 sets `RIG_MAX_SOCKETS` = 256 (sockets per asset) and `RIG_MAX_CONTACTS` = 32
+    (contact points per skeleton), and states that `contacts` has at most `RIG_MAX_CONTACTS` entries. A creature with
+    300 sockets or 40 contact points passes GRM's limits and is then rejected by RIG's build.
+  severity: high
+  subsystem: GRM
+  required_resolution: >-
+    GRM sets its socket and contact budgets to the RIG constants by name (at most `RIG_MAX_SOCKETS` sockets, at most
+    `RIG_MAX_CONTACTS` contact points) so both areas agree, or RIG records a decision raising its constants and GRM
+    cites the new values. Every GRM output that GRM accepts then passes build_skeleton and the socket and contact rules.
+  raised_by: final-r7-grm
+  status: open
+  confirm_note: "Reopened by verify-r7-grm. The budget is restated correctly in 08 section 3, 03 section 5 and index section 15 (256 sockets, 32 contacts), but fauna/10-verification.md TEST-GRM-108 (line 666) still bounds every artifact set at 1 024 sockets and 64 contacts while citing 08 section 3. The test bound must be changed to RIG_MAX_SOCKETS (256) and RIG_MAX_CONTACTS (32)."
+  resolution_evidence: "fauna/08-pixel-scale-validation.md section 3: socket count is RIG_MAX_SOCKETS (256) and contact point count is RIG_MAX_CONTACTS (32), by name. fauna/03-articulation.md section 5 (socket bound) and fauna/index.md section 15 (creature limits) restated to 256 and 32. fauna/_interfaces.md RIG row names both constants."
+  resolved_by: fixer-r7-grm
+  reviewed_by: ""
+
+- id: DEF-GRM-R7-162
+  documents: [physics/bodies.md, decisions/ADR-0289.md, synthesis/grammars/flora-env/08-physics-wind.md, synthesis/grammars/flora-env/_interfaces.md]
+  description: >-
+    The flora physics output relies on PHY fields that PHY does not define, although ADR-0289 is accepted. ADR-0289
+    says PHY's `ChainSpec` "gains per-element compliance arrays and a per-particle radius array" and that PHY "must not
+    reject zero rest". physics/bodies.md section 2 still defines `ChainSpec` with the scalars `radius: f64`,
+    `stretch_compliance: Option<f64>` and `bending_compliance: Option<f64>`. flora-env/08 section 2.2 emits one
+    compliance per edge, one per interior particle and one radius per particle. flora-env/_interfaces.md Contract issue 8
+    records the chain shape as open. The physics output of REQ-GRM-553 and TEST-GRM-587 therefore cannot be represented
+    in the PHY type that the accepted ADR names.
+  severity: high
+  subsystem: PHY
+  required_resolution: >-
+    PHY adds the per-element compliance arrays (length N for stretch and N - 1 for bending, or the stated rule) and the
+    per-particle radius array to ChainSpec, states that Distance accepts rest = 0, and cites ADR-0289 in physics/bodies.md
+    section 2 and constraints.md. Until then the grammar's physics rule has no representable target.
+  raised_by: final-r7-grm
+  status: open
+  resolution_evidence: "GRM side: flora-env/08-physics-wind.md section 2.2 now states the ChainSpec shape that ADR-0289 requires (stretch_compliance of length N, bending_compliance of length N - 1, particle_radius of length N + 1, Distance with rest = 0 per section 2.4). flora-env/_interfaces.md contract issue 8 cites the raised entry. The PHY change is not made by GRM and is raised as DEF-PHY-R7-730 (open, PHY)."
+  resolved_by: fixer-r7-grm
+  reviewed_by: ""
+
+- id: DEF-GRM-R7-163
+  documents: [synthesis/grammars/fauna/03-articulation.md, synthesis/grammars/fauna/_interfaces.md, synthesis/grammars/fauna/08-pixel-scale-validation.md, rigging/data-structures.md]
+  description: >-
+    The admissible range of `PlanLimb.links` is stated two ways. fauna/03-articulation.md section 2.1 gives
+    `links: u8, // 2..=RIG_MAX_CHAIN_BONES`, and fauna/_interfaces.md Consumes (RIG) gives "Chain length limit of 2 to 8
+    links (`RIG_MAX_CHAIN_BONES`)". rigging/data-structures.md section 1 defines `RIG_MAX_CHAIN_BONES` = 32. fauna/08
+    sections 2 and 3 make a chain of more than 8 links the error `err:grm.ik_chain_length` with limit 8. The same field
+    therefore admits 2 to 32 links by its comment and 2 to 8 by its error rule, and the constant is attributed to RIG while
+    the value is GRM's own.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    GRM states the grammar's own range 2..=8 as a GRM constant with its error code, removes the reference to
+    RIG_MAX_CHAIN_BONES as the grammar's bound in fauna/03 section 2.1 and fauna/_interfaces.md, and keeps the RIG constant only
+    as the outer limit that RIG enforces.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "fauna/03-articulation.md section 2.1 comment: links 2..=GRM_IK_LINKS_MAX, with RIG_MAX_CHAIN_BONES named as RIG's outer limit only. fauna/08-pixel-scale-validation.md section 3 names GRM_IK_LINKS_MIN (2) and GRM_IK_LINKS_MAX (8), with err:grm.ik_chain_length. fauna/_interfaces.md RIG row states the grammar range separately from RIG's bound."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-164
+  documents: [synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/fauna/02-pipeline.md, data-model/identity.md, architecture/contracts.md]
+  description: >-
+    Two GRM documents build `DerivationKey` with a field that ruling R3.2 removed. contracts.md section 6.3 and
+    data-model/identity.md define `DerivationKey { root: DerivationRoot, node_path, semantic_key, ordinal }`, with
+    `DerivationRoot` as `GeneratorInstance(Id<GeneratorInstance>)` or `ScatterRule(Id<ScatterRule>)`. flora-env/01-common-model.md
+    section 5.3 writes "Derived id = `DerivationKey { generator_instance, node_path, semantic_key: key, ordinal }`", and
+    section 5.2 uses `generator_instance` as a key component. fauna/02-pipeline.md section 5 lists "`generator_instance`:
+    the `GeneratorInstance` that ran" as the first field of the key. An implementer who follows either GRM document
+    constructs a key that the binding contract does not have.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    Both GRM documents write the key as `DerivationKey { root: DerivationRoot::GeneratorInstance(id), node_path, semantic_key,
+    ordinal }`, cite ruling R3.2, and keep the rest of the key rules unchanged.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "flora-env/01-common-model.md sections 5.2 and 5.3 and fauna/02-pipeline.md section 5 (first bullet, now root) write DerivationKey { root: DerivationRoot::GeneratorInstance(id), node_path, semantic_key, ordinal } and cite ruling R3.2; the ordinal rule of 5.2 uses (root, node_path, semantic_key)."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-165
+  documents: [synthesis/grammars/common.md, synthesis/grammars/flora-env/14-output-types.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/fauna/08-pixel-scale-validation.md]
+  description: >-
+    GRM has two error carriers for a failing stage. common.md, Governing rules, says "A grammar stage that fails returns
+    a diagnostic and no partial output", and section 3 makes a `GrmDiagnostic` of severity `Error` the stop signal. The
+    flora-env stages instead return `Result<_, GrmError>` (flora-env/14-output-types.md section 5, "`GrmError` is returned by
+    value"), and `GrmError` is a separate enum with no `GrmDiagnostic` form. flora-env/01-common-model.md section 10 says
+    "A stage that fails returns the error". The fauna grammar reports its failures as `GrmDiagnostic` values. SYN wraps GRM
+    failures at one boundary (fauna/09-library-exposure.md), so that boundary receives two shapes for the same owner.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    One failure carrier is stated in common.md section 3. Either flora-env stages return `GrmDiagnostic` values with severity
+    `Error` (with `measured` and `limit` carrying the numeric details), or common.md states that `GrmError` is the failure
+    value and `GrmDiagnostic` is for warnings only, and fauna/08 section 1 is aligned to the same rule.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/common.md section 3: GrmDiagnostic with severity Error is the only failure carrier of every library (new field details: ErrorDetails; code: GrmCode). flora-env/14-output-types.md section 5: the enum GrmError is renamed GrmErrorDetails (the typed view of details), and stages return Result<_, GrmDiagnostic> (14 section 2 and 5, 01 sections 2.2, 10 and 14 wording). fauna/08 section 1 states failure and warning forms. flora-env/_interfaces.md Consumes row restated."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-166
+  documents: [synthesis/grammars/common.md, synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/fauna/08-pixel-scale-validation.md]
+  description: >-
+    `GrmErrorCode` is defined in two incompatible ways. common.md section 3 says it has "one variant per `err:grm.*`
+    identifier" and derives variant names from identifiers. flora-env/01-common-model.md section 6 lists ten warning
+    codes (`ThinPartKept`, `ThinPartDropped`, `ColliderSimplified`, `BudgetNearLimit`, and six more) that have no identifier
+    in any table, and says they are variants of `GrmErrorCode`. fauna/08 section 2 gives its warnings `blend_below_pixel`
+    and `part_below_readable` `err:grm.*` identifiers, and no flora warning has one. The enum therefore mixes members with
+    identifiers and members without, and its severity is carried by an `err:` name even for warnings.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    GRM decides whether a warning has an `err:grm.*` identifier. Each warning of flora-env and fauna is then defined once in the
+    identifier table of common.md (or in a non-`err:` table), with its severity, and `GrmErrorCode` lists exactly the
+    variants of that table.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/common.md section 3: GrmErrorCode lists only err:grm identifiers; new type GrmWarningCode (no identifier) lists BlendBelowPixel, PartBelowReadable and the ten flora-env/01 section 6 warnings, each defined once. fauna/08-pixel-scale-validation.md section 2 warning rows and fauna/03-articulation.md (two references) cite GrmWarningCode::BlendBelowPixel and GrmWarningCode::PartBelowReadable. flora-env DiagnosticCode:: renamed GrmWarningCode:: in 01, 02, 02a, 04, 09 and 14."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-167
+  documents: [synthesis/grammars/fauna/01-plan-model.md, synthesis/grammars/flora-env/09-readability.md, synthesis/grammars/flora-env/_interfaces.md, rendering/art-direction/model.md]
+  description: >-
+    GRM defines a type whose text says another owner owns it, and it uses an ART function that ART does not define.
+    fauna/01-plan-model.md section 1.4 headed `### type:ArtInputs` says "**Owner:** GRM", and then "`ArtInputs` is a value
+    copied out of the art direction (ART owns it)". No ART document defines `ArtInputs`, and contracts.md section 9.2
+    gives ART `ArtDirection`. contracts.md section 17 rule 1 forbids defining a type outside one's ownership. Likewise
+    flora-env/09-readability.md rule R4 calls `ramp_len(region)`, and flora-env/_interfaces.md Consumes names it as an ART
+    query. No ART document defines `ramp_len`, and flora-env/_interfaces.md lists it as an open cross-area need.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    GRM names the ART type that it copies (for example a projection of `ArtDirection`) and defines no `ArtInputs` of its own
+    unless ART agrees to it. ART defines `ramp_len(region)` with its signature and its value rule for an absent ramp, or GRM
+    states the derivation from the ART `ColorRamp` length that it uses.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "fauna/01-plan-model.md section 1.4: the input record is GrmArtInputs, GRM's own projection of ART's ArtDirection (ART owns each value); renamed in fauna/01, 02, 04, 08, 09, 10, index and _interfaces.md. flora-env/09-readability.md rule R4: ramp_len(region) is derived from ArtDirection.family_ramps and ColorRamp.steps (no new ART query), with the value 1 only without an art direction."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-168
+  documents: [decisions/ADR-0295.md, decisions/ADR-0297.md, synthesis/grammars/common.md, decisions/README.md]
+  description: >-
+    ADR-0295 is still marked accepted although ADR-0297 supersedes it, and the two Decisions contradict each other. ADR-0295
+    Status is "accepted" and its Decision reads "`CreaturePlan` carries `schema` and nothing else of the common header.
+    The common header is not embedded in fauna plans." ADR-0297 says "ADR-0295 is superseded on this point; the coordinator
+    records the status change in the decisions index", and that change was not recorded. identifiers.md section 2 and
+    section 4 require an ADR status of `accepted` or `superseded`. Two accepted ADRs therefore state opposite plan headers.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    ADR-0295 status is changed to superseded by ADR-0297 in its own status line, and decisions/README.md shows that status.
+    No other text of ADR-0295 is edited.
+  raised_by: final-r7-grm
+  status: open
+  resolution_evidence: "GRM side is correct: synthesis/grammars/common.md section 8 records that ADR-0297 supersedes the header position of ADR-0295. The status line of decisions/ADR-0295.md and decisions/README.md are outside GRM's write scope (decisions/ is principal-owned), so the change is raised as DEF-ARCH-R7-731 (open)."
+  resolved_by: fixer-r7-grm
+  reviewed_by: ""
+
+- id: DEF-GRM-R7-169
+  documents: [synthesis/grammars/fauna/index.md, synthesis/grammars/fauna/08-pixel-scale-validation.md, synthesis/grammars/fauna/02-pipeline.md, synthesis/grammars/fauna/10-verification.md]
+  description: >-
+    The fauna index gives a different vertex budget from the normative documents. fauna/index.md section 15 says
+    "3 072 cells and 3 187 vertices per Body part". fauna/08-pixel-scale-validation.md section 3 gives "Vertices per Body
+    part | 3 138", and fauna/02-pipeline.md section 2.3 derives 3 138 from `(rings + 1) * sides + 2` at `rings = 48`,
+    `sides = 64`. fauna/10 section 2 and TEST-GRM-091 also use 3 138. A reader of the index takes a limit 49 vertices
+    larger than the one the stage enforces.
+  severity: medium
+  subsystem: GRM
+  required_resolution: >-
+    fauna/index.md section 15 states 3 138 vertices per Body part and the formula of 02 section 2.3, so the index and the
+    normative limit agree.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/index.md section 15: 3 138 vertices per Body part, the value of fauna/08 section 3 and the formula (rings + 1) * sides + 2 of fauna/02 section 2.3 at rings 48 and sides 64."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-170
+  documents: [synthesis/grammars/fauna/index.md, synthesis/grammars/fauna/_interfaces.md, synthesis/grammars/flora-env/index.md, synthesis/grammars/flora-env/_interfaces.md, decisions/ADR-0286.md]
+  description: >-
+    Two GRM areas claim overlapping ADR numbers. fauna/index.md and fauna/_interfaces.md claim ADR-0280 to ADR-0288, and
+    flora-env/index.md and flora-env/_interfaces.md claim ADR-0286 to ADR-0291. ADR-0286 to ADR-0288 are used by both, and
+    ADR-0286 and ADR-0288 are fauna decisions by content (fauna error codes and readability warnings; no fauna commands).
+    flora-env/01-common-model.md section 10 and 14-output-types.md section 7 cite ADR-0286 for the flora classification of
+    structural failures as errors, which ADR-0286 states in its Decision only as "Hard budget and structural failures are
+    errors".
+  severity: low
+  subsystem: GRM
+  required_resolution: >-
+    flora-env takes ADR numbers that fauna does not claim, or the two indexes record which ADR of 0286 to 0288 belongs to which
+    kind, and flora-env cites the ADR number that holds its own decision.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "fauna/_interfaces.md ADR range row and flora-env/index.md (decisions line) and flora-env/_interfaces.md contract issue 4: ADR-0286 is recorded as shared (flora-env cites only its structural-failure clause; fauna owns its readability clause); ADR-0287 and ADR-0288 are fauna's; flora-env claims ADR-0275 to ADR-0279 and ADR-0289 to ADR-0291."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R7-171
+  documents: [decisions/ADR-0292.md, decisions/ADR-0296.md, synthesis/grammars/common.md]
+  description: >-
+    A named version constant is cited by two accepted decisions and defined by none. ADR-0292 Decision says the library's
+    versions "are the `GRM_SCHEMA_VERSION` of `01` section 1", and ADR-0296 item 6 says a stage hash covers the version
+    "through `GRM_SCHEMA_VERSION`". No document defines `GRM_SCHEMA_VERSION`. common.md section 1 defines `GRM_GRAMMAR_VERSION`,
+    and the stage hash of fauna/02-pipeline.md section 3 uses that constant.
+  severity: low
+  subsystem: GRM
+  required_resolution: >-
+    ADR-0292 and ADR-0296 name `GRM_GRAMMAR_VERSION` (common.md section 1), or a new GRM ADR defines `GRM_SCHEMA_VERSION` as a
+    distinct constant with its own rule.
+  raised_by: final-r7-grm
+  status: resolved
+  resolution_evidence: "New decisions/ADR-0072.md (principal range, since the GRM range 0250 to 0299 is full) states that GRM_SCHEMA_VERSION denotes GRM_GRAMMAR_VERSION (common.md section 1); ADR-0292 and ADR-0296 are read through it and are not edited. decisions/README.md does not list ADR-0072 yet: raised as DEF-ARCH-R7-732 (open)."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R3-280
+  status: resolved
+  resolution_evidence: "fauna/04-surface.md section 2.2 (metric_fixed and sample_pattern calls with ? and Q = lat.circumference_q, K as the sides count) was already fixed; fauna/_interfaces.md contract issue 6 now writes sample_pattern(lat, (s, t + Q)) with Q the lattice circumference and K the sides count, and records the closure by round 7."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-GRM-R6-705
+  status: resolved
+  resolution_evidence: "fauna/04-surface.md section 5.2 (new paragraph Raw part values): every primitive of an extremity PartMesh has one distinct raw Mesh3::parts value in Primitives-column order (Paw: pad 0, toes 1 to toes, claws after; Hoof: one value 0). fauna/09-library-exposure.md AC-GRM-140.2 adds the counts: Paw of ref-quad-patterned exposes 0 to 8 with the first toe at 1, Hoof exposes exactly 0."
+  resolved_by: fixer-r7-grm
+  reviewed_by: verify-r7-grm
+
+- id: DEF-PHY-R7-730
+  documents: [physics/bodies.md, decisions/ADR-0289.md, synthesis/grammars/flora-env/08-physics-wind.md, synthesis/grammars/flora-env/_interfaces.md]
+  description: >-
+    ADR-0289 requires PHY's ChainSpec to carry per-element compliance arrays and a per-particle radius array, and to accept
+    Distance with rest length zero. physics/bodies.md section 2 still has the scalar compliances and the single radius. GRM
+    emits, for a chain of N edges, stretch_compliance of length N, bending_compliance of length N - 1 and particle_radius of
+    length N + 1 (flora-env/08 section 2.2), and junction Distance constraints with rest 0 (section 2.4).
+  severity: high
+  subsystem: PHY
+  required_resolution: >-
+    PHY adds stretch_compliance (length N), bending_compliance (length N - 1) and particle_radius (length N + 1) to ChainSpec,
+    states that Distance accepts rest = 0, and cites ADR-0289 in physics/bodies.md section 2 and constraints.md.
+  raised_by: fixer-r7-grm
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-731
+  documents: [decisions/ADR-0295.md, decisions/ADR-0297.md, decisions/README.md]
+  description: >-
+    ADR-0295 is still marked accepted, but ADR-0297 supersedes its plan-header decision, and decisions/README.md lists it as
+    accepted. synthesis/grammars/common.md section 8 already records the supersession.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Set the status line of decisions/ADR-0295.md to superseded by ADR-0297, and show that status in decisions/README.md. No
+    other text of ADR-0295 changes.
+  raised_by: fixer-r7-grm
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-732
+  documents: [decisions/README.md, decisions/ADR-0072.md]
+  description: >-
+    decisions/ADR-0072.md (GRM_SCHEMA_VERSION denotes GRM_GRAMMAR_VERSION) is not listed in decisions/README.md, which lists
+    every ADR.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    Add ADR-0072 to decisions/README.md with its title and status accepted.
+  raised_by: fixer-r7-grm
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

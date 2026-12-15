@@ -1,0 +1,30 @@
+id: palette-hex-edit
+title: Select a palette entry, type a hex colour in the colour field, and draw with the edited entry
+primary: [cap:ui.panel.palettes]
+driver: intent
+needs: ["@tool-strip/tool[label='Pencil']", "@palettes/swatch[label='Index 5']", "@palettes/hex", "@viewport/canvas"]
+screen: 1920x1080
+seed: 104
+start: startup
+intent: |
+  click @tool-strip/tool[label='Pencil']
+  click @palettes/swatch[label='Index 5']
+  click @palettes/hex
+  key ctrl+A
+  type #FF8800
+  key Enter
+  wait 200
+  click @palettes/swatch[label='Index 5']
+  stroke @viewport/canvas 5,5 10,5
+checks:
+  - id: edited-colour
+    kind: canvas
+    canvas: 60000
+    proves: [cap:ui.panel.palettes]
+    because: the palette entry now holds the typed colour, and clicking it makes it the foreground colour of the stroke
+    assert:
+      - set: [{at: [5, 5], rgba: "ff8800ff"}, {at: [10, 5], rgba: "ff8800ff"}]
+      - colours: ["ff8800ff"]
+mutants:
+  - {id: no-gesture, delete: [9], fails: [edited-colour]}
+  - {id: wrong-colour, replace: {5: "type #00FF00"}, fails: [edited-colour]}

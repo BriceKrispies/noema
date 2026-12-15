@@ -1,0 +1,221 @@
+- id: DEF-DATA-R1-400
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/project-document.md section 3: DATA defines no FrameRange; REN's FrameRange { first, last } is inclusive and
+    bounded by MAX_FRAMES_PER_BINDING; the half-open alternative is not supplied by DATA. The ASE citation is ASE's to correct
+    (new deficiency DEF-ASE-R2-130). spec/data-model/_interfaces.md Consumes (REN, ASE) records the owner.
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-401
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/prefixes.md section 1: row gde | Guide | ASE added, with Id<Guide> and the prefix matching types.md section 2.
+    The unallocated-prefix list in section 1.1 covers crv, pmt, ffd, srn, cam and lit (rulings-r1 R3.5; ADR-0217).
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-003
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/references.md section 2: ENV alias table now maps R-ENV-1 to R-ENV-8 to R27 to R35 (R-ENV-7 is R34, R-ENV-8 is R35);
+    rows R36 (DerivationRoot ScatterRule, rulings-r1 R3.2) and R37 (RenderSource::Scene::scene) added; R15 and R24 withdrawn (ADR-0217).
+    Import step 4 and the duplication rule of section 3 list R36 and R37. ENV's citations of the aliases are ENV's (DEF-ENV-R2-130).
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-015
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/validation.md section 4: the coverage paragraph names TEST-DATA-001 to TEST-DATA-043, INV-DATA-030 is named by
+    TEST-DATA-042 (new in spec/data-model/tests.md), and every INV-DATA rule (INV-DATA-001 to INV-DATA-032) appears in at least one
+    TEST-DATA entry of tests.md. TEST-DATA-043 (ADR-0216 stored forms) is added to tests.md.
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-901
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/references.md section 2: rows R36 and R37 are declared; the ENV alias table covers R-ENV-1 to R-ENV-8 and
+    names R34 (TerrainSource::Generated::instance) and R35 (ObjectOverride::content). Withdrawn rows R15 and R24 keep their
+    identifiers (ADR-0217). spec/data-model/_interfaces.md Consumes (ENV) lists the rows ENV must cite.
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-402
+  status: open
+  resolution_evidence: |-
+    The code DATA defines for a dangling reference is err:validate.reference_dangling (spec/data-model/errors.md section 2,
+    validation.md rule for references). spec/data-model/_interfaces.md Contract issues 13 records it. The citation in
+    export/runtime-format.md sections 9 and 10 is EXP's to change (new deficiency DEF-EXP-R2-131).
+  resolved_by: integ-r2-data
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r2-data: data-model/_interfaces.md line 117 still names err:validate.dangling_reference (heading 'Dangling reference to err:validate.dangling_reference (resolved)'). specval.py --check --area DATA reports it as an undefined identifier (ERROR data-model/_interfaces.md:117). Reword the item so the undefined name is not written as an err: identifier."
+- id: DEF-DATA-R1-023
+  status: open
+  resolution_evidence: |-
+    spec/data-model/identity.md section 3.2 is retitled "Semantic key type and grammar" and states that SemanticKey is owned by SYN
+    (rulings-r1 R3.4); DATA stores its canonical text and decodes it through SYN's constructor. spec/data-model/limits.md
+    MAX_SEMANTIC_KEY_BYTES is cited as SYN's. spec/data-model/_interfaces.md Consumes (SYN) asks SYN to define type:SemanticKey
+    (new deficiency DEF-SYN-R2-130).
+  resolved_by: integ-r2-data
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r2-data: the required resolution asks for one SemanticKey owner named in contracts.md section 9.2, and contracts.md names no owner for SemanticKey (the word does not occur in contracts.md; section 9.2 lists DATA's types without it). Add SemanticKey under SYN in contracts.md section 9.2 (rulings-r1 R3.4). The SYN side (synthesis/language/types.md still says DATA type) is tracked by DEF-SYN-R2-130."
+- id: DEF-PER-R1-045
+  status: resolved
+  resolution_evidence: |-
+    Decided on the DATA side by spec/decisions/ADR-0211.md (Document embeds its assets, kind 4 removed) and ADR-0216
+    (spec/data-model/serialization.md section 4.1: kind 2 Project body without documents; kind 3 Document body with assets embedded).
+    The conforming changes in PER are not DATA's: new deficiencies DEF-PER-R2-130 (object-model S2, S3, kind 4, REQ-PER-002,
+    REQ-PER-107) and DEF-PER-R2-131 (sprite stored form, principal decision). spec/data-model/_interfaces.md Consumes (PER) records both.
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-ASE-R2-130
+  documents: [spec/editor/aseprite/structure/types.md, spec/data-model/project-document.md]
+  description: ASE payloads that name a run of sprite frames use a FrameRange described as half-open and cite data-model/project-document.md section 3 as its owner. DATA now defines no FrameRange; REN's FrameRange is inclusive.
+  severity: high
+  subsystem: ASE
+  required_resolution: Replace the FrameRange citation with REN's inclusive FrameRange (rendering/camera.md section 1), or declare an ASE-owned type with its own name and an explicit bound, and state the inclusive or half-open rule in the type.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R2-130
+  documents: [spec/environments/_interfaces.md, spec/environments/model-scene.md, spec/data-model/references.md]
+  description: ENV names the requested reference rows R-ENV-1 to R-ENV-8 and the asset_index, and keys scene overrides by ScatterKey. DATA's final rows are R27 to R35, R36 (DerivationRoot ScatterRule) and R37; the asset index is the derived AssetLocator (ADR-0210); ScatterKey is replaced by DerivationRoot::ScatterRule (rulings-r1 R3.2).
+  severity: high
+  subsystem: ENV
+  required_resolution: Cite the final row ids and AssetLocator in every ENV document; restate the scene overrides keyed by Id<ScatterRule> through DerivationRoot::ScatterRule; cite R36 and R37 where a scatter rule or a scene source is referenced.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R2-131
+  documents: [spec/environments/model-scene.md, spec/data-model/references.md]
+  description: Scene::lights is Vec<Id<Light>> (row R30), but no owner defines a Light entity. ADR-0217 removed Document::lights and REN declares no light table in a binding, so R30 cannot be validated.
+  severity: high
+  subsystem: ENV
+  required_resolution: Either ENV drops Scene::lights and uses ArtDirection.light for the scene's key light, or REN defines the Light entity and its prefix (DEF-REN-R2-130). Until one is chosen, R30 stays open and no scene may name a light.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R2-130
+  documents: [spec/rendering/camera.md, spec/rendering/_interfaces.md, spec/data-model/project-document.md]
+  description: The Light entity (prefix lit, unallocated) is used by ENV Scene::lights (R30) and REN's old light table, but no owner defines it. The binding's camera is a value inside RenderBinding (camera.md section 1), which DATA now assumes; REN must confirm it.
+  severity: high
+  subsystem: REN
+  required_resolution: Define the Light entity and its prefix, or confirm that no light entity exists and that the key light is ArtDirection.light. Confirm in rendering/_interfaces.md that Camera is a value with no document table.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-130
+  documents: [spec/export/compile-pipeline.md, spec/data-model/commands-asset.md, spec/decisions/ADR-0218.md]
+  description: cmd:asset.set_export_metadata (DATA, ADR-0218) writes EXP's ExportMeta component. The compile gate in compile-pipeline.md section 2a reads an acceptance state that is not a field of ExportMeta (export_name, tags, skip).
+  severity: high
+  subsystem: EXP
+  required_resolution: Add the acceptance state as a field of ExportMeta (or as a separate EXP component) with its validator, and state it in compile-pipeline.md section 2a. DATA then carries the field unchanged.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-131
+  documents: [spec/export/runtime-format.md]
+  description: runtime-format.md sections 9 and 10 cite err:validate.dangling_reference, which no owner defines. DATA defines err:validate.reference_dangling (errors.md section 2).
+  severity: medium
+  subsystem: EXP
+  required_resolution: Replace the citation with err:validate.reference_dangling in both sections.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R2-130
+  documents: [spec/mcp/_interfaces.md, spec/mcp/worked-session.md]
+  description: The MCP tool asset_set_export_metadata takes an accepted flag, but the acceptance field it would set is not defined by EXP, and cmd:asset.set_export_metadata has no such payload field.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Once EXP defines the acceptance field (DEF-EXP-R2-130), MCP names it in the tool argument list; otherwise remove the accepted flag from the worked session.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R2-130
+  documents: [spec/persistence/object-model.md, spec/data-model/serialization.md, spec/decisions/ADR-0211.md, spec/decisions/ADR-0216.md]
+  description: PER's object model (rule S2, S3) stores a Document with its assets and sprites as object references, and requests kind 4 for one Asset. ADR-0211 and ADR-0216 embed assets in the kind-3 Document body and remove kind 4. REQ-PER-002 and REQ-PER-107 assume per-asset sharing.
+  severity: high
+  subsystem: PER
+  required_resolution: Conform object-model.md section 2 and rule S3 to ADR-0216 (kind 2 Project without documents, kind 3 Document with embedded assets), drop the kind 4 request, and restate REQ-PER-002 and REQ-PER-107 for embedded assets.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R2-131
+  documents: [spec/data-model/serialization.md, spec/decisions/ADR-0216.md, spec/persistence/object-model.md]
+  description: Principal decision needed, whether a Document's sprites are embedded in the kind-3 body (as ADR-0216 section 3 proposes for pixel-bearing frames) or stored as separate objects referenced by hash. The choice changes the stored form and the sharing rules.
+  severity: high
+  subsystem: PER
+  required_resolution: The principal chooses embedded or referenced sprites; PER and DATA then conform the stored forms in serialization.md section 4.1 and object-model.md.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R2-130
+  documents: [spec/domain/lifecycle.md, spec/physics/_interfaces.md, spec/data-model/prefixes.md]
+  description: lifecycle.md section 1.2 gives SimRecording the prefix srn, which prefixes.md section 1.1 lists as not allocated. PHY owns the run key (the domain _interfaces row), but PHY has not defined the key type or its identifier.
+  severity: medium
+  subsystem: PHY
+  required_resolution: PHY defines the run key and states how the recording id is formed (authored with an allocated prefix, or derived); DOM then cites that rule and not srn.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R2-130
+  documents: [spec/synthesis/instances-and-versioning.md, spec/synthesis/language/types.md, spec/data-model/identity.md]
+  description: DATA stores the semantic_key field of DerivationKey, typed SemanticKey, and decodes it through SYN's constructor, but no SYN document yet defines type:SemanticKey with its grammar and MAX_SEMANTIC_KEY_BYTES constructor. Its GeneratorInstance and Generator fixtures are also not stated in full for the domain examples.
+  severity: high
+  subsystem: SYN
+  required_resolution: Define type:SemanticKey (owner SYN, rulings-r1 R3.4) with its constructor, canonical encoding and error type; provide complete GeneratorInstance and Generator example values for domain/examples.md.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GRM-R2-130
+  documents: [spec/synthesis/grammars/]
+  description: Grammar output keys use a SemanticKey type. rulings-r1 R3.4 makes SemanticKey SYN's; GRM must use that type and not define its own.
+  severity: medium
+  subsystem: GRM
+  required_resolution: Remove any GRM definition of SemanticKey and cite SYN's type:SemanticKey.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GEO-R2-130
+  documents: [spec/geometry/vectors-transform.md, spec/data-model/serialization.md]
+  description: serialization.md section 6 states the JSON form of Vec2, Vec3, Quat, Transform and Affine3 as a DATA rule, and NodeTransform::Affine validity uses GEO_EPS_DET. GEO has not confirmed the field and element order of these JSON forms, or that GEO_EPS_DET is defined.
+  severity: medium
+  subsystem: GEO
+  required_resolution: GEO confirms the JSON field and element order of each type and defines GEO_EPS_DET in vectors-transform.md; DATA then cites it unchanged.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ART-R2-130
+  documents: [spec/rendering/art-direction/model.md, spec/domain/examples.md]
+  description: The domain examples need a complete ArtDirection value for the project and for the document doc_TREES, and the rendering examples need the LightConvention used by ArtDirection.light. ART has not supplied these fixtures.
+  severity: medium
+  subsystem: ART
+  required_resolution: Provide a complete ArtDirection fixture (every field, with its LightConvention) that the domain examples can cite by name.
+  raised_by: integ-r2-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

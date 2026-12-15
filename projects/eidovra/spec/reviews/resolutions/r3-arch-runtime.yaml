@@ -1,0 +1,342 @@
+# Round 3 convergence, label conv-r3-arch-runtime. Scope: ARCH area (spec/architecture/, not contracts.md, rulings-r1.md, identifiers.md, glossary-core.md, crate-graph.md, archlint.md, enforcement-lints.md). Resolutions of the round-2 ARCH deficiencies in the routing list, the R9.1 ruling, and new deficiencies raised to other owners (DEF-<CODE>-R3-120 onward, status open). Files outside the write scope are not edited; their required changes are raised below.
+- id: DEF-ARCH-R2-733
+  status: resolved
+  resolution_evidence: "architecture/state-model.md §2.2: branch_for(session, actor, document) is the pure actor-view lookup over SessionState.branch_bindings (BranchBindingKey = (ActorId, Id<Document>)), and the actor view is the subset whose first component is the envelope's actor (ADR-0867). architecture/transition.md §3: the DocumentHead precondition reads branch_for with env.actor. The bindings field itself was already in SessionState §2."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-103
+  status: open
+  confirm_note: "ARCH-LINT-010 (archlint.md line 55) still allows only eidovra_model, eidovra_ui_model, eidovra_design and eidovra_gpu from non-core paths, so the view read path of runtime.md section 6.1 step 2 is still rejected. The required eidovra_view entry is DEF-ARCH-R3-120, which is open. Reopened until that entry lands."
+  resolution_evidence: "architecture/runtime.md §6.1 step 2 states the read path: &AppState to eidovra_view::view_*(&AppState) to view model to egui (ADR-0123, rulings-r1 R1.2); the frame never calls query. eidovra-ui-model does not name AppState (crate-graph §3.1). The ARCH-LINT-010 allow-list (archlint.md, outside this write scope) and crate-graph §3.2 are raised as DEF-ARCH-R3-120; view-models.md is raised as DEF-UI-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R1-400
+  status: resolved
+  resolution_evidence: "architecture/state-model.md §2 DocumentView gains sprite_playback: SpritePlayback (ADR-0140); §2.1 rules S13 (DocumentView changes only through the view commands) and S14 (gpu_timings); §2.3 playback paragraph; §5 REQ-ARCH-015 with AC-ARCH-015.1 (each of cmd:onion.set, cmd:frame.play, cmd:frame.stop, cmd:frame.seek, cmd:tilemap.set_edit_mode changes only its field); tests.md TEST-ARCH-133. PreviewState playback copy raised as DEF-ASE-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-401
+  status: open
+  confirm_note: "The evidence cites ADR-0134, which records allow-list rows and does not record Effect::WriteFiles. The WriteFiles decision is ADR-0126. effects-jobs.md section 1 (line 59) and the PLAT row of architecture/_interfaces.md cite ADR-0134 for it. Correct the citations to ADR-0126."
+  resolution_evidence: "decisions/ADR-0134.md records Effect::WriteFiles(FileWriteRequest) as an accepted contract variant, its owner PLAT (eidovra-platform-model), its result EffectOutput::WriteFiles(FileWriteOutput), and that the request names a destination token. architecture/effects-jobs.md §1.1 paragraph and §2 EffectOutput name the owner and result. contracts §5 already lists the variant and is unchanged."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R1-501
+  status: open
+  confirm_note: "The evidence cites ADR-0135 for CI-ANI-04 and CI-ANI-05, but ADR-0135 is the synth-render crate decision and does not resolve them. state-model.md sections 2.1 (S12), 2.4, transition.md 2.3 step 1, effects-jobs.md 1.3 and runtime.md 5 cite ADR-0135 for the wake contract too. No ADR records that decision (ADR-0116 and ADR-0121 cover part of it). The contracts section 3 animation field is still missing (DEF-ARCH-R3-122, open). Cite a real decision record or write one, and correct the citations."
+  resolution_evidence: "decisions/ADR-0135.md resolves CI-ANI-04 and CI-ANI-05: owner-named WakeSource contributions, minimum as armed wake, withdrawal by state change, no Cancel from another owner, TICK_SUBSCRIBERS dispatched by name. architecture/state-model.md §2.4 (new) and REQ-ARCH-126 / AC-ARCH-126.1 (TEST-ARCH-135 in tests.md); effects-jobs.md §1.3; transition.md §2.3 step 1. ANI's time.md §8 change raised as DEF-ANI-R3-120; the contracts §3 animation field and session list raised as DEF-ARCH-R3-122."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R1-201
+  status: resolved
+  resolution_evidence: "architecture/transition.md §2.5 is the post-transition hook: POST_TRANSITION_STEPS registry (ADR-0127), owners register steps, order by name, run once after dispatch and before the bookkeeping of step 6, run in DryRun and Execute alike, replay by INV-ARCH-010. The EDIT step is named edit.reconcile in §2.5. Naming the hook in editor/non-destructive/_interfaces.md ARCH-1 is raised as DEF-EDIT-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-500
+  status: open
+  confirm_note: "The evidence cites ADR-0137 for selection storage, but ADR-0137 is the crate-graph corrections record and does not mention selection. The storage decision is ADR-0124 (selection per document, owned by UI). state-model.md section 2.3 cites ADR-0137 in the same sentence. Correct the citations to ADR-0124 or write the ADR."
+  resolution_evidence: "decisions/ADR-0137.md (selection storage: SessionState.selection keyed by document; frame and cel targets are selection items; SelectionTarget owned by UI). decisions/ADR-0138.md (lights are SceneObjectKind::Light of an ENV scene; SelectionTarget::SceneObject covers lights; no Light variant). architecture/state-model.md §2.3 updated. The variant table and CI-UI-05 wording are raised as DEF-UI-R3-121."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R2-900
+  status: resolved
+  resolution_evidence: "decisions/ADR-0139.md. architecture/effects-jobs.md §3.1 (BaseRevision, JobRequest.base), rule R6 and lifecycle row L10 in §3.4, the commit check step in §4 (cmd:effect.result), err:job.base_revision_stale in new §6, REQ-ARCH-069 with AC-ARCH-069.1 (stale base leaves result unapplied), tests.md TEST-ARCH-134. architecture/state-model.md §2 JobRecord.base; transition.md §2.3 step 2a."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R2-346
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md §3.2 ArtConstraintCheck row names the input (ShadeBuffer content hash and CheckContext) and output (ConstraintReport) canonical bytes and their return as EffectOutput::Job(JobResult) to ART's owner handler; decisions/ADR-0142.md. architecture/_interfaces.md Consumes ART row."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ASE-R2-400
+  status: open
+  confirm_note: "commands.md section 4.2 names sim.* under both Physics(PhysicsReceipt) (line 362, physics.*, sim.*) and Sim(SimReceipt) (line 366). One namespace must have one receipt variant. Remove sim.* from the Physics row."
+  resolution_evidence: "architecture/commands.md §4.2 CommandReceipt gains Mask(MaskInfo), Clipboard(ClipboardReceipt), Transform(ScopeReceipt) and Image(ImageReceipt); also Sim(SimReceipt), Generator(GeneratorReceipt) and Variation(VariationReceipt). decisions/ADR-0141.md. Use of ScopeReceipt under Image is raised as DEF-ASE-R3-121."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R2-250
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md §3.2 table row Geometry (owner GEO, input GeometryJob bytes, base guard by JobRequest.base) and the JobKind enum gains Geometry. Deviation recorded in decisions/ADR-0142.md: the variant is a unit variant whose input is the canonical GeometryJob bytes, so that JobKind stays a closed field-less enum used in cache keys. geometry/commands.md §5 needs no change."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R2-161
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md §3.2 GeneratorEval row: input is the owned fields graph, semantic_hash, params, seed, art, limits and cache by value, with no provider object; the boundary adapter in eidovra-synth-render calls evaluate(req, &REN provider) (ADR-0270)."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R2-310
+  status: resolved
+  resolution_evidence: "architecture/state-model.md §2 SessionState.gpu_timings: Option<PassTimings>, rule S14 (written only by the Presented result, excluded from state hash); architecture/effects-jobs.md §4 result step for Gpu(Presented). decisions/ADR-0140.md. The query side qry:render.pass_timings in rendering/commands.md is raised as DEF-REN-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R2-311
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md §1.1 paragraph: GpuRequest, GpuOutput, PassTimings and GpuLimits are REN types of the core crate eidovra-render-core (rulings-r1 R1.1); architecture/_interfaces.md REN row; decisions/ADR-0142.md and ADR-0140.md. The contracts §9.2 REN row and contracts §14 CanonicalRender ordered-frame name are raised as DEF-ARCH-R3-122 (principal)."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-502
+  status: open
+  confirm_note: "The evidence, state-model.md section 4 and CI-ARCH-09 cite ADR-0136, which records test crate rows and not playback. The playback decision is ADR-0657. Contracts section 8 has not been amended (DEF-ARCH-R3-122, open). Correct the citation and record the amendment."
+  resolution_evidence: "decisions/ADR-0136.md decides CI-ANI-01: session playback state is a function of the recorded tick sequence and is not a result. architecture/state-model.md §4 states it. The contracts §8 amendment is requested as CI-ARCH-09 in architecture/_interfaces.md and raised as DEF-ARCH-R3-122 (principal)."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R1-127
+  status: resolved
+  resolution_evidence: "architecture/seeds.md §1 declares StreamKey with a private field and StreamKey::new as the only constructor (ADR-0112), matching contracts §12. The animation/drivers.md tuple constructor is raised as DEF-ANI-R3-121."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-003
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md §3.2 ArtConstraintCheck row (ART owner, canonical input and output bytes) and the JobKind enum; architecture/_interfaces.md ART row; decisions/ADR-0142.md."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-005
+  status: open
+  confirm_note: "The ARCH documents now use derive-key mode, but data-model/identity.md section 3.1 still defines the derived id with a keyed hash, so the two specifications still disagree. Blocked on DEF-DATA-R3-120, which is open. Reopened until identity.md matches contracts section 6.1."
+  resolution_evidence: "architecture/contracts.md §6.1 (not changed here) and architecture/effects-jobs.md §3.1 derive_job_id both use blake3::derive_key with a context string, the derive-key mode of rulings-r1 R3.1. The ARCH side is consistent. data-model/identity.md §3.1, which uses a keyed hash, is raised as DEF-DATA-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R1-901
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md §3.2 lists ScatterTile and TerrainBuild with owner ENV, and the JobKind enum contains both; architecture/_interfaces.md ENV row states the dependency (decisions/ADR-0142.md). The ENV sentence in environments/_interfaces.md is raised as DEF-ENV-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R1-905
+  status: open
+  confirm_note: "tests.md TEST-ARCH-074 still passes a native wake within 5 ms and up to 1 ms early, and TEST-ARCH-078 accepts a browser wake up to 1 ms early. Both contradict AC-ARCH-073.1 and 073.2 and runtime.md section 5 (never before t, 2 ms native, 10 ms browser). The PLAT side is open (DEF-PLAT-R3-120). Align the TEST methods with the AC values."
+  resolution_evidence: "architecture/runtime.md §5 states the timer contract in three parts: submission only when host now >= t, delivery at or after t (REQ-ARCH-073), native 2 ms and browser 10 ms 99th-percentile bounds (AC-ARCH-073.1 to 073.3). The PLAT citation and the 16 ms browser bound in platforms/requirements.md are raised as DEF-PLAT-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R1-301
+  status: open
+  confirm_note: "The evidence cites ADR-0137 for frame and cel selection items, which ADR-0137 does not record (see DEF-ARCH-R1-500). The reconciled variant table is DEF-UI-R3-121, which is open. Correct the citation so the ARCH answer rests on a real decision record."
+  resolution_evidence: "decisions/ADR-0137.md answers CI-UI-05 for ARCH: frame and cel selections are selection items in SessionState.selection (per document), and SelectionTarget is owned by UI. architecture/state-model.md §2.3 updated. The reconciled variant table for the panels is raised as DEF-UI-R3-121."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R2-582
+  status: open
+  confirm_note: "contracts.md section 9.2 still lacks AnimationBinding and AnimPlayback (DEF-ARCH-R3-122, open). The evidence cites ADR-0135, which is not the animation decision. ADR-0124 still says PlaybackState is owned by ASE and lives in SessionState.animation, which contradicts state-model.md section 2 and rulings-r1 R8 (ANI keeps PlaybackState). Correct ADR-0124 or record a decision, and cite it."
+  resolution_evidence: "architecture/state-model.md §2 names AnimPlayback as ANI's type in SessionState.animation (ADR-0135). The contracts §9.2 ANI row (AnimationBinding and AnimPlayback) is an amendment the principal must make; it is requested as item (b) of CI-ARCH-08 in architecture/_interfaces.md and raised as DEF-ARCH-R3-122."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R2-583
+  status: open
+  confirm_note: "The contracts section 3 rule (recordings referenced by project data are pinned and never evicted) is not in contracts.md. It is only raised as DEF-ARCH-R3-122, which is open. Reopened until the principal amends section 3."
+  resolution_evidence: "architecture/state-model.md §3 states that a recording referenced by project data is project data, pinned and never evicted while referenced, and that unreferenced recordings stay derived (ANI drivers.md §2, CI-ANI-07). The contracts §3 amendment is requested as item (a) of CI-ARCH-08 and raised as DEF-ARCH-R3-122."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ASE-R2-430
+  status: resolved
+  resolution_evidence: "decisions/ADR-0140.md. architecture/state-model.md §2 DocumentView.sprite_playback: SpritePlayback (ASE type, stored per open document, written by cmd:frame.play, cmd:frame.stop and cmd:frame.seek); §2.3 separates it from SessionState.animation (ANI). The PreviewState copy is raised as DEF-ASE-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R2-702
+  status: resolved
+  resolution_evidence: "architecture/effects-jobs.md §3.3 rule P7: cadence of 16 job steps (rulings-r1 R2.10), and JobRecord.progress excluded from state_hash (ADR-1109); the same exclusion for SessionState.gpu_timings (state-model S14)."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R2-111
+  status: open
+  confirm_note: "The archlint fixture rows for ARCH-LINT-021 applied to dev-dependencies and for the missing package.metadata.eidovra source key were the required resolution and are not added. They are deferred to DEF-ARCH-R3-121, which is open."
+  resolution_evidence: "The ARCH documents in scope (commands.md, crate-graph.md references) need no further change. The fixture rows for ARCH-LINT-021 (dev-dependency) and the manifest key source are in archlint.md, which is outside this write scope; raised as DEF-ARCH-R3-121."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: ""
+- id: DEF-ARCH-R2-162
+  status: resolved
+  resolution_evidence: "architecture/commands.md §4.2 CommandReceipt gains Generator(GeneratorReceipt) (graph_edit gives version, new_version and allocated keys) and Variation(VariationReceipt) (materialize gives created instance ids); decisions/ADR-0141.md. The payload type names in synthesis/commands.md are raised as DEF-SYN-R3-120."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-ARCH-R2-102
+  status: resolved
+  resolution_evidence: "Ruling R9.1 applied to ARCH: decisions/ADR-0138.md (lights are ENV scene objects; the key light is LightConvention; ADR-0132 status set to superseded); architecture/state-model.md §2.3 (SelectionTarget::SceneObject covers lights; no Light variant). ENV, REN and UI parts of R9.1 are raised as DEF-ENV-R3-121, DEF-REN-R3-121 and DEF-UI-R3-121."
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+
+# New deficiencies for other owners, raised by conv-r3-arch-runtime (identifiers.md section 7).
+- id: DEF-ARCH-R3-120
+  documents: [architecture/archlint.md, architecture/crate-graph.md, architecture/runtime.md]
+  description: ARCH-LINT-010 (archlint.md, the rule row at line 55) allows only eidovra_model, eidovra_ui_model, eidovra_design and eidovra_gpu from non-core paths, so the view read path of runtime.md §6.1 (eidovra-ui calls eidovra_view::view_*) is rejected by the lint. crate-graph §3.2 requires that edge.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Add eidovra_view to the allowed non-core paths of ARCH-LINT-010 and to the fixture table of archlint.md, and confirm crate-graph §3.2 matches runtime.md §6.1 step 2.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-121
+  documents: [architecture/archlint.md, architecture/crate-graph.md]
+  description: The archlint fixture table has no fixtures for ARCH-LINT-021 applied to dev-dependencies of a core crate, nor for a manifest without the [package.metadata.eidovra] source key (crate-graph §1.1 and §3.4). The rules now apply to them.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add a violating and a passing fixture for each of the two cases to the archlint fixture table, with their expected diagnostics, and list them in TEST-ARCH-121.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-122
+  documents: [architecture/contracts.md, architecture/_interfaces.md]
+  description: Five contract amendments that the ARCH documents now rely on are not yet in contracts.md, which is the principal's file; §3 recordings referenced by project data are pinned (CI-ANI-07); §8 session playback is a function of the recorded tick sequence (ADR-0136, CI-ANI-01); §9.2 ANI row gains AnimationBinding and AnimPlayback (CI-ANI-03) and the animation session field; §9.2 REN row gains GpuOutput, PassTimings and GpuLimits as core types (ADR-0142); §9.2 gains the PERF row of ADR-1066; §14 names JobKind::CanonicalRender for ordered render-chain frames.
+  severity: high
+  subsystem: ARCH
+  required_resolution: The principal architect amends contracts.md §3, §8, §9.2 and §14 with the sentences recorded in architecture/_interfaces.md CI-ARCH-08 and CI-ARCH-09, by an ADR in the principal range, and records the change in spec/reviews/resolutions.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-120
+  documents: [frontend/application-shell/view-models.md, frontend/viewport/_interfaces.md]
+  description: view-models.md section 1 says the view functions are free functions of eidovra-ui-model that take AppState. That contradicts crate-graph §3.1 (eidovra-ui-model does not depend on eidovra-core) and runtime.md §6.1, which place view_*(&AppState) in eidovra-view.
+  severity: high
+  subsystem: UI
+  required_resolution: Move the view functions in view-models.md to eidovra-view (core, depends on eidovra-core), keep eidovra-ui-model to view-model types that take no AppState, and make eidovra-ui the only caller of the view functions.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-121
+  documents: [frontend/interactions/selection-commands.md, frontend/panels/_interfaces.md, frontend/panels/common.md]
+  description: The panels request SelectionTarget variants that do not agree (Socket, Brush, Tile, Asset, IkChain, Tileset and GenNode appear in one list only), and selection-commands.md §1 keeps frame and cel selection as UiState. ADR-0137 stores all selection items in SessionState.selection, and ADR-0138 selects lights as SceneObject.
+  severity: medium
+  subsystem: UI
+  required_resolution: Publish one table of SelectionTarget variants with the id type of each, reconcile it with ADR-0137 and ADR-0138, state that frame and cel are selection items (not UiState), and remove any Light variant request in favour of SceneObject.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R3-120
+  documents: [editor/aseprite/timeline/playback.md, editor/aseprite/structure/_interfaces.md]
+  description: timeline/playback.md §4 puts a SpritePlayback inside PreviewState and says it is the same value the timeline uses. Storing a second copy inside PreviewState lets the two diverge. ADR-0140 stores the one record in DocumentView.sprite_playback.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Remove the playback field from PreviewState (or make it a read of DocumentView.sprite_playback), and state that the preview reads sprite_playback of its document.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R3-121
+  documents: [editor/aseprite/selection/_interfaces.md, editor/aseprite/color-image/adjustments.md]
+  description: ScopeReceipt is named as the result of commands under CommandReceipt::Image in some files and as CommandReceipt::Transform in others, so the variant of a command is ambiguous. ADR-0141 gives Transform(ScopeReceipt) and Image(ImageReceipt).
+  severity: low
+  subsystem: ASE
+  required_resolution: Name one CommandReceipt variant per command (Transform(ScopeReceipt) or Image(ImageReceipt)) in each command's Result field, consistent with ADR-0141.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ANI-R3-120
+  documents: [animation/time.md, animation/_interfaces.md]
+  description: time.md §8 says anim.pause and anim.stop emit Cancel when no other playback plays, and that anim.play emits WakeAt(now + 16 ms) when no other playback needs an earlier wake. ADR-0135 forbids an owner from emitting a timer request for its own contribution, the wake is the minimum over state-derived WakeSource values, so the ANI commands change state only.
+  severity: high
+  subsystem: ANI
+  required_resolution: Remove the WakeAt and Cancel emissions of anim.play, anim.pause and anim.stop; expose next_wake as the WakeSource of the anim owner; record CI-ANI-04 and CI-ANI-05 as closed by ADR-0135.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ANI-R3-121
+  documents: [animation/drivers.md]
+  description: drivers.md writes StreamKey(anim.noise) as a tuple constructor. The field is private and StreamKey::new is the only constructor (ADR-0112, architecture/seeds.md §1).
+  severity: medium
+  subsystem: ANI
+  required_resolution: Replace the tuple form with StreamKey::new("anim.noise") and handle its Result.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EDIT-R3-120
+  documents: [editor/non-destructive/_interfaces.md, editor/non-destructive/reconciliation.md]
+  description: EDIT's ARCH-1 asks for a post-transition hook without naming it. ARCH defines it as the registry step edit.reconcile (transition.md §2.5, ADR-0127), which runs in DryRun and Execute and is replayed.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: Name edit.reconcile in ARCH-1 of editor/non-destructive/_interfaces.md and state that reconciliation runs as that step inside the command's transition.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R3-120
+  documents: [platforms/requirements.md]
+  description: REQ-PLAT-018 and AC-PLAT-018.1 do not cite architecture/runtime.md §5, and AC-PLAT-018.2 sets a browser bound of 16 ms while runtime.md AC-ARCH-073.2 sets 10 ms. The timer contract of runtime.md §5 has three parts.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Make REQ-PLAT-018 and AC-PLAT-018.1 cite architecture/runtime.md §5, and set the browser bound of AC-PLAT-018.2 to 10 ms, the value of AC-ARCH-073.2.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R3-120
+  documents: [rendering/commands.md]
+  description: qry:render.pass_timings (REQ-REN-065) must not read the GPU adapter, because a query reads AppState only (contracts §4). ARCH now stores the last presented timings in SessionState.gpu_timings (ADR-0140).
+  severity: high
+  subsystem: REN
+  required_resolution: Define qry:render.pass_timings as a read of session.gpu_timings, and state that the presentation result writes it.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R3-121
+  documents: [rendering/commands.md, rendering/_interfaces.md]
+  description: Ruling R9.1 names REN; additional point and spot lights are ENV scene objects (SceneObjectKind::Light), and the key light is ART's LightConvention. REN's light commands must follow that placement (ADR-0138).
+  severity: low
+  subsystem: REN
+  required_resolution: Confirm that cmd:light.* operates on the light scene objects of an ENV scene and on LightConvention, and that no document-level lights table exists.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R3-120
+  documents: [environments/_interfaces.md]
+  description: ENV's contract issue 1 says that no ENV behaviour depends on the ScatterTile and TerrainBuild placeholder. Those kinds are now in effects-jobs.md §3.2 (ADR-0142), and every scatter result, scatter query and the err:scatter.candidate_budget_exceeded code depends on them.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Correct the sentence to state that ENV behaviour depends on JobKind::ScatterTile and JobKind::TerrainBuild, and link ARCH's decision ADR-0142 from contract issue 1.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R3-121
+  documents: [environments/_interfaces.md, environments/scene.md]
+  description: Ruling R9.1 names ENV; additional lights are SceneObjectKind::Light entries of a Scene, placed and selected like other scene objects. ADR-0138 relies on this.
+  severity: low
+  subsystem: ENV
+  required_resolution: Confirm that SceneObjectKind::Light is defined in ENV's scene types and that no lights table exists in Document.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R3-120
+  documents: [data-model/identity.md]
+  description: identity.md §3.1 defines the derived id as a keyed hash under a key derived from the context, while contracts §6.1 and rulings-r1 R3.1 use blake3::derive_key with the context string and the canonical DerivationKey as key material. Two implementations would give different ids and TEST-DATA-003 would not be a single conformance source.
+  severity: medium
+  subsystem: DATA
+  required_resolution: Rewrite identity.md §3.1 to the derive-key construction of contracts §6.1, and name the conformance vector source for TEST-DATA-003.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R3-120
+  documents: [synthesis/commands.md]
+  description: ADR-0141 gives CommandReceipt variants Generator(GeneratorReceipt) and Variation(VariationReceipt). synthesis/commands.md §3 names the result fields of cmd:generator.graph_edit and cmd:variation.materialize but not the payload types.
+  severity: low
+  subsystem: SYN
+  required_resolution: Name the payload types GeneratorReceipt and VariationReceipt in synthesis/commands.md, with their fields.
+  raised_by: conv-r3-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

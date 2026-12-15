@@ -1,0 +1,25 @@
+id: undo-drawing
+title: Draw a stroke, then choose Undo from the Edit menu
+primary: [cap:ase.part-a.undo-of-a-drawing-operation]
+driver: intent
+needs: ["@tool-strip/tool[label='Pencil']", "@palettes/swatch[label='Index 3']", "@viewport/canvas", "@edit/undo"]
+screen: 1920x1080
+seed: 5
+start: startup
+intent: |
+  wait 300
+  click @tool-strip/tool[label='Pencil']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 4,4 10,4
+  menu @edit/undo
+  wait 200
+checks:
+  - id: undone
+    kind: canvas
+    canvas: 60000
+    proves: [cap:ase.part-a.undo-of-a-drawing-operation]
+    because: Undo takes back the whole stroke (a stroke is one command), so the sprite is transparent again
+    assert:
+      - empty: true
+mutants:
+  - {id: no-gesture, delete: [5], fails: [undone]}

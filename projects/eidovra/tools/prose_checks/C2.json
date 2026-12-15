@@ -1,0 +1,2609 @@
+[
+ {
+  "id": "PC-C2-1",
+  "row_id": 16304,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 29,
+  "source_text": "The tool sends `cmd:color.pick`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/tool-options.md",
+  "anchor": "## 3. The Eyedropper",
+  "must_contain": [
+   "the boundary sends `cmd:color.pick` with `mode = pick_mode`",
+   "### cmd:color.pick"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 3 of parity-gaps/tool-options.md (the Eyedropper) says the boundary sends cmd:color.pick on the Eyedropper press and defines the command under a cmd:color.pick heading.",
+  "falsifier": "the Eyedropper section no longer says the boundary sends cmd:color.pick, or the cmd:color.pick heading is removed or renamed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-2",
+  "row_id": 16304,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 29,
+  "source_text": "**Phase mapping:** the eyedropper reads `PointerSample.phase` (`platforms/types.md` §5, `PointerPhase`) as follows.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/platforms/types.md",
+  "anchor": "## 5. Pointer sources and pressure",
+  "must_contain": [
+   "### type:PointerPhase",
+   "pub enum PointerPhase { Down, Move, Up, Cancel }",
+   "### type:PointerSample",
+   "pub phase: PointerPhase,\n    pub pos: (f64, f64),           // logical points (x, y); finite"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 5 of platforms/types.md declares PointerPhase with the variants Down, Move, Up, Cancel and that PointerSample (not the aux event) has the phase field of that type.",
+  "falsifier": "PointerPhase loses a variant or its heading, or PointerSample no longer has a phase: PointerPhase field",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-3",
+  "row_id": 16304,
+  "claim_no": 18,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 29,
+  "source_text": "Undo:** none (colour changes are session state, colour.md §6).",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/tool-options.md",
+  "anchor": "### cmd:color.pick — Sample a pixel and assign it to a colour slot",
+  "must_contain": [
+   "- **Undo:** Not undoable (session state, `colour.md`). It changes no document."
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "Undo:** none (colour changes are session state, colour.md §6)."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that cmd:color.pick, the command the Eyedropper sends, is not undoable and is session state.",
+  "falsifier": "cmd:color.pick becomes undoable or no longer says session state",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-4",
+  "row_id": 16304,
+  "claim_no": 19,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 29,
+  "source_text": "the Eyedropper tool in the toolbar; the `Alt` temporary switch",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "",
+  "must_contain": [
+   "| `Alt` | every tool | Temporary Eyedropper | release restores the previous tool |",
+   "toolbar surface is the tool button of the UI"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "The Alt row of the section 5.2 tool-switch table is the temporary Eyedropper, and the toolbar surface is the tool button of the UI.",
+  "falsifier": "The Alt row stops naming Temporary Eyedropper or the toolbar sentence is removed.",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-5",
+  "row_id": 16306,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 52,
+  "source_text": "The pan is a UI viewport\n  change (`ui:viewport` owner UI; Part A consumes it through `_interfaces.md`).",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "### 9.1 Command and query namespaces",
+  "must_contain": [
+   "| UI | `ui`, `workspace`, `panel`, `viewport`,"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "The pan is a UI viewport\n  change (`ui:viewport` owner UI; Part A consumes it through `_interfaces.md`)."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the namespace table of contracts.md section 9.1 assigns the viewport namespace to the UI owner.",
+  "falsifier": "viewport is removed from the UI row of the namespace table or moves to another owner",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-6",
+  "row_id": 16306,
+  "claim_no": 8,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 52,
+  "source_text": "The levels are UI-owned.",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "",
+  "falsifier": "",
+  "reason": "The claim says 'the levels are UI-owned' without naming the levels; there is no referent to compare against."
+ },
+ {
+  "id": "PC-C2-7",
+  "row_id": 16312,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 84,
+  "source_text": "(PLAT clamps it; the rule is\n   restated here because the stroke depends on it)",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/platforms/types.md",
+  "anchor": "### type:PointerSample",
+  "must_contain": [
+   "pressure is clamped to [0, 1]",
+   "Each tilt component is clamped to [-90, 90]"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Compares the restated clamp (pressure to [0, 1], tilt components to [-90, 90]) with the PLAT clamp in impl PointerSample.",
+  "falsifier": "PLAT changes the pressure or tilt clamp range, so the restatement no longer matches",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-8",
+  "row_id": 16312,
+  "claim_no": 12,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 84,
+  "source_text": "The core enforces the same limit (stroke-model §6), which keeps every committed stroke\n   inside one 4 MiB command envelope (rulings-r1 R2.11).",
+  "type": "decision-record",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "## 6. Limits",
+  "must_contain": [
+   "| Points per stroke | 65,536 (",
+   "4,194,304 bytes (4 MiB), one command envelope",
+   "rulings-r1 R2.11"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the Limits section of stroke-model.md states the 4 MiB command-envelope limit that rulings-r1 R2.11 sets.",
+  "falsifier": "the limit value in section 6 is not 4,194,304 bytes or the R2.11 citation is removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-9",
+  "row_id": 16314,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 121,
+  "source_text": "Its states and transitions decide when, and with what payload, the one\ncommand of the tool is sent.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "## 4A. Gestures of each tool",
+  "must_contain": [
+   "## 4A. Gestures of each tool"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Runs a press, drag and release sample sequence through the section 4A state tables and checks that exactly one command is sent, with the payload the table gives.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Runs a press, drag and release sample sequence through the section 4A state tables and checks that exactly one command is sent, with the payload the table gives.",
+  "falsifier": "the number of commands sent or the payload differs from the state table",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-10",
+  "row_id": 16314,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 121,
+  "source_text": "The core sees only the\ncommitted payload.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### type:StrokeInput",
+  "must_contain": [
+   "pub struct StrokeInput",
+   "pub points: Vec<StrokeSample>"
+  ],
+  "must_not_contain": [
+   "tool_state"
+  ],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that StrokeInput has the struct fields and no tool-state field, so the core sees only the committed payload.",
+  "falsifier": "a tool-state field is added to StrokeInput (the must_not_contain token appears)",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-11",
+  "row_id": 16325,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 167,
+  "source_text": "none (the command has already been sent)",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "### 4A.4 Paint Bucket and Gradient",
+  "must_contain": [
+   "| none: the command is sent at press | none (the command has already been sent) |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "none (the command has already been sent)"
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the Escape cell of the Paint Bucket row says none, so Escape after the command is sent has effect none.",
+  "falsifier": "the Paint Bucket Escape cell names an effect",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-12",
+  "row_id": 16326,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 172,
+  "source_text": "(`err:draw.point_out_of_canvas` is then the boundary's own refusal, shown as no action)",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "### 4A.4 Paint Bucket and Gradient",
+  "must_contain": [
+   "err:draw.point_out_of_canvas"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input: press outside the canvas with the Paint Bucket and Tiled Mode off; expected no visible action, and any command sent returns err:draw.point_out_of_canvas.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input: press outside the canvas with the Paint Bucket and Tiled Mode off; expected no visible action, and any command sent returns err:draw.point_out_of_canvas.",
+  "falsifier": "the press produces a visible action, or the code named differs",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-13",
+  "row_id": 16328,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 182,
+  "source_text": "Their gestures are the interaction rules of\n`selection/shapes-and-wand.md` section 6",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/selection/shapes-and-wand.md",
+  "anchor": "## 6. Interaction",
+  "must_contain": [
+   "## 6. Interaction (boundary rules, not core rules)",
+   "1. Marquee drag: the boundary sends `RectSelect`",
+   "2. Elliptical marquee (`ToolId::EllipticalMarquee`",
+   "3. Freehand lasso (`ToolId::Lasso`)",
+   "4. Polygonal lasso (`ToolId::PolygonalLasso`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 6 of shapes-and-wand.md exists as the interaction section the claim cites and states the gestures of the marquee, the lasso, the polygonal lasso and the wand.",
+  "falsifier": "section 6 is renamed or removed, or loses the rule of one of the four gestures",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-14",
+  "row_id": 16328,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 182,
+  "source_text": "The Text tool's gesture is the edit session of `text-tool.md` section 5, whose command is `cmd:draw.text`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 5. The Text tool edit session",
+  "must_contain": [
+   "Only `cmd:draw.text` changes the document"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 5 of text-tool.md names cmd:draw.text as the command of the edit session.",
+  "falsifier": "section 5 no longer names cmd:draw.text",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-15",
+  "row_id": 16335,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 207,
+  "source_text": "This resolves the conflict between §5.2 and §5.3 for those\nfour tools only; the rule is consistent with ADR-0454 item 4.",
+  "type": "decision-record",
+  "evaluator": "builtin",
+  "target_file": "spec/decisions/ADR-0454.md",
+  "anchor": "",
+  "must_contain": [
+   "4. Shape constraints"
+  ],
+  "must_not_contain": [
+   "superseded by ADR-1246 (item 4 only"
+  ],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that ADR-0454 item 4 is still in force, as the claim needs when it says the rule is consistent with ADR-0454 item 4.",
+  "falsifier": "the ADR-0454 status says item 4 is superseded by ADR-1246 (the must_not_contain string is present), so the check fails",
+  "reason": "",
+  "expected_fail": "spec defect: the ADR-0454 status says item 4 is superseded by ADR-1246 (the must_not_contain string is present), so the check fails (spec/decisions/ADR-0454.md: 'superseded by ADR-1246 (item 4 only' is present)"
+ },
+ {
+  "id": "PC-C2-16",
+  "row_id": 16336,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 211,
+  "source_text": "(`selection/drop-and-modifiers.md` §5, which states the whole rule and supersedes ADR-0018)",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/selection/drop-and-modifiers.md",
+  "anchor": "## 5. The press resolution rule",
+  "must_contain": [
+   "ADR-1194 supersedes ADR-0018"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 5 of drop-and-modifiers.md states that it supersedes ADR-0018.",
+  "falsifier": "section 5 does not say it supersedes ADR-0018 (only a passing ADR-0018 mention exists)",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-17",
+  "row_id": 16336,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 211,
+  "source_text": "For every other tool the table above is unchanged.",
+  "type": "table",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "### 5.2 Tool switches (press phase only)",
+  "must_contain": [
+   "| Tool |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "For every other tool the table above is unchanged."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Compares the tool rows of the section 5.2 table with the base commit; the git diff is runner work.",
+  "falsifier": "a row for a tool other than the four changed tools differs from the base commit",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-18",
+  "row_id": 16337,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 215,
+  "source_text": "Both are session commands;",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "## 6. Commands and queries",
+  "must_contain": [
+   "- **Effects:** none\n- **Limits:** none\n- **Generator:** gen.ToolSelect",
+   "- **Undo:** Not undoable (session state). Changes no tool setting, no colour and no symmetry",
+   "- **Errors:** err:tool.no_previous\n- **Undo:** Not undoable (session state)."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that cmd:tool.select has no effects and is not undoable session state and that cmd:tool.restore is also not undoable session state.",
+  "falsifier": "either tool command gains an effect or becomes undoable",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-19",
+  "row_id": 16338,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 218,
+  "source_text": "`ToolState.previous` holds one tool, so switches do not nest.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "### type:ToolState",
+  "must_contain": [
+   "pub previous: Option<ToolId>"
+  ],
+  "must_not_contain": [
+   "Vec<ToolId>"
+  ],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that ToolState.previous is a single Option<ToolId>, so switches cannot nest.",
+  "falsifier": "previous becomes a list or stack type (the must_not_contain token appears)",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-20",
+  "row_id": 16340,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 229,
+  "source_text": "`Alt` at the press stays the temporary Eyedropper",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "### 5.2 Tool switches (press phase only)",
+  "must_contain": [
+   "`Alt` at the press stays the temporary Eyedropper",
+   "| `Alt` | every tool | Temporary Eyedropper | release restores the previous tool |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the Alt press row states Alt at the press is the temporary Eyedropper.",
+  "falsifier": "the sentence is removed or changed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-21",
+  "row_id": 16342,
+  "claim_no": 9,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 246,
+  "source_text": "| any | Paint Bucket, Magic Wand, Lasso, and the freehand tools during a drag | none |",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "### 5.3 Shape constraints (drag phase, REQ-ASE-033)",
+  "must_contain": [
+   "| any | Paint Bucket, Magic Wand, Lasso, and the freehand tools during a drag | none |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "any",
+    "Paint Bucket, Magic Wand, Lasso, and the freehand tools during a drag",
+    "none"
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the row for Paint Bucket, Magic Wand, Lasso and the freehand tools during a drag has constraint none.",
+  "falsifier": "the row lists a constraint or is removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-22",
+  "row_id": 16344,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 260,
+  "source_text": "`C` is a drag-phase modifier like Shift and Ctrl and not a binding row of `shortcuts/index.md` section 5.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/shortcuts/index.md",
+  "anchor": "## 5. Default table",
+  "must_contain": [],
+  "must_not_contain": [
+   "| `C` |"
+  ],
+  "table_rows": [
+   [
+    "`C` is a drag-phase modifier like Shift and Ctrl and not a binding row of `shortcuts/index.md` section 5."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that no row of the section 5 default table binds C (the must_not_contain cell is absent), as the claim says.",
+  "falsifier": "a row of section 5 binds C (the must_not_contain cell is present)",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-23",
+  "row_id": 16350,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 309,
+  "source_text": "Part D must cite §5 and this table for\nthe modifier and key meanings",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity/part-d-preferences.md",
+  "anchor": "",
+  "must_contain": [
+   "`navigation-picking.md` §5"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the Part D preferences file cites navigation-picking.md section 5 for the modifier and key meanings.",
+  "falsifier": "the citation is absent: part-d-preferences cites only section 4 (pressure), so the check fails as written",
+  "reason": "",
+  "expected_fail": "spec defect: the citation is absent: part-d-preferences cites only section 4 (pressure), so the check fails as written (spec/editor/aseprite/parity/part-d-preferences.md: '`navigation-picking.md` §5' not found)"
+ },
+ {
+  "id": "PC-C2-24",
+  "row_id": 16353,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 319,
+  "source_text": "Its options are Auto Select Layer (`move_auto_select`",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/tool-options.md",
+  "anchor": "## 5. The Move tool (REQ-ASE-852, REQ-ASE-853)",
+  "must_contain": [
+   "### 5.1 Auto Select Layer (REQ-ASE-852)",
+   "### 5.2 The cels a drag moves (REQ-ASE-853)",
+   "runs with it when `move_auto_select` is `true`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "Its options are Auto Select Layer (`move_auto_select`"
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 5 of tool-options.md defines the Move options: 5.1 Auto Select Layer controlled by move_auto_select and 5.2 the multi-cel drag.",
+  "falsifier": "section 5.1 or 5.2 is renamed or removed, or move_auto_select no longer controls Auto Select Layer",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-25",
+  "row_id": 16353,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "source_line": 319,
+  "source_text": "a drag of the selected content uses `cmd:transform.move_drop`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/selection/drop-and-modifiers.md",
+  "anchor": "## 3. The lifted selection with a drop mode",
+  "must_contain": [
+   "### cmd:transform.move_drop — Move the scoped content and mask with a drop mode"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that cmd:transform.move_drop is defined as a command heading in drop-and-modifiers.md.",
+  "falsifier": "the command heading is renamed or moved",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-26",
+  "row_id": 16464,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 21,
+  "source_text": "Pencil has no shape constraint modifiers.",
+  "type": "table",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "### 5.3 Shape constraints (drag phase, REQ-ASE-033)",
+  "must_contain": [
+   "| `Shift` (press) | Pencil, Eraser, Spray, Contour, Blur, Jumble |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "Pencil has no shape constraint modifiers."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks whether the shape-constraint table gives Pencil any constraint; its Shift press row lists Pencil with a straight-line constraint.",
+  "falsifier": "the row listing Pencil is present, so the claim that Pencil has no shape constraint modifiers is contradicted",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-27",
+  "row_id": 16464,
+  "claim_no": 9,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 21,
+  "source_text": "Input: a freehand path (`stroke-model.md` §3.2); `settings.brush`, `settings.ink`, `colour`, `button`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### type:StrokeInput",
+  "must_contain": [
+   "pub points: Vec<StrokeSample>",
+   "settings: ToolSettings",
+   "pub colour: PixelValue",
+   "pub button: PointerButton"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the StrokeInput payload carries settings (with ink and brush), colour and button, as the claim lists.",
+  "falsifier": "a listed field is renamed or removed from StrokeInput",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-28",
+  "row_id": 16466,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 31,
+  "source_text": "Pixel-perfect is active when all of these hold, and only then (Eidovra decision, ADR-0454):",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "anchor": "### 2.2 Pixel-perfect rule",
+  "must_contain": [
+   "Pixel-perfect is active when all of these hold, and only then"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Runs the activation conditions (pixel_perfect, a 1-pixel Round or Square brush, size dynamic source) and checks active only when all hold.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Runs the activation conditions (pixel_perfect, a 1-pixel Round or Square brush, size dynamic source) and checks active only when all hold.",
+  "falsifier": "any case gives a different activation result from the stated conditions",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-29",
+  "row_id": 16469,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 41,
+  "source_text": "Input: the centre path of one symmetry copy (stroke-model §4 step 6, duplicates removed, consecutive entries 8-adjacent). Output: the path returned by RAS `pixel_perfect`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "anchor": "#### AC-ASE-027.5 — One algorithm, owned by RAS",
+  "must_contain": [
+   "equals, entry for entry, the output of RAS `pixel_perfect` applied to the centre path of §4 step 6"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that AC-ASE-027.5 calls pixel_perfect, the RAS function the claim names.",
+  "falsifier": "AC-ASE-027.5 stops calling pixel_perfect or the heading is renamed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-30",
+  "row_id": 16474,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 60,
+  "source_text": "`settings.brush`, `pixel_perfect`, `symmetry` and `dynamics` apply as for the Pencil.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "anchor": "## 3. Eraser",
+  "must_contain": [
+   "`colour` and `ink` are not read. `settings.brush`, `pixel_perfect`,\n  `symmetry` and `dynamics` apply as for the Pencil."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the Eraser input line says the brush, pixel_perfect, symmetry and dynamics apply as for the Pencil.",
+  "falsifier": "the sentence is removed or changed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-31",
+  "row_id": 16476,
+  "claim_no": 8,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 70,
+  "source_text": "The rule is `draw.eraser_src` in `stroke-model.md` §4.0, and the Eraser never reads the payload's `colour` in either case.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "4.0 First slice of the pipeline as blocks",
+  "must_contain": [
+   "draw.eraser_src(State, P) :=",
+   "( draw.on_background(State, P) -> background(colour.state(State)) ; Rgba(Rgba8(0, 0, 0, 0)) )",
+   "Eraser() => InkParams(Simple(), draw.eraser_src(State, P), 255, None(), draw.transparent_index(State, target(P)))"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Section 4.0 of stroke-model.md defines draw.eraser_src as the session background colour on a Background layer and transparent otherwise, with a body that names no payload colour, and the Eraser ink template takes its source from it.",
+  "falsifier": "draw.eraser_src is renamed, moved out of section 4.0, reads the payload colour, or the Eraser template stops using it.",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-32",
+  "row_id": 16479,
+  "claim_no": 14,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 89,
+  "source_text": "**Tick model (recorded in `parity/part-a.md`).** Aseprite's documentation does not give the spray tick model (S2 lists the tool only).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity/part-a.md",
+  "anchor": "",
+  "must_contain": [
+   "| Spray | S2 (tool listed; behaviour silent) | REQ-ASE-007 | cmd:draw.stroke | specified (silent: tick model per centre element"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that part-a.md records a spray tick model.",
+  "falsifier": "part-a.md no longer mentions a tick model",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-33",
+  "row_id": 16482,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/pencil-eraser-spray.md",
+  "source_line": 117,
+  "source_text": "**Choosing the brush reuses the brush commands.** `cmd:brush.set_active { tool: Brush, brush: Library(B), pattern_alignment }` stores it (`brushes.md` section 4); `cmd:brush.apply_slot` applies a saved brush slot to the active tool",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/brushes.md",
+  "anchor": "### cmd:brush.set_active — Set the active brush for a tool",
+  "must_contain": [
+   "- **Payload:** `{ tool: ToolId, brush: BrushSource, pattern_alignment: PatternAlignment }`",
+   "- **Result:** the stored `BrushChoice` of the tool."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that cmd:brush.set_active takes tool, brush and pattern_alignment and stores a BrushChoice. The apply_slot half of the sentence is not checked.",
+  "falsifier": "the payload loses tool, brush or pattern_alignment or the result is no longer the stored BrushChoice",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-34",
+  "row_id": 16584,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 3,
+  "source_text": "Each outline tool is a stroke tool: its outline becomes the centre path of `cmd:draw.stroke` (`stroke-model.md` §4 step 3), and the brush stamps it.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "## 4. Pipeline of `draw.stroke`",
+  "must_contain": [
+   "3. **Build the sample path** (freehand tools; for shapes, the shape's path in `shapes.md` §3):"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that step 3 of the stroke pipeline takes the shape's path of shapes.md section 3 as the sample path, so an outline tool's outline enters cmd:draw.stroke.",
+  "falsifier": "step 3 no longer builds the sample path from the shape path of shapes.md section 3",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-35",
+  "row_id": 16584,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 3,
+  "source_text": "Filled rectangle and filled ellipse are area tools: they write cells directly (§4).",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "### 1.1",
+  "must_contain": [
+   "| FilledRectangle | 2 corners | closed rectangle, corners rounded by `corner_radius` (§4.3) | cells inside |",
+   "| FilledEllipse | 2 corners | closed ellipse | cells inside |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "Filled rectangle and filled ellipse are area tools: they write cells directly (§4)."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the FilledRectangle and FilledEllipse rows of the section 1.1 table both read cells inside in the Area column.",
+  "falsifier": "either row loses 'cells inside' in the Area column",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-36",
+  "row_id": 16584,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 3,
+  "source_text": "All of them produce their change through `cmd:draw.stroke`",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### 3.1 Stroke tools",
+  "must_contain": [
+   "Spray, Brush, Line, Curve, Rectangle, FilledRectangle, Ellipse, FilledEllipse, Contour, Polygon, Blur,"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks the stroke-tool list of section 3.1 (the tools produced by cmd:draw.stroke) that the shapes claim relies on.",
+  "falsifier": "an outline or area tool is produced by another command, or a tool is removed from the section 3.1 list",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-37",
+  "row_id": 16598,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 66,
+  "source_text": "`SquareCentred` is the combination.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "### type:ShapeConstraint",
+  "must_contain": [
+   "pub enum ShapeConstraint { None, Square, Centred, SquareCentred }",
+   "- `SquareCentred` is the combination"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "`SquareCentred` is the combination."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks the SquareCentred meaning: it is the combination of Square and Centred.",
+  "falsifier": "SquareCentred is removed from the enum or its meaning stops being Square plus Centred",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-38",
+  "row_id": 16605,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 93,
+  "source_text": "Every outline is a sequence of **outline samples**, each a continuous position with a pressure and a time, and then the same centre-path rule as a stroke (stroke-model §4 step 6, with `ALG-BRESENHAM`).",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "## 3. Outline paths",
+  "must_contain": [
+   "Every outline is a sequence of **outline samples**, each a continuous position with a pressure and a time, and\nthen the same centre-path rule as a stroke (stroke-model §4 step 6, with `ALG-BRESENHAM`)"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that shapes.md states outline samples and names ALG-BRESENHAM for the same centre-path rule as a stroke.",
+  "falsifier": "ALG-BRESENHAM is absent from shapes.md or the outline samples are not described",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-39",
+  "row_id": 16622,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 153,
+  "source_text": "**Cell centre** of cell `(i, j)` is `(i + 0.5, j + 0.5)`.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "",
+  "must_contain": [
+   "**Cell centre** of cell `(i, j)` is `(i + 0.5, j + 0.5)`."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input cell (2, 3); expected cell centre (2.5, 3.5); compared with the centre the section 4 cell rules use.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input cell (2, 3); expected cell centre (2.5, 3.5); compared with the centre the section 4 cell rules use.",
+  "falsifier": "the centre formula changes to (i, j) or (i + 1, j + 1)",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-40",
+  "row_id": 16624,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 179,
+  "source_text": "The row-major order of §4 is the order of `frect_rows` (`j` outer, `i` inner).",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "",
+  "must_contain": [
+   "shape.frect_rows(X0, X1, Y0, Y1, J, JHI, ILO, IHI) :=",
+   "array.tabulate(max(0, JHI - J + 1), K, J + K)",
+   "array.concat(Acc, shape.frect_row(X0, X1, Y0, Y1, J, ILO, IHI))",
+   "array.tabulate(max(0, IHI - I + 1), K, I + K)"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "frect_rows folds over rows J (outer) and each row folds over I from ILO to IHI (inner).",
+  "falsifier": "frect_rows swaps the roles of i and j or tabulates the inner range differently.",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-41",
+  "row_id": 16624,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 179,
+  "source_text": "The cell range of a filled rectangle is `floor(x0) - 1 .. floor(x1) + 1` by `floor(y0) - 1 .. floor(y1) + 1`, a superset of the cells whose centre is inside, and the exact test of §4 decides each cell",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "",
+  "must_contain": [
+   "floor(x0) - 1 .. floor(x1) + 1"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input x0 = 1.5, x1 = 4.2, y0 = 0.5, y1 = 3.9; expected x range 0 to 5 and y range -1 to 4; compared with the range the frect_rows call computes.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input x0 = 1.5, x1 = 4.2, y0 = 0.5, y1 = 3.9; expected x range 0 to 5 and y range -1 to 4; compared with the range the frect_rows call computes.",
+  "falsifier": "the range formula changes so a cell whose centre lies inside falls outside the range",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-42",
+  "row_id": 16625,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 241,
+  "source_text": "Both take the press and the release of the payload as the corners of the bounding box",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "### 3.4 Ellipse",
+  "must_contain": [
+   "### 3.4 Ellipse (REQ-ASE-011)"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input press (10, 2), release (2, 8); expected corners (2, 2) and (10, 8), centre (6, 5), half-widths (4, 3); compared with the section 3.4 formulas.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input press (10, 2), release (2, 8); expected corners (2, 2) and (10, 8), centre (6, 5), half-widths (4, 3); compared with the section 3.4 formulas.",
+  "falsifier": "the corners stop being the component-wise min and max of press and release",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-43",
+  "row_id": 16629,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 353,
+  "source_text": "**The path.** For Polygon, the vertices `v_0 … v_{n−1}` of the payload; for Contour, the freehand samples.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "",
+  "must_contain": [
+   "| Polygon | 2 to 10,000 vertices |",
+   "| Contour | freehand, closed |",
+   "For Polygon, the vertices `v_0 … v_{n−1}` of the payload; for Contour, the freehand samples."
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "**The path.** For Polygon, the vertices `v_0 … v_{n−1}` of the payload; for Contour, the freehand samples."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks the Polygon and Contour rows of the section 1.1 table: Polygon 2 to 10,000 vertices, Contour freehand closed.",
+  "falsifier": "either row's input kind changes",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-44",
+  "row_id": 16629,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 353,
+  "source_text": "The test is evaluated per row: for the row of `py` every edge's `xc` is computed once, in the order of §2.3, and the cells of the row are decided from those values",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "",
+  "falsifier": "",
+  "reason": "The claim fixes the evaluation order inside a row, which no output can observe; its observable result is the per-cell interior rule in shapes.md section 4.2."
+ },
+ {
+  "id": "PC-C2-45",
+  "row_id": 16632,
+  "claim_no": 9,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 397,
+  "source_text": "The marquee has its own rule (`selection/shapes-and-wand.md` §2.4 and ADR-1183 item 3).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/selection/shapes-and-wand.md",
+  "anchor": "### 2.4 Rounded rectangle",
+  "must_contain": [
+   "### 2.4 Rounded rectangle (exact integer centre test)",
+   "integer corner radius `r` (`u16`, `cmd:mask.select_rounded_rect`)"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 2.4 of shapes-and-wand.md exists as the rounded-rectangle rule the claim cites for the marquee.",
+  "falsifier": "the section 2.4 heading is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-46",
+  "row_id": 16633,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/shapes.md",
+  "source_line": 411,
+  "source_text": "The cell rule is defined for `rr > 0` only; `rr = 0` is the rule of §4, so the function is not reached with it.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/shapes.md",
+  "anchor": "### 4.3",
+  "must_contain": [
+   "The cell rule is defined for `rr > 0` only; `rr = 0` is the rule of §4",
+   "`rr = 0` is the unrounded rectangle: §3.3 and §4 apply unchanged, bit for bit."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 4.3 states the rounded cell rule applies to corner radius above 0, with radius 0 falling to the section 4 rule.",
+  "falsifier": "the rounded cell rule is applied at radius 0 or the guard is removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-47",
+  "row_id": 16847,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 3,
+  "source_text": "Every pixel-changing drawing tool except the paint bucket and the gradient produces its change through one command, `cmd:draw.stroke`.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### type:ToolId",
+  "must_contain": [],
+  "must_not_contain": [
+   "Text is `cmd:draw.text`"
+  ],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the tool registry names no other pixel-changing command than draw.stroke, draw.fill and draw.gradient. It names cmd:draw.text for the Text tool, so the claim as worded is false.",
+  "falsifier": "the registry names a tool whose pixel change is produced by a command other than cmd:draw.stroke, draw.fill and draw.gradient",
+  "reason": "",
+  "expected_fail": "spec defect: stroke-model.md section 1 intro says every pixel-changing drawing tool except the paint bucket and the gradient uses cmd:draw.stroke, but type:ToolId says Text is cmd:draw.text (and TileDraw is a tilemap tool); name the Text tool in the sentence"
+ },
+ {
+  "id": "PC-C2-48",
+  "row_id": 16847,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 3,
+  "source_text": "A stroke is one command with its full point list.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### type:StrokeInput",
+  "must_contain": [
+   "The drawing command payload for `cmd:draw.stroke` and `qry:draw.preview`.",
+   "pub points: Vec<StrokeSample>,    // meaning per tool: §3.2"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the cmd:draw.stroke payload carries one points list of StrokeSample values.",
+  "falsifier": "the payload carries more than one points list",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-49",
+  "row_id": 16859,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 98,
+  "source_text": "Stroke tools are the variants of §3.1. Bucket and gradient are `cmd:draw.*` commands with their own payloads. Text is `cmd:draw.text` (`text-tool.md`).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### 3.1 Stroke tools",
+  "must_contain": [
+   "Stroke tools are the tools whose changes are produced by `cmd:draw.stroke`",
+   "The paint bucket is `cmd:draw.fill` and the gradient is `cmd:draw.gradient`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Section 3.1 lists the stroke tools as those produced by cmd:draw.stroke and names the paint bucket cmd:draw.fill and the gradient cmd:draw.gradient.",
+  "falsifier": "Section 3.1 renames or drops cmd:draw.stroke, cmd:draw.fill or cmd:draw.gradient.",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-50",
+  "row_id": 16863,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 117,
+  "source_text": "`Override` writes the pixel entry of `(layer, binding, frame)`: `OverrideLayer` and its entries are EDIT's, `RenderBinding` is REN's (`rendering/camera.md`)",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/rendering/camera.md",
+  "anchor": "### type:RenderBinding",
+  "must_contain": [
+   "### type:RenderBinding",
+   "pub struct RenderBinding"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that rendering/camera.md defines RenderBinding, as the claim says.",
+  "falsifier": "RenderBinding moves out of rendering/camera.md",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-51",
+  "row_id": 16872,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 163,
+  "source_text": "The core treats every field as data.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "#### INV-ASE-002 — Session settings do not leak into strokes",
+  "must_contain": [
+   "The core never reads session tool settings or session colour state while it applies a stroke; changing them with the payload fixed leaves the result unchanged."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that INV-ASE-002 says changing session settings with the payload fixed leaves the stroke result unchanged.",
+  "falsifier": "a stroke result changes when a session setting not carried in the payload changes",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-52",
+  "row_id": 16878,
+  "claim_no": 13,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 201,
+  "source_text": "`tiled` is any of the four `TiledMode` values and cannot be invalid.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/view.md",
+  "anchor": "",
+  "must_contain": [
+   "pub enum TiledMode { Off, Both, XAxis, YAxis }"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "`tiled` is any of the four `TiledMode` values and cannot be invalid."
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that TiledMode has the four variants Off, Both, XAxis and YAxis.",
+  "falsifier": "the enum gains a fifth variant or loses one",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-53",
+  "row_id": 16878,
+  "claim_no": 18,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 201,
+  "source_text": "A payload with `eraser = false` may use any stroke tool.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "## 2. Data structures",
+  "must_contain": [
+   "A payload with `eraser = false` may use any stroke tool."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input: payload with eraser = false, tool = Pencil, settings.tool = Pencil; expected accepted with no err:draw.invalid_settings.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input: payload with eraser = false, tool = Pencil, settings.tool = Pencil; expected accepted with no err:draw.invalid_settings.",
+  "falsifier": "a payload with eraser = false and a stroke tool is refused",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-54",
+  "row_id": 16900,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 314,
+  "source_text": "For an `Override` target, resolve the pixel entry as §4.2 states.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### 4.2 Override targets",
+  "must_contain": [
+   "1. **Gates.**",
+   "2. **Canvas.**",
+   "3. **Source snapshot.**",
+   "4. **Commit (execute only).**"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Confirms section 4.2 exists and contains the override target resolution steps.",
+  "falsifier": "section 4.2 is renamed or its resolution steps move elsewhere",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-55",
+  "row_id": 16905,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 471,
+  "source_text": "Every other tool, ink, brush, option and the override target is `unreachable(\"draw.slice.<what>\")` (ledger WG-6781-C, \"Remaining\").",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### 4.0 First slice of the pipeline as blocks",
+  "must_contain": [
+   "Every other tool, ink, brush, option and the\noverride target is `unreachable(\"draw.slice.<what>\")`",
+   "Pencil, Eraser, Brush, Line, Rectangle, FilledRectangle, Ellipse and\nFilledEllipse with the Simple ink"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the section 4.0 clause declares the unreachable draw.slice labels; the ledger WG-6781-C is outside this repository and is not checked.",
+  "falsifier": "a label named by the claim is not declared unreachable in section 4.0",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-56",
+  "row_id": 16906,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 484,
+  "source_text": "The work image of an absent cel is the canvas size, so every clipped visit lies inside it.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### 4.0 First slice of the pipeline as blocks",
+  "must_contain": [
+   "Step 9 clips each visit to the canvas and to the selection"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input: 16 by 16 canvas, absent cel, clipped visits at (15, 15) and (16, 0); expected (15, 15) written and (16, 0) clipped.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input: 16 by 16 canvas, absent cel, clipped visits at (15, 15) and (16, 0); expected (15, 15) written and (16, 0) clipped.",
+  "falsifier": "a visit inside the canvas is dropped or a visit outside it is written",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-57",
+  "row_id": 16906,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 484,
+  "source_text": "A `PixelBuffer` never changes its size by a write (ADR-1171, decision D6), so the growth is a new buffer",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/decisions/ADR-1171.md",
+  "anchor": "",
+  "must_contain": [
+   "D6, writes outside the buffer",
+   "a write never extends it",
+   "err:raster.out_of_bounds"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that ADR-1171 clause D6 says a write outside the buffer returns an error and does not extend the buffer.",
+  "falsifier": "D6 is amended to allow a write to extend the buffer",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-58",
+  "row_id": 16912,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 877,
+  "source_text": "The steps of §4 apply with these differences:",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "",
+  "falsifier": "",
+  "reason": "The sentence is a lead-in to the difference rows, which are claimed one by one; it asserts no separate fact."
+ },
+ {
+  "id": "PC-C2-59",
+  "row_id": 16916,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 1121,
+  "source_text": "Drawing on an `Override` target is deferred in this slice, as `target.layer` and `target.frame` defer it",
+  "type": "workgraph",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "WG-6794",
+  "check": "Checks that WG-6794 exists in Workgraph and is not cancelled (status proposed when checked).",
+  "falsifier": "WG-6794 is cancelled or closed while stroke-model.md lists the override tile-count terms as deferred on it",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-60",
+  "row_id": 16919,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 1130,
+  "source_text": "- **Satisfies:** REQ-ASE-002, REQ-ASE-003, REQ-ASE-004",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model-criteria.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-002 —",
+   "### REQ-ASE-003 —",
+   "### REQ-ASE-004 —"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that each of REQ-ASE-002, 003 and 004 named in the Satisfies line has a heading in stroke-model-criteria.md.",
+  "falsifier": "any of the three requirement headings is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-61",
+  "row_id": 16923,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 1182,
+  "source_text": "Each is a pure function of the payload, of the state and of the target.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "## 5.",
+  "must_contain": [
+   "Each is a pure function of the payload, of the state and of the target."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input: a payload with an Override target that has no holder; expected every predicate false.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input: a payload with an Override target that has no holder; expected every predicate false.",
+  "falsifier": "a predicate returns true for a target with no holder, or depends on anything other than payload, state and target",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-62",
+  "row_id": 16930,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 1424,
+  "source_text": "This area defines no incremental preview of a new segment against an earlier preview",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### qry:draw.preview",
+  "must_contain": [
+   "- **Generator:** gen.StrokePreviewInput\n- **Parameters:** `StrokeInput` (type:StrokeInput)."
+  ],
+  "must_not_contain": [
+   "segment:",
+   "previous_preview"
+  ],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that qry:draw.preview takes a whole StrokeInput payload and names no incremental or previous-preview input.",
+  "falsifier": "an incremental or previous-preview input is added to qry:draw.preview (the must_not_contain token appears)",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-63",
+  "row_id": 16952,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "source_line": 1576,
+  "source_text": "The numbers are specification thresholds; no measured result is claimed here.",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "",
+  "falsifier": "",
+  "reason": "The claim is about the document's own status (its numbers are thresholds, no measurement is claimed); absence of measured results is not a checkable property of a file."
+ },
+ {
+  "id": "PC-C2-64",
+  "row_id": 16991,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/symmetry-dynamics.md",
+  "source_line": 119,
+  "source_text": "| Eyedropper, Hand, Zoom, Move | not applicable |",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "### 3.1 Stroke tools",
+  "must_contain": [
+   "Eyedropper, Hand, Zoom and Move never change pixels through\n`draw.*`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [
+   [
+    "Eyedropper, Hand, Zoom, Move",
+    "not applicable"
+   ]
+  ],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that stroke-model.md section 3.1 says Eyedropper, Hand, Zoom and Move never change pixels through draw commands (so symmetry is not applicable). It does not read the symmetry table cell itself.",
+  "falsifier": "section 3.1 no longer says these four tools change no pixels through draw commands",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-65",
+  "row_id": 17165,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 65,
+  "source_text": "A font reference is data of the payload",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "",
+  "must_contain": [
+   "pub font: FontRef,",
+   "pub settings: TextSettings,"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "TextSettings carries the FontRef font field and the TextDrawInput payload carries settings: TextSettings, so the font reference is data of the payload.",
+  "falsifier": "The font field leaves TextSettings or the payload stops carrying the settings.",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-66",
+  "row_id": 17169,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 89,
+  "source_text": "this file does not mark sizes",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 2. Data structures",
+  "must_contain": [
+   "this file does not mark sizes"
+  ],
+  "must_not_contain": [
+   "px*"
+  ],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the file states it does not mark sizes with an asterisk, and that the asterisk rule is the pointer in section 4A step 4.",
+  "falsifier": "a size value in this file carries an asterisk marker (the must_not_contain token appears)",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-67",
+  "row_id": 17180,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "**Satisfies:** REQ-ASE-834, REQ-ASE-835, REQ-ASE-836, REQ-ASE-838",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 8. Acceptance criteria",
+  "must_contain": [
+   "### REQ-ASE-834 —",
+   "### REQ-ASE-835 —",
+   "### REQ-ASE-836 —",
+   "### REQ-ASE-838 —"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the four requirement headings REQ-ASE-834, 835, 836 and 838 exist in text-tool.md section 8.",
+  "falsifier": "any of the four requirement headings is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-68",
+  "row_id": 17180,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "**Gating:** REQ-ASE-040",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model-criteria.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-040 —"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that REQ-ASE-040 has a heading in stroke-model-criteria.md.",
+  "falsifier": "REQ-ASE-040 is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-69",
+  "row_id": 17180,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "**Effects:** none",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "",
+  "falsifier": "",
+  "reason": "The Effects value 'none' is stated only in this command block; traceability/commands.md has no effects column, so no independent source exists."
+ },
+ {
+  "id": "PC-C2-70",
+  "row_id": 17180,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "**Limits:** limit.command_body_max",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "",
+  "must_contain": [
+   "| `limit.command_body_max` | `4194304` | bytes | `REQ-ASE-043` |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that limit.command_body_max is defined in the stroke-model.md section 1 identifiers table.",
+  "falsifier": "the limit is renamed or removed from the table",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-71",
+  "row_id": 17180,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "**Payload:** `TextDrawInput` (type:TextDrawInput).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### type:TextDrawInput",
+  "must_contain": [
+   "pub struct TextDrawInput"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that TextDrawInput is a struct heading, the payload type of cmd:draw.text.",
+  "falsifier": "the TextDrawInput type heading is removed or renamed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-72",
+  "row_id": 17180,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "**Result:** `DrawReceipt` (`stroke-model.md` section 2).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "## 2. Data structures",
+  "must_contain": [
+   "### type:DrawReceipt"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that DrawReceipt is a type heading in stroke-model.md section 2, the result of cmd:draw.text.",
+  "falsifier": "DrawReceipt is removed from section 2",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-73",
+  "row_id": 17180,
+  "claim_no": 19,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "**Surfaces:** Text tool commit (section 5)",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 5. The Text tool edit session",
+  "must_contain": [
+   "Only `cmd:draw.text` changes the document."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 5 exists and says cmd:draw.text is the command that changes the document.",
+  "falsifier": "section 5 is renamed or no longer names cmd:draw.text as the change command",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-74",
+  "row_id": 17180,
+  "claim_no": 20,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 143,
+  "source_text": "The names follow the neighbours `draw.stroke`, `draw.fill`, `draw.gradient`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "",
+  "must_contain": [
+   "### cmd:draw.fill — Fill a region with the paint bucket",
+   "### cmd:draw.gradient — Draw a linear or radial gradient"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "fill-gradient-effects.md defines the neighbour commands cmd:draw.fill and cmd:draw.gradient under headings.",
+  "falsifier": "a neighbour command is renamed or leaves the draw.* namespace",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-75",
+  "row_id": 17183,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 170,
+  "source_text": "`text.char_count` is the number of Unicode scalar values of `text`.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "",
+  "must_contain": [
+   "`text.char_count` is the number of Unicode scalar values of `text`."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input text 'a' + U+00E9 + U+1F600 (3 scalar values, 7 UTF-8 bytes); expected text.char_count = 3.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input text 'a' + U+00E9 + U+1F600 (3 scalar values, 7 UTF-8 bytes); expected text.char_count = 3.",
+  "falsifier": "text.char_count counts bytes or code units instead of scalar values",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-76",
+  "row_id": 17185,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 178,
+  "source_text": "**Satisfies:** REQ-ASE-835, REQ-ASE-836",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 8. Acceptance criteria",
+  "must_contain": [
+   "### REQ-ASE-835 —",
+   "### REQ-ASE-836 —"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that REQ-ASE-835 and REQ-ASE-836 have headings in text-tool.md section 8.",
+  "falsifier": "either requirement heading is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-77",
+  "row_id": 17185,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 178,
+  "source_text": "**Gating:** REQ-ASE-042, REQ-ASE-043",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model-criteria.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-042",
+   "### REQ-ASE-043"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that REQ-ASE-042 and REQ-ASE-043 have headings in stroke-model-criteria.md.",
+  "falsifier": "either gating requirement heading is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-78",
+  "row_id": 17185,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 178,
+  "source_text": "**Limits:** limit.command_body_max",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "",
+  "must_contain": [
+   "| `limit.command_body_max` |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the limit named in the Limits line is defined in the stroke-model.md identifiers table.",
+  "falsifier": "the limit is renamed or removed from the table",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-79",
+  "row_id": 17185,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 178,
+  "source_text": "**Parameters:** `TextDrawInput`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### type:TextDrawInput",
+  "must_contain": [
+   "pub struct TextDrawInput"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the Parameters type TextDrawInput is defined at its heading.",
+  "falsifier": "TextDrawInput is renamed or its heading moved",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-80",
+  "row_id": 17185,
+  "claim_no": 8,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 178,
+  "source_text": "**Surfaces:** the live preview of the edit session in the viewport",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### qry:draw.text_preview",
+  "must_contain": [
+   "`draw.text_preview`",
+   "the live preview of the edit session in the viewport"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the MCP name draw.text_preview and the viewport preview surface appear in the Surfaces line of the query block.",
+  "falsifier": "the MCP name or the viewport preview surface is removed from the Surfaces line",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-81",
+  "row_id": 17189,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 204,
+  "source_text": "A text command runs the steps 1 (validate), 2 (resolve the target), 9 (clip) and 10 (commit)",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "## 4. Pipeline of `draw.stroke`",
+  "must_contain": [
+   "1. **Validate**",
+   "2. **Resolve the target.**",
+   "9. **Clip.**",
+   "10. **Commit**"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that stroke-model.md section 4 defines steps 1 (validate), 2 (resolve the target), 9 (clip) and 10 (commit), the steps the text command runs.",
+  "falsifier": "steps 9 or 10 are removed from stroke-model.md section 4",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-82",
+  "row_id": 17190,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 207,
+  "source_text": "The face is the one face of the font file",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 4. Rendering rule",
+  "must_contain": [
+   "**Face.** The face is the one face of the font file (each bundled font and each embedded font is one face)"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that step 1 Face says the face is the one face of the font file.",
+  "falsifier": "the sentence is removed or changed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-83",
+  "row_id": 17190,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 207,
+  "source_text": "The layout has a width, a height and the glyph positions",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "2. **Layout.**",
+  "must_contain": [
+   "The layout has a width, a height and the glyph positions"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that step 2 Layout gives the layout a width, a height and glyph positions.",
+  "falsifier": "the layout fields are removed or renamed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-84",
+  "row_id": 17192,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 226,
+  "source_text": "Every quantity is an integer; `fx` is a signed 64-bit integer holding a value times 65536 (16.16).",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 4A. The text engine",
+  "must_contain": [
+   "`fx` is a signed 64-bit integer holding a value times 65536 (16.16)."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input 1.5 pixels as fx; expected 98304 (1.5 times 65536) in a signed 64-bit integer.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input 1.5 pixels as fx; expected 98304 (1.5 times 65536) in a signed 64-bit integer.",
+  "falsifier": "fx is defined as another scale, or 1.5 px is not 98304",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-85",
+  "row_id": 17192,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 226,
+  "source_text": "\"Half up\" is `div_floor(2 * n + d, 2 * d)` of `n / d`",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 4A. The text engine",
+  "must_contain": [
+   "\"Half up\" is `div_floor(2 * n + d, 2 * d)` of `n / d`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Inputs (n, d) = (1, 2), (3, 2), (-1, 2); expected 1, 2 and 0 from div_floor(2n + d, 2d).",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Inputs (n, d) = (1, 2), (3, 2), (-1, 2); expected 1, 2 and 0 from div_floor(2n + d, 2d).",
+  "falsifier": "the half-up formula in the section 4A intro changes",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-86",
+  "row_id": 17192,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 226,
+  "source_text": "`isqrt` is the integer square root",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 4A. The text engine",
+  "must_contain": [
+   "`isqrt` is the integer square root (the largest `r` with `r * r <= n`)."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Inputs 0, 16, 17; expected 0, 4, 4.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Inputs 0, 16, 17; expected 0, 4, 4.",
+  "falsifier": "isqrt returns a different value for these inputs",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-87",
+  "row_id": 17193,
+  "claim_no": 24,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 228,
+  "source_text": "so stems thicken by `S / 24` pixels in total.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 4A. The text engine",
+  "must_contain": [
+   "so stems thicken by `S / 24` pixels in total.",
+   "`S / 48` pixels"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input size S = 48 px, bold true, usWeightClass below 700; expected 2 px total stem thickening, compared with S / 24 = 2 px.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input size S = 48 px, bold true, usWeightClass below 700; expected 2 px total stem thickening, compared with S / 24 = 2 px.",
+  "falsifier": "the synthetic bold per-side offset is not S / 48 pixels",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-88",
+  "row_id": 17194,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 239,
+  "source_text": "The pixels are a pure function of the payload and the font bytes (INV-ASE-001)",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 4. Rendering rule",
+  "must_contain": [
+   "Text is rendered by a pure function of the payload and the font bytes: it reads no clock, no random source, no session and no system setting",
+   "(INV-ASE-001\nextended to text)"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the rendering rule says text is a pure function of the payload and the font bytes, citing INV-ASE-001 extended to text.",
+  "falsifier": "the purity sentence or the INV-ASE-001 citation is removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-89",
+  "row_id": 17196,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 243,
+  "source_text": "No new saved bytes follow from this section.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "#### AC-ASE-836.3 — The text is not stored",
+  "must_contain": [
+   "equals, by the store content hash of the project root without the history, the project after the same pixel changes",
+   "no object of the project holds the text, the font reference or the settings of the command",
+   "Zero differences."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that AC-ASE-836.3 is the existing criterion over 200 generated text commands comparing the project store content hash.",
+  "falsifier": "the criterion is removed or changes its sample size or hash comparison",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-90",
+  "row_id": 17198,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 262,
+  "source_text": "The states and transitions, in the form of",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 5. The Text tool edit session",
+  "must_contain": [
+   "The states and transitions, in the form of\n`navigation-picking.md` section 4A:",
+   "| State | Event | Next state | Effect |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the Text tool session of section 5 gives its states and transitions as a table, in the form the claim cites from navigation-picking.md section 4A.",
+  "falsifier": "section 5 loses the state-transition table or its reference to navigation-picking.md section 4A",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-91",
+  "row_id": 17200,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 280,
+  "source_text": "The caret movement, selection and deletion",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 5. The Text tool edit session",
+  "must_contain": [
+   "are those of the platform text-input widget (`frontend/components/controls.md`); the core does not model them."
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 5 says caret movement, selection and deletion belong to the platform text-input widget, which the core does not model.",
+  "falsifier": "section 5 no longer says the core does not model caret movement, selection and deletion",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-92",
+  "row_id": 17205,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 297,
+  "source_text": "Aseprite pastes the text as a floating image that can still be moved",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "",
+  "falsifier": "",
+  "reason": "The sentence describes Aseprite's floating-paste behaviour, a fact about an external product that the repository can cite but not check."
+ },
+ {
+  "id": "PC-C2-93",
+  "row_id": 17206,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 300,
+  "source_text": "The dialog is the parameter form of the command (`ModalKind::ParameterForm { command: cmd:draw.text }`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/frontend/application-shell/types.md",
+  "anchor": "",
+  "must_contain": [
+   "ParameterForm { command: CommandRef }"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that ModalKind has the variant ParameterForm with command: CommandRef, as the claim writes it.",
+  "falsifier": "the variant is renamed or its payload field changes",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-94",
+  "row_id": 17206,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 300,
+  "source_text": "the shell fills the other payload fields as this section states",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 6. Insert Text",
+  "must_contain": [
+   "- `settings`: the dialog's values, `fill_on` true, `stroke_on` false, `stroke_width` 1;",
+   "- `anchor`: `Centre`, and `origin`:",
+   "- `box_width`: `None`; `target`: the active cel of the active layer and frame"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 6 says the dialog supplies the settings and the other payload fields as the section states.",
+  "falsifier": "section 6 no longer lists the settings supplied by the dialog",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-95",
+  "row_id": 17206,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 300,
+  "source_text": "Aseprite's page names none",
+  "type": "decision-record",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/shortcuts/index.md",
+  "anchor": "",
+  "must_contain": [
+   "| `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it (the Aseprite page names no chord for Insert Text)"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the shortcut registry row for Insert Text (cmd:draw.text) has no default chord.",
+  "falsifier": "the Insert Text row gains a default chord",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-96",
+  "row_id": 17215,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 346,
+  "source_text": "The field is project scope like every field of `Libraries`",
+  "type": "decision-record",
+  "evaluator": "builtin",
+  "target_file": "spec/persistence/library-scope.md",
+  "anchor": "",
+  "must_contain": [
+   "a field of `Libraries` or a table of `Project`",
+   "| `cmd:text.font_import`, `cmd:text.font_remove` | `fonts` | `ProjectEdit` |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that library-scope.md says a field of Libraries is project scope.",
+  "falsifier": "the rule text no longer covers fields of Libraries",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-97",
+  "row_id": 17217,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 350,
+  "source_text": "**Satisfies:** REQ-ASE-838",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### REQ-ASE-838",
+  "must_contain": [
+   "### REQ-ASE-838 — Font source"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the REQ-ASE-838 heading exists in text-tool.md section 8.",
+  "falsifier": "the requirement heading is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-98",
+  "row_id": 17217,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 350,
+  "source_text": "**Gating:** REQ-ASE-040, REQ-ASE-043, REQ-ASE-838",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model-criteria.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-040 —",
+   "### REQ-ASE-043 —"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the gating headings REQ-ASE-040 and REQ-ASE-043 exist in stroke-model-criteria.md (REQ-ASE-838 is checked by another entry).",
+  "falsifier": "either gating heading is removed from stroke-model-criteria.md",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-99",
+  "row_id": 17217,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 350,
+  "source_text": "**Limits:** limit.font_embedded_max",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "",
+  "must_contain": [
+   "| `limit.font_embedded_max` | `4194304` | bytes of one embedded font file | `REQ-ASE-838` |"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that limit.font_embedded_max is defined in the text-tool.md identifiers table.",
+  "falsifier": "the limit is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-100",
+  "row_id": 17217,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 350,
+  "source_text": "**Payload:** `{ project: Id<Project>, bytes: Vec<u8> }`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### cmd:text.font_import",
+  "must_contain": [
+   "`{ project: Id<Project>, bytes: Vec<u8> }`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks the cmd:text.font_import payload is { project: Id<Project>, bytes: Vec<u8> }.",
+  "falsifier": "the payload fields or their types change",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-101",
+  "row_id": 17220,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 369,
+  "source_text": "**Satisfies:** REQ-ASE-838",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### REQ-ASE-838",
+  "must_contain": [
+   "### REQ-ASE-838"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the REQ-ASE-838 heading exists in text-tool.md section 8.",
+  "falsifier": "the requirement heading is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-102",
+  "row_id": 17220,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 369,
+  "source_text": "**Gating:** REQ-ASE-040, REQ-ASE-838",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model-criteria.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-040 —"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that REQ-ASE-040 has a heading in stroke-model-criteria.md (REQ-ASE-838 is checked by another entry).",
+  "falsifier": "REQ-ASE-040 is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-103",
+  "row_id": 17220,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 369,
+  "source_text": "**Limits:** none",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### cmd:text.font_remove",
+  "must_contain": [
+   "**Limits:** none"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that cmd:text.font_remove has Limits none.",
+  "falsifier": "the Limits field of cmd:text.font_remove names a limit",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-104",
+  "row_id": 17220,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 369,
+  "source_text": "**Payload:** `{ project: Id<Project>, hash: ContentHash }`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### cmd:text.font_remove",
+  "must_contain": [
+   "`{ project: Id<Project>, hash: ContentHash }`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks the cmd:text.font_remove payload is { project: Id<Project>, hash: ContentHash }.",
+  "falsifier": "the payload fields or their types change",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-105",
+  "row_id": 17220,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 369,
+  "source_text": "**Result:** `unit`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### cmd:text.font_remove",
+  "must_contain": [
+   "**Result:** `unit`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that cmd:text.font_remove returns unit.",
+  "falsifier": "the Result of cmd:text.font_remove changes",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-106",
+  "row_id": 17224,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 388,
+  "source_text": "**Satisfies:** REQ-ASE-838",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### REQ-ASE-838",
+  "must_contain": [
+   "### REQ-ASE-838 — Font source"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that the REQ-ASE-838 heading exists in text-tool.md section 8.",
+  "falsifier": "the requirement heading is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-107",
+  "row_id": 17224,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 388,
+  "source_text": "**Gating:** REQ-ASE-042, REQ-ASE-838",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model-criteria.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-042 —"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that REQ-ASE-042 has a heading in stroke-model-criteria.md (REQ-ASE-838 is checked by another entry).",
+  "falsifier": "REQ-ASE-042 is renamed or removed",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-108",
+  "row_id": 17224,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 388,
+  "source_text": "**Parameters:** `{ project: Id<Project> }`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### qry:text.fonts",
+  "must_contain": [
+   "**Parameters:** `{ project: Id<Project> }`"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks the qry:text.fonts parameter is { project: Id<Project> }.",
+  "falsifier": "the parameter changes",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-109",
+  "row_id": 17224,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 388,
+  "source_text": "**Errors:** none",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "### qry:text.fonts",
+  "must_contain": [
+   "**Errors:** none"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that qry:text.fonts has Errors none.",
+  "falsifier": "qry:text.fonts gains an error code",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-110",
+  "row_id": 17226,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 397,
+  "source_text": "The engine runs in the sandbox and parses an untrusted file under the limits at the head of this file.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 10. Security",
+  "must_contain": [
+   "the engine runs inside the sandbox of the host",
+   "is untrusted input: the limits at the head of this file"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {},
+  "workgraph": "",
+  "check": "Checks that section 10 says the engine runs in a sandbox and parses an untrusted font file under limits.",
+  "falsifier": "section 10 no longer states the sandbox or the limits for an untrusted font file",
+  "reason": ""
+ },
+ {
+  "id": "PC-C2-111",
+  "row_id": 17271,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/text-tool.md",
+  "source_line": 611,
+  "source_text": "The text and the font bytes are data;",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/text-tool.md",
+  "anchor": "## 10. Security",
+  "must_contain": [
+   "The text and the font bytes are data;"
+  ],
+  "must_not_contain": [],
+  "table_rows": [],
+  "example": {
+   "input": "Input: a text string reading as a command (cmd:draw.stroke) and a font with a command-like string; expected rendered as glyphs and one DrawReceipt.",
+   "expected": ""
+  },
+  "workgraph": "",
+  "check": "Input: a text string reading as a command (cmd:draw.stroke) and a font with a command-like string; expected rendered as glyphs and one DrawReceipt.",
+  "falsifier": "the command-like text is executed or yields a result other than glyphs with one DrawReceipt",
+  "reason": ""
+ }
+]

@@ -1,0 +1,16 @@
+# Change requests from `uia` (WG-6849, phase A)
+
+Task-ID: WG-6849. Addressed to the architecture agent (owner of the existing frontend files) unless stated. Each request names the file, the change and the reason. Provisional panel titles are in ledger-WG-6849-uia.md section 3; ids are fixed in phase B.
+
+| # | File | Change | Why |
+|---|---|---|---|
+| R-uia-01 | `spec/frontend/application-shell/panel-registry.md` section 1 | Add registry rows for the provisional panels (Constraints, Sprite mesh, Skins and equipment, Node library, Graph debugger, Modifiers, Camera, Pixel render, Direction sets, Reference board) with default side and `requires_document` as in the ledger table. Update the row count and `AC-UI-121.1`. | INV-UI-652: a workspace names only registry rows. |
+| R-uia-02 | `spec/frontend/application-shell/workspaces-presets.md` section 2 | Add the thirteenth built-in `three_d` with the tree of `mockups/x-index.md` section 5; change the table of built-ins, REQ-UI-050, `ui.layouts` and the node numbering. | New workspace (OQ-uia-02). |
+| R-uia-03 | same, section 2.0b | Change `preset(procedural_synthesis)` to the tree of `mockups/x-index.md` section 4 (generator group 300, first right group 520, Node library and Graph debugger tabs). Update `workspaces/procedural-synthesis.md` section 2 rectangles (phase B, owned by `uia` then). | Graph height (D-uia-09). |
+| R-uia-04 | `workspaces/index.md`, `_interfaces.md`, `criteria.md`, `application-shell/types.md` | Replace "twelve workspaces" by the count after R-uia-02 (REQ-UI-651, INV-UI-651, `WorkspaceTemplate` comment, AC-UI-780.1 file count and name list); add `ui:ws` name `three_d` to the interfaces and the breakpoint tables. | Consistency. |
+| R-uia-05 | `application-shell/menus-sprite-generate-geometry-rig.md` and `menus-predicates.md` | Add a **3D** menu between Geometry and Rig. The rows come from the 3D slice's commands (import model, add primitive, camera preset, render pixel preview, bake to layer, bake direction set), each with a `MenuContext` predicate. Update the menu bar order everywhere it is listed. | D-uia-11. |
+| R-uia-06 | `application-shell/menus-tools-window-settings-help.md` | Window menu: rows Reference board and Timelapse (start, stop, play back); Window > Workspace row for 3D. | Drawing utilities have no tool-strip button (D-uia-01, D-uia-04). |
+| R-uia-07 | `spec/frontend/mockups/index.md` | Section 3: add callout lists of `mockups/x-index.md` for the updated workspaces; section 4: 13 mockup files (REQ-UI-780). In phase B `uia` merges the `x-` files into the workspace mockups. | Mockup rules. |
+| R-uia-08 | `spec/frontend/viewport/` | State how a Document viewport holds 1, 2 or 4 views and the field that stores the layout (OQ-uia-04); the 3D workspace uses 2-up (3D view and pixel preview). | D-uia-12. |
+| R-uia-09 | `spec/glossary.md` (coordinator) | Terms used by the new UI: dope sheet, graph editor, motion path, direction set, pixel preview. | CL-W-24. |
+| R-uia-10 | `spec/frontend/design-system/icons.md` | Icons for the new tools and badges: Path, Mesh vertex, Weight brush (check existing), Constraint, Clone link, Smart object, Text layer, Vector layer, Adjustment, Effect, Dither, Auto-advance, Camera orbit, Probe, Timelapse record. 16 px primitive descriptions are in phase B. | CL-X-11. |

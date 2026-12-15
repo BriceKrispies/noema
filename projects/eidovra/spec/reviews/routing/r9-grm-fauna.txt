@@ -1,0 +1,18 @@
+Round-9 convergence work list for 'grm-fauna' (area GRM; files synthesis/grammars/fauna/, synthesis/grammars/common.md).
+
+## A. Validator errors in your files
+- synthesis/grammars/fauna/01-plan-model.md:644: AC-GRM-004.3 is named by no TEST Verifies field (AC-VER-023.3)
+- synthesis/grammars/fauna/04-surface.md:409: AC-GRM-054.4 is named by no TEST Verifies field (AC-VER-023.3)
+- synthesis/grammars/fauna/09-library-exposure.md:176: AC-GRM-141.0 is named by no TEST Verifies field (AC-VER-023.3)
+
+## B. Open deficiencies assigned to you (1), most severe first
+- DEF-GRM-R7-161 [high] docs=['synthesis/grammars/fauna/08-pixel-scale-validation.md', 'rigging/data-structures.md', 'rigging/generation.md']: GRM's S11 budgets admit artifacts that RIG cannot build. fauna/08-pixel-scale-validation.md section 3 lists "Socket count | 1 024 | budget_exceeded | S11" and "Contact point count | 64 | budget_exceeded | S11". RIG's rigging/data-structures.md section 1 sets `RIG_MAX_SOCKETS` = 256 (sockets per asset) and `RIG_MAX_CONTACTS` = 32 (contact points per skeleton), and states that `contacts` has at most `RIG_MAX_CONTACTS` entries. A creature with 300 sockets or 40 contact points passes GRM's limits and is then rejected by RIG's build. || REQUIRED: GRM sets its socket and contact budgets to the RIG constants by name (at most `RIG_MAX_SOCKETS` sockets, at most `RIG_MAX_CONTACTS` contact points) so both areas agree, or RIG records a decision raising its constants and GRM cites the new values. Every GRM output that GRM accepts then passes build_skeleton and the socket and contact rules. [R8: Reopened: the claim that 1 024 and 64 no longer appear in any fauna file is false. synthesis/grammars/fauna/10-verification.md TEST-GRM-108 (line ~666) still states 'at most ... 1 024 sockets ... and 64 contacts (08 §3)', which contradicts 08 §3 (256 sockets, 32 contacts). Change TEST-GRM-108 to the RIG_MAX_SOCKETS and RIG_MAX_CONTACTS values and re-check that no other fauna file carries 1 024 or 64 contacts.]
+
+## C. New principal rulings (R12) — apply those naming your area
+## R12. Rulings during round 8
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R12.1 | **Validator rules of REQ-VER-023.** `tools/specval.py` now enforces AC-VER-023.1 (identifier fragments in heading and identifier-list field positions), AC-VER-023.2 (ownership and duplicates, as before) and AC-VER-023.3 (every AC and INV is named by a TEST `Verifies` field). The format of error catalogues is the principal's (identifiers.md). Catalogues are not required to carry a `Returned by` column. AC-VER-023.4 is therefore restated by VER as a one-directional check: every code in a command's or query's `Errors` field resolves to a defined `err:` identifier (the dangling-reference check), and every defined `err:` code is named by at least one `Errors` field, acceptance criterion or test, so no catalogue entry is orphaned. | VER, all |
+| R12.2 | **Test coverage is part of completeness.** An AC or INV that no TEST names is a validator error. Areas add TEST entries (with `Verifies` and `Method`) for each one the validator reports. A PRD criterion is verified by a TEST-PRD that runs the conformance check its criterion names. | all |
+

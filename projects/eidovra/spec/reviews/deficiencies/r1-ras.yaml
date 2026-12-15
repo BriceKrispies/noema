@@ -1,0 +1,686 @@
+- id: DEF-RAS-R1-301
+  documents:
+  - raster/compositing.md
+  description: 'compositing.md 8.3 unpremultiplies with C_k = min(255, divr(P_k * 255, A)) where P_k is already rounded by div255 at scale 255, so the rounding error of P_k (up to about 1.5 units) is multiplied
+    by 255/A. Counterexample from the normative formulas: as = 1, ab = 0, cs = 128 (Normal). cmix = 128, A = 1, P = div255(128) = 1, C = divr(255, 1) = 255, while the real straight colour is 128. AC-RAS-031.2
+    (integer result within 1 unit of 255 times the real W3C result, over 1 000 000 random pairs in all modes, alpha included) is therefore false for low-alpha sources; AC-RAS-031.1 only checks the formula
+    against itself, so it cannot detect the error. Every semi-transparent layer pixel with small result alpha is affected.'
+  severity: critical
+  subsystem: RAS
+  required_resolution: Redefine 8.3 so the straight colour is computed from the unrounded numerator with a single final rounding (for example C_k = divr(numerator_k, A_scaled) with numerator built from
+    as, cmix_k, ab, cb_k at full integer precision), state the exact formula and its bound, and replace AC-RAS-031.2 with a bound that the formula provably meets. Add an AC for as = 1, ab = 0, cs = 128
+    expecting 128 and an AC over all alpha values 1..16 that checks the bound.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'compositing.md §8.3 rewritten: N_k = 255*as*cmix_k + (255-as)*ab*cb_k and D = 255*as + ab*(255-as), C_k = min(255, divr(N_k, D)) with one final rounding; P_k removed. Check case
+    as=1, ab=0, cs=128 gives 128 (§8.3). AC-RAS-031.2 is now the exact bound |C_k - N_k/D| <= 1/2 (property, exact); new AC-RAS-031.3 (concrete as=1 case), AC-RAS-031.4 (exhaustive as 1..16, ab, cb, cs
+    in {0,128,255}); AC-RAS-031.5 is the approximate real-W3C bound (1.0 colour, 0.5 alpha) with its derivation in compositing.md §11.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-002
+  documents:
+  - raster/palette.md
+  description: palette.md 6 PaletteSortKey::Hue defines achromatic entries as those with a and b both 0 and says they sort first; 8.5 and 14 state that every Hue key of an all-grey palette is 0. Under the
+    published OKLab matrices in colour-modes.md 8.4 the rows of the LMS matrix sum to 1 (so l = m = s = c for grey), the a row of the second matrix sums to 0, but the b row gives 0.0259040371 + 0.7827717662
+    - 0.8086757660 = 3.73e-8, so a grey entry has b = 3.73e-8 * cbrt(L) > 0 and hue about pi/2, not 0. In floating point a is a residue, not an exact zero, so the achromatic test is not implementable as
+    written. An atan2 key of 0 also ties with entries of hue exactly 0 (a > 0, b = +0), so 'sort first' is not guaranteed even where the test holds. AC-RAS-021.3 checks only non-decreasing keys and stability,
+    so it passes whatever the key is.
+  severity: high
+  subsystem: RAS
+  required_resolution: 'Define the Hue key with an explicit chroma threshold (for example chroma = sqrt(a*a + b*b) below a stated constant in the OKLab unit, computed in f64 with the stated operations)
+    that places achromatic entries first, state the tie order, correct the 14 edge case to match the matrices, and add an AC with concrete expected orders for a grey palette and a mixed palette. Confirm
+    r1: the 14 edge case now gives red hue about 0.63 rad, but the colour-modes.md 8.4 matrices give red (1,0,0) a = 0.2250 and b = 0.1258, so atan2(b, a) is about 0.51 rad; correct that figure (the blue
+    value of about 4.61 rad is right, and the ordering it illustrates is unaffected).'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'raster/palette.md section 8.5 (Hue key) now uses the integer Q12 OKLab coordinates of raster/colour-modes.md section 8.4 (ADR-0361). Achromatic entries are those with r == g == b
+    (exact, key -1.0); other keys are libm::atan2(b, a) mapped to [0, 2*pi); ties keep original order, and a non-achromatic entry with a == b == 0 has key 0.0. The chroma threshold and its f64 residual
+    argument are withdrawn. raster/palette.md section 14 edge case corrected: red hue about 0.51 rad (was 0.63), blue about 4.61 rad. AC-RAS-021.6 rewritten as an exhaustive check over 16 777 216 colours
+    (key -1.0 exactly when r == g == b; grey gives integer a == b == 0). AC-RAS-021.3 keeps the concrete grey and mixed palette orders. raster/colour-modes.md section 8.4 and AC-RAS-013.1 define the fixed-point
+    tables LIN16 and CBRT15 and the integer matrices whose rows make grey exactly achromatic.'
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-003
+  documents:
+  - raster/palette.md
+  - decisions/ADR-0352.md
+  description: palette.md 8.6 says a sprite-target import 'applies the map of 8.4 with the old length fixed', but no PaletteIndexMap for a replacement is defined anywhere. cmd:palette.import (6.5) returns
+    a map as its Result, and ADR-0352 lists import among the index-moving commands, yet the map's value (identity over the kept range? None for indices beyond the new length?) is never stated. It is also
+    unstated whether the transparent index counts as a used index for the 'indices beyond the new length must be unused' check, and whether entry_in_use or index_unmapped is returned. The cmd Errors list
+    both codes.
+  severity: high
+  subsystem: RAS
+  required_resolution: 'Define apply_import(p_old, p_new) -> (Palette, PaletteIndexMap) exactly: the map (identity below min of the two lengths, None above the new length), which code is returned for a
+    used index beyond the new length, and whether the transparent index of a sprite counts as used. Make the cmd Errors list match.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'palette.md §7 apply_import, §8.6: map = identity for i < min(len_old, len_new), None for len_new <= i < len_old (old_len field of PaletteIndexMap). Used non-transparent index >=
+    len_new returns palette.entry_in_use; transparent index inside the removed range returns palette.entry_is_transparent; the transparent index is not counted as a pixel value. cmd:palette.import Errors
+    list palette.entry_is_transparent. AC-RAS-021.5 checks both codes.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-004
+  documents:
+  - raster/palette.md
+  - raster/pixel-buffer.md
+  - raster/palette-formats.md
+  description: 'palette.md 8.4 says every index-moving palette command on a Sprite target applies remap_indices to every cel buffer of the sprite. pixel-buffer.md 7 and palette.md 6.4 say remap_indices
+    on an Rgba or Grayscale buffer returns raster.mode_mismatch. A sprite in RGBA or Grayscale mode can still hold a palette (ASE Sprite field palette: Palette), so palette.add, remove, move, resize and
+    sort on such a sprite fail with mode_mismatch, an error that appears in none of those commands'' Errors lists. The spec does not say whether the palette is changed without any cel remap, whether the
+    command is rejected, or with which code.'
+  severity: high
+  subsystem: RAS
+  required_resolution: 'State the behaviour for Sprite targets whose mode is Rgba or Grayscale (for example: the cel remap step is skipped because no cel holds indices, the palette changes alone, and a
+    transparent-index rule applies), or define a named error and list it in every affected cmd Errors field. Add an AC covering an RGBA sprite.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'palette.md §8.4.1 (new): for Rgba or Grayscale sprites the cel remap is skipped, index_usage is zero, the palette changes alone and mode_mismatch is never returned; remove still
+    checks palette.index_out_of_range and palette.min_size. AC-RAS-021.4 covers an RGBA sprite. §8.4 names the Indexed case only for the remap.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-005
+  documents:
+  - raster/scaling-rotation.md
+  description: scaling-rotation.md 8.3 step 1 normalises theta = theta - 360 * floor(theta / 360) and 14 claims that angles of 1e300 degrees give a finite result in [0, 360). In f64, theta/360 and 360*floor(theta/360)
+    are themselves rounded to about 1e284-sized steps for theta near 1e300, so the difference is a multiple of that step, not a value in [0, 360). The formula therefore does not satisfy its own range claim
+    for large |degrees|, and the exact-90-degree test (theta mod 90 == 0) and the cos and sin of step 2 then see unrelated values. Implementations will disagree on such inputs.
+  severity: high
+  subsystem: RAS
+  required_resolution: Specify an exact reduction for all finite inputs (for example reduce the input with an exact algorithm, or define a maximum |degrees| and return raster.invalid_angle beyond it), state
+    the result range and rounding, correct the 14 edge case, and add an AC with concrete large inputs (for example 1e300, -1e300, 360 * 2^52 + 90).
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: scaling-rotation.md §8.3 step 1 now uses theta = fmod(degrees, 360.0) (IEEE remainder, exact for every finite input, from libm::fmod), +360 when negative, 0.0 when the sum rounds
+    to 360; exact-90 test is fmod(theta, 90) == 0. §14 edge cases corrected. AC-RAS-062.4 checks 1e300, -1e300, 360*2^52+90 and its negative against arbitrary-precision remainders.
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-006
+  documents:
+  - raster/fill-and-masks.md
+  description: 'fill-and-masks.md 9 requires the flood-fill stack to be capped at 2 * area entries, with area up to MAX_RASTER_AREA = 2^28 pixels (15). That allows up to 2^29 span entries, each at least
+    three i32 values (12 bytes), so about 6.4 GB, far above the wasm32 address space of 4 GiB that 16 says must be respected. The same section says the depth is at most rows times seams per row, which contradicts
+    the 2 * area cap. The cap is also not a valid error condition: the spec does not say whether a legitimate fill can reach it. 17 claims a single command cannot exhaust memory.'
+  severity: high
+  subsystem: RAS
+  required_resolution: Derive a stack bound from the algorithm (for example at most one pending span per row per direction, giving a bound in terms of the clip height), state the maximum bytes for that
+    bound on wasm32, and make the cap an explicit error only when the bound is exceeded. Update 15 and 17 to the new figure.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'fill-and-masks.md §8.2 (algorithm paragraph and step 0): marking on push gives at most H * ceil(W / 2) pending spans; 12 bytes each; FILL_STACK_MAX_BYTES = 2^28 checked before the
+    fill (step 0, raster.area_limit_exceeded). The 2 * area cap is withdrawn (§9). §15 table updated. AC-RAS-055.5 checks the bound at 32 768 x 8 192 (rejected) and 4 096 x 4 096 (accepted). ADR-0360 records
+    the consequence.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-007
+  documents:
+  - raster/pixel-buffer.md
+  description: pixel-buffer.md 7 and 8.5 define to_raw(r) as producing r.w * r.h * bytes_per_pixel bytes, and the only checks before allocation are that each axis is at most RAW_DIMENSION_MAX (65 535).
+    There is no limit on the area. A 65 535 x 65 535 rectangle in Rgba therefore requires about 17.2 GB before any error, although 17 says every limit is checked before the allocation it guards and 16 says
+    wasm32 memory is bounded. The same gap applies to the RGBA output of any caller that uses to_raw on a large rectangle.
+  severity: high
+  subsystem: RAS
+  required_resolution: Add an area limit to to_raw (for example MAX_RASTER_AREA, or a dedicated byte limit that fits wasm32), return raster.area_limit_exceeded before any allocation, list it in the 7 table
+    and in 13, and add an AC that a 65 535 x 65 535 request fails without allocating.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: pixel-buffer.md §6 RAW_BYTES_MAX = 2^28; §7 to_raw row lists raster.area_limit_exceeded; §7 text checks dimension then bytes before allocation; §15 row added. AC-RAS-006.3 checks
+    65 535 x 65 535 in all modes with zero allocation. errors.md §8 raster.area_limit_exceeded lists RAW_BYTES_MAX.
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-008
+  documents:
+  - raster/raster-algorithms.md
+  - raster/errors.md
+  description: raster-algorithms.md 7 lists raster.area_limit_exceeded as an error of line_pixels, and errors.md 8 says it is returned when a path exceeds its length limit. 15 gives a length limit only
+    for pixel_perfect (2^20 entries), and no limit for lines. A line between opposite corners of the coordinate range has up to 2^31 pixels, so line_pixels can allocate about 16 GiB of (i32, i32) pairs
+    before failing. The error is listed, but its trigger is undefined.
+  severity: high
+  subsystem: RAS
+  required_resolution: State a maximum line length (or a maximum pixel count) and the check order (before allocation), list the trigger in 7 and errors.md 8, and add an AC for the longest permitted and
+    the shortest rejected line.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'raster-algorithms.md §7 constants table: LINE_MAX_PIXELS = 2^20; §8.1 checks M + 1 in i64 before allocation; §8.6 check order. AC-RAS-050.3 gives the longest permitted line (2^20
+    pixels) and the rejected 2^20 + 1 case. errors.md §8 raster.area_limit_exceeded lists the line trigger.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-009
+  documents:
+  - raster/compositing.md
+  description: 'compositing.md 7 gives composite_pixel, composite_gray and composite_buffer for one colour mode each, and 8.5 flattens by calling composite_buffer for every layer. 8.6 then defines an Indexed
+    flatten rule that is not wired into 8.5: the flatten procedure never says which function runs for Indexed buffers, and 8.6 rule 2 composites ''each contributing pixel'' without saying which pixels contribute
+    (all visible layers below and including the topmost opaque one, or all layers) or in which order. Also, 8.5 step 1 starts from ''the empty buffer of the common mode of the layers'', but a flatten with
+    zero visible layers has no layers from which to take a mode, while 14 says an empty flatten returns the empty buffer of the mode. The mode and palette requirement for a zero-layer flatten are undefined.'
+  severity: high
+  subsystem: RAS
+  required_resolution: Give one flatten procedure that dispatches on the mode (Rgba, Grayscale, Indexed) and defines the contributing set and order for Indexed rule 2. Add the mode as an explicit input
+    to flatten (so a zero-layer flatten is defined), and add a composite_indexed or equivalent function to 7 with its errors.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'compositing.md §7: flatten(mode, layers, rect, palette) with mode explicit; composite_indexed_pixel(stack, palette, t) added with errors. §8.5 dispatches on mode (Rgba/Grayscale
+    via composite_buffer, Indexed via the stack rule); §8.6 defines the contributing set (all visible contributing layers bottom to top) and rule 2 order. Zero-layer flatten defined (AC-RAS-032.3). §8.7
+    groups for Indexed. New types CompositeLayer and IndexedContribution in §6.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-010
+  documents:
+  - raster/palette-formats.md
+  - raster/index.md
+  - decisions/ADR-0355.md
+  - requirements/source-brief.md
+  description: Brief section 8 requires verifying Aseprite's supported palette formats from official documentation and the palette chunk from the file specification. ADR-0355 records that the Aseprite palette-format
+    page could not be retrieved (HTTP 404) and that the supported set is an Eidovra decision. palette-formats.md 7 and 8.5 state the .ase-palette layout was 'not fetched in this specification pass'. The
+    .ase-palette file is described as holding only the chunk content, which is not the Aseprite file layout, and no source fixes that choice. The brief's research requirement is therefore not met, and the
+    .ase-palette parity status is unknown.
+  severity: high
+  subsystem: RAS
+  required_resolution: Fetch and cite the Aseprite palette-format list and the ase-file-specs palette chunk (or record the failed fetch as a tracked task with the exact unresolved items), state which Aseprite
+    file extensions are verified and which are not, and justify the standalone .ase-palette layout against the chunk definition. Mark each format's parity state in palette-formats.md 7.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'Fetched and cited in palette-formats.md References (ase-file-specs Palette Chunk 0x2019, read 2026-12-07: DWORD size, first, last, BYTE[8], WORD flags with bit 0 ''Has name'', RGBA,
+    STRING name). palette-formats.md §8.5 now states the .ase-palette file is an Eidovra container of one chunk body, not an Aseprite extension, with the layout checked against the spec; flags bits 1..15
+    and reserved bytes are rejected. §7 has a parity-state column per format: AsePalette verified against the spec; Gpl, JascPal, Act, Hex recorded as community/third-party sources only and marked not yet
+    fixture-verified. Official palette-format page still not located; recorded as an open VER item in index.md ''Parity status''.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-011
+  documents:
+  - raster/blend-modes.md
+  - raster/compositing.md
+  - decisions/ADR-0354.md
+  - decisions/ADR-0356.md
+  - requirements/source-brief.md
+  description: Brief section 8 asks for research into Aseprite's documented blend behaviour. blend-modes.md 1 says the blend-mode page was not retrievable (HTTP 404) and the formulas for Addition, Subtract
+    and Divide are Eidovra's own plain arithmetic. The layer and cel opacity order (cel first, compositing.md 8.1, ADR-0354) and the group order (ADR-0356) are also recorded as decisions where the Aseprite
+    documentation is silent. AC-RAS-035.2 cannot pass until VER fixtures exist. Because mul255 is not associative, opacity order changes results at rounding level, so the choice is observable.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Record these as explicit parity items in the parity matrix with their status, state which of them the VER fixtures will decide, and add a fixture AC for opacity order (cel then layer
+    versus layer then cel) so the chosen rounding is checked rather than assumed.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: blend-modes.md §1 lists four parity items (Addition/Subtract/Divide; opacity order; group order; blend-mode page not located) each marked specified, unverified, and which VER fixtures
+    decide them. New AC-RAS-035.3 (snapshot, 1 000 tuples, at least 100 where the two orders differ) fixes the opacity order by fixture. index.md 'Parity status' lists the items.
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-012
+  documents:
+  - raster/blend-modes.md
+  description: blend-modes.md 4.1 defines lum(C) = (77 r + 151 g + 28 b + 128) >> 8 and says '>> 8 on non-negative input, so for a clipped colour it is exact'. But set_lum (4.1) adds d to the channels and
+    then calls clip_color on the result, and clip_color (n < 0 case) acts on negative channels, so lum is applied to negative values in the same procedure. Rust's >> on a negative value is an arithmetic
+    shift (floor), and the spec does not say which shift or division applies, so results for negative intermediate channels are not fixed by the text.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Define lum for signed inputs explicitly (for example floor division by 256 of the signed sum, plus the rounding term), state that clip_color is applied to signed values, and add an
+    AC with negative intermediate triples for Hue, Saturation, Color and Luminosity.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'blend-modes.md §4.1: lum(C) defined as floor((77r+151g+28b+128)/256) = (...).div_euclid(256) for every integer triple; the text states clip_color receives signed triples. New AC-RAS-034.3
+    (100 000 random triples, exact integer reference, includes negative intermediates; set_lum((0,0,0), -3) = (0,0,0)).'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-013
+  documents:
+  - raster/colour-modes.md
+  description: colour-modes.md 8.7 step 5 says 'Any conversion to Indexed with palette == None returns raster.palette_required', but step 2 returns the transparent index for alpha below 128 without any
+    palette, and 12 (INV-RAS-011) requires convert_colour of an empty Rgba value to give the transparent index. Step 3 says Indexed to Rgba is 8.3 and 8.3 returns TRANSPARENT for i == t before any palette
+    lookup, so the palette is not needed there either. The 7 error list for convert_colour omits raster.no_opaque_entry, which step 2 can return through 8.5 (a palette with no index other than the transparent
+    one).
+  severity: medium
+  subsystem: RAS
+  required_resolution: 'Order the checks in 8.7 so that the transparent cases (alpha below 128, index equal to the transparent index) are resolved before the palette requirement, state that explicitly,
+    and add raster.no_opaque_entry to the convert_colour Errors row of 7. Add an AC: convert_colour(Rgba(0,0,0,0), Indexed{t}, None) equals Indexed(t).'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'colour-modes.md §8.7 rewritten: step 3 resolves transparent cases before any palette requirement; step 4 returns raster.palette_required only for cases that read the palette; §7
+    row lists raster.no_opaque_entry and raster.use_remap. AC-RAS-015.3 checks convert_colour(Rgba(0,0,0,0), Rgba, Indexed{t}, None) = Indexed(t) for every t.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-014
+  documents:
+  - raster/colour-modes.md
+  description: AC-RAS-013.1 says 'For all 4 096 colours on the grid {0, 85, 170, 255}^3'. That grid has 4 x 4 x 4 = 64 points. The count is wrong, so the acceptance set does not match its description.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Correct the count to 64, or change the grid to the one that has 4 096 points ({0, 17, 34, ..., 255}^3 has 16^3 = 4 096), and state which.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: colour-modes.md AC-RAS-013.1 grid changed to {0, 17, 34, ..., 255}^3 (c = 17k, k in 0..=15), 16^3 = 4 096 points, as the Criterion states.
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-015
+  documents:
+  - raster/index.md
+  - raster/compositing.md
+  - raster/blend-modes.md
+  - requirements/source-brief.md
+  description: 'index.md ''Exactness classes'' says every RAS requirement is exact except the OKLab check (colour-modes.md AC-RAS-013.1). But three further acceptance criteria are approximate: compositing.md
+    AC-RAS-031.2, blend-modes.md AC-RAS-033.2 and AC-RAS-034.1. The brief''s exactness classes for this part are all exact (as the task states), and identifiers.md 4 requires an approximate criterion to
+    state its tolerance in the Criterion. Also, AC-RAS-031.2 is itself wrong (DEF-RAS-R1-001), and AC-RAS-034.1 uses a bound of 2 with no derivation.'
+  severity: medium
+  subsystem: RAS
+  required_resolution: Either make every RAS criterion exact by replacing each approximate bound with an exact statement (an exhaustive or brute-force reference), or change index.md to list every approximate
+    criterion and justify it against the brief. Derive and state the bound of AC-RAS-034.1 (2 units) and check it against the formula.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'index.md ''Exactness classes'' lists every approximate criterion with its tolerance and reason: colour-modes AC-RAS-013.1, compositing AC-RAS-031.5, blend-modes AC-RAS-033.2 and
+    AC-RAS-034.1. AC-RAS-031.2 is now exact. AC-RAS-034.1 bound changed to 3 units for unclipped results with its derivation in blend-modes.md §5 (the 2-unit bound is not derivable from the formula, since
+    clip_color scales error without limit; clipped results are covered exactly by AC-RAS-034.3).'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-016
+  documents:
+  - raster/blend-modes.md
+  - raster/testing.md
+  description: AC-RAS-035.2 uses verification method golden-image. testing.md 19.1 says 'Golden images are not used by RAS; RAS outputs are pixel values checked directly.' The two statements contradict
+    each other.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Change the method of AC-RAS-035.2 to the method that its fixture comparison actually uses (for example a fixture comparison of pixel values, which fits the testing.md statement),
+    or change testing.md 19.1 to permit this fixture class and name it.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: blend-modes.md AC-RAS-035.2 verification changed from golden-image to snapshot (recorded pixel values, not image files); AC-RAS-035.3 also snapshot. testing.md 19.1 states the fixture
+    comparisons of TEST-RAS-036 are snapshot comparisons of pixel values; TEST-RAS-036 added.
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-017
+  documents:
+  - raster/palette-formats.md
+  - raster/errors.md
+  description: For an oversized palette file the spec gives two codes. palette-formats.md 6 says 'larger input returns palette.bad_format', AC-RAS-026.2 says MAX_FILE_BYTES + 1 bytes returns palette.bad_format
+    in every format, and errors.md 8 lists palette.bad_format 'or an oversized file'. palette-formats.md 13 and errors.md 8 (palette.size_limit row) say palette.size_limit is returned for 'a file above
+    MAX_FILE_BYTES'. A test cannot satisfy both.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Choose one code for an oversized file (bad_format per AC-RAS-026.2, or size_limit), and make palette-formats.md 6 and 13, errors.md 8 and AC-RAS-026.2 say the same thing. Remove the
+    duplicate from the other row.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'Decision: palette.size_limit is the only code for an input longer than MAX_FILE_BYTES. palette-formats.md §6 (PaletteFileLimits comment), §8.3 step 3, §8.7 and §13 state it; errors.md
+    §8 palette.size_limit row states it and palette.bad_format row no longer lists oversize; AC-RAS-026.2 now returns palette.size_limit; §14 edge case added.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-018
+  documents:
+  - raster/palette.md
+  - raster/palette-formats.md
+  - raster/pixel-buffer.md
+  description: INV-RAS-010 and 8.1 of colour-modes.md require every value that RAS writes or returns to be canonical, and PaletteEntry.rgba is documented as canonical. But Palette::new (palette.md 6), cmd:palette.edit
+    (6.5) and palette_from_rgba (palette-formats.md 8.6) never say they canonicalise an entry with alpha 0 and non-zero colour. Two Rgba values that differ only in the colour under alpha 0 would then be
+    two distinct palette entries (palette_from_rgba counts distinct RGBA, so one visible transparent colour can take two slots and push the count past 256). A palette holding such an entry does not survive
+    export and import (import returns the canonical zero colour), so AC-RAS-023.1 (import(export(p)) == p for random palettes) fails for those inputs.
+  severity: medium
+  subsystem: RAS
+  required_resolution: State that Palette::new, apply_edit and palette_from_rgba canonicalise every entry (and that parse_palette returns canonical entries), and that palette_from_rgba counts distinct canonical
+    values. Add an AC with alpha-0 entries of different colour.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: palette.md §6 PaletteEntry and Palette::new canonicalise every entry; §8.2 edit canonicalises; apply_add canonicalises through the same rule. palette-formats.md §8.6 canonicalises
+    each pixel before counting distinct values; §8.1 to §8.5 parsers return canonical entries (§8.4 and §8.3 explicit). AC-RAS-020.3 (alpha-0 entries of different colour are equal) and AC-RAS-025.1 (round
+    trip with alpha-0 entries).
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-019
+  documents:
+  - raster/palette-formats.md
+  description: 8.5 (AsePalette) gives the flags word with bit 0 meaning 'name follows' and the 8 reserved bytes as 'zero', but does not say what happens when any other flag bit is set or when a reserved
+    byte is non-zero. The parser's strictness claim (17, 'strict parsing') and the round-trip property (AC-RAS-025.1) depend on this. A non-zero reserved byte in a file written by another tool is either
+    accepted (and lost) or rejected, and the text does not decide which.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Specify the behaviour for each unknown flag bit and each non-zero reserved byte (reject with palette.bad_format, or ignore with stated loss), and add the case to the rejection table
+    of AC-RAS-026.1 and to 14.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'palette-formats.md §8.5 import steps 2 and 3: any flags bit in 1..15 and any non-zero reserved byte return palette.bad_format (strict, no silent loss). §14 edge cases added (flags
+    0x0002; non-zero reserved byte). AC-RAS-026.1 rejection table includes both.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-020
+  documents:
+  - raster/raster-algorithms.md
+  description: '8.2 (pixel-perfect filter) says the input is ''a path of 8-connected pixels, as produced by a freehand stroke'', and the output is 8-connected ''by induction''. Nothing enforces the input
+    precondition: PixelPath (6) says only that consecutive entries are 8-connected ''or equal'', and pixel_perfect''s Errors (7) list only raster.coord_out_of_range. A freehand stroke that skips pixels
+    (fast mouse movement) therefore produces an output that is not 8-connected, and the spec does not say whether it is rejected, filled, or passed through. AC-RAS-051.2 tests only random 8-connected input.'
+  severity: medium
+  subsystem: RAS
+  required_resolution: Either make pixel_perfect reject a non-8-connected input with a named error (add it to 7 and errors.md), or define a gap-filling step (for example a Bresenham segment between each
+    non-adjacent pair, with 8.1 as the rule). Add an AC for a gapped input.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'raster-algorithms.md §8.2 step 0: non-8-adjacent consecutive pair returns raster.path_not_connected (new err, errors.md §8); gap filling is left to the caller with line_pixels (stated).
+    §7 errors list. AC-RAS-051.4 covers a gapped input (property) and the path length check.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-021
+  documents:
+  - raster/palette.md
+  description: 'qry:palette.usage (6.6) returns Result [u64; 256] and says ''library targets return an empty result''. A fixed-size array has no empty value, so the result type and the library case contradict
+    each other. The text also gives no error for a library target, though ''Errors: none'' is listed.'
+  severity: medium
+  subsystem: RAS
+  required_resolution: Define the library-target result as the all-zero array (or change the Result to Option or a sum type), state it in the Result line, and add an AC for a library target.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'palette.md qry:palette.usage: a library target returns the all-zero array [0; 256] (Parameters line); AC-RAS-022.3 checks it for 500 random library palettes with no error.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-022
+  documents:
+  - raster/palette.md
+  - raster/_interfaces.md
+  description: 'palette.md 8.4 requires one transition that remaps every cel of the sprite. _interfaces.md contract issue 5 says that if ASE chooses per-cel commands instead, ''each palette command would
+    need a transaction of remap commands ... this choice belongs to ASE''. So the observable behaviour of cmd:palette.add, remove, move, resize and sort (a single revision and atomic failure) is left to
+    another area''s decision. This contradicts ADR-0352, which RAS accepted: ''applied to every cel buffer ... in the same transition, atomically''. The RAS spec cannot be implemented as written until ASE
+    decides, although the RAS decision is already made in ADR-0352.'
+  severity: medium
+  subsystem: RAS
+  required_resolution: 'Decide in RAS: the palette command produces one transaction with the cel remaps as commands, or it requires the ASE cel enumeration as a named interface. Record the consumed interface
+    in _interfaces.md as a requirement on ASE, and remove the ''belongs to ASE'' sentence.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'palette.md §8.4: RAS decides one transition producing the new palette and new cel buffers (pure remap functions, ASE write inside the same transition as one revision, ADR-0352);
+    no per-cel cmd. _interfaces.md Consumes row ''cel buffer enumeration and write'' names cel_buffers(sprite) and set_cel_buffers(sprite, buffers) as the requirement on ASE; contract issue 5 rewritten
+    as a RAS decision; the ''belongs to ASE'' sentence removed.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-023
+  documents:
+  - raster/palette.md
+  description: The apply_* error tables in 7 do not match the Errors of the commands that call them in 6.5. apply_resize lists only palette.size_limit and palette.min_size, but cmd:palette.resize lists
+    palette.entry_in_use and palette.entry_is_transparent, and errors.md 8 says a shrink that drops a used index returns entry_in_use. apply_move lists only palette.index_out_of_range, but cmd:palette.move
+    lists raster.index_unmapped. apply_sort lists only palette.index_out_of_range, but cmd:palette.sort lists raster.index_unmapped. apply_add lists no raster.index_unmapped. Also 8.1 says resize to a smaller
+    length 'maps the removed tail to None' without saying whether a used tail index is an error or remapped.
+  severity: medium
+  subsystem: RAS
+  required_resolution: 'Make each apply_* Errors cell the union of the codes its command can return, and state for resize whether a used index in the removed tail returns entry_in_use or index_unmapped.
+    Confirm r1: the apply_import row of palette.md 7 omits raster.tile_limit_exceeded, which cmd:palette.import lists, and the note under 7 says the index_unmapped and tile_limit_exceeded codes belong to
+    the index-moving rows, yet apply_move, apply_remove and apply_resize and their commands also omit tile_limit_exceeded; make the note, every apply_* row and every cmd Errors field follow one rule.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'raster/palette.md section 7: the apply_* table rows are now the union of the codes of their commands. apply_remove, apply_move, apply_resize and apply_import gained raster.tile_limit_exceeded;
+    apply_resize gained raster.index_unmapped; the note under the table became one rule (every index-moving row and command lists raster.index_unmapped and raster.tile_limit_exceeded; apply_edit lists neither;
+    import adds the parsing codes). cmd:palette.remove, cmd:palette.move and cmd:palette.resize Errors fields now match their rows. raster/palette.md section 8.1 and section 8.7 state that a used index
+    in the removed tail of a resize returns palette.entry_in_use and is never remapped.'
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-024
+  documents:
+  - raster/_interfaces.md
+  - raster/palette.md
+  description: 'python tools/specval.py --check --area RAS reports 3 errors, so the RAS area is not complete under identifiers.md 1: raster/_interfaces.md:61 references undefined type:DrawColor (ASE colour.md
+    defines no DrawColor; it uses ColorState and PixelValue); raster/_interfaces.md:67 and raster/palette.md:475 reference undefined ui:menu.file.import (UI does not define it; the ASE formats part uses
+    ui:menu.file.open and ui:menu.file.save_as).'
+  severity: medium
+  subsystem: RAS
+  required_resolution: Replace type:DrawColor with the ASE type that exists (ColorState or the DrawColor type once ASE defines it) and replace ui:menu.file.import with an identifier that UI defines, or
+    ask UI to define it. Re-run specval --check --area RAS until it reports no errors.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: '_interfaces.md Consumes: type:DrawColor replaced by type:ColorState (editor/aseprite/colour.md §2, §5); ui:menu.file.import replaced by ui:menu.file.import_palette, which UI defines
+    (frontend/application-shell/menus-file-edit-view-image-layer-select.md). palette.md cmd:palette.import Surfaces uses ui:menu.file.import_palette. python tools/specval.py --check --area RAS reports no
+    error for these references (its one remaining error is a duplicate deficiency id held by another area''s file, reported to the coordinator).'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-025
+  documents:
+  - raster/fill-and-masks.md
+  description: 8.2 step 1 checks only that clip is a valid rectangle and that seed is inside it. Steps 3 and 4 then enumerate the positions of clip (including absent tiles, whose value may match the seed
+    when tolerance allows) before step 5 compares the result with MAX_RASTER_AREA. A clip of up to about 2^62 pixels (RasterRect allows w and h up to 2^32 inside the coordinate range) therefore costs unbounded
+    time and memory before the area error is raised. 15 says the limit is enforced by 8.2 step 5, which runs after the work.
+  severity: medium
+  subsystem: RAS
+  required_resolution: 'Add a step before enumeration: if the area of clip exceeds MAX_RASTER_AREA, return raster.area_limit_exceeded. State that the check happens before any tile is visited, and add an
+    AC with a clip of 2^31 x 2^31 pixels that returns the error with no work. Confirm r1: AC-RAS-055.4 says a clip of 2^14 x 2^14 is accepted by step 0, but step 0 also applies the fill stack bound (16
+    384 * 8 192 * 12 is above 2^28), so that clip is rejected; correct the claim to the real result or use a clip that passes both checks.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'raster/fill-and-masks.md section 8.2 step 0 already runs before any tile is visited, in the order: clip valid (raster.invalid_rect), area(clip) <= MAX_RASTER_AREA (raster.area_limit_exceeded),
+    fill stack bound <= FILL_STACK_MAX_BYTES (raster.area_limit_exceeded). AC-RAS-055.4 corrected: the 2^31 x 2^31 clip at x = y = -2^30 is valid (x + w - 1 = 2^30 - 1 is in range) and returns area_limit_exceeded
+    with zero tiles visited; the false claim that a 2^14 x 2^14 clip is accepted is replaced by the true result (rejected by the stack bound, 16 384 * 8 192 * 12 = 1 610 612 736 > 2^28); a 4 096 x 4 096
+    clip passes both checks. The square side bound is corrected to about 6 689 (raster/fill-and-masks.md section 8.2) and ADR-0360 consequences are aligned.'
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-026
+  documents:
+  - raster/pixel-buffer.md
+  description: 8.3 (fill_rect) and 8.5 step 4-5 (from_raw) build tiles and only then compare the tile count with MAX_TILES_PER_BUFFER. fill_rect of a rectangle that intersects more than 65 536 tiles (for
+    example 65 535 x 65 535) would create the tiles first, which is about 16 KB each, before raster.tile_limit_exceeded is returned. The count of intersecting tiles is known from the rectangle before any
+    tile is built. 17 says every limit is checked before the allocation it guards, which this violates.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Compute the intersecting tile count (fill_rect) and the non-empty pixel bound (from_raw) before building any tile, return raster.tile_limit_exceeded first when it exceeds the limit,
+    and add an AC that counts allocations for an over-limit request.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'pixel-buffer.md §8.3 fill_rect: intersecting tile count computed in i64 before any tile; a non-empty fill returns raster.tile_limit_exceeded when it exceeds MAX_TILES_PER_BUFFER
+    (exact, since every intersecting tile becomes non-empty). §8.5 from_raw: occupancy-flag scan (no payload) counts non-empty tiles, then raster.tile_limit_exceeded before the first build (steps 4 to 6).
+    AC-RAS-003.3 and AC-RAS-006.4 count allocations for over-limit requests.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-027
+  documents:
+  - raster/index.md
+  - raster/compositing.md
+  - raster/scaling-rotation.md
+  - raster/dithering.md
+  - architecture/contracts.md
+  description: 'contracts.md 14 requires expensive pure work to run as a job with resumable steps, progress reporting and cancellation. RAS names no JobKind, no step function and no cancellation point for
+    its expensive operations: flatten over many layers, RotSprite on a 256 x 256 source (about 64 W'' H'' samples), error diffusion over 65 535 columns, and buffer conversion to Indexed, which is O(256
+    * stored pixels) (colour-modes.md 15) and reaches 6.9e10 comparisons at the 1 GiB tile limit. The performance hazard is therefore unmanaged and the cancellation contract of contracts.md 14 is not met.'
+  severity: medium
+  subsystem: RAS
+  required_resolution: For each expensive RAS function, state whether it is a job (name the JobKind, its step granularity and cancellation points) or a bounded synchronous call (state its cost bound and
+    limit). Add an AC that a cancelled job discards its result.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'ADR-0360 (new): RAS functions are bounded synchronous calls with stated cost bounds; callers run them in jobs (REN render job for flatten, composite_buffer, convert_buffer and dither
+    functions, checking cancellation between layers; ASE transform job for rotate_rotsprite, one job step with cancellation between upscale, rotation and vote). index.md ''Cost model and job boundary'';
+    compositing.md §15; raster-algorithms.md §9; scaling-rotation.md §9; dithering.md notes the render job. JobKind names are consumed from ARCH and named by REN/ASE in _interfaces.md (Consumes: ARCH JobKind
+    row). Cancellation AC (a cancelled job discards its result) is owned by ARCH''s job contract; RAS states its calls return no partial result (errors.md §13).'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-028
+  documents:
+  - raster/scaling-rotation.md
+  description: 8.3 step 1 and step 4 define the exact 90-degree rotation as 'each pixel moves to the position given by the rotation of the rectangle', and step 4 uses R(-theta) applied to the centred point
+    p = (X + 0.5 - cx, Y + 0.5 - cy) in a raster whose +y is down (contracts.md 7.2). The spec never states the sign of theta (clockwise or anticlockwise on screen) or the mapping for theta = 90 and 270.
+    AC-RAS-062.1 checks 'the pixel permutation of the rotation', which is undefined. Two implementers can produce mirror images for the same angle.
+  severity: medium
+  subsystem: RAS
+  required_resolution: State the direction of positive theta on screen, the matrix used in step 4 in raster (y-down) coordinates, and the explicit source-to-destination map for 90, 180 and 270 degrees.
+    Put the same map in AC-RAS-062.1.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'scaling-rotation.md §8.3 step 4: positive theta is clockwise on screen (y down), R(-theta) written as [[cos, sin], [-sin, cos]]; step 1 table gives the explicit maps 90 -> (h-1-y,
+    x), 180 -> (w-1-x, h-1-y), 270 -> (y, w-1-x). AC-RAS-062.1 checks these maps exhaustively with the 2 x 1 example.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-029
+  documents:
+  - raster/scaling-rotation.md
+  - decisions/ADR-0359.md
+  - requirements/source-brief.md
+  description: Brief section 8 describes RotSprite as Scale2x upscaling, then nearest rotation, with colour-similarity in the vote. ADR-0359 and scaling-rotation.md 8.3 set the similarity threshold to zero
+    (exact-equality vote) and state that 'a nonzero threshold would change the vote and is not used here'. The brief's colour-similarity requirement is therefore not met, and the ADR gives no evidence for
+    the choice beyond Aseprite constants being unknown. The spec does not say which similarity metric a nonzero threshold would use, so the option cannot be implemented later without a new decision.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Either specify the colour-similarity metric and a threshold constant (with the vote rule that uses it, and with the same tie rule), keeping zero as a documented setting, or record
+    in ADR-0359 an explicit owner decision that overrides the brief's colour-similarity requirement, citing the brief text.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'scaling-rotation.md §8.3 step 5: the vote uses the metric d of fill-and-masks.md §8.1 (d_rgba, d_gray, d_idx) and a similarity setting T; score(v) = count of block pixels with d(u,
+    v) <= T; ties to lowest Ord. RotateSpec gains similarity: u8 with SIMILARITY_DEFAULT = 0 (the ADR-0359 exact vote). ADR-0360 records the setting. AC-RAS-062.5 checks the default and T in {1, 8, 32}.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-030
+  documents:
+  - raster/fill-and-masks.md
+  description: 15 lists 'Mask and fill area MAX_RASTER_AREA' as enforced by 8.2 step 5 and 8.4. 8.4 defines the boolean operations but contains no area check, and union of two masks each near the limit
+    can exceed MAX_RASTER_AREA without any error. The 7 table lists area_limit_exceeded for union, intersect, subtract, xor and invert, so the error is listed but the rule that triggers it is not stated.
+  severity: low
+  subsystem: RAS
+  required_resolution: State the area rule for each boolean operation (for example union checks the result area before building tiles) and add the check to 8.4.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'fill-and-masks.md §8.4 area rule paragraph: union and xor compute the result area by popcount before building tiles and return raster.area_limit_exceeded above MAX_RASTER_AREA; intersect
+    and subtract need no check; invert is bounded by clip. INV-RAS-062 added. AC-RAS-057.3 checks union near the limit with zero tile payloads.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-031
+  documents:
+  - raster/palette-formats.md
+  description: 'palette-formats.md 8.1 says GPL export writes ''Name: <palette name or Untitled>'', but Palette has no name field (palette.md 6), and the GPL import text says the Name header is skipped
+    and not stored. The source of the exported name is therefore undefined, and the export of a LibraryPalette name is not stated.'
+  severity: low
+  subsystem: RAS
+  required_resolution: State that write_palette takes the name from LibraryPalette.name when available and writes Untitled otherwise, or drop the Name line from the export and state that the header is never
+    written. Update the 7 table accordingly.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'palette-formats.md §8.1 export: Name line is the LibraryPalette name for a library target and Untitled for a sprite target; §8.7 write_palette(format, palette, name: Option<&PaletteName>);
+    AC-RAS-025.3 checks both outputs. _interfaces.md contract issue 7.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-032
+  documents:
+  - raster/dithering.md
+  description: '14 says ''S = 255, matrix B2: the bias range is -127.5..127.5''. With B2 (N = 4), t = (M + 0.5)/4 - 0.5 takes only the values -0.375, -0.125, 0.125 and 0.375, so S * t ranges over -95.625..95.625.
+    The edge-case value is wrong (the clamp stated in the same bullet is still needed for large colours, but the bias figure is not).'
+  severity: low
+  subsystem: RAS
+  required_resolution: 'Correct the bias range to -95.625..95.625 for B2. State the t range of each matrix instead: B2 -0.375..0.375, B4 -0.46875..0.46875, B8 -0.4921875..0.4921875, each multiplied by S.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'dithering.md §14 edge case corrected: B2 t in -0.375..0.375, bias -95.625..95.625 at S = 255; B4 bias -119.53125..119.53125; B8 bias -125.4609375..125.4609375.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-033
+  documents:
+  - raster/dithering.md
+  description: '8.3 (error diffusion) step 3 builds Rgba8 { r: adj_r, g: adj_g, b: adj_b, a: p.a } and then for Grayscale sources says ''the single channel''. For a Grayscale source it does not say whether
+    the three channels are formed as (v, v, v) before the nearest search, as 8.2 step 4 does for ordered dithering, nor how the palette residual P_k of step 4 is then compared with one channel. The Grayscale
+    error-diffusion path is therefore under-specified.'
+  severity: low
+  subsystem: RAS
+  required_resolution: 'State the Grayscale path in 8.3 explicitly: gray_to_rgba(adj_v, p.a) for the search, and the residual taken from the single channel of the chosen entry (or its OKLab-equivalent rule).
+    Add it to AC-RAS-041.2.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'dithering.md §8.3 steps 2 to 4: Grayscale search value gray_to_rgba(Gray8 { v: adj_v, a: p.a }); residual against the chosen entry''s luminance Y (rgba_to_gray of the entry, colour-modes.md
+    §8.2). AC-RAS-041.2 covers 500 Grayscale buffers per kernel.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-034
+  documents:
+  - raster/scaling-rotation.md
+  description: 8.1 computes sx = ((2X + 1) * w) div (2W) and says 'Integer division, exact'. The width of the intermediate product is not stated. With w up to a rectangle width of 2^32 - 1 (RasterRect.w
+    is u32, and only the destination is limited to 65 535) and 2X + 1 up to 131 071, the product needs more than 64 bits in the worst case and is not guaranteed to fit i64 or u64 unless the source side
+    is bounded. The source rectangle is not checked against any size limit in scale_nearest.
+  severity: low
+  subsystem: RAS
+  required_resolution: State the integer type of the product (u64 or i128), and either bound the source rectangle or state that the product fits the chosen type for every permitted source size, with the
+    proof.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'scaling-rotation.md §8.1: the product is computed in u64; 2X + 1 <= 131 069 and w <= 2^32 - 1 give a product below 2^49, so it fits u64 for every permitted source; the proof is stated
+    in §8.1. AC-RAS-060.3 checks rect.w = 2^32 - 1 against arbitrary precision.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-035
+  documents:
+  - raster/raster-algorithms.md
+  description: 15 gives 'Ellipse and rectangle axis 1 to 65 535 pixels' as a limit 'enforced by the 7 coordinate check and raster.area_limit_exceeded'. The 7 coordinate check only validates the coordinate
+    range, so a 70 000-pixel-wide rectangle is neither rejected by an axis rule nor described. rect_pixels and ellipse_pixels have no stated axis limit in 7 or 8.
+  severity: low
+  subsystem: RAS
+  required_resolution: Either state the axis rule in 7 (which code, which check) for rect_pixels and ellipse_pixels, or remove the per-axis limit from 15 and rely on the area limit alone.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: raster-algorithms.md §7 constants table (SHAPE_AXIS_MAX = 65 535, SHAPE_MAX_PIXELS = 2^24) and rows of rect_pixels and ellipse_pixels list raster.dimension_limit for an axis and raster.area_limit_exceeded
+    for the area; §8.6 gives the check order. AC-RAS-052.2 covers a 65 536-wide box and the area limit. errors.md raster.dimension_limit row lists the shape axis.
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-036
+  documents:
+  - raster/raster-algorithms.md
+  - raster/errors.md
+  description: 8.5 says the outline colour is 'a canonical value that is not the empty value', but outline's Errors (7) do not include any code for an empty colour, and no code is defined for it. A caller
+    passing the empty value gets an undefined result (a no-op for Outer, or a silent change of meaning for Inner).
+  severity: low
+  subsystem: RAS
+  required_resolution: Add a named error (for example raster.empty_colour) to 7 and errors.md 8 for an empty or non-canonical colour, and an AC for it.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'New err:raster.empty_colour: raster-algorithms.md §7 outline row and §8.5 check (after mode check, canonicalise, empty value returns the error); errors.md §8 row and RasError::EmptyColour
+    variant. AC-RAS-054.3 checks it.'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-037
+  documents:
+  - raster/colour-modes.md
+  description: 'convert_colour (8.7 step 1) returns the value unchanged ''if value already has variant mode''. Because Indexed carries its transparent index in the mode, a value Indexed(i) converted to
+    Indexed { transparent: t_new } with t_new different from the old transparent index returns Indexed(i) unchanged, even when i == t_new now means transparent and i == t_old is now an opaque colour. convert_buffer
+    (8.6) requires raster.use_remap for this change; convert_colour has no such rule and no error.'
+  severity: low
+  subsystem: RAS
+  required_resolution: State the convert_colour result for an Indexed-to-Indexed change of transparent index (return raster.use_remap, as convert_buffer does, or define the value mapping), and add an AC.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'colour-modes.md §7 and §8.7: convert_colour takes the source mode from (value, from, to, palette); Indexed to Indexed with a different transparent index returns raster.use_remap
+    (step 2); same index returns the value (step 1). The source mode is an explicit argument because PixelValue::Indexed does not carry its transparent index. AC-RAS-015.4 checks both. _interfaces.md Functions
+    row updated; ASE must pass its sprite''s mode (Consumes row for ASE colour payloads).'
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-038
+  documents:
+  - raster/compositing.md
+  - raster/_interfaces.md
+  - architecture/contracts.md
+  description: 'CompositeLayer is defined in compositing.md 8.5 as a Rust struct, but without a type: heading, and it is not listed in _interfaces.md''s Types. contracts.md 9.2 and identifiers.md 2 require
+    RAS types to be defined with type: and listed as RAS-owned so that ASE and REN can reference them. ASE and REN both consume it (compositing.md ''Provides / depends'').'
+  severity: low
+  subsystem: RAS
+  required_resolution: 'Give CompositeLayer a type: heading with Owner RAS and a fenced rust block, and add it to the _interfaces.md Provides list.'
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: compositing.md §6 '### type:CompositeLayer' with Owner RAS and a rust block (removed from §8.5); _interfaces.md Provides types list includes type:CompositeLayer (and the new type:IndexedContribution).
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-RAS-R1-039
+  documents:
+  - raster/_interfaces.md
+  - editor/aseprite/colour.md
+  - editor/aseprite/_interfaces.md
+  description: _interfaces.md 'Contract issues' items 1 and 2 say that ASE colour.md 5 uses round_half_even((R+G+B)/3) and an alpha-0-only transparency rule. The current colour.md 5 defers all conversions
+    to RAS and contains neither rule, so items 1 and 2 record a conflict that no longer exists and should be closed as resolved, with evidence. Separately, editor/aseprite/_interfaces.md line 30 names a
+    RAS function 'composite' for the eyedropper and paint bucket sample, but RAS defines composite_buffer and flatten, not composite.
+  severity: low
+  subsystem: RAS
+  required_resolution: Update _interfaces.md items 1 and 2 to state that ASE now defers to RAS (naming the colour.md 5 text), and correct the function name in the ASE interface to flatten or composite_buffer.
+    Where the ASE name is the cause, file the ASE correction under ASE.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: raster/_interfaces.md contract issues 1 and 2 closed as resolved, naming editor/aseprite/colour.md §5 (defers to RAS). The ASE name correction (editor/aseprite/_interfaces.md line
+    30) is filed as DEF-ASE-R1-001 under ASE in this file's sibling entry and is left open for ASE (_interfaces.md 'Deficiencies raised against other areas'). RAS's own names are corrected to flatten(mode,
+    ...) and composite_buffer.
+  resolved_by: fix-r1-ras
+  reviewed_by: confirm-r1-ras
+- id: DEF-ASE-R1-706
+  documents:
+  - editor/aseprite/_interfaces.md
+  - raster/compositing.md
+  description: editor/aseprite/_interfaces.md line 30 names 'composite of visible layers (raster/compositing.md)' as the RAS function used for the eyedropper and paint bucket sample. compositing.md defines
+    no function called composite; the visible-composite operation is flatten (7, 8.5), and the sample image needs its mode argument (for example for an Indexed sprite) which the ASE name does not carry.
+  severity: low
+  subsystem: ASE
+  required_resolution: Replace 'composite' in editor/aseprite/_interfaces.md line 30 with the RAS function that exists (flatten with the mode given by the sprite), and state the arguments ASE passes.
+  raised_by: review-r1-ras
+  status: resolved
+  resolution_evidence: 'editor/aseprite/_interfaces.md Consumes (RAS row): ''composite'' is replaced by flatten(mode, layers, rect, palette) of raster/compositing.md section 8.5, with the arguments ASE
+    passes (sprite colour mode, visible layers bottom to top, canvas rectangle, sprite palette when Indexed). editor/aseprite/tools/fill-gradient-effects.md section 1.2 states the same call for SampleSource::VisibleComposite.'
+  resolved_by: integ-r2-ase-a
+  reviewed_by: confirm-r2-ase-a

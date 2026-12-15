@@ -1,0 +1,144 @@
+- id: DEF-ART-R1-006
+  status: open
+  confirm_note: "Reopened by confirm-r5-art. The ART side is in place and frontend/workspaces/art-direction.md section 7.4 now has the Check render action and the not-checked state (AC-UI-756.2). Still missing: the constraint panel documents give no state for a render with no stored report (err:artdir.report_not_found). frontend/panels/art-metrics.md (ui:panel.art_metrics) has only a Report stale state, and frontend/panels/art-direction.md delegates the metrics to it without stating the not-checked state. The defect asks what the panel shows while the report is missing. Tracked as UI work under DEF-UI-R4-435, which is still open."
+  resolution_evidence: 'ART side complete and unchanged: cmd:artdir.check_render (two steps, ArtConstraintCheck
+    job, EffectResult path, Undo none), the report store, qry:artdir.report with err:artdir.report_not_found
+    as the normal not-checked state, ArtConstraintCheck in JobKind (rendering/art-direction/commands-artdir.md,
+    constraints-metrics.md Interaction behaviour, _interfaces.md). The alignment of frontend/workspaces/art-direction.md
+    and frontend/panels/art-direction.md is a UI-owned document change that cannot be made from ART; it
+    is tracked by the open DEF-UI-R4-435 (raised by conv-r4-art, severity high, subsystem UI), which carries
+    the exact required text. No further ART change exists to make.'
+  resolved_by: conv-r5-art
+  reviewed_by: ''
+- id: DEF-ART-R4-331
+  status: resolved
+  resolution_evidence: 'Added the fixture ''Ground material mat_GROUND'' to rendering/art-direction/fixtures.md:
+    the full Material value of mat_0000000000000G00000000000P in the JSON form of data-model/serialization.md
+    section 6 (family earth, ramp earth-ochre, no pattern, matte, not emissive, dither_allowed true) with
+    its validity checks against the project art direction fixture and its flat_colour (palette index 22).
+    Citations from domain/examples.md section 0.2 and environments/canonical-fixture.md section 4 are
+    raised as DEF-DOM-R5-405 and DEF-ENV-R5-406.'
+  resolved_by: conv-r5-art
+  reviewed_by: confirm-r5-art
+- id: DEF-ART-R4-631
+  status: resolved
+  resolution_evidence: 'New rendering/art-direction/pattern-tunes.md: type:PatternTune, ArtDirection.pattern_tunes
+    (model.md), effective_pattern, cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune (accepted
+    from agent envelopes, revision moves the document branch only), validity rules; REQ-ART-035 with AC-ART-035.1
+    to AC-ART-035.3 (requirements-materials.md); TEST-ART-045 (testing.md); err:artdir.tune_not_found
+    and extended err:material.pattern_in_use (errors.md); commands-material.md pattern_remove and pattern_update
+    behaviour; propagation.md class E; fixtures.md pattern_tunes row; index.md. It names library-scope.md
+    section 1 rule 4 as its basis. Dependents raised as DEF-SCN-R5-407, DEF-PER-R5-408 and DEF-UI-R5-409.'
+  resolved_by: conv-r5-art
+  reviewed_by: confirm-r5-art
+- id: DEF-ART-R4-750
+  status: open
+  confirm_note: "Reopened by confirm-r5-art. ADR-0434 point 3 lets a scene-object light drive the REN shadow pass direction 'where their own documents say so'. That contradicts ADR-0417 point 3 (the shadow pass casts along LightConvention.to_light) and REQ-REN-030 (the shadow pass SHALL take its direction only from ArtDirection.light.to_light). ADR-0434 must drop that clause, or amend ADR-0417 point 3 and REQ-REN-030 explicitly. The validator is clean, and qry:artdir.key_light is defined in commands-artdir.md."
+  resolution_evidence: 'New decisions/ADR-0434.md records the R9.1 and R5.9 light model: the key light
+    is LightConvention read by qry:artdir.key_light, additional lights are SceneObjectKind::Light scene
+    objects of ENV, and the withdrawal list of ADR-0417 point 3 is amended. specval --check reports no
+    undefined identifier in ADR-0417. ADR-0417 itself is outside the files this author may edit; the listing
+    in decisions/README.md is raised as DEF-ARCH-R5-410.'
+  resolved_by: conv-r5-art
+  reviewed_by: ''
+- id: DEF-ART-R4-675
+  status: resolved
+  resolution_evidence: 'rendering/art-direction/reference-golden.md rule rewritten: the golden set is
+    the table of that file plus the scenario goldens registered in verification/golden-snapshot-subjective.md
+    section 1.1 (SCN-01 and SCN-05, image and value goldens); ART''s table holds reference scenes only.'
+  resolved_by: conv-r5-art
+  reviewed_by: confirm-r5-art
+- id: DEF-DOM-R5-405
+  documents:
+  - domain/examples.md
+  description: domain/examples.md section 0.2 says mat_GROUND (mat_0000000000000G00000000000P) is 'Not
+    yet defined; raised as a deficiency against ART' and section 4 has no cited value. ART now defines
+    it as the fixture 'Ground material mat_GROUND' in rendering/art-direction/fixtures.md (DEF-ART-R4-331).
+  severity: medium
+  subsystem: DOM
+  required_resolution: In domain/examples.md section 0.2 replace 'Not yet defined' by a citation of rendering/art-direction/fixtures.md,
+    fixture 'Ground material mat_GROUND', and cite it in section 4.2/4.3 where the terrain layer names
+    the material.
+  raised_by: conv-r5-art
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ENV-R5-406
+  documents:
+  - environments/canonical-fixture.md
+  description: environments/canonical-fixture.md section 4 says the material is ART's value and that this
+    fixture does not define it. ART now defines it in rendering/art-direction/fixtures.md, fixture 'Ground
+    material mat_GROUND'.
+  severity: medium
+  subsystem: ENV
+  required_resolution: In environments/canonical-fixture.md section 4 cite that fixture as the value of
+    mat_0000000000000G00000000000P and remove the sentence that it is not yet defined.
+  raised_by: conv-r5-art
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SCN-R5-407
+  documents:
+  - reference-scenarios/SCN-05-autonomous-mcp.md
+  description: 'SCN-05 steps 14 and 15 correct a stripe duty of a bars pattern with cmd:material.pattern_update,
+    which an agent envelope cannot issue (ADR-0873, err:branch.library_scope). ART now names the document-scoped
+    carrier: cmd:artdir.set_pattern_tune (rendering/art-direction/pattern-tunes.md, REQ-ART-035).'
+  severity: high
+  subsystem: SCN
+  required_resolution: Rewrite the steps so the agent calls cmd:artdir.set_pattern_tune on the document
+    override (creating it with cmd:artdir.override_create when absent) with the corrected Stripes duty,
+    and the expected result states that the library entry and ProjectState hash are unchanged and the
+    revision moves the document branch only.
+  raised_by: conv-r5-art
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PER-R5-408
+  documents:
+  - persistence/library-scope.md
+  - decisions/ADR-0873.md
+  description: 'persistence/library-scope.md section 1 rule 4 and ADR-0873 say that an owner must name
+    the document-scoped carrier. ART has named it for patterns: rendering/art-direction/pattern-tunes.md
+    (type:PatternTune, cmd:artdir.set_pattern_tune, cmd:artdir.clear_pattern_tune).'
+  severity: low
+  subsystem: PER
+  required_resolution: In library-scope.md section 2 add a note that cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune
+    are document commands, not library commands, and cite pattern-tunes.md under rule 4.
+  raised_by: conv-r5-art
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R5-409
+  documents:
+  - frontend/panels/art-direction.md
+  - frontend/workspaces/art-direction.md
+  description: The pattern editor has no way to apply a parameter change to one document only. ART defines
+    cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune with the surface 'pattern editor, scope
+    This document' and 'Use library pattern'.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the scope control (Library, This document) and the action Use library pattern
+    to the pattern editor of the art direction panel and workspace, mapped to those commands, with an
+    acceptance criterion of verification method ui-interaction.
+  raised_by: conv-r5-art
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R5-410
+  documents:
+  - decisions/README.md
+  description: decisions/README.md does not list ADR-0434 (rendering/art-direction light model amendment
+    of ADR-0417).
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add the row for ADR-0434 to decisions/README.md.
+  raised_by: conv-r5-art
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

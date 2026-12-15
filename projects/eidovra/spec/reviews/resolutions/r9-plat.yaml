@@ -1,0 +1,43 @@
+- id: DEF-PLAT-R7-864
+  status: open
+  resolution_evidence: "platforms/native-host.md section 5.4 gains the Read rule (metadata size check, bytes, strict UTF-8, unreadable and invalid cases, safe values, Effect::Log reason); section 10.2 Load path cites it with the unreadable and invalid_json mappings; the Citation bullet is reworded to state that section 10.2 is the one location and that mcp/security.md section 3.2 must name host-config.json (raised as DEF-MCP-R9-555). AC-PLAT-036.2, TEST-PLAT-052."
+  resolved_by: conv-r9-plat
+  reviewed_by: ""
+  confirm_note: "The read rule and the section 10.2 load path are present and agree with AC-PLAT-036.2 and security/audit-and-secrets.md section 3. Still open: native-host.md section 5.4 places the sentence 'A failure of steps 1 to 3 removes the temporary file and returns err:platform.file_write_failed' directly after the read rule's own steps (1) to (3), so it can be read as applying to reads, which have no temporary file. Name the save steps (the numbered list of the atomic save) explicitly or move the sentence under that list."
+- id: DEF-PLAT-R7-442
+  status: resolved
+  resolution_evidence: "platforms/browser-host.md section 12 row 'wasm budget' now reads 3 GiB / 1 GiB, 8 GiB total including the store worker, agreeing with section 4.1 (3 GiB + 4 x 1 GiB + 1 GiB)."
+  resolved_by: conv-r9-plat
+  reviewed_by: confirm-r9-plat
+- id: DEF-PLAT-R7-894
+  status: resolved
+  resolution_evidence: "rendering/gpu-architecture.md section 6 'Surface presentation' now refers to platforms/native-host.md section 3.1 (checked); the PLAT text of section 3.1 is unchanged and accurate. AC-PLAT-036.1, TEST-PLAT-051."
+  resolved_by: conv-r9-plat
+  reviewed_by: confirm-r9-plat
+- id: DEF-PLAT-R8-497
+  status: resolved
+  resolution_evidence: "platforms/browser-host.md section 9.1 Mod+N row restated as New sprite (cmd:sprite.create, ADR-1156) with web alternative Mod+Alt+N running cmd:sprite.create (ADR-0024 item 2); New project has no default chord on either profile."
+  resolved_by: conv-r9-plat
+  reviewed_by: confirm-r9-plat
+- id: DEF-PLAT-R8-695
+  status: resolved
+  resolution_evidence: "(a) platforms/browser-host.md section 9.1 Mod+N row as for DEF-PLAT-R8-497. (b) platforms/native-host.md sections 5.3 and 10.1 state the native recent key grammar [A-Za-z0-9_-]{1,64} of application-shell/types.md RecentEntry; opfs and handle forms unchanged."
+  resolved_by: conv-r9-plat
+  reviewed_by: confirm-r9-plat
+- id: DEF-MCP-R9-555
+  documents: [mcp/security.md, platforms/native-host.md]
+  description: mcp/security.md section 3.2 names the host preferences file preferences.json as the store of mcp.allow_destructive and states its own load and validation rules. PLAT (native-host.md section 10.2) fixes the store as host-config.json, separate from preferences.json because preferences are reachable by cmd:prefs.set, with the load path through the section 5.4 read rule and the validation cases too_large, invalid_json, duplicate_key, not_boolean, unreadable. The two statements disagree on file, reload moment (per accepted connection against on human save) and the duplicate-key and size cases.
+  severity: high
+  subsystem: MCP
+  required_resolution: Restate security.md section 3.2 so that the store is host-config.json as native-host.md section 10.2 defines it (key, default false, load at process start and at each accepted connection, validation as stated there) and cite that section instead of restating the rules.
+  raised_by: conv-r9-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R7-460
+  status: open
+  resolution_evidence: "Not changeable in platforms/: the CAP-PLAT form belongs in traceability/identifiers.md section 2 (owner DEF-VER-R7-875, open). The PLAT side (types.md CapabilityId pattern, capability-matrix.md rows) is complete; this entry stays with VER and is rejected here only as a PLAT-area item, with no PLAT document change possible."
+  resolved_by: conv-r9-plat
+  reviewed_by: ""
+  confirm_note: "Rejection not valid: the problem is still present. traceability/identifiers.md section 2 has no CAP-PLAT form (checked), so CAP-PLAT row ids cannot be registered or checked. identifiers.md section 7 allows rejection only when the deficiency is invalid with a rationale, and ownership by another area is not that. Keep it open against DEF-VER-R7-875 or re-route it, with a PLAT rejection only after the form exists."

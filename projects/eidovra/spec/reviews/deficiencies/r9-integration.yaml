@@ -1,0 +1,577 @@
+- id: DEF-UI-R9-300
+  documents:
+  - frontend/interactions/selection-commands.md
+  - architecture/crate-graph.md
+  description: selection-commands.md section 1 names no crate for SelectionTarget and SelectionScope; crate-graph.md places both in eidovra-ui-model (ADR-0022 item 1).
+  severity: medium
+  subsystem: UI
+  required_resolution: Add to selection-commands.md section 1 a placement note that SelectionTarget and SelectionScope are defined in the crate eidovra-ui-model.
+  raised_by: conv-r9-arch-graph
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R9-300
+  documents:
+  - architecture/index.md
+  - architecture/crate-graph.md
+  description: architecture/index.md line 13 states 46 workspace members for crate-graph.md, which lists 47 (section 2 and REQ criterion of the member set).
+  severity: low
+  subsystem: ARCH
+  required_resolution: Change the count in architecture/index.md line 13 from 46 to 47.
+  raised_by: conv-r9-arch-graph
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R9-301
+  documents:
+  - architecture/tests.md
+  - architecture/archlint.md
+  description: tests.md (REQ-ARCH-120 and the fixture-count tests) states 66 fixtures and 10 named fixtures; archlint.md section 4.1 now has 12 named fixtures and 68 in total.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Update the TEST Method texts at tests.md lines about --self-test to 68 fixtures and 12 named fixture directories, adding the four new directories ARCH-LINT-019/host-answered-* and
+    ARCH-LINT-022/cross-area-emitter-*.
+  raised_by: conv-r9-arch-graph
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PLAT-R9-300
+  documents:
+  - platforms/conformance.md
+  description: Section 2.1 does not state that expected.json of c13-cross-host-move holds hop1, hop2 and hop3 (hop3 equal to hop2) and SHA-256 entries of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra
+    (AC-SCN-602.1, AC-SCN-604.4).
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State in platforms/conformance.md section 2.1 that expected.json of c13-cross-host-move holds the entries hop1, hop2 and hop3 (hop3 equal to hop2 in value) and the SHA-256 entries
+    of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra.
+  raised_by: conv-r9-arch-graph
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R9-315
+  documents:
+  - mcp/hosting.md
+  - architecture/runtime.md
+  description: mcp/hosting.md section 1.1 says the mechanism by which the native app drives its runtime outside the frame loop is ARCH's and UI's and is raised as DEF-ARCH-R8-600. ARCH now defines it in
+    architecture/runtime.md section 2.1 (rules O1 to O6, REQ-ARCH-170).
+  severity: low
+  subsystem: MCP
+  required_resolution: Replace the sentence in mcp/hosting.md section 1.1 with a citation of architecture/runtime.md section 2.1 and REQ-ARCH-170, and state that the native row of the routing table means
+    the off-frame turn of that section.
+  raised_by: conv-r9-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R9-316
+  documents:
+  - security/audit-and-secrets.md
+  - security/grants.md
+  - architecture/runtime.md
+  description: The runtime appends the AuthorizationDenied record for every err:permission.denied of transition (architecture/runtime.md section 2, append_denial_audit), but no SEC function builds the record;
+    CommandError carries no capability text or path by design (grants.md section 4).
+  severity: medium
+  subsystem: SEC
+  required_resolution: Define in grants.md a pure function denial_record(state, envelope) -> Option<SecurityEvent> that returns the AuthorizationDenied record (command, capability text, path of command,
+    query, transaction child or effect egress) by re-evaluating authorize and authorize_effects on the state before the refused command, and add an AC with a test that it yields exactly one record per refusal
+    for each of the four paths.
+  raised_by: conv-r9-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-REN-R9-420
+  documents:
+  - decisions/ADR-0426.md
+  - rendering/art-direction/requirements-pixels.md
+  description: ADR-0426 decision item 2 states the linear-light formula as s = a + ((32768 - a) * d + 16384) >> 15 without parentheses around the shifted sum. Under the default C, Rust and WGSL operator
+    order (+ binds tighter than >>) this reads as (a + ...) >> 15, which contradicts the stated range [a, 32768] and the grouping of rendering/art-direction/pixel-rules.md shade_value, which is s = a +
+    ((((32768 - a) * d) + 16384) >> 15). ART has corrected its own files (AC-ART-009.1); the ADR text is still unparenthesized and is the source an implementer reads for the emitted code.
+  severity: medium
+  subsystem: REN
+  required_resolution: In decisions/ADR-0426.md decision item 2, parenthesize the linear-light formula exactly as rendering/art-direction/pixel-rules.md shade_value (s = a + ((((32768 - a) * d) + 16384)
+    >> 15) and d = clamp(((dot + 4096) >> 13), 0, 32768)), or annotate item 2 to say that the grouping is the one stated in pixel-rules.md Shading value. The ADR is in the REN and ART range (0400-0449);
+    the owner of that range edits it, since ART may not.
+  raised_by: conv-r9-art
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R9-435
+  documents:
+  - decisions/ADR-0489.md
+  - decisions/ADR-1152.md
+  description: ADR-0489 items 1 and 2 are amended by ADR-1152, recorded in the new ADR-1158 (not ADR-1156, which DEF-ASE-R8-452 names by mistake). Neither ADR-0489 nor ADR-1152 carries a note pointing to
+    ADR-1158.
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Owner of the decision files: add to ADR-0489 a Status note that items 1 and 2 are amended by ADR-1152 (see ADR-1158) and item 3 is unchanged, and add the reciprocal citation of ADR-0489
+    and ADR-1158 in ADR-1152. Replace the ADR-1156 citation of DEF-ASE-R8-452 by ADR-1158.'
+  raised_by: conv-r9-ase-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R9-436
+  documents:
+  - decisions/README.md
+  - decisions/ADR-1158.md
+  description: decisions/README.md has no row for ADR-1158 (ADR-1152 amends ADR-0489 items 1 and 2), a new record of the ASE overflow range 1150 to 1159.
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Add the row "ADR-1158 | ADR-1152 amends ADR-0489 items 1 and 2: the Tiled Mode setting is a session value set by a tool-namespace command" with its link to decisions/README.md.'
+  raised_by: conv-r9-ase-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PLAT-R9-465
+  documents:
+  - platforms/technology-baseline.md
+  description: The miniz_oxide row (line 51) says the Aseprite zlib deflate has no allowed route (DEF-ASE-R7-872), and the note at line 246 says the allow-list does not route eidovra-aseprite to miniz_oxide.
+    crate-graph.md section 4 (miniz_oxide row) and enforcement-lints.md section 5 (wrapper list) now name eidovra-aseprite, and editor/aseprite/formats/ase-chunks.md section 5.6 states the direct route
+    (ADR-1156).
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Restate the miniz_oxide row to name eidovra-aseprite as a direct dependent for Aseprite zlib cels (deflate and inflate), and delete the claim of a missing route at lines 51 and 246.
+  raised_by: conv-r9-ase-d
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R9-645
+  documents:
+  - frontend/application-shell/view-models.md
+  - frontend/interactions/state-machines.md
+  - frontend/components/controls.md
+  - frontend/components/numeric-and-curves.md
+  - frontend/components/structure.md
+  description: 'PanelGesture (view-models.md section 6) defines only Pressed, DockDrag, Splitter, FieldScrub and TerrainStroke. The components documents place five further drags in UiState.interaction as
+    a panel gesture (InteractionState::Panel, rulings-r1 R11.1), but no variant exists for them: the colour square and bar drag (controls.md section 8), the curve key and tangent drag (numeric-and-curves.md
+    section 3.3), the timeline key move and the timeline rectangle selection (numeric-and-curves.md section 4.2), the table column resize (structure.md section 3.2) and the tree row drag (structure.md section
+    2.5). Without a variant the state of these gestures has no defined home and an implementer must choose one.'
+  severity: high
+  subsystem: UI
+  required_resolution: Add to PanelGesture one variant per gesture above (or one variant with a kind field), each with the payload that its preview needs and the release command it issues, and state in
+    view-models.md section 6 that the release command is the only dispatch. Then the components documents may cite the variant names; until then they cite DEF-UI-R9-645.
+  raised_by: conv-r9-ds
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R9-480
+  documents:
+  - frontend/application-shell/panel-registry-edit-controls.md
+  - editor/non-destructive/overrides-commands.md
+  description: The Surfaces fields of cmd:override.entry_add and cmd:override.entry_set cite only panel identifiers (ui:panel.viewport for the gizmo commit, ui:panel.surface_inspector for the value fields).
+    panel-registry-edit-controls.md defines no ui:control identifier for the gizmo commit or for the value fields of the surface inspector, so these two EDIT commands cannot cite the control that runs them,
+    which REQ-UI-148 requires for every non-destructive editing command with a graphical surface.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define in panel-registry-edit-controls.md the ui:control identifiers that run cmd:override.entry_add (the gizmo commit and the entry-create control) and cmd:override.entry_set (the
+    value fields of ui:panel.surface_inspector), each with its command row, and extend REQ-UI-148 and TEST-UI-169 to cover them. EDIT then cites those identifiers in the Surfaces fields of override_entry_add
+    and override_entry_set.
+  raised_by: conv-r9-edit
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PHY-R9-510
+  documents:
+  - physics/forces-fields.md
+  - environments/interaction-physics.md
+  description: DisplacementFieldSpec (forces-fields.md section 5.1) defines origin as the corner of cell (0, 0) and dims as cells along X and Z, but does not say where a cell's value sits. Section 6 places
+    a cell at its centre (origin + (ix + 0.5, iz + 0.5) · cell_size), and ENV (interaction-physics.md section 5) now relies on that placement to map a GRM sample grid onto a field of size - 1 cells whose
+    extent is exactly the grid's extent. Without a stated convention the water field's mapping is ambiguous by half a cell.
+  severity: medium
+  subsystem: PHY
+  required_resolution: In physics/forces-fields.md section 5.1, state that every per-cell value of a DisplacementFieldSpec (vegetation d and v, water eta and eta_v) sits at the cell centre origin + (ix
+    + 0.5, iz + 0.5) · cell_size, and that the field covers the rectangle [origin, origin + dims · cell_size] on the XZ plane. Keep section 6 as the reference formula.
+  raised_by: conv-r9-env
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R9-525
+  documents:
+  - decisions/ADR-0495.md
+  - decisions/README.md
+  - decisions/ADR-0773.md
+  description: ADR-0495 Status reads superseded for the whole record, but its own text (Superseded by paragraph), ADR-0093 item 6, ADR-0146 item 14 and ADR-0773 item 2 all state that the supersession is
+    for the Packed arrangement only and that the horizontal, vertical, rows, columns and extrude decisions stay in force. The status vocabulary of identifiers.md section 4 for ADR is accepted or superseded,
+    so an implementer reading the Status field would take all of ADR-0495 as withdrawn. The README table has no status column, so the README needs no change. This overlaps the open DEF-ASE-R8-587 and DEF-ASE-R7-982
+    but states the Status-field defect they do not name.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Set the Status of decisions/ADR-0495.md to accepted (the record stays in force for the non-packed arrangements), keep its Superseded by paragraph, and add the line ''Superseded for
+    Packed by ADR-0760'' as ADR-0773 item 2 words it; leave decisions/README.md unchanged because it lists only the ADR and Title columns and is generated by tools/specval.py. Point editor/aseprite/sheets/index.md
+    section 2.4 at export/atlas-sheet.md section 2 (DEF-ASE-R8-587).
+  raised_by: conv-r9-exp
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-VER-R9-765
+  documents:
+  - tools/specval.py
+  - verification/validator-fixtures.md
+  - verification/traceability.md
+  - implementation/plan-integrity.md
+  description: tools/specval.py implements AC-VER-023.1 (heading kinds REQ, AC, INV, TEST, cmd, qry, err, evt, type, ui only) and AC-VER-023.3, but not AC-VER-023.2, the restated AC-VER-023.4 (R12.1), the
+    eff and term heading forms of AC-VER-023.1, the option --spec-root, or the seven steps of AC-VER-023.5 that TEST-IMPL-001 now names as its mechanism. tools/fixtures/specval/ does not exist, so TEST-VER-069
+    has nothing to run.
+  severity: high
+  subsystem: VER
+  required_resolution: Implement the missing rules and --spec-root in tools/specval.py, create the fixture trees and expected.txt files of verification/validator-fixtures.md sections 1 to 6 under tools/fixtures/specval/,
+    make TEST-VER-069 run them, and report zero errors on the committed tree. Restate AC-VER-023.4 in traceability.md as one-directional per R12.1, since the current text still requires Returned-by columns.
+  raised_by: conv-r9-impl
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-VER-R9-766
+  documents:
+  - verification/test-data.md
+  - synthesis/instances-and-versioning.md
+  - mcp/security.md
+  description: vectors/token-digest.tsv (TEST-MCP-031) and vectors/limb-hashes.tsv (V-LIMB-SEM and V-LIMB-GRAPH, TEST-SYN-095) are specified in test-data.md section 1 but not generated, because their BLAKE3
+    values are written only by the commands conformance vectors token-digest and conformance vectors limb-hashes. synthesis/instances-and-versioning.md section 9.1 keeps two bracketed stand-ins and mcp/security.md
+    section 4.2 cites no digest.
+  severity: medium
+  subsystem: VER
+  required_resolution: State in test-data.md the integration step at which the two commands run and the files are committed with provenance entries and manifest hashes, and require the three computed values
+    to be copied into synthesis/instances-and-versioning.md section 9.1 and mcp/security.md section 4.2; the owners of those sections replace the stand-ins once the values exist. The generation itself is
+    the coordinator's run of the built tool.
+  raised_by: conv-r9-impl
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R9-540
+  documents:
+  - security/capabilities.md
+  - persistence/commands-document-activate-revert.md
+  - mcp/security.md
+  description: PER's cmd:document.revert Surfaces text says authorization is HistoryRewrite (the verb revert) and DestructiveConfirm, but SEC's REWRITE rule (capabilities.md section 4.2) gives HistoryRewrite
+    only to the namespaces history, revision, branch and project, so cmd:document.revert falls under the default Write(document) row and MCP computes write.document for the tool document_revert.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Either add cmd:document.revert (and the verb rule for the document namespace) to the HistoryRewrite row of capabilities.md section 4.2, or have PER remove HistoryRewrite from the
+    Surfaces text of cmd:document.revert; then state the single capability set so that MCP rule M-2 or M-1 matches it.
+  raised_by: conv-r9-mcp
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R9-570
+  documents:
+  - security/capabilities.md
+  - security/_interfaces.md
+  - persistence/target-resolution.md
+  description: capabilities.md section 4.3 step 2 writes project_of(id) and the CI-SEC-11 rows write project_of(document), while PER defines project_of(&ProjectState, Id<Document>) -> Option<Id<Project>>
+    and owner_of(&ProjectState, Id<T>) -> Option<Id<Document>> (persistence/target-resolution.md section 1, REQ-PER-130, AC-PER-130.1 to AC-PER-130.3). The status text of CI-SEC-11 still says no owner_of
+    or project_of is named in persistence/.
+  severity: low
+  subsystem: SEC
+  required_resolution: Cite REQ-PER-130 and the full signatures in capabilities.md section 4.3 step 2, and replace the CI-SEC-11 status with the evidence (persistence/target-resolution.md, TEST-PER-130).
+  raised_by: conv-r9-per
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-RAS-R9-585
+  documents:
+  - raster/scaling-rotation.md
+  - performance/budgets.md
+  - decisions/ADR-1086.md
+  description: 'raster/scaling-rotation.md section 15 declares `pub const MAX_SOURCE_SIDE: u32 = 256` in type:RotSpriteConfig, a literal with the meaning of ROTSPRITE_MAX_SIDE, which performance/budgets.md
+    section 2 defines once in eidovra-base::budgets (REQ-PERF-027, AC-PERF-027.2, ADR-1086).'
+  severity: medium
+  subsystem: RAS
+  required_resolution: 'Declare `pub const MAX_SOURCE_SIDE: u32 = budgets::ROTSPRITE_MAX_SIDE;` in RotSpriteConfig and state in section 15 that the limit''s one definition is the budgets constant.'
+  raised_by: conv-r9-perf
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-GEO-R9-586
+  documents:
+  - geometry/commands.md
+  - geometry/mesh3.md
+  - geometry/planar.md
+  - geometry/spatial.md
+  - decisions/ADR-1085.md
+  description: 'ADR-1085 gives every GeometryJob form and CheckMesh phase a counted unit: CheckMesh steps V1 and R (one vertex), C (one vertex placement or pair test), F (one vertex and incident-triangle
+    pair), Sort (one issue); Command (one result triangle); Triangulate (one orient, edge-crossing or containment test); BuildBvh (one triangle per node pass). geometry/commands.md section 5 says Command,
+    Triangulate and BuildBvh have no counted unit, and REQ-GEO-087 says the vertex-indexed phases report none.'
+  severity: medium
+  subsystem: GEO
+  required_resolution: Add the counters named in ADR-1085, state that each step reports at most JOB_STEP_BUDGET_UNITS units of one phase, replace the "no counted unit" sentences, and add acceptance criteria
+    for the counted totals on WL-GEO-CHK (11 517 960), WL-GEO-SUB (2 088 968 in two steps) and the step bounds on WL-GEO-TRI and WL-GEO-BVH. Confirm that WL-GEO-SUB (Loop, one level, 512 x 512 vertex grid)
+    is admitted as a Command job.
+  raised_by: conv-r9-perf
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R9-587
+  documents:
+  - editor/aseprite/transform/resampling.md
+  - performance/budgets.md
+  - decisions/ADR-1086.md
+  description: editor/aseprite/transform/resampling.md section 3.3 says ROTSPRITE_MAX_SIDE is "equal to RotSpriteConfig::MAX_SOURCE_SIDE". ADR-1086 makes the budgets constant the one definition and the
+    RAS name an alias of it.
+  severity: low
+  subsystem: ASE
+  required_resolution: Say in resampling.md section 3.3 that the bound is eidovra-base::budgets::ROTSPRITE_MAX_SIDE, which RotSpriteConfig::MAX_SOURCE_SIDE aliases.
+  raised_by: conv-r9-perf
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R9-555
+  documents:
+  - mcp/security.md
+  - platforms/native-host.md
+  description: mcp/security.md section 3.2 names the host preferences file preferences.json as the store of mcp.allow_destructive and states its own load and validation rules. PLAT (native-host.md section
+    10.2) fixes the store as host-config.json, separate from preferences.json because preferences are reachable by cmd:prefs.set, with the load path through the section 5.4 read rule and the validation
+    cases too_large, invalid_json, duplicate_key, not_boolean, unreadable. The two statements disagree on file, reload moment (per accepted connection against on human save) and the duplicate-key and size
+    cases.
+  severity: high
+  subsystem: MCP
+  required_resolution: Restate security.md section 3.2 so that the store is host-config.json as native-host.md section 10.2 defines it (key, default false, load at process start and at each accepted connection,
+    validation as stated there) and cite that section instead of restating the rules.
+  raised_by: conv-r9-plat
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ANI-R9-495
+  documents:
+  - animation/retarget-onion-playback.md
+  - rigging/retarget-locomotion.md
+  description: After the R9 change in rigging/retarget-locomotion.md section 2.1, RIG uses the stored source rotation without dividing it by its norm, so the bit-identity check of AC-RIG-051.5 requires
+    the same treatment in ANI. animation/retarget-onion-playback.md section 1.1 (BoneTransform Rotation row) and AC-ANI-049.2 do not say that the stored key is used without division, and AC-ANI-049.2 generates
+    only unit-norm key values, so a key whose norm lies within GEO_EPS_UNIT of 1 but not exactly on it is never exercised for bit identity with RIG.
+  severity: medium
+  subsystem: ANI
+  required_resolution: In animation/retarget-onion-playback.md section 1.1, state that the Quat key value q is used as stored (no division by its norm, no canonicalisation of the product) and that the rotation
+    is normalize(q x delta) with delta = rest_delta(bone) as RIG stores it; keep the existing operation order. In AC-ANI-049.2, generate q with norms spread over the GEO_EPS_UNIT band (not only unit norm)
+    in addition to unit-norm values, and state that the comparison is with RIG's retarget_pose on the same stored rotation (AC-RIG-051.5, TEST-RIG-025). Ensure the ANI clip.retarget key validation accepts
+    exactly the values RIG's section 2.1 checks accept.
+  raised_by: conv-r9-rig
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PER-R9-600
+  documents:
+  - persistence/target-resolution.md
+  - security/capabilities.md
+  - security/_interfaces.md
+  description: security/capabilities.md section 4.3 step 2 resolves an identifier of a library entry (LibraryPalette, Generator, Material, ColorRamp, Pattern, Brush of Libraries, and project-level ExportProfile)
+    to project scope through a function project_of_library(&ProjectState, id) -> Option<Id<Project>>. persistence/target-resolution.md states that owner_of gives None for every library entry and defines
+    no lookup from a library entry to its project. An implementer of the agent authorization path has no defined way to find the project of a library entry.
+  severity: high
+  subsystem: PER
+  required_resolution: PER defines project_of_library(&ProjectState, Id<T>) -> Option<Id<Project>> in persistence/target-resolution.md for every library entry kind of library-scope.md section 1 rule 1,
+    with a total rule (None for an identifier no project's Libraries hold), an acceptance criterion and a test naming it, and lists it in persistence/_interfaces.md for SEC.
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PER-R9-601
+  documents:
+  - persistence/library-scope.md
+  - persistence/target-resolution.md
+  - mcp/agent-sessions.md
+  description: persistence/library-scope.md rule 2 and AC-PER-118.1 say that every library command envelope from an agent actor returns err:branch.library_scope. security/capabilities.md section 4.3 step
+    2 (round 9) makes that refusal reachable only for an agent that holds the library command's grant at project scope; an agent with a document-scoped grant is refused with err:permission.denied by the
+    authorization step, which runs first (contracts R2.3). The two documents give different answers for an agent with a document-scoped grant, and AC-PER-118.1 does not condition on the grant.
+  severity: medium
+  subsystem: PER
+  required_resolution: PER states in library-scope.md rule 2 and in AC-PER-118.1 that the library refusal applies to an agent that passes authorization for the library command at project scope, and that
+    an agent without that grant gets err:permission.denied as for any unreachable target; the criterion counts the two cases separately. MCP's AC-MCP-027.3 (mcp/agent-sessions.md) is aligned by the MCP
+    owner in the same change.
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R9-602
+  documents:
+  - security/threat-model.md
+  - data-model/annotations.md
+  - editor/aseprite/_interfaces.md
+  description: REQ-SEC-035 and AC-SEC-035.1 require, for the five categories of free text, at least one field annotated user_authored under the registry key user_authored of its type. The layer-name category
+    has no annotated field, because ASE's layer and tag name fields carry user-typed text and are not annotated (the owner rule of data-model/annotations.md section 1).
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'ASE annotates each layer name and tag name field of its own types with #[user_authored] in its type definitions (data-model/annotations.md section 1 and section 2), so that the generated
+    registry lists them under the key user_authored, and states the annotation in the owning requirement and in a test that reads the key.'
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-EDIT-R9-603
+  documents:
+  - security/threat-model.md
+  - data-model/annotations.md
+  - editor/non-destructive/_interfaces.md
+  description: Override layers and edit-space layers of EDIT carry user-typed layer names. AC-SEC-035.1 checks every type of the registry for annotated free text, and the EDIT layer-name fields are not
+    annotated, so the registry does not record them under the key user_authored.
+  severity: medium
+  subsystem: EDIT
+  required_resolution: 'EDIT annotates each user-typed name field of its own types with #[user_authored] (data-model/annotations.md section 1 and section 2) and names the annotation in its requirement for
+    layer names, so the registry lists it under user_authored.'
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PER-R9-604
+  documents:
+  - security/threat-model.md
+  - data-model/annotations.md
+  - persistence/_interfaces.md
+  description: 'Import reports of PER quote text from the imported file. AC-SEC-035.1 requires an annotated field for the import-report category, and PER''s report fields carry no #[user_authored] annotation,
+    so the check finds none.'
+  severity: medium
+  subsystem: PER
+  required_resolution: 'PER annotates each field of its import report types that carries text quoted from an imported file with #[user_authored] (data-model/annotations.md section 1 and section 2), so that
+    the generated registry lists it under user_authored.'
+  raised_by: conv-r9-sec
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SCN-R9-630
+  documents:
+  - reference-scenarios/SCN-04-traditional-pixel-art.md
+  description: Step 1 of SCN-04 names ui:menu.file.new_project with the chord Mod+N. Since ADR-0024 item 2 Mod+N is ui:menu.file.new_sprite (cmd:sprite.create) and New project has no default chord, so the
+    step cannot be performed as written.
+  severity: medium
+  subsystem: SCN
+  required_resolution: 'In step 1 drop the chord Mod+N from ui:menu.file.new_project (the menu row opens the form through cmd:ui.modal_open { kind: NewProject }, which submits cmd:project.new), and check
+    that no other step names Mod+N for a project.'
+  raised_by: conv-r9-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R9-631
+  documents:
+  - editor/aseprite/parity-gaps/transfer-profile.md
+  description: The paragraph "Chord resolution (decision, ADR-1155)" (lines 101-102) gives New project the chord Mod+N and the web Mod+Alt+N. ADR-0024 item 2 and shortcuts/index.md section 5 bind Mod+N
+    to cmd:sprite.create (browser Mod+Alt+N) and leave cmd:project.new unbound; on the web Mod+Alt+N is cmd:sprite.create and cmd:clipboard.new_sprite_from_selection is unbound there.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Rewrite the chord resolution so that on the native profiles Mod+Alt+N is cmd:clipboard.new_sprite_from_selection, on the web profile it is not bound to that command (Mod+Alt+N is
+    cmd:sprite.create, the browser alternative of Mod+N), and New project has no default chord, citing ADR-0024 item 2.
+  raised_by: conv-r9-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R9-632
+  documents:
+  - frontend/workspaces/procedural-synthesis.md
+  description: 'The workspace text names cmd:conflict.reconcile as a UI action of the Conflicts section of ui:panel.generation_params, with a Reconcile step in the scenario (lines 78, 95 and 132). editor/non-destructive/conflicts-commands.md
+    defines the command with UI: none (reconciliation runs automatically) and frontend/application-shell/panel-registry-edit-controls.md section 3 defines no reconcile control.'
+  severity: low
+  subsystem: UI
+  required_resolution: Remove the Reconcile offer and step from the workspace text, or state that reconciliation runs automatically after a Done result and that the user only keeps, reanchors, discards
+    or bakes (cmd:conflict.keep, cmd:conflict.reanchor, cmd:conflict.discard, cmd:conflict.bake, controls of panel-registry-edit-controls.md section 3).
+  raised_by: conv-r9-ui-shell
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R9-690
+  documents:
+  - frontend/application-shell/types.md
+  - frontend/workspaces/index.md
+  - frontend/workspaces/procedural-synthesis.md
+  description: 'The workspace documents name UiState fields that frontend/application-shell/types.md section 1 does not declare: nudge_burst (Option of deadline and accumulated steps), nudge_due, pending_eval
+    (OrdMap keyed by Id<GeneratorInstance>) and eval_due. The tick subscribers ui.nudge_burst and ui.pending_eval read and write these fields, so the state model cannot be implemented from the shell document
+    alone.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Declare UiState.nudge_burst, UiState.nudge_due, UiState.pending_eval and UiState.eval_due in frontend/application-shell/types.md section 1 with their exact Rust types, defaults (None
+    or empty), session-only persistence, and the note that they are presentation of workspace jobs and commits (R10.1). The workspace documents then cite that declaration.
+  raised_by: conv-r9-ui-workspaces
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R9-615
+  documents:
+  - tools/specval.py
+  - traceability/identifiers.md
+  - data-model/annotations.md
+  description: The registry generator does not record field annotations (DEF-VER-R8-331). data-model/annotations.md section 2 defines the key user_authored per type, but traceability/registry.json has no
+    such key, so TEST-SEC-062 has nothing to read.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Extend the registry generation so that every type entry carries the user_authored list extracted by the rule of data-model/annotations.md section 2 (field names in declaration order,
+    tuple fields by position), and document the key in traceability/identifiers.md section 8.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-IMPL-R9-616
+  documents:
+  - tools/specval.py
+  - verification/validator-fixtures.md
+  - verification/traceability.md
+  description: 'tools/specval.py implements AC-VER-023.1 and AC-VER-023.3 only. Not implemented: AC-VER-023.2 (area-scoped report of definitions in another area and of duplicate headings), AC-VER-023.4
+    as restated by ruling R12.1 (dangling Errors codes and orphaned err: codes), AC-VER-023.5 (the seven steps of TEST-IMPL-001), the eff and term heading forms of AC-VER-023.1, and the runner that reads
+    the fixtures of validator-fixtures.md and compares each report with expected.txt. Supersedes DEF-IMPL-R8-675 and DEF-IMPL-R8-676 in scope.'
+  severity: high
+  subsystem: IMPL
+  required_resolution: Implement the checks and the fixture runner in tools/specval.py as AC-VER-023.1 to AC-VER-023.5 and validator-fixtures.md sections 2 to 6 state, commit the fixtures under tools/fixtures/specval/
+    with a manifest of hashes, report every seeded defect at its line, confirm zero reports on the committed tree, and change the Method sentence of TEST-IMPL-001 to name that code.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-IMPL-R9-617
+  documents:
+  - verification/test-data.md
+  - synthesis/instances-and-versioning.md
+  - mcp/security.md
+  description: The generated vector files vectors/token-digest.tsv (TEST-MCP-031) and vectors/limb-hashes.tsv (V-LIMB-SEM, V-LIMB-GRAPH, TEST-SYN-095) do not exist. They are specified in verification/test-data.md
+    section 1 but are produced only by running the conformance harness; no document author may run programs. synthesis/instances-and-versioning.md section 9.1 keeps two bracketed stand-ins and mcp/security.md
+    section 4.2 cites no digest.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: The coordinator runs conformance vectors token-digest and conformance vectors limb-hashes once on the stack tip, commits both files with provenance entries and manifest hashes, and
+    reports the three token digests to MCP (security.md section 4.2) and the two ContentHash values to SYN (section 9.1). Supersedes DEF-IMPL-R8-677 in scope.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R9-618
+  documents:
+  - traceability/identifiers.md
+  - platforms/capabilities.md
+  description: identifiers.md has no CAP-PLAT identifier form, so CAP-PLAT-* row identifiers cannot be registered or checked (DEF-PLAT-R7-460, DEF-VER-R7-875). Each side deferred to the other in round 8
+    and no owner held the change.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add the CAP-PLAT form to identifiers.md sections 1 and 2.2 with owner directory platforms/ and the table-row definition rule of section 3.2, and extend the generator and validator
+    to register it.
+  raised_by: conv-r9-ver
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

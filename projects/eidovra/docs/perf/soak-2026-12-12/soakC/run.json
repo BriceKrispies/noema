@@ -1,0 +1,14 @@
+{
+  "cmd": [
+    "C:\\Users\\Brice\\AppData\\Local\\Temp\\claude\\s\\315110824485\\scratchpad\\wg6834\\noema-app-soak.exe",
+    "record",
+    "run.trace",
+    "run.transcript",
+    "--script",
+    "<scratch>/wg6834/soakC\\host.script"
+  ],
+  "rc": 0,
+  "wall_s": 19.5,
+  "peak_job_bytes": 4587520,
+  "killed": null
+}

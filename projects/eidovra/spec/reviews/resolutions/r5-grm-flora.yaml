@@ -1,0 +1,47 @@
+- id: DEF-GRM-R1-504
+  status: resolved
+  resolution_evidence: "New synthesis/grammars/flora-env/02a-colonization-kernel.md (section 3 of the tree grammar, split from 02-trees.md, numbering kept): attractors live in a spatial hash, each node is registered once in the 27-cell query (section 3.2), attractors cache their nearest node, step 1 reads the cache, step 3 applies the kill list, step 4 states the work units per source, and section 3.6 gives the analytic bound A * (I + max_nodes + 4) + max_nodes. 02-trees.md section 2.2 counts sampling batches. 10-worked-parameter-sets.md section 1 gives the bound table for the oak (kernel 48 989 600, total 49 429 600, below MAX_WORK_UNITS = 50 000 000) and sets attractor_count to 2400 so that the bound holds; the rule for a revision that exceeds the bound is stated. 01-common-model.md section 8.1 restates the unit counted. New REQ-GRM-569 with AC-GRM-569.1 and TEST-GRM-599 (16-requirements-r3.md, 17-verification-r3.md)."
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: confirm-r5-grm-flora
+- id: DEF-GRM-R2-641
+  status: resolved
+  resolution_evidence: "08-physics-wind.md section 9a rewritten to ADR-0772 and export/rig-physics-scene.md section 9: rock and prop hulls exported as ConvexHull in colliders, bush envelope exported as Ellipsoid in triggers, water floor trigger heightfield encodable in triggers (never reached from a grammar water output), FluidRegion refused with kind fluid_region, chain outputs refused with kind particle_endpoint (first refused constraint in PHY expansion order, physics/bodies.md section 2), with the consequence paragraph. REQ-GRM-568 restated in 16-requirements-r3.md with AC-GRM-568.1 to AC-GRM-568.7 (one export AC per emitted kind: heightfield, hull, Box/Sphere/Capsule, static Box, trigger ellipsoid, water trigger and fluid region, chain refusal); TEST-GRM-598 in 17-verification-r3.md updated."
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: confirm-r5-grm-flora
+- id: DEF-GRM-R4-585
+  status: resolved
+  resolution_evidence: "08-physics-wind.md section 9a table, note and consequence paragraph and REQ-GRM-568 (16-requirements-r3.md) brought to ADR-0772: hulls exported, bush trigger ellipsoid exported as a trigger, FluidRegion refused with kind fluid_region, chain rows refused with the kind of the first refused constraint (particle_endpoint, derived from the PHY expansion order). The statement that water floor triggers export from a grammar output is corrected: a grammar water output always carries the FluidRegion and is refused (AC-GRM-568.7)."
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: confirm-r5-grm-flora
+- id: DEF-GRM-R1-542
+  status: open
+  resolution_evidence: "10-worked-parameter-sets.md section 1: states r(0) = 0.3 m and every leaf radius exactly 0.012 m, the rescale scale lambda = 0.288 / (r_u0 - 0.012), the final radius formula, the pruning boundary 0.015625 m restated as r_u < 0.012 + 0.003625 * (r_u0 - 0.012) / 0.288, and the two consequences that hold for every r_u0 (depth 2 chains of leaf radius pruned, trunk never pruned). 02-trees.md section 10 already bounds radii by tip_radius_m and section 11 no longer names the undefined scale s. The numeric r_u0 of the oak depends on the node topology the kernel builds and is a golden value of the TEST-GRM-561 fixture (AC-GRM-569.2 and AC-GRM-569.3)."
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r5-grm-flora. 02-trees.md section 4 computes r(n) = max(t, S/rho) with S = t at a leaf, so a leaf's unscaled radius is t/rho (about 0.0121827 m), not t, and the rescale does not return it to 0.012 m. This contradicts the resolution's claim, 02 section 4's sentence 'a leaf radius is exactly t', 10 section 1 ('every leaf node exactly 0.012 m') and AC-GRM-569.2 ('every node without children has radius 0.012 exactly'). Fix the leaf case of the section 4 formula and restate 10 section 1 and AC-GRM-569.2 from it. Still missing: the final tip and twig radii of the worked oak that the deficiency required (r_u0 is deferred to the TEST-GRM-561 fixture), so the 09 section 6 and 10 section 1 pruning values are not derived for the worked set."
+- id: DEF-GRM-R2-194
+  status: resolved
+  resolution_evidence: "14-output-types.md section 5: GrmError::NonpositiveValue gains the field value (details {field, value} as in synthesis/grammars/common.md section 4). 08-physics-wind.md section 2.3 names {field, value} for err:grm.nonpositive_value. 01-common-model.md section 10 defines no shared code (the nonpositive_value row is already deleted and common.md section 4 is referenced)."
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: confirm-r5-grm-flora
+- id: DEF-GRM-R3-462
+  status: resolved
+  resolution_evidence: "01-common-model.md section 10, row err:grm.anchor_unresolved: the reporter is the generator that runs the vine when ENV's resolve_anchor returns EnvError::AnchorNotFound, and no vine is generated (04-roots-vines-rocks.md section 2.3, environments/model-scene.md section 8, REQ-ENV-014)."
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: confirm-r5-grm-flora
+- id: DEF-GRM-R4-541
+  status: resolved
+  resolution_evidence: "12-requirements-kinds.md REQ-GRM-553 retitled and restated: it keeps the grammar derivation of masses, compliances and rest lengths and cites REQ-PHY-066 for the body kinds, entity sets and validation. AC-GRM-553.2 now cites the PHY counts of AC-PHY-066.1 (n particles, n - 1 Distance, max(0, n - 2) Bending, one Anchor when Pinned)."
+  resolved_by: conv-r5-grm-flora
+  reviewed_by: confirm-r5-grm-flora
+- id: DEF-EXP-R5-375
+  documents: [export/rig-physics-scene.md, synthesis/grammars/flora-env/08-physics-wind.md, physics/bodies.md]
+  description: "export/rig-physics-scene.md section 9 rule 3 orders constraint refusals by the 'source order' of constraints but does not say how the constraints of a BeamChain or ParticleChain body are ordered. AC-EXP-048.3 and AC-EXP-048.6 name kind Bending or Anchor for beam chains. PHY expands a chain body in the order Distance per segment, Bending per triple, Anchor if Pinned (physics/bodies.md section 2), so the first refused constraint of every flora chain body is a Distance with particle endpoints, kind particle_endpoint, and the kinds Bending and Anchor are never reported for a flora chain."
+  severity: medium
+  subsystem: EXP
+  required_resolution: "State in rule 3 that the constraints of a chain body are taken in PHY expansion order (physics/bodies.md section 2 table), and restate AC-EXP-048.3 and AC-EXP-048.6 so that a flora chain output reports particle_endpoint, and Bending or Anchor are reported only for constraints that are not preceded by a particle-endpoint Distance (authored constraints). GRM states the same outcome in flora-env 08 section 9a and AC-GRM-568.2."
+  raised_by: conv-r5-grm-flora
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

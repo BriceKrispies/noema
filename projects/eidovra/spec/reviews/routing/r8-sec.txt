@@ -1,0 +1,19 @@
+Round-8 convergence work list for 'sec' (area SEC; files security/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (3), most severe first
+- DEF-SEC-R7-860 [high] docs=['mcp/_interfaces.md', 'mcp/agent-sessions.md', 'mcp/security.md', 'security/grants.md']: Raised by fixer-r7-mcp for SEC (owner of rule G8b). MCP now sends agent.open as one command under the bootstrap connection, and agent.open creates the agent branch in the same transition (agent-sessions.md section 8, step 6). SEC must confirm that rule G8b authorizes that branch creation, that the bootstrap actor holds no capability other than the G8b open, and that the host actor holds write.agent for the closes of agent-sessions.md section 8 by base rights. || REQUIRED: SEC states in grants.md G8b (or in capabilities.md section 3.1) that the creation of the session branch inside agent.open is authorized by G8b, and confirms the host base-rights statement used for cmd:agent.close. Then DEF-MCP-R7-420 can close its SEC side.
+- DEF-SEC-R7-702 [medium] docs=['security/']: architecture/_interfaces.md now gives authorize_query(&AppState, &QueryEnvelope) -> Result<(), QueryError> (DEF-ARCH-R7-104). security/ may still state the &QueryRequest signature. || REQUIRED: Make the SEC documents use authorize_query(&AppState, &QueryEnvelope) with the actor taken from the envelope.
+- DEF-SEC-R7-884 [medium] docs=['security/capabilities.md', 'persistence/commands-history-revision-branch.md', 'persistence/autosave-recovery.md']: security/capabilities.md §4.2 maps only cmd:app.tick to HostClock. cmd:autosave.run and cmd:autosave.probe are Host-trust only under host.clock in PER (AC-PER-070.2), but no SEC row covers them, so the default Write row can apply to Human actors. || REQUIRED: Add §4.2 rows mapping cmd:autosave.run and cmd:autosave.probe to HostClock (Host only), and confirm that Human and agent trust are refused with err:permission.denied.
+
+## C. New principal rulings (R11) — apply those naming your area
+## R11. Rulings after round 5
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R11.1 | **Gesture state lives in `UiState`** (DEF-UI-R3-680). `UiState.interaction` holds the viewport and panel gesture state machine, with default `Idle`. It is never persisted: it is not part of layouts or preferences. Keeping it in the core state makes gestures replayable and testable as data, which the functional core requires. ADR-0956's `UiTransient` is superseded on this point: the boundary keeps only raw platform handles (pointer capture tokens and IME composition handles), never a gesture state. `interactions/state-machines.md` section 1.3 and `viewport/_interfaces.md` name `UiState.interaction`. | UI |
+| R11.2 | **No local highlight sets** (DEF-UI-R3-664 item 1). Under R4.4 and R10.1, `SelectionTarget` covers every selectable kind, so panels never keep a local highlight set. ADR-0961's interim local-highlight clause is superseded. ADR-0986's bounded list of ten kinds becomes variants of `SelectionTarget`, and `frontend/panels/common.md` section 5.5 rule 7 reads the session selection. | UI, ARCH |
+| R11.3 | **Editorial ADR fixes** (DEF-UI-R3-664 items 2–4). Panel ids and command names cited inside earlier ADRs are corrected in place to the registry names (ADR-0960, ADR-0966, ADR-0967). This is a correction of references, not a change of decision. The commands `cmd:ui.sampler_pause`, `cmd:ui.export_pick_destination` and `cmd:ui.export_cancel` join ADR-0967's write list. Records that need a new number when an area's range is full take the next free number in the principal range 0018–0099. | UI |
+

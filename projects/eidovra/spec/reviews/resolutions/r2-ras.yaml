@@ -1,0 +1,74 @@
+- id: DEF-RAS-R1-001
+  status: resolved
+  resolution_evidence: "New file raster/pixel-surface.md defines type:PixelSurface (Owner RAS; one field sprite: Option<Id<Sprite>>, same-document rule), with REQ-RAS-090 (AC-RAS-090.1 field set, AC-RAS-090.2 texel counts from GEO), REQ-RAS-091 (AC-RAS-091.1 dangling and cross-document references), INV-RAS-090. Decision: PixelSurface stores no texel count; NU and NV come from GEO SurfaceParam::texel_counts(pixels_per_metre) (geometry/surface.md REQ-GEO-072), per rulings-r1 R5.10. Owner cited: data-model/components.md section 2, row Surface, and data-model/references.md R12. Also raster/_interfaces.md (Provides type list, new paragraph on PixelSurface, Consumes rows for DATA Surface and GEO texel_counts) and raster/index.md (file table, section 20 table)."
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-040
+  status: resolved
+  resolution_evidence: "raster/fill-and-masks.md section 6 (MaskTile) now states the bit order: column lx is bit lx of rows[ly], least significant bit first, as the logical order; RAS defines no byte form. raster/_interfaces.md Contract issue 8 records the confirmation and hands the MSB-first byte packing of export/raster-maps.md section 8 to EXP, which packs it from RasterMask::contains. EXP's own step is raised as DEF-EXP-R2-282 below."
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-002
+  status: resolved
+  resolution_evidence: "raster/palette.md section 8.5 (Hue key) now uses the integer Q12 OKLab coordinates of raster/colour-modes.md section 8.4 (ADR-0361). Achromatic entries are those with r == g == b (exact, key -1.0); other keys are libm::atan2(b, a) mapped to [0, 2*pi); ties keep original order, and a non-achromatic entry with a == b == 0 has key 0.0. The chroma threshold and its f64 residual argument are withdrawn. raster/palette.md section 14 edge case corrected: red hue about 0.51 rad (was 0.63), blue about 4.61 rad. AC-RAS-021.6 rewritten as an exhaustive check over 16 777 216 colours (key -1.0 exactly when r == g == b; grey gives integer a == b == 0). AC-RAS-021.3 keeps the concrete grey and mixed palette orders. raster/colour-modes.md section 8.4 and AC-RAS-013.1 define the fixed-point tables LIN16 and CBRT15 and the integer matrices whose rows make grey exactly achromatic."
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-023
+  status: resolved
+  resolution_evidence: "raster/palette.md section 7: the apply_* table rows are now the union of the codes of their commands. apply_remove, apply_move, apply_resize and apply_import gained raster.tile_limit_exceeded; apply_resize gained raster.index_unmapped; the note under the table became one rule (every index-moving row and command lists raster.index_unmapped and raster.tile_limit_exceeded; apply_edit lists neither; import adds the parsing codes). cmd:palette.remove, cmd:palette.move and cmd:palette.resize Errors fields now match their rows. raster/palette.md section 8.1 and section 8.7 state that a used index in the removed tail of a resize returns palette.entry_in_use and is never remapped."
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-025
+  status: resolved
+  resolution_evidence: "raster/fill-and-masks.md section 8.2 step 0 already runs before any tile is visited, in the order: clip valid (raster.invalid_rect), area(clip) <= MAX_RASTER_AREA (raster.area_limit_exceeded), fill stack bound <= FILL_STACK_MAX_BYTES (raster.area_limit_exceeded). AC-RAS-055.4 corrected: the 2^31 x 2^31 clip at x = y = -2^30 is valid (x + w - 1 = 2^30 - 1 is in range) and returns area_limit_exceeded with zero tiles visited; the false claim that a 2^14 x 2^14 clip is accepted is replaced by the true result (rejected by the stack bound, 16 384 * 8 192 * 12 = 1 610 612 736 > 2^28); a 4 096 x 4 096 clip passes both checks. The square side bound is corrected to about 6 689 (raster/fill-and-masks.md section 8.2) and ADR-0360 consequences are aligned."
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-RAS-R1-300
+  status: rejected
+  resolution_evidence: "Rejected as a new code. The refusal of removing a used index is the existing code err:palette.entry_in_use, which raster/palette.md cmd:palette.remove names in its Errors with details index and count (RasError::PaletteEntryInUse, raster/errors.md section 8). The full-palette refusal is the existing code err:palette.size_limit, which cmd:palette.add and cmd:palette.resize name (raster/palette.md section 7 row apply_add and section 6.5). Defining err:palette.index_in_use or err:palette.full would give two codes for one failure, so RAS keeps one code each. Part B of the routing list is answered by this rejection: the referrers are told the right ids by DEF-UI-R2-280 and DEF-UI-R2-281 below."
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-UI-R2-280
+  documents: [frontend/panels/palettes.md, frontend/panels/_interfaces.md, raster/palette.md, raster/errors.md]
+  description: "The palette panel names err:palette.index_in_use for a refused removal of a used index (REQ-UI-387, AC-UI-387.1; frontend/panels/_interfaces.md row C-25). RAS does not define that code. The code RAS returns for this failure is err:palette.entry_in_use, with details index and usage count, named by cmd:palette.remove in raster/palette.md (DEF-RAS-R1-300 rejected)."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Replace err:palette.index_in_use with err:palette.entry_in_use in frontend/panels/palettes.md (REQ-UI-387, AC-UI-387.1) and in frontend/panels/_interfaces.md row C-25. Have the refused-removal message read the index and count from the error details."
+  raised_by: integ-r2-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-281
+  documents: [frontend/workspaces/material-palette.md, frontend/workspaces/_interfaces.md, raster/palette.md]
+  description: "The material palette workspace names err:palette.full (frontend/workspaces/_interfaces.md line 18; material-palette.md). RAS does not define that code. A palette at its 256-entry limit is refused with err:palette.size_limit, returned by cmd:palette.add and cmd:palette.resize (raster/palette.md section 6.5)."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Replace err:palette.full with err:palette.size_limit in frontend/workspaces/_interfaces.md and frontend/workspaces/material-palette.md."
+  raised_by: integ-r2-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-282
+  documents: [export/_interfaces.md, export/raster-maps.md]
+  description: "RAS has confirmed (raster/_interfaces.md Contract issue 8) that RasterMask has no byte form and that its logical bit order is least significant bit first per row word. The MSB-first packing of the 1-bit collision mask in export/raster-maps.md section 8 is therefore an EXP definition, which must be derived from RasterMask::contains. Contract issue 5 of export/_interfaces.md still says RAS must confirm."
+  severity: low
+  subsystem: EXP
+  required_resolution: "Close export/_interfaces.md Contract issue 5 with the RAS confirmation (raster/fill-and-masks.md section 6). State in export/raster-maps.md section 8 that the MSB-first bytes are packed from contains, and that no field depends on the RAS word layout."
+  raised_by: integ-r2-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ART-R2-283
+  documents: [rendering/art-direction/pixel-rules.md, rendering/art-direction/model.md]
+  description: "ART's palette quantization (pixel-rules.md quantize with its metric) uses an f64 OKLab metric. That is a second definition of the nearest colour, and it runs after the quantization boundary, which ADR-0016 requires to be integer. RAS now defines the one fixed-point OKLab and nearest-colour procedure (raster/colour-modes.md section 8.4 and 8.5, ADR-0361) and the integer ordered dither (raster/dithering.md section 8.2)."
+  severity: high
+  subsystem: ART
+  required_resolution: "Make the pixel-rule quantization consume the RAS nearest-colour search and the RAS ordered dither, or state that the ART metric is the RAS integer one. Keep the f64 OKLab of model.md only for the pre-boundary ramp lightness, and state that split."
+  raised_by: integ-r2-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

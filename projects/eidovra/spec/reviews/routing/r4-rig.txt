@@ -1,0 +1,47 @@
+Round-4 convergence work list for 'rig' (area RIG; files rigging/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (2), most severe first
+- DEF-SCN-R3-881 [high] docs=['reference-scenarios/SCN-01-creature-synthesis-2.md', 'rigging/retarget-locomotion.md', 'rigging/commands.md', 'animation/anim-commands.md']: Step 25 calls qry:pose.locomotion with a GaitSpec that omits the required fields duty, step_height, bob, heading and step_threshold (retarget-locomotion.md GaitSpec has no optional fields). Its legs are given as chain ids only, but LegPhase needs chain, phase and rest_offset. The query takes one scalar step: u64, yet step 25 passes step: 0, 15, 30, 45 in one call. The step does not say how a Pose becomes the PoseEntry values of cmd:anim.key_pose (the channel, the Vec3 value and its space). The entries are written as '<PoseEntry values of the step 0 pose>'. || REQUIRED: Give the full GaitSpec (preset Walk, duty 0.75, step_height, bob, heading, step_threshold) and for each LegPhase its chain, rest_offset and the phase the Walk preset assigns. Issue one query per step (0, 15, 30, 45). State the Pose to PoseEntry mapping with the owner rule that performs it.
+- DEF-RIG-R3-877 [medium] docs=['spec/rigging/commands.md', 'spec/rigging/pixels-validation.md', 'spec/rigging/ik.md', 'spec/reference-scenarios/SCN-05-autonomous-mcp.md']: SCN-05 steps 12 and 13 assume that an IK chain that cannot reach its target is visible to an agent through the validation path (qry:validate.asset, qry:rig.validate). The rule set of pixels-validation.md (V01 to V15 and the section 4 warnings) has no reach rule, and RigIssue carries no reach code. Reach is reported only as IkReport.reached and error by qry:rig.evaluate. An agent that validates an asset therefore sees no failure for an unreachable chain, so the articulation check of SCN-05 depends on a second query that the validation report does not mention. || REQUIRED: State whether an unreachable chain at the rest pose is a validation warning (a rule code in pixels-validation.md section 4 that qry:rig.validate reports), an error, or deliberately not validated. If it is validated, add the rule and its code to pixels-validation.md and to the RigIssue codes; if not, say so, and SCN-05 keeps the qry:rig.evaluate check.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/aseprite/structure/errors.md:133, editor/aseprite/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

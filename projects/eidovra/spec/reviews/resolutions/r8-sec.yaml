@@ -1,0 +1,16 @@
+# Round 8 convergence, label conv-r8-sec. Area SEC (spec/security/).
+- id: DEF-SEC-R7-860
+  status: resolved
+  resolution_evidence: "security/grants.md §2 rule G8b now states that G8b authorizes the whole agent.open transition, including creation of the session branch (agent-sessions.md §8 step 6), the AgentSession insert, the binding and the profile grants; that the bootstrap actor holds no capability (trust None, no entry in session.permissions.actors, has_right never evaluated; every other command or query is err:permission.denied); and that the host actor closes with IdleTimeout and HostShutdown by Host base rights while an AgentRequest close uses the session's own Write(agent) grant. security/capabilities.md §4.2 row cmd:agent.close carries the same statement."
+  resolved_by: conv-r8-sec
+  reviewed_by: confirm-r8-sec
+- id: DEF-SEC-R7-702
+  status: resolved
+  resolution_evidence: "security/_interfaces.md rows for QueryRequest, CI-SEC-04 and CI-SEC-29 now state authorize_query(&AppState, &QueryEnvelope) with the actor taken from the envelope; grants.md §5, capabilities.md §1 and §7 and capability-requirements.md already used that signature."
+  resolved_by: conv-r8-sec
+  reviewed_by: confirm-r8-sec
+- id: DEF-SEC-R7-884
+  status: resolved
+  resolution_evidence: "security/capabilities.md §4.2 new row maps cmd:autosave.run and cmd:autosave.probe to HostClock (scope-free), refusing Human, Agent and Bridge actors with err:permission.denied; §4.4 and the HostClock comment in §2 name the two commands. Matches AC-PER-070.2 in persistence/autosave-recovery.md."
+  resolved_by: conv-r8-sec
+  reviewed_by: confirm-r8-sec

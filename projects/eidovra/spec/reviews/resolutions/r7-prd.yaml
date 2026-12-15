@@ -1,0 +1,166 @@
+- id: DEF-PRD-R7-620
+  documents: [requirements/product-foundations.md, architecture/rulings-r1.md, physics/sandbox-control.md, architecture/contracts.md]
+  description: >-
+    AC-PRD-007.1 in requirements/product-foundations.md says that "changing only the wall-clock input of a Tick command changes no generated, rendered, simulated or exported value", and REQ-PRD-007 says "Generated, rendered, simulated and exported results never depend on wall-clock time". Ruling R2.5 in architecture/rulings-r1.md makes the core convert each Tick's now into steps_owed = f(now, last_tick, step_rate) and step the live physics sandbox by that count. physics/sandbox-control.md section 1 implements this (steps = steps_owed(account, now_us), then sim.step with that count). Changing now therefore changes the step count and the simulated state of the live sandbox, so the criterion is false for that object and a fixture cannot be written as stated. The contract text (architecture/contracts.md section 8, as amended by R2.5) carries the same tension: it says a timestamp never determines simulated content while R2.5 says the core steps the simulation from it.
+  severity: high
+  subsystem: PRD
+  required_resolution: >-
+    Split AC-PRD-007.1 into (a) recordings, baked simulations and exports: a changed Tick now changes no value, and (b) the live sandbox: its state depends on now only through the owed step count, so two runs with equal step counts give equal states. Align the REQ-PRD-007 statement with R2.5 and with physics/sandbox-control.md section 1, and ask the contract owner to make contracts section 8 say the same thing for live session state.
+  raised_by: final-r7-prd
+  status: resolved
+  resolution_evidence: >-
+    requirements/product-foundations.md REQ-PRD-007 statement separates recorded runs, baked simulations and exports (no
+    wall-clock input) from the live sandbox (time only through the owed step count of ruling R2.5 and
+    physics/sandbox-control.md section 1). AC-PRD-007.1 narrowed to fixed-input repeatability; new AC-PRD-007.2 (equal owed
+    step counts, differing now, identical generated, rendered, recorded, baked and exported values) and AC-PRD-007.3 (live
+    sandbox state equal on every SimState field except tick_accounted). The unqualified sentence of
+    architecture/contracts.md section 8 is still to be aligned by its owner: raised as DEF-ARCH-R7-960.
+  resolved_by: fixer-r7-prd
+  reviewed_by: verify-r7-prd
+
+- id: DEF-PRD-R7-621
+  documents: [requirements/product-platform-quality.md, mcp/agent-sessions.md, mcp/generic-tools.md]
+  description: >-
+    AC-PRD-123.1 in requirements/product-platform-quality.md (REQ-PRD-123) states: "a promotion whose expected head is stale is refused with `err:app.precondition_failed` and the target branch head is unchanged." The MCP and PER specifications assign another code. mcp/agent-sessions.md AC-MCP-026.1 says that in every failing promotion "the error is PER's code", and mcp/generic-tools.md (promote, Errors) says PER's `err:branch.head_moved` is returned "when the target head is not `expected_target_head`". `err:app.precondition_failed` is the code of REQ-MCP-028 for document preconditions, not for promotion. An acceptance test built from the PRD would expect the wrong code for the autonomous MCP scenario.
+  severity: high
+  subsystem: PRD
+  required_resolution: >-
+    Change AC-PRD-123.1 so that a stale promotion is refused with `err:branch.head_moved` (details expected and actual) with the target head unchanged, keeping `err:permission.denied` for the ungranted capability. Keep `err:app.precondition_failed` only for document-precondition failures under REQ-MCP-028.
+  raised_by: final-r7-prd
+  status: resolved
+  resolution_evidence: >-
+    requirements/product-platform-quality.md AC-PRD-123.1 now refuses a stale promotion with err:branch.head_moved (details
+    expected and actual, PER's code under mcp/generic-tools.md promote and persistence/revisions-branches.md REQ-PER-036) with
+    the target head unchanged; err:permission.denied is kept for the ungranted capability; err:app.precondition_failed is
+    stated only for the REQ-MCP-028 document-precondition case. REQ-PER-036 added to the Realised by field of REQ-PRD-123.
+  resolved_by: fixer-r7-prd
+  reviewed_by: verify-r7-prd
+
+- id: DEF-PRD-R7-622
+  documents: [requirements/product-foundations.md, architecture/contracts.md]
+  description: >-
+    AC-PRD-011.1 in requirements/product-foundations.md requires that the category table "assigns every one of the seven categories exactly one state layer", and that the assignments "match the layer table of the contracts document". The contract table in architecture/contracts.md section 3 gives the Simulation state category two layers: "`session` (live sandbox) and `derived` (recorded runs)". The criterion cannot pass against the contract it cites.
+  severity: medium
+  subsystem: PRD
+  required_resolution: >-
+    Change AC-PRD-011.1 to require one or more named state layers per category, exactly as architecture/contracts.md section 3 assigns them, or change the contract row to one layer through a recorded ADR and state the reason.
+  raised_by: final-r7-prd
+  status: resolved
+  resolution_evidence: >-
+    requirements/product-foundations.md AC-PRD-011.1 now requires one row per category in domain/lifecycle.md section 1
+    (simulation state with a live row and a recorded row), each Layer column matching the layer or layers that
+    architecture/contracts.md section 3 assigns to it. The criterion no longer requires exactly one layer per category.
+  resolved_by: fixer-r7-prd
+  reviewed_by: verify-r7-prd
+
+- id: DEF-PRD-R7-623
+  documents: [requirements/product.md, requirements/product-rig-physics-anim.md, physics/requirements-convergence.md, physics/bodies.md]
+  description: >-
+    The Gaps section of requirements/product.md says: "The physics area defines no body kind for either; the only realiser is the grammar derivation REQ-GRM-553". physics/bodies.md defines `BeamChain(ChainSpec)` and `ParticleChain(ChainSpec)` as BodyKind variants, with their entity sets in its table, and physics/requirements-convergence.md defines REQ-PHY-066 "Flexible beams and particle chains are body kinds with fixed entity sets". REQ-PRD-051 in requirements/product-rig-physics-anim.md lists REQ-GRM-553 in its Realised by field but not REQ-PHY-066, and AC-PRD-051.1 checks only REQ-PHY-004. The gap statement is stale, and the realiser set of the PRD requirement is incomplete.
+  severity: medium
+  subsystem: PRD
+  required_resolution: >-
+    Remove the physics gap statement from requirements/product.md, add REQ-PHY-066 to the Realised by field of REQ-PRD-051 and cite it in AC-PRD-051.1 for the beam and particle chain kinds, and retire the physics deficiency that records this gap as no longer open.
+  raised_by: final-r7-prd
+  status: resolved
+  resolution_evidence: >-
+    requirements/product.md Gaps section rewritten: no gap remains, and the beam and particle chain kinds are stated as realised
+    by REQ-PHY-066 (physics/requirements-convergence.md). requirements/product-rig-physics-anim.md REQ-PRD-051 Realised by adds
+    REQ-PHY-066, and AC-PRD-051.1 cites the AC-PHY-066.1 counts. DEF-PHY-R3-802 already has status resolved in
+    reviews/deficiencies/r3-integration.yaml (line 2613), and no requirement cites it any more.
+  resolved_by: fixer-r7-prd
+  reviewed_by: verify-r7-prd
+
+- id: DEF-PRD-R7-624
+  documents: [requirements/product-platform-quality.md, persistence/migration.md, data-model/serialization.md]
+  description: >-
+    AC-PRD-100.1 says "a document with an unknown schema version is refused with the code of REQ-PER-094", and AC-PRD-124.1 says "a project with an unknown schema version is refused with the same typed error on both targets, the code stated by REQ-PER-094". REQ-PER-094 in persistence/migration.md refuses a store whose version is greater than the reader's maximum with `err:store.unsupported_format`. For a decoded object whose header major or minor is newer than the build, data-model/serialization.md gate rules 3 and 4 return `err:validate.schema_too_new`. Both conditions are an unknown schema version in plain reading, so the cross-platform acceptance test cannot know which code to expect. architecture/rulings-r1.md R8 names `err:validate.schema_too_new` as DATA's keeper.
+  severity: medium
+  subsystem: PRD
+  required_resolution: >-
+    State in AC-PRD-100.1 and AC-PRD-124.1 which condition yields which code: a store version above the reader's maximum gives `err:store.unsupported_format` under REQ-PER-094, and an object header newer than CURRENT_SCHEMA gives `err:validate.schema_too_new` under DATA's gate. Cite both requirements.
+  raised_by: final-r7-prd
+  status: resolved
+  resolution_evidence: >-
+    requirements/product-platform-quality.md AC-PRD-100.1 and AC-PRD-124.1 state the split: a store version above the reader's
+    maximum gives err:store.unsupported_format (REQ-PER-094); an object whose header is newer than CURRENT_SCHEMA gives
+    err:validate.schema_too_new (REQ-DATA-026, data-model/serialization.md section 5, gate rules 3 and 4). REQ-DATA-026 is added
+    to the Realised by fields of REQ-PRD-100 and REQ-PRD-124, and REQ-PER-094 to REQ-PRD-124.
+  resolved_by: fixer-r7-prd
+  reviewed_by: verify-r7-prd
+
+- id: DEF-PRD-R7-625
+  documents: [requirements/product-synthesis-render.md, rendering/art-direction/requirements-commands.md]
+  description: >-
+    REQ-PRD-029 states that "The reference images in the brief define the initial visual target through an initial preset". Its only criterion, AC-PRD-029.1, checks that "The initial preset passes every REQ-ART-029 fixture" and that a procedural texture without an exemplar passes REQ-ART-028. REQ-ART-029 in rendering/art-direction/requirements-commands.md checks that the preset equals the tables of preset.md, has 50 palette entries and matches scalar values. None of these checks relates the preset to the supplied reference images, and no criterion under REQ-PRD-029 does. The obligation that the reference images define the initial target (brief section 7) therefore has no measurable acceptance criterion.
+  severity: medium
+  subsystem: PRD
+  required_resolution: >-
+    Add an acceptance criterion under REQ-PRD-029 that ties the initial preset to the supplied reference images with a stated class and tolerance (for example a measured palette or ramp comparison), or pair a subjective criterion with an exact or approximate one under the same requirement as identifiers.md section 4 requires, and name the reference images it uses.
+  raised_by: final-r7-prd
+  status: resolved
+  resolution_evidence: >-
+    requirements/product-synthesis-render.md REQ-PRD-029 is restated against ADR-0014 (no reference images were supplied; the
+    textual preset rendering/art-direction/preset.md is the initial target; reference images are subjective-rubric material).
+    New AC-PRD-029.2 (inspection, exact: preset.md maps each of the six brief section 7 properties to measurable preset fields)
+    and AC-PRD-029.3 (human-visual, subjective, paired with the exact AC-PRD-029.1 and AC-PRD-029.2, naming
+    rendering/art-direction/reference-scenes.md). The mapping that AC-PRD-029.2 checks is not yet in preset.md: raised as
+    DEF-ART-R7-961.
+  resolved_by: fixer-r7-prd
+  reviewed_by: verify-r7-prd
+
+- id: DEF-PRD-R7-626
+  documents: [requirements/product-foundations.md, architecture/contracts.md]
+  description: >-
+    REQ-PRD-011 requires that "Each category has a defined owner layer, identity kind, invalidation rule and persistence rule." AC-PRD-011.1 checks only the layer, the identity kind and the invalidation rule. No criterion checks the persistence rule, and the dependency and versioning obligations of brief section 3 ("Specify the ownership, lifecycle, identity, dependencies, versioning, invalidation, and persistence of every category") are not in the requirement or its criterion.
+  severity: low
+  subsystem: PRD
+  required_resolution: >-
+    Add the persistence rule to AC-PRD-011.1 (the contract section 3 persistence column) and either add dependencies and versioning to the REQ-PRD-011 statement with a criterion, or record in the requirement why brief section 3's dependency and versioning obligations are realised elsewhere.
+  raised_by: final-r7-prd
+  status: resolved
+  resolution_evidence: >-
+    requirements/product-foundations.md REQ-PRD-011 statement adds the dependencies and versioning rule to the required
+    fields. AC-PRD-011.1 checks the persistence rule (Persisted column of domain/lifecycle.md section 1 against contracts
+    section 3). New AC-PRD-011.2 checks the Depends on and Versioning columns of every row of domain/lifecycle.md section 1,
+    which the table already fills for all eight rows.
+  resolved_by: fixer-r7-prd
+  reviewed_by: verify-r7-prd
+
+- id: DEF-ARCH-R7-960
+  documents: [architecture/contracts.md, requirements/product-foundations.md, physics/sandbox-control.md]
+  description: >-
+    Contracts section 8 says that a timestamp "never changes a generated, rendered, simulated or exported result". Ruling R2.5
+    and physics/sandbox-control.md section 1 make the core convert each Tick's now into an owed step count and step the live
+    sandbox by it, so the live sandbox's simulated state depends on now through that count. requirements/product-foundations.md
+    now states the split (AC-PRD-007.2, AC-PRD-007.3), but the unqualified sentence of contracts section 8 still contradicts it.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Amend architecture/contracts.md section 8 so that a Tick's now never changes generated, rendered, recorded, baked or
+    exported values, and changes live session state only through the owed step count of ruling R2.5, with tick_accounted as
+    the only field that records host time. Confirm that the wording matches physics/sandbox-control.md section 1.
+  raised_by: fixer-r7-prd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ART-R7-961
+  documents: [rendering/art-direction/preset.md, requirements/product-synthesis-render.md]
+  description: >-
+    AC-PRD-029.2 requires that rendering/art-direction/preset.md name, for each of the six visual properties that brief section 7
+    lists, the measurable preset fields that express it. preset.md gives the palette and scalar values but no such mapping, so
+    the criterion cannot be checked.
+  severity: medium
+  subsystem: ART
+  required_resolution: >-
+    Add to rendering/art-direction/preset.md a table with one row per brief section 7 property (detailed natural environments,
+    patterned creatures, small characters relative to environmental scale, layered vegetation, muted natural palettes,
+    deliberate dithering) that names the preset fields and ramp ids expressing it. Every named field must exist in the preset
+    tables with the value stated there.
+  raised_by: fixer-r7-prd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

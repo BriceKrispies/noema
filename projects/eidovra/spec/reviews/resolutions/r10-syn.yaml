@@ -1,0 +1,10 @@
+- id: DEF-SYN-R2-130
+  status: resolved
+  resolution_evidence: "type:SemanticKey already defined in spec/synthesis/ seeds-and-keys.md 2.1; spec/synthesis/instances-and-versioning.md section 9 and 9.1 now write semantic_hash and graph_hash as the named vectors <V-LIMB-SEM> and <V-LIMB-GRAPH> with their file vectors/limb-hashes.tsv and command conformance vectors limb-hashes, per rulings-r1 R13.1; the Generator and GeneratorInstance values are complete under gen_0000000000000G00000000000N (counter 21)."
+  resolved_by: conv-r10-syn
+  reviewed_by: confirm-r10-syn
+- id: DEF-SYN-R4-332
+  status: resolved
+  resolution_evidence: "spec/synthesis/instances-and-versioning.md sections 9 and 9.1: Generator JSON complete under gen_0000000000000G00000000000N with hash fields as the named vectors <V-LIMB-SEM> and <V-LIMB-GRAPH> (R13.1: a named vector is complete); source text unchanged."
+  resolved_by: conv-r10-syn
+  reviewed_by: confirm-r10-syn

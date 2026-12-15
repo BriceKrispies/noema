@@ -1,0 +1,400 @@
+# The semantic inventory of mockups/reference/pixel-edit-top-left.png as data (WG-6898).  `pixel-edit-top-left.md` is the prose.
+# `tools/semantic_check.py` reads this file and fails unless each element exists with its role, label, icon, group and order:
+#   - against the translated view definitions (`--nl DIR`, or the Noema store with `--db DB --noema EXE`): the node constructor of
+#     the role, and every string the element names, appear in the view definitions;
+#   - against a running application's `--view-dump`: a node of the role with that label or text, icon and group, and the
+#     elements of one group in the order of this list.
+# Fields: id, role (the dump kind), section (of the .md), label (the accessible label, case ignored) or label_re, text (the shown
+# text) or text_re, icon or icon_re (`-` for none), group (the enclosing Group labels joined by `/`, `-` for none), enabled
+# ("false" when the control is drawn disabled in this version), when (wide = window of 1366 points or more; sprite = a sprite is
+# active; pencil = the Pencil is the active tool; absent = always).
+# Tool strip order is the order of the 23 slots (workspaces/pixel-edit.md section 3), not the reference's ten-tool order; the
+# reference's Text tool has no slot (ADR-1181 reserves it).
+- id: app_mark
+  role: glyph_icon
+  section: 1 title bar
+  group: Document
+  when: wide
+- id: app_name
+  role: text
+  section: 1 title bar
+  text: Eidovra
+  group: Document
+  when: wide
+- id: doc_dot
+  role: panel
+  section: 1 title bar
+  group: Document
+  when: wide
+- id: doc_name
+  role: text
+  section: 1 title bar
+  text_re: .+
+  group: Document
+  when: wide
+- id: sep_1
+  role: text
+  section: 1 title bar
+  text: •
+  group: Document
+  when: wide
+- id: doc_size
+  role: text
+  section: 1 title bar
+  text_re: '\d+ × \d+'
+  group: Document
+  when: wide
+- id: sep_2
+  role: text
+  section: 1 title bar
+  text: •
+  group: Document
+  when: wide
+- id: doc_frames
+  role: text
+  section: 1 title bar
+  text_re: '\d+ frames?'
+  group: Document
+  when: wide
+- id: menu_bar
+  role: menubar
+  section: 2 menu bar
+  group: -
+- id: tool_preset
+  role: face_button
+  section: 3 context bar 1
+  label: Tool preset
+  icon_re: 'ui:tool\..+'
+  group: Tool preset
+  enabled: false
+- id: brush_size_label
+  role: text
+  section: 3 context bar 2
+  text: Brush Size
+  group: Brush size
+  when: pencil
+- id: brush_size
+  role: spin
+  section: 3 context bar 2
+  label: Brush size
+  group: Brush size
+  when: pencil
+- id: ink_label
+  role: text
+  section: 3 context bar 3
+  text: Ink
+  group: Ink
+  when: pencil
+- id: ink
+  role: dropdown
+  section: 3 context bar 3
+  label: Ink
+  icon: 'ui:glyph.drop'
+  text: Ink
+  group: Ink
+  when: pencil
+- id: symmetry
+  role: dropdown
+  section: 3 context bar 4
+  label: Symmetry
+  icon: 'ui:glyph.symmetry'
+  text_re: Symmetry (X|off)
+  group: Symmetry
+  when: pencil
+- id: pixel_perfect_frame
+  role: panel
+  section: 3 context bar 5
+  group: Pixel-perfect
+  when: pencil
+- id: pixel_perfect
+  role: checkbox
+  section: 3 context bar 5
+  label: Pixel-Perfect
+  text: Pixel-Perfect
+  group: Pixel-perfect
+  when: pencil
+- id: tool_move
+  role: face_button
+  section: 4 tool strip
+  label: Move
+  icon: 'ui:tool.move'
+  group: Tools
+- id: tool_rectangular_marquee
+  role: face_button
+  section: 4 tool strip
+  label: Rectangular marquee
+  icon: 'ui:tool.rectangular_marquee'
+  group: Tools
+- id: tool_elliptical_marquee
+  role: face_button
+  section: 4 tool strip
+  label: Ellipse select
+  icon: 'ui:tool.elliptical_marquee'
+  group: Tools
+- id: tool_lasso
+  role: face_button
+  section: 4 tool strip
+  label: Lasso
+  icon: 'ui:tool.lasso'
+  group: Tools
+- id: tool_polygonal_lasso
+  role: face_button
+  section: 4 tool strip
+  label: Polygonal lasso
+  icon: 'ui:tool.polygonal_lasso'
+  group: Tools
+- id: tool_magic_wand
+  role: face_button
+  section: 4 tool strip
+  label: Magic wand
+  icon: 'ui:tool.magic_wand'
+  group: Tools
+- id: tool_select_by_color
+  role: face_button
+  section: 4 tool strip
+  label: Select by colour
+  icon: 'ui:tool.select_by_color'
+  group: Tools
+- id: tool_pencil
+  role: face_button
+  section: 4 tool strip
+  label: Pencil
+  icon: 'ui:tool.pencil'
+  group: Tools
+- id: tool_eraser
+  role: face_button
+  section: 4 tool strip
+  label: Eraser
+  icon: 'ui:tool.eraser'
+  group: Tools
+- id: tool_brush
+  role: face_button
+  section: 4 tool strip
+  label: Brush
+  icon: 'ui:tool.brush'
+  group: Tools
+- id: tool_spray
+  role: face_button
+  section: 4 tool strip
+  label: Spray
+  icon: 'ui:tool.spray'
+  group: Tools
+- id: tool_paint_bucket
+  role: face_button
+  section: 4 tool strip
+  label: Paint bucket
+  icon: 'ui:tool.paint_bucket'
+  group: Tools
+- id: tool_gradient
+  role: face_button
+  section: 4 tool strip
+  label: Gradient
+  icon: 'ui:tool.gradient'
+  group: Tools
+- id: tool_line
+  role: face_button
+  section: 4 tool strip
+  label: Line
+  icon: 'ui:tool.line'
+  group: Tools
+- id: tool_rectangle
+  role: face_button
+  section: 4 tool strip
+  label: Rectangle
+  icon: 'ui:tool.rectangle'
+  group: Tools
+- id: tool_ellipse
+  role: face_button
+  section: 4 tool strip
+  label: Ellipse
+  icon: 'ui:tool.ellipse'
+  group: Tools
+- id: tool_blur
+  role: face_button
+  section: 4 tool strip
+  label: Blur
+  icon: 'ui:tool.blur'
+  group: Tools
+- id: tool_jumble
+  role: face_button
+  section: 4 tool strip
+  label: Jumble
+  icon: 'ui:tool.jumble'
+  group: Tools
+- id: tool_eyedropper
+  role: face_button
+  section: 4 tool strip
+  label: Eyedropper
+  icon: 'ui:tool.eyedropper'
+  group: Tools
+- id: tool_slice
+  role: face_button
+  section: 4 tool strip
+  label: Slice
+  icon: 'ui:tool.slice'
+  group: Tools
+- id: tool_tile_draw
+  role: face_button
+  section: 4 tool strip
+  label: Draw tiles
+  icon: 'ui:tool.tile_draw'
+  group: Tools
+- id: tool_text
+  role: face_button
+  section: 4 tool strip
+  label: Text
+  icon: 'ui:tool.text'
+  group: Tools
+- id: tool_hand
+  role: face_button
+  section: 4 tool strip
+  label: Hand
+  icon: 'ui:tool.hand'
+  group: Tools
+- id: tool_zoom
+  role: face_button
+  section: 4 tool strip
+  label: Zoom
+  icon: 'ui:tool.zoom'
+  group: Tools
+- id: tab_palettes
+  role: tab
+  section: 5 and 6 tabs
+  label: Palettes
+  text: Palettes
+  icon: 'ui:icon.tab.drop'
+  group: Dock group
+- id: tab_tilesets
+  role: tab
+  section: 5 and 6 tabs
+  label: Tilesets
+  text: Tilesets
+  icon: 'ui:icon.tab.grid'
+  group: Dock group
+- id: tab_brushes
+  role: tab
+  section: 5 and 6 tabs
+  label: Brushes
+  text: Brushes
+  icon: 'ui:icon.tab.brush'
+  group: Dock group
+- id: tab_viewport
+  role: tab
+  section: 5 and 6 tabs
+  label: Viewport
+  text: Viewport
+  icon: 'ui:icon.tab.monitor'
+  group: Dock group
+- id: tab_timeline
+  role: tab
+  section: 5 and 6 tabs
+  label: Timeline
+  text: Timeline
+  icon: 'ui:icon.tab.film_strip'
+  group: Dock group
+- id: tab_properties
+  role: tab
+  section: 5 and 6 tabs
+  label: Properties
+  text: Properties
+  icon: 'ui:icon.tab.list'
+  group: Dock group
+- id: tab_selection_properties
+  role: tab
+  section: 5 and 6 tabs
+  label: Selection properties
+  text: Selection properties
+  icon: 'ui:icon.tab.marquee'
+  group: Dock group
+- id: timeline_new_frame
+  role: face_button
+  section: 5 timeline toolbar
+  label_re: 'New frame \(Alt\+N\)'
+  icon: 'ui:glyph.frame_plus'
+  group: Timeline toolbar
+  when: sprite
+- id: layer_new_layer
+  role: face_button
+  section: 5 timeline toolbar
+  label_re: 'New layer \(Shift\+N\)'
+  icon: 'ui:glyph.layer_plus'
+  group: Timeline toolbar
+  when: sprite
+- id: layer_new_group
+  role: face_button
+  section: 5 timeline toolbar
+  label_re: 'New group \(Ctrl\+G\)'
+  icon: 'ui:glyph.folder_plus'
+  group: Timeline toolbar
+  enabled: "false"
+  when: sprite
+- id: layer_duplicate_layer
+  role: face_button
+  section: 5 timeline toolbar
+  label: Duplicate layer
+  icon: 'ui:glyph.duplicate'
+  group: Timeline toolbar
+  enabled: "false"
+  when: sprite
+- id: layer_delete_layer
+  role: face_button
+  section: 5 timeline toolbar
+  label_re: 'Delete layer \(Delete\)'
+  icon: 'ui:glyph.trash'
+  group: Timeline toolbar
+  enabled: "false"
+  when: sprite
+- id: viewport_home
+  role: face_button
+  section: 6 viewport toolbar
+  label: Centre view
+  icon: 'ui:glyph.house'
+  group: Viewport toolbar
+  when: sprite
+- id: viewport_zoom
+  role: dropdown
+  section: 6 viewport toolbar
+  label: Zoom
+  text_re: '\d+(\.\d+)?%'
+  group: Viewport toolbar
+  when: sprite
+- id: viewport_zoom_out
+  role: face_button
+  section: 6 viewport toolbar
+  label: Zoom out
+  icon: 'ui:glyph.minus'
+  group: Viewport toolbar
+  when: sprite
+- id: viewport_slider
+  role: slider
+  section: 6 viewport toolbar
+  label: Zoom level
+  group: Viewport toolbar
+  when: sprite
+- id: viewport_zoom_in
+  role: face_button
+  section: 6 viewport toolbar
+  label: Zoom in
+  icon: 'ui:glyph.plus'
+  group: Viewport toolbar
+  when: sprite
+- id: canvas
+  role: surface
+  section: 6 canvas
+  label: Canvas
+  group: Viewport
+  when: sprite
+- id: layer_visibility
+  role: face_button
+  section: 5 timeline layer rows
+  label_re: (Hide|Show) .+
+  icon_re: 'ui:glyph\.(eye|eye_closed)'
+  group: Timeline
+  when: sprite
+- id: layer_lock
+  role: face_button
+  section: 5 timeline layer rows
+  label_re: (Unlock|Lock) .+
+  icon_re: 'ui:glyph\.(lock|unlock)'
+  group: Timeline
+  when: sprite

@@ -1,0 +1,80 @@
+- id: DEF-EDIT-R1-009
+  status: resolved
+  resolution_evidence: "model.md section 7 (type:ConflictKind, ViewChanged) now names every input of view_hash(binding): view, camera, projection, sprite id, sprite colour mode and render source identity (ADR-0512 section 2); view_hash in model.md section 9.1 is unchanged and excludes frame count and palette. reconciliation.md section 2 (Pixel rule, new paragraph) reuses ViewChanged for sprite id, colour mode and render source identity changes and states that clip time and frame count do not change view_hash. requirements-behaviour.md adds AC-EDIT-018.5 (sprite id parks), AC-EDIT-018.6 (colour mode parks; conflict.keep refused with err:override.pixel_mode_mismatch while the modes differ), AC-EDIT-018.7 (render source asset, pose or clip id parks; clip time does not) and AC-EDIT-018.8 (palette entry change without reorder moves nothing). tests.md TEST-EDIT-029 verifies AC-EDIT-018.1 to 018.8 with method property."
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-018
+  status: resolved
+  resolution_evidence: "Entry identity is (ReplicaId, u64) per ADR-0509 (model.md section 3, OverrideEntryKey, next_entry_key per replica). New file merge.md gives the DiffKey paths of layers, layer fields, entries (segment Key(OverrideEntryKey)) and conflicts (section 1), and the three-way merge rule (section 2: layers by Id, fields, next_entry_key as per-replica maximum, entries by key, both-sided differences reported as merge conflicts, two Pixel entries for one (binding, frame) reported, conflict records recomputed by reconciliation). model.md section 3 points to merge.md. requirements-behaviour.md adds REQ-EDIT-027 with AC-EDIT-027.1 (two replicas adding entries to one layer merge without collision), AC-EDIT-027.2 (both-sided differences and pixel uniqueness reported) and AC-EDIT-027.3 (symmetry). tests.md adds TEST-EDIT-053 (property) verifying all three. _interfaces.md row PER-1 is rewritten to refer to merge.md; the DiffKey acceptance is requested as DEF-PER-R2-490."
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-027
+  status: resolved
+  resolution_evidence: "Behaviours without criteria now have them: err:override.output_unavailable (AC-EDIT-023.4, TEST-EDIT-035); qry:override.layer_list and layer_get (AC-EDIT-016.3, TEST-EDIT-054); Clear pixel mode (AC-EDIT-009.5, TEST-EDIT-050); informational SurfaceStretched (AC-EDIT-013.5, TEST-EDIT-021); disabled pixel layer (AC-EDIT-001.4, TEST-EDIT-002); palette remap of a parked entry (AC-EDIT-010.4, TEST-EDIT-048); MAX_CONFLICTS (AC-EDIT-023.3, TEST-EDIT-035). Method alignment in tests.md: TEST-EDIT-039 now verifies only AC-EDIT-016.2 (integration; INV-EDIT-001 stays with TEST-EDIT-002, property); TEST-EDIT-042 verifies only AC-EDIT-017.1 (integration); TEST-EDIT-043 verifies AC-EDIT-013.6 and AC-EDIT-014.7, two new integration criteria for the worked-example failure branch (requirements-behaviour.md); TEST-EDIT-045 verifies only AC-EDIT-022.1 (replay); TEST-EDIT-046 has method property for AC-EDIT-005.1 and INV-EDIT-008. TEST-EDIT-053 is added (property) so the 047 to 059 range has no gap. AC-EDIT-010.3 is verified by TEST-EDIT-047 (static-analysis) and AC-EDIT-021.1 by TEST-EDIT-056 (unit), with AC-EDIT-021.2 on TEST-EDIT-033 (golden-image)."
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-029
+  status: resolved
+  resolution_evidence: "model.md section 4 has no numbered heading: '### 4.5 Node addition and removal are not overrides in version 1' is now unnumbered, and the reference to model.md section 4.5 in _interfaces.md contract issue 5 names the heading. model.md '### 5.3 Why ids, not positions' is unnumbered (section 5 has no 5.1 or 5.2). The dangling references are gone: no PixelAnchor type or section 5.1 remains in model.md (PixelEdit carries no anchor copy, ADR-0512 section 3); no model.md section 5.2 or 4.3 is cited; worked-example.md no longer cites 4.3; 'R20' does not appear in reconciliation.md. requirements-model.md REQ-EDIT-006 cites the Falloff of model.md section 4 instead of section 4.1."
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R1-030
+  status: resolved
+  resolution_evidence: "model.md section 4: PixelEdit has no binding or frame (the anchor EditAnchor::Pixel is the single source) and SurfaceRect has no part (the anchor Surface part is the single source). worked-example.md section 2.2 constructs SurfaceRect without part (rect: SurfaceRect { u0, v0, u1, v1 }). requirements-model.md INV-EDIT-011 no longer requires a rectangle part; the corner equality (rect.u0, rect.v0 equal the anchor u and v) is the only duplicate and is justified in model.md section 4 as the one contracts section 17 rule 2 exception, because composition reads only the payload (precedence.md section 3.2 step 4). Conflict layer and entry are references to the entry, stated in model.md section 7 (not copies of its data)."
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-EDIT-R2-343
+  status: open
+  resolution_evidence: "_interfaces.md row ART-1 now states the index stability rule (ART ADR-0427, REQ-ART-034, INV-ART-011): cmd:artdir.set_palette returns no index map and calls no remap, and ArtDirectionView (rendering/art-direction/model.md) is the input type of effective_asset and reconcile_document. The remap caller is RAS-2 in _interfaces.md: every RAS cmd:palette.* command returning a PaletteIndexMap (for example cmd:palette.sort) runs remap_pixel_payloads in its transaction. New decision ADR-0516 replaces the caller named in ADR-0512 section 4. precedence.md section 7.2 palette rows are rewritten to match (RAS reorder remaps; ART slot change moves no index). reconciliation.md remap comment names the RAS callers. Cross-area request for RAS is DEF-RAS-R2-490."
+  resolved_by: integ-r2-edit
+  reviewed_by: ""
+  confirm_note: "errors.md line 97 (err:override.palette_remap_invalid) still names the ART palette commands as the callers of remap_pixel_payloads. ADR-0516 and _interfaces.md RAS-2 make the RAS cmd:palette.* commands that return a PaletteIndexMap the only callers. Change that cell to name them (RAS-2)."
+- id: DEF-ARCH-R2-109
+  status: resolved
+  resolution_evidence: "reconciliation.md section 1 names the function that ARCH's post-transition entry edit.reconcile calls: pub fn edit_reconcile(state: AppState, ctx: &CommandContext) -> Result<(AppState, Vec<Effect>), CommandError>, which builds ReconcileInput from the state, calls reconcile_document with ctx.replica and state.project.id_counters, and refuses with err:override.limit_exceeded on conflict_limit_exceeded. _interfaces.md row ARCH-1 names the same signature as ARCH transition.md section 2.5 and records the function as Provided by EDIT (fn edit_reconcile in the Provides row)."
+  resolved_by: integ-r2-edit
+  reviewed_by: confirm-r2-edit
+- id: DEF-PER-R2-490
+  documents: [persistence/diff-merge.md, editor/non-destructive/merge.md, editor/non-destructive/model.md]
+  description: "EDIT's override entries are identified by OverrideEntryKey, a composite of ReplicaId and a per-replica counter (model.md section 3, ADR-0509). diff-merge.md section 1.1 accepts only typed ids and field names as DiffKey segments, so an entry has no segment form. EDIT's merge rule (editor/non-destructive/merge.md, REQ-EDIT-027) needs the entry path [Field(overrides), Id(layer), Field(entries), Key(entry)]."
+  severity: high
+  subsystem: PER
+  required_resolution: "Accept a composite key segment Key(OverrideEntryKey) in the DiffKey and PathSegment definitions (text form and canonical encoding stated in diff-merge.md section 1.1), with ordering by its derived lexicographic order, and state that a merge of entries under one layer follows editor/non-destructive/merge.md section 2 (keyed merge, both-sided differences as merge conflicts, pixel-uniqueness conflicts)."
+  raised_by: integ-r2-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-GEO-R2-490
+  documents: [geometry/vectors-transform.md, editor/non-destructive/bake.md, editor/non-destructive/_interfaces.md]
+  description: "A bake of an Object transform override stores NodeTransform::Trs when the composed Affine3 is exactly a TRS transform, and Affine otherwise (rulings-r1 R4.7, ADR-0515, bake.md section 4.1). The rule needs a defined exact decomposition, and vectors-transform.md defines Affine3::from_transform and compose but no decomposition."
+  severity: high
+  subsystem: GEO
+  required_resolution: "Define Affine3::decompose_exact(m: &Affine3) -> Option<Transform>, returning Some(t) only when Affine3::from_transform(&t) equals m bit for bit (using only the operations of contracts section 10), with an acceptance criterion that covers pure TRS inputs (Some), a shear input and a non-uniform scale under rotation (None), and a cited test ID."
+  raised_by: integ-r2-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RAS-R2-490
+  documents: [raster/palette.md, editor/non-destructive/reconciliation.md, editor/non-destructive/_interfaces.md]
+  description: "Pixel overrides of an Indexed sprite store palette indices (ADR-0512). When cmd:palette.sort or another cmd:palette.* command reorders the sprite palette, EDIT's remap_pixel_payloads must run inside the same transaction, before reconciliation (ADR-0512 section 4, ADR-0516). palette.md does not name this call."
+  severity: high
+  subsystem: RAS
+  required_resolution: "State in palette.md that every cmd:palette.* command returning a PaletteIndexMap (cmd:palette.sort, cmd:palette.import and the other reordering commands) calls EDIT's remap_pixel_payloads(document, M) in its transaction, stores the result in the same revision, and refuses with err:override.palette_remap_invalid when M is not total. Name the call as RAS-2 in its interfaces file and add a test that checks a sort on an Indexed sprite with a pixel entry."
+  raised_by: integ-r2-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R2-490
+  documents: [editor/non-destructive/worked-example.md, editor/non-destructive/_interfaces.md]
+  description: "EDIT's worked example and requirements cite a creature-synthesis scenario from brief section 21 as a scenario identifier, requested as SCN-1 (_interfaces.md, row SCN-1). The reference-scenarios directory has no scenario file, so no SCN identifier exists for it."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Define the creature-synthesis scenario (brief section 21) as an SCN-NN identifier in reference-scenarios/ with the fields Actors, Preconditions, Steps and Expected result (identifiers.md section 4), so that editor/non-destructive/worked-example.md can cite it by its identifier."
+  raised_by: integ-r2-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

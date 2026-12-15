@@ -1,0 +1,1090 @@
+- id: DEF-UI-R1-300
+  documents:
+  - frontend/panels/common.md
+  - frontend/panels/_interfaces.md
+  - decisions/ADR-0972.md
+  - frontend/index.md
+  description: 'common.md section 2 derives Loading from frames: rule 1 shows the indicator after LOADING_SHOW_DELAY_MS = 150 ms ''in frames at the application''s frame rate, 9 frames at 60 Hz''; type:PanelDataState
+    carries Loading { since_frame: u64 }; REQ-UI-305 / AC-UI-305.1 test the indicator on ''the 160 ms frame''; _interfaces.md sections 9 and 14 repeat frame counts. ADR-0972 and frontend/index.md section
+    2 rule 4 require that every visible state is a pure function of (AppState, now) with now taken from the last Tick, and that frame timing never changes a visible state. A frame-counted delay makes the
+    indicator depend on frame rate.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Replace since_frame with a Tick-based since: Timestamp read from qry:app.status, define the 150 ms delay in Tick time, restate AC-UI-305.1 as a unit test over scripted Tick values,
+    and delete the frame-rate wording from common.md sections 2 and 14 and _interfaces.md section 14.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: common.md, _interfaces.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added
+    for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-301
+  documents:
+  - frontend/panels/common.md
+  - frontend/panels/asset-browser.md
+  - frontend/panels/generator-graph.md
+  - frontend/panels/ik-targets.md
+  - frontend/panels/palettes.md
+  - frontend/panels/physics-parameters.md
+  - frontend/panels/animation-timeline.md
+  - frontend/panels/animation-curves.md
+  - frontend/panels/materials.md
+  - frontend/panels/tilesets.md
+  - decisions/ADR-0961.md
+  description: common.md section 5 rule 1 says a row is displayed as selected if and only if its target is in selection.items and 'nothing else marks a row as selected'; REQ-UI-308 and INV-UI-301 say the
+    same. Yet asset-browser.md ('panel-local highlight ... 1 selected (panel only)'), generator-graph.md ('editor only'), palettes.md, ik-targets.md, physics-parameters.md, animation-timeline.md ('timeline
+    only'), animation-curves.md ('curves only'), materials.md and tilesets.md keep a second selection outside selection.items. ADR-0961 allows such a local highlight only as an interim for kinds missing
+    from SelectionTarget, which the file's invariant does not allow. The asset browser's Rename ('exactly one asset selected'), Delete and Duplicate rules and the common.md section 6 right-click rule (one
+    selection.set makes the row the only selected item) cannot run for these local sets.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Either list in common.md section 5 the exact kinds allowed a labelled local set until CR-2 is accepted and amend REQ-UI-308, INV-UI-301 and ADR-0961 to match, stating how the local
+    set is reconciled with selection.items on every change; or make accepted CR-2 variants a blocking prerequisite for each affected panel. In both cases state the right-click and context-menu rule for
+    local-only kinds. Confirm r1: specval still reports type:LocalAction, type:LocalSelection, type:LocalKind and type:LocalTarget as undefined at frontend/panels/_interfaces.md line 18; common.md section
+    5 defines them only as Rust code blocks without identified type headings, so they need type identifiers in common.md. [R2 confirm: Not confirmed. The 5.4 table (common.md) and CR-2 (_interfaces.md)
+    say Frame, Cel, Body and IkChain are absent from SelectionTarget, but frontend/interactions/selection-commands.md section 1 already defines SelectionTarget::Frame, Cel, Body and Chain. ADR-0986 limits
+    the local selection to kinds outside SelectionTarget and rulings-r1 R4.4 requires Frame and Cel in it, so animation-timeline.md, frame-cel-management.md, physics-parameters.md (Body) and ik-targets.md
+    (IkChain) must use selection.items for those kinds, and 5.4 and CR-2 must drop them. physics-parameters.md also names collider rows as a local selection, but 5.4 has no Collider kind although SelectionTarget
+    already has Collider. The CellRef id type of Cel also differs from SelectionTarget::Cel { layer, frame }.]'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'frontend/panels/common.md: section 5 rule 2 (Shift-click is Range), rule 4 (kinds SelectionTarget has always use selection.items), rule 6 (SELECTION_ITEMS_MAX = 4 096, err:selection.limit_exceeded),
+    new rule 7 (reconciliation with selection.items on every change), section 5.4 (ten local kinds: Asset, Tag, Key, Socket, Constraint, Material, PaletteEntry, Tile, Tileset, GenNode), section 5.5 (LocalKind,
+    LocalTarget without Frame, Cel, Body, IkChain, Brush). frontend/panels/common-requirements.md: REQ-UI-308 and AC-UI-308.2, INV-UI-301 cite the reconciliation rule. Per-panel selection sections changed:
+    frontend/panels/animation-timeline.md, frontend/panels/frame-cel-management.md, frontend/panels/ik-targets.md, frontend/panels/physics-parameters.md, frontend/panels/skeleton-hierarchy.md, frontend/panels/brushes.md.
+    The ADR-0961 register amendment is raised as DEF-UI-R3-664; the requested variants as DEF-UI-R3-660. Local kinds now name the allowed local sets exactly; the right-click rule for local-only kinds is
+    common.md section 6 and section 5.5 rule 4.'
+  resolved_by: conv-r3-ui-panels
+  reviewed_by: confirm-r3-ui-panels
+- id: DEF-UI-R1-302
+  documents:
+  - frontend/panels/common.md
+  - frontend/panels/_interfaces.md
+  - frontend/interactions/selection-commands.md
+  - frontend/accessibility/keyboard-focus.md
+  description: 'common.md section 5 rule 2 maps plain click, Ctrl-click and Shift-click to cmd:selection.set, cmd:selection.toggle and cmd:selection.range, and _interfaces.md CR-3 asks for set, toggle,
+    range and clear. specval reports cmd:selection.toggle and cmd:selection.range as undefined (_interfaces.md line 77). interactions/selection-commands.md already defines cmd:selection.set with payload
+    { items, mode: Replace | Add | Remove | Toggle }, cmd:selection.clear, cmd:selection.select_all and cmd:selection.remove_missing; keyboard-focus.md maps Space to selection.set Toggle and Shift+Up/Down
+    to selection.set Add. The panel files request verbs that the interactions owner has already replaced.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Rewrite common.md section 5 and CR-3 to use cmd:selection.set with the SelectionMode values of selection-commands.md section 1 (click Replace, Ctrl-click Toggle, Shift-click Add
+    of the computed range), delete the toggle and range verbs, and check every panel''s selection sentences against that definition. Confirm r1: specval still reports cmd:selection.toggle and cmd:selection.range
+    as undefined at frontend/panels/_interfaces.md lines 108-109; the withdrawn note still names them in backticks, so the verbs must be removed from that file, not only marked unused.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: frontend/panels/_interfaces.md CR-3 now names only cmd:selection.set with the Replace, Toggle and Add modes, plus cmd:selection.clear, cmd:selection.select_all, cmd:selection.remove_missing
+    and qry:selection.get, and states that the panels have no separate toggle or range verb; the toggle and range identifiers are no longer written in backticks anywhere in frontend/panels/. frontend/panels/common.md
+    section 5 rule 2 and scene-hierarchy.md Selection use the same mapping (plain click Replace, Ctrl-click Toggle, Shift-click Add of the range).
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-303
+  documents:
+  - frontend/panels/transform-inspector.md
+  - frontend/panels/common.md
+  - frontend/interactions/selection-commands.md
+  description: transform-inspector.md (Selection) says a multi-selection shows 'the primary item (the most recently selected, held in the selection order)'. common.md section 5 defines selection.items as
+    OrdSet<SelectionTarget>, whose iteration order is the Ord order of the targets, not insertion order, so 'selection order' cannot be read from it. interactions/selection-commands.md section 1 already
+    defines primary as UiState.selection_primary, returned in SelectionView.primary and derived by a stated rule. REQ-UI-353 and AC-UI-353.1 rely on the same undefined notion.
+  severity: high
+  subsystem: UI
+  required_resolution: Replace 'the most recently selected, held in the selection order' with the SelectionView.primary value of selection-commands.md section 1 (read through qry:selection.get), and state
+    what the panel shows and sends when primary is None while items is not empty.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: transform-inspector.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986
+    added for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-304
+  documents:
+  - frontend/panels/transform-inspector.md
+  description: Rotation is stored as a quaternion and displayed with one decimal in degrees (REQ-UI-350). The 'Rotation convention' section says that editing one angle 'recomputes the quaternion from the
+    three edited values, so the other two keep their displayed values'. If the unedited angles are re-read from their displayed text, a rotation of 37.25 degrees (shown as 37.3) is silently rewritten to
+    37.3 on every edit of another axis. REQ-UI-351 round-trips quaternions and does not cover this path. The file does not say which value feeds the unedited axes.
+  severity: high
+  subsystem: UI
+  required_resolution: State that the panel keeps the exact Euler angles (or re-derives them from the stored quaternion with the section's algorithm, within the 1e-12 bound) for the unedited axes and uses
+    the displayed text only for the edited field; add an AC that editing Z of a stored rotation with X = 37.25 degrees leaves X exactly unchanged.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: transform-inspector.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-305
+  documents:
+  - frontend/panels/transform-inspector.md
+  - architecture/contracts.md
+  description: 'The rotation convention gives the order (intrinsic Z, then Y, then X) and says conversion ''uses atan2 through eidovra-math'', but gives no extraction formulas: the middle angle, the atan2
+    arguments of the outer angles, the quaternion component order and sign convention, and the gimbal branch. The lock is stated at |theta y| = 90 degrees while REQ-UI-351 covers |theta y| < 89.9 degrees,
+    leaving the band from 89.9 to 90 degrees undefined. contracts.md section 17 rule 6 requires algorithms to be named precisely.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Give the quaternion-to-Euler and Euler-to-quaternion formulas for intrinsic ZYX order with the component convention, the clamping of the middle angle, the exact gimbal branch, the
+    band behaviour between 89.9 and 90 degrees, and an AC for that band.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: transform-inspector.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-306
+  documents:
+  - frontend/panels/generation-parameters.md
+  - synthesis/commands.md
+  description: generation-parameters.md sends cmd:generator.instance_set_params 'with only the changed key' (REQ-UI-341, AC-UI-341.1), resets one parameter with 'the key set to the default' (Controls) and
+    'Remove the override' (context menu), and clears all overrides with 'an empty override set'. synthesis/commands.md defines the payload as InstanceSetParams { document, instance, set, unset }, where
+    unset names parameters that return to their default. The panel never builds an unset list, and 'an empty override set' is not a field of the payload. Setting a key to its default and removing the override
+    are different results under the owner's definition.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Specify each control''s payload in SYN''s shape: a field commit sends set with one key; a parameter reset sends unset with that key; the header reset sends unset with every overridden
+    key. Replace the ''empty override set'' wording and make AC-UI-341.1 and AC-UI-342.1 assert the set and unset fields.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: generation-parameters.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added
+    for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-307
+  documents:
+  - frontend/panels/generation-parameters.md
+  description: 'The version drop-down (cmd:generator.instance_set_version) changes which parameter declarations apply, but the file defines nothing for overrides whose keys do not exist in the new version
+    or whose declared default changed. It also does not say how the status text ''v2 available: 1 difference'' is computed (which declarations are compared, and whether a changed default counts).'
+  severity: medium
+  subsystem: UI
+  required_resolution: State whether orphaned overrides are kept, shown in a separate group with a reason, or removed through a dry run first; define the difference count as a rule over declarations (added,
+    removed, changed default); add AC coverage for a version change with an orphaned override.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: generation-parameters.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added
+    for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-308
+  documents:
+  - frontend/panels/generation-parameters.md
+  - architecture/contracts.md
+  description: The status line shows 'generated, derived key 9f3c...  12 ms (last run)'. contracts.md section 8 and section 2 rule 5 forbid the core from reading a clock, and no qry:generator.* result named
+    by this file carries a duration. The file does not name the source of the 12 ms (job receipt, boundary sampler or Timestamp metadata), so the value cannot be produced or tested as written.
+  severity: medium
+  subsystem: UI
+  required_resolution: Name the field of qry:generator.output or of the job receipt that carries the duration and the owner that records it, or remove the duration from the status line; add the field to
+    REQ-UI-343's acceptance criterion.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: generation-parameters.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added
+    for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-309
+  documents:
+  - frontend/panels/scene-hierarchy.md
+  - frontend/panels/transform-inspector.md
+  - environments/commands-scene.md
+  description: 'scene-hierarchy.md maps the eye toggle to cmd:scene.object_update with visible, rename to object_update with name, and drag reorder to object_update with order. transform-inspector.md maps
+    scene-object transform edits to object_update with transform. environments/commands-scene.md defines cmd:scene.object_update as replacing the whole authored object, with payload { project, document,
+    scene, object, value: SceneObjectValue } and no field patch. SceneObjectValue has no order field at all (its fields are name, content, transform, ground_snap, ground_offset_m, seed, visible, band_override,
+    collider, interactive), so the drag-reorder and Alt+Up/Down controls have no owner-defined payload. The field-only pattern of REQ-UI-326 holds for layers only, because ASE defines a LayerPatch.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Rewrite the scene-hierarchy and scene-object transform controls as whole-value replacements built from qry:scene.inspect_object, naming the precondition the command takes; remove
+    the ''order'' payload or make the reorder depend on an ENV command that defines order (see ENV finding); restate REQ-UI-332 and AC-UI-332.1 to match. Confirm r1: cmd:scene.object_move is undefined in
+    environments/commands-scene.md and specval reports it at frontend/panels/scene-hierarchy.md line 53 and frontend/panels/asset-browser.md line 48; ENV-300 is still open, so the reorder depends on a command
+    ENV has not defined.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'frontend/panels/scene-hierarchy.md: the Controls section states that object edits replace the whole SceneObjectValue read through qry:scene.objects (not the effective qry:scene.inspect_object,
+    which would bake in overrides and grounding); the Eye and Name rows send cmd:scene.object_update with value = the authored value with the one field replaced; the drag and Alt+Up / Alt+Down rows send
+    cmd:scene.object_move { object, index }, which environments/commands-scene.md defines with Scene::object_order (the earlier order field on SceneObjectValue is not used); REQ-UI-332 and AC-UI-332.1 restated
+    to match. frontend/panels/transform-inspector.md (Data source, Controls rows for translation, rotation, scale and reset, and the paragraph after the controls) and frontend/panels/properties-inspector.md
+    (Controls) use the same whole-value rule. frontend/panels/_interfaces.md C-26 now names ENV''s cmd:scene.object_move and records that cmd:scene.object_add takes no index, so a drop is add then move.'
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-310
+  documents:
+  - frontend/panels/scene-hierarchy.md
+  - frontend/panels/common.md
+  description: common.md section 9.3 says a list is 'never silently truncated', and REQ-UI-309 virtualizes a list of 65 536 rows. scene-hierarchy.md REQ-UI-331 and AC-UI-331.1 instead show 512 rows of data
+    and the notice 'Showing first 512 of 65536', so the other 65 024 objects cannot be reached from the panel. The filter field is the only other access path and the file does not say that it searches beyond
+    the first window.
+  severity: medium
+  subsystem: UI
+  required_resolution: Make the object list page through the paged qry:scene.objects result (ENV's Page with an after cursor) so every object is reachable by scrolling, or state the search path that reaches
+    objects beyond the first window; restate REQ-UI-331 and the section 9.3 limit so they agree.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: scene-hierarchy.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added
+    for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-311
+  documents:
+  - frontend/panels/common.md
+  - frontend/panels/scene-hierarchy.md
+  - frontend/panels/ik-targets.md
+  - frontend/panels/layer-hierarchy.md
+  description: ContextMenuEntry.LocalAction has four values (ExpandAll, CollapseAll, ResetColumns, ResetPanel) and PanelLocalState has five fields (filter, scroll_row, collapsed, column_widths_px, tab).
+    scene-hierarchy.md adds 'Show only selected (local view filter)', ik-targets.md 'Show reach (local toggle)', and layer-hierarchy.md 'Properties (opens the properties panel)'. None maps to a LocalAction
+    or to a PanelLocalState field, so where the state lives, whether it persists with the layout, and how REQ-UI-307 applies to it are undefined.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the needed LocalAction variants and PanelLocalState fields (for example show_selected_only and show_reach) to common.md sections 3 and 6, or make each entry a named command; list
+    the new values in the affected files' ACs.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: common.md, scene-hierarchy.md, ik-targets.md, layer-hierarchy.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area
+    identifier is needed; ADR-0986 added for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-312
+  documents:
+  - frontend/panels/performance-profiling.md
+  - frontend/panels/_interfaces.md
+  - decisions/ADR-0967.md
+  - decisions/ADR-0972.md
+  description: performance-profiling.md REQ-UI-444 and AC-UI-444.1 derive the 'sampler stopped' header from elapsed wall-clock time ('2 000 ms without samples') inside the panel. ADR-0972 and frontend/index.md
+    section 2 rule 4 require visible state to be a function of AppState and the last Tick. The frame-time data comes from qry:perf.frames and qry:render.pass_timings, which specval reports as undefined
+    (_interfaces.md lines 84 and 85). The 'Pause sampler' control is described as a host call, which is neither a command nor an identified effect, so ADR-0967's 'only writes are' list is not complete.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Make the stale state a Tick-derived value (the boundary reports its last sample time through a command or EffectResult that is recorded in UiState and compared with now); name the
+    frame-time and pass-timing data sources through the channel ARCH defines (see the ARCH finding); turn ''Pause sampler'' into a command or an identified effect and add it to ADR-0967''s write list. Confirm
+    r1: qry:perf.frames, qry:render.pass_timings and cmd:ui.sampler_pause are still undefined (specval, frontend/panels/performance-profiling.md lines 32, 34, 60); ARCH-300 is open, so the boundary-status
+    channel and the named data sources do not exist yet.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'frontend/panels/performance-profiling.md: the sampler-stopped state is a function of the Tick time (REQ-UI-444, AC-UI-444.1 and AC-UI-444.2: last_tick minus last_sample against SAMPLER_STALE_MS,
+    with last_sample from the boundary-status channel, DEF-ARCH-R1-300); render.pass_timings is now defined by REN (rendering/commands.md); cmd:ui.sampler_pause {paused: bool} is the only write of the Pause
+    control. The Jobs list is a top-level panel (ui:panel.jobs, section ''ui:panel.jobs'' of performance-profiling.md), so the performance panel has no tabs. Still open and raised: qry:perf.frames is undefined
+    (DEF-PERF-R2-910); cmd:ui.sampler_pause must be defined and added to ADR-0967''s write list by the UI shell (DEF-UI-R2-911), because ADR-0967 is outside this area''s writable files.'
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-313
+  documents:
+  - frontend/panels/mcp-operations.md
+  description: The footer reads '2 sessions · 0 pending approvals', but the panel defines no approval list, no approve or deny control, and no state for a pending request. REQ-UI-446 and AC-UI-446.1 refer
+    to 'the grants dialog' (three capabilities granted in one dialog), but the file gives no layout, controls, default or confirmation for that dialog. REQ-UI-448 covers only revoke all and close session.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define the pending-approval list (its data source, the command that approves or denies with its payload) and the grants dialog's layout, controls and commands; or remove the approval
+    count from the footer.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: mcp-operations.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-314
+  documents:
+  - frontend/panels/revision-history.md
+  - frontend/panels/agent-changes.md
+  - frontend/panels/_interfaces.md
+  - persistence/commands-history-revision-branch.md
+  description: revision-history.md names cmd:history.jump; PER defines cmd:history.goto (persistence/commands-history-revision-branch.md line 42), and specval reports cmd:history.jump as undefined (revision-history.md
+    line 42). agent-changes.md and _interfaces.md CR-1 name cmd:branch.promote and cmd:branch.discard; PER defines cmd:branch.fast_forward (payload { document, source, target, expected_head }) and cmd:branch.delete.
+    revision-history.md and CR-1 also state that these commands 'are not yet defined in this specification', although PER defines them. The three panel files reference names that do not exist.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Rename the references to cmd:history.goto, cmd:branch.fast_forward (with its expected_head field) and cmd:branch.delete; state that CR-1 is satisfied by PER''s existing definitions;
+    remove the ''not yet defined'' statements. Confirm r1: frontend/panels/_interfaces.md lines 69-71 still reference cmd:branch.promote, cmd:branch.discard and cmd:history.jump, which specval reports as
+    undefined; the renames to cmd:branch.fast_forward, cmd:branch.delete and cmd:history.goto must be made there too.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'frontend/panels/_interfaces.md CR-1 names the PER definitions the panels use: cmd:branch.fast_forward (payload with expected_head), cmd:branch.delete, cmd:history.goto and the rest
+    of C-18, and states that CR-1 is satisfied by them with no request open; the earlier names are no longer written in backticks. frontend/panels/agent-changes.md (Accept and Reject rows) uses cmd:branch.fast_forward
+    and cmd:branch.delete; frontend/panels/revision-history.md uses cmd:history.goto throughout. No ''not yet defined'' statement remains in frontend/panels/.'
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-315
+  documents:
+  - frontend/panels/project-explorer.md
+  - persistence/commands-project-document.md
+  description: The close-with-prompt flow (REQ-UI-317, AC-UI-317.1) offers Save, but the panel names no save command; PER defines cmd:project.save and no document-level save. The 'No project is open' state
+    has Open and New buttons with no command, although PER defines cmd:project.open and cmd:project.new. The closed-project row 'Other.eidp (closed)' has no open action and no state. REQ-UI-317 does not
+    say which project or document a Save applies to, nor whether Save runs before cmd:document.close.
+  severity: medium
+  subsystem: UI
+  required_resolution: Name cmd:project.save for the Save choice and state whether it runs before cmd:document.close in one transaction; map the Open and New buttons to cmd:project.open and cmd:project.new;
+    define the command sent by a click on a closed project row.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: project-explorer.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-316
+  documents:
+  - frontend/panels/project-explorer.md
+  - editor/aseprite/structure/sprite.md
+  description: 'ui:panel.new_sprite collects name, width, height, colour mode and a background of ''Transparent or Background layer'', and sends cmd:sprite.create. The owner''s payload is SpriteCreate {
+    document: Id<Document>, name, size, colour_mode, pixel_ratio, background: Option<Rgba8> }. The panel does not supply the target document, has no pixel_ratio field, and treats background as a layer choice
+    where the owner takes an optional colour. For Indexed mode the panel does not say which palette is used. The explorer''s ''+ New sprite'' creates a ''sprite document'', but no command that creates a
+    document is named (PER defines cmd:document.create).'
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the target document (through cmd:document.create first, in one transaction, or as an explicit choice); add pixel_ratio and map background to Option<Rgba8>; state the palette source
+    for Indexed mode; name the err:sprite.invalid_name and err:sprite.invalid_size display rules and AC coverage.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: project-explorer.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-317
+  documents:
+  - frontend/panels/asset-browser.md
+  description: 'Dragging an asset onto ''a scene (scene hierarchy or viewport)'' sends cmd:scene.object_add, but neither the drag rule nor REQ-UI-313 says which scene receives the object when the document
+    or project has several scenes, and the command needs a scene id. The Layout shows a ''Sort: Name'' control that is not in the Controls table, and AC-UI-311.1 sorts by (tab index, name, id) with no control
+    that changes the order.'
+  severity: medium
+  subsystem: UI
+  required_resolution: State the target-scene rule (the drop target's scene, else the active scene, else refuse with a message); add the sort control to Controls as view-only state or give it a command;
+    align AC-UI-311.1 with the control.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: asset-browser.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-318
+  documents:
+  - frontend/panels/project-explorer.md
+  description: The Data source says library counts are 'read on expansion only', but the Layout shows counts on collapsed rows ('> Palettes (2)', '> Materials (5)', '> Generators (7)', '> Export profiles
+    (1)'). Both statements cannot hold.
+  severity: low
+  subsystem: UI
+  required_resolution: Either show the counts only after expansion, or read the counts for the collapsed group rows and say so in the Data source; make the Layout and the rule agree.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: project-explorer.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-319
+  documents:
+  - frontend/panels/document-hierarchy.md
+  description: AC-UI-320.1 says 'the groups shown are the first six groups in that order with counts 2, 1, 3, 2, 1 and the Scenes group absent'. The ordered list of six groups includes Scenes, which must
+    be absent, and only five counts are given. The criterion cannot be satisfied as written.
+  severity: medium
+  subsystem: UI
+  required_resolution: Restate AC-UI-320.1 with the five shown groups in order with their counts (Assets 2, Sprites 1, Generator instances 3, Override layers 2, Export profiles 1) and state that the Scenes
+    group is omitted because it is empty.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: document-hierarchy.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-320
+  documents:
+  - frontend/panels/document-hierarchy.md
+  - data-model/commands-node.md
+  description: A drag onto a node sends cmd:node.reparent and a drag within a child list sends cmd:node.reorder. data-model/commands-node.md defines node.reparent as { project, document, asset, node, new_parent,
+    index } and node.reorder as { project, document, asset, node, index }. The panel never states the index (the drop position among siblings, or the append position when dropped onto a node). Its Duplicate
+    entry names a 'cmd:node.create copy form' that DATA does not define.
+  severity: medium
+  subsystem: UI
+  required_resolution: State how the drop index is computed from the pointer position, including the drop-onto-node case; replace the 'copy form' of node.create with the defined payload or with cmd:asset.duplicate
+    for asset rows and a stated node-copy path for node rows.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: document-hierarchy.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-321
+  documents:
+  - frontend/panels/generator-graph.md
+  - decisions/ADR-0963.md
+  description: The Text tab 'stays fully functional' while the graph is read-only. REQ-UI-338 requires the text to equal qry:generator.format after every edit. The file does not say whether the Eidos text
+    can be edited, which command commits a text edit, how a parse error is shown, or whether a text edit produces graph edits. ADR-0963 says the editor never writes source text itself, so 'fully functional'
+    leaves a write path undefined.
+  severity: medium
+  subsystem: UI
+  required_resolution: Make the Text tab read-only, or define the text edit command (synthesis/commands.md's whole-source command, cmd:generator.replace_source, is the existing candidate), its error display,
+    and its interaction with the read-only fallback of REQ-UI-339.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: generator-graph.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-322
+  documents:
+  - frontend/panels/generator-graph.md
+  description: Arrow keys 'move focus between nodes along the nearest node in that direction' with no distance metric, angular limit or tie rule. The canvas has no node or wire limit, no culling rule for
+    off-screen wires (every wire is a cubic Bezier drawn each frame), and no virtualization rule, although the graph is zoomable and pannable without bounds. The F (fit) action on an empty graph is not
+    defined.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define the directional neighbour rule (for example the nearest node by Euclidean distance inside a stated cone, with a tie rule by key order), a node and wire count limit with its
+    notice, an off-screen culling rule, and the behaviour of F on an empty graph; add AC coverage for each.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: generator-graph.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-323
+  documents:
+  - frontend/panels/generator-graph.md
+  - frontend/panels/common.md
+  description: The Pan and zoom table lists Ctrl+0 as the zoom-100 shortcut, while the Native and browser section says the browser reserves Ctrl+0 (ADR-0903) and names Alt+0 as the alternative; the table
+    gives no alternative. Delete/Backspace is named in Editing but only Delete is in the Keyboard table. Tab and Enter are given new meanings inside the canvas (next port, start connection), which common.md
+    section 7 gives to focus movement and activation; REQ-UI-455 forbids a panel binding a key that section 7 assigns to another meaning.
+  severity: low
+  subsystem: UI
+  required_resolution: Show the browser alternative chord in the table, add Backspace to the Keyboard table, and state how Tab and Enter inside the canvas relate to the common section 7 meanings (or add
+    an explicit exception to REQ-UI-455).
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: generator-graph.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added
+    for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-324
+  documents:
+  - frontend/panels/generator-graph.md
+  - frontend/panels/palettes.md
+  - frontend/panels/common.md
+  description: common.md section 9.1 sets HIT_MIN = 22 px as the minimum interactive hit area on both axes. The generator graph port marker is 8 x 8 px and is the target of connect and disconnect drags;
+    palette swatches are 16 x 16 px on an 18 px pitch and receive clicks and drags. Neither file enlarges the hit area, so the minimum is not met.
+  severity: medium
+  subsystem: UI
+  required_resolution: Specify a hit area of at least 22 x 22 px for ports and swatches (an expanded hit rectangle around the drawn marker is sufficient) and add an AC that tests the hit test at the edge
+    of the drawn marker.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: generator-graph.md, palettes.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed;
+    ADR-0986 added for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-325
+  documents:
+  - frontend/panels/animation-timeline.md
+  description: REQ-UI-401 states that frame labels appear on every frame when the column is at least 24 px and otherwise every ceil(24 / column) frames. At column 16 this gives ceil(1.5) = 2, so labels
+    appear every second frame. AC-UI-401.1 says 'at 16, 24, 36, 48 px, labels appear on frames 1, 2, 3 ...', which contradicts the rule at 16 px.
+  severity: medium
+  subsystem: UI
+  required_resolution: Correct AC-UI-401.1 so that 16 px uses every second frame, or change the rule's threshold and state it; keep the 8 px and 12 px cases.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: animation-timeline.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-326
+  documents:
+  - frontend/panels/animation-timeline.md
+  description: The hit-test formula is frame = floor((x - name_col - origin) / column_w) with name_col = 128 px, but origin and grid_top are never given a value. AC-UI-400.2 expects x in [130, 145] to hit
+    frame 0 and x = 146 to hit frame 1 at column width 16 with origin 0; under the stated formula frame 1 begins at x = 144 (128 + 16), so the AC and the formula disagree by 2 px. AC-UI-400.1 places the
+    first cel at y = 60, which depends on grid_top, and the rows above the grid (toolbar, tag band, header) have no stated offsets.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define origin and grid_top as named constants with values in the metrics table; make AC-UI-400.1 and AC-UI-400.2 agree with the formula; state the pixel offset of every band above
+    the grid.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: animation-timeline.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-327
+  documents:
+  - frontend/panels/animation-timeline.md
+  - frontend/accessibility/keyboard-focus.md
+  - frontend/panels/common.md
+  - frontend/interactions/input-mapping.md
+  description: The timeline's Keyboard table binds Tab to show or hide the timeline, which conflicts with common.md section 7 (Tab moves focus) and with keyboard-focus.md's Tab focus cycling. It binds F2
+    to create a tag, while common.md section 7 and keyboard-focus.md line 137 give F2 the rename meaning. It binds Space to play or stop, while keyboard-focus.md line 98 gives Space the temporary Hand in
+    the canvas and line 133 gives Space the row-selection toggle in lists.
+  severity: medium
+  subsystem: UI
+  required_resolution: Move the show or hide toggle, the tag creation and play or stop to keys the shared keymap does not use, or add an explicit exception to common.md section 7 and REQ-UI-455; list the
+    resulting keymap entries and their conflict tests.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: animation-timeline.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986
+    added for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-328
+  documents:
+  - frontend/panels/animation-timeline.md
+  - decisions/ADR-0965.md
+  description: The zoom steps (8, 12, 16, 24, 36, 48 px per frame, ADR-0965) change column_w, but no zoom control, shortcut or menu entry appears in the Controls or Keyboard tables. The grid has no two-axis
+    virtualization rule (REQ-UI-309 covers one-dimensional lists only), no maximum frame or layer count, and no statement of what the panel shows for a sprite with thousands of frames.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the zoom control with its keys and command or view-only binding; state a two-axis window rule (rows and columns rendered from a ListWindow on each axis) with an AC; state the
+    frame and layer limits (or cite the ASE limits) with the notice shown when they are exceeded.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: animation-timeline.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-329
+  documents:
+  - frontend/panels/animation-curves.md
+  description: AC-UI-406.1 says a drop at 0.4792 s stores 479 167 microseconds on a 1/24 s grid. 0.4792 x 24 = 11.5008, which rounds to grid index 12, i.e. 0.5 s = 500 000 microseconds; 479 167 is not a
+    multiple of 1/24 s. The Snap rule also gives the grid step as 41 666 microseconds while stating rounding to whole microseconds, which gives 41 667.
+  severity: medium
+  subsystem: UI
+  required_resolution: Recompute AC-UI-406.1 (0.4792 s snaps to 500 000 microseconds; 0.4583 s snaps to 458 333 microseconds) and state the grid step with its rounding rule, so that every expected value
+    follows from one formula.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: animation-curves.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-330
+  documents:
+  - frontend/panels/animation-curves.md
+  - frontend/panels/common.md
+  description: The Keyboard table binds Tab to 'Cycles keys of the selected channel', which conflicts with the shared Tab rule of common.md section 7. The channel checkbox is described both as view state
+    ('The channel checkboxes are view state except the enable command') and as the control that sends cmd:clip.set_channel_enabled, so the action of a click is unclear. The unit of the displayed value (degrees
+    or radians for rotation channels, and the display precision) is not stated.
+  severity: low
+  subsystem: UI
+  required_resolution: Move key cycling off Tab or state the exception; state that the checkbox sends set_channel_enabled and remove the view-only wording; state the value unit and precision per channel
+    kind.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: animation-curves.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986
+    added for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-331
+  documents:
+  - frontend/panels/layer-hierarchy.md
+  - frontend/interactions/input-mapping.md
+  description: The layer panel binds V (toggle visibility) and L (toggle lock) as panel-scoped keys in the default profile. input-mapping.md line 165 states that tool letters, including L, are ASE tool.select
+    bindings, so L has two meanings depending on focus. The file says the bindings are 'listed in the keymap' without naming the profile entry or the focus rule that decides between the panel key and the
+    tool letter.
+  severity: low
+  subsystem: UI
+  required_resolution: State the focus rule that decides between the panel key and the tool letter, name the keymap entries, and add a conflict test.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: layer-hierarchy.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-332
+  documents:
+  - frontend/panels/properties-inspector.md
+  description: 'REQ-UI-345 covers ''the common-property sheet for a multi-selection of one kind''. The file does not say what is shown for a multi-selection of mixed kinds (for example two layers and a
+    scene object): an empty sheet, only the properties common to all kinds, or the primary item''s sheet with a notice. The Document sheet shown for ''Nothing selected'' names no command owner for its name
+    and kind-hint fields, although PER defines cmd:document.rename and cmd:document.set_kind.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Define the mixed-kind rule and its notice, define the empty-intersection display, and name the command for each Document sheet field (PER''s cmd:document.rename and cmd:document.set_kind);
+    add an AC for a mixed-kind selection. Confirm r1: frontend/panels/properties-inspector.md line 52 references qry:sprite.get, which specval reports as undefined; the fix introduced a query that no document
+    defines or cites an owner for.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'frontend/panels/properties-inspector.md: the Nothing selected row names cmd:document.rename { document, name } and cmd:document.set_kind { document, kind } (PER) for the Document
+    sheet fields, and reads the active sprite''s dimensions through qry:sprite.info (ASE, editor/aseprite/structure/sprite.md) instead of the undefined qry:sprite.get; the Layout section defines the mixed-kind
+    rule (header ''N items, K kinds'', intersection sheet, empty-intersection text, never the primary item''s sheet); REQ-UI-345 states the mixed-kind rule; AC-UI-345.2 covers a one-layer and one-scene-object
+    selection.'
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-333
+  documents:
+  - frontend/panels/joint-constraints.md
+  description: 'The Limit rules section states ''Hinge: min <= rest <= max'' as a RIG rule, and REQ-UI-367 accepts a rest angle of -20 degrees with limits [0, 90] and displays it as a violation. The file
+    does not say whether cmd:bone.update with that rest value is refused by RIG (a validity rule) or stored with a warning. The two readings produce different envelopes, stored state and undo behaviour.'
+  severity: medium
+  subsystem: UI
+  required_resolution: State whether RIG refuses or stores a rest angle outside its limits. If stored, reword the limit rule as a warning; if refused, change REQ-UI-367 to show the refusal text, with zero
+    stored change and the RIG error code.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: joint-constraints.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-334
+  documents:
+  - frontend/panels/joint-constraints.md
+  description: REQ-UI-365 and REQ-UI-366 require swing half-angle fields (a, b) and twist fields for a Ball joint, and the keyboard tab order lists 'Twist min, Twist max'. The Layout shows only Hinge fields
+    and one twist field; the Controls table names only 'Flex min, max, rest, twist fields'; the Ball swing fields have no control name, command patch field, tab position or state text. The Layout omits
+    Twist max.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the Ball form to the Layout (both swing fields and Twist max), name the bone.update patch fields for each, and state the tab order for the Ball form.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: joint-constraints.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-335
+  documents:
+  - frontend/panels/ik-targets.md
+  - rigging/commands.md
+  description: 'The ''+ chain'' control sends cmd:ik.chain_create for the selected bones. rigging/commands.md defines its payload as { asset, node, name: RigName, bones, solver: IkSolver, target: IkTarget,
+    pole: Option<PoleTarget>, weight, iterations, tolerance }. The panel supplies no name, target, solver default, iteration or tolerance values, and does not say what happens when the solver drop-down
+    changes a three-bone chain to two-bone (ik.chain_update with solver) or which error the panel then shows. The pose and rest labels that REQ-UI-371 requires are absent from the Layout.'
+  severity: medium
+  subsystem: UI
+  required_resolution: State the default value of each omitted field and how the panel derives name and rest target from the selected bones; state the refusal and display for a solver change that the bone
+    count does not allow; add the pose and rest labels to the Layout.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: ik-targets.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local selection
+    (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-336
+  documents:
+  - frontend/panels/physics-parameters.md
+  - decisions/ADR-0759.md
+  description: 'physics-parameters.md says ''Collider kinds in version 1 (ADR-0759): sphere, capsule, box, and convex hull of the export form.'' ADR-0759 says v1 encodes Sphere, Capsule and Box colliders
+    only, and that any other kind, convex hulls included, is refused with err:export.collider_unsupported and no package is written. The drop-down as specified would offer a kind the export refuses. The
+    panel also does not name the four constraint kinds (Fixed, Hinge, Ball, Distance) that ADR-0759 fixes.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Remove convex hull from the collider drop-down (or state that the export refusal is shown for it), and name the four constraint kinds in the panel with the ADR-0759 list.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: physics-parameters.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-337
+  documents:
+  - frontend/panels/physics-parameters.md
+  - physics/commands.md
+  description: The empty state says 'Add one with + body' but the Controls table has no body creation row. physics/commands.md defines cmd:physics.body_set with a PhysicsReceipt::BodySet { node, replaced
+    } result, which implies it also creates a body, but the panel never says that + body sends body_set or with which default kind, mass and material.
+  severity: low
+  subsystem: UI
+  required_resolution: Map '+ body' to cmd:physics.body_set with the default values it sends (after confirming with the PHY owner that body_set creates a body when none exists), and add the row to the Controls
+    table.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: physics-parameters.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-338
+  documents:
+  - frontend/panels/geometry-inspector.md
+  - frontend/panels/common.md
+  description: The 'Remove selected triangles' button sends cmd:geometry.remove_triangles 'with the viewport's triangle selection', and its enable rule reads that selection. The panel therefore reads viewport
+    gesture state that is neither AppState nor PanelLocalState, which common.md section 1 and REQ-UI-300 do not allow. The Selection section calls the selection viewport-local and says it is requested under
+    CR-2 'if they must be shared', but CR-2 does not list triangle or vertex selections.
+  severity: medium
+  subsystem: UI
+  required_resolution: State where the triangle selection is stored and who owns it; if it is viewport-local, move the remove command to the viewport tool and remove the button from the panel; if it is
+    shared, add it to CR-2 with its id type.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: geometry-inspector.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986
+    added for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-339
+  documents:
+  - frontend/panels/export-settings.md
+  - architecture/contracts.md
+  - export/compile-pipeline.md
+  description: 'Write takes the destination from a PickFile effect: the file says cmd:export.write ''carries the ExportDestination from the dialog''s result'' and is sent ''only after the picker returns''.
+    contracts.md section 4 says effect results re-enter as Command::EffectResult and the core never waits, and common.md section 4.2 says a panel never calls transition. Nothing names the command that issues
+    cmd:export.write after the EffectResult, the state that holds the destination between the two steps, or how the overwrite retry (overwrite: true) reuses that destination. The write payload { request_hash,
+    destination, overwrite } in compile-pipeline.md cannot be built from the panel''s state alone.'
+  severity: high
+  subsystem: UI
+  required_resolution: 'Specify the flow as data: the PickFile result is recorded through an EffectResult into session or UI state with a request id, the panel then sends cmd:export.write with the recorded
+    destination after an explicit confirmation step; name the owner of each step and add ACs for cancel, first write and overwrite. Confirm r1: cmd:ui.export_pick_destination and cmd:ui.export_cancel (frontend/panels/export-settings.md
+    line 43, frontend/panels/_interfaces.md line 60) are referenced as UI-shell commands but no document defines them; specval reports both as undefined, so the picker flow still depends on missing identifiers.'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'frontend/panels/export-settings.md: the Write button flow is data-driven: cmd:ui.export_pick_destination { request_hash } records UiState::pending_export and emits Effect::PickFile
+    (step 1); the picker result re-enters as Command::EffectResult with request_id and is stored in pending_export.destination, a cancelled picker clears it (step 2); the confirmation sends cmd:export.write
+    { request_hash, destination, overwrite: false } with the stored destination (step 3); err:export.destination_exists leads to an overwrite confirmation that sends overwrite: true to the same stored destination
+    (step 4). Owners: the panel sends the requests, the shell''s transition records the state, EXP defines cmd:export.write. REQ-UI-427 / AC-UI-427.1 cover the gate, cancel and first write; REQ-UI-428 /
+    AC-UI-428.1 cover overwrite. The shell commands are defined by the UI shell, raised as DEF-UI-R2-911.'
+  resolved_by: integ-r2-ui-panels
+  reviewed_by: confirm-r2-ui-panels
+- id: DEF-UI-R1-340
+  documents:
+  - frontend/panels/export-settings.md
+  - export/compile-pipeline.md
+  - frontend/panels/common.md
+  description: common.md section 4.2 says a precondition goes in the CommandEnvelope, but cmd:export.profile_update's payload already carries expected_revision (compile-pipeline.md line 469), and export-settings.md
+    says 'with expected_revision as a precondition' without saying which of the two is sent. The Sources row's add control names no picker, so a user cannot add a source from the panel.
+  severity: low
+  subsystem: UI
+  required_resolution: State whether expected_revision is the payload field, the envelope precondition, or both, and make the panel send exactly that; define the source picker and the command payload for
+    each added source.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: export-settings.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added
+    for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-341
+  documents:
+  - frontend/panels/art-direction.md
+  - rendering/art-direction/commands-artdir.md
+  description: The override switch 'off removes it (cmd:artdir.override_remove)'. override_remove takes only the document id. The override is a full replacement of the project's art direction (ADR-0401),
+    so switching it off discards every document-level value with no dry run and no confirmation. common.md section 6 requires confirmation for destructive commands only where the file says so, and this
+    file does not.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add a confirmation that names the document and states that its override values will be discarded, with a Cancel that sends nothing; add an AC; state whether the override can be recreated
+    from the project value afterwards.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: art-direction.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-342
+  documents:
+  - frontend/panels/art-direction.md
+  description: REQ-UI-420 requires each of '12 sections' to show a source label, but the Layout shows five sections (Palette and ramps, Shading, Dither / outline, Projection, Golden images). Lights, Atmosphere,
+    Constraints and Detail, which the scope paragraph and the Controls table name, are not in the Layout, so the count of 12 is not reproducible from the file.
+  severity: low
+  subsystem: UI
+  required_resolution: List the twelve sections by name with their fields in the Layout, or correct the count in AC-UI-420.1.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: art-direction.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-343
+  documents:
+  - frontend/panels/palettes.md
+  - raster/palette.md
+  description: REQ-UI-387 refuses removing an in-use index 'unless the remap option is chosen', and the Controls say 'the owner's remap option', but no control, payload field or remap target is given. raster/palette.md
+    defines apply_remove(p, i, remap_to) with the remap target. The error code the panel names, err:palette.index_in_use, is not defined by RAS (specval reports it undefined, palettes.md line 42).
+  severity: medium
+  subsystem: UI
+  required_resolution: Add the remap control (target index selection with a None default) and the cmd:palette.remove payload it sends; use an error code RAS defines, or get RAS to define err:palette.index_in_use
+    (see the RAS finding); add the code to the Error table.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: palettes.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local selection
+    (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-344
+  documents:
+  - frontend/panels/palettes.md
+  description: The Context menu says 'Paste hex (parses via qry:palette.nearest only for display; the write is cmd:palette.edit)'. Parsing a hex string needs no nearest-colour query, and qry:palette.nearest
+    returns a palette index rather than a parsed colour. The sentence does not say what is parsed or what the nearest-colour readout displays.
+  severity: low
+  subsystem: UI
+  required_resolution: Define paste as a local parse of the hex text (a pure function of the text) followed by cmd:palette.edit, and state what the nearest-colour readout shows and which query provides
+    it.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: palettes.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local selection
+    (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-345
+  documents:
+  - frontend/panels/tilesets.md
+  - editor/aseprite/tilemaps/tilesets.md
+  description: The Controls table says the tile editor's stroke sends cmd:tileset.write_tile on release (REQ-UI-417, one envelope per stroke), while the 'Tile editor pen and brush' row says the editor forwards
+    strokes as cmd:draw.stroke in the tile's raster. cmd:draw.stroke is the stroke command for a cel's raster (ADR-0450); cmd:tileset.write_tile takes a whole PixelBuffer with an index and a TilesetEditMode.
+    The file does not say which command carries the stroke or how a draw.stroke on a tile is recorded as one history entry.
+  severity: medium
+  subsystem: UI
+  required_resolution: Choose one path (stroke composed in the tile editor's raster and written by cmd:tileset.write_tile on release, or cmd:draw.stroke targeting a tile raster), state it, and rewrite REQ-UI-417
+    and the Controls accordingly.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: tilesets.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local selection
+    (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-346
+  documents:
+  - frontend/panels/tilesets.md
+  description: The picker zoom is 'range 1 to 8 (view state)' but no control, shortcut or menu entry changes it. The tile grid has no virtualization rule and the file states no tile-count limit, so a large
+    tileset builds an unbounded grid.
+  severity: low
+  subsystem: UI
+  required_resolution: Add the zoom control with its keys; state a grid window rule and the tileset tile limit from ASE, citing the owner's error code for the limit.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: tilesets.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local selection
+    (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-347
+  documents:
+  - frontend/panels/agent-changes.md
+  - persistence/commands-history-revision-branch.md
+  description: Accept is enabled when 'the target head equals the expected head', and the Layout shows 'Target head r0412 = expected r0412'. The file does not say where the expected head is stored (session
+    record, head captured at branch creation, or value read when the panel opens), although cmd:branch.fast_forward requires an expected_head payload, so the value shown and the value sent must be one stored
+    fact. The file also does not say whether Accept is available while the agent session still writes to the branch, although PER's fast_forward lists err:branch.checked_out_by_agent.
+  severity: medium
+  subsystem: UI
+  required_resolution: Name the source of the expected head and state that the envelope's expected_head is that value; state the Accept behaviour while an agent session is active (disabled with a reason,
+    or allowed), with the error code shown when the command refuses.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: agent-changes.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-348
+  documents:
+  - frontend/panels/diagnostics.md
+  description: 'AC-UI-438.1 says ''an error record with code generator.param_invalid shows err:generator.param_out_of_range as the first text of its message''. The input code and the expected code differ,
+    so the AC does not test the stated rule, which is that an error record shows its own err: code before the message.'
+  severity: medium
+  subsystem: UI
+  required_resolution: Restate AC-UI-438.1 with one code in the input and the same code in the expected text (for example generator.param_out_of_range shows err:generator.param_out_of_range before the message).
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: diagnostics.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-349
+  documents:
+  - frontend/panels/diagnostics.md
+  description: The Layout footer reads '3 of 412 records shown · 0 dropped · 20 rows', but AC-UI-435.1 expects '412 records · 0 dropped'. REQ-UI-439 announces each new error record once, but the record
+    type returned by qry:diag.records carries no record id or sequence number, so 'new' and 'a re-render of the same record' cannot be decided by the panel.
+  severity: low
+  subsystem: UI
+  required_resolution: Use one footer format in the Layout and the AC; ask ARCH to add a sequence number to the diagnostic record, and have the panel recognise new records by it.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: diagnostics.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-350
+  documents:
+  - frontend/panels/revision-history.md
+  - persistence/commands-history-revision-branch.md
+  description: The footer note is the fixed string 'History holds the last 100 steps' in the States table, while REQ-UI-434 shows the note when history holds 'the configured limit of steps (default 100)'.
+    PER defines cmd:history.configure for the limit, so a configured limit other than 100 would display the wrong number.
+  severity: low
+  subsystem: UI
+  required_resolution: Make the note use the configured limit returned with the history query, and change AC-UI-434.1 to a limit other than 100.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: revision-history.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local
+    selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-351
+  documents:
+  - frontend/panels/materials.md
+  description: Pattern rows have an [edit] control mapped to cmd:material.pattern_update, but the file defines no pattern fields, ranges (cells, phase), editor layout or commit rule. The preview of a pattern
+    uses qry:material.sample_pattern with no size. A user cannot tell what the edit control changes.
+  severity: low
+  subsystem: UI
+  required_resolution: Add the pattern editor (fields with ranges and units, commit rule, layout) or name the ART pattern record it edits with the command payload.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: materials.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for local selection
+    (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-352
+  documents:
+  - frontend/panels/skeleton-hierarchy.md
+  - rigging/commands.md
+  description: The header names an 'active skeleton', but the States table says 'This node has no skeleton' and the context entries act on the selected node, so the file does not say whether the skeleton
+    is the selected node's Skeleton component or a session value. '+bone' is said to start a skeleton when none exists, but cmd:bone.create is defined on an existing skeleton. The Alt+Up/Alt+Down sibling
+    reorder is always disabled because no sibling order is defined in rigging/commands.md, so the keyboard rule has no effect.
+  severity: low
+  subsystem: UI
+  required_resolution: Name the source of the active skeleton; define '+bone' on a node without a skeleton (through cmd:rig.generate_skeleton or an explicit create); either drop the sibling-reorder keys
+    or name the RIG field that makes sibling order meaningful.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: skeleton-hierarchy.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986 added for
+    local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-UI-R1-353
+  documents:
+  - frontend/panels/selection-properties.md
+  - frontend/panels/common.md
+  description: Saving a mask slot is 'undoable as the owner defines', while REQ-UI-399 says each pixel-selection command is one history entry. The file does not say whether cmd:mask.save and cmd:mask.delete_saved
+    are pixel-selection commands, so REQ-UI-399 cannot be tested for them. The denominator of 'Pixels 214 of 360' is not defined.
+  severity: low
+  subsystem: UI
+  required_resolution: State the undo granularity of cmd:mask.save and cmd:mask.delete_saved (one entry each, or none) and define what the 'of N' denominator counts.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'Edited panel files: selection-properties.md, common.md. Requests added to frontend/panels/_interfaces.md Consumes/Contract requests where a cross-area identifier is needed; ADR-0986
+    added for local selection (DEF-UI-R1-301). Changed identifiers and sections are recorded in the edited files.'
+  resolved_by: fix-r1-ui-panels
+  reviewed_by: confirm-r1-ui-panels
+- id: DEF-SYN-R1-300
+  documents:
+  - frontend/panels/generator-graph.md
+  - frontend/panels/_interfaces.md
+  - synthesis/commands.md
+  - decisions/ADR-0963.md
+  description: 'The generator graph editor depends on cmd:generator.graph_edit, which synthesis/commands.md does not define (specval reports it undefined at generator-graph.md line 65 and _interfaces.md
+    line 35). ADR-0963 makes it a SYN deliverable and CR-5 gives a payload, but the AddNode key is described as ''a fresh GenNodeKey from SYN'' with no rule for how it is derived without ambient randomness,
+    and the Result is described as ''the usual semantic-hash rule'' without definition. The Surfaces field of cmd:generator.evaluate says ''UI: none'', while the generation parameters panel gives it a Re-run
+    control.'
+  severity: high
+  subsystem: SYN
+  required_resolution: 'Define cmd:generator.graph_edit in synthesis/commands.md with payload, result, errors, undo and Surfaces naming ui:panel.generator_graph; state how a fresh GenNodeKey is derived
+    (for example from the node kind and a per-graph counter in the record); update cmd:generator.evaluate''s Surfaces to name ui:panel.generation_parameters. [R2 confirm: Not confirmed. python tools/specval.py
+    --check --area SYN reports 2 errors: ERROR synthesis/commands.md:349 and synthesis/_interfaces.md:61, reference to undefined ui:panel.generation_parameters. SYN now names that id as the deficiency required,
+    but no UI heading defines it: frontend/application-shell/panel-registry.md line 123 names the panel ui:panel.generation_params, and frontend/panels/index.md names ui:panel.generation_parameters without
+    a matching heading. The id must be defined or aligned by UI (a new UI deficiency is needed) before this entry can be confirmed. The graph_edit definition itself (commands.md section 1 and 3, AC-SYN-020.3,
+    TEST-SYN-093) is consistent with the rulings.]'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'spec/synthesis/commands.md section 3, cmd:generator.graph_edit: payload is GraphEdit { document, generator, version, edits } (enum
+
+    GeneratorCommand::GraphEdit in section 2 updated). Result is fully defined: { version, new_version, allocated }, with new_version
+
+    false when the canonical text is unchanged. Errors add err:document.not_found. The AddNode key rule is Algorithm step 1: key
+
+    "n" + decimal(c), c = Generator::next_node_index increased until no node of the graph in any scope has that key, then the counter
+
+    is stored as c + 1; no randomness and no clock (contracts section 12). Surfaces name ui:panel.generator_graph.
+
+    cmd:generator.evaluate Surfaces name ui:panel.generation_params (was ui:panel.generation_parameters, an id the registry does not
+
+    define), so the Re-run control is named. python tools/specval.py --check --area SYN reports 0 errors.'
+  resolved_by: conv-r3-syn
+  reviewed_by: confirm-r3-syn
+- id: DEF-ARCH-R1-300
+  documents:
+  - architecture/contracts.md
+  - frontend/panels/_interfaces.md
+  - frontend/panels/performance-profiling.md
+  - frontend/panels/mcp-operations.md
+  description: 'contracts.md section 4 defines query as a pure function of AppState, and section 2 forbids ambient state in core crates. Panels need data that is not in AppState: frame and pass timings
+    (qry:perf.frames and qry:render.pass_timings, undefined per specval), host status (endpoint, pairing and token state), and the sampler heartbeat. The frontend specs read these through ''the boundary''
+    with no defined query class, effect or host-status type, so an implementer must decide where these values live and how they enter a view model.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Define a boundary-status channel in contracts.md section 4 (for example a host snapshot that the boundary writes through Command::EffectResult into UiState, or a separate read-only
+    host query), with its owner, its type and whether a query may read it; cite it from the panel files.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'architecture/runtime.md §6.1 step 2 and §6.2 type:HostSnapshot: the frame function takes &AppState, &HostSnapshot and UI state; HostSnapshot is never in AppState or the state hash.
+    ADR-0128.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-ARCH-R1-301
+  documents:
+  - frontend/panels/_interfaces.md
+  - frontend/panels/common.md
+  - architecture/state-model.md
+  - frontend/interactions/selection-commands.md
+  description: The SelectionTarget variants the panels need are listed inconsistently. _interfaces.md CR-2 requests Asset, Frame, Cel, Tag, Key, IkChain, Body, Constraint, Material, PaletteEntry, Tileset
+    and GenNode; common.md section 5 rule 4 requests Frame, Cel, Tag, Key, Socket, Constraint, Body, Material, PaletteEntry, Brush and Tile. Socket, Brush, Tile, Asset, IkChain, Tileset and GenNode each
+    appear in only one list. interactions/selection-commands.md says frame and cel selection is UiState timeline state until ARCH answers (CI-UI-05), while the panels say those variants will be selection.items
+    entries once accepted.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Publish one table of requested variants with the id type of each, reconcile it with CI-UI-05 and the timeline''s stated behaviour, and answer it in the ARCH ADR for SelectionTarget.
+    [R3: The evidence cites ADR-0137 for frame and cel selection items, which ADR-0137 does not record (see DEF-ARCH-R1-500). The reconciled variant table is DEF-UI-R3-121, which is open. Correct the citation
+    so the ARCH answer rests on a real decision record.]'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0148.md item 2: ARCH accepts every variant that UI defines under three stated requirements (total order, owner ids, membership prune), frame and cel are ordinary stored
+    items, and the citation of ADR-0137 is removed; architecture/state-model.md 2.3 states the same. The reconciled variant table is UI''s (DEF-UI-R3-121, open) and the keyed-by-actor change is raised as
+    DEF-UI-R4-316.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-RAS-R1-300
+  documents:
+  - raster/palette.md
+  - frontend/panels/palettes.md
+  - frontend/workspaces/material-palette.md
+  description: The palette panel names err:palette.index_in_use for a refused removal of a used index (REQ-UI-387, AC-UI-387.1), and frontend/workspaces/material-palette.md names err:palette.full. raster/palette.md
+    defines the errors that apply_remove can return (palette.index_out_of_range, palette.min_size) and defines neither err:palette.index_in_use nor err:palette.full. specval reports both as undefined. The
+    refused-removal behaviour that the UI tests therefore has no owner definition.
+  severity: medium
+  subsystem: RAS
+  required_resolution: Define err:palette.index_in_use (with the index and its usage count in details) and err:palette.full in raster/palette.md, name the commands that return them, and let the panels use
+    the defined codes.
+  raised_by: review-r1-ui-panels
+  status: rejected
+  resolution_evidence: 'Rejected as a new code. The refusal of removing a used index is the existing code err:palette.entry_in_use, which raster/palette.md cmd:palette.remove names in its Errors with details
+    index and count (RasError::PaletteEntryInUse, raster/errors.md section 8). The full-palette refusal is the existing code err:palette.size_limit, which cmd:palette.add and cmd:palette.resize name (raster/palette.md
+    section 7 row apply_add and section 6.5). Defining err:palette.index_in_use or err:palette.full would give two codes for one failure, so RAS keeps one code each. Part B of the routing list is answered
+    by this rejection: the referrers are told the right ids by DEF-UI-R2-280 and DEF-UI-R2-281 below.'
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras
+- id: DEF-ENV-R1-300
+  documents:
+  - environments/commands-scene.md
+  - frontend/panels/scene-hierarchy.md
+  description: 'cmd:scene.object_add takes { project, document, scene, object: SceneObjectValue } and has no index or position, while scene-hierarchy.md REQ-UI-333 requires a drop ''at the position of the
+    drop''. SceneObjectValue has no order field, so the draw tie-break that the panel''s drag reorder writes (''order is the draw tie-break'') is not defined anywhere the panel can send it. A reorder changes
+    the position of several objects, which a single-object replacement cannot express.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: Add an index or position to cmd:scene.object_add; define the draw order as a stored field or a dedicated cmd:scene.object_move that changes the order of all affected objects in one
+    command; state the draw tie-break rule.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'spec/environments/model-scene.md section 3: Scene::object_order (permutation, INV-ENV-012, REQ-ENV-012). spec/environments/commands-scene.md: cmd:scene.object_move { project, document,
+    scene, object, index } with errors err:scene.not_found, err:scene.object_not_found, err:scene.object_index_invalid, undo, and surfaces MCP scene_object_move, CLI eidovra scene object move, and the UI
+    scene hierarchy drag. cmd:scene.object_add appends. spec/decisions/ADR-0716.md. TEST-ENV-106 in spec/environments/tests.md.'
+  resolved_by: integ-r2-env
+  reviewed_by: confirm-r2-env
+- id: DEF-MCP-R1-300
+  documents:
+  - frontend/panels/mcp-operations.md
+  - mcp/hosting.md
+  - decisions/ADR-0960.md
+  description: 'mcp-operations.md reads the endpoint, pairing and token state from ''the host''s status call (MCP-owned host state, read through the boundary, not an AppState value)'' and performs ''Pair
+    browser / unpair'' as a ''host action (not a command)''. ADR-0960 requires panels to read only through qry: identifiers and to write only through commands, so both the host read and the host actions
+    fall outside the rule. The file does not name the status call or its type, and mcp/hosting.md section 8, which the file cites as assigning this content, is not checked here.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Define the host status as a named read-only query or a boundary-supplied value with its identifier and type, make pairing and unpairing commands (or identified effects with an envelope
+    rule), and state both against mcp/hosting.md section 8. [R2 confirm: Not removed. (1) mcp/hosting.md lines 224 and 250 and mcp/_interfaces.md line 50 name the panel ui:panel.mcp, but UI names the panel
+    ui:panel.mcp_operations (frontend/application-shell/panel-registry.md). (2) mcp/tool-generation.md section 8 (lines 271-273) gives cmd:agent.pair_browser, cmd:agent.unpair_browser and qry:agent.bridge
+    the capabilities host.clock, host.effects and write.diag, while hosting.md section 8 and security.md rule M-12 give HostUser. The pairing commands need one capability statement. (3) automation/cli.md
+    line 102 relies on the cli actor holding HostUser, which ruling R7.4 excludes (DEF-AUTO-R2-957).]'
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'MCP side: spec/mcp/hosting.md §8 names the host status read as qry:agent.bridge (host-answered, BridgeState, no token or digest) and the pairing changes as cmd:agent.pair_browser
+    and cmd:agent.unpair_browser, which is the ADR-0960 read-by-qry and write-by-cmd rule; spec/mcp/tool-generation.md §8 now gives the pairing commands and qry:agent.bridge the host.user capability (security.md
+    M-12), not host.clock, host.effects and write.diag. The panel file is UI''s; its wording is raised as DEF-UI-R3-500.'
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R1-301
+  documents:
+  - decisions/ADR-0803.md
+  - decisions/ADR-0966.md
+  - persistence/commands-history-revision-branch.md
+  - mcp/generic-tools.md
+  - frontend/panels/_interfaces.md
+  description: ADR-0803 uses 'promote' as the name of the MCP tool, which composes the command. ADR-0966 and _interfaces.md CR-1 treat it as the command cmd:branch.promote, and say ADR-0803 names that command.
+    PER defines the command as cmd:branch.fast_forward (persistence/commands-history-revision-branch.md line 190), and no cmd:branch.promote exists (specval reports it undefined). The accepted decision
+    and the owner's definition therefore name different commands.
+  severity: medium
+  subsystem: MCP
+  required_resolution: Record the naming correction through the ADR process so that cmd:branch.fast_forward is the command and promote is the MCP tool, and correct ADR-0966 and the panel references to match.
+  raised_by: review-r1-ui-panels
+  status: resolved
+  resolution_evidence: 'spec/decisions/ADR-0814.md records the correction: the command is cmd:branch.fast_forward (PER), its generated tool is branch_fast_forward
+
+    (ADR-0800), and promote is the fixed generic tool of spec/mcp/generic-tools.md section 6 that composes that command. spec/mcp/agent-sessions.md
+
+    section 7.2 and generic-tools.md section 6 state the composition. cmd:branch.promote is not defined anywhere and is not used by MCP. The panel
+
+    and ADR-0966 references are raised as DEF-UI-R2-675.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp

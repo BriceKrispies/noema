@@ -1,0 +1,8 @@
+- id: DEF-IMPL-R9-617
+  status: resolved
+  resolution_evidence: "Per rulings R13.1 the vectors are named placeholders and their generation is part of the producing package's completion gate. Added a Generated vectors bullet to WP-11 (vectors/limb-hashes.tsv, V-LIMB-SEM, V-LIMB-GRAPH, TEST-SYN-095) in spec/implementation/work-packages.md and to WP-41 (vectors/token-digest.tsv, TEST-MCP-031) in spec/implementation/work-packages-3.md, each naming the command, the manifest-hash gate failure, and the angle-bracket names as complete text; added the table 'Generated vectors in the gates' to spec/implementation/dependency-edges.md."
+  resolved_by: conv-r10-impl
+  reviewed_by: confirm-r10-impl
+- id: DEF-IMPL-R9-616
+  status: open
+  confirm_note: "not handled"

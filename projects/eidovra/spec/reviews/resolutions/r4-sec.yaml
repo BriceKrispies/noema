@@ -1,0 +1,89 @@
+- id: DEF-SEC-R3-600
+  status: resolved
+  resolution_evidence: |-
+    spec/security/untrusted-input.md section 4 now names the 29 targets of spec/verification/fuzzing.md section 2: the 23 decoder
+    targets of its section 2.1 and the six function and text targets of its section 2.2. Five targets were added as rows:
+    fuzz_canonical_decode, fuzz_id_text, fuzz_cli_args, fuzz_replay_log and fuzz_transaction_sequence. fuzz_mcp_frame (U21) was already
+    a row. The six format readers (U15 to U20) were already rows before this change, so that part of the deficiency was already met.
+    Names and oracles were compared row by row with fuzzing.md section 2 and are identical; the only difference is that the two rows
+    that cite fuzzing.md section 5 name the file in full. The sanitizer paragraph of section 4 now follows fuzzing.md section 10.
+    The fixed count is removed from AC-SEC-023.1 (now "each target of section 4, the set of fuzzing.md section 2, with no fixed count").
+    The count of 17 is also removed from spec/security/_interfaces.md (VER row and CI-SEC-16) and from spec/security/tests.md
+    (the TEST-SEC fuzz method). The scope of DEF-SEC-R2-820 is superseded by this change.
+  resolved_by: conv-r4-sec
+  reviewed_by: confirm-r4-sec
+- id: DEF-SEC-R3-500
+  status: resolved
+  resolution_evidence: |-
+    spec/security/host-hardening.md T7 limits the Authorization carriage to HTTP requests and points to T10. New rule T10 in
+    section 2.2 states the stdio binding of ADR-0815 decision 2: no header and no token; the bootstrap actor's authority is the only
+    authority before the connection's own agent.open; that agent.open binds the connection to the session, outside AppState, never
+    persisted; a bound connection cannot open again (ADR-1019 rule 1); after the session closes the connection holds no authority and is
+    never returned to the bootstrap actor. spec/security/capabilities.md section 3.1 table rows Bootstrap and AgentSession state the
+    same binding, and a new bullet in its Rules states the stdio rule. spec/security/grants.md G8b states that the payload of
+    cmd:agent.open is the profile name (a GrantPolicy key) and the required ScopeArg of G8, with no capability list (ADR-0815 decision 4).
+    G9 is unchanged. The one point MCP does not state is what the connection holds after the binding is removed; that is raised as
+    DEF-MCP-R4-661.
+  resolved_by: conv-r4-sec
+  reviewed_by: confirm-r4-sec
+- id: DEF-SEC-R3-501
+  status: open
+  confirm_note: "The carriage and context of CI-SEC-22 are fixed, but the token text forms in the SEC TokenRecord kinds contradict ADR-0815 decision 1 and MCP. spec/security/host-hardening.md section 2.1 (TokenKind comments) and audit-and-secrets.md section 1 (table rows for Agent and Discovery) give Agent the text form mct_ and Discovery the form mcd_. ADR-0815 decision 1 and agent-sessions.md section 2.2 give the agent token the form ags_, and MCP security.md section 4.2 gives the Discovery bearer mct_ and never uses mcd_. Make SEC's TokenKind comments, the audit table and the _interfaces.md text-form rows (CI-SEC-10 and the MCP consumes row) match ADR-0815 and MCP section 4.2, or get MCP to adopt mcd_ in writing, then reconfirm."
+  resolution_evidence: |-
+    spec/security/_interfaces.md, the CI-SEC-22 row of the contract-issues table and its round-2 status row. The contract row now records
+    the ADR-0815 carriage and context: the Authorization header only (host-hardening.md T7, T8), no tool session argument, every MCP
+    token hash as blake3::derive_key("eidovra.token.v1", ...) stored as the SEC TokenRecord (T2), and the stdio binding (T10). The
+    TokenRecord actors are confirmed unchanged in spec/security/host-hardening.md section 2.1: kind Agent carries the session's actor and
+    kind Discovery carries bootstrap. The status row keeps owner MCP for its documents and records the SEC side as resolved in round 4.
+  resolved_by: conv-r4-sec
+  reviewed_by: ""
+- id: DEF-SEC-R3-628
+  status: resolved
+  resolution_evidence: |-
+    spec/security/permission-commands.md section 2, cmd:permission.revoke_all, Surfaces now names ui:menu.tools.agent_revoke_all (Tools
+    menu and agent access modal, REQ-UI-141, which issues this command with the agent's actor). The section 7 surfaces summary states
+    which human-trust commands the native UI issues: cmd:permission.revoke_all only, through that menu row; grant, revoke,
+    apply_profile and set_policy have no native UI control, and the preferences dialog writes the policy file rather than issuing
+    set_policy. The menu row and REQ-UI-141 are in spec/frontend/application-shell/menus-tools-window-settings-help.md section 6, read
+    and not edited.
+  resolved_by: conv-r4-sec
+  reviewed_by: ""
+- id: DEF-SEC-R4-660
+  documents: [decisions/ADR-1017.md, decisions/ADR-1018.md, decisions/README.md]
+  description: |-
+    Remaining part of DEF-SEC-R3-582. ADR-1018 (line 10) and ADR-1017 (line 4) still refer to cmd:agent.audit_append, which no owner
+    defines, so the validator reports both as undefined references. ADR-1019 has no row in decisions/README.md. spec/security/ has no
+    reference to cmd:agent.audit_append (checked in round 4), so the SEC side is complete. The fix is in decisions/, which is outside
+    the round-4 SEC write scope.
+  severity: medium
+  subsystem: SEC
+  required_resolution: |-
+    Apply outside the SEC author's write scope (coordinator). In decisions/ADR-1017.md and decisions/ADR-1018.md replace the
+    reference to cmd:agent.audit_append with the host audit write of ADR-0810 and spec/security/audit-and-secrets.md section 2.1
+    (Write key). Add a row for ADR-1019 (Agent opens are narrowed at the MCP layer, closes stay with the agent, and confirmation is a
+    trust rule) to decisions/README.md. Then run python tools/specval.py --check; no error may name decisions/ADR-1017.md or
+    decisions/ADR-1018.md.
+  raised_by: conv-r4-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R4-661
+  documents: [mcp/agent-sessions.md]
+  description: |-
+    Section 2.4 says the stdio binding is removed when the session closes, but does not say what the connection holds after that.
+    A reader could take the connection back to the bootstrap actor, which would let a closed agent's connection call agent.open again
+    or read through the bootstrap authority. SEC's position is in spec/security/host-hardening.md T10: after removal the connection
+    holds no authority and is never returned to the bootstrap actor.
+  severity: medium
+  subsystem: MCP
+  required_resolution: |-
+    In mcp/agent-sessions.md section 2.4, state that after the binding is removed the stdio connection holds no authority and is not
+    returned to the bootstrap actor, and that its next tool call is refused with the code that section 2 names for a missing
+    session (err:agent.session_required). Add an acceptance criterion that a closed session's stdio connection refuses agent_open and
+    every other tool with zero exceptions in the test that covers the binding.
+  raised_by: conv-r4-sec
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

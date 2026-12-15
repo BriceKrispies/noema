@@ -1,0 +1,19 @@
+# Round 10 convergence resolutions, area UI (frontend/panels/), author conv-r10-ui-panels.
+#
+# Work list checked: section A (validator errors in own files) is empty; `python tools/specval.py --check --area UI`
+# reports 0 errors. Section C: no R13 ruling names UI (R13.1 names SYN, VER, IMPL; R13.2 VER, IMPL; R13.3 PER, SEC).
+#
+# Section B, the two open deficiencies, are not resolved by this round and are not recorded as resolved:
+#
+# - DEF-UI-R6-315 (medium) and DEF-UI-R7-932 (medium). The panel side is correct and was verified in this round:
+#   frontend/panels/_interfaces.md has no LocalKind, LocalSelection or local selection set (the only occurrences of
+#   "local selection" are negations, in _interfaces.md lines 4, 77 and 132 and common.md section 5.5 rule 7), and it cites
+#   ADR-0146 item 9 and rulings-r1 R11.2. decisions/ADR-0961.md already has its "Superseded in part by" note citing
+#   ADR-0146 item 9, ADR-0148 and rulings-r1 R11.2. The remaining required change is in decisions/ADR-0986.md: its
+#   Status line is still `accepted`, and the required line is
+#   "Superseded by: ADR-0146 item 9 and rulings-r1 R11.2". decisions/ is outside this area's write scope (only
+#   spec/frontend/panels/, this file and new ADRs in the UI range are writable), so the change is left to the register owner
+#   named in DEF-UI-R7-932. Both deficiencies stay open until that change lands.
+#
+# No new deficiencies were raised: the only remaining fix is already recorded as DEF-UI-R7-932.
+[]

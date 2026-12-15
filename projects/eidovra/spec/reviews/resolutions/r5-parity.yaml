@@ -1,0 +1,86 @@
+# Round 5 resolutions for the parity area (ASE gap requirements 800 to 899). Written only by conv-r5-parity.
+
+- id: DEF-ASE-R3-905
+  status: open
+  confirm_note: "AC-ASE-801.1 (session-help.md) requires the closed record to be absent at t + 900000 ms, but section 2.3 and persistence/closed-documents.md section 1 (rule 3) remove expired records only in the Tick handler on Command::App(AppCommand::Tick { now }). A query made at t + 900000 without a Tick at or after that time still lists the record, so the criterion cannot be evaluated as written. AC-ASE-801.1 must state that the absence is checked after a Tick with now >= t + 900000 (or that the tick is delivered by the test harness)."
+  resolution_evidence: |-
+  resolution_evidence: |-
+    editor/aseprite/parity-gaps/session-help.md: type:ClosedDocumentRecord comments, rule 1 of section 2.1, the Semantics of
+    cmd:sprite.reopen_closed, REQ-ASE-800 statement and AC-ASE-800.1 now follow cmd:document.close of PER (payload {document,
+    confirmed}, ADR-0869; persistence/closed-documents.md section 1, REQ-PER-121): a dirty document needs confirmed, its dirty
+    head is reset to the saved head, the record has saved true and undo_entries 0, and reopening restores a saved head with
+    dirty false. The force flag and the dirty-restore rule are removed; AC-ASE-801.2 is limited to clean documents. New
+    decisions/ADR-1155 supersedes the force sentence of ADR-1150. traceability/aseprite-parity.md row of REQ-ASE-800 states it.
+  resolved_by: conv-r5-parity
+  reviewed_by: ""
+
+- id: DEF-ASE-R3-908
+  status: open
+  confirm_note: "REQ-ASE-808 (parity-gaps/view.md section 4) still states the gesture as vertical pointer movement with one ladder step per 24 logical points, while section 2.2 and AC-ASE-808.1 use the configurable DragValueSetup (4 directions, points_per_unit 4 to 200). The statement must name the setup and the default (Up, 24) instead of fixing vertical movement and 24 points. The Drag Value mapping itself, the keys 1 to 6 rows and the matrix row are otherwise confirmed."
+  resolution_evidence: |-
+  resolution_evidence: |-
+    The keys 1 to 6 are bound in editor/aseprite/shortcuts/index.md section 5 (DEF-ASE-R4-870, resolved by conv-r5-ase-d),
+    so REQ-ASE-807 and REQ-ASE-701 agree. editor/aseprite/parity-gaps/view.md section 2.2 now defines term:drag-value and the
+    mapping of the Aseprite Drag Value setup (checked against https://www.aseprite.org/docs/drag-value/): Hold chord, direction
+    of increase and points per unit (DragValueSetup, 4 to 200, zoom defaults Up and 24); step count n = trunc(d / u); AC-ASE-808.1
+    covers 4 directions and u of 4, 24 and 200. decisions/ADR-1155 records it; traceability/aseprite-parity.md section 4.7 row of
+    REQ-ASE-808 states the mapping.
+  resolved_by: conv-r5-parity
+  reviewed_by: ""
+
+- id: DEF-ASE-R3-910
+  status: resolved
+  resolution_evidence: |-
+    The row Mod+Alt+N for cmd:clipboard.new_sprite_from_selection is in editor/aseprite/shortcuts/index.md section 5
+    (DEF-ASE-R4-870). The conflict is now decided in the requirement itself: editor/aseprite/parity-gaps/transfer-profile.md
+    section 3, "Chord resolution": native profiles bind Mod+Alt+N to this command and New project is Mod+N; on the web the chord
+    stays cmd:project.new and the Edit menu entry is the only surface. New AC-ASE-814.3 (chord lookup per profile, exact),
+    verified by TEST-ASE-814; ADR-1155; matrix row of REQ-ASE-814 updated.
+  resolved_by: conv-r5-parity
+  reviewed_by: confirm-r5-parity
+
+- id: DEF-ASE-R3-911
+  status: resolved
+  resolution_evidence: |-
+    editor/aseprite/parity-gaps/transfer-profile.md section 4: the stored form is stated (eidovra.colour_profile.gamma is the
+    Float q / 65536 of the 16.16 payload q, exact in f64, absent without a gamma, and reads back to q), AC-ASE-815.1 checks that
+    equality; type:ColourProfile None has no gamma, and the external form {kind, gamma} is refused at decode with
+    err:sprite.profile_invalid_gamma when kind is none and a gamma is given, so the error row is reachable (its text in
+    section 7 is reworded). The converting boundary is stated (core tables, no PLAT boundary, ADR-1153). ADR-1155. Raised
+    DEF-ASE-R5-825 for the ase-chunks key table to cite this rule.
+  resolved_by: conv-r5-parity
+  reviewed_by: confirm-r5-parity
+
+- id: DEF-ASE-R3-946
+  status: resolved
+  resolution_evidence: |-
+    traceability/aseprite-parity.md section 4.7: the preset row cites ui:menu.view.zoom_actual, zoom_level_2, _4, _8 and
+    zoom_fit, names the missing 16 and 32 menu rows, and states that the six Canvas rows are in editor/aseprite/shortcuts/index.md
+    section 5 and cite ADR-1151 (the decision for bare keys 1 to 6, now present there); the hold-key row (split from the
+    presets, specified-with-difference) states the Drag Value mapping with ADR-1155.
+  resolved_by: conv-r5-parity
+  reviewed_by: confirm-r5-parity
+
+- id: DEF-ASE-R5-825
+  documents: [editor/aseprite/formats/ase-chunks.md, editor/aseprite/shortcuts/index.md, editor/aseprite/parity-gaps/view.md, editor/aseprite/parity-gaps/transfer-profile.md]
+  description: The parity gap files state two rules that the owning ASE documents do not yet carry. (1) view.md section 2.2 and ADR-1155 define a Drag Value binding as a Hold chord plus a DragValueSetup (direction, points_per_unit 4 to 200) stored with the user keymap entry, but shortcuts/index.md and its keymap file format have no field for the setup. (2) transfer-profile.md section 4 states that eidovra.colour_profile.gamma is the Float q / 65536 of the 16.16 chunk value, while the key table of formats/ase-chunks.md only says Fixed gamma.
+  severity: medium
+  subsystem: ASE
+  required_resolution: In shortcuts/index.md add the optional DragValueSetup field to the keymap entry of a Hold chord with its range and default, and in formats/ase-chunks.md section 3 state the Float value as q / 65536 with the read back round_half_even(value * 65536) of 0x2007, citing REQ-ASE-815.
+  raised_by: conv-r5-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R5-826
+  documents: [decisions/README.md, decisions/ADR-1155.md]
+  description: decisions/ADR-1155.md (closed documents never keep unsaved edits, Drag Value, Mod+Alt+N, stored profile gamma) is not listed in decisions/README.md; the ASE range 0450 to 0499 is full, so it takes the next free number as ADR-1150 to ADR-1154 did.
+  severity: low
+  subsystem: ARCH
+  required_resolution: Add the row for ADR-1155 to decisions/README.md and confirm the ASE use of the numbers 1150 to 1159.
+  raised_by: conv-r5-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

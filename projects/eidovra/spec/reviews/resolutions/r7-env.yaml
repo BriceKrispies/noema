@@ -1,0 +1,580 @@
+- id: DEF-ENV-R7-380
+  documents: [environments/model-terrain-biome.md]
+  description: >-
+    The ParamField::Linear units contradict the formula. Section 1 reads
+    "value(x, z) = ax * x + az * z + b, with x and z in metres measured from extent.min" and then
+    "ax, az in [-1, 1] per 1000 m". Read literally, the formula takes a slope per metre, so the stated range is
+    a factor of 1000 steeper than the text says. An implementer cannot tell which scale the stored values use,
+    and two valid readings give outputs that differ by 1000 times.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    State one unit for ax and az. Either the range is per metre, [-0.001, 0.001], or the formula divides by 1000.
+    Give the exact formula and an AC that fixes the scale.
+  raised_by: final-r7-env
+  status: open
+  resolution_evidence: "model-terrain-biome.md section 1 (ParamField::Linear doc comment and new section 1.3: value = clamp(b + ax * (x / 1000.0) + az * (z / 1000.0), 0.0, 1.0), so ax and az are changes per 1000 m); requirements-terrain-biome.md AC-ENV-025.3 added; tests.md TEST-ENV-113 added"
+  resolved_by: fixer-r7-env
+  reviewed_by: ""
+  confirm_note: "Reopened: model-terrain-biome.md section 1.3 says 'A value of ax of 0.001 is a change of 1.0 per metre, not per 1000 m'. With value = clamp(b + ax * (x / 1000.0) + ...), ax = 0.001 changes the value by 0.001 per 1000 m (1e-6 per metre). The sentence contradicts the formula; correct it."
+
+- id: DEF-ENV-R7-381
+  documents: [environments/scatter.md, environments/incremental.md]
+  description: >-
+    The neighbourhood rule needs positions that the stored Accepted stage does not contain. scatter.md section 4.6
+    removes candidate a when "some b in A_r(N)" has "|a - b| < min_distance_m", so every stored accepted point needs a
+    position. The stored value is different. scatter.md section 3 gives TileRuleResult.accepted as
+    "Vec<DerivationKey>", and incremental.md section 4 gives TileResult.accepted as
+    "Option<Vec<DerivationKey>> // Accepted stage (candidate indices)". A DerivationKey holds the tile and the
+    candidate ordinal but no position. The Final stage therefore cannot be computed from the cached Accepted results,
+    and the documents do not say whether the Final stage recomputes candidates or reads the neighbours' Candidates
+    stage. TileFinalInput in incremental.md section 4 keys only the Accepted hashes, so the cached Final result would
+    depend on data it does not hold.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Specify the data a neighbour contributes to the Final stage. Either store the accepted positions in the
+    Accepted stage result, or add the neighbours' Candidates stage to TileFinalInput and say which stage the
+    neighbour distance test reads. Update TileRuleResult and TileResult to match, and add an AC that a Final set is
+    a function of its key alone.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "scatter.md section 3: new type AcceptedPoint { key, position }; TileRuleResult.accepted is Vec<AcceptedPoint>; incremental.md section 4: TileResult.accepted is Option<Vec<AcceptedPoint>>, so the cached Accepted result holds the positions that section 4.6 reads; requirements-scatter.md AC-ENV-049.3 added; tests.md TEST-ENV-117 added"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-382
+  documents: [environments/incremental.md, environments/scatter.md, environments/commands-scatter.md]
+  description: >-
+    The cached Final stage depends on the art direction, but its key does not. scatter.md section 4.7 computes
+    "admitted = feature_admitted(rule.members[member].footprint_m, art.pixels_per_metre, &art.detail)" and
+    section 3 defines TileRuleResult.placements as "F_r(T) (§4.6) after the feature admission". ADR-0718 item 4
+    makes the emitted set the placements of TileRuleResult. incremental.md section 4 keys the Final stage with
+    TileFinalInput, whose inputs are the accepted hashes, the radii, the members, the scale and scene.seed, and the
+    key has no pixels_per_metre or detail. The same key can therefore hold placements admitted under two different
+    art directions. Class J in section 5 then recomputes a value under an unchanged key, which breaks the rule of
+    incremental.md section 4 that a derived value is a pure function of its keyed inputs. The section 3 text also
+    calls the admitted placements F_r(T), while section 4.6 uses F_r(T) for the set before admission, and
+    AC-ENV-051.4 says F_r(T) is unchanged by the art direction.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Include pixels_per_metre, detail and the footprint values in TileFinalInput, or move feature admission out of
+    the cached Final stage into the placement step. Name the admitted list separately from F_r(T) and use the same
+    name in TileRuleResult, TileResult, class J and AC-ENV-051.4.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "incremental.md section 4: TileFinalInput adds pixels_per_metre (f64 bits) and detail (DetailDensity canonical bytes), so a Final result is a function of its key; section 5 class J recomputes P_r(T) only; scatter.md sections 3 and 4.7: the admitted list is P_r(T), F_r(T) is the set before admission; requirements-scatter.md AC-ENV-051.4 uses A_r(T), F_r(T) and P_r(T); commands-scatter.md bake steps 2 and 4 use P_r(T)"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-383
+  documents: [environments/interaction-physics.md, environments/requirements-depth-render.md, environments/_interfaces.md]
+  description: >-
+    The terrain collider heights are defined in two incompatible ways. interaction-physics.md section 3 gives the
+    constructor as "ColliderShape::Heightfield { nx: hf.nx, nz: hf.nz, cell_m: hf.cell_m, heights: hf.heights }",
+    which copies the raw source heights. The next sentences say "The heights are the final heights after
+    ElevationSpec (base and scale applied)", and REQ-ENV-102 says "uses the final heights (after ElevationSpec) of
+    the grid, sample for sample". _interfaces.md says "heights unchanged". The code and the requirement cannot both
+    hold, and the collider does not match the heights that scatter and the renderer use.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Define the collider heights as base_m + height_scale * h for every sample, in the order of the terrain sampling
+    rule. Fix the code block in interaction-physics.md section 3 and the wording in _interfaces.md to match, and keep
+    AC-ENV-102.1 as the check.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "interaction-physics.md section 3: the constructor is ColliderShape::Heightfield with heights = collider_heights(&ElevationSpec, &HeightField), which gives base_m + height_scale * heights[k] per sample in row-major order; _interfaces.md PHY row states the same; AC-ENV-102.1 kept as the check"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-384
+  documents: [environments/incremental.md, environments/commands-scatter.md, environments/requirements-incremental.md]
+  description: >-
+    scatter.bake_tile has two incompatible stored results. incremental.md section 8 says "Their overrides are
+    consumed: the entries are removed from overrides and the placement is written with the override's values applied."
+    commands-scatter.md step 4 says "A key already overridden keeps its other fields and is replaced only in hidden
+    and fingerprint". That keeps transform, content and seed in overrides next to the baked objects. Step 3 also
+    applies the override values to the baked object. The two texts give different contents for Scene::overrides
+    after the same command, and the undo step restores whichever set was stored.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Choose one stored result. Either remove the consumed entries and add hidden entries only for keys with no entry,
+    or keep the entries. Make incremental.md section 8, commands-scatter.md step 4, AC-ENV-065.1 and AC-ENV-065.3 say
+    the same thing.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "incremental.md section 8 and commands-scatter.md bake steps 3 and 4: the tile overrides are consumed into the baked objects, and each key of P_r(T) gets exactly one entry { hidden: true, fingerprint } that replaces any existing entry; the count rule is stated once in incremental.md section 8; requirements-incremental.md AC-ENV-065.3 rewritten to match; AC-ENV-065.1 is consistent"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-385
+  documents: [environments/interaction-physics.md, environments/model-scene.md, environments/_interfaces.md, environments/requirements-depth-render.md]
+  description: >-
+    ENV depends on GRM fields that GRM does not declare, and the requests are not acknowledged. The water check
+    reads "the declared value surface_m (GRM WaterBodyPlan)". synthesis/grammars/flora-env/05-terrain-water.md
+    declares "level_m: f64" and no surface_m. The water mapping uses "origin, cell size and cell counts of the plan"
+    for DisplacementFieldSpec, but WaterBodyPlan has no origin, and its Outline source has no grid at all. The terrain
+    formation check reads "declared size and footprint" of TerrainFormationPlan, but that plan declares
+    grid_exponent and extent_m and no footprint. _interfaces.md marks all of these "Requested", and no GRM document
+    adopts them.
+  severity: high
+  subsystem: GRM
+  required_resolution: >-
+    GRM adopts the ENV contract under the names it declares, or ENV uses the declared names. For the water check,
+    use level_m. Define size as 2^grid_exponent + 1 and define footprint from extent_m and the placement. Define the
+    origin of the water DisplacementFieldSpec and the mapping for the Outline source. Record the acceptance in GRM's
+    _interfaces.md.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "ENV uses the GRM declared names: model-terrain-biome.md section 2 (size = 2^grid_exponent + 1, footprint side = extent_m); interaction-physics.md section 5 (level_m, and a table giving the DisplacementFieldSpec origin and cell size per WaterSource); _interfaces.md GRM rows name the declared fields; GRM acceptance is raised as DEF-GRM-R7-842"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-386
+  documents: [environments/model-terrain-biome.md, environments/queries.md]
+  description: >-
+    biome_at cannot evaluate a generated terrain as specified. model-terrain-biome.md section 3.1 gives
+    "pub fn biome_at(scene: &Scene, p: Vec2) -> Option<Id<Biome>>", and the algorithm calls terrain_height(p) and
+    terrain_slope(p). Those functions take "grid: &HeightField". Section 2 states that for a Generated source "the
+    grid is a derived value", and biome_at receives no grid and no derived-store handle. qry:biome.evaluate and
+    qry:terrain.sample list Result values with no pending outcome, even though queries.md says a query needing a
+    derived result returns Pending. The scatter stage passes the grid explicitly, but the biome decision and the
+    query have no defined input for a generated terrain.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Give biome_at and the terrain sampling functions an explicit grid argument, or a Pending result. State how a
+    generated terrain's grid is supplied to them, and add the Pending outcome to the Result of qry:biome.evaluate and
+    qry:terrain.sample with its job request. Add an AC for a generated terrain.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "model-terrain-biome.md section 3.1: biome_at(scene, grid, p) takes the terrain grid, supplied from the derived store for a Generated terrain or answered Pending; queries.md qry:terrain.sample and qry:biome.evaluate return QueryOutcome with Pending { job }; requirements-terrain-biome.md REQ-ENV-030 with AC-ENV-030.1 and AC-ENV-030.2; tests.md TEST-ENV-115 and TEST-ENV-116 added"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-387
+  documents: [environments/interaction-physics.md, environments/requirements-depth-render.md]
+  description: >-
+    Trigger events conflict with the closed event vocabulary. interaction-physics.md section 1 defines
+    TriggerSpec.event as a user-chosen name of "[a-z][a-z0-9_.]*" that is "Emitted as a DomainEvent (ARCH)".
+    architecture/domain-events.md requires every Owned event name to have an evt: table row, and the owner's name
+    grammar is "[a-z][a-z0-9_]*", which has no dot. ARCH-LINT-022 rejects a name that is not in the closed list. A
+    user-chosen trigger name therefore cannot be emitted, and a name with a dot is not valid as an Owned name.
+    REQ-ENV-101 depends on this emission.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Emit one fixed ENV event, for example evt:trigger.entered, with the user's event name as a DetailValue payload
+    field. Add its evt: table row with payload and emitting command in ENV's document. Then the name grammar and
+    AC-ENV-101.1 apply to the payload field, not to the event name.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "interaction-physics.md section 1: TriggerSpec.event is payload data; new section 1.1 with the evt:scene.trigger_entered table row (payload scene, object, event; emitted per TriggerEntered entry); requirements-depth-render.md REQ-ENV-101 and AC-ENV-101.1 updated; the PHY side of the emission is raised as DEF-PHY-R7-841 and the ARCH rule as DEF-ARCH-R7-843"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-388
+  documents: [environments/commands-scene.md, environments/incremental.md]
+  description: >-
+    The scene.changed event has no owner row. commands-scene.md "Shared rules" says "One DomainEvent named
+    scene.changed is emitted per command with the regen plan and the orphan keys, as Effect::Emit". The ENV
+    documents never define it as an evt:scene.changed row with its payload. architecture/domain-events.md section
+    7.2 requires each owner's Owned events to be listed as evt: rows in the owner's document, with the payload and the
+    emitting command, so the event is outside the closed vocabulary. The payload fields (regen plan, orphan keys) are
+    named only in prose.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Add an evt:scene.changed table row to environments/commands-scene.md (or a dedicated ENV file). Give its payload
+    as DetailValue fields with names and types, and list the emitting commands.
+  raised_by: final-r7-env
+  status: open
+  resolution_evidence: "commands-scene.md Shared rules: new evt:scene.changed table row with its DetailValue::Map payload (scene, classes, regen, orphans) and the emitting commands (every ENV command whose class is not none)"
+  resolved_by: fixer-r7-env
+  reviewed_by: ""
+  confirm_note: "Reopened: commands-scene.md Shared rules, first bullet, says commands emit one scene.changed event per command, while the evt:scene.changed row and the paragraph after the list say it is emitted only by commands whose class is not none. Make the first bullet agree with the row."
+
+- id: DEF-ENV-R7-389
+  documents: [environments/_interfaces.md, environments/depth-render.md, environments/tests.md]
+  description: >-
+    The composition warning is keyed on two different flags. _interfaces.md (Contract issues, EXP row DEF-EXP-R2-614)
+    asks for "a warning that lists the straddling keys" for composition_exact = false. depth-render.md section 5.3
+    keys the composition_inexact warning on composition_flattened, so the warning can fire with an empty key list
+    when only parallax or haze differs. TEST-ENV-088 follows depth-render.md. EXP cannot implement both, and the
+    diagnostic payload differs.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Fix the trigger flag in one place. Either the warning is keyed on composition_flattened and the EXP request in
+    _interfaces.md is rewritten to match, or it is keyed on composition_exact and depth-render.md is changed. Then
+    align TEST-ENV-088.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "_interfaces.md EXP row keyed on composition_flattened as depth-render.md section 5.3 states; tests.md TEST-ENV-088 asserts the composition_inexact warning keyed on that flag with the straddling keys; EXP adoption raised as DEF-EXP-R7-844"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-390
+  documents: [environments/limits.md, environments/incremental.md, environments/spatial-lod.md]
+  description: >-
+    The byte budgets are stated as exact layout sizes, and they undercount. limits.md section 6 and incremental.md
+    section 9 give a member key as 28 bytes ("key (28)" in ScatterPlacement and in the instance entry). spatial-lod.md
+    section 5.3 says "up to 28 bytes for Scatter". A DerivationKey for a member holds a 16-byte ScatterRule id with a
+    tag, a node_path length, a semantic key "tile.{ix}.{iz}" of at least 8 bytes with its length, and a 4-byte
+    ordinal, which is at least 31 bytes. ScatterPlacement also holds MemberFingerprint (16 bytes, scatter.md section
+    3), which the 117 B layout leaves out, so the correct size is 133 B. The tile placement and instance budgets are
+    therefore understated.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Give the encoded length of a member key as a bound from the DATA encoding, and use it in the budgets. Add the
+    16-byte fingerprint to ScatterPlacement. Recompute the MiB values in limits.md section 6 and the 108 B instance
+    record, or state that the figures are not exact.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "limits.md section 4: MEMBER_KEY_MAX_BYTES = 34 with its bound from the DATA encoding; section 6: placement 139 B (8.69 MiB, fingerprint included), instance entry 115 B (7.19 MiB), terrain build 9 B per sample (9.02 MiB); incremental.md section 9 table and totals; spatial-lod.md section 5.3; new AC-ENV-067.3 with TEST-ENV-118"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-391
+  documents: [environments/scatter.md, environments/model-scene.md]
+  description: >-
+    The member fingerprint has no defined byte layout, and it is stored. scatter.md section 6.1 defines
+    MemberFingerprint(p) as the first 16 bytes of blake3::derive_key("eidovra.env.scatter.fingerprint.v1",
+    canonical(p.transform.translation.x as f64 bits, p.transform.translation.z as f64 bits, p.instance_seed.0)). The
+    tuple's encoding (field order, width of each element, byte order, and how the bits of -0.0 and NaN are handled)
+    is not given. ObjectOverride.fingerprint stores this value (model-scene.md section 3), so any two conforming
+    implementations must produce the same 16 bytes. Without a byte layout they will not.
+  resolution_note: "Layout specified by fixer-r7-env: scatter.md section 6.1 now gives M = LE64(bits(nz(x))) || LE64(bits(nz(zc))) || LE64(seed), 24 bytes, with nz mapping -0.0 to +0.0 (no NaN can reach it, per scatter.md section 6.1), hashed by blake3::derive_key context eidovra.env.scatter.fingerprint.v1 and truncated to 16 bytes. The status stays open because the TEST-ENV-119 vector bytes cannot be computed without running the reference machine; that part is DEF-ENV-R7-840."
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Write the canonical encoding as an exact byte sequence, for example fixed-width little-endian f64 bits followed
+    by a little-endian u64 seed, with the context string. Add a fixed test vector to tests.md.
+  raised_by: final-r7-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ENV-R7-392
+  documents: [environments/commands-scatter.md, environments/scatter.md, environments/model-scene.md, environments/errors.md]
+  description: >-
+    Several operations have no defined error code for a reachable failure. (a) scatter.override_set takes a
+    DerivationKey. A key whose root is a GeneratorInstance, or whose semantic key or node_path is not a member form,
+    makes member_tile return None (model-scene.md section 3.x). The only related code is err:scatter.not_found, which
+    the command defines as "the key's rule". (b) scatter.bake_tile names each object "<rule name>.<candidate index>"
+    (commands-scatter.md step 3). Up to 64 bytes of rule name plus a suffix can exceed the EnvName limit of 64 bytes,
+    and the command lists no err:validate.invalid_name. (c) yaw_transform returns Err for a non-finite input or a scale
+    outside the range (model-scene.md), and camera_delta_px returns Err for a non-finite component or a value that
+    does not fit in i32 (depth-render.md section 3). Neither maps to an EnvCode, and errors.md has no row for either.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Add a code for each case to errors.md with its details fields, list it in the Errors field of the command, and
+    name the mapping for yaw_transform and camera_delta_px. For the bake, state the truncation or the error.
+  raised_by: final-r7-env
+  status: open
+  resolution_evidence: "errors.md: new scatter.key_invalid (section 5) and scene.camera_delta_invalid (section 2); the scene.transform_invalid row covers yaw_transform refusals; commands-scatter.md override_set, override_clear and bake_tile Errors list them; a bake name over MAX_NAME_BYTES is refused with err:validate.invalid_name (bake_tile step 3, Errors); EnvCode enum updated; the unreferenced err:scene.object_in_use row removed (see DEF-ENV-R7-393)"
+  resolved_by: fixer-r7-env
+  reviewed_by: ""
+  confirm_note: "Reopened: depth-render.md section 3, the camera_delta_px code block, has a continuation line that starts with '(`details.field` names the component' and has no /// prefix, so the fenced Rust block is invalid and the error mapping is not inside a comment. Add the /// prefix."
+
+- id: DEF-ENV-R7-393
+  documents: [environments/commands-scene.md, environments/depth-render.md, environments/errors.md]
+  description: >-
+    Two deletion refusals cite a referrer that DATA does not define. commands-scene.md cmd:scene.object_delete lists
+    err:scene.object_in_use with "the export profiles whose roots name ObjectKey::Authored of the object, refused by
+    R21". depth-render.md section 4 says a light object is deleted "refused only by R21". references.md row R21 is
+    "ExportProfile root references" whose target is "Asset or Scene". No export profile root can name a scene object,
+    so the refusal has no source, and the light case also has none. Either the refusal never fires, or a row for it
+    is missing.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Remove the refusal from cmd:scene.object_delete and the light case if no referrer exists. Otherwise add a DATA row
+    for export roots that name an object, with its deletion policy, and cite that row.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "commands-scene.md cmd:scene.object_delete: err:scene.object_in_use removed, since no stored value names an authored object (no refusal); depth-render.md section 4: a light object is deleted with no refusal; errors.md: the object_in_use row and EnvCode variant removed; cmd:scene.delete keeps err:scene.in_use (R21, the only export-root referrer)"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-394
+  documents: [environments/queries.md, environments/spatial-lod.md, environments/depth-render.md]
+  description: >-
+    qry:scene.visible does not match the visible-set function. Its parameters take "bands: BandSelectionSet", which
+    can be All. spatial-lod.md section 3 defines visible_instances(index, view, band) with one band name, and no
+    section defines the visible set of All. The Result is said to "carry canonical: bool", but VisibleSet in
+    spatial-lod.md section 3 has fields view_slab, keys and lod only. An implementer cannot build the query for All
+    or return the canonical flag from the defined type.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Define the visible set for BandSelectionSet::All (no band filter, as depth-render.md section 5.4 implies) and for
+    One, in spatial-lod.md section 3. Add the canonical field to VisibleSet, or remove it from the query result.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "spatial-lod.md section 3: BandFilter { All, Named(SmolStr) } with the mapping from BandSelectionSet (depth-render section 5.4), and the visible-set algorithm for both; VisibleSet gains canonical: bool; queries.md qry:scene.visible maps bands to BandFilter and returns QueryOutcome<VisibleSet>"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-395
+  documents: [environments/requirements-terrain-biome.md, environments/model-terrain-biome.md]
+  description: >-
+    Two exact rules have no acceptance criterion. REQ-ENV-029 states that terrain_layer "follow[s] the exact rules of
+    model-terrain-biome.md section 2.1 and section 2.2". AC-ENV-029.1 checks terrain_height and AC-ENV-029.2 checks
+    slope on planes. No AC checks layer selection: the cliff rule, the largest matching index, the max_slope_rad test
+    or the base-layer fallback. Separately, biome_at dominance (highest priority, ties to lowest Id, inclusive ranges)
+    in model-terrain-biome.md section 3.1 has no requirement or AC. Only the reference refusal of REQ-ENV-026 touches
+    biomes.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Add an AC to REQ-ENV-029 for layer selection with a stated exact fixture count. Add a REQ and AC for biome_at
+    dominance, including the tie rule and the no-terrain case of section 3.1, and map each to a TEST-ENV entry.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "requirements-terrain-biome.md: AC-ENV-029.3 (layer selection, exact fixture of 10 000 pairs) added under REQ-ENV-029; REQ-ENV-030 with AC-ENV-030.1 (biome dominance, ties to lowest Id, inclusive ranges, no-terrain rule) added; mapped to TEST-ENV-114 and TEST-ENV-115 in tests.md"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-396
+  documents: [environments/model-terrain-biome.md, architecture/contracts.md]
+  description: >-
+    The generated terrain build stores slope and layer tables as f32 and u8, and the stated basis is wrong.
+    model-terrain-biome.md section 6.1 declares "slope: Vec<f32>" and cites contracts §10.1. contracts.md section 10.1
+    says "Continuous domain quantities are f64. GPU-side data is f32 and is never fed back into the domain state." The
+    slope is a domain quantity computed in f64 and then rounded, so it is not GPU data. ADR-0704 accepts the f32
+    cache but is not an amendment to contracts.md, and contracts.md says a conflicting subsystem document is a
+    deficiency unless an ADR records a change to the contract.
+  severity: medium
+  subsystem: ENV
+  required_resolution: >-
+    Either store the slope table as f64 and keep only the layer table as u8, or record an ADR that amends contracts
+    §10.1 for derived preview caches. Correct the citation in model-terrain-biome.md section 6.1 to that ADR.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "model-terrain-biome.md section 6.1: TerrainBuildOutput.slope is Vec<f64> and layer stays Vec<u8>; the f32 note is replaced by the f64 basis; section 6.3 memory (8 + 1) bytes per sample; limits.md section 6 terrain build row 9 bytes per sample; contracts.md is not amended because no f32 domain value is stored; new ADR-0719 withdraws the f32 clause of ADR-0704 (decisions/ADR-0719.md)"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-397
+  documents: [environments/model-terrain-biome.md, environments/scatter.md]
+  description: >-
+    Constructors are misused against contracts §12. contracts.md section 12 says "StreamKey(SmolStr); // private;
+    StreamKey::new is the only constructor", and Seed is a tuple struct. The ENV formulas write StreamKey(seed_key)
+    (model-terrain-biome.md section 1.1), StreamKey("scatter/" + ...) (scatter.md section 4.1) and
+    StreamKey(c as decimal text) (scatter.md section 4.7). model-terrain-biome.md section 1.1 also writes
+    Seed(scene.seed).derive(...), which wraps a Seed in a Seed. The text uses a constructor that the contract forbids
+    and a type conversion that does not type-check.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Write every stream key as StreamKey::new(...), returning the error that StreamKey::new defines, and write
+    scene.seed.derive(...) without the wrapper.
+  raised_by: final-r7-env
+  status: open
+  resolution_evidence: "model-terrain-biome.md sections 1.1 and 6.1 and scatter.md sections 4.1 and 4.7: every stream key is written scene.seed.derive(&StreamKey::new(...)?) or S.derive(&StreamKey::new(...)?) per seeds.md section 1; the Seed(...) wrapper is removed; the StreamKey::new error is the one seeds.md defines"
+  resolved_by: fixer-r7-env
+  reviewed_by: ""
+  confirm_note: "Reopened: StreamKey::new takes &str (seeds.md line 25). model-terrain-biome.md section 1.1 passes seed_key (a SmolStr) by value to StreamKey::new, and scatter.md section 4.7 passes c.to_string() (a String) by value; neither type-checks. Pass &seed_key and &c.to_string(). The + concatenations in scatter.md section 4.1 are not Rust either; build the text with format! and pass a reference."
+
+- id: DEF-ENV-R7-398
+  documents: [environments/spatial-lod.md]
+  description: >-
+    spatial-lod.md section 2 cites "(ADR-0707, REN ADR-0004)" for the rule that Approximate LOD is never used for
+    exports. ADR-0004 is a principal decision in the range 0001 to 0099, and its text is about the CPU renderer. No
+    REN ADR-0004 exists, so the reference uses an area prefix that does not belong to the identifier.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Replace "REN ADR-0004" with "ADR-0004", or cite the REN document that states the rule.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "spatial-lod.md section 2: the citation now reads (ADR-0707, which applies ADR-0004); no REN ADR-0004 is cited"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-399
+  documents: [environments/interaction-physics.md, environments/requirements-depth-render.md]
+  description: >-
+    Two constants are cited to the wrong section. interaction-physics.md section 2.1 gives WIND_GUST_SPATIAL_SCALE_M
+    and WIND_GUST_OCTAVES as "(limits §5)". AC-ENV-104.2 cites "the constants of limits.md §5". Both constants are
+    defined in limits.md section 1, and section 5 holds the wind speed and gust period limits.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Change the cited section to limits.md section 1 in interaction-physics.md section 2.1 and in AC-ENV-104.2.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "interaction-physics.md section 2.1 cites limits.md section 1 for WIND_GUST_SPATIAL_SCALE_M and WIND_GUST_OCTAVES; requirements-depth-render.md AC-ENV-104.2 cites limits.md section 1"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-400
+  documents: [environments/spatial-lod.md]
+  description: >-
+    Two geometry operations are cited as GEO's but are not defined there. spatial-lod.md sections 1.1 and 4 use
+    "Aabb3::transformed" and "Transform{...}.to_affine()", and the header cites "GEO Aabb3::transformed". GEO defines
+    Affine3::from_transform and Mesh3::transformed, and no Aabb3::transformed or Transform::to_affine. DATA defines
+    NodeTransform::to_affine, which is a different type. The prose describes the bounds of the eight transformed
+    corners, so the operation can be built, but the identifier cited is not defined.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Replace the cited names with the defined ones, Affine3::from_transform and the eight-corner bounds as a named
+    ENV function, or ask GEO to define Aabb3::transformed. Update _interfaces.md to match.
+  raised_by: final-r7-env
+  status: rejected
+  resolution_evidence: "Rejected, the premise does not hold: geometry/vectors-transform.md defines Transform::to_affine (section Transform, method to_affine returning Affine3) and Aabb3::transformed(&self, a: &Affine3) -> Aabb3 (section Aabb3, bounds of the 8 transformed corners). spatial-lod.md sections 1.1 and 4 and its header cite these names as defined. NodeTransform::to_affine (DATA) is not used there. No change made."
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-401
+  documents: [environments/requirements-spatial-lod.md, environments/spatial-lod.md]
+  description: >-
+    REQ-ENV-073 is broader than the algorithm. Its statement says the visible set "contains every object whose bounds
+    intersect the view slab and no object whose bounds miss it". spatial-lod.md section 3 also drops objects with
+    visible == false or override.hidden, and objects outside the selected band. AC-ENV-073.1 compares with "the
+    brute-force set over all objects", which is not the defined set.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Add the visible, hidden and band conditions to the REQ-ENV-073 statement, and make AC-ENV-073.1 compare with the
+    brute-force set under those conditions.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "requirements-spatial-lod.md REQ-ENV-073 statement adds the visible, hidden and band-filter conditions; AC-ENV-073.1 compares with the brute-force set under those conditions for All and for one band"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-402
+  documents: [environments/spatial-lod.md, environments/queries.md]
+  description: >-
+    The layer plan result does not match its definition. spatial-lod.md section 4.1 says layer_plan returns, for each
+    band, "the number of visible objects and the number of objects culled", and it takes a non-optional view.
+    queries.md BandSummary has authored_objects, visible_objects (optional), and straddling_objects, and no culled
+    count. The query takes view: Option<ViewSpec>.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Make the two definitions match. Either add the culled count and a non-optional view to BandSummary, or remove
+    the culled count from spatial-lod.md section 4.1.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "spatial-lod.md section 4.1: layer_plan returns the BandSummary fields of queries.md (authored, visible when a view is given, straddling) with view as Option; the culled count is removed"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-403
+  documents: [environments/requirements-depth-render.md, environments/errors.md]
+  description: >-
+    AC-ENV-111.1 cannot be satisfied for every code. It requires that "for each code of errors.md, a generated failing
+    input yields the code". errors.md defines err:scatter.candidate_budget_exceeded as "Defensive ... Cannot occur for
+    a rule accepted by validation", and scatter.md section 5 says the same. A generated input that validation accepts
+    cannot produce this code, so the AC has no input that satisfies it.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Give the defensive codes their own AC, for example a test that builds an input past validation on purpose and
+    checks the code is returned. Or state that the AC excludes codes marked defensive.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "requirements-depth-render.md AC-ENV-111.1 excludes codes marked defensive and points to AC-ENV-052.3; new AC-ENV-052.3 in requirements-scatter.md checks err:scatter.candidate_budget_exceeded on rules that validation refuses, with TEST-ENV-120"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-404
+  documents: [environments/performance.md, environments/tests.md]
+  description: >-
+    performance.md section 3 maps measurements to TEST-ENV-084 that the test does not describe. TEST-ENV-084 is
+    described in tests.md as "scene.object_update moving one object in WL-FOR-M". performance.md assigns it
+    scene.object_add, cmd:scatter.override_set, cmd:scatter.bake_tile, cmd:terrain.set_heights and the terrain and
+    biome queries, which carry AC-PERF-022.2, AC-PERF-053.1 to AC-PERF-053.4. None of those measurements has a test
+    that states its workload, and the mapping of these ACs to tests is not visible in tests.md.
+  severity: low
+  subsystem: ENV
+  required_resolution: >-
+    Give each performance measurement its own TEST-ENV entry in tests.md, with its command, workload and criterion,
+    and make performance.md section 3 cite those entries.
+  raised_by: final-r7-env
+  status: resolved
+  resolution_evidence: "performance.md section 3: each measurement cites its own test, TEST-ENV-121 to TEST-ENV-126 (new in tests.md), and each has an ENV criterion (REQ-ENV-123, AC-ENV-123.1 to AC-ENV-123.6 in requirements-spatial-lod.md) that names its AC-PERF bound; the layer plan row cites TEST-ENV-125 and not TEST-ENV-082"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R6-630
+  documents: [environments/commands-terrain-biome.md]
+  description: 'Work-list item B of round 7 (routing r7-env.txt): Surfaces of cmd:terrain.create, cmd:terrain.update, cmd:terrain.set_heights and cmd:terrain.delete cited the absence of a terrain panel; ui:panel.terrain and its controls (panel-registry section 1.6) now exist.'
+  severity: medium
+  subsystem: ENV
+  required_resolution: Name ui:panel.terrain with the controls of section 1.6 per command and drop the DEF-UI-R5-541 sentences.
+  raised_by: routing-r7-env
+  status: resolved
+  resolution_evidence: "commands-terrain-biome.md Surfaces: cmd:terrain.create names ui:menu.scene.terrain as its surface and ui:panel.terrain for display; cmd:terrain.update names ui:control.terrain.elevation, cliffs, layers and water_level; cmd:terrain.delete names ui:control.terrain.delete; cmd:terrain.set_heights names ui:control.terrain.sculpt and ui:control.terrain.brush, one command per stroke; the DEF-UI-R5-541 sentences are removed"
+  resolved_by: fixer-r7-env
+  reviewed_by: verify-r7-env
+
+- id: DEF-ENV-R7-840
+  documents: [environments/tests.md, environments/scatter.md]
+  description: The fingerprint test vector of TEST-ENV-119 has no recorded value. The byte layout of scatter section 6.1 is now exact, but the 16-byte output for the fixed inputs is not written in tests.md, and it cannot be computed without running the reference machine.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Record the 16-byte output for the TEST-ENV-119 inputs, produced by the Noema reference machine from the scatter section 6.1 layout, in tests.md, then set DEF-ENV-R7-391 to resolved.
+  raised_by: fixer-r7-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PHY-R7-841
+  documents: [physics/queries.md, physics/sim-state.md, environments/interaction-physics.md]
+  description: ENV's evt:scene.trigger_entered (interaction-physics section 1.1) is emitted by cmd:sim.step for each TriggerEntered entry. PHY exposes trigger entries only through qry:sim.events, and the sandbox input does not carry the ENV object id of each trigger collider.
+  severity: medium
+  subsystem: PHY
+  required_resolution: State that the step result of cmd:sim.step lists each TriggerEntered entry with the owner id of its trigger collider, and that the sandbox input carries from ENV the object id of each trigger collider (interaction-physics section 6).
+  raised_by: fixer-r7-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-GRM-R7-842
+  documents: [synthesis/grammars/flora-env/05-terrain-water.md]
+  description: ENV now uses GRM's declared names, TerrainFormationPlan grid_exponent and extent_m, WaterBodyPlan level_m, and the grids of WaterSource (Basin grid, Outline ring). GRM has not accepted these uses, and HeightGrid has no origin field, so the object-space origin rule of interaction-physics section 5 is not declared by GRM.
+  severity: medium
+  subsystem: GRM
+  required_resolution: GRM accepts the declared names and the origin rule of interaction-physics section 5 (or declares the origin itself), and records the acceptance in its _interfaces.md.
+  raised_by: fixer-r7-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-843
+  documents: [architecture/domain-events.md, environments/interaction-physics.md]
+  description: domain-events.md defines an Owned event by its namespace, and ENV's trigger event uses the scene namespace. The document does not say whether a command of another namespace (cmd:sim.step, PHY) may emit an Owned event of that namespace.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: State whether an Owned event may be emitted by a command outside its namespace. If not, ENV emits evt:scene.trigger_entered from an ENV command that consumes the sandbox step result.
+  raised_by: fixer-r7-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-EXP-R7-844
+  documents: [export/compile-pipeline.md, environments/_interfaces.md]
+  description: ENV's request DEF-EXP-R2-614 is now keyed on composition_flattened, with the straddling keys as its key list (possibly empty). EXP has not adopted that key.
+  severity: medium
+  subsystem: EXP
+  required_resolution: EXP reports the composition_inexact warning when composition_flattened is false, with the straddling keys of the export plan, and records that in its _interfaces.md.
+  raised_by: fixer-r7-env
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

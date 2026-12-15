@@ -1,0 +1,65 @@
+# Round-5 convergence resolutions for area REN (author: conv-r5-ren). Only the REN convergence author writes this file.
+# reviewed_by is left empty: the reviewing label is filled by the reviewer, who must differ from resolved_by.
+# New deficiencies for other areas are listed at the end as full entries (identifiers.md section 7); they are not written to reviews/deficiencies/.
+
+- id: DEF-REN-R2-645
+  status: resolved
+  resolution_evidence: "rendering/rasterization.md section 1.2 rewritten: the depth code DC is the only stored depth (quantised vertex record, G-buffer, depth image, fragment entries, winner buffers); a vertex stores DC as u32; the signed D is never stored and is recovered as (DC ^ 0x8000_0000) as i32; a translation-only instance adds its signed delta off_d and forms DC_instance = ((D + off_d) as i32 as u32) ^ 0x8000_0000. Section 3 Depth (exact) and section 11 INV-REN-021 state the rule on codes (DC_i, DC(S), greatest depth code). rendering/gpu-architecture.md section 4, UploadKind::PartVertices (line 80: depth code DC as u32, D never stored) and UploadKind::Instances (line 84: depth offset is a signed delta, not a depth value), and section 10 (signed depth delta). rendering/gpu-shaders.md section 3 (vertex record fields: DC as u32, D recovered by the sign-bit flip), binding 0 of section 3 (`[X: i32, Y: i32, DC: u32, normal: u32, uv: u32, anchor: u32]`, 24 bytes) and binding 1 (`[off_x: i32, off_y: i32, off_d: i32, instance: u32]`, 16 bytes, which replaces the 12-byte record that did not match the Instances upload). ADR-0432 is not edited: its item 1 (D is an intermediate and is never stored) and item 6 (ADR-0016 not amended) hold as written. Export side unchanged: export/raster-maps.md section 5 writes DC as u32, so DEF-EXP-R4-422 may be closed on that text."
+  resolved_by: conv-r5-ren
+  reviewed_by: confirm-r5-ren
+
+- id: DEF-REN-R4-319
+  status: resolved
+  resolution_evidence: "decisions/ADR-0417.md line 8 no longer names a query of the form qry:light.list. Its withdrawn items are type:Light (a Withdrawn heading in architecture/index.md section 21, superseded by type:LightConvention), cmd:light.* (the namespace withdrawn by rendering/commands.md section 1) and qry:artdir.key_light, which ART defines in rendering/art-direction/commands-artdir.md section 'qry:artdir.key_light' and which decisions/ADR-0434.md amends so that it is not withdrawn. python tools/specval.py --check --area REN reports 0 errors after this round. ADR-0417 is an ART file and is outside this author's write scope; the state above was checked, not edited, by conv-r5-ren."
+  resolved_by: conv-r5-ren
+  reviewed_by: confirm-r5-ren
+
+- id: DEF-REN-R4-615
+  status: resolved
+  resolution_evidence: "rendering/gpu-capabilities.md section 1 (text after the capability table) names CapabilityReport entries CAP-PLAT-GPU-COMPUTE and CAP-PLAT-GPU-ATOMIC (platforms/capability-matrix.md section 2.1) as the facts that decide the exact-winner row, and states that adapter limits alone do not decide it. Section 2 table: the 'Mode Canonical when' cells of features A and C name both identifiers. Section 2 rule 5 (Degraded hosts) rewritten to select the modes of A and C from those entries, with the PLAT derivation rule that ATOMIC is Degraded whenever COMPUTE is Degraded. Section 9 (Security considerations) now reads the PLAT probes of platforms/capability-matrix.md section 2.1. New acceptance criterion AC-REN-078.2 (under REQ-REN-078): with CAP-PLAT-GPU-ATOMIC Degraded and CAP-PLAT-GPU-COMPUTE Available, features A and C have mode Canonical and GpuOutput::Presented.degraded is true; with both Available and the checks passing, their mode is Gpu."
+  resolved_by: conv-r5-ren
+  reviewed_by: confirm-r5-ren
+
+- id: DEF-REN-R4-781
+  status: resolved
+  resolution_evidence: "rendering/commands.md, preface of section 2 (new bullet, rulings-r1 R3.6): every command that addresses document content carries document: Id<Document>; a document not in the project gives err:document.not_found and a document not open gives err:document.not_open (PER). Type CameraTarget (section 1): the Binding variant is now Binding { document: Id<Document>, binding: Id<RenderBinding> }; the Viewport variant carries no document (ui state). Payloads changed: cmd:render.binding_create { document, value }; cmd:render.binding_update { document, id, value }; cmd:render.binding_delete { document, id }; cmd:render.canonical { document, binding, frames }; cmd:render.preview { document, target, source, art, shadows, mode } (the document holds source); cmd:camera.snap_target { document, binding }. Camera commands cmd:camera.set, cmd:camera.set_zoom, cmd:camera.pan and cmd:camera.reset carry the document through their CameraTarget::Binding target. Errors lines updated with err:document.not_found and err:document.not_open (PER, persistence/errors.md). The SCN-01 steps 10, 11, 12, 15 and 27 and the UI command descriptions are other areas' documents; they are raised as DEF-SCN-R5-391 and DEF-UI-R5-392 below."
+  resolved_by: conv-r5-ren
+  reviewed_by: confirm-r5-ren
+
+# New deficiencies raised by this round for other areas (identifiers.md section 7).
+
+- id: DEF-EXP-R5-390
+  documents: [decisions/ADR-0756.md, export/raster-maps.md]
+  description: "ADR-0756 (accepted, EXP range) decides that depth is an i32 little-endian value with NO_DEPTH = i32::MIN (its Decision line 6). ADR-0432 (REN, accepted) and export/raster-maps.md section 5 decide that the depth channel is the unsigned depth code DC = D + 2^31 as u32 with NO_DEPTH = 0, which is the form ADR-0016 requires. An implementer reading ADR-0756 writes a signed depth channel that the REN DepthImage does not produce."
+  severity: high
+  subsystem: EXP
+  required_resolution: "Amend or supersede ADR-0756 so that its depth decision is the u32 depth code of ADR-0432 with NO_DEPTH = 0 (the depth channel of export/raster-maps.md section 5), and remove the signed variant from its Decision and Consequences. The part and material index, collision mask and colour rules of ADR-0756 are not affected."
+  raised_by: conv-r5-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R5-391
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, rendering/commands.md]
+  description: "rendering/commands.md now carries document: Id<Document> in the payloads of cmd:render.binding_create, cmd:render.binding_update, cmd:render.binding_delete, cmd:render.canonical, cmd:render.preview and cmd:camera.snap_target (rulings-r1 R3.6, DEF-REN-R4-781). SCN-01 steps 10, 11, 12, 15 and 27 still cite the payloads without the document field (for example step 11 `{ value: RenderBindingValue {...} }` and step 12 `{ binding: <id from step 11>, frames: None }`), so the scenario does not match the command definitions."
+  severity: medium
+  subsystem: SCN
+  required_resolution: "Add the document field, named by its id in the scenario (for example document: <creature document of step 7a>), to the payloads quoted in steps 10, 11, 12, 15 and 27, and make step 10 cite the CameraTarget::Viewport variant, which carries no document. The rendering/commands.md payload names are the reference."
+  raised_by: conv-r5-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R5-392
+  documents: [frontend/viewport/commands.md, frontend/panels/render-bindings.md]
+  description: "The render commands that the viewport and the render bindings panel send now carry document: Id<Document> (rendering/commands.md section 2, rulings-r1 R3.6), and CameraTarget::Binding now carries the document as well (rendering/commands.md section 1). The UI command descriptions name the render commands without this field, so a panel built from them sends payloads that REN refuses with an unknown-field or missing-document error."
+  severity: medium
+  subsystem: UI
+  required_resolution: "In frontend/viewport/commands.md and frontend/panels/render-bindings.md, state the document field of each render and camera command the panel sends (cmd:render.binding_create, cmd:render.binding_update, cmd:render.binding_delete, cmd:render.canonical, cmd:render.preview, cmd:camera.snap_target and binding camera commands). The document is the one named by the viewport's ViewportBinding (viewport/state.md section 1.1) or by the selected render binding's document."
+  raised_by: conv-r5-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,173 @@
+- id: DEF-ART-R7-240
+  documents: ["rendering/art-direction/commands-artdir.md", "rendering/art-direction/reference-golden.md", "rendering/art-direction/reference-scenes.md"]
+  description: |-
+    `cmd:artdir.golden_regenerate` cannot be built from its definition. Its Payload is `scene: RefSceneId; view: SmolStr; reason: SmolStr` (commands-artdir.md), with a Result of "GoldenRevision appended". Its transition is pure and receives none of the data it must write: no render hash, no document, no ShadeBuffer, no art direction scope. reference-golden.md, Regeneration procedure step 4, says the transition "writes the new bytes through Effect::Store" and appends a GoldenRevision, and the manifest digest must change with it (AC-ART-024.3). The new bytes exist only after a CanonicalRender job of the scene view, and reference-scenes.md states that the scene "is written in the test sources of the art direction crate as the in-memory ENV Scene value", so the core has no access to it. The Errors list also contains err:artdir.buffer_mismatch, which needs a buffer that is not an input. Nothing defines which render hash, art direction or buffer the command reads, where the reference scene table that err:artdir.golden_not_found refers to is held, or how the job result returns to the transition.
+  severity: high
+  subsystem: ART
+  required_resolution: Define the inputs and data flow of cmd:artdir.golden_regenerate. Name the render hash and art direction it reads (or a stored ShadeBuffer reference in the payload), state where the reference scene table lives in project state or the derived store, and specify the job and EffectResult sequence that writes the file, the GoldenRevision and the manifest digest, in the way cmd:artdir.check_render is specified in two steps.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "commands-artdir.md cmd:artdir.golden_regenerate now has Payload render_hash, an Inputs paragraph (constant reference scene table, stored RenderRequest and ShadeBuffer under render_hash, manifest entry and history), a two-step Behaviour (CanonicalRender job, then transition that encodes with golden_encode, appends GoldenRevision, updates manifest digest and returns Effect::Store), an Effect sequence and Errors including buffer_not_found and buffer_mismatch. reference-golden.md: the version 1 scene set is a constant table of the ART crate and the command does not read the ENV Scene; golden_encode is the pure encoder; regeneration steps 3 and 4 follow the two steps."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-241
+  documents: ["rendering/art-direction/constraints-metrics.md", "rendering/art-direction/model.md", "rendering/art-direction/pixel-rules.md"]
+  description: |-
+    The dither-density measure cannot be computed from the inputs that check_constraints receives. constraints-metrics.md (dither-density) requires that each 8 by 8 window satisfy `d_w <= floor(max_window_density * 64)`. `max_window_density` is a field of `DitherPattern` (pixel-rules.md, type:DitherPattern), not of `VisualConstraints`. The function is declared as `check_constraints(c: &VisualConstraints, buf: &ShadeBuffer, ctx: &CheckContext)` (model.md, Public interfaces; constraints-metrics.md, check_constraints). VisualConstraints (model.md) has no window density field, and CheckContext (constraints-metrics.md) lists its fields and none of them is the dither policy. The per-window half of the measure, which "Both conditions must hold" requires, has no source. The ArtConstraintCheck job takes the CheckContext as its input (architecture/effects-jobs.md), so the same gap reaches the job.
+  severity: high
+  subsystem: ART
+  required_resolution: Add the window density bound (or the DitherPattern it comes from) to CheckContext, populated by the render request from the effective art direction, and list it in the CheckContext definition, in the check_constraints signature and in the ArtConstraintCheck input description. Add a fixture that fails only the per-window condition.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "constraints-metrics.md: CheckContext gains dither_max_window_density (DitherPattern::max_window_density of the effective art direction); dither-density reads ctx.dither_max_window_density; the job input note states the bound travels with the CheckContext. check_constraints signature unchanged, its inputs are complete. fixtures.md: new fixture dither-window-only fails only the per-window condition (33 dithered pixels in window (0,0), bound 32); testing.md TEST-ART-017 cites it."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-242
+  documents: ["rendering/art-direction/model.md", "rendering/art-direction/pixel-rules.md"]
+  description: |-
+    The quantized light and ambient constants have no defined place to live, and the one that is named as computed at validation cannot be stored there. model.md (type:ShadingBands) gives `ambient` as "stored value, rounded to Q15 by validation". pixel-rules.md (Shading value table) defines `AMBIENT_Q15 = round_half_even(ambient * 32768)` and `LIGHT_Q14 = round_half_even(to_light * 16384)` per component, "computed by validation". But validate_art_direction is declared as `fn(&ArtDirection) -> Result<(), ArtDirError>` (model.md, Public interfaces), so it cannot return or store a rounded value, and no field of ArtDirection, ShadeInput or the render request holds AMBIENT_Q15 or LIGHT_Q14. shade_pixel takes `&ArtDirection` and `ShadeInput`, so an implementer must either compute the rounding inside shade_pixel from the f64 fields, which reads f64 after the quantization boundary that ADR-0016 and pixel-rules.md (Platform considerations) forbid, or add storage that the specification does not describe. Whether the stored `ambient` field itself is changed by validation is also unstated.
+  severity: high
+  subsystem: ART
+  required_resolution: Specify one place for the quantized values. Either store AMBIENT_Q15 and LIGHT_Q14 as derived integer fields of ArtDirection with their hashing rule, or add a pure boundary function that returns a quantized shading record which the render request passes to shade_pixel. State that validate_art_direction does not change any stored field, and remove the phrase "rounded to Q15 by validation".
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "model.md: ShadingBands.ambient comment no longer says rounded by validation; new type:ShadingConstants (ambient_q15, light_q14), new function shading_constants in the Public interfaces table and Functional transformations; validate_art_direction changes no stored field; shade_pixel takes &ShadingConstants. pixel-rules.md: Boundary values paragraph, Shading value table rows and the shade_pixel procedure name constants.ambient_q15 and constants.light_q14. _interfaces.md To REN lists shading_constants."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-243
+  documents: ["rendering/art-direction/pixel-rules.md"]
+  description: |-
+    The normative shading formula has an operator-precedence ambiguity. pixel-rules.md, the shade_value procedure, reads `s   = a + ((32768 - a) * d + 16384) >> 15`. Without parentheses around the shift, the Rust and C operator order (where `+` binds tighter than `>>`) reads it as `(a + ((32768 - a) * d + 16384)) >> 15`, which gives near-zero values rather than the linear-light shading value that the stated range `[a, 32768]` describes. The clamp line `d = clamp((dot + 4096) >> 13, 0, 32768)` is written in the same style. The text states the bit widths and ranges, so the intended grouping is clear, but an implementer working from the operator order would produce wrong shading for every pixel, and the stated integer bit widths of ADR-0426 do not decide the grouping.
+  severity: medium
+  subsystem: ART
+  required_resolution: Parenthesize the expression as `s = a + ((((32768 - a) * d) + 16384) >> 15)` (or the equivalent grouping) and state once in pixel-rules.md which operator grouping the integer formulas use.
+  raised_by: final-r7-art
+  status: open
+  resolution_evidence: "pixel-rules.md shade_value: s = a + ((((32768 - a) * d) + 16384) >> 15) and d = clamp(((dot + 4096) >> 13), 0, 32768), each with explicit parentheses; new paragraph after the shade_value block states the operator grouping rule of the file."
+  resolved_by: fixer-r7-art
+  reviewed_by: ""
+  confirm_note: "Reopened: the operator-grouping defect remains in requirements-pixels.md, the shade_pixel criterion (line 15), which still reads s = a + ((32768 - a) * d + 16384) >> 15 without parentheses. pixel-rules.md is fixed, the requirements file is not. Restate the criterion with the grouping of pixel-rules.md."
+- id: DEF-ART-R7-244
+  documents: ["rendering/art-direction/model.md", "rendering/art-direction/errors.md", "rendering/art-direction/_interfaces.md", "rendering/art-direction/reference-scenes.md"]
+  description: |-
+    Five cited identifiers do not exist. Each is a requirement number with a sub-clause, which identifiers.md section 2.1 does not allow for REQ and which matches no defined identifier. `REQ-ART-013.1` is cited in _interfaces.md (Provides, atmosphere_level). `REQ-ART-014.1` and `REQ-ART-014.2` are cited in _interfaces.md (Provides, detail_density and feature_admitted). `REQ-ART-015.2` is cited in reference-scenes.md (the landmark height statement, "(REQ-ART-015.2)"). `REQ-ART-015.3` is cited in model.md (landmark_admitted row), in errors.md (err:artdir.landmark_too_small) and in _interfaces.md (Provides, ENV). The criteria these refer to are defined as AC-ART-013.1, AC-ART-014.1, AC-ART-014.2, AC-ART-015.2 and AC-ART-015.3 (requirements-pixels.md and requirements-model.md). A reader following the citation finds no definition.
+  severity: medium
+  subsystem: ART
+  required_resolution: Replace each citation with the acceptance-criterion identifier of the same number, for example `AC-ART-015.3` for the landmark rule, and re-run the identifier check for the area.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "Replaced REQ-ART-013.1 by AC-ART-013.1, REQ-ART-014.1 and REQ-ART-014.2 by AC-ART-014.1 and AC-ART-014.2, REQ-ART-015.2 by AC-ART-015.2 and REQ-ART-015.3 by AC-ART-015.3 in _interfaces.md, model.md, errors.md, reference-scenes.md and testing.md. No REQ citation with a sub-number remains in rendering/art-direction/."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-245
+  documents: ["rendering/art-direction/requirements-commands.md", "rendering/art-direction/commands-artdir.md", "rendering/art-direction/propagation.md"]
+  description: |-
+    The area states two different undo rules for cmd:artdir.check_render. REQ-ART-030 (requirements-commands.md) states that every art direction and material command "is undone through the revision history, except `cmd:artdir.golden_regenerate`, which is the stated exception of AC-ART-030.4". AC-ART-030.4 in the same file adds `cmd:artdir.check_render` as "also not undone". commands-artdir.md gives check_render "Undo: none", while its common-rules paragraph says "The one exception is `cmd:artdir.golden_regenerate`". propagation.md (Undo) says that every art direction and material command other than the golden regeneration "is undone through the revision cursor". An implementer of the revision cursor cannot tell whether a check_render revision is recorded.
+  severity: medium
+  subsystem: ART
+  required_resolution: State in REQ-ART-030 and in the common-rules paragraph of commands-artdir.md that check_render is a second exception with the reason of AC-ART-030.4, and make propagation.md name both exceptions.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "requirements-commands.md: REQ-ART-030 names golden_regenerate and check_render as the two exceptions; AC-ART-030.4 title and criterion state both. commands-artdir.md common Undo rule and check_render Undo, propagation.md Undo section, name both exceptions."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-246
+  documents: ["rendering/art-direction/pixel-rules.md", "rendering/art-direction/index.md", "requirements/source-brief.md"]
+  description: |-
+    The brief's section 7 obligation for "Ordered and procedural dithering" is not met by any ART definition, and the area does not state an exclusion. source-brief.md section 7 lists "Ordered and procedural dithering" among the features to specify. The only dither kinds in ART are `DitherKind { None, Bayer2, Bayer4, Bayer8 }` (pixel-rules.md, type:DitherKind), all ordered Bayer matrices. index.md section 2 places dithering in scope, and no ADR in the area's range excludes a procedural variant. ADR-0357 concerns palette-conversion dithering in the raster area and does not define a band-dither procedure for ART. A reader cannot tell whether procedural dithering of shading bands is missing, out of scope, or owned elsewhere.
+  severity: medium
+  subsystem: ART
+  required_resolution: Either add a procedural dither kind to DitherKind with its integer algorithm, its surface anchoring under ADR-0403 and its acceptance criteria, or record in an ADR or index.md that procedural dithering of shading bands is out of scope, naming the area that owns the brief obligation.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "index.md section 2 records that procedural (non-ordered) dithering of shading bands is out of scope for ART, names ADR-0357 as not defining it, and names RAS as the owner asked to specify it (raised as DEF-RAS-R7-771). pixel-rules.md DitherKind section states that every kind other than None is an ordered Bayer matrix and points to index.md section 2."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-247
+  documents: ["rendering/art-direction/errors.md", "rendering/art-direction/model.md", "rendering/art-direction/_interfaces.md", "environments/"]
+  description: |-
+    The landmark refusal has no producer that the environment area defines. errors.md gives err:artdir.landmark_too_small the meaning "A `landmark` object placed by ENV is shorter than ...", and model.md gives `landmark_admitted` as returning `bool`. The error is therefore returned by a placement command of ENV, not by any ART function. contracts.md section 16 and section 17 rule 1 require an error code to be defined by the owner of its namespace and returned by commands of that namespace. No environments document names err:artdir.landmark_too_small in its command Errors field (no match outside rendering/art-direction), so the placement command of ENV has no defined error for this refusal. The ArtDirError::LandmarkTooSmall variant also has no ART function that returns it.
+  severity: medium
+  subsystem: ENV
+  required_resolution: Have ENV define the placement command's refusal under an ENV error code, or add the err:artdir.landmark_too_small code to the Errors field of the ENV command that places landmark objects with the reason, and state in model.md which function returns LandmarkTooSmall or remove the variant.
+  raised_by: final-r7-art
+  status: open
+  resolution_evidence: "landmark_admitted now returns Result of unit and ArtDirError with LandmarkTooSmall, the only producer of err:artdir.landmark_too_small: model.md Public interfaces table and Functional transformations, _interfaces.md To ENV, errors.md row, requirements-model.md AC-ART-015.3 and testing.md TEST-ART-039. ENV's placement command must list the code in its Errors field (raised as DEF-ENV-R7-770). The LandmarkTooSmall variant of ArtDirError is kept."
+  resolved_by: fixer-r7-art
+  reviewed_by: ""
+  confirm_note: "Reopened: the ART side is fixed (landmark_admitted returns LandmarkTooSmall, errors.md and model.md name it), but no environments document lists err:artdir.landmark_too_small in a command Errors field. That is the ENV defect DEF-ENV-R7-770, still open, so the refusal still has no defined producer in ENV. Close this entry when DEF-ENV-R7-770 is resolved."
+- id: DEF-ART-R7-248
+  documents: ["rendering/art-direction/index.md", "rendering/art-direction/_interfaces.md", "rendering/art-direction/testing.md"]
+  description: |-
+    The test range stated for the area does not match the tests defined. index.md section 19 says "TEST-ART-001 to TEST-ART-039", index.md's file table and _interfaces.md (Provides, To VER) say "TEST-ART-001 to TEST-ART-044", and testing.md defines TEST-ART-001 through TEST-ART-045 (TEST-ART-045, "Document-scoped pattern tunes", is in testing.md). An implementer or a coverage check that uses the stated range would miss TEST-ART-045 and would find TEST-ART-040 to TEST-ART-044 outside the index section 19 count.
+  severity: low
+  subsystem: ART
+  required_resolution: Make index.md section 19 and _interfaces.md state TEST-ART-001 to TEST-ART-045, matching testing.md.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "index.md section 2 table row and section 19 now state TEST-ART-001 to TEST-ART-045 (testing.md defines TEST-ART-001 to TEST-ART-045, including TEST-ART-045). _interfaces.md To VER states TEST-ART-001 to TEST-ART-045."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-249
+  documents: ["rendering/art-direction/constraints-metrics.md", "rendering/art-direction/requirements-model.md", "rendering/art-direction/index.md"]
+  description: |-
+    The stated memory size of a full-size buffer differs between files. constraints-metrics.md (type:ShadeBuffer) says a buffer at the pixel limit "holds at most 544 MiB of per-pixel data". requirements-model.md AC-ART-027.3 states `4194304 * 133` bytes, "557842432 bytes, about 532 MiB", and index.md section 16 says "about 532 MiB". The arithmetic favours 532 MiB (133 bytes times 4194304 is 532 MiB), so the 544 MiB figure is a wrong number in a file that a reader checks against the acceptance criterion.
+  severity: low
+  subsystem: ART
+  required_resolution: Change the constraints-metrics.md figure to 532 MiB, or correct the arithmetic in AC-ART-027.3.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "constraints-metrics.md ShadeBuffer: 544 MiB changed to 532 MiB, with the arithmetic 4194304 * 133 bytes (AC-ART-027.3)."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ART-R7-250
+  documents: ["rendering/art-direction/constraints-metrics.md"]
+  description: |-
+    The empty-buffer edge case contradicts the outline-continuity measure. The Edge cases section of constraints-metrics.md states that "A buffer with no covered pixels passes every measure with measured value 0, except the readability measures", but the outline-continuity measure defines `K = 1` when `B` is empty, so its measured value is 1 for a buffer with no covered pixels. A test that asserts the edge-case value 0 for every measure other than the readability measures fails against the measure definition.
+  severity: low
+  subsystem: ART
+  required_resolution: Name outline-continuity in the edge case and state its measured value as 1 with pass true, or change the measure definition to give 0 and say so.
+  raised_by: final-r7-art
+  status: resolved
+  resolution_evidence: "constraints-metrics.md Edge cases: a buffer with no covered pixels now names outline-continuity, which measures K = 1 and passes with measured value 1 (as when outline_mode is Off), and the readability measures measure 1; all other measures measure 0."
+  resolved_by: fixer-r7-art
+  reviewed_by: verify-r7-art
+- id: DEF-ENV-R7-770
+  documents: ["rendering/art-direction/errors.md", "rendering/art-direction/model.md", "rendering/art-direction/_interfaces.md"]
+  description: |-
+    The placement command of ENV for landmark objects returns err:artdir.landmark_too_small, which ART's landmark_admitted produces (AC-ART-015.3). The refusal is a defined failure of that command, so the code must appear in its Errors field, with the path scene.objects.<id>.
+  severity: medium
+  subsystem: ENV
+  required_resolution: |-
+    Add err:artdir.landmark_too_small to the Errors field of the ENV command that places landmark objects, with the reason that the object is shorter than min_environment_ratio times reference_height_m, and state that the code is propagated from landmark_admitted.
+  raised_by: fixer-r7-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RAS-R7-771
+  documents: ["rendering/art-direction/index.md", "rendering/art-direction/pixel-rules.md", "requirements/source-brief.md"]
+  description: |-
+    The brief obligation "Ordered and procedural dithering" (requirements/source-brief.md section 7) has no procedural dither definition. ART's DitherKind holds ordered Bayer kinds only, and index.md section 2 declares procedural dithering of shading bands out of ART scope. No area owns the procedural kind; ADR-0357 covers palette-conversion dithering in the raster area only.
+  severity: medium
+  subsystem: RAS
+  required_resolution: |-
+    Decide whether procedural dithering of shading bands belongs to the raster area. If it does, define the procedure, its integer algorithm, its surface anchoring and its acceptance criteria in the raster area. If it does not, name the owner area in the brief traceability under requirements/. Either way, index.md section 2 of rendering/art-direction cites the decision.
+  raised_by: fixer-r7-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R7-772
+  documents: ["rendering/index.md", "rendering/pipeline.md", "rendering/_interfaces.md", "rendering/lighting-shadows.md"]
+  description: |-
+    shade_pixel now takes a ShadingConstants value after the ArtDirection, produced by shading_constants (rendering/art-direction/model.md) once per art direction before the quantization boundary. The REN pipeline and its interface notes still describe the earlier call without it, and the constants must not be derived from f64 fields after the boundary.
+  severity: medium
+  subsystem: REN
+  required_resolution: |-
+    Update the REN pipeline step that calls shade_pixel so that it obtains ShadingConstants from shading_constants before the boundary and passes it to shade_pixel, and remove any statement that validation rounds the ambient or light constants.
+  raised_by: fixer-r7-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

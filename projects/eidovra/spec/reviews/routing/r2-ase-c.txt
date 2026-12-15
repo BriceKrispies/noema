@@ -1,0 +1,90 @@
+Round-2 integration work list for area 'ase-c' (codes ASE; dirs editor/aseprite/structure/, editor/aseprite/timeline/, editor/aseprite/tilemaps/, editor/aseprite/parity/part-c.md).
+
+## A. Validator errors located in your files
+- editor/aseprite/structure/_interfaces.md:54: reference to undefined ui:panel.preview
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.file.new
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.file.close_sprite
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.sprite.canvas_size
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.layer.new_layer
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.layer.group
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.layer.convert_to_background
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.layer.convert_to_layer
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.layer.convert_to_tilemap
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.layer.new_tilemap
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.frame.new_frame
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.frame.delete
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.frame.duplicate
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.frame.reverse
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.frame.tags.new_tag
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.frame.tags.delete
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.cel.link
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.cel.unlink
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.cel.new_cel
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.cel.clear
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.slice.new_key
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.slice.delete_key
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.slice.delete
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.tileset.remove_unused
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.view.grid_settings
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.view.grid_reset
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.view.clear_guides
+- editor/aseprite/structure/_interfaces.md:55: reference to undefined ui:menu.view.play
+- editor/aseprite/structure/_interfaces.md:56: reference to undefined ui:tool.slice
+- editor/aseprite/structure/_interfaces.md:56: reference to undefined ui:tool.tile_draw
+- editor/aseprite/structure/cels.md:127: reference to undefined ui:menu.cel.link
+- editor/aseprite/structure/cels.md:167: reference to undefined ui:menu.cel.unlink
+- editor/aseprite/structure/cels.md:211: reference to undefined ui:menu.cel.new_cel
+- editor/aseprite/structure/cels.md:224: reference to undefined ui:menu.cel.clear
+- editor/aseprite/structure/frames.md:37: reference to undefined ui:menu.frame.new_frame
+- editor/aseprite/structure/frames.md:50: reference to undefined ui:menu.frame.delete
+- editor/aseprite/structure/frames.md:63: reference to undefined ui:menu.frame.duplicate
+- editor/aseprite/structure/frames.md:93: reference to undefined ui:menu.frame.reverse
+- editor/aseprite/structure/grid-guides.md:32: reference to undefined ui:menu.view.grid_settings
+- editor/aseprite/structure/grid-guides.md:41: reference to undefined ui:menu.view.grid_reset
+- editor/aseprite/structure/grid-guides.md:89: reference to undefined ui:menu.view.clear_guides
+- editor/aseprite/structure/layers.md:33: reference to undefined ui:menu.layer.new_layer
+- editor/aseprite/structure/layers.md:104: reference to undefined ui:menu.layer.group
+- editor/aseprite/structure/layers.md:134: reference to undefined ui:menu.layer.convert_to_background
+- editor/aseprite/structure/layers.md:134: reference to undefined ui:menu.layer.convert_to_layer
+- editor/aseprite/structure/slices.md:42: reference to undefined ui:tool.slice
+- editor/aseprite/structure/slices.md:51: reference to undefined ui:menu.slice.new_key
+- editor/aseprite/structure/slices.md:62: reference to undefined ui:menu.slice.delete_key
+- editor/aseprite/structure/slices.md:82: reference to undefined ui:menu.slice.delete
+- editor/aseprite/structure/sprite.md:20: reference to undefined ui:menu.file.new
+- editor/aseprite/structure/sprite.md:35: reference to undefined ui:menu.file.close_sprite
+- editor/aseprite/structure/sprite.md:57: reference to undefined ui:menu.sprite.canvas_size
+- editor/aseprite/structure/tags.md:54: reference to undefined ui:menu.frame.tags.new_tag
+- editor/aseprite/structure/tags.md:65: reference to undefined ui:menu.frame.tags.delete
+- editor/aseprite/tilemaps/tilemap-edit.md:51: reference to undefined ui:tool.tile_draw
+- editor/aseprite/tilemaps/tilemap-edit.md:86: reference to undefined ui:menu.layer.convert_to_tilemap
+- editor/aseprite/tilemaps/tilesets.md:110: reference to undefined ui:menu.layer.new_tilemap
+- editor/aseprite/tilemaps/tilesets.md:164: reference to undefined ui:menu.tileset.remove_unused
+- editor/aseprite/timeline/playback.md:101: reference to undefined ui:menu.view.play
+- editor/aseprite/timeline/playback.md:237: reference to undefined ui:panel.preview
+
+## B. Identifiers in your namespaces that others reference but nobody defines (define them, or tell the referrers the right id via a deficiency)
+- cmd:layer.add
+- qry:sprite.get
+
+## C. Open deficiencies assigned to you (6)
+- DEF-ASE-R1-506 [medium] in reviews/deficiencies/r1-ani.yaml: ADR-0466 and the ASE timeline say sprite playback and onion skin are ASE session state, with the shown frame given by the pure query qry:frame.playback_at and a tag as the loop section. ANI also defines playback of sprite-tag clips through PlaybackTarget::Clip, anim.play, anim.seek and the loop modes of drivers.md section 5. Two playback models cover the same tags, and contracts.md section 17 rule 2 forbids a second representation of a concept with an owner. The two definitions of loop and play-once behaviour can diverge. Failure scenario: A tag is played in the ASE timeline and in an ANI clip preview; the two show different frames at the same time for a ping-pong tag with repeat 2. || REQUIRED: Choose one owner for sprite-tag playback. Either ASE's qry:frame.playback_at consumes ANI's clip timing and mapping (drivers.md section 5, time.md section 2) or ANI's PlaybackTarget::Clip is removed for sprite-tag clips. Amend ADR-0466 or record a superseding ADR and make the two frame sequences identical by a shared acceptance test.
+- DEF-ASE-R1-407 [high] in reviews/deficiencies/r1-ase-c.yaml: The tile flip and rotation rules (tilesets.md section 3.1 to 3.3, with the table of four rotations and the non-square refusal) are in the brief scope for tile flags, but no REQ or AC states them. TEST-ASE-566 is the only test and says 'Verifies: AC-ASE-564.1 (mapping), INV-ASE-406'. AC-ASE-564.1 is the write-mode reference model of REQ-ASE-564, not a rotation criterion. parity/part-c.md maps 'Tile flip and rotate bits' to REQ-ASE-566, which is the compaction requirement. So the rotation table has no traceable acceptance criterion, and the traceability links are wrong. || REQUIRED: Add a REQ-ASE-5xx ('a cell's flags map a tile to its drawn image by the table of tilesets.md section 3.2') with ACs: exact for every square size 1..=32 and every flag combination, and an AC that DIAGONAL on a non-square tileset returns err:tilemap.non_square_transform. Re-point TEST-ASE-566 to those ACs, fix the parity row to cite the new REQ, and fix the Satisfies field of the owning command (tilemap.set_cells). Confirm r1: the Satisfies field of cmd:tilemap.set_cells (editor/aseprite/tilemaps/tilemap-edit.md, line 46) still lists REQ-ASE-572 and REQ-ASE-573 only, so REQ-ASE-568 (the flag-table rule) has no owning command, and it is cited only from parity/part-c.md; add REQ-ASE-568 to that Satisfies field as the required resolution asks.
+- DEF-ASE-R1-409 [high] in reviews/deficiencies/r1-ase-c.yaml: Two commands change the canvas with different contracts. Part C cmd:sprite.resize_canvas takes size and an anchor, moves cel positions by the anchor offset and keeps pixels outside the canvas. Part B cmd:image.canvas_size (canvas-and-size.md section 2) takes left, top, right, bottom and trim_outside, with a mask shift and an undo of mask and cel pixels. The two are not reconciled, and the part B file says 'Slices are moved and clipped by Part C' while sprite.md says nothing about slices, guides, grid or the mask. The result is two sources of truth for one operation, and the slice rule has no receiver. || REQUIRED: Make one command own canvas resizing. Either keep cmd:sprite.resize_canvas as the only canvas command and have image.canvas_size delegate to it with trim_outside, or the reverse, and remove the duplicate payload and undo definitions. In whichever command remains, state how slice bounds, guide positions, the grid origin and the mask move and are clipped under each anchor or offset, and add an AC for each. Confirm r1: editor/aseprite/color-image/canvas-and-size.md section 2 still defines its own CanvasSize payload and undo and does not delegate to cmd:sprite.resize_canvas, and its section 2.1 still says 'Slices are moved and clipped by Part C' while structure/sprite.md cmd:sprite.resize_canvas says nothing is clipped; structure/_interfaces.md Contract issue 6 is still marked Open, PART B. Part B must delegate and remove the duplicate payload and undo, and the slice clipping sentence must match sprite.md.
+- DEF-ASE-R1-432 [medium] in reviews/deficiencies/r1-ase-c.yaml: specval --check --area ASE reports undefined references from formats/_interfaces.md: cmd:layer.select_under_cursor (line 35), cmd:sprite.set_color_mode (line 35), cmd:sprite.grid (line 35), type:Mask (line 36) and cmd:mask.clear (line 36). Part C does not define sprite.set_color_mode (its structure/_interfaces.md says part B owns it), sprite.grid and layer.select_under_cursor. The part D interface cites commands that do not exist under those names. || REQUIRED: Replace each reference with the defined identifier (the colour mode change is part B's; the grid is grid.set or qry:grid.get; mask.clear and type:Mask are part B's), or define the missing command in its owner's file. Re-run python tools/specval.py --check --area ASE until these five errors are gone.
+- DEF-ASE-R1-434 [medium] in reviews/deficiencies/r1-ase-c.yaml: Identifier partitions for the ASE area disagree. editor/aseprite/_interfaces.md (part A) assigns parts B, C and D REQ numbers 060 to 199 (TEST numbers 073 to 199) and ADR numbers 0457 to 0499. structure/_interfaces.md (Contract issue 1) says the coordinator assigned part C 400 to 599 and uses 400 to 577, and it has been unreconciled. The result is two claims on the same numbers for part B. Part C's REQ-ASE-400 to 577 is the range the review brief names, so the part A record is the one that is stale. || REQUIRED: Record one partition in editor/aseprite/_interfaces.md: part A 001 to 059, part B 060 to 399 or a stated subrange, part C 400 to 599, part D 600 to 699 (or the coordinator's chosen ranges), and update the part-A table, the part-C Contract issue 1 and the part B and D files to match. Re-run specval to confirm no number is claimed twice.
+- DEF-ASE-R1-604 [high] in reviews/deficiencies/r1-ase-d.yaml: Frame duration ranges conflict. structure/types.md defines Frame.duration_ms as u16 with range 1..=65535, and contracts.md 7.1 says sprite frame duration is u32. ase-chunks.md 4.1 keeps a stored duration of 0 unchanged, AC-ASE-614.1 round-trips durations 0 to 65,535, and png-gif.md 4.3 imports a GIF delay of 0 as 0 ms. Each of these produces a value the model rejects. sheets/index.md 7 uses u32 duration_ms for import. || REQUIRED: Decide the model type and range (contracts.md 7.1 says u32) and align structure/types.md, ase-chunks.md 4.1 and AC-ASE-614.1, png-gif.md 4.3 and AC-ASE-623 zero-duration handling, and the sheet import default. State the behaviour of a zero-duration frame in the model. Confirm r1: structure/types.md section 4 (Frame.duration_ms, line 113) and frames.md section 2 still give 1..=65535 with zero refused (err:frame.invalid_duration), while ase-chunks.md 4.1 rule 11 and formats/types.md section 6 keep zero in 0..=65535; the model range is not aligned, so the zero-duration rule still conflicts with part C.
+
+## D. Principal rulings naming your area (spec/architecture/rulings-r1.md)
+| R2.8 | **Bounded inline work** (CI-PERF-03, ASE item 4). ADR-1063 and ADR-0471 are accepted: pure work whose bound is a named constant may run inside `transition`. Contracts §14 is amended to cite both. | ARCH, PERF, ASE |
+| R5.4 | **Pen input is required, not optional.** The brief requires pressure-sensitive input. Native hosts on Windows, macOS and Linux and the browser (PointerEvent `pressure`, `tiltX`/`tiltY`, eraser via `button == 5` or `pointerType`) must deliver pressure, tilt and the eraser end. ADR-0910 is superseded in this respect. PLAT specifies the binding mechanism per OS, and a host without it reports `Degraded` with a defined fallback (pressure 1.0). | PLAT, ASE, UI |
+| R5.5 | **One input sample type.** PLAT's `PointerSample` (now with `eraser: bool` and a `PointerPhase`) and `PointerKind` are the only input types. ASE renames its stroke point to `StrokeSample` and uses `PointerKind`. | PLAT, ASE, UI |
+| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the Aseprite-compatible metadata. ASE's `sheet.*` commands build an `ExportTarget::Atlas`. | ASE, EXP |
+| R6.2 | **PNG and GIF codecs** (EXP item 2). EXP owns the PNG codec rules. ASE part D references them, and keeps GIF and the other formats. | ASE, EXP |
+| R6.3 | **ASE numbering.** Part A uses ids 001–199, part B 200–399, part C 400–599 and part D 600–799, for REQ, AC, INV and TEST alike. Part A's stale partition text is corrected. ASE ADRs use free numbers in 0450–0499 as listed in `decisions/README.md`. | ASE |
+| R6.4 | **Frame duration** is `u32` with range `1..=65535` ms. Importing a 0 ms frame stores 1 ms and emits a diagnostic, because a 0 ms frame is not representable in Aseprite's interface. | ASE |
+| R6.5 | Accepted: part D's model requests (b), (c) and (d), part D's `keymap` namespace, and the split of `sprite` error codes by prefix. | ASE, DATA |
+| R6.6 | **Name collisions.** ASE renames its brush buffer type to `BrushImage`, leaving `Pattern` to ART. PHY keeps `ColliderShape`, separate from GEO's `Shape`, and GEO stops listing `Shape` as a PHY input. | ASE, GEO |
+| `type:PlaybackState` | ANI | ASE references ANI's type |
+| `term:sprite`, `term:frame`, `term:layer` | ASE (`structure/types.md`, one occurrence) | DOM references |
+| `type:Pattern` | ART | ASE renames its brush buffer to `BrushImage` |
+| `type:PointerSample` | PLAT | ASE renames its stroke point to `StrokeSample` |

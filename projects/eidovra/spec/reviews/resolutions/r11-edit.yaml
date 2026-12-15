@@ -1,0 +1,112 @@
+- id: DEF-EDIT-R11-300
+  documents: [editor/non-destructive/overrides-commands.md, editor/non-destructive/reconciliation.md, editor/non-destructive/precedence.md, geometry/surface.md]
+  description: >-
+    cmd:override.entry_add accepts a Geometry entry whose centre cannot be evaluated, and the entry is then parked. This contradicts the command's own claim that the new entry resolves by construction. overrides-commands.md section 2, cmd:override.entry_add, algorithm step 6 reads "Run reconciliation; the new entry resolves by construction, so no conflict is created (INV-EDIT-005)." Step 3 checks only node and part existence and bone or world resolution. reconciliation.md section 2 (additional rules, Geometry payload) reads "Its centre `mesh_surface_point` must succeed; failure is `PartRemoved` when the part is absent, otherwise `NoGeometry`." GEO geometry/surface.md AC-GEO-074.1 returns err:geometry.surface_invalid for a (u, v) covered by no triangle of the part. A Geometry entry at such a coordinate therefore passes every entry_add check, is parked with a conflict, and no code in the entry_add Errors field or in EditError covers it. precedence.md section 3.2 step 2b gives the same case as Err(OverrideAnchorUnresolved) in effective_asset, so the three documents disagree on whether the refusal happens at entry_add, at reconciliation or at composition.
+  severity: high
+  subsystem: EDIT
+  required_resolution: State the outcome of entry_add for a Geometry payload whose centre fails mesh_surface_point. Either refuse it with a named EditError code that appears in the Errors field, or specify that the entry is created Parked with its conflict and correct step 6. Add an acceptance criterion and a TEST for the chosen behaviour, and align precedence.md section 3.2 step 2b with it.
+  raised_by: final-r11-edit
+  status: resolved
+  resolution_evidence: "Chosen: entry_add refuses. overrides-commands.md cmd:override.entry_add: new algorithm step 3a evaluates mesh_surface_point on M0(node) of base_tree for a Geometry payload and refuses with err:override.surface_invalid, reason centre_not_covered (Errors field names it; step 6 now states why the entry resolves by construction and that a later regeneration parks it via reconciliation.md section 2). errors.md: SurfaceIssue gains CentreNotCovered, err:override.surface_invalid row states the condition, reason strings listed in snake case. precedence.md section 3.2 step 2b and section 8 edge case aligned (guard only; refused at entry_add, parked at reconciliation, never reaches effective_asset). model.md type:Falloff note. requirements-model.md AC-EDIT-006.5 (unit); tests.md TEST-EDIT-012 now verifies AC-EDIT-006.5."
+  resolved_by: fixer-r11-edit
+  reviewed_by: verify-r11-edit
+- id: DEF-RIG-R11-301
+  documents: [rigging/_interfaces.md, rigging/transform-fk.md, editor/non-destructive/precedence.md, editor/non-destructive/_interfaces.md, editor/non-destructive/requirements-behaviour.md]
+  description: >-
+    The bone-local transform entries of EDIT have no consumer specified in RIG. precedence.md section 3.2 step 3 reads "BoneLocal: frame_deltas[Bone(asset, bone)].push(D) (RIG composes the rest frame)", and section 3.1 says the frame deltas are "Consumed by RIG and ENV." The EDIT interface row RIG-1 is marked "Cross-area need": composition of `EffectiveAsset::frame_deltas[Bone]` into the bone rest frame as `rest ∘ D`. RIG-2 asks RIG to skin the effective rest-pose mesh with the rest-pose skin weights. Nothing under rigging/ mentions EDIT, frame deltas or an override delta, and rigging/_interfaces.md has no EDIT row. RIG defines the rest frame (transform-fk.md section 1.2) but does not say at which point of the pose pipeline a bone-local delta enters, on which side of the rest frame it multiplies, or whether it affects IK targets and joint limits. AC-EDIT-017.2 requires equality with "the bone's frame composed with the entry's delta within 1e-9", and no RIG criterion defines that composition, so an implementer must choose the pipeline point and the multiplication side without a specified rule.
+  severity: high
+  subsystem: RIG
+  required_resolution: RIG adds an EDIT row to rigging/_interfaces.md and a section in its pose or fk documents that defines the consumption of frame_deltas[Bone]. The section gives the composition side, the pipeline point, the effect on IK and joint limits, and the handling of a missing bone. RIG-2 (skinning of offset rest-pose meshes) is stated the same way. Add an acceptance criterion for the composition that AC-EDIT-017.2 can cite.
+  raised_by: final-r11-edit
+  status: open
+  resolution_evidence: "EDIT side made exact; the RIG side is raised as DEF-RIG-R11-801. precedence.md new section 3.5 defines the pure functions compose_bone_rest (rest ∘ F(D1) ∘ ... ∘ F(Dn), right-multiplied, application order, bit-exact identity for no deltas) and compose_placement; step 3 of section 3.2 cites them. _interfaces.md RIG-1 states the composition side and that it is applied to the rest local transform before the pose, and what RIG must own (pipeline point, IK, joint limits, EDIT row in rigging/_interfaces.md); RIG-2 states the vertex-index correspondence; the provided-functions row lists compose_bone_rest. AC-EDIT-007.4 (new, numerical, in TEST-EDIT-013) and AC-EDIT-017.2 (now stated through compose_bone_rest) give the criterion that AC-EDIT-017.2 cites. The missing-bone case is stated: such entries are Parked and never reach composition."
+  resolved_by: fixer-r11-edit
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-edit. The EDIT side is correct (precedence.md section 3.5 compose_bone_rest; RIG-1 and RIG-2 rows; AC-EDIT-007.4, AC-EDIT-017.2). The required resolution lies in the RIG area: rigging/_interfaces.md still has no EDIT row, and no document under rigging/ mentions frame_deltas, compose_bone_rest or EDIT (grep checked). The successor DEF-RIG-R11-801 is open; this entry stays open until it lands."
+- id: DEF-EDIT-R11-302
+  documents: [editor/non-destructive/model.md, editor/non-destructive/reconciliation.md, editor/non-destructive/overrides-commands.md, editor/non-destructive/precedence.md, rendering/camera.md]
+  description: >-
+    The condition that raises FrameRemoved for a pixel entry is stated in two incompatible ways inside EDIT, and REN adds a third reading. model.md section 7, type:ConflictKind, documents FrameRemoved as "The frame of a pixel entry is outside the binding's frame range after the change." The resolution rule in reconciliation.md section 2 instead tests "`frame < frame_count`", where ViewState::frame_count is "frames of the bound sprite" (reconciliation.md section 1). model.md section 3 (EditAnchor::Pixel) and overrides-commands.md (pixel_paint gate) use the bound sprite's frame count as well. precedence.md section 7.2 says a "Binding view, frame range or sprite change (REN)" triggers "ViewChanged / FrameRemoved checks", so a frame range change is meant to park entries. rendering/camera.md section 5 defines RenderBinding::frame_range as the inclusive FrameRange {first, last} of frames the render produces and says the FrameRemoved outcome "governs the pixel entries of a removed frame". Under the EDIT rule a binding whose frame range is narrowed to exclude a frame that holds a pixel entry keeps that entry Active and unrendered, and pixel_paint accepts a frame outside the render range. An implementer cannot tell whether a pixel entry must lie inside frame_range, whether a frame range change parks entries, or which count ViewState::frame_count holds.
+  severity: high
+  subsystem: EDIT
+  required_resolution: Choose one definition of the pixel frame validity and state it in one place. Either the frame must lie in the binding's frame_range, or it must lie below the sprite frame count and entries outside frame_range stay Active and unrendered. Make model.md section 7, reconciliation.md section 2, the pixel_paint gate, the Pixel row of model.md section 6.2 and precedence.md section 7.2 use that definition, and state whether ViewState carries the frame range. Add acceptance criteria for a frame range change and for a pixel_paint on a frame outside the range, and align camera.md section 5 with the choice.
+  raised_by: final-r11-edit
+  status: open
+  resolution_evidence: "Chosen: a pixel frame must lie in the inclusive RenderBinding::frame_range [first, last]; frames outside it are never Active. One definition in model.md section 6.2 (Pixel row), used by: model.md EditAnchor::Pixel comment and ConflictKind::FrameRemoved comment, section 9.1 (neither frame range nor sprite frame count is in view_hash); reconciliation.md ViewState (frame_count replaced by frame_range: FrameRange; ReconcileInput comment, anchor table row, candidate rule of FrameRemoved, edge cases for frame range narrowed or widened, and sprite frame added); overrides-commands.md pixel_paint gate; bake.md section 6.2 frame.not_found note and 6.3 detached frame limit; errors.md OverrideFrameOutOfRange { binding, frame, first, last } and the err:override.frame_out_of_range row; precedence.md section 7.2 already lists frame range change; worked-example.md values; _interfaces.md REN row and REN-3. New ACs AC-EDIT-009.6 (pixel_paint and detach gate) and AC-EDIT-009.7 (narrowing parks with FrameRemoved, widening unparks, sprite frame count change alone parks nothing), verified by TEST-EDIT-049. camera.md section 5.3 still names frame_count as a ViewState field: raised to REN as DEF-REN-R11-800."
+  resolved_by: fixer-r11-edit
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-edit. The defect is not gone. The EDIT side is consistent (model.md 6.2 Pixel row, reconciliation.md 1 and 2, overrides-commands pixel_paint gate, AC-EDIT-009.6 and AC-EDIT-009.7, TEST-EDIT-049). But the required resolution also covers rendering/camera.md section 5: section 5.3 still lists frame_count as a ViewState field, and section 5 does not state that a pixel entry is valid only inside frame_range. The successor DEF-REN-R11-800 is open; this entry stays open until camera.md is aligned."
+- id: DEF-ENV-R11-303
+  documents: [environments/model-scene.md, environments/_interfaces.md, editor/non-destructive/_interfaces.md, editor/non-destructive/precedence.md, editor/non-destructive/reconciliation.md]
+  description: >-
+    The world-anchored transform entries of EDIT have no consumer specified in ENV, and the scene-object asset mapping EDIT relies on names a field that does not exist. precedence.md section 3.2 step 3 reads "World anchor: frame_deltas[Placement(scene_object)].push(D) (ENV composes placements)". The EDIT interface row ENV-1 is marked "Cross-area need": composition of frame_deltas[Placement] as `D ∘ placement`. Nothing under environments/ refers to frame deltas, override deltas or the composition of an EDIT placement delta, and environments/_interfaces.md has no EDIT row. The EDIT interface row ENV-2 asks for "SceneObject::asset: Id<Asset>" to be read as scene_object_asset (reconciliation.md section 1 ReconcileInput and section 3.1 SceneObjectRemoved candidates). environments/model-scene.md defines SceneObject with fields id, name, kind, transform, ground_snap, ground_offset_m and seed, and no asset field. The asset of a placement is held in ObjectContent::Asset { asset: AssetRef, clip, time }, and AssetRef is a struct { project, asset: Id<Asset> }, so the mapping exists but is not the one EDIT names. Without an ENV rule for the placement delta, AC-EDIT-007.3 cannot be implemented from the specification, and the SceneObjectRemoved candidate rule cannot be implemented as written.
+  severity: high
+  subsystem: ENV
+  required_resolution: ENV adds an EDIT row to environments/_interfaces.md and a section that defines how a frame_deltas[Placement] entry composes with the placement transform, including the side of multiplication, the effect on ground snapping and the ground height, and the effect on the placement's bounds and spatial index. EDIT corrects ENV-2 to the real path (ObjectContent::Asset, AssetRef.asset), and states how a placement of another project's asset is mapped for scene_object_asset.
+  raised_by: final-r11-edit
+  status: open
+  resolution_evidence: "EDIT side made exact; the ENV side is raised as DEF-ENV-R11-802. precedence.md section 3.5 defines compose_placement (F(Dn) ∘ ... ∘ F(D1) ∘ placement, left-multiplied, bit-exact identity for none) and states that ENV evaluates it before ground snapping, bounds and the spatial index are derived. _interfaces.md ENV-1 states the side and what ENV must own; ENV-2 is corrected to the real path (ObjectContent::Asset { asset: AssetRef { project, asset }, .. }; AssetRef::project is always the document's project by rule R17, so no cross-project mapping exists; Generated content and lights have no row; there is no SceneObject::asset field). reconciliation.md ReconcileInput comment corrected. AC-EDIT-007.3 restated through compose_placement."
+  resolved_by: fixer-r11-edit
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-edit. The EDIT side is consistent, but the required resolution is not done in the ENV area: environments/_interfaces.md has an EDIT row only for scatter overrides, and no document under environments/ mentions frame_deltas, placement deltas or compose_placement (grep checked). The successor DEF-ENV-R11-802 is open; this entry stays open until it lands."
+- id: DEF-EDIT-R11-304
+  documents: [editor/non-destructive/bake.md, rendering/pipeline.md, rendering/composition.md, editor/non-destructive/precedence.md]
+  description: >-
+    The consistency check of bake.raster_detach names an unclear comparand, so the command's success is not determined. bake.md section 6.2 reads "Check: hash(P) == hash of the render request result stored in the derived store, when present. When no stored render exists, P is compared with a fresh canonical render of the same request." P is first defined as "REN canonical render of (binding, frame) with tiers 0 to 3 applied (REN), then the Active Pixel entries of (binding, frame) in key order". The REN render request carries overrides = override_hash(binding) (rendering/pipeline.md, RenderRequest), which only makes sense if the canonical render already includes the pixel overlay. precedence.md section 5 says tier 4 "is applied by the canonical renderer (REN) after shading", and the same section also applies the overlay in EDIT's loop. Whether the stored render result holds tiers 0 to 3 or tiers 0 to 4 is therefore not stated. If it holds tiers 0 to 3 and P holds tiers 0 to 4, every detach of a frame with an Active pixel entry fails with err:bake.hash_mismatch. If the overlay is meant to be applied once by REN and once by EDIT, the check compares a value with itself. The second sentence compares P with a fresh render of the same request, which is P's own definition. An implementer cannot know which value the check compares with.
+  severity: high
+  subsystem: EDIT
+  required_resolution: State exactly which value the check compares with, and whether the canonical render of a binding frame already includes the Active pixel overlay. If it does, define P as that render and drop the second application. If it does not, define the stored render's tier scope. Add an acceptance criterion that a detach of a frame with Active pixel entries succeeds and that the hash check is exercised against a stored render.
+  raised_by: final-r11-edit
+  status: resolved
+  resolution_evidence: "Chosen: the canonical render of a binding frame already includes the Active pixel overlay (tiers 0 to 4; REN applies it once, rendering/composition.md section 2.4, and the request carries override_hash(binding)); the stored render holds tiers 0 to 4. bake.md section 6.2: P is that fresh canonical render, EDIT applies no overlay of its own; check A compares hash(P) with the stored render result when one exists (before = stored, after = P); check B always runs and requires re-applying the precedence.md section 5 overlay loop to P to leave it unchanged (before = hash(P), after = hash(P')), so the check is never skipped and never compares a value with itself. precedence.md section 5 states the single application. index.md section 2 and _interfaces.md REN row corrected from tiers 0 to 3 to tiers 0 to 4. AC-EDIT-021.2 restated; new AC-EDIT-021.6 (integration: detach of a frame with Active pixel entries succeeds, check A exercised against a stored render, altered stored render gives err:bake.hash_mismatch, check B detects an injected difference), verified by TEST-EDIT-057."
+  resolved_by: fixer-r11-edit
+  reviewed_by: verify-r11-edit
+- id: DEF-EDIT-R8-693
+  status: resolved
+  resolution_evidence: "UI defined the three missing controls (frontend/application-shell/panel-registry-edit-controls.md section 4, REQ-UI-148; DEF-UI-R9-480 and DEF-UI-R10-450 resolved in UI). overrides-commands.md Surfaces fields now cite them: cmd:override.entry_add -> ui:control.viewport.override_gizmo_commit and ui:control.surface_inspector.override_entry_create; cmd:override.entry_set -> ui:control.surface_inspector.override_entry_value; cmd:override.pixel_paint -> ui:control.viewport.override_pixel_target. _interfaces.md UI-1 row restated as closed and lists every control (all other Surfaces fields already cited theirs: override_layer_new, override_layer_name, override_layer_enabled, override_layer_delete, override_entry_delete, bake_node, bake_layer, detach_raster, conflict_keep, conflict_reanchor, conflict_discard, conflict_bake). specval --check --area EDIT reports no unresolved ui: reference."
+  resolved_by: fixer-r11-edit
+  reviewed_by: verify-r11-edit
+- id: DEF-EDIT-R9-603
+  status: resolved
+  resolution_evidence: "Checked and completed. #[user_authored] is on every user-typed name field of EDIT: model.md type:OverrideLayer.name and type:OverrideLayerName.0 (tuple field), overrides-commands.md type:LayerSummary.name, and now the name field of the OverrideCommand::LayerCreate and OverrideCommand::LayerRename payload variants (overrides-commands.md section 1, variants written one field per line so that the attribute stands on the line before the field). REQ-EDIT-001 of requirements-model.md already names the annotation. No other EDIT type holds user-typed text (ConflictSummary, EditSpace, EditAnchor, BakeRequest carry none). The extraction rule of data-model/annotations.md section 2 reads the line before a field inside a fenced rust block; the tool change for inherited annotations is DEF-VER-R11-710 (VER)."
+  resolved_by: fixer-r11-edit
+  reviewed_by: verify-r11-edit
+- id: DEF-REN-R11-800
+  documents: [rendering/camera.md, editor/non-destructive/reconciliation.md, editor/non-destructive/model.md]
+  description: >-
+    EDIT chose one definition of pixel frame validity (DEF-EDIT-R11-302): a pixel entry frame must lie in the inclusive RenderBinding::frame_range, and EDIT's ViewState now carries frame_range (reconciliation.md section 1) in place of frame_count. rendering/camera.md section 5.3 still says that REN supplies the ViewState field frame_count, the number of frames of the bound sprite, and section 5 says only that FrameRemoved governs the pixel entries of a removed frame.
+  severity: high
+  subsystem: REN
+  required_resolution: >-
+    Replace the ViewState sentence of camera.md section 5.3 (frame_count) by the field frame_range, which is RenderBinding::frame_range. State in section 5 that a pixel entry is valid only for a frame inside frame_range, that a change of frame_range parks the entries of excluded frames with FrameRemoved (EDIT AC-EDIT-009.7), and that a change of the sprite frame count alone does not. Add an acceptance criterion for a frame_range change.
+  raised_by: fixer-r11-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-RIG-R11-801
+  documents: [rigging/_interfaces.md, rigging/transform-fk.md, editor/non-destructive/precedence.md, editor/non-destructive/_interfaces.md]
+  description: >-
+    EDIT defines compose_bone_rest (precedence.md section 3.5) and requires RIG to apply it to the rest local transform of a bone before the pose (cross-area need RIG-1), and to skin the offset rest-pose mesh with the rest-pose weights of the same vertex index (RIG-2). Nothing under rigging/ mentions EDIT, frame_deltas or a rest-frame delta, and rigging/_interfaces.md has no EDIT row.
+  severity: high
+  subsystem: RIG
+  required_resolution: >-
+    Add an EDIT row to rigging/_interfaces.md and a section in transform-fk.md that calls compose_bone_rest on L_rest(b) (section 1.2) before the pose is applied, states the effect on IK targets, joint limits (evaluated against the composed rest rotation or the original, one of them stated) and bind frames, and states RIG-2. Add an acceptance criterion that AC-EDIT-017.2 can cite.
+  raised_by: fixer-r11-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ENV-R11-802
+  documents: [environments/model-scene.md, environments/_interfaces.md, editor/non-destructive/precedence.md, editor/non-destructive/_interfaces.md]
+  description: >-
+    EDIT defines compose_placement (precedence.md section 3.5) and requires ENV to apply it to the placement transform of a scene object before ground snapping, bounds and the spatial index are derived (cross-area need ENV-1). EDIT also states how scene_object_asset is built from ObjectContent::Asset (ENV-2). Nothing under environments/ mentions EDIT, frame deltas or a placement delta, and environments/_interfaces.md has no EDIT row.
+  severity: high
+  subsystem: ENV
+  required_resolution: >-
+    Add an EDIT row to environments/_interfaces.md and a section in model-scene.md that calls compose_placement on the placement transform, states the effect on ground snapping and the ground height, on the placement bounds and on the spatial index, and confirms the scene_object_asset mapping of ENV-2 (placements with ObjectContent::Asset only). Add an acceptance criterion that AC-EDIT-007.3 can cite.
+  raised_by: fixer-r11-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

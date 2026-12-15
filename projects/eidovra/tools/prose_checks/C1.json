@@ -1,0 +1,2280 @@
+[
+ {
+  "id": "PC-C1-1",
+  "row_id": 8241,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 3,
+  "source_text": "Owner: ASE (Part A). Namespaces `color`, `tool`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "9.1 Command and query namespaces",
+  "must_contain": [
+   "| ASE | `sprite`",
+   "`tool`, `color`"
+  ],
+  "must_not_contain": [],
+  "check": "The ASE row of the 9.1 namespace table lists the namespaces color and tool.",
+  "falsifier": "color or tool is moved to another owner row, or renamed, in 9.1."
+ },
+ {
+  "id": "PC-C1-2",
+  "row_id": 8241,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 3,
+  "source_text": "Persisted preferences (last used tool settings) are owned by PER and UI.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "9.1 Command and query namespaces",
+  "must_contain": [
+   "| PER | `project`",
+   "| UI | `ui`, `workspace`, `panel`, `viewport`, `selection`, `prefs` |"
+  ],
+  "must_not_contain": [],
+  "check": "The UI row of 9.1 lists prefs and a PER row exists, matching the claim that persisted preferences belong to PER and UI.",
+  "falsifier": "prefs leaves the UI row, or the PER row is removed from 9.1."
+ },
+ {
+  "id": "PC-C1-3",
+  "row_id": 8258,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 105,
+  "source_text": "so it is not a field of one tool's entry.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "type:ToolState",
+  "must_contain": [
+   "pub drop: SelectionDrop,"
+  ],
+  "must_not_contain": [],
+  "check": "The drop mode is declared as a direct field of type:ToolState, not inside a per-tool entry.",
+  "falsifier": "drop is moved into a per-tool settings struct, or renamed."
+ },
+ {
+  "id": "PC-C1-4",
+  "row_id": 8261,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 125,
+  "source_text": "`fill_tolerance` is in `0..=255` (type-enforced).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "type:ToolSettings",
+  "must_contain": [
+   "pub fill_tolerance: u8,",
+   "// PaintBucket only: 0..=255"
+  ],
+  "must_not_contain": [],
+  "check": "fill_tolerance is declared u8 with the comment range 0..=255 in ToolSettings, so its range is type-enforced.",
+  "falsifier": "fill_tolerance changes type from u8 or its stated range changes from 0..=255."
+ },
+ {
+  "id": "PC-C1-5",
+  "row_id": 8261,
+  "claim_no": 10,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 125,
+  "source_text": "The six option fields before `ink_opacity` (`pick_mode`, `pick_source`, `move_auto_select`, `fill_connectivity`, `fill_stop_at_grid`, `gradient_dither`)",
+  "type": "table",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "type:ToolSettings",
+  "must_contain": [
+   "pub pick_mode: PickMode,",
+   "pub pick_source: PickSource,",
+   "pub move_auto_select: bool,",
+   "pub fill_connectivity: Connectivity,",
+   "pub fill_stop_at_grid: bool,",
+   "pub gradient_dither: GradientDither,",
+   "pub ink_opacity: u8,"
+  ],
+  "must_not_contain": [],
+  "check": "The six fields the claim lists are declared immediately before ink_opacity, in the claimed order; the runner checks the order.",
+  "falsifier": "a field is added, removed or reordered between pick_mode and ink_opacity.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-6",
+  "row_id": 8261,
+  "claim_no": 14,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 125,
+  "source_text": "`corner_radius` is a `u16` and every value is valid",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "## 3. Tool settings",
+  "must_contain": [
+   "pub corner_radius: u16,",
+   "`corner_radius` is a `u16` and every value is valid"
+  ],
+  "must_not_contain": [],
+  "check": "corner_radius is declared u16 in ToolSettings and the validation rules state every value is valid.",
+  "falsifier": "The field type changes from u16, or the rule that every value is valid is removed."
+ },
+ {
+  "id": "PC-C1-7",
+  "row_id": 8267,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 208,
+  "source_text": "ASE calls those functions and adds no formula of its own.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "5. Mode conversion of colours",
+  "must_contain": [
+   "`rgba_to_gray`",
+   "`gray_to_rgba`",
+   "`indexed_to_rgba`",
+   "`nearest_index`"
+  ],
+  "must_not_contain": [],
+  "check": "Section 5 names the RAS conversion functions that ASE calls.",
+  "falsifier": "section 5 stops naming the RAS functions, or gains a channel formula."
+ },
+ {
+  "id": "PC-C1-8",
+  "row_id": 8267,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 208,
+  "source_text": "Requirement REQ-ASE-051 covers the call sites.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "REQ-ASE-051 — Boundary conversion of session colours",
+  "must_contain": [
+   "The boundary converts session colours with the RAS functions of §5",
+   "AC-ASE-051.1"
+  ],
+  "must_not_contain": [],
+  "check": "REQ-ASE-051 has a heading and its statement covers the conversion call sites.",
+  "falsifier": "REQ-ASE-051 is renamed or removed, or its statement no longer names the RAS conversion."
+ },
+ {
+  "id": "PC-C1-9",
+  "row_id": 8270,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 220,
+  "source_text": "| `limit.shade_ramp_min` | `2` | entries | `REQ-ASE-037` |",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_settings — Replace the settings of one tool",
+  "must_contain": [
+   "limit.shade_ramp_min"
+  ],
+  "must_not_contain": [],
+  "check": "Input: cmd:tool.set_settings with ink Shading and a shade_ramp of 1 entry is refused with err:tool.setting_out_of_range; a 2-entry ramp is accepted.",
+  "falsifier": "limit.shade_ramp_min changes value while the example still expects the old boundary.",
+  "example": {
+   "input": "cmd:tool.set_settings with ink Shading and shade_ramp of 1 entry",
+   "expected": "err:tool.setting_out_of_range; with 2 entries accepted"
+  }
+ },
+ {
+  "id": "PC-C1-10",
+  "row_id": 8270,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 220,
+  "source_text": "| `limit.shade_ramp_max` | `256` | entries | `REQ-ASE-037` |",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_settings — Replace the settings of one tool",
+  "must_contain": [
+   "limit.shade_ramp_max"
+  ],
+  "must_not_contain": [],
+  "check": "Input: Shading ink with a shade_ramp of 257 entries is refused with err:tool.setting_out_of_range; 256 entries is accepted.",
+  "falsifier": "limit.shade_ramp_max changes value while the example still expects 256.",
+  "example": {
+   "input": "cmd:tool.set_settings with ink Shading and shade_ramp of 257 entries",
+   "expected": "err:tool.setting_out_of_range; with 256 entries accepted"
+  }
+ },
+ {
+  "id": "PC-C1-11",
+  "row_id": 8270,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 220,
+  "source_text": "| `limit.spray_density_min` | `1` | dots per tick | `REQ-ASE-037` |",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_settings — Replace the settings of one tool",
+  "must_contain": [
+   "limit.spray_density_min"
+  ],
+  "must_not_contain": [],
+  "check": "Input: spray_density 0 is refused with err:tool.setting_out_of_range; spray_density 1 is accepted.",
+  "falsifier": "limit.spray_density_min changes value while the example still expects 1.",
+  "example": {
+   "input": "cmd:tool.set_settings with spray_density 0",
+   "expected": "err:tool.setting_out_of_range; spray_density 1 accepted"
+  }
+ },
+ {
+  "id": "PC-C1-12",
+  "row_id": 8270,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 220,
+  "source_text": "| `limit.spray_density_max` | `100` | dots per tick | `REQ-ASE-037` |",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_settings — Replace the settings of one tool",
+  "must_contain": [
+   "limit.spray_density_max"
+  ],
+  "must_not_contain": [],
+  "check": "Input: spray_density 101 is refused with err:tool.setting_out_of_range; spray_density 100 is accepted.",
+  "falsifier": "limit.spray_density_max changes value while the example still expects 100.",
+  "example": {
+   "input": "cmd:tool.set_settings with spray_density 101",
+   "expected": "err:tool.setting_out_of_range; 100 accepted"
+  }
+ },
+ {
+  "id": "PC-C1-13",
+  "row_id": 8270,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 220,
+  "source_text": "| `limit.symmetry_axis_max` | `131072` | pixels | `REQ-ASE-028` |",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_symmetry — Set the session symmetry",
+  "must_contain": [
+   "limit.symmetry_axis_max"
+  ],
+  "must_not_contain": [],
+  "check": "Input: cmd:tool.set_symmetry with max absolute axis 131073 is refused with err:tool.setting_out_of_range; 131072 is accepted.",
+  "falsifier": "limit.symmetry_axis_max changes value while the example still expects 131072.",
+  "example": {
+   "input": "cmd:tool.set_symmetry with max absolute axis 131073",
+   "expected": "err:tool.setting_out_of_range; 131072 accepted"
+  }
+ },
+ {
+  "id": "PC-C1-14",
+  "row_id": 8281,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 281,
+  "source_text": "`colour.index_valid` holds when the index is less than the palette length of the sprite or equals its transparent index.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/errors.md",
+  "anchor": "1.3 color",
+  "must_contain": [
+   "is not less than the sprite palette length and is not the transparent index"
+  ],
+  "must_not_contain": [],
+  "check": "The colour.index_valid condition (index less than palette length, or equal to the transparent index) is the negation of the err:color.index_out_of_range meaning in errors.md 1.3.",
+  "falsifier": "the two disagree on the boundary (less than versus less than or equal) or on the transparent-index exception."
+ },
+ {
+  "id": "PC-C1-15",
+  "row_id": 8281,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 281,
+  "source_text": "The result is the `ColorState` after the change. The colour is session state and emits no effect.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:color.set_foreground — Set the foreground colour",
+  "must_contain": [
+   "- **Result:** `ColorState` after the change.",
+   "- **Effects:** none"
+  ],
+  "must_not_contain": [],
+  "check": "The result of cmd:color.set_foreground is ColorState after the change and its Effects field is none.",
+  "falsifier": "Result changes type, or Effects lists an effect."
+ },
+ {
+  "id": "PC-C1-16",
+  "row_id": 8287,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 364,
+  "source_text": "The rows are the rule table of this command, in its order: the target check comes first",
+  "type": "table",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:color.set_background — Set the background colour",
+  "must_contain": [
+   "| 1 | `"
+  ],
+  "must_not_contain": [],
+  "check": "Row 1 of the cmd:color.set_background rule table is the target check, as the claim says.",
+  "falsifier": "row 1 is not the target check, or the rows are reordered.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-17",
+  "row_id": 8293,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 396,
+  "source_text": "Session state, no effect.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:color.swap — Swap foreground and background",
+  "must_contain": [
+   "- **Effects:** none"
+  ],
+  "must_not_contain": [],
+  "check": "The Effects field of cmd:color.swap is none.",
+  "falsifier": "Effects of cmd:color.swap lists an effect."
+ },
+ {
+  "id": "PC-C1-18",
+  "row_id": 8298,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 416,
+  "source_text": "Session state, no effect.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:color.reset — Reset the colours to black and white",
+  "must_contain": [
+   "- **Effects:** none"
+  ],
+  "must_not_contain": [],
+  "check": "The Effects field of cmd:color.reset is none.",
+  "falsifier": "Effects of cmd:color.reset lists an effect."
+ },
+ {
+  "id": "PC-C1-19",
+  "row_id": 8306,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 449,
+  "source_text": "The rows follow the Errors field and the text of this section.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "qry:color.sample — Read the colour of one pixel",
+  "must_contain": [
+   "- **Errors:** err:color.sample_out_of_bounds; err:draw.target_not_found when `source` is `Layer`",
+   "| 1 | `\\+ sprite.known(State, Sprite) or \\+ frame.exists(State, Sprite, Frame)` | `err:draw.target_not_found` |",
+   "| 2 | `\\+ sprite.contains_point(State, Sprite, X, Y)` | `err:color.sample_out_of_bounds` |",
+   "| 3 | `Source == Layer() and \\+ sprite.layer_present(State, Sprite, Layer)` | `err:draw.target_not_found` |",
+   "The sprite and frame checks (row 1) return `err:draw.target_not_found`"
+  ],
+  "must_not_contain": [],
+  "check": "The rows of qry:color.sample follow its Errors field and the section text: the two codes of the Errors field (err:color.sample_out_of_bounds, err:draw.target_not_found) are those of rows 1 to 3, and row 1 is the sprite and frame check the text names.",
+  "falsifier": "a row returns a code that the Errors field does not list, row 1, 2 or 3 changes its code or its guard, or the Errors field drops one of the two codes.",
+  "table_rows": [],
+  "example": {}
+ },
+ {
+  "id": "PC-C1-20",
+  "row_id": 8306,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 449,
+  "source_text": "`sprite.layer_present` holds when `Layer` is `Some` and names a layer of the sprite;",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "",
+  "must_contain": [
+   "def sprite.layer_present"
+  ],
+  "must_not_contain": [],
+  "check": "sprite.layer_present holds when Layer is Some and names a layer of the sprite; the two table uses depend on a definition of this predicate.",
+  "falsifier": "no definition of sprite.layer_present exists in the spec, so this check currently fails and passes only once the definition is written.",
+  "expected_fail": "spec defect: no definition of sprite.layer_present exists in the spec, so this check currently fails and passes only once the definition is written. (spec/editor/aseprite/colour.md: 'def sprite.layer_present' not found)"
+ },
+ {
+  "id": "PC-C1-21",
+  "row_id": 8311,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 471,
+  "source_text": "**Satisfies:** REQ-ASE-037, REQ-ASE-038",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-037 — Tool settings storage, validation and defaults",
+   "### REQ-ASE-038 — Tool selection"
+  ],
+  "must_not_contain": [],
+  "check": "Each id in the Satisfies field of cmd:tool.select (REQ-ASE-037, REQ-ASE-038) has a requirement heading in colour.md.",
+  "falsifier": "a listed id loses its heading, or the Satisfies field names another id."
+ },
+ {
+  "id": "PC-C1-22",
+  "row_id": 8311,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 471,
+  "source_text": "`ToolState` after the change.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.select — Make a tool active",
+  "must_contain": [
+   "- **Result:** `ToolState` after the change."
+  ],
+  "must_not_contain": [],
+  "check": "The Result field of cmd:tool.select is ToolState.",
+  "falsifier": "the Result type of cmd:tool.select changes."
+ },
+ {
+  "id": "PC-C1-23",
+  "row_id": 8311,
+  "claim_no": 8,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 471,
+  "source_text": "Not undoable (session state).",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.select — Make a tool active",
+  "must_contain": [
+   "- **Undo:** Not undoable (session state)."
+  ],
+  "must_not_contain": [],
+  "check": "The Undo field of cmd:tool.select says it is not undoable (session state).",
+  "falsifier": "The Undo field of cmd:tool.select names an undoable class or is removed."
+ },
+ {
+  "id": "PC-C1-24",
+  "row_id": 8311,
+  "claim_no": 9,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 471,
+  "source_text": "Toolbar buttons; keyboard shortcuts documented in `navigation-picking.md` §6",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/navigation-picking.md",
+  "anchor": "6. Default tool keys (REQ-ASE-034)",
+  "must_contain": [
+   "| Tool | Key | Source |",
+   "| Pencil | `B` |",
+   "toolbar surface is the tool button of the UI"
+  ],
+  "must_not_contain": [],
+  "check": "Section 6 of navigation-picking.md lists the default tool keys, the surface the claim points to.",
+  "falsifier": "the key rows are removed from section 6.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-25",
+  "row_id": 8314,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 490,
+  "source_text": "Row 1 is `false` because an unknown name is refused at decoding, before the command",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.select — Make a tool active",
+  "must_contain": [
+   "err:tool.unknown (an unknown name is refused at decoding with this code)"
+  ],
+  "must_not_contain": [],
+  "check": "Input: cmd:tool.select with a tool name not in the tool list is refused at decoding before the command runs, with ToolState unchanged.",
+  "falsifier": "the unknown name reaches the command, or the state changes.",
+  "example": {
+   "input": "cmd:tool.select with an unknown tool name",
+   "expected": "refused at decoding, ToolState unchanged"
+  }
+ },
+ {
+  "id": "PC-C1-26",
+  "row_id": 8314,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 490,
+  "source_text": "`tool.previous_set` holds when `ToolState.previous` is `Some`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "type:ToolState",
+  "must_contain": [
+   "previous: Option<ToolId>"
+  ],
+  "must_not_contain": [],
+  "check": "tool.previous_set is the is-Some test on ToolState.previous, which is declared Option<ToolId>.",
+  "falsifier": "the previous field changes to a non-Option type."
+ },
+ {
+  "id": "PC-C1-27",
+  "row_id": 8320,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 520,
+  "source_text": "Session state, no effect.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.restore — Return to the tool before a temporary switch",
+  "must_contain": [
+   "- **Effects:** none"
+  ],
+  "must_not_contain": [],
+  "check": "The Effects field of cmd:tool.restore is none.",
+  "falsifier": "Effects of cmd:tool.restore lists an effect."
+ },
+ {
+  "id": "PC-C1-28",
+  "row_id": 8339,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 707,
+  "source_text": "Rule 1 (the value is stored under `settings.tool`) is structural: the command replaces the entry of that key, so it has no row.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_settings — Replace the settings of one tool",
+  "must_contain": [
+   "The value replaces the entry for `settings.tool`",
+   "| 1 | `pixel_perfect(Settings) == true"
+  ],
+  "must_not_contain": [
+   "| 1 | `tool(Settings)"
+  ],
+  "check": "cmd:tool.set_settings replaces the entry of the settings.tool key, not a merge. Its decision table has no row for the structural rule 1 (its row 1 is the pixel_perfect check).",
+  "falsifier": "the command text says merge, or the key is renamed, or a row for the tool-key rule is added to the table."
+ },
+ {
+  "id": "PC-C1-29",
+  "row_id": 8339,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 707,
+  "source_text": "`dynamics_invalid` is the validation of `symmetry-dynamics.md` section 3.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/symmetry-dynamics.md",
+  "anchor": "3. Dynamics (REQ-ASE-029)",
+  "must_contain": [
+   "Validation (colour.md §3 rule 6): `low < high`, `min` and `max` in the output range of the",
+   "Velocity handles must lie in `[0.0, 1000.0]`, pressure handles in"
+  ],
+  "must_not_contain": [],
+  "check": "Section 3 of symmetry-dynamics.md states the dynamics validation that dynamics_invalid implements: low < high, pressure handles in [0.0, 1.0], velocity handles in [0.0, 1000.0], min and max inside the output range of the row.",
+  "falsifier": "Section 3 drops the validation rule or changes a handle range or the low < high rule."
+ },
+ {
+  "id": "PC-C1-30",
+  "row_id": 8339,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 707,
+  "source_text": "The result is the stored `ToolSettings`.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_settings — Replace the settings of one tool",
+  "must_contain": [
+   "- **Result:** the stored `ToolSettings`."
+  ],
+  "must_not_contain": [],
+  "check": "The Result field of cmd:tool.set_settings is the stored ToolSettings.",
+  "falsifier": "the Result type changes."
+ },
+ {
+  "id": "PC-C1-31",
+  "row_id": 8399,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 1016,
+  "source_text": "Codes are defined in `errors.md`.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/errors.md",
+  "anchor": "1. Codes",
+  "must_contain": [
+   "| `err:color.index_out_of_range` | An `Indexed` session colour's index is not less than the sprite palette length and is not the transparent index. | `color.set_foreground`, `color.set_background` |",
+   "| `err:color.sample_out_of_bounds` | The sampled coordinate is outside the canvas (including `i32::MIN` and `i32::MAX`). | `color.sample` |",
+   "| `err:tool.setting_out_of_range` | A `ToolSettings` field, a shade ramp (2 to 256 entries)"
+  ],
+  "must_not_contain": [],
+  "check": "The rows of errors.md section 1 for err:color.index_out_of_range (returned by color.set_foreground and color.set_background), err:color.sample_out_of_bounds (color.sample) and err:tool.setting_out_of_range exist in full.",
+  "falsifier": "A colour or tool code row is removed or its Returned by column changes.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-32",
+  "row_id": 8399,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 1016,
+  "source_text": "Session commands never change document state.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/errors.md",
+  "anchor": "2. Rules",
+  "must_contain": [
+   "Session commands (`color.*`, `tool.*`) never change document state"
+  ],
+  "must_not_contain": [],
+  "check": "Rule 2 of errors.md states that session commands never change document state, as the claim says.",
+  "falsifier": "rule 2 is rewritten to exclude session commands."
+ },
+ {
+  "id": "PC-C1-33",
+  "row_id": 8399,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 1016,
+  "source_text": "On any error the state is unchanged (contracts.md §4).",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "4. Transition and query",
+  "must_contain": [
+   "On `Err`, the state is unchanged"
+  ],
+  "must_not_contain": [],
+  "check": "Section 4 of contracts.md states that on Err the state is unchanged, as the claim says.",
+  "falsifier": "the sentence is removed, or transition stops returning Err on refusal."
+ },
+ {
+  "id": "PC-C1-34",
+  "row_id": 8401,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 1021,
+  "source_text": "Colour values are bounded by their types;",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "2. Colour types",
+  "must_contain": [
+   "pub foreground: PixelValue,",
+   "pub foreground_model: ColourModel,"
+  ],
+  "must_not_contain": [
+   "f32",
+   "f64"
+  ],
+  "check": "The colour value types in section 2 are bounded (no float type appears in the colour type section).",
+  "falsifier": "a colour value field is declared with an unbounded or floating-point type."
+ },
+ {
+  "id": "PC-C1-35",
+  "row_id": 8401,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 1021,
+  "source_text": "no field names a resource.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "2. Colour types",
+  "must_contain": [],
+  "must_not_contain": [
+   "Id<"
+  ],
+  "check": "No colour type field in section 2 is declared with an Id<...> type, so no field names a resource.",
+  "falsifier": "a field of a colour type in section 2 is declared with an Id<...> type."
+ },
+ {
+  "id": "PC-C1-36",
+  "row_id": 8403,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/colour.md",
+  "source_line": 1026,
+  "source_text": "None beyond the sRGB encoding rule of contracts.md §11, which is platform-independent.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "11. Colour",
+  "must_contain": [
+   "(8-bit sRGB-encoded,"
+  ],
+  "must_not_contain": [
+   "platform"
+  ],
+  "check": "Section 11 of contracts.md states the sRGB encoding rule and contains no platform-specific clause.",
+  "falsifier": "a platform-specific clause is added to section 11."
+ },
+ {
+  "id": "PC-C1-37",
+  "row_id": 10234,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 31,
+  "source_text": "This is the difference from `cmd:project.save_as`, which rebinds the project to the new location.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/persistence/commands-project-document.md",
+  "anchor": "cmd:project.save_as",
+  "must_contain": [
+   "On completion the binding is rebound to `location` and `layout`",
+   "rebinds the project"
+  ],
+  "must_not_contain": [],
+  "check": "cmd:project.save_as rebinds the project to the new location, the comparison the claim makes.",
+  "falsifier": "cmd:project.save_as no longer rebinds the project."
+ },
+ {
+  "id": "PC-C1-38",
+  "row_id": 10234,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 31,
+  "source_text": "The File menu row is `ui:menu.file.save_copy_as`",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "| `ui:menu.file.save_copy_as` | Save copy as"
+  ],
+  "must_not_contain": [],
+  "check": "The File menu table has the row ui:menu.file.save_copy_as.",
+  "falsifier": "the row ID changes.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-39",
+  "row_id": 10234,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 31,
+  "source_text": "Aseprite's chord Ctrl+Alt+Shift+S is not bound, because `Mod+E` is the chord of the same command in the table of §5.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/shortcuts/index.md",
+  "anchor": "5. Default table",
+  "must_contain": [
+   "| `cmd:sprite.export_file` | - | Global | `Mod+E` |"
+  ],
+  "must_not_contain": [
+   "Ctrl+Alt+Shift+S"
+  ],
+  "check": "Mod+E is the default chord of cmd:sprite.export_file in the shortcut table, and no row binds Ctrl+Alt+Shift+S.",
+  "falsifier": "a row binds Ctrl+Alt+Shift+S, or Mod+E is moved to another command.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-40",
+  "row_id": 10234,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 31,
+  "source_text": "The row is requested in WG-6967 (the menu tables are numbered by position, so this file does not edit them).",
+  "type": "workgraph",
+  "evaluator": "builtin",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "check": "Workgraph task WG-6967 exists: it requests the File menu rows save_copy_as, repeat_last_export and close_all that the file-commands file cannot add to the numbered menu tables.",
+  "falsifier": "WG-6967 is not found in Workgraph.",
+  "workgraph": "WG-6967"
+ },
+ {
+  "id": "PC-C1-41",
+  "row_id": 10239,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 59,
+  "source_text": "(the Aseprite page says only that the dialog remembers the latest options)",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "check": "",
+  "falsifier": "",
+  "reason": "It describes the external Aseprite documentation, which is not in the repository, so no repository target can confirm it."
+ },
+ {
+  "id": "PC-C1-42",
+  "row_id": 10239,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 59,
+  "source_text": "**Retention (decided by the owner 2026-12-12 as recommended).**",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "check": "",
+  "falsifier": "",
+  "reason": "A heading label with a decision date; the repository gives no decision id or record to check the date and outcome against."
+ },
+ {
+  "id": "PC-C1-43",
+  "row_id": 10241,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 66,
+  "source_text": "**Satisfies:** REQ-ASE-931",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-931 — Repeat Last Export"
+  ],
+  "must_not_contain": [],
+  "check": "The Satisfies id REQ-ASE-931 names a requirement heading in the same file.",
+  "falsifier": "the REQ-ASE-931 heading is renamed or removed."
+ },
+ {
+  "id": "PC-C1-44",
+  "row_id": 10241,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 66,
+  "source_text": "and every code of the repeated command (`cmd:sprite.export_file` or `cmd:sheet.export`).",
+  "type": "table",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "cmd:sprite.repeat_last_export — Run the remembered export again",
+  "must_contain": [
+   "- **Errors:**"
+  ],
+  "must_not_contain": [],
+  "check": "The repeat command Errors field lists every code of cmd:sprite.export_file and cmd:sheet.export.",
+  "falsifier": "a code of either export command is missing from the repeat command Errors field.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-45",
+  "row_id": 10241,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 66,
+  "source_text": "UI: `ui:menu.file.repeat_last_export` (label \"Repeat last export\"",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "UI: `ui:menu.file.repeat_last_export` (label \"Repeat last export\"",
+   "| `ui:menu.file.repeat_last_export` | Repeat last export |"
+  ],
+  "must_not_contain": [],
+  "check": "The Surfaces line of cmd:sprite.repeat_last_export and the menu row table give ui:menu.file.repeat_last_export the same label Repeat last export.",
+  "falsifier": "the ID or the label changes in the Surfaces line or in the menu row table.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-46",
+  "row_id": 10241,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 66,
+  "source_text": "The rows are requested in WG-6967.",
+  "type": "workgraph",
+  "evaluator": "builtin",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "check": "Workgraph task WG-6967 exists: it requests the File menu rows save_copy_as, repeat_last_export and close_all that the file-commands file cannot add to the numbered menu tables.",
+  "falsifier": "WG-6967 is not found in Workgraph.",
+  "workgraph": "WG-6967"
+ },
+ {
+  "id": "PC-C1-47",
+  "row_id": 10247,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 93,
+  "source_text": "**Satisfies:** REQ-ASE-931",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-931 — Repeat Last Export"
+  ],
+  "must_not_contain": [],
+  "check": "The Satisfies id REQ-ASE-931 names a requirement heading in the same file.",
+  "falsifier": "the REQ-ASE-931 heading is renamed or removed."
+ },
+ {
+  "id": "PC-C1-48",
+  "row_id": 10247,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 93,
+  "source_text": "`{ document: Id<Document> }`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "cmd:sprite.repeat_last_export — Run the remembered export again",
+  "must_contain": [
+   "`SpriteRepeatLastExport { document: Id<Document> }`"
+  ],
+  "must_not_contain": [],
+  "check": "The repeat command payload is { document: Id<Document> } with no other field.",
+  "falsifier": "a field is added to or changed in the payload declaration."
+ },
+ {
+  "id": "PC-C1-49",
+  "row_id": 10247,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 93,
+  "source_text": "`Option<LastExport>`; its being `Some` decides whether the Repeat Last Export row is enabled.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "- **Result:** `Option<LastExport>`; its being `Some` decides whether the Repeat Last Export row is enabled.",
+   "| `ui:menu.file.repeat_last_export` | Repeat last export | `cmd:sprite.repeat_last_export { document: <active document> }` | `Mod+Shift+X` | `last_export_available` |"
+  ],
+  "must_not_contain": [],
+  "check": "qry:sprite.last_export returns Option<LastExport> and its being Some decides the Repeat Last Export row; the row table enables ui:menu.file.repeat_last_export by last_export_available.",
+  "falsifier": "The result type of qry:sprite.last_export changes, or the Enabled cell of the Repeat Last Export row names another predicate.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-50",
+  "row_id": 10252,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 111,
+  "source_text": "**Satisfies:** REQ-ASE-932",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-932 — Close All"
+  ],
+  "must_not_contain": [],
+  "check": "The Satisfies id REQ-ASE-932 names a requirement heading in the same file.",
+  "falsifier": "the REQ-ASE-932 heading is renamed or removed."
+ },
+ {
+  "id": "PC-C1-51",
+  "row_id": 10252,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 111,
+  "source_text": "`confirmed` has the meaning it has for `cmd:document.close` (ADR-0869)",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/persistence/commands-project-document.md",
+  "anchor": "### cmd:document.close",
+  "must_contain": [
+   "- **Payload:** `{ document: Id<Document>, confirmed: bool }` (ADR-0869: no `force` flag).",
+   "and `confirmed` is false), `err:document.in_use`"
+  ],
+  "must_not_contain": [],
+  "check": "cmd:document.close declares confirmed in its payload (ADR-0869) and refuses unsaved changes when confirmed is false.",
+  "falsifier": "cmd:document.close loses the confirmed field or its unsaved-changes rule."
+ },
+ {
+  "id": "PC-C1-52",
+  "row_id": 10252,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 111,
+  "source_text": "UI: `ui:menu.file.close_all` (label \"Close all\", File menu, below Close document, enabled by `document_open`)",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "| `ui:menu.file.close_all` | Close all |",
+   "| `document_open` | — | Closes every open document"
+  ],
+  "must_not_contain": [],
+  "check": "The table row ui:menu.file.close_all is labelled Close all and is enabled by document_open.",
+  "falsifier": "the label, menu position or enablement changes.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-53",
+  "row_id": 10252,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 111,
+  "source_text": "`Mod+Shift+W`, which the web reserves",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/shortcuts/index.md",
+  "anchor": "## 4. Reserved chords",
+  "must_contain": [
+   "`Mod+Shift+T`, `Mod+Shift+W` and the macOS chord `Mod+Space` on their platforms)"
+  ],
+  "must_not_contain": [],
+  "check": "Section 4.3 of shortcuts/index.md lists Mod+Shift+W among the chords the platform reserves.",
+  "falsifier": "Mod+Shift+W is removed from the reserved list of section 4.3."
+ },
+ {
+  "id": "PC-C1-54",
+  "row_id": 10252,
+  "claim_no": 8,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 111,
+  "source_text": "MCP tool `sprite_close_all`; CLI `eidovra sprite close-all`.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/traceability/commands.md",
+  "anchor": "",
+  "must_contain": [
+   "MCP tool `sprite_close_all`; CLI `eidovra sprite close-all`"
+  ],
+  "must_not_contain": [],
+  "check": "The surface listing names the MCP tool sprite_close_all and the CLI form eidovra sprite close-all.",
+  "falsifier": "either surface name changes."
+ },
+ {
+  "id": "PC-C1-55",
+  "row_id": 10256,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 132,
+  "source_text": "This differs from Aseprite, which asks per document and stops at the first Cancel:",
+  "type": "unchecked",
+  "evaluator": "pending-runner",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "check": "",
+  "falsifier": "",
+  "reason": "It describes how external Aseprite behaves (asks per document and stops at the first Cancel); the Aseprite page is not in the repository."
+ },
+ {
+  "id": "PC-C1-56",
+  "row_id": 10298,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 321,
+  "source_text": "**Satisfies:** REQ-ASE-1120",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "#### REQ-ASE-1120 — Export Area"
+  ],
+  "must_not_contain": [],
+  "check": "The Satisfies id REQ-ASE-1120 names the Export Area requirement in the same file.",
+  "falsifier": "the heading is renamed or the id is removed."
+ },
+ {
+  "id": "PC-C1-57",
+  "row_id": 10298,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 321,
+  "source_text": "**Effects:** eff:PickFile, eff:WriteFiles",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "5. Effects",
+  "must_contain": [
+   "eff:PickFile",
+   "eff:WriteFiles"
+  ],
+  "must_not_contain": [],
+  "check": "Both effect names, eff:PickFile and eff:WriteFiles, are listed in the effect registry of section 5.",
+  "falsifier": "either name is removed from the registry or renamed."
+ },
+ {
+  "id": "PC-C1-58",
+  "row_id": 10298,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 321,
+  "source_text": "**Limits:** limit.ase_encode_output_max",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/formats/ase-chunks.md",
+  "anchor": "",
+  "must_contain": [
+   "`limit.ase_encode_output_max`",
+   "536870912"
+  ],
+  "must_not_contain": [],
+  "check": "limit.ase_encode_output_max is declared in the ase-chunks limit table with value 536870912 bytes.",
+  "falsifier": "the limit is removed from the table, renamed, or its value changes."
+ },
+ {
+  "id": "PC-C1-59",
+  "row_id": 10298,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 321,
+  "source_text": "`SpriteExportAreaRequest { document: Id<Document>, sprite: Id<Sprite>, area: ExportArea, options: ExportOptions }`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "cmd:sprite.export_area — Export one rectangle of the sprite",
+  "must_contain": [
+   "- **Payload:** `SpriteExportAreaRequest { document: Id<Document>, sprite: Id<Sprite>, area: ExportArea, options: ExportOptions }`."
+  ],
+  "must_not_contain": [],
+  "check": "The Payload field of cmd:sprite.export_area declares SpriteExportAreaRequest with exactly the fields document, sprite, area and options.",
+  "falsifier": "A field of the payload declaration is added, removed, renamed or retyped."
+ },
+ {
+  "id": "PC-C1-60",
+  "row_id": 10298,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 321,
+  "source_text": "`SpriteExportFileResult { report: ExportReport }`, the result of the `cmd:sprite.export_file` it runs.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/formats/ase-chunks.md",
+  "anchor": "cmd:sprite.export_file — Encode and write a file",
+  "must_contain": [
+   "SpriteExportFileResult { report: ExportReport }"
+  ],
+  "must_not_contain": [],
+  "check": "ase-chunks.md declares SpriteExportFileResult as { report: ExportReport }, the result of cmd:sprite.export_file, as the claim states.",
+  "falsifier": "the declaration changes."
+ },
+ {
+  "id": "PC-C1-61",
+  "row_id": 10298,
+  "claim_no": 13,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 321,
+  "source_text": "the CLI option `--crop` of REQ-ASE-820 is the same rule for the one-shot command line.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/sequence-cli.md",
+  "anchor": "REQ-ASE-820",
+  "must_contain": [
+   "`--crop x,y,w,h` sets `ExportOptions.crop`"
+  ],
+  "must_not_contain": [],
+  "check": "REQ-ASE-820 section defines --crop x,y,w,h as setting ExportOptions.crop, the crop rule the export-area claim refers to.",
+  "falsifier": "the --crop option is renamed, or REQ-ASE-820 stops naming it."
+ },
+ {
+  "id": "PC-C1-62",
+  "row_id": 10298,
+  "claim_no": 14,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 321,
+  "source_text": "UI: `ui:menu.file.export_area` (section 9.2); MCP tool `sprite_export_area`",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "`ui:menu.file.export_area` (section 9.2)",
+   "MCP tool `sprite_export_area`",
+   "### 9.2 The File menu row",
+   "The row `ui:menu.file.export_area` (label"
+  ],
+  "must_not_contain": [],
+  "check": "The surfaces name ui:menu.file.export_area (section 9.2) and the MCP tool sprite_export_area, and section 9.2 defines that menu row.",
+  "falsifier": "either name differs between the two listings.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-63",
+  "row_id": 10303,
+  "claim_no": 12,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 351,
+  "source_text": "The command never names a path.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "anchor": "cmd:sprite.export_area — Export one rectangle of the sprite",
+  "must_contain": [
+   "- **Payload:** `SpriteExportAreaRequest { document: Id<Document>, sprite: Id<Sprite>, area: ExportArea, options: ExportOptions }`.",
+   "The command never names a path."
+  ],
+  "must_not_contain": [
+   "path field",
+   "file_path",
+   "path:"
+  ],
+  "check": "The export area payload carries no path field, so the command names no path.",
+  "falsifier": "a path or file field is added to the request or to ExportOptions."
+ },
+ {
+  "id": "PC-C1-64",
+  "row_id": 10306,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 362,
+  "source_text": "is defined in that file, section 1.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/frontend/application-shell/menus-file-edit-view-image-layer-select.md",
+  "anchor": "1. File",
+  "must_contain": [
+   "| `ui:menu.file.export_area` |"
+  ],
+  "must_not_contain": [],
+  "check": "The ui:menu.file.export_area row is defined in section 1 (File) of the menu file.",
+  "falsifier": "the row moves out of section 1, or the section is renamed."
+ },
+ {
+  "id": "PC-C1-65",
+  "row_id": 10307,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/parity-gaps/file-commands.md",
+  "source_line": 364,
+  "source_text": "so `err:sprite.export_area_no_selection` is reached only by MCP, CLI and SDK callers and by a selection cleared between the row's state and its submission.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/frontend/application-shell/menus-file-edit-view-image-layer-select.md",
+  "anchor": "1. File",
+  "must_contain": [
+   "| `mask_active` | — | Exports the bounds of the selection of the active sprite as an image",
+   "Disabled while the sprite has no selection."
+  ],
+  "must_not_contain": [],
+  "check": "The ui:menu.file.export_area row is enabled by mask_active and its description says it is disabled while the sprite has no selection.",
+  "falsifier": "The row is enabled without a selection (Enabled cell or description changes).",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-66",
+  "row_id": 16008,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/errors.md",
+  "source_line": 60,
+  "source_text": "It is not defined.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/errors.md",
+  "anchor": "1. Codes",
+  "must_contain": [
+   "the retired code color.mode_mismatch (not defined)"
+  ],
+  "must_not_contain": [
+   "| `err:color.mode_mismatch`"
+  ],
+  "check": "No row of errors.md section 1 defines color.mode_mismatch.",
+  "falsifier": "a section 1 row defines color.mode_mismatch."
+ },
+ {
+  "id": "PC-C1-67",
+  "row_id": 16017,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/errors.md",
+  "source_line": 97,
+  "source_text": "The retired code color.mode_mismatch is not defined.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/errors.md",
+  "anchor": "1. Codes",
+  "must_contain": [
+   "| `err:draw.color_mode_mismatch` | A payload colour"
+  ],
+  "must_not_contain": [
+   "err:color.mode_mismatch"
+  ],
+  "check": "No row of the registry of section 1 defines the code err:color.mode_mismatch (the payload code err:draw.color_mode_mismatch is the one defined).",
+  "falsifier": "a section 1 row defines err:color.mode_mismatch."
+ },
+ {
+  "id": "PC-C1-68",
+  "row_id": 16017,
+  "claim_no": 11,
+  "source_file": "spec/editor/aseprite/tools/errors.md",
+  "source_line": 97,
+  "source_text": "This consistency is checked over the registry by the traceability check of `parity/part-a.md` (AC-ASE-001.1)",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity/part-a.md",
+  "anchor": "AC-ASE-001.1 — Row coverage",
+  "must_contain": [
+   "errors.md"
+  ],
+  "must_not_contain": [],
+  "check": "AC-ASE-001.1 is the traceability check that covers the errors.md registry: its section names errors.md.",
+  "falsifier": "AC-ASE-001.1 is renamed, or stops covering errors.md (as written it covers only the part-A feature rows, so the entry fails).",
+  "expected_fail": "spec defect: AC-ASE-001.1 is renamed, or stops covering the errors.md registry. (spec/editor/aseprite/parity/part-a.md: 'registry' not found in section 'AC-ASE-001.1 — Row coverage')"
+ },
+ {
+  "id": "PC-C1-69",
+  "row_id": 16033,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 52,
+  "source_text": "**Satisfies:** REQ-ASE-014, REQ-ASE-049, REQ-ASE-051, REQ-ASE-052",
+  "type": "reference",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-014 — Paint bucket",
+   "### REQ-ASE-049 — One undo step per drawing operation",
+   "### REQ-ASE-052 — Work limits for fill and gradient"
+  ],
+  "must_not_contain": [],
+  "check": "The Satisfies ids REQ-ASE-014, REQ-ASE-049 and REQ-ASE-052 have headings in fill-gradient-effects.md; REQ-ASE-051 is in colour.md and needs the runner.",
+  "falsifier": "a listed id is removed from its file."
+ },
+ {
+  "id": "PC-C1-70",
+  "row_id": 16033,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 52,
+  "source_text": "`FillInput` (type:FillInput).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "type:FillInput",
+  "must_contain": [
+   "pub struct FillInput {"
+  ],
+  "must_not_contain": [],
+  "check": "The payload type of cmd:draw.fill is declared as FillInput.",
+  "falsifier": "the type is renamed."
+ },
+ {
+  "id": "PC-C1-71",
+  "row_id": 16033,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 52,
+  "source_text": "`DrawReceipt` (stroke-model.md §2).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "2. Data structures",
+  "must_contain": [
+   "### type:DrawReceipt",
+   "pub struct DrawReceipt {"
+  ],
+  "must_not_contain": [],
+  "check": "The result type of cmd:draw.fill is DrawReceipt, declared in stroke-model.md section 2.",
+  "falsifier": "the type is renamed or moved out of section 2."
+ },
+ {
+  "id": "PC-C1-72",
+  "row_id": 16033,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 52,
+  "source_text": "`err:override.host_mismatch` is the gate of `cmd:override.pixel_paint` that section 4.2 says the command returns, and it is listed here for that reason, err:draw.not_supported.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "cmd:draw.fill — Fill a region with the paint bucket",
+  "must_contain": [
+   "- **Errors:** err:draw.point_out_of_canvas",
+   "err:override.target_not_found, err:override.host_mismatch, err:override.frame_out_of_range",
+   "`err:override.host_mismatch` is the gate of `cmd:override.pixel_paint` that section 4.2 says the command returns, and it is listed here for that reason, err:draw.not_supported."
+  ],
+  "must_not_contain": [],
+  "check": "The Errors field of cmd:draw.fill lists err:override.host_mismatch, the code the claim names, and the trailing err:draw.not_supported.",
+  "falsifier": "the Errors field of cmd:draw.fill drops err:override.host_mismatch or err:draw.not_supported.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-73",
+  "row_id": 16033,
+  "claim_no": 8,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 52,
+  "source_text": "err:draw.point_out_of_canvas, err:draw.target_not_found, err:draw.layer_locked",
+  "type": "table",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/errors.md",
+  "anchor": "1.1 draw",
+  "must_contain": [
+   "`err:draw.point_out_of_canvas`",
+   "`err:draw.target_not_found`",
+   "`err:draw.layer_locked`",
+   "`draw.fill`"
+  ],
+  "must_not_contain": [],
+  "check": "Each of the three codes lists cmd:draw.fill under Returned by in errors.md section 1.1.",
+  "falsifier": "any of the three drops cmd:draw.fill from its Returned by column.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-74",
+  "row_id": 16033,
+  "claim_no": 10,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 52,
+  "source_text": "The Paint Bucket tool (pointer press in the viewport); MCP tool `draw.fill`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "cmd:draw.fill — Fill a region with the paint bucket",
+  "must_contain": [
+   "- **Surfaces:** The Paint Bucket tool (pointer press in the viewport); MCP tool `draw.fill`"
+  ],
+  "must_not_contain": [],
+  "check": "The Surfaces field of cmd:draw.fill names the Paint Bucket tool and the MCP tool draw.fill.",
+  "falsifier": "The Surfaces field of cmd:draw.fill drops the Paint Bucket tool or names another MCP tool."
+ },
+ {
+  "id": "PC-C1-75",
+  "row_id": 16036,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 102,
+  "source_text": "The predicates of the decision table of `cmd:draw.fill` (rows 2 and 8 to 9, and the function of row 9 named there) are the rules stated above.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "cmd:draw.fill — Fill a region with the paint bucket",
+  "must_contain": [
+   "| 2 | `\\+ draw.seed_in_canvas(State, Target, X, Y, Tiled)` | `err:draw.point_out_of_canvas` |",
+   "| 8 | `fill.canvas_cells(State, Target) > limit.fill_cells_max` | `err:draw.work_limit_exceeded` |",
+   "| 9 | `draw.settings_out_of_range(Settings)` | `err:tool.setting_out_of_range` |"
+  ],
+  "must_not_contain": [],
+  "check": "Rows 2, 8 and 9 of the cmd:draw.fill decision table have the predicates and codes the claim names.",
+  "falsifier": "A predicate or code of row 2, 8 or 9 changes.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-76",
+  "row_id": 16036,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 102,
+  "source_text": "(ledger WG-6781-C).",
+  "type": "workgraph",
+  "evaluator": "builtin",
+  "target_file": "",
+  "anchor": "",
+  "must_contain": [],
+  "must_not_contain": [],
+  "check": "Workgraph task WG-6781 exists and is not cancelled; the ledger row suffix C is not a task key and must sit in its description.",
+  "falsifier": "WG-6781 is not found or is cancelled.",
+  "workgraph": "WG-6781"
+ },
+ {
+  "id": "PC-C1-77",
+  "row_id": 16040,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 132,
+  "source_text": "The `VisibleComposite` sample is the reference to the visible layers of the Aseprite Paint Bucket",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/parity-gaps/tool-options.md",
+  "anchor": "",
+  "must_contain": [
+   "def fill.visible_sample",
+   "fill.visible_sample(Sp, T, X, Y) :=",
+   "Cel(C) => Rgba(pick.flat_rgba(Sp, frame(C), X, Y))",
+   "the visible layers only decide which cells match"
+  ],
+  "must_not_contain": [],
+  "check": "fill.visible_sample defines the visible-layers sample that is the reference of the Aseprite Paint Bucket.",
+  "falsifier": "the definition is changed to use only the active layer, or removed."
+ },
+ {
+  "id": "PC-C1-78",
+  "row_id": 16040,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 132,
+  "source_text": "The sample image only decides which cells match.",
+  "type": "restatement",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/parity-gaps/tool-options.md",
+  "anchor": "def fill.visible_sample",
+  "must_contain": [
+   "def fill.visible_sample"
+  ],
+  "must_not_contain": [],
+  "check": "fill.visible_sample is used only in the match predicate of a fill rule, so the sample only decides which cells match.",
+  "falsifier": "fill.visible_sample is used anywhere else in a fill rule."
+ },
+ {
+  "id": "PC-C1-79",
+  "row_id": 16045,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 148,
+  "source_text": "computed by breadth-first search with an explicit queue",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "1.3 Matching and region",
+  "must_contain": [
+   "computed by breadth-first search with an explicit queue"
+  ],
+  "must_not_contain": [],
+  "check": "Input: a fixed source image, seed cell and tolerance. Expected: the cell set the flood fill defines for those inputs. The example pins the set, not the search method.",
+  "falsifier": "the output set differs from the expected set.",
+  "example": {
+   "input": "fixed source image, seed cell, tolerance",
+   "expected": "the cell set of spec/raster/fill-and-masks.md 8.2"
+  }
+ },
+ {
+  "id": "PC-C1-80",
+  "row_id": 16045,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 148,
+  "source_text": "The result is a set, so the visiting order does not change it.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/raster/fill-and-masks.md",
+  "anchor": "",
+  "must_contain": [
+   "| `flood_mask(source, region)` | `&PixelBuffer`, `FillRegion` | `RasterMask` (§8.2)"
+  ],
+  "must_not_contain": [],
+  "check": "The flood fill result is typed RasterMask, a set, so visiting order cannot change it.",
+  "falsifier": "the result type becomes an ordered list."
+ },
+ {
+  "id": "PC-C1-81",
+  "row_id": 16046,
+  "claim_no": 6,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 154,
+  "source_text": "Thus a fill cannot leak through a masked-off area (AC-ASE-014.3).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "AC-ASE-014.3 — Mask stops the search",
+  "must_contain": [
+   "writes exactly the matching cells of the seed's region inside the mask, and nothing across the band"
+  ],
+  "must_not_contain": [],
+  "check": "AC-ASE-014.3 requires that the search stops at the mask, so a fill cannot leak through a masked-off area.",
+  "falsifier": "the criterion no longer covers masked-off cells."
+ },
+ {
+  "id": "PC-C1-82",
+  "row_id": 16048,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 163,
+  "source_text": "The bucket has no brush and no dynamics.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "type:FillInput",
+  "must_contain": [
+   "pub struct FillInput {",
+   "// uses fill_tolerance, fill_contiguous, fill_sample, fill_connectivity, fill_stop_at_grid, ink"
+  ],
+  "must_not_contain": [
+   "brush",
+   "dynamics",
+   "Brush",
+   "Dynamics"
+  ],
+  "check": "FillInput has no brush field and no dynamics field, and the comment of its settings field lists the settings the bucket uses, none of which is a brush or dynamics setting.",
+  "falsifier": "a brush or dynamics field is added to FillInput, or the list of used settings names one."
+ },
+ {
+  "id": "PC-C1-83",
+  "row_id": 16049,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 168,
+  "source_text": "The target cel is resolved by the rule of `stroke-model.md` §4 step 2: a linked cel writes to its holder,",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "4. Pipeline of `draw.stroke`",
+  "must_contain": [
+   "2. **Resolve the target.**",
+   "the write goes to the holder's pixels"
+  ],
+  "must_not_contain": [],
+  "check": "Step 2 of the stroke pipeline resolves the target, and a linked cel writes to its holder.",
+  "falsifier": "step 2 changes the linked-cel rule."
+ },
+ {
+  "id": "PC-C1-84",
+  "row_id": 16049,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 168,
+  "source_text": "Shading moves the region cells as §4 of `ink-modes.md` says.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "4. Shading ink",
+  "must_contain": [
+   "Shading moves existing pixels along a gradient"
+  ],
+  "must_not_contain": [],
+  "check": "Shading moves existing pixels, as ink-modes section 4 states.",
+  "falsifier": "section 4 stops applying Shading to bucket regions."
+ },
+ {
+  "id": "PC-C1-85",
+  "row_id": 16054,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 324,
+  "source_text": "`fill_tolerance` is `u8` in `0..=255` (colour.md §3).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "type:ToolSettings",
+  "must_contain": [
+   "pub fill_tolerance: u8,              // PaintBucket only: 0..=255"
+  ],
+  "must_not_contain": [],
+  "check": "fill_tolerance is declared u8, giving the range 0..=255, as colour.md section 3 states.",
+  "falsifier": "the field type changes."
+ },
+ {
+  "id": "PC-C1-86",
+  "row_id": 16054,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 324,
+  "source_text": "The distances of §1.3 are integers, so tolerance comparisons are exact.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "1.3 Matching and region",
+  "must_contain": [
+   "distance(sample(q), v0)"
+  ],
+  "must_not_contain": [],
+  "check": "Input: two cells at integer distance 254 with tolerance 254, and a pair at integer distance 255 with tolerance 254. Expected: the first is matched and the second is not.",
+  "falsifier": "the comparison becomes approximate, so the distance 254 pair is not matched or the distance 255 pair is.",
+  "example": {
+   "input": "integer distances 254 and 255, tolerance 254",
+   "expected": "254 matched, 255 not matched"
+  }
+ },
+ {
+  "id": "PC-C1-87",
+  "row_id": 16054,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 324,
+  "source_text": "The metric is the one of RAS `flood_mask` (`raster/fill-and-masks.md` §8.1), which the magic wand of Part B also uses",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/raster/fill-and-masks.md",
+  "anchor": "",
+  "must_contain": [
+   "### 8.1 Tolerance metric",
+   "`flood_mask` returns the contiguous or global set of §8.2 for the tolerance metric of §8.1"
+  ],
+  "must_not_contain": [],
+  "check": "The tolerance metric of RAS flood_mask (fill-and-masks 8.1) is the metric the magic wand also uses.",
+  "falsifier": "flood_mask uses a different metric, or 8.1 changes it."
+ },
+ {
+  "id": "PC-C1-88",
+  "row_id": 16061,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 356,
+  "source_text": "**Satisfies:** REQ-ASE-015, REQ-ASE-049, REQ-ASE-052",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "",
+  "must_contain": [
+   "### REQ-ASE-015 — Gradient",
+   "### REQ-ASE-049 — One undo step per drawing operation",
+   "### REQ-ASE-052 — Work limits for fill and gradient"
+  ],
+  "must_not_contain": [],
+  "check": "The Satisfies ids REQ-ASE-015, REQ-ASE-049 and REQ-ASE-052 have headings in fill-gradient-effects.md.",
+  "falsifier": "a listed id is removed from the spec."
+ },
+ {
+  "id": "PC-C1-89",
+  "row_id": 16061,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 356,
+  "source_text": "**Generator:** gen.GradientInput",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "",
+  "must_contain": [
+   "def gen.GradientInput :: u64 -> u64 -> draw_target -> pixel_value -> pixel_value -> u64 -> u64 -> gradient_input."
+  ],
+  "must_not_contain": [],
+  "check": "The generator named in the gradient metadata is defined by a def in this file.",
+  "falsifier": "The def of gen.GradientInput is removed or renamed."
+ },
+ {
+  "id": "PC-C1-90",
+  "row_id": 16061,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 356,
+  "source_text": "**Payload:** `GradientInput` (type:GradientInput).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "type:GradientInput",
+  "must_contain": [
+   "pub struct GradientInput"
+  ],
+  "must_not_contain": [],
+  "check": "The gradient payload type is declared as GradientInput.",
+  "falsifier": "the type is renamed."
+ },
+ {
+  "id": "PC-C1-91",
+  "row_id": 16061,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 356,
+  "source_text": "The override codes are returned for an `Override` target only (stroke-model section 4.2).",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "4.2 Override targets",
+  "must_contain": [
+   "A drawing command whose `target` is `DrawTarget::Override",
+   "return that command's codes."
+  ],
+  "must_not_contain": [],
+  "check": "Section 4.2 applies the override gates only to Override targets, so the override codes are returned for an Override target only.",
+  "falsifier": "4.2 applies the gates to other targets."
+ },
+ {
+  "id": "PC-C1-92",
+  "row_id": 16061,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 356,
+  "source_text": "Gradient tool drag in the viewport; MCP tool `draw.gradient`; CLI `eidovra draw gradient`.",
+  "type": "table",
+  "evaluator": "builtin",
+  "target_file": "spec/traceability/commands.md",
+  "anchor": "",
+  "must_contain": [
+   "| `cmd:draw.gradient` | Draw a linear or radial gradient |",
+   "Gradient tool drag in the viewport; MCP tool `draw.gradient`; CLI `eidovra draw gradient`"
+  ],
+  "must_not_contain": [],
+  "check": "The surface listing names the gradient tool drag, the MCP tool draw.gradient and the CLI form eidovra draw gradient.",
+  "falsifier": "the CLI form is renamed.",
+  "table_rows": []
+ },
+ {
+  "id": "PC-C1-93",
+  "row_id": 16067,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 410,
+  "source_text": "All operations are `f64` with `+ − × ÷` and `sqrt` (correctly rounded, contracts.md §10).",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "10. Numerics and determinism",
+  "must_contain": [
+   "Continuous domain quantities are `f64`.",
+   "Only IEEE 754 operations that are correctly rounded are used directly: `+ − × ÷`, `sqrt`,"
+  ],
+  "must_not_contain": [],
+  "check": "contracts.md section 10 lists f64 arithmetic with + - x / and a correctly rounded sqrt, as the claim says.",
+  "falsifier": "section 10 changes the operation set or the rounding rule."
+ },
+ {
+  "id": "PC-C1-94",
+  "row_id": 16071,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 442,
+  "source_text": "applied in row-major order over the cells of the canvas and the selection mask.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "3.3 Colour",
+  "must_contain": [
+   "row-major"
+  ],
+  "must_not_contain": [],
+  "check": "Input: fixed canvas, selection mask and gradient settings. Expected: the golden output image. The example pins the output, not the iteration order.",
+  "falsifier": "the output differs from the golden image.",
+  "example": {
+   "input": "fixed canvas, selection mask, gradient settings",
+   "expected": "golden output image"
+  }
+ },
+ {
+  "id": "PC-C1-95",
+  "row_id": 16071,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 442,
+  "source_text": "Alpha results are canonical (RAS).",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "2.4 Canonical outputs",
+  "must_contain": [
+   "Every result is canonicalised."
+  ],
+  "must_not_contain": [],
+  "check": "ink-modes section 2.4 states that every result is canonicalised, which covers the alpha results.",
+  "falsifier": "section 2.4 changes the canonical-form rule."
+ },
+ {
+  "id": "PC-C1-96",
+  "row_id": 16072,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 445,
+  "source_text": "which replaces the earlier decision that no dithering is offered;",
+  "type": "decision-record",
+  "evaluator": "builtin",
+  "target_file": "spec/decisions/ADR-1190.md",
+  "anchor": "",
+  "must_contain": [
+   "- **Status:** accepted",
+   "gradient dithering is not offered",
+   "`ToolSettings.gradient_dither`"
+  ],
+  "must_not_contain": [],
+  "check": "ADR-1190 is accepted, offers gradient dithering through gradient_dither, and replaces the earlier record that gradient dithering is not offered.",
+  "falsifier": "ADR-1190 is not accepted, or it stops offering dithering."
+ },
+ {
+  "id": "PC-C1-97",
+  "row_id": 16072,
+  "claim_no": 5,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 445,
+  "source_text": "AC-ASE-015.1 and AC-ASE-015.2 are stated for `NoDither`, the setting that `tool.gradient_settings` builds.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "anchor": "",
+  "must_contain": [
+   "def tool.gradient_settings"
+  ],
+  "must_not_contain": [],
+  "check": "tool.gradient_settings, the builder the gradient generator uses for AC-ASE-015.1 and AC-ASE-015.2, is defined, so that its NoDither result can be read.",
+  "falsifier": "The definition is added with a dither other than NoDither (then the sentence is false), or never added (fails as written).",
+  "expected_fail": "spec defect: tool.gradient_settings is named but defined nowhere in the spec, and AC-ASE-015.1 and AC-ASE-015.2 name no dither setting, so nothing says they are stated for NoDither; the check passes once the builder is defined (returning NoDither) or the ACs state it."
+ },
+ {
+  "id": "PC-C1-98",
+  "row_id": 16074,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 453,
+  "source_text": "The target cel is resolved by `stroke-model.md` §4 step 2",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "4. Pipeline of `draw.stroke`",
+  "must_contain": [
+   "2. **Resolve the target.**",
+   "For a `Cel` target, find the sprite, frame and layer."
+  ],
+  "must_not_contain": [],
+  "check": "Step 2 of stroke-model section 4 resolves the target cel.",
+  "falsifier": "step 2 changes the resolution rule."
+ },
+ {
+  "id": "PC-C1-99",
+  "row_id": 16074,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 453,
+  "source_text": "the cel grows to contain every written cell (stroke-model §4 step 9).",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "4. Pipeline of `draw.stroke`",
+  "must_contain": [
+   "The cel image grows, filled with transparent pixels, to"
+  ],
+  "must_not_contain": [],
+  "check": "Step 9 of stroke-model section 4 says the cel grows to contain a written pixel outside its bounds.",
+  "falsifier": "step 9 is rewritten so the cel does not grow to contain written cells."
+ },
+ {
+  "id": "PC-C1-100",
+  "row_id": 16076,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 459,
+  "source_text": "Blur is a stroke tool with no ink.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "",
+  "must_contain": [
+   "Blur and Jumble are not inks in the documentation; they are stroke tools (ADR-0451).",
+   "| Eraser, Blur, Jumble, Text and every non-painting tool | no | they have no ink"
+  ],
+  "must_not_contain": [],
+  "check": "ink-modes states Blur is a stroke tool with no ink, which the claim restates.",
+  "falsifier": "Blur gains an ink."
+ },
+ {
+  "id": "PC-C1-101",
+  "row_id": 16076,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 459,
+  "source_text": "Its stamp rule replaces the ink application of stroke-model §4 step 8.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "4. Pipeline of `draw.stroke`",
+  "must_contain": [
+   "8. **Stamp.**"
+  ],
+  "must_not_contain": [],
+  "check": "Step 8 of stroke-model section 4 is the stamp rule, which the Blur stamp rule replaces for ink application.",
+  "falsifier": "step 8 is renamed or no longer the stamp rule."
+ },
+ {
+  "id": "PC-C1-102",
+  "row_id": 16079,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/fill-gradient-effects.md",
+  "source_line": 473,
+  "source_text": "(ADR-1250, which replaces the earlier refusal; Aseprite's Blur ink has an Indexed form)",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/decisions/ADR-1250.md",
+  "anchor": "",
+  "must_contain": [
+   "- **Status:** accepted",
+   "ADR-0451 made Blur and Jumble stroke tools and refused them on Indexed sprites"
+  ],
+  "must_not_contain": [],
+  "check": "ADR-1250 is accepted and replaces the earlier Indexed refusal of ADR-0451.",
+  "falsifier": "its status changes, or it no longer replaces the refusal."
+ },
+ {
+  "id": "PC-C1-103",
+  "row_id": 16204,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 69,
+  "source_text": "`ink_apply(params, dst) -> PixelValue` is a pure function.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "",
+  "must_contain": [
+   "def ink.apply :: ink_params -> pixel_value -> pixel_value."
+  ],
+  "must_not_contain": [],
+  "check": "ink.apply is declared as a function of the ink parameters and the destination value only, returning a pixel value.",
+  "falsifier": "The declaration gains a state or mutable argument or its result is no longer a pixel value."
+ },
+ {
+  "id": "PC-C1-104",
+  "row_id": 16216,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 110,
+  "source_text": "A palette index `i` has alpha 0 if `i = t` and 255 otherwise",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "2.3 Indexed mode",
+  "must_contain": [
+   "`i = t` and 255 otherwise"
+  ],
+  "must_not_contain": [],
+  "check": "Input: transparent index t = 3; palette indices 3 and 4. Expected: alpha 0 for index 3 and 255 for index 4.",
+  "falsifier": "the alpha rule for indices changes.",
+  "example": {
+   "input": "t = 3; indices 3 and 4",
+   "expected": "alpha 0 for 3, 255 for 4"
+  }
+ },
+ {
+  "id": "PC-C1-105",
+  "row_id": 16216,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 110,
+  "source_text": "Indices cannot be blended.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "2.3 Indexed mode",
+  "must_contain": [
+   "Indices cannot be blended."
+  ],
+  "must_not_contain": [],
+  "check": "Input: Indexed Simple ink, source index 5, destination index 9, a8 128. Expected: the output index is 5 or 9, never a blended value.",
+  "falsifier": "the output index is neither 5 nor 9.",
+  "example": {
+   "input": "Indexed Simple, src 5, dst 9, a8 128",
+   "expected": "output index 5 or 9"
+  }
+ },
+ {
+  "id": "PC-C1-106",
+  "row_id": 16216,
+  "claim_no": 3,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 110,
+  "source_text": "Let `t` be the sprite's transparent index.",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/architecture/contracts.md",
+  "anchor": "11. Colour",
+  "must_contain": [
+   "with a designated transparent index)"
+  ],
+  "must_not_contain": [],
+  "check": "A sprite has a designated transparent index, as the definition of t requires (contracts.md section 11).",
+  "falsifier": "sprites stop designating a transparent index."
+ },
+ {
+  "id": "PC-C1-107",
+  "row_id": 16222,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 128,
+  "source_text": "The block below restates `ink_apply` for the Simple ink in RGBA mode (§2.1, Simple, steps 1 to 3).",
+  "type": "restatement",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "2.1 RGBA mode",
+  "must_contain": [
+   "Simple"
+  ],
+  "must_not_contain": [],
+  "check": "The block restates ink_apply for Simple ink in RGBA mode, equal to section 2.1 steps 1 to 3.",
+  "falsifier": "the block differs from section 2.1 steps 1 to 3, or AC-ASE-018.1 stops comparing against 2.1."
+ },
+ {
+  "id": "PC-C1-108",
+  "row_id": 16222,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 128,
+  "source_text": "`rhe(N, D)` of this file is `math.round_half_even_div(N, D)`",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/animation/clip-commands.md",
+  "anchor": "",
+  "must_contain": [
+   "def math.round_half_even_div :: i128 -> i128 -> i128.",
+   "math.round_half_even_div(N, D) :=",
+   "(N rem D) * 2 < D -> N / D",
+   "(N rem D) * 2 > D -> N / D + 1",
+   "(N / D) rem 2 == 0 -> N / D"
+  ],
+  "must_not_contain": [],
+  "check": "rhe(N, D) of ink-modes is math.round_half_even_div(N, D), the round-half-even division defined in clip-commands.",
+  "falsifier": "math.round_half_even_div changes its rounding rule."
+ },
+ {
+  "id": "PC-C1-109",
+  "row_id": 16222,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 128,
+  "source_text": "`a8 = 255` (no dynamics) makes `as = sa`.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "",
+  "must_contain": [
+   "As is math.round_half_even_div(Sa * A8, 255),",
+   "ink.effective_a8(A8Dyn, Opacity) := math.round_half_even_div(A8Dyn * Opacity, 255)."
+  ],
+  "must_not_contain": [],
+  "check": "The Simple ink computes as = rhe(sa * a8, 255) and the effective a8 is rhe(a8_dyn * opacity, 255), so a8 = 255 gives as = sa.",
+  "falsifier": "The divisor 255 of the as formula or of ink.effective_a8 changes, so a8 = 255 no longer gives as = sa.",
+  "example": {}
+ },
+ {
+  "id": "PC-C1-110",
+  "row_id": 16225,
+  "claim_no": 4,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 176,
+  "source_text": "it is session state and is not undoable.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/colour.md",
+  "anchor": "cmd:tool.set_settings — Replace the settings of one tool",
+  "must_contain": [
+   "- **Undo:** Not undoable (session state)."
+  ],
+  "must_not_contain": [],
+  "check": "The Undo field of cmd:tool.set_settings, the only command that stores ink_opacity, says it is not undoable (session state).",
+  "falsifier": "The Undo field of cmd:tool.set_settings names an undoable class or is removed."
+ },
+ {
+  "id": "PC-C1-111",
+  "row_id": 16228,
+  "claim_no": 7,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 191,
+  "source_text": "an opaque stroke at 50 percent covers a pixel with half of its colour",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "2.6",
+  "must_contain": [
+   "ink_opacity"
+  ],
+  "must_not_contain": [],
+  "check": "Input: destination (0,0,0,255), source (255,255,255,255), ink_opacity 128. Expected: (128,128,128,255).",
+  "falsifier": "the output differs from (128,128,128,255).",
+  "example": {
+   "input": "dst (0,0,0,255), src (255,255,255,255), ink_opacity 128",
+   "expected": "(128,128,128,255)"
+  }
+ },
+ {
+  "id": "PC-C1-112",
+  "row_id": 16228,
+  "claim_no": 8,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 191,
+  "source_text": "Copy Alpha+Color moves every channel toward the source by `a8 / 255`, and Lock Alpha moves the colour channels and keeps the alpha.",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "2.1 RGBA mode",
+  "must_contain": [
+   "every channel including alpha is `rhe(dst.k · (255 − a8) + src.k · a8, 255)`",
+   "colour channel is `rhe(dst.c · (255 − a8) + src.c · a8, 255)`",
+   "Otherwise the alpha stays `da`"
+  ],
+  "must_not_contain": [],
+  "check": "Section 2.1 gives Copy Alpha+Color as every channel including alpha moved toward the source by a8 over 255, and Lock Alpha as the colour channels moved the same way with the alpha kept at da.",
+  "falsifier": "A formula of Copy Alpha+Color or Lock Alpha changes, or Lock Alpha stops keeping the alpha."
+ },
+ {
+  "id": "PC-C1-113",
+  "row_id": 16229,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 200,
+  "source_text": "In the core, where the pipeline builds the `InkParams` of a visit",
+  "type": "reference",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/stroke-model.md",
+  "anchor": "4. Pipeline of `draw.stroke`",
+  "must_contain": [
+   "def draw.ink_template :: app_state -> stroke_input -> ink_params.",
+   "_ => InkParams(ink(settings(P)), colour(P), 255, None(), draw.transparent_index(State, target(P)))"
+  ],
+  "must_not_contain": [],
+  "check": "The pipeline of stroke-model section 4 builds the InkParams of a visit in a core function (draw.ink_template) from the stroke settings and colour.",
+  "falsifier": "draw.ink_template is removed or no longer builds the InkParams from the settings."
+ },
+ {
+  "id": "PC-C1-114",
+  "row_id": 16234,
+  "claim_no": 1,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 225,
+  "source_text": "Index 0 is the left end.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "4. Shading ink",
+  "must_contain": [
+   "Ramp."
+  ],
+  "must_not_contain": [],
+  "check": "Input: ramp [A, B, C], destination B, left click (TowardStart). Expected: A, so index 0 is the left end.",
+  "falsifier": "a left click on B gives C, so index 0 is not the left end.",
+  "example": {
+   "input": "ramp [A,B,C], dst B, left click",
+   "expected": "A"
+  }
+ },
+ {
+  "id": "PC-C1-115",
+  "row_id": 16234,
+  "claim_no": 2,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 225,
+  "source_text": "A destination value `v` is on the ramp when it equals an entry exactly",
+  "type": "restatement",
+  "evaluator": "builtin",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "AC-ASE-019.1",
+  "must_contain": [
+   "a value is off the ramp when it equals no entry exactly",
+   "\\+ array.contains(R, V)"
+  ],
+  "must_not_contain": [],
+  "check": "AC-ASE-019.1 defines an off-ramp value as one that equals no entry of the ramp (structural equality, array.contains), so a value that differs from every entry, however slightly, is unchanged.",
+  "falsifier": "the off-ramp case is defined by a tolerance, or the exact-equality guard is removed from the AC."
+ },
+ {
+  "id": "PC-C1-116",
+  "row_id": 16234,
+  "claim_no": 9,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 225,
+  "source_text": "The pipeline keeps a set `shaded` of pixel positions for the stroke.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "4. Shading ink",
+  "must_contain": [
+   "Once per stroke"
+  ],
+  "must_not_contain": [],
+  "check": "Input: one stroke with two strong visits to a pixel on ramp [A, B, C] with destination A. Expected: the pixel becomes B once, not C.",
+  "falsifier": "the pixel moves more than one step in the stroke.",
+  "example": {
+   "input": "one stroke, two visits, ramp [A,B,C], dst A",
+   "expected": "B"
+  }
+ },
+ {
+  "id": "PC-C1-117",
+  "row_id": 16234,
+  "claim_no": 14,
+  "source_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "source_line": 225,
+  "source_text": "`colour` is not read.",
+  "type": "example",
+  "evaluator": "pending-runner",
+  "target_file": "spec/editor/aseprite/tools/ink-modes.md",
+  "anchor": "4. Shading ink",
+  "must_contain": [
+   "Colour unused"
+  ],
+  "must_not_contain": [],
+  "check": "Input: the same Shading stroke with colour X and with colour Y. Expected: identical output.",
+  "falsifier": "the output depends on colour.",
+  "example": {
+   "input": "same Shading stroke, colour X vs colour Y",
+   "expected": "identical output"
+  }
+ }
+]

@@ -1,0 +1,90 @@
+# Round-3 convergence resolutions for GRM (fauna), written by conv-r3-grm-fauna.
+# Each reviewed_by is left empty for the reviewer to fill; it must differ from resolved_by.
+
+- id: DEF-GRM-R1-557
+  status: resolved
+  resolution_evidence: "Copy identity (ancestor path, key, ordinal) is the single uniqueness rule and is stated in synthesis/grammars/fauna/01-plan-model.md section 2.2 (new paragraph: keys are per spec, uniqueness is by copy identity, names use the expansion index), section 2.5 and section 3.5 (unchanged rule, now cross-referenced), REQ-GRM-009 and AC-GRM-009.1 (unchanged, consistent), INV-GRM-003 (unchanged). AC-GRM-002.1 in 01 section 6 now draws from random_plan of 10 section 3. synthesis/grammars/fauna/02-pipeline.md: RegionRecord gains expansion_index and its name is key#expansion_index; StageRecord sort is (stage, key bytes, ancestor path, ordinal); section 3.2 reuse keys on (stage, copy identity) instead of (stage, key, ordinal). synthesis/grammars/fauna/04-surface.md section 6 (region sort and name by expansion index, uniqueness sentence corrected), REQ-GRM-056 and AC-GRM-056.1 (strict sort, distinct names). synthesis/grammars/fauna/10-verification.md TEST-GRM-013 (already asserts copy identity and allows repeated key and ordinal only under different ancestor paths) and TEST-GRM-057 (names distinct on ref-insect-hexapod). Bone names (03 section 2.1, 02 section 5.1) already use the expansion index and are unchanged."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: "confirm-r3-grm-fauna"
+
+- id: DEF-GRM-R1-003
+  status: resolved
+  resolution_evidence: "One contact definition, fixed in synthesis/grammars/fauna/03-articulation.md section 3 and used throughout: the contact point is the leaf tail, its contact radius r_c is the depth of the lowest point of the extremity below the tail, and ground_y = min(tail.y - r_c) over Foot leaves. Consistent with IkTarget (03 section 7.2), ContactPoint (03 section 7.3), the foot sphere (03 section 6), AC-GRM-032.1 and AC-GRM-070.2 (unchanged, now agreeing). Changed: synthesis/grammars/fauna/04-surface.md section 5.2 (claw frusta of Paw and Tarsus given their axis, +X from the base centre; Hoof axis Y with lowest point (0, -height_m, 0); Tarsus claw tip radius stated), section 5.4 (Hoof r_c = height_m equals its lowest point; Tip r_c = radius_m equals the pole; Tarsus shank and claw lowest points; statement that the lowest vertex of every Foot variant equals -r_c within 1e-12 m, AC-GRM-055.1), section 5.1 (sphere, ellipsoid and capsule rings fixed by ExplicitCounts so pole vertices are part of the mesh). synthesis/grammars/fauna/10-verification.md TEST-GRM-056 checks the lowest vertex against -r_c."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: "confirm-r3-grm-fauna"
+
+- id: DEF-GRM-R1-018
+  status: open
+  resolution_evidence: "synthesis/grammars/fauna/10-verification.md section 3 (random plan generator) states the constructive fictional draw constraints (1 to 6 bilateral pairs; chains of 1 to 4 links; IkRole only on the leaf of a 2 to 4 link chain with a valid pairing of 03 section 7.1; Wing and Antenna chains never IK; non-leaf links IkRole::None), so S0 raises no ik_chain_length, ik_role_invalid or plan_extremity_invalid for fictional draws, and a bounded rejection rule (at most 64 attempts, Err(GeneratorExhausted), failure above 1 percent of seeds) for the seven family draws. It also lists which tests use valid draws only. synthesis/grammars/fauna/01-plan-model.md AC-GRM-002.1 now names random_plan of 10 section 3 (was 10 section 2, which holds the reference inputs), with the valid-draws-only condition."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: ""
+  confirm_note: "Still open: AC-GRM-141.1 (09-library-exposure.md) draws 200 random invalid edits, but 10 section 3 says the negative fixtures of section 2 are the only invalid inputs and that they are authored, not drawn, and its list of valid-only tests does not name AC-GRM-141.1. Either state in 10 section 3 that AC-GRM-141.1 deliberately draws invalid edits, or author its invalid edits."
+
+- id: DEF-GRM-R1-033
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/10-verification.md section 2b: one negative fixture per code of 08 section 2 (all 22 fauna-defined codes, the 5 shared codes and the 8 neg-contract-k rows for the conditions of 03 section 9) are present; neg-quad-q3 corrected to leg_radius_m = 0.10 on the 3.1 defaults, inside the range of 05 section 3 and violating Q3 (0.25 times 0.21 is 0.0525), so S0 reaches the relation check. neg-extremity-toes-6 covers the extremity range branch (the primitive-count branch is structural and unreachable with the ranges, as 08 section 2 states). neg-family-invalid is a SYN family resolution through 09 section 1. INV mapping: TEST-GRM-105 (INV-GRM-002), TEST-GRM-106 (INV-GRM-009, 010), TEST-GRM-107 (INV-GRM-011), TEST-GRM-108 (INV-GRM-012). TEST-GRM-037 maps to AC-GRM-029.1 only, not INV-GRM-004 (TEST-GRM-104 carries INV-GRM-004). AC-GRM-041.2 in synthesis/grammars/fauna/03-articulation.md replaced by a joint_blend_m check and TEST-GRM-050 tests joint_blend_m. REQ-GRM-070 and AC-GRM-070.1 in 05-mammal-families.md agree (default and 500 sampled sets). TEST-GRM-057 and TEST-GRM-056 extended (see R1-557 and R1-003)."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: "confirm-r3-grm-fauna"
+
+- id: DEF-GRM-R2-223
+  status: resolved
+  resolution_evidence: "synthesis/grammars/common.md exists and defines the one GrmStage enumeration covering both kinds (fauna S0 to S11 and the flora and environment stages of flora-env/01-common-model.md section 3), the one GrmPlanHeader (section 1), the one GrmDiagnostic and GrmSeverity (section 3), and the err:grm.* shared table (section 4, now including err:grm.nonpositive_value). The fauna documents reference it by name (08 section 1, 01 section 1.4)."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: "confirm-r3-grm-fauna"
+
+- id: DEF-GRM-R2-130
+  status: resolved
+  resolution_evidence: "GRM defines no SemanticKey: a search of synthesis/grammars/ finds no definition heading or struct. synthesis/grammars/common.md section 3 (Policy paragraph) now states that SemanticKey is SYN's type (ruling R3.4) built only through SYN's constructor, with the text grammar of data-model/identity.md section 3.2. synthesis/grammars/fauna/01-plan-model.md section 2.1 already cites SYN's type. The type is not yet headed in SYN's documents (DEF-SYN-R2-130), which is SYN's item, not GRM's."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: "confirm-r3-grm-fauna"
+
+- id: DEF-GRM-R2-250
+  status: resolved
+  resolution_evidence: "synthesis/grammars/fauna/04-surface.md section 5.1 now cites geometry/shapes.md REQ-GEO-049 and its type ExplicitCounts (ADR-0320) and states, per primitive, the counts used: sphere, ellipsoid and capsule with sides 8 and bands 8 (4 rings per hemisphere), frusta with sides 8, no boxes. It states the chord error the grammar accepts: not bounded by max_chord_error (REQ-GEO-049 makes the caller responsible), with the eight-sided sagitta 1 - cos(pi/8), about 0.0761 of the ring radius. It states that every primitive is checked by qry:geometry.check_mesh with the class of REQ-GEO-040 before concatenation (section 5.3). Counts are part of the S3 stage hash."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: "confirm-r3-grm-fauna"
+
+- id: DEF-GRM-R2-168
+  status: rejected
+  resolution_evidence: "Rejected: the explicit counts are not a call of the SYN primitive catalog. GRM is a native Noema definition library that calls GEO directly (ADR-0296, 02-pipeline section 4). GEO's REQ-GEO-049 and ADR-0320 add an explicit-count tessellation path whose named caller is GRM's extremity primitives, with ExplicitCounts as the only count type, so the grammar's counts are GEO's sanctioned path and not a second count type. The catalog signatures (nodes/shape-and-topology.md section 2) govern SYN primitive operations, which GRM does not invoke. The grammar's cross-reference to the GEO path is added in synthesis/grammars/fauna/04-surface.md section 5.1 under DEF-GRM-R2-250. Reviewer to confirm that the catalog rule does not bind GEO-direct library calls."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: "confirm-r3-grm-fauna"
+
+- id: DEF-GRM-R1-042
+  status: open
+  resolution_evidence: "decisions/README.md already lists ADR-0280 to ADR-0289 (generated by tools/specval.py; no hand edit). The err:grammar.* wording of ADR-0286 is corrected by the new ADR decisions/ADR-0273.md (accepted), which records that the namespace is err:grm.* as ADR-0287 fixes, without editing the settled ADR-0286."
+  resolved_by: conv-r3-grm-fauna
+  reviewed_by: ""
+  confirm_note: "Still open: decisions/ADR-0273.md is not listed in decisions/README.md, which traceability/identifiers.md section 1.1 requires for every ADR. The listing of ADR-0280 to ADR-0289 is correct, but the new correction ADR has no row."
+
+- id: DEF-GRM-R3-180
+  status: open
+  documents: [synthesis/grammars/flora-env/04-vines.md, environments/model-scene.md]
+  description: "Raised by conv-r3-grm-fauna from DEF-GRM-R2-610, which is in the flora-env files and is not editable from the fauna directory. flora-env 04 section 2.3 resolves a vine anchor against the target's attachment point without naming the frame, while ENV (model-scene section 8) defines the anchor frame and the error err:grm.anchor_unresolved."
+  severity: high
+  subsystem: GRM
+  required_resolution: "Amend flora-env 04 section 2.3 to name the frame (vine object space; target object space with its transform applied), the attachment rule per PartGeometry kind (Polyline first point, Point position, none for other kinds), and the mapping to err:grm.anchor_unresolved; add an AC equal to ENV AC-ENV-106.1 on the same inputs."
+  raised_by: conv-r3-grm-fauna
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-GRM-R3-181
+  status: open
+  documents: [synthesis/grammars/flora-env/01-common-model.md, synthesis/grammars/flora-env/14-output-types.md]
+  description: "Raised by conv-r3-grm-fauna from DEF-GRM-R2-912. The shared err:grm.nonpositive_value row is now in synthesis/grammars/common.md section 4, so the flora side can reference it. Flora still defines its own GrmPlanHeader (01 section 1.3), GrmStage (01 section 3, 14 section 1) and GrmDiagnostic (01 section 6), and still marks them provisional (01 line 57)."
+  severity: high
+  subsystem: GRM
+  required_resolution: "Flora deletes its local GrmPlanHeader, GrmStage and GrmDiagnostic, removes the provisional markers, and references synthesis/grammars/common.md by name, with its stage list matching common.md GrmStage; flora-env 01 section 10 and 08 section 2.3 then reference err:grm.nonpositive_value from the shared table."
+  raised_by: conv-r3-grm-fauna
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-GRM-R2-610
+  status: open
+  confirm_note: "not handled"
+
+- id: DEF-GRM-R2-912
+  status: open
+  confirm_note: "not handled"

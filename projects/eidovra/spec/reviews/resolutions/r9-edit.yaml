@@ -1,0 +1,65 @@
+- id: DEF-EDIT-R7-309
+  status: resolved
+  resolution_evidence: >-
+    cmd:bake.raster_detach mechanism stated in editor/non-destructive/bake.md section 6.2: one command, one handler, one undo
+    step, two pure ASE functions called inside the transition (ADR-0520 as amended by ADR-0521; transition.md section 2.2 owner
+    functions; ADR-0101 forbids nesting). The call forms are the ASE signatures of editor/aseprite/structure/pure-functions.md
+    sections 3 and 4 (replica argument; frame_id is Id<Frame> at the binding frame index of Sprite.frame_order; origin is
+    ViewSpec.origin). The validations of each function, the codes that the handler's own steps make impossible (layer.not_found,
+    cel.wrong_layer_kind, layer.locked, cel.exists, frame.not_found, raster.mode_mismatch) with their reasons, and the id
+    allocation are stated in bake.md section 6.2. The Errors line of cmd:bake.raster_detach in bake.md section 6 lists all fourteen
+    codes of type:AseError returned unchanged, plus the gate codes. Decision recorded in the new ADR-0521
+    (decisions/ADR-0521.md). ASE-3 row of editor/non-destructive/_interfaces.md states the same forms.
+  resolved_by: conv-r9-edit
+  reviewed_by: confirm-r9-edit
+- id: DEF-EDIT-R8-480
+  status: resolved
+  resolution_evidence: >-
+    editor/non-destructive/bake.md section 6 (cmd:bake.raster_detach, Errors line) lists every code of editor/aseprite/structure/pure-functions.md
+    sections 3 and 4 as returned unchanged: err:sprite.not_found, err:layer.not_found, err:frame.not_found, err:layer.invalid_name,
+    err:layer.limit_exceeded, err:layer.locked, err:cel.exists, err:cel.wrong_layer_kind, err:cel.invalid_size,
+    err:cel.invalid_position, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded, err:raster.mode_mismatch and
+    err:validate.id_exhausted. bake.md section 6.2 passes replica as the second argument of sprite_add_raster_layer and
+    sprite_write_cel, matching the ASE definition. The ASE-3 row of editor/non-destructive/_interfaces.md uses the same signatures
+    and names the fourteen AseError codes. ADR-0521 records the amendment of ADR-0520 (decisions/ADR-0521.md).
+  resolved_by: conv-r9-edit
+  reviewed_by: confirm-r9-edit
+- id: DEF-EDIT-R8-693
+  status: open
+  resolution_evidence: >-
+    Each Surfaces field of the EDIT commands now cites its control identifier from
+    frontend/application-shell/panel-registry-edit-controls.md (REQ-UI-148). Changed in editor/non-destructive/overrides-commands.md:
+    cmd:override.layer_create (ui:control.document_hierarchy.override_layer_new), cmd:override.layer_rename
+    (override_layer_name), cmd:override.layer_set_enabled (override_layer_enabled), cmd:override.layer_delete
+    (override_layer_delete), cmd:override.entry_remove (override_entry_delete). Changed in editor/non-destructive/bake.md:
+    cmd:bake.node (ui:control.document_hierarchy.bake_node), cmd:bake.layer (bake_layer), cmd:bake.raster_detach
+    (ui:control.render_bindings.detach_raster). Changed in editor/non-destructive/conflicts-commands.md: cmd:conflict.keep
+    (ui:control.generation_params.conflict_keep), cmd:conflict.reanchor (conflict_reanchor), cmd:conflict.discard
+    (conflict_discard), cmd:conflict.bake (conflict_bake). cmd:conflict.reconcile keeps UI: none. The UI-1 row of
+    editor/non-destructive/_interfaces.md is closed with this list. The gizmo commit and the value fields of entry add and entry
+    set have no control identifier yet; their Surfaces name the panel ids and the gap is raised to UI as DEF-UI-R9-480 (new entry
+    below).
+  resolved_by: conv-r9-edit
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r9-edit. Three EDIT commands with graphical Surfaces still cite panel ids only, not ui:control identifiers: cmd:override.entry_add (ui:panel.viewport, ui:panel.surface_inspector), cmd:override.entry_set (ui:panel.surface_inspector) and cmd:override.pixel_paint (ui:panel.viewport). The required resolution forbids this, and REQ-UI-148 covers all three; the resolution text does not mention pixel_paint at all. The claim that the UI-1 row of editor/non-destructive/_interfaces.md is closed is wrong: that row still says open. Closes when the controls for these three commands are defined (UI, and pixel_paint needs a control in panel-registry-edit-controls.md) and overrides-commands.md cites them in their Surfaces fields."
+- id: DEF-UI-R9-480
+  documents:
+  - frontend/application-shell/panel-registry-edit-controls.md
+  - editor/non-destructive/overrides-commands.md
+  description: >-
+    The Surfaces fields of cmd:override.entry_add and cmd:override.entry_set cite only panel identifiers (ui:panel.viewport for the
+    gizmo commit, ui:panel.surface_inspector for the value fields). panel-registry-edit-controls.md defines no ui:control identifier
+    for the gizmo commit or for the value fields of the surface inspector, so these two EDIT commands cannot cite the control that
+    runs them, which REQ-UI-148 requires for every non-destructive editing command with a graphical surface.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Define in panel-registry-edit-controls.md the ui:control identifiers that run cmd:override.entry_add (the gizmo commit and the
+    entry-create control) and cmd:override.entry_set (the value fields of ui:panel.surface_inspector), each with its command row,
+    and extend REQ-UI-148 and TEST-UI-169 to cover them. EDIT then cites those identifiers in the Surfaces fields of
+    override_entry_add and override_entry_set.
+  raised_by: conv-r9-edit
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

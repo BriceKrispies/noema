@@ -1,0 +1,40 @@
+- id: DEF-ART-R1-006
+  status: open
+  resolution_evidence: "ART side complete. rendering/art-direction/commands-artdir.md cmd:artdir.check_render: two steps (CanonicalRender job when no ShadeBuffer is stored, then ArtConstraintCheck job when it is), one ConstraintReport stored under render_hash by the Command::EffectResult path, Undo none, errors listed. qry:artdir.report: new Not-checked state paragraph (report_not_found may be returned for any render hash the project uses until a check of that hash has completed; the panel shows it as not checked, not as an error). rendering/art-direction/reference-golden.md golden protocol steps 3 and 5 issue cmd:artdir.check_render and read qry:artdir.report, with check_constraints run inside the ArtConstraintCheck job. rendering/art-direction/_interfaces.md ARCH bullet records that ArtConstraintCheck is in the JobKind table and the closed list of architecture/effects-jobs.md section 3.2, with its input, output and EffectResult path. The UI part is not an ART change and is raised as DEF-UI-R4-435 (Check render action and not-checked state)."
+  resolved_by: conv-r4-art
+  reviewed_by: ""
+  confirm_note: "Not confirmed. The ART side is in place (cmd:artdir.check_render, the report store, qry:artdir.report with report_not_found, ArtConstraintCheck in effects-jobs.md JobKind). The required resolution also named frontend/workspaces/art-direction.md, which is still not aligned: it has no Check render action (cmd:artdir.check_render), and its metrics read qry:artdir.report without the not-checked state that constraints-metrics.md Interaction behaviour requires. Tracked as DEF-UI-R4-435, which is open. The defect stays open until that workspace document is aligned and its resolution_evidence names it."
+- id: DEF-ART-R2-311
+  status: resolved
+  resolution_evidence: "decisions/ADR-0433.md (new; amends decision 4 of ADR-0428): the one outline signature is outline_pass(policy, width, height, samples, pixels) with no ArtDirection argument; the outline colour travels in OutlineSample::colour, resolved by outline_colour before the call. rendering/art-direction/pixel-rules.md Outline pass: signature paragraph citing ADR-0433, buffer rule (width and height in 1 to 16384, width * height at most 2^22, lengths equal to width * height, otherwise err:artdir.buffer_mismatch with path buffer), and the rule that a covered pixel with index Some and colour None is err:artdir.buffer_mismatch. rendering/art-direction/model.md function table row outline_pass agrees with this signature. rendering/art-direction/_interfaces.md To REN bullet cites ADR-0433. Confirmed signatures: sample_pattern(&PatternLattice, [i32; 2]) and pattern_lattice(&Pattern, f64) (rendering/art-direction/materials-patterns.md, ADR-0428 decisions 2 and 3); shade_pixel(art, ShadeInput, Material, PatternSample) (rendering/art-direction/pixel-rules.md, model.md). The REN call sites are DEF-REN-R3-280 and DEF-REN-R3-281 and the GRM call is DEF-GRM-R3-280, all owned outside ART."
+  resolved_by: conv-r4-art
+  reviewed_by: confirm-r4-art
+- id: DEF-UI-R4-435
+  documents:
+  - frontend/workspaces/art-direction.md
+  - frontend/panels/art-direction.md
+  - rendering/art-direction/commands-artdir.md
+  - rendering/art-direction/constraints-metrics.md
+  description: The art direction workspace has no Check render action, and its metrics section reads qry:artdir.report without the not-checked state. rendering/art-direction/commands-artdir.md defines cmd:artdir.check_render (two steps; the first returns a CanonicalRender job, the second an ArtConstraintCheck job; one ConstraintReport is stored under render_hash; Undo none) and defines qry:artdir.report, which returns err:artdir.report_not_found for any render hash not yet checked. constraints-metrics.md Interaction behaviour requires the not checked state and an offer of cmd:artdir.check_render. This restates DEF-UI-R2-340 for the check_render part; DEF-UI-R2-340 stays open for REQ-UI-752 and AC-UI-752.1 (pixels_per_metre refusal).
+  severity: high
+  subsystem: UI
+  required_resolution: 'In frontend/workspaces/art-direction.md add an action Check render that maps to cmd:artdir.check_render, with its Surfaces entry. The metrics section shows the not checked state when qry:artdir.report returns err:artdir.report_not_found and offers Check render; no metric value is shown for a render without a stored report. The panel reissues cmd:artdir.check_render after the first job completes, as commands-artdir.md Behaviour states. Make frontend/panels/art-direction.md constraint panel follow the same rule. Add an acceptance criterion for the not checked state with verification method ui-interaction.'
+  raised_by: conv-r4-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R4-436
+  documents:
+  - frontend/panels/art-direction.md
+  - rendering/art-direction/commands-artdir.md
+  - rendering/art-direction/reference-golden.md
+  description: The golden summary line reads its match count from qry:artdir.report. frontend/panels/art-direction.md Data source and REQ-UI-424 state that the line shows N of M golden images match from qry:artdir.report. qry:artdir.report returns one ConstraintReport for one render hash (rendering/art-direction/commands-artdir.md) and carries no golden match count. ART stores golden digests and revision history (rendering/art-direction/reference-golden.md) and defines no query of match state. No document defines where a golden match result is stored for the panel to read.
+  severity: high
+  subsystem: UI
+  required_resolution: 'Name the query that supplies the golden match count for the panel and replace the Data source entry and REQ-UI-424 with it. If the query does not exist, the owner of the stored match result (VER for the golden test record, or ART if ART stores golden match state) adds it through a cross-area request; the UI document must not read qry:artdir.report for the golden line. Name the owner of the match state and the query that returns it, with its Result and Errors, and add an acceptance criterion with verification method ui-interaction.'
+  raised_by: conv-r4-art
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

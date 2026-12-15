@@ -1,0 +1,88 @@
+- id: DEF-REN-R7-220
+  status: open
+  resolution_evidence: "rendering/pipeline.md: type:RenderInputs (effective, scenes, overlays), new 'Boundary resolution rule' paragraph before section 1, section 3 step 5 (lookup by hash, recompute RenderRequest.effective and override_hash, err:render.source_not_found with reason asset, scene, effective, overlay, material); rendering/composition.md sections 2.1, 2.4, 2.5 consume the same fields."
+  resolved_by: conv-r8-ren
+  reviewed_by: ""
+  confirm_note: "The boundary rule (pipeline.md section 2) fills effective for 'each distinct asset of the gathered objects' of a Scene source, but gathering is S0 step 4, after the boundary, and filters by band and view slab. The boundary therefore cannot know the set it must insert. State the membership exactly (for example every asset of every object in the selected bands, before the view filter), so a conforming boundary inserts a defined set and S0 never refuses a render the spec says succeeds."
+- id: DEF-REN-R7-221
+  status: open
+  resolution_evidence: "rendering/rasterization.md section 1.4: type:RasterScene and type:InstanceOffset now have definition headings with Owner and size bound; RasterScene holds view, vertices (RasterVertex with light coordinates lx, ly, ld), instances, primitives (Primitive with draw_position, part, triangle and ordinal = index), casters and shadow_origin; byte plan R in rendering/pipeline.md section 12."
+  resolved_by: conv-r8-ren
+  reviewed_by: ""
+  confirm_note: "The byte plan is inconsistent with the struct. Primitive (rasterization.md section 1.4) has vertices [u32; 3], instance u32, part, material, nu and nv u16, and draw_position and triangle u32, which is 32 bytes. The plan (pipeline.md section 12, rasterization.md section 1.4) uses 24 bytes per primitive (24 P). Correct the coefficient to the struct size, or change the struct, and restate R."
+- id: DEF-REN-R7-861
+  status: resolved
+  resolution_evidence: "rendering/commands.md: cmd:render.preview renamed to cmd:render.request_preview (generated MCP tool render_request_preview, which differs from every generic tool name); its Surfaces no longer name the generic tool; RenderReceipt comment, rendering/composition.md, rendering/index.md and rendering/_interfaces.md updated. References outside REN are raised as DEF-UI-R8-420, DEF-MCP-R8-421 and DEF-SCN-R8-422."
+  resolved_by: conv-r8-ren
+  reviewed_by: confirm-r8-ren
+- id: DEF-REN-R7-892
+  status: resolved
+  resolution_evidence: "rendering/pipeline.md section 12 and the limits table of section 7: threshold RENDER_BYTE_BUDGET (1 GiB) on the native profile, JOB_BYTE_BUDGET_BROWSER (268 435 456) on the browser profile, refusal err:render.limit_exceeded (limit memory) when P exceeds the profile threshold, F = min(W*H*MAX_FRAGMENTS_PER_PIXEL, MAX_FRAGMENT_ENTRIES); largest-view note corrected; new AC-REN-011.3 in rendering/pipeline-requirements.md verified by TEST-REN-011 in rendering/testing.md."
+  resolved_by: conv-r8-ren
+  reviewed_by: confirm-r8-ren
+- id: DEF-REN-R7-226
+  status: open
+  resolution_evidence: "rendering/gpu-shaders.md section 5: ShadeUniform.receiver_map is array<vec4<i32>, 6> with coefficient k = 4r + c at byte offset 8k, low word first; ShadowUniform (section 4) carries only the grid size and no receiver map. Verified against the current text; no further change."
+  resolved_by: conv-r8-ren
+  reviewed_by: ""
+  confirm_note: "The declared size does not follow from the listed layout. With the fields in the stated order under WGSL uniform alignment (vec3<i32> and array<vec4<_>, _> align to 16), to_light_q14 starts at offset 128 and thresholds_q16 at 160, so ShadeUniform is 192 bytes, not 176 (gpu-shaders.md section 5 and section 7; gpu-capabilities.md repeats 176). State the offset of each field and the size under the WGSL rules, and correct both tables."
+- id: DEF-REN-R7-772
+  status: resolved
+  resolution_evidence: "rendering/pipeline.md: GatheredScene.shading (ShadingConstants), section 3 step 9 (shading_constants called once in S0 before the boundary, error mapping), S7 input in the section 1 table, error table row for err:render.invalid_light_direction; rendering/lighting-shadows.md section 3.3 (shade_pixel takes &gathered.shading; no rounding by validation or S7) and new AC-REN-033.4; rendering/_interfaces.md ART row; rendering/gpu-architecture.md ShadeParams comments; TEST-REN-033 updated."
+  resolved_by: conv-r8-ren
+  reviewed_by: confirm-r8-ren
+- id: DEF-REN-R7-893
+  status: resolved
+  resolution_evidence: "New rendering/band-steps.md: job steps (Prepare, one step per 64-row band, Assemble), type:CanonicalRenderState (the job state bytes seen by the job adapter), type:BandOutput (the output rows of a band, carried in CanonicalRenderState.bands[k]), one-row apron for the 4-connected outline pass, REQ-REN-026 and AC-REN-026.1 (concatenation in band order equals the whole-frame output for worker counts 1, 2, 3, 8); TEST-REN-026 in rendering/testing.md; pointer in rendering/rasterization.md section 7 and rendering/pipeline.md intro."
+  resolved_by: conv-r8-ren
+  reviewed_by: confirm-r8-ren
+- id: DEF-REN-R7-233
+  status: open
+  resolution_evidence: "rendering/composition.md section 3 and rendering/rasterization.md section 1.3 step 1 state that back-face culling is not run for RenderMode::PartSurface (every triangle kept), that ViewSpec.projection is not required nor validated (rendering/pipeline.md section 7 check 3 applies to View only); rendering/pipeline.md GatheredScene.projection and ValidRequest.projection are now Option<ValidProjection>, None for PartSurface."
+  resolved_by: conv-r8-ren
+  reviewed_by: ""
+  confirm_note: "ViewSpec.projection (pipeline.md section 2) is still a non-optional Projection field, but the resolution says it is 'not required'. State the value a PartSurface request carries (or make the field Option<Projection>), and whether that value enters the request hash. The ViewSpec comment 'validated in S0' also needs the PartSurface exception."
+- id: DEF-REN-R7-234
+  status: open
+  resolution_evidence: "type:BindingSource (rendering/camera.md section 5.5) is RenderSource without time and is the source of type:RenderBindingValue (rendering/commands.md section 1); a stored binding holds no time, each frame's request takes the frame start time (check 8 of rendering/pipeline.md section 7 validates it), so err:render.invalid_time is not a binding command error. Verified against the current text."
+  resolved_by: conv-r8-ren
+  reviewed_by: ""
+  confirm_note: "The resolution cites camera.md section 5.5 for BindingSource, but camera.md has no section 5.5. BindingSource sits under section 5.3 (camera.md around line 237). camera.md lines 166 and 192 and commands.md line 52 cite section 5.5. Correct those citations, or add the heading, so they resolve."
+- id: DEF-REN-R7-241
+  status: resolved
+  resolution_evidence: "rendering/rasterization.md section 4.3 states the s = 0 result (code (0, 0), no division); AC-REN-025.1 now lists the (0, 0, 0) vector among five exact cases."
+  resolved_by: conv-r8-ren
+  reviewed_by: confirm-r8-ren
+- id: DEF-UI-R8-420
+  documents: [frontend/application-shell/menus-animation-physics-scene.md, frontend/panels/render-bindings.md, frontend/viewport/commands.md, rendering/commands.md]
+  description: "REN renamed cmd:render.preview to cmd:render.request_preview (DEF-REN-R7-861) so its generated MCP tool name no longer equals the generic tool render_preview. These UI files still reference the undefined cmd:render.preview: menus-animation-physics-scene.md line 82 (ui:menu.scene.render), panels/render-bindings.md lines 5 and 49, viewport/commands.md line 359."
+  severity: high
+  subsystem: UI
+  required_resolution: Replace every reference to cmd:render.preview in the UI files with cmd:render.request_preview; the payload is unchanged.
+  raised_by: conv-r8-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-MCP-R8-421
+  documents: [mcp/_interfaces.md, mcp/generic-tools.md, mcp/tool-generation.md, rendering/commands.md]
+  description: "REN renamed cmd:render.preview to cmd:render.request_preview (DEF-REN-R7-861); its generated tool is render_request_preview. mcp/_interfaces.md line 41, mcp/generic-tools.md line 200 and mcp/tool-generation.md line 81 reference the undefined cmd:render.preview, and mcp/_interfaces.md line 100 and generic-tools.md line 200 still describe the collision as open."
+  severity: high
+  subsystem: MCP
+  required_resolution: Cite cmd:render.request_preview, close the collision notes (the clash of DEF-REN-R7-861 no longer exists), and list render_request_preview as a generated tool in the MCP interface tables.
+  raised_by: conv-r8-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R8-422
+  documents: [reference-scenarios/SCN-01-creature-synthesis.md, reference-scenarios/SCN-01-creature-synthesis-3.md, rendering/commands.md]
+  description: "REN renamed cmd:render.preview to cmd:render.request_preview (DEF-REN-R7-861). SCN-01-creature-synthesis.md line 82 and SCN-01-creature-synthesis-3.md line 376 reference the undefined cmd:render.preview."
+  severity: medium
+  subsystem: SCN
+  required_resolution: Replace the references with cmd:render.request_preview; the payload and the requirements REQ-REN-070, REQ-REN-072 and REQ-REN-075 are unchanged.
+  raised_by: conv-r8-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,115 @@
+- id: DEF-EXP-R1-500
+  status: resolved
+  resolution_evidence: "export/rig-physics-scene.md section 9 rule 3 states one kind per refused PHY kind and the constraint kind as a function of the first refused constraint in source order: a Bending or Anchor constraint is always kind Bending or Anchor (rule 3a), never particle_endpoint; particle_endpoint only for Distance or Hinge with a particle endpoint (3b); compliance only for rigid Distance or Hinge with alpha > 0 (3c). AC-EXP-048.3 is restated exactly against that rule. AC-EXP-048.1 cites the static terrain heightfield (flora 05 section 1.7, 08 section 5.4, terrain only) and sends the water floor trigger heightfield to AC-EXP-048.4. decisions/ADR-0772.md records the mapping."
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-EXP-R3-200
+  status: open
+  resolution_evidence: "New decisions/ADR-0772.md revises ADR-0770 item 1 and ADR-0771 items 1 and 2: ConvexHull and Ellipsoid are PHY kinds and are encoded (export/rig-physics-scene.md section 9, ColliderDecl::ConvexHull and ColliderDecl::Ellipsoid, BodyDecl.triggers for ColliderRole::Trigger on any encoded shape including Ellipsoid and Heightfield; export/runtime-schema.md collider variants and triggers; export/runtime-format.md rule collider_shape; export/engine-interop.md sections 7.1 to 7.2, AC-EXP-054.3). FluidRegion, beam chains, particle chains and their junctions are refused under the named codes (kinds fluid_region and the first refused constraint kind). AC-EXP-046.1, AC-EXP-048.2, AC-EXP-048.4, AC-EXP-048.5 and new AC-EXP-048.6 cover the outcomes. GRM updating 08 section 9a and REQ-GRM-568 is raised as DEF-GRM-R4-585."
+  resolved_by: conv-r4-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: ADR-0772 Consequences says water floor triggers export. Every physics-enabled water output carries a FluidRegion (flora 05 section 2.6; flora 08 section 8), which rule 3b refuses, so the water floor trigger is never exported from a grammar output, and the first clause of AC-EXP-048.4 (water outputs without a FluidRegion) is not reachable from grammar output. State in ADR-0772 and rig-physics-scene.md section 9 the outcome of a grammar water output with physics_enabled = true (refused, kind fluid_region, no package), and remove the water-trigger export claim from the consequences. DEF-GRM-R4-585 asks GRM to write the same claim, so it must be corrected in the same change."
+- id: DEF-EXP-R3-420
+  status: open
+  resolution_evidence: "export/rig-physics-scene.md section 9: exact encodings for ColliderShape::ConvexHull (vertex buffer F64Le 3*n, 4 <= n <= 32, PHY order, bit for bit), ColliderShape::Ellipsoid (radii_m) and the Trigger role (BodyDecl.triggers); the refusal list is reduced to Cylinder, Prism, Plane, FluidRegion and Heightfield on a non-static owner. decisions/ADR-0772.md section 1 to 3; AC-EXP-048.2 and AC-EXP-046.1 restated; inertia rows for Ellipsoid and ConvexHull in engine-interop.md section 7.2."
+  resolved_by: conv-r4-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: the required resolution is to keep refusal only for kinds PHY does not define. Cylinder, Prism and Plane are PHY ColliderShape kinds (physics/colliders.md section 1; ADR-0771 rule 1 and rig-physics-scene.md section 9 rule 3a) and stay refused only because no grammar emits them. Either encode them, or record in ADR-0772 an explicit ruling that amends this requirement for those three kinds, so the refusal rests on a stated rule. The Heightfield-on-non-static-owner refusal (kind heightfield_owner) is also not placed in the ordered rule list of rig-physics-scene.md section 9 rule 3; state its position in the precedence order."
+- id: DEF-EXP-R3-262
+  status: open
+  resolution_evidence: "export/raster-maps.md section 5 writes the depth channel as u32 little-endian depth codes DC = D + 2^31 of rendering/rasterization.md section 1.2 with NO_DEPTH = 0, states the signed conversion D = DC - 2^31 (64-bit), and DepthSpec holds no_depth, code_offset, code_min and code_max (u32). REQ-EXP-013, AC-EXP-013.1 (restated) and new AC-EXP-013.2 cover it; TEST-EXP-012 verifies both. Payload types follow: export/runtime-format.md (units table, section 5 depth row u32le, section 4.1 and 4.3 depth text), export/compile-pipeline.md (ExportTarget::Depth and DataChannel::Depth comments), export/engine-interop.md section 3 rule 3 (u32 buffer cleared to 0)."
+  resolved_by: conv-r4-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: export/runtime-format.md section 8 item 5 (line 305) still says 'R32 sint or the engine's equivalent exact i32 for depth when the engine samples depth as data'. That contradicts the u32 depth-code payload of section 5 and the depth row, and an i32 cannot hold codes above 2^31 - 1 (the code range ends at 4294967231). rendering/gpu-architecture.md (line 305) states that no r32sint target exists. Change section 8 item 5 to the u32 depth code (r32uint or the engine equivalent). Also export/raster-maps.md section 5 (line 161) still cites ADR-0428 for the depth code; DEF-EXP-R4-422 requires ADR-0432 only (see that entry)."
+- id: DEF-EXP-R4-422
+  status: open
+  resolution_evidence: "Same change as DEF-EXP-R3-262, citing ADR-0432: export/raster-maps.md section 5 and REQ-EXP-013 use the unsigned u32 depth code with NO_DEPTH = 0 and DepthSpec states the code range [65, 4294967231] (code_min, code_max); AC-EXP-013.1 checks the range and the DepthSpec values; AC-EXP-013.2 checks the signed conversion."
+  resolved_by: conv-r4-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: the required resolution is to cite ADR-0432 and not ADR-0428. export/raster-maps.md section 5 (line 161) still reads '(ADR-0432, ADR-0428)'. Remove ADR-0428 there. The i32 text of export/runtime-format.md section 8 item 5 (line 305) also remains, as noted for DEF-EXP-R3-262."
+- id: DEF-EXP-R3-833
+  status: resolved
+  resolution_evidence: "Decision recorded in decisions/ADR-0772.md: v1 encodes ConvexHull, Ellipsoid and trigger colliders; beam chains, particle chains, junctions, Bending and Anchor and compliance-bearing constraints are refused with err:export.constraint_unsupported and the kind of the first refused constraint. ERF encodings are in export/rig-physics-scene.md section 9 and export/runtime-schema.md. New AC-EXP-048.6 gives the outcome per generated flora output (chain-bearing outputs refused, rigid-only outputs exported, physics_enabled = false exports an empty PhysicsDecl). The scenario step that proves the refusal is raised as DEF-SCN-R4-586."
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-EXP-R3-626
+  status: resolved
+  resolution_evidence: "(a) export/compile-pipeline.md section 8 names ui:panel.export_settings.package only; no ui:panel.export.* identifier remains in export/. (b) export/_interfaces.md Undefined identifiers table: the four menu and shortcut identifiers are no longer first-column rows (one row names them in prose cells and cites the shell file as owner); specval reports no duplicate definition in export/. (c) export/compile-pipeline.md cmd:export.write Errors lists err:permission.path_refused and the Effects bullet states the SEC filesystem scope check (ruling R7.3)."
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-EXP-R1-039
+  status: open
+  resolution_evidence: "The key set of export/atlas-sheet.md section 5.1 was verified against the Aseprite writer (createDataFile in src/app/doc_exporter.cpp, read 2026-12-07): per-frame keys, meta keys, tag repeat as a quoted string only above 0, format RGBA8888 or I8, slice keys frame, bounds, center, pivot. The PROVISIONAL marker is removed; the fixture of AC-EXP-023.1 is the regression check and gates release. Corrections from the source: format I8 for Grayscale (was IA88), repeat is a string. decisions/ADR-0773.md records the verification, so ADR-0757 stands on a read format. export/_interfaces.md verification gap text updated."
+  resolved_by: conv-r4-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: the JSON example of export/atlas-sheet.md section 5.1 (line 298) still writes the tag as \"repeat\": 2 (a number). Rule 4 and AC-EXP-023.2 require a quoted decimal string (\"repeat\": \"2\") and only above 0. Correct the example. The rest of the section 5.1 key set is confirmed against ADR-0773 item 1 by the read of the rules, but the external writer source cannot be checked from this review."
+- id: DEF-EXP-R2-644
+  status: open
+  resolution_evidence: "decisions/ADR-0773.md item 2 records that ADR-0759 is superseded by ADR-0770 (collider part revised by ADR-0772) and that ADR-0495 is superseded for Packed by ADR-0760; ADR-0757 is resolved through the verified key set (DEF-EXP-R1-039, ADR-0773 item 1, no status change needed). The status lines of ADR-0759 and ADR-0495 themselves cannot be edited from the export area and are raised as DEF-ARCH-R4-587."
+  resolved_by: conv-r4-exp
+  reviewed_by: ""
+  confirm_note: "Still missing: the status lines of decisions/ADR-0759.md (superseded by ADR-0770) and decisions/ADR-0495.md (superseded for Packed by ADR-0760) still read accepted with no supersession note. The required resolution is the decisions owner's action and it is only transferred to DEF-ARCH-R4-587, which is open. The ADR-0757 part also depends on DEF-EXP-R1-039, which is reopened. Confirm when DEF-ARCH-R4-587 closes and DEF-EXP-R1-039 is fixed."
+- id: DEF-EXP-R2-703
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md cmd:export.write Effects is split into two bullets: Directory with Effect::WriteFiles and the payload (FileToken, overwrite, every file with relative path, bytes, SHA-256), and BrowserStorage with Effect::Store(StoreRequest::WriteFolder { folder, files, overwrite }) whose payload is exactly { folder, files, overwrite } and holds no FileToken."
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-EXP-R3-360
+  status: resolved
+  resolution_evidence: "export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in Aseprite key order (rule 7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. ASE citing the EXP layout is raised as DEF-ASE-R4-588."
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-EXP-R3-140
+  status: resolved
+  resolution_evidence: "err:validate.dangling_reference no longer appears in spec/export/. export/runtime-format.md section 9 cites err:validate.reference_dangling with the DATA detail fields rule and target; section 10 cites no dangling code."
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-EXP-R3-878
+  status: resolved
+  resolution_evidence: "export/compile-pipeline.md section 2 validation table rows 10 and 11 and the relation paragraph: target lists of RuntimePackage and NativePackage are subsets of the same-named ExportSources lists (err:export.profile_invalid, rule target_not_in_sources with details index, list, id), no repeated id inside a target list (rule target_duplicate_id), an unused source is allowed and produces the warning source_unused (ExportDiagnostic section). export/compile-requirements.md AC-EXP-004.1 (eleven rows) and new AC-EXP-004.3, verified by TEST-EXP-004. SCN-05 step 19 (equal lists) satisfies the rule and needs no change."
+  resolved_by: conv-r4-exp
+  reviewed_by: confirm-r4-exp
+- id: DEF-GRM-R4-585
+  documents: [synthesis/grammars/flora-env/08-physics-wind.md, decisions/ADR-0772.md, export/rig-physics-scene.md]
+  description: "synthesis/grammars/flora-env/08-physics-wind.md section 9a still says convex hulls, the bush trigger ellipsoid and the water floor trigger heightfield are refused by export. ADR-0772 encodes ConvexHull, Ellipsoid and the Trigger role (BodyDecl.triggers); only FluidRegion, chains, junctions, Bending, Anchor and compliant constraints stay refused."
+  severity: high
+  subsystem: GRM
+  required_resolution: "Update the table and note of 08 section 9a and REQ-GRM-568 to ADR-0772 and export/rig-physics-scene.md section 9: rock and prop hulls exported, bush trigger ellipsoid exported as a trigger, water floor trigger heightfield exported as a trigger, FluidRegion refused with kind fluid_region, chain rows refused with the kind of the first refused constraint (Bending, Anchor, particle_endpoint or compliance). Correct the consequence paragraph: rocks, bushes without chains and terrain export with physics_enabled = true."
+  raised_by: conv-r4-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-586
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, decisions/ADR-0772.md, export/rig-physics-scene.md]
+  description: "SCN-02 asks for the export of the runtime representations of a tree, a bush and grass with their physics. Under ADR-0772 and AC-EXP-048.6 chain-bearing outputs (trees, grass, flowers, vines with beam or particle chains) are refused in v1 with err:export.constraint_unsupported, while rigid-only outputs (bush envelope, rocks, terrain) export. The scenario does not state this outcome."
+  severity: high
+  subsystem: SCN
+  required_resolution: "State in SCN-02 that exported vegetation physics is limited to rigid colliders and triggers, add the step that exports a chain-bearing tree with physics_enabled = true and expects err:export.constraint_unsupported with the kind of the first refused constraint and no package, and the step that exports it with physics_enabled = false and expects an empty PhysicsDecl."
+  raised_by: conv-r4-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R4-587
+  documents: [decisions/ADR-0759.md, decisions/ADR-0495.md, decisions/ADR-0770.md, decisions/ADR-0771.md, decisions/README.md]
+  description: "The status lines of ADR-0759 (superseded by ADR-0770) and ADR-0495 (superseded for Packed by ADR-0760) still read accepted with no supersession note, ADR-0770 and ADR-0771 need a note that ADR-0772 revises their collider items, and decisions/README.md does not list ADR-0772 and ADR-0773. The export area may only add new ADRs."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Mark ADR-0759 superseded by ADR-0770 and ADR-0495 superseded for Packed by ADR-0760 (status line and supersession note), add the revision note to ADR-0770 and ADR-0771 (collider items revised by ADR-0772), and list ADR-0772 and ADR-0773 in decisions/README.md."
+  raised_by: conv-r4-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R4-588
+  documents: [editor/aseprite/sheets/index.md, editor/aseprite/sheets/requirements.md, export/atlas-sheet.md]
+  description: "export/atlas-sheet.md section 5.1 now fixes the slice key layout (frame, bounds, optional center, optional pivot), the tag repeat as a quoted string and format RGBA8888 or I8, as read from the Aseprite writer (ADR-0773). editor/aseprite/sheets/index.md section 4.2, REQ-ASE-663.1 and REQ-ASE-670 do not cite that layout."
+  severity: medium
+  subsystem: ASE
+  required_resolution: "Cite export/atlas-sheet.md section 5.1 rule 7 and AC-EXP-023.2 in ASE section 4.2 for the nine-patch centre and the pivot of each slice key, and align any ASE text on the sheet format string or the repeat value type with section 5.1 rules 2 and 4."
+  raised_by: conv-r4-exp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,279 @@
+# Round 4 convergence, label conv-r4-arch-runtime. Area ARCH, files of spec/architecture/ outside crate-graph, archlint and enforcement-lints, plus new ADRs 0145 to 0149. New deficiencies for other owners are DEF-<CODE>-R4-315 onward, status open.
+- id: DEF-ARCH-R1-501
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0149.md (new): owner-named WakeSource contributions, armed wake = minimum, withdrawal by state change (anim.pause and anim.stop emit no TimerRequest), TICK_SUBSCRIBERS dispatched by name, and the SessionState.animation and sim fields recorded as the amendment of contracts section 3; ADR-0148.md item 5. Wrong ADR-0135 citations replaced by ADR-0149 in architecture/state-model.md (S12, 2.4, REQ-ARCH-126), transition.md 2.3 step 1, effects-jobs.md 1.3, runtime.md 5 and _interfaces.md (CI-ARCH-08, CI-ANI-04). architecture/state-model.md 2 SessionState lists animation and sim. ANI and contracts follow-ups raised as DEF-ANI-R4-315 and DEF-ARCH-R4-325.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R1-500
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0148.md (new) item 3: no Light variant; point and spot lights are SelectionTarget::SceneObject, AllLights selects light scene objects, the key light is SelectionTarget::KeyLight. architecture/state-model.md 2.3 rewritten with the correct citations (ADR-0138, ADR-0148, ADR-0124) and no ADR-0137 citation. The CI-UI-05 wording and per-actor selection raised as DEF-UI-R4-316.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ASE-R2-400
+  status: resolved
+  resolution_evidence: 'architecture/commands.md 4.2: the Physics row now reads physics.* only; sim.* has the one variant Sim(SimReceipt); Mask, Clipboard, Transform and Image variants stay (ADR-0141). Rule added that each namespace has at most one variant.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-560
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0147.md (new): no perf namespace and no query; the frame-time window is HostSnapshot.frame_timings, PERF''s FrameTimings (at most PERF_WINDOW_FRAMES FrameSample values). architecture/runtime.md 6.1 HostSnapshot field comment. PERF type definition raised as DEF-PERF-R4-322, the panels'' data-source text as DEF-UI-R4-323.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-629
+  status: open
+  resolution_evidence: 'decisions/ADR-0146.md (new) items 1 and 2: display zoom [0.0625, 64.0] and integer levels 1..=64 (R5.3), the single fit rule of viewport/state.md 3.5, and the gesture state placed in UiState.interaction (R4.3), each stating which part of ADR-0974, ADR-0988 and ADR-0956 it supersedes. The status line edits of the three records are outside the ARCH write set and raised as DEF-UI-R4-317; the dependent texts as DEF-UI-R4-318.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: ''
+  confirm_note: "ADR-0974, ADR-0988 and ADR-0956 still have Status accepted and no superseded-in-part note naming ADR-0146; that edit is raised as DEF-UI-R4-317, open."
+- id: DEF-ARCH-R1-005
+  status: open
+  resolution_evidence: 'decisions/ADR-0145.md (new): the exact derived-id construction (entity prefix || canonical DerivationKey, blake3::derive_key with context eidovra.derived-id.v1, little-endian first 16 bytes masked to 127 bits, origin bit set), identical to data-model/identity.md 3.1 (which already states it), and the conformance vector sources (TEST-DATA-003 and TEST-ARCH-138). architecture/effects-jobs.md 2.1 derive_job_id, AC-ARCH-060.2, tests.md TEST-ARCH-138. contracts.md 6.1 cannot be edited here; the citation is raised as DEF-ARCH-R4-325.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: ''
+  confirm_note: "contracts.md section 6.1 still gives the derived-id construction without the entity prefix and cites no ADR, so the required citation of ADR-0145 (or ADR-0214) from section 6.1 is missing; the contracts edit is DEF-ARCH-R4-325, open. identity.md 3.1 now matches ADR-0145."
+- id: DEF-ARCH-R1-905
+  status: resolved
+  resolution_evidence: architecture/tests.md TEST-ARCH-074 (99 percent within [t, t+2 ms], zero early deliveries) and TEST-ARCH-078 (zero early deliveries, 10 ms) now equal AC-ARCH-073.1, AC-ARCH-073.2 and the timer contract of runtime.md 5. The remaining PLAT disagreement (AC-PLAT-018.2 browser bound 16 ms against 10 ms) raised as DEF-PLAT-R4-324.
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R1-301
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0148.md item 2: ARCH accepts every variant that UI defines under three stated requirements (total order, owner ids, membership prune), frame and cel are ordinary stored items, and the citation of ADR-0137 is removed; architecture/state-model.md 2.3 states the same. The reconciled variant table is UI''s (DEF-UI-R3-121, open) and the keyed-by-actor change is raised as DEF-UI-R4-316.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-540
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md 3: DerivedEntry gains output_hash: ContentHash, with the paragraph stating that the writer computes it, every lookup verifies it, and a mismatch is a miss recorded as store.derived_corrupt and never an error or a change of a head. architecture/incremental-computation.md 1.2 (MemoDecision::Corrupt), 3.1 (verify_entry, store_discard), REQ-ARCH-127 with AC-ARCH-127.1 and AC-ARCH-127.2, tests.md TEST-ARCH-137.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-261
+  status: resolved
+  resolution_evidence: 'architecture/commands.md 4.2: the Light(LightReceipt) variant and its table line are removed; Render(RenderReceipt) and Camera(CameraReceipt) stay; 1.1 records that the light namespace has an uninhabited LightCommand and no receipt. The contracts 9.1 light namespace is raised as DEF-ARCH-R4-325.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-835
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md 2: SessionState gains sim: OrdMap<ActorId, SimSession> (PHY type, physics/commands.md 1.3), absence means Stopped; rule S15; REQ-ARCH-128 with AC-ARCH-128.2; decisions/ADR-0148.md item 4; the sim wake and tick subscriber in state-model 2.4. The PHY and SCN-02 wording raised as DEF-PHY-R4-321.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-160
+  status: resolved
+  resolution_evidence: architecture/effects-jobs.md 3.2 GeneratorEval row lists library_budgets among the owned input fields as OrdMap<SmolStr, u64> (ADR-0272) and states that it is canonically encoded like the other fields.
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-630
+  status: open
+  resolution_evidence: decisions/ADR-0146.md (new) item 3 records that ADR-0968, ADR-0969 and ADR-0970 are superseded by ADR-0983, ADR-0984 and ADR-0985. The status line edits are outside the ARCH write set and raised as DEF-UI-R4-317.
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: ''
+  confirm_note: "ADR-0968, ADR-0969 and ADR-0970 still have Status accepted, so the required superseded marking is not made; raised as DEF-UI-R4-317, open."
+- id: DEF-ARCH-R3-631
+  status: open
+  resolution_evidence: 'decisions/ADR-0146.md item 4: the 1024x640 and 1366x768 figures are design choices of the UI shell area, not statements of the source brief, and the metric list of ADR-0992 is the fixed reference metric set while the shell reads ShellMetrics (application-shell/types.md 9.1) at run time, with the density mapping stated. The edit of the ADR-0992 Context is raised as DEF-UI-R4-317.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: ''
+  confirm_note: "ADR-0992 Context still attributes the 1024x640 and 1366x768 figures to the source brief; the correction is raised as DEF-UI-R4-317, open."
+- id: DEF-ARCH-R3-633
+  status: resolved
+  resolution_evidence: decisions/ADR-0146.md item 5 maps ADR-0998's Fixed and Remainder to SplitSize::FirstFixed, SplitSize::SecondFixed and SplitSize::Permille.
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-634
+  status: resolved
+  resolution_evidence: decisions/ADR-0146.md item 6 states that the former panel commands to dock, float and focus a panel are retired and names the replacements cmd:workspace.dock_move and cmd:ui.focus_set. traceability/commands.md is generated and is not edited.
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: confirm-r4-arch-runtime
+- id: DEF-ARCH-R3-635
+  status: open
+  resolution_evidence: 'architecture/index.md 21 defines type:Side (withdrawn, superseded by type:DockSide and type:BodySide) and type:Light (withdrawn, superseded by type:LightConvention), which removes the errors at architecture/rulings-r1.md:125 and decisions/ADR-0417.md:4. The remaining references are in files of other owners and are raised: the withdrawn light query of ADR-0417 is DEF-REN-R4-319; the branch promote name of ADR-0814 is DEF-MCP-R4-320; the two panel ids of ADR-0960 and ADR-0967 are DEF-UI-R4-326; the audit append name of ADR-1017 and ADR-1018 is DEF-SEC-R4-327. specval --check --area ARCH reports 0 errors.'
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: ''
+  confirm_note: "specval --check still reports undefined references in ADR-0417 (line 8), ADR-0814 (line 4), ADR-0960 (line 6), ADR-0967 (line 5), ADR-1017 (line 4) and ADR-1018 (line 10); tracked by open DEF-REN-R4-319, DEF-MCP-R4-320, DEF-UI-R4-326 and DEF-SEC-R4-327."
+- id: DEF-ARCH-R2-111
+  status: open
+  resolution_evidence: Duplicate of DEF-ARCH-R3-121, which carries the same required change (two fixture rows) and is assigned to the author of architecture/archlint.md, where the archlint fixture table lives. archlint.md is outside this convergence write set, so adding the rows here would be an edit of a file this author may not write. No change in this area.
+  resolved_by: conv-r4-arch-runtime
+  reviewed_by: ''
+  confirm_note: "Rejected but the problem remains: the archlint fixture rows for ARCH-LINT-021 on dev-dependencies and for the missing package.metadata.eidovra source key are not in the fixture table. The rejection defers them to DEF-ARCH-R3-121, which does not add them here."
+- id: DEF-ANI-R4-315
+  documents:
+  - animation/time.md
+  - animation/_interfaces.md
+  - decisions/ADR-0149.md
+  description: 'animation/time.md section 8 and _interfaces.md CI-ANI-04 and CI-ANI-05 cite wake behaviour that ARCH now records in ADR-0149: owner-named WakeSource contributions, armed wake as the minimum, withdrawal by state change, and TICK_SUBSCRIBERS dispatch by name. time.md must not say that anim.pause or anim.stop emit Cancel, and must name the contribution and the subscriber.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: State in time.md section 8 that anim.play, anim.pause and anim.stop emit no TimerRequest, that ANI supplies the WakeSource and TickSubscriber named anim reading SessionState.animation, and cite ADR-0149 for CI-ANI-04 and CI-ANI-05.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R4-316
+  documents:
+  - frontend/interactions/selection-commands.md
+  - frontend/interactions/index.md
+  - frontend/application-shell/types.md
+  - decisions/ADR-0148.md
+  description: rulings-r1 R10.1 and ADR-0148 put the selection set in SessionState keyed by (actor, document). selection-commands.md section 1 defines SelectionSet with a single document key and says the selection is UI-layer state, interactions/index.md line 116 gives SELECTION_MAX 65 536 while SELECTION_ITEMS_MAX is 4096, and the Frame and Cel text still says the variants depend on open ARCH definitions.
+  severity: high
+  subsystem: UI
+  required_resolution: Rewrite the selection storage text for the per-actor key, keep UiState.selection_primary as presentation only, use SELECTION_ITEMS_MAX = 4096 everywhere, and state that ARCH accepts Frame and Cel as stored items (ADR-0148 item 2).
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R4-317
+  documents:
+  - decisions/ADR-0974.md
+  - decisions/ADR-0988.md
+  - decisions/ADR-0956.md
+  - decisions/ADR-0968.md
+  - decisions/ADR-0969.md
+  - decisions/ADR-0970.md
+  - decisions/ADR-0992.md
+  - decisions/ADR-0998.md
+  description: ADR-0146 records the supersession of parts of these eight records, but their files are in the UI range and ARCH cannot edit them. Their status lines and Context text do not yet name ADR-0146.
+  severity: medium
+  subsystem: UI
+  required_resolution: Mark ADR-0968, ADR-0969 and ADR-0970 superseded by ADR-0983, ADR-0984 and ADR-0985; add the superseded-in-part note naming ADR-0146 to ADR-0974, ADR-0988 and ADR-0956; correct the Context of ADR-0992 and the wording of ADR-0998 as ADR-0146 items 4 and 5 state.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R4-318
+  documents:
+  - frontend/interactions/state-machines.md
+  - frontend/viewport/_interfaces.md
+  - frontend/application-shell/types.md
+  description: ADR-0146 item 2 decides that the gesture state is UiState.interaction (rulings-r1 R4.3). state-machines.md section 1.3 still follows ADR-0956 and does not use UiState.interaction.
+  severity: medium
+  subsystem: UI
+  required_resolution: Change state-machines.md section 1.3 and viewport/_interfaces.md to the location UiState.interaction and keep application-shell/types.md as written.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R4-323
+  documents:
+  - frontend/panels/_interfaces.md
+  - frontend/panels/performance-profiling.md
+  description: ADR-0147 decides that no query returns the frame-time window; it is HostSnapshot.frame_timings. CR-4, C-27 and the Data source of performance-profiling.md still request a query from PERF.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace the requested query by a read of HostSnapshot.frame_timings and keep qry:render.pass_timings for pass timings.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R4-326
+  documents:
+  - decisions/ADR-0960.md
+  - decisions/ADR-0967.md
+  description: specval reports ui:panel.layers (ADR-0960 line 6) and ui:panel.perf (ADR-0967 line 5) as undefined; the registry renamed these panel ids (rulings-r1 R10.4).
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace the two ids by the registry ids of application-shell/panel-registry.md, or write them without the identifier form, and re-run specval --check.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PHY-R4-321
+  documents:
+  - physics/commands.md
+  - physics/_interfaces.md
+  - reference-scenarios/SCN-02-interactive-vegetation.md
+  description: 'ADR-0148 item 4 stores the live simulation in SessionState.sim: OrdMap<ActorId, SimSession> and ADR-0149 requires PHY to supply a WakeSource and a TickSubscriber named sim. physics/commands.md section 1.3 says only that SimSession is stored in SessionState, and the SCN-02 sim transitions name no field.'
+  severity: medium
+  subsystem: PHY
+  required_resolution: Name SessionState.sim and its per-actor key in commands.md section 1.3 and _interfaces.md, specify the sim wake contribution (None when Paused or Stopped) and the sim tick subscriber, and make the SCN-02 transitions name SessionState.sim.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PERF-R4-322
+  documents:
+  - performance/measurement.md
+  - performance/_interfaces.md
+  - decisions/ADR-0147.md
+  description: ADR-0147 makes the frame-time window the PERF type FrameTimings carried by HostSnapshot.frame_timings, with no query. measurement.md section 3 defines FrameSample but not FrameTimings, and CI-PERF-07 says the query is open.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Define type FrameTimings (the window of at most PERF_WINDOW_FRAMES FrameSample values, oldest first) in measurement.md, and close CI-PERF-07 citing ADR-0147.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PLAT-R4-324
+  documents:
+  - platforms/requirements.md
+  - architecture/runtime.md
+  description: AC-PLAT-018.2 sets a browser 99th-percentile lateness of 16 ms while the timer contract of runtime.md section 5 and AC-ARCH-073.2 set 10 ms; the ARCH test methods now agree with the ARCH criteria.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Set AC-PLAT-018.2 to the 10 ms bound of runtime.md section 5, or raise the contract bound through an ADR if 10 ms cannot be met.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-REN-R4-319
+  documents:
+  - decisions/ADR-0417.md
+  description: specval reports qry:light.list (ADR-0417 line 8) as undefined because the withdrawn query is written in identifier form. ARCH defines the withdrawn type:Light in architecture/index.md section 21 but cannot edit ADR-0417.
+  severity: medium
+  subsystem: REN
+  required_resolution: Write the withdrawn query without the identifier form, or mark it withdrawn with its superseding identifier, and re-run specval --check.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-MCP-R4-320
+  documents:
+  - decisions/ADR-0814.md
+  description: 'specval reports cmd:branch.promote (ADR-0814 line 4) as undefined: the name is written in identifier form although the command does not exist.'
+  severity: medium
+  subsystem: MCP
+  required_resolution: Write the non-existent command name without the identifier form, or refer to cmd:branch.fast_forward only, and re-run specval --check.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-SEC-R4-327
+  documents:
+  - decisions/ADR-1017.md
+  - decisions/ADR-1018.md
+  description: specval reports cmd:agent.audit_append (ADR-1017 line 4, ADR-1018 line 10) as undefined; no owner defines the command.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Name the audit-append operation without the identifier form, or have the agent namespace owner define the command, and re-run specval --check.
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ARCH-R4-325
+  documents:
+  - architecture/contracts.md
+  - architecture/rulings-r1.md
+  - decisions/ADR-0145.md
+  - decisions/ADR-0148.md
+  - decisions/ADR-0149.md
+  description: 'contracts.md is outside the write set of the convergence authors. It needs these amendments: section 3 session row and the AppState session list name the animation, sim and per-actor selection fields (ADR-0148, ADR-0149); section 5 eff:Timer row cites ADR-0135, which is the crate-graph decision, and must cite ADR-0149; section 6.1 must cite ADR-0145 for the exact derived-id construction; section 9.1 still allocates the light namespace to REN although no light command exists (rulings-r1 R9.1, ADR-0417), so Command::Light is an uninhabited variant.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Principal: apply the four amendments to contracts.md, or record them in ADR-0017, and drop the light namespace from section 9.1 or state that it holds no commands.'
+  raised_by: conv-r4-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

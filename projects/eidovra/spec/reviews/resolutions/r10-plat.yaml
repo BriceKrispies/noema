@@ -1,0 +1,15 @@
+- id: DEF-PLAT-R7-864
+  status: resolved
+  resolution_evidence: "platforms/native-host.md section 5.4: the sentence on failure now follows the numbered save list directly, is named 'save steps 1 to 3 (the numbered list above, which applies to writes only)', and precedes the Read rule; the Read rule states that no temporary file exists for a read. Section 10.2 load path and the mcp/security.md section 3.2 citation (lines 169 and 198) agree."
+  resolved_by: conv-r10-plat
+  reviewed_by: confirm-r10-plat
+- id: DEF-PLAT-R9-300
+  status: resolved
+  resolution_evidence: "platforms/conformance.md section 2.1: states that expected.json of c13-cross-host-move holds hop1, hop2 and hop3 (hop3 equal to hop2) and the SHA-256 entries of tile.png, tile-browser.png, tile-final.png and cross-platform-demo-browser.eidovra (AC-SCN-602.1, AC-SCN-604.4)."
+  resolved_by: conv-r10-plat
+  reviewed_by: confirm-r10-plat
+- id: DEF-PLAT-R9-465
+  status: resolved
+  resolution_evidence: "platforms/technology-baseline.md miniz_oxide row (line 51) now names eidovra-aseprite as a direct dependent for Aseprite zlib cels (deflate and inflate) citing crate-graph.md section 4, enforcement-lints.md section 5, ase-chunks.md section 5.6 and ADR-1156; the missing-route claims at lines 51 and 246 are deleted."
+  resolved_by: conv-r10-plat
+  reviewed_by: confirm-r10-plat

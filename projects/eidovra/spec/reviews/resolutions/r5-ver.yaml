@@ -1,0 +1,18 @@
+- id: DEF-VER-R3-817
+  status: resolved
+  resolution_evidence: "The R4 blocker is gone: rendering/art-direction/reference-golden.md line 150 now reads that the golden set is the table of that file plus the scenario goldens registered in verification/golden-snapshot-subjective.md section 1.1, and that ART owns no scenario golden. No contradiction remains with the three SCN-01 rows of section 1.1 (scn01-creature.side.64.golden, scn01-creature-coloured.side.64.golden, scn01-creature-walk.side.64.golden). No file changed in this round."
+  resolved_by: conv-r5-ver
+  reviewed_by: confirm-r5-ver
+- id: DEF-VER-R3-879
+  status: resolved
+  resolution_evidence: "The R4 blocker is gone: rendering/art-direction/reference-golden.md line 150 admits the scenario goldens of verification/golden-snapshot-subjective.md section 1.1 (image goldens of scenario scenes and value goldens under goldens/values/, for SCN-01 and SCN-05). The SCN-05 image rows and the ValueGoldenRecord rows (StateHash, Count, Hash) of section 1.1 are unchanged and keyed. No file changed in this round."
+  resolved_by: conv-r5-ver
+  reviewed_by: confirm-r5-ver
+- id: DEF-VER-R3-604
+  status: resolved
+  resolution_evidence: "decisions/README.md now lists ADR-1113 (line 546) and ADR-1114 (line 547) in the form of the ADR-1111 row. No file changed in this round."
+  resolved_by: conv-r5-ver
+  reviewed_by: confirm-r5-ver
+- id: DEF-VER-R2-858
+  status: open
+  confirm_note: "not handled"

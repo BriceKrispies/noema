@@ -1,0 +1,10 @@
+- id: DEF-SCN-R4-720
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-04-traditional-pixel-art.md step 3 (line 49) cites ui:menu.file.new_sprite and no longer cites ui:panel.new_sprite; validator reports 0 errors in area SCN."
+  resolved_by: conv-r5-scn-04
+  reviewed_by: confirm-r5-scn-04
+- id: DEF-SCN-R4-499
+  status: resolved
+  resolution_evidence: "reference-scenarios/SCN-04-traditional-pixel-art-3.md step 36: base_name is the literal stem traditional_pixel_art in the cmd:sheet.export payload; the expected-result cell now states that no token expansion occurs and the files are traditional_pixel_art.png and traditional_pixel_art.json under editor/aseprite/sheets/index.md section 6.2."
+  resolved_by: conv-r5-scn-04
+  reviewed_by: confirm-r5-scn-04

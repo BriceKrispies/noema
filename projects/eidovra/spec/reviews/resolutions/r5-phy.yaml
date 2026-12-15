@@ -1,0 +1,49 @@
+- id: DEF-PHY-R2-945
+  status: resolved
+  resolution_evidence: >-
+    decisions/ADR-0613.md: Status is now superseded by ADR-0616 (the conversion point only), with a supersession note stating that
+    the core converts Tick time into steps and that the rule that recordings store step counts stays. physics/_interfaces.md contract
+    issue 7 states that the core converts Tick into steps_owed (sandbox-control.md section 1, ADR-0616), and physics/index.md already
+    carries the pointer.
+  resolved_by: conv-r5-phy
+  reviewed_by: confirm-r5-phy
+- id: DEF-PHY-R4-321
+  status: open
+  confirm_note: "SCN-02 still does not name SessionState.sim: its precondition 5 says only that the session holds no SimSession, and no sim.init, sim.step or sim.reset row names the field (case-insensitive search finds no sim transition in the file). The required resolution includes that change, and DEF-SCN-R5-510, which carries it, is open. The PHY side (commands.md section 1.3, _interfaces.md Consumes rows, wake source and tick subscriber) is confirmed."
+  resolution_evidence: >-
+    physics/commands.md section 1.3 (type:SimSession): names SessionState.sim as OrdMap<ActorId, SimSession> keyed by the actor of the
+    envelope (ADR-0148 item 4), specifies the wake source sim (None when every entry is Paused or absent) and the tick subscriber sim
+    (ADR-0149). physics/_interfaces.md Consumes rows name SessionState.sim, WAKE_SOURCES and TICK_SUBSCRIBERS. The SCN-02 transitions
+    are not in the PHY files; the new deficiency DEF-SCN-R5-510 asks the scenario owner to name SessionState.sim there.
+  resolved_by: conv-r5-phy
+  reviewed_by: ""
+- id: DEF-PHY-R4-737
+  status: resolved
+  resolution_evidence: >-
+    physics/queries.md: BodyQueryArgs now takes a BodyId, BodyView gains id and anchors (Vec<AnchorRef> in AnchorRef order), and the
+    qry:sim.body text defines the membership rule and states that a body with empty anchors cannot be dragged with
+    cmd:sim.drag_attachment. The viewport side is raised as DEF-UI-R5-510.
+  resolved_by: conv-r5-phy
+  reviewed_by: confirm-r5-phy
+- id: DEF-SCN-R5-510
+  documents: [reference-scenarios/SCN-02-interactive-vegetation.md, physics/commands.md]
+  description: The SCN-02 sim transitions (sim.init, sim.step, sim.reset) and precondition 5 do not name SessionState.sim, the per-actor field that holds the SimSession (ADR-0148 item 4, physics/commands.md section 1.3).
+  severity: medium
+  subsystem: SCN
+  required_resolution: In the State transition column of the sim steps and in precondition 5, name SessionState.sim keyed by the ReplicaId-bearing actor (sim.init inserts the entry, sim.reset keeps it, absence means Stopped).
+  raised_by: conv-r5-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R5-510
+  documents: [frontend/viewport/manipulation.md, physics/queries.md]
+  description: manipulation.md section 3.1 selects the anchor of a body by scanning SimState::anchor_ids for an anchor whose constraint or pinned root belongs to the owner node. qry:sim.body now returns the anchors of the body (BodyView.anchors) and takes a BodyId.
+  severity: medium
+  subsystem: UI
+  required_resolution: Rewrite the Anchor rule of section 3.1 to issue qry:sim.body with the hit BodyId and use the first element of BodyView.anchors; a body with empty anchors is not draggable.
+  raised_by: conv-r5-phy
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

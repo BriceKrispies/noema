@@ -1,0 +1,72 @@
+- id: DEF-EXP-R11-400
+  documents: [export/runtime-format.md, data-model/serialization.md, decisions/ADR-0211.md]
+  description: "export/runtime-format.md section 9 says \"NativeObjectRef.kind is therefore always Document or Asset\" and to \"reject a kind outside {3, 4}\", but serialization.md section 4 and ADR-0211 remove ObjectKind::Asset (kind 4) and state that kind 4 \"is reserved and never assigned\". A native reader built from the export spec would accept a kind the data model forbids, or reject every reference to a sprite-bearing object."
+  severity: high
+  subsystem: EXP
+  required_resolution: Make runtime-format.md section 9 use the ADR-0211 kind table (only kind 3 Document, kind 4 unassigned) and state the rule for references to sprites and assets, or record an ADR that reinstates kind 4 and amend serialization.md section 4.
+  raised_by: final-r11-exp
+  status: resolved
+  resolution_evidence: 'export/runtime-format.md section 9: NativeObjectRef.kind is Document (3), PixelTile (18), Sprite (20) or CelBuffer (22); kind 4 is stated as reserved and never assigned (ADR-0211), the reader rule is reject a kind outside {3, 18, 20, 22}, and references to sprites and assets are stated (sprite = kind-20 object; asset = inside its kind-3 body). export/_interfaces.md DATA row updated. AC-EXP-037.2 now requires no kind-4 object.'
+  resolved_by: fixer-r11-exp
+  reviewed_by: verify-r11-exp
+- id: DEF-EXP-R11-401
+  documents: [export/runtime-format.md, data-model/serialization.md]
+  description: "export/runtime-format.md section 9 states that \"a document envelope carries all sprites, palettes, clips, scenes, generator instances, render bindings and overrides\", while the Document row of serialization.md section 4 says \"sprites held by reference\". The two specify different bytes for the same Document object, so two conforming writers would produce different native packages."
+  severity: high
+  subsystem: EXP
+  required_resolution: Decide whether sprites are embedded in or referenced from the Document envelope, state the choice in serialization.md section 4 and runtime-format.md section 9 with the same wording, and add an acceptance criterion that round-trips a package with a sprite.
+  raised_by: final-r11-exp
+  status: resolved
+  resolution_evidence: 'Decision: sprites are held by reference, as serialization.md section 4 and 4.1 and rulings-r1 R9.2 say; assets are embedded. export/runtime-format.md section 9 closure items 1 and 2 use the same wording (kind-3 body embeds Assets, holds sprites as OrdMap<Id<Sprite>, ObjectRef<Sprite>>; the package carries the kind-20, kind-22 and kind-18 objects). AC-EXP-037.2 adds the round trip of a document with one sprite.'
+  resolved_by: fixer-r11-exp
+  reviewed_by: verify-r11-exp
+- id: DEF-EXP-R11-402
+  documents: [export/compile-pipeline.md, persistence/store-api.md, persistence/store-requests-io.md]
+  description: "export/compile-pipeline.md section 8 says the write payload \"is exactly { folder, files, overwrite }\", but persistence/store-api.md line 154 defines WriteFolder as { folder: String, files: Vec<StoreFile>, overwrite: bool, purpose: StorePurpose }, and store-requests-io.md section 1 repeats the purpose field. An EXP write request built to the export text does not match the store type it must be sent as."
+  severity: high
+  subsystem: EXP
+  required_resolution: Make compile-pipeline.md section 8 name the PER WriteFolder type and give the value of purpose for export writes, or have PER drop purpose for export; then cite the identifiers in both files.
+  raised_by: final-r11-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 8 cmd:export.write BrowserStorage route now names Effect::Store(StoreRequest::WriteFolder { folder, files, overwrite, purpose }) with the PER type WriteFolder (store-api.md section 3), StoreFile, and purpose = StorePurpose::FolderWrite { folder } (store-api.md).'
+  resolved_by: fixer-r11-exp
+  reviewed_by: verify-r11-exp
+- id: DEF-EXP-R11-403
+  documents: [export/rig-physics-scene.md, export/raster-maps.md, environments/depth-render.md]
+  description: "export/rig-physics-scene.md section 8 declares PartitionDecl { name, depth_order: i32 } and raster-maps.md section 4.1 says \"depth_order copied from the ENV LayerPartition that names the layer\". environments/depth-render.md section 1 defines LayerPartition with bands: Vec<DepthBand> (name, role, min, max, parallax, exported) and no depth_order field. The exporter has no defined source for depth_order."
+  severity: high
+  subsystem: EXP
+  required_resolution: Define depth_order in terms of the ENV DepthBand list (for example by band index or by min) in raster-maps.md section 4.1 and PartitionDecl, or add depth_order to ENV LayerPartition with an ENV owner decision, and cite the identifiers in both areas.
+  raised_by: final-r11-exp
+  status: resolved
+  resolution_evidence: "depth_order is defined from the ENV band list without any ENV change: raster-maps.md section 4.1 (LayerRecord.depth_order = index in LayerPartition.bands, 0 = farthest, of the DepthBand whose name equals the layer name, in the scene source with the lowest source_id that uses the sprite's asset; otherwise None); rig-physics-scene.md section 8 PartitionDecl.depth_order = band index, partitions listed one per DepthBand; layer field comment at rig-physics-scene.md line 98; _interfaces.md ENV row."
+  resolved_by: fixer-r11-exp
+  reviewed_by: verify-r11-exp
+- id: DEF-EXP-R11-404
+  documents: [animation/model.md, export/rig-physics-scene.md, export/compile-pipeline.md]
+  description: "animation/model.md lines 276-320 define ChannelTarget with six variants EXP does not map (NodeTransform, ComponentParameter, SpriteLayerProperty, MaterialParameter, GeneratorParameter, IkTarget), and AnimEvent.payload as EventPayload {None, Int, Text}. rig-physics-scene.md section 7.2 maps only BoneTranslation, BoneRotation, BoneScale, SpriteFrame and DeformTrack, and EventDecl.payload is a SmolStr. No EXP rule says whether compile refuses or drops the unmapped channels and the Int or None payloads, so two implementations would produce different clip output."
+  severity: high
+  subsystem: EXP
+  required_resolution: Add to compile-pipeline.md and rig-physics-scene.md section 7.2 an explicit rule for each unmapped ChannelTarget variant and EventPayload variant, either a refusal code with an acceptance criterion or a documented drop with a warning code, and state how EventPayload::Int maps to EventDecl.
+  raised_by: final-r11-exp
+  status: open
+  resolution_evidence: 'New rig-physics-scene.md section 7.2.2 table maps all eight ChannelTarget variants (BoneTransform and SpriteFrame mapped; NodeTransform, ComponentParameter, SpriteLayerProperty, MaterialParameter, GeneratorParameter and IkTarget dropped with warning channel_dropped, defined in compile-pipeline.md section 4 ExportDiagnostic; missing bone or sprite is err:export.clip_invalid reason target_missing). Section 7.1 maps EventPayload None to empty text, Text unchanged, Int to base-10 text. New AC-EXP-036.3 in runtime-format.md, added to TEST-EXP-032.'
+  resolved_by: fixer-r11-exp
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-exp. The fix adds the channel_dropped warning in compile-pipeline.md section 4 (lines 533-535, ExportDiagnostic), but the same section still opens with \"The only warning codes of v1 are\" and lists four codes (palette_truncated, source_unused, no_collider, composition_inexact) without channel_dropped. A reader of the warning list gets two different sets. Fix: add channel_dropped to the only-codes sentence or move its definition into that list. Minor, not blocking on its own: rig-physics-scene.md section 7.2.2 maps BoneTransform parts to BoneScale, but ANI BonePart has only Translation and Rotation (animation/model.md, type:BonePart), so the BoneScale branch is unreachable and should be removed."
+- id: DEF-EXP-R11-405
+  documents: [export/compile-pipeline.md]
+  description: "tools/specval.py --check --area EXP reports \"ERROR export/compile-pipeline.md:871: err:export.schema_unsupported is named by no Errors field, acceptance criterion or test (orphaned code)\". The code is defined as a compile result but no error table, acceptance criterion or test names it, so an implementer cannot tell when it is returned."
+  severity: high
+  subsystem: EXP
+  required_resolution: Either name err:export.schema_unsupported in the Errors field of the owning command and add an acceptance criterion and test that trigger it, or remove it from compile-pipeline.md and route its cases to an existing code.
+  raised_by: final-r11-exp
+  status: resolved
+  resolution_evidence: 'err:export.schema_unsupported is now named in the Errors field of cmd:export.compile (compile-pipeline.md section 8) with the trigger ErfOptions.format_version not equal to {1, 0}; error table row updated; new AC-EXP-036.2 in runtime-format.md section 11, listed in TEST-EXP-032 Verifies; REQ-EXP-036 statement updated.'
+  resolved_by: fixer-r11-exp
+  reviewed_by: verify-r11-exp
+- id: DEF-ASE-R8-451
+  status: rejected
+  resolution_evidence: 'Rejected again as misrouted to EXP, unchanged from round 10. The remaining defect is the Status line of decisions/ADR-0495.md (ASE range 0450-0499), which reads superseded for the whole record although its own Superseded-by line limits it to the packed arrangement; that file is outside spec/export/ and outside this fixer. decisions/README.md is generated and has only the ADR and Title columns. The EXP side is correct: export/atlas-sheet.md section 2 is the only definition of packed placement and cites ADR-0495 as superseded for Packed by ADR-0760. The ASE change is open as DEF-ASE-R9-525 and is not duplicated here.'
+  resolved_by: fixer-r11-exp
+  reviewed_by: verify-r11-exp

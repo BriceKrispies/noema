@@ -1,0 +1,125 @@
+- id: DEF-ANI-R1-021
+  status: resolved
+  resolution_evidence: >-
+    limits.md section 1: MAX_IMPORT_KEYS is a key-count limit enforced by clip.import_baked with err:key.limit_exceeded.
+    MAX_BAKE_SAMPLES, MAX_REDUCE_SAMPLES and MAX_BAKE_WORK are request bounds of anim.bake (err:anim.bake_limit_exceeded); the
+    keys written at commit are bounded by MAX_KEYS_PER_CHANNEL and MAX_KEYS_PER_CLIP, refused with err:key.limit_exceeded from
+    cmd:anim.bake_commit (drivers.md section 3.3 gate 1 note). clip-commands.md section 3 cmd:clip.import_baked lists
+    err:key.limit_exceeded for MAX_IMPORT_KEYS and no longer lists err:anim.bake_limit_exceeded for it. anim-commands.md section 4
+    cmd:anim.key_pose and cmd:anim.bake_commit list err:key.limit_exceeded for every key count. drivers.md AC-ANI-043.4 and
+    limits.md agree. err:clip.limit_exceeded is used only for clip-level counts; MAX_CHANNELS_PER_LAYER uses
+    err:anim.layer_channel_limit_exceeded. errors.md section 2 anim.bake_limit_exceeded row states that key counts are not this code.
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-ANI-R1-026
+  status: resolved
+  resolution_evidence: >-
+    curves.md section 2.3 neighbour rule now has a Free handle policy table per command (key.insert, anim.key_pose insert and
+    replace, key.move, curve.scale_time, key.delete, curve.simplify_commit, anim.bake_commit): refused with
+    err:curve.handle_out_of_range or preserved, never clamped. drivers.md section 4 states that inserting a key by anim.key_pose
+    applies the neighbour rule to the whole command and that replacing a value changes no handle. clip-commands.md cmd:key.insert
+    algorithm names the previous outgoing, next incoming and new key handles; cmd:key.delete algorithm states that surviving
+    handles are preserved. anim-commands.md cmd:anim.key_pose errors list err:curve.handle_out_of_range. curves.md AC-ANI-018.2
+    adds the anim.key_pose cases.
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-ANI-R1-030
+  status: resolved
+  resolution_evidence: >-
+    time.md section 3.2 (retitled Time base of procedural and physics values) no longer says that all procedural and recorded
+    drivers are functions of absolute seconds; it gives the absolute playhead for procedural and physics layers and the clip-local
+    time for clip channels, and points to drivers.md section 2.1. drivers.md section 2.1 now has a placement table giving p_us for
+    a clip channel as a Clip target, through a Clip layer and inside a machine state, for a procedural layer, for a physics layer and
+    for a bake (t_j). drivers.md section 1.1 refers to that table. drivers.md AC-ANI-042.5 already tests the time base by placement.
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-ANI-R1-675
+  status: open
+  confirm_note: "The ANI table in model.md section 1 is complete, but the required EXP citation is missing: export/_interfaces.md Contract issue 9 does not cite it yet (DEF-EXP-R2-584 is open). model.md states that EXP cites this table, which is not yet true. Either EXP cites it (then reconfirm), or that sentence is corrected to point at DEF-EXP-R2-584."
+  resolution_evidence: >-
+    model.md section 1 (after AnimCurve) adds the normative table Export variant names mapping AnimCurve::Constant to Step,
+    AnimCurve::Linear to Linear, AnimCurve::Bezier to Bezier, LoopMode::Once to Once, LoopMode::Loop to Loop and
+    LoopMode::PingPong to PingPong, one-to-one and total. The table states that EXP cites it (new deficiency DEF-EXP-R2-584 asks
+    EXP to cite it in export/_interfaces.md).
+  resolved_by: integ-r2-ani
+  reviewed_by: ""
+- id: DEF-ANI-R1-101
+  status: resolved
+  resolution_evidence: >-
+    model.md section 1: TransformPart remains for NodeTransform only; new type:BonePart (Translation, Rotation) is the part of
+    ChannelTarget::BoneTransform, matching BonePose (rigging data-structures.md section 5.1, ADR-0555). A serialized BoneTransform
+    with another part is refused at decoding with err:clip.target_invalid (reason bone_scale_unsupported). The driver shape table
+    and the ChannelTarget kind rule of AC-ANI-004.1 drop bone scale. errors.md clip.target_invalid row lists the reason.
+    retarget-onion-playback.md section 1.1: the BoneTransform Scale row is removed; the BoneTransform Translation row applies the
+    RIG translation rule scale times rotate(conj(delta), v) (rulings-r1 R6.8, CI-RIG-06) and Free handles follow the same linear
+    map; new AC-ANI-049.3 and TEST-ANI-045 cover it. ADR-0555 is followed, so no new ADR is needed.
+  resolved_by: integ-r2-ani
+  reviewed_by: confirm-r2-ani
+- id: DEF-ANI-R1-674
+  status: open
+  confirm_note: "AC-ANI-015.1 in time.md contradicts the new late-tick cap. One tick of 4000 ms from playhead 0 at speed 1000 advances only 1000 ms under time.md section 5.1 and ADR-0668, so the criterion's advance to 4,000,000 microseconds and its 8 fired events no longer hold (the cap gives 1,000,000 microseconds and 2 events). Rewrite AC-ANI-015.1 with ticks of at most 1000 ms each, or with a sequence of ticks, then reconfirm."
+  resolution_evidence: >-
+    time.md section 5.1 caps the advance of one tick at MAX_TICK_ADVANCE_MS (1000 ms, the excess is discarded) and bounds the
+    firings of one tick at MAX_EVENTS_FIRED_PER_TICK (65,536). time.md new section 5.3 is the playback table with one column per
+    loop mode for clip end, playhead wrap, events across a wrap, binding targets, late ticks, the firing bound, clip retime while
+    playing and clip deletion while playing (refused with err:anim.in_use, clip-commands.md cmd:clip.delete; errors.md
+    anim.in_use row). New AC-ANI-014.3 tests the late tick and AC-ANI-015.3 tests the loop wrap; TEST-ANI-014 and TEST-ANI-015
+    verify them. limits.md section 1 adds both constants. ADR-0668 (accepted) records the decision and refines ADR-0657, which ADR-0657
+    cited for ticks. index.md ADR range row updated.
+  resolved_by: integ-r2-ani
+  reviewed_by: ""
+- id: DEF-ASE-R2-580
+  documents: [editor/aseprite/structure/types.md, animation/_interfaces.md, animation/drivers.md]
+  description: ANI refers to the ASE enum TagDirection (Forward, Reverse, PingPong, PingPongReverse) by name only, because editor/aseprite/structure/types.md defines it as a Rust enum with no identifier heading for it. The validator cannot bind an identifier to it, and no type:TagDirection identifier can be cited from ANI or from the ASE tags.md file that uses it.
+  severity: medium
+  subsystem: ASE
+  required_resolution: ASE adds a heading of the form type:TagDirection (owner ASE, Rust block with the four variants and the Tags chunk codes 0 to 3) in structure/types.md, and animation/_interfaces.md then cites the identifier. Confirm that specval --check --area ANI and --area ASE report no undefined type:TagDirection reference.
+  raised_by: integ-r2-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-581
+  documents: [frontend/workspaces/animation.md, animation/time.md, animation/errors.md]
+  description: The animation workspace states clip-end and late-tick behaviour that ANI now fixes in time.md section 5.3 (ADR-0668), and it cites err:anim.already_keyed, which ANI now defines in errors.md section 2. The workspace document does not cite the ANI definitions.
+  severity: low
+  subsystem: UI
+  required_resolution: frontend/workspaces/animation.md cites time.md section 5.3 for playback at clip end, wrap, late ticks and clip replacement, and cites errors.md for err:anim.already_keyed, instead of restating or leaving them open. Rerun specval --check --area UI.
+  raised_by: integ-r2-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-582
+  documents: [architecture/contracts.md, animation/_interfaces.md]
+  description: contracts section 9.2 lists the ANI types as Clip, Channel, ChannelTarget, Keyframe, AnimCurve, AnimLayer, AnimStateMachine, AnimEvent and TimeUs. It omits AnimationBinding (assigned to ANI by the component table of DATA) and AnimPlayback (the session playback record). rulings-r1 does not rule on this. ANI's CI-ANI-03 asks for both.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: contracts section 9.2 adds AnimationBinding and AnimPlayback to the ANI row, so that every ANI type named by the area documents has an owner row. Confirm that animation/_interfaces.md CI-ANI-03 is then resolved.
+  raised_by: integ-r2-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-583
+  documents: [architecture/contracts.md, animation/drivers.md, animation/_interfaces.md]
+  description: contracts section 3 lists recorded simulation runs under the derived layer. ADR-0660 and ANI's drivers require a recording referenced by project data to be a pinned project object, never evicted while referenced. Section 3 does not state this, so the layer rule and ANI's reference rule disagree. ANI's CI-ANI-07 asks for it.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: contracts section 3 states that a recording referenced by project data is project data (pinned, never evicted while referenced), and keeps the derived-layer rule for unreferenced recordings. Confirm that animation/_interfaces.md CI-ANI-07 is then resolved and that drivers.md section 2 needs no change.
+  raised_by: integ-r2-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R2-584
+  documents: [export/_interfaces.md, animation/model.md]
+  description: export/_interfaces.md Contract issue 9 names the variant kinds that ERF encodes (Step, Linear, Bezier, Once, Loop, PingPong). ANI now fixes the one-to-one mapping to its own variants in model.md section 1 (Export variant names). EXP does not yet cite that table.
+  severity: low
+  subsystem: EXP
+  required_resolution: export/_interfaces.md cites animation/model.md section 1 (Export variant names) for the mapping between ERF encodings and ANI variants, and does not rename ANI's variants.
+  raised_by: integ-r2-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,34 @@
+# Round-5 convergence resolutions, area PRD (author label conv-r5-prd).
+# Work list r5-prd.txt: section A has no items; section B has two open deficiencies; section C has R10.2
+# and R10.4; section D has no validator errors located in requirements/ files.
+# Section C: R10.2 (contract amendments, ADR-0017) and R10.4 (panel ids) were checked against
+# spec/requirements/product*.md. The files cite no ui:panel or other ui: ids, no alias or retired panel
+# names, no tolerance-based GPU acceptance and no superseded contract row. REQ-PRD-073 names panels in
+# prose only, so no text changed for R10.4. R10.1 and R10.3 name no PRD text.
+# Validator: python tools/specval.py --check --area PRD reports 0 errors after these changes.
+# No new deficiencies were raised. The UI alias rows in frontend/application-shell/panel-registry.md are
+# already recorded by DEF-UI-R4 entries in reviews/deficiencies/r4-integration.yaml.
+- id: DEF-PRD-R4-885
+  status: resolved
+  resolution_evidence: >-
+    requirements/product-platform-quality.md: REQ-PRD-116 'Realised by' changed from none to REQ-IMPL-001
+    (owned by WP-49, implementation/plan-integrity.md). AC-PRD-116.1 Criterion rewritten to state the
+    requirement-implies-criteria rule of implementation/work-packages.md (a requirement reference in a
+    package's Requirements field includes every AC identifier of that requirement), the single-owner and
+    field checks of AC-IMPL-001.1, and the completion gate's TEST identifier. Brief section 22 reading is
+    the same rule as stated in requirements/product.md (Realisers section).
+  resolved_by: conv-r5-prd
+  reviewed_by: confirm-r5-prd
+- id: DEF-PRD-R4-782
+  status: resolved
+  resolution_evidence: >-
+    requirements/product.md: the scenario bullet is now a Realisers entry under the section
+    'Realisers of the scenario and implementation obligations' that maps REQ-PRD-119 to SCN-01
+    (reference-scenarios/SCN-01-creature-synthesis.md), REQ-PRD-120 to SCN-02
+    (SCN-02-interactive-vegetation.md), REQ-PRD-121 to SCN-03 (SCN-03-environment-synthesis.md),
+    REQ-PRD-122 to SCN-04 (SCN-04-traditional-pixel-art.md), REQ-PRD-123 to SCN-05 (SCN-05-autonomous-mcp.md)
+    and REQ-PRD-124 to SCN-06 (SCN-06-cross-platform.md). The time-bound sentence and the citation of
+    DEF-SCN-R3-800 are removed. The implementation bullet, which said the implementation directory held no
+    WP or IMPL identifiers, is replaced by the REQ-IMPL-001 realisation, so no stale statement remains.
+  resolved_by: conv-r5-prd
+  reviewed_by: confirm-r5-prd

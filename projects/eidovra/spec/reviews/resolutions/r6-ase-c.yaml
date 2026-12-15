@@ -1,0 +1,38 @@
+# Round 6 convergence, label conv-r6-ase-c. Scope: ASE part C (editor/aseprite/structure/, timeline/, tilemaps/, parity/part-c.md).
+- id: DEF-ASE-R4-465
+  status: resolved
+  resolution_evidence: "Part C side complete: editor/aseprite/parity/part-c.md row 'Canvas size with anchor' names cmd:image.canvas_size and REQ-ASE-252 as the command (Undo class Edit named Canvas Size, stated once) with cmd:sprite.resize_canvas and REQ-ASE-496 as its delegated step; editor/aseprite/structure/sprite.md section 1 names cmd:image.canvas_size as the user command that invokes the primitive. The two rows of traceability/aseprite-parity.md section 4.3 (lines 129 and 130) are another owner's file and are tracked as DEF-ASE-R5-450 (open, owner named there)."
+  resolved_by: conv-r6-ase-c
+  reviewed_by: confirm-r6-ase-c
+- id: DEF-ASE-R5-435
+  status: open
+  confirm_note: "Reopened: the required resolution asks that the new field be added to the layer serialization and the file-format mapping of part D. That is deferred to DEF-ASE-R6-450, which is open, so formats/ and the Layer encoding still say nothing about derived. The types.md and layers.md rules are confirmed; part D's mapping is missing."
+  resolution_evidence: "editor/aseprite/structure/types.md type:LayerFlags gains derived: bool with the five rules (create always false and refuses derived true with err:layer.invalid_property; set_properties has no derived field; derived implies Image and not reference, else err:sprite.corrupt_structure; layer.delete removes a derived layer; layer.duplicate copies every flag but derived). structure/layers.md: cmd:layer.create Payload, cmd:layer.set_properties Payload, cmd:layer.delete Semantics, cmd:layer.duplicate Semantics, new AC-ASE-410.2 verified by TEST-ASE-410. The file format mapping of part D is raised as DEF-ASE-R6-450."
+  resolved_by: conv-r6-ase-c
+  reviewed_by: ""
+- id: DEF-ASE-R5-420
+  status: resolved
+  resolution_evidence: "editor/aseprite/structure/_interfaces.md row Decisions claims ADR-0457 to ADR-0466, ADR-0483 and ADR-0488 and says ADR-0481, ADR-0482, ADR-0484 and ADR-0485 are part D's; Contract issue 1 repeats it. Matches the partition table of editor/aseprite/_interfaces.md."
+  resolved_by: conv-r6-ase-c
+  reviewed_by: confirm-r6-ase-c
+- id: DEF-ASE-R5-436
+  status: resolved
+  resolution_evidence: "editor/aseprite/parity/part-c.md Canvas size row: cmd:sprite.resize_canvas is the only command that changes the canvas offset, reached by the user through cmd:image.canvas_size (Undo class Edit, Canvas Size, defined once in color-image/canvas-and-size.md section 2.2). editor/aseprite/structure/sprite.md section 1: the sentence that a derived layer exists only on a bound sprite is replaced by the rule of selection/derived-layers.md section 2 (it exists from cmd:image.create_derived_layer, independent of any binding); AC-ASE-496.6 and TEST-ASE-496 wording no longer says bound."
+  resolved_by: conv-r6-ase-c
+  reviewed_by: confirm-r6-ase-c
+- id: DEF-ASE-R5-690
+  status: resolved
+  resolution_evidence: "ui:panel.timeline.configure replaced by ui:control.timeline.configure in editor/aseprite/structure/_interfaces.md (UI row) and editor/aseprite/timeline/onion-skin.md (cmd:onion.set Surfaces)."
+  resolved_by: conv-r6-ase-c
+  reviewed_by: confirm-r6-ase-c
+- id: DEF-ASE-R6-450
+  documents: [editor/aseprite/formats/ase-chunks.md, editor/aseprite/formats/types.md]
+  description: 'type:LayerFlags (structure/types.md) now has derived: bool, the flag of the derived layer of selection/derived-layers.md. The layer serialization and the Aseprite file format mapping of part D do not say how it is stored. The file format has no layer flag bit for it.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: In the layer chunk mapping of formats/ state that derived is not a bit of the .aseprite layer flags, is stored in the Eidovra project encoding of Layer, and that an .aseprite export or a file written for Aseprite carries the derived layer as an ordinary locked image layer, while an import yields derived false. Add the field to the Layer round-trip acceptance criterion.
+  raised_by: conv-r6-ase-c
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

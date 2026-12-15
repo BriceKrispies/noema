@@ -1,0 +1,43 @@
+- id: DEF-ASE-R7-660
+  status: open
+  resolution_evidence: "traceability/aseprite-parity.md section 4.1 row 'New sprite, Ctrl+N (New Sprite)' now says Mod+N runs cmd:sprite.create (shortcuts/index.md section 5 and decisions/ADR-1156.md, which choose it), as specified-with-difference only on the web, where the browser host uses Mod+Alt+N; cmd:document.create has no default chord. The shell menu rows that still bind Mod+N to cmd:project.new are another owner's files and are tracked as DEF-UI-R8-496 (raised by ADR-1156)."
+  resolved_by: conv-r8-parity
+  reviewed_by: ""
+  confirm_note: "Not gone on the web. The Mod+N row now agrees on the native profile (shortcuts/index.md section 5, menus-file-edit-view-image-layer-select.md line 36, menus-predicates.md section 4.2, ADR-1156), but shortcuts/index.md section 4.3 (line 112) and its row for cmd:clipboard.new_sprite_from_selection (line 160) still say that the web chord Mod+Alt+N is New project, while menus-predicates.md section 4.2 binds Mod+Alt+N to cmd:sprite.create in the browser profile. platforms/browser-host.md section 9.1 still names Mod+N as New document (DEF-PLAT-R8-497, open). So the shortcut table, the menus and the browser host do not agree on what Ctrl+N runs on the web, which is the deficiency. Not reopened for DEF-ASE-R8-495: that entry asks for the row status to be specified, but the web difference is real and ADR-1156 records it. The menu rows are no longer a conflict: the New project row has no default chord."
+- id: DEF-ASE-R7-661
+  status: resolved
+  resolution_evidence: "decisions/ADR-0495.md: Status superseded, with a Superseded by line naming ADR-0760 and ADR-0484 for the packed arrangement and keeping the non-packed placement and extrude decisions in force. traceability/aseprite-parity.md section 4.2 row 'Export Sprite Sheet' cites ADR-0484, ADR-0760 and ADR-0496 for export and packing, and ADR-0495 for the non-packed arrangements only."
+  resolved_by: conv-r8-parity
+  reviewed_by: confirm-r8-parity
+- id: DEF-ASE-R7-664
+  status: resolved
+  resolution_evidence: "traceability/aseprite-parity.md row 'Recover Files tab and Recover Sprite' names qry:autosave.recoverable, cmd:autosave.recover and cmd:project.discard_recovery. editor/aseprite/parity-gaps/session-help.md: the Statement of REQ-ASE-803 now names qry:autosave.recoverable and the Statement of REQ-ASE-804 names cmd:autosave.recover; cmd:project.discard_recovery stays for the discard path."
+  resolved_by: conv-r8-parity
+  reviewed_by: confirm-r8-parity
+- id: DEF-ASE-R7-666
+  status: resolved
+  resolution_evidence: "Layers page re-fetched 2026-12-08 (baseline.md S17): it does not describe Merge Down, and the layer-menu page answers 404. New editor/aseprite/parity-gaps/layer-merge.md defines cmd:layer.merge_down, REQ-ASE-821, REQ-ASE-822, REQ-ASE-823, AC-ASE-821.1 to 823.2, TEST-ASE-821 to 823 and errors err:layer.merge_no_target, err:layer.merge_hidden, err:layer.merge_reference, err:layer.merge_derived; decisions/ADR-1157.md records the rule. traceability/aseprite-parity.md section 4.4 row for Merge Down and gap G10 in section 5 now point to them; every other Layer entry named on the Layers page already has a row in section 4.4. parity-gaps/index.md lists the file. DEF-ASE-R8-456 (raised by conv-r8-ase-a asking part C for the same command) is satisfied by this file and part C must not define a second copy."
+  resolved_by: conv-r8-parity
+  reviewed_by: confirm-r8-parity
+- id: DEF-UI-R8-780
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, editor/aseprite/parity-gaps/layer-merge.md]
+  description: cmd:layer.merge_down (editor/aseprite/parity-gaps/layer-merge.md) has no menu row. The Layer menu table has no ui:menu.layer.merge_down entry and the layer context menu ui:context.layer does not list it.
+  severity: medium
+  subsystem: UI
+  required_resolution: Add ui:menu.layer.merge_down (Layer > Merge Down, no default chord, because Mod+E is cmd:sprite.export_file) to the Layer menu table with the predicate that the active layer is an unlocked, visible image layer with a visible image layer below it in the same parent, and add it to ui:context.layer.
+  raised_by: conv-r8-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R8-781
+  documents: [editor/aseprite/structure/layers.md, editor/aseprite/structure/errors.md]
+  description: The lock table of structure/layers.md section 4.1 and the error table of structure/errors.md do not list cmd:layer.merge_down and its four error codes, which parity-gaps/layer-merge.md defines.
+  severity: low
+  subsystem: ASE
+  required_resolution: Add the row for cmd:layer.merge_down (a locked source or target is refused with err:layer.locked) to the lock table of layers.md section 4.1 and point errors.md at layer-merge.md section 5 for err:layer.merge_no_target, err:layer.merge_hidden, err:layer.merge_reference and err:layer.merge_derived. Do not define the command or the codes a second time.
+  raised_by: conv-r8-parity
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

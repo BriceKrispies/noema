@@ -1,0 +1,65 @@
+- id: DEF-SCN-R3-881
+  status: open
+  resolution_evidence: >-
+    RIG side made correct. rigging/retarget-locomotion.md: section 3.1 LegPhase.rest_offset is defined as the chain end
+    effector at Pose::rest(); new "Field sources" paragraph in section 3.2 gives the formula (ik.md section 4.7), states
+    that the caller computes it, that GaitSpec has no optional fields, and that Walk and Trot take their phases and duty
+    from the table; section 3.2 Walk and Trot rule states the table values are stored exactly; section 3.3 and section 5
+    gain the rule preset_mismatch (phase i / N for Walk, p / (N/2) for Trot, duty 0.75 for Walk and 0.5 for Trot, exact
+    f64 equality); new AC-RIG-063.5 verifies it; section 4.4 states one step per qry:pose.locomotion call. New section 4.5
+    "Keying a pose into a clip" with the Pose-field to ChannelTarget and ChannelValue table: bones[b].translation to
+    BoneTransform Translation (Vec3), bones[b].rotation to BoneTransform Rotation (Quat), ik[c].position to IkTarget
+    Position (Vec3) and ik[c].weight to IkTarget Weight (Scalar) for enabled chains; orientation and pole are never keyed;
+    the caller of cmd:anim.key_pose performs the conversion, no query or command does. New REQ-RIG-064 and AC-RIG-064.1
+    state it; tests.md TEST-RIG-024 verifies AC-RIG-063.5 and new TEST-RIG-026 verifies AC-RIG-064.1. The scenario text
+    (the full GaitSpec literal, four calls at steps 0, 15, 30 and 45, the entry count per call) is SCN work and is raised
+    as DEF-SCN-R4-525.
+  resolved_by: conv-r4-rig
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r4-rig. The rig-side contract is complete (retarget-locomotion.md sections 3.2, 4.4, 4.5; AC-RIG-063.5, AC-RIG-064.1; TEST-RIG-024, TEST-RIG-026). The deficiency's cited scenario is not: SCN-01-creature-synthesis-2.md step 25 still keys only Position entries and does not state the Weight or root Translation entries that retarget-locomotion.md section 4.5 writes when the clip has those channels, and AC-SCN-106.1 and AC-SCN-106.2 are not corrected. The remaining work is tracked as DEF-SCN-R4-525, which is open."
+- id: DEF-RIG-R3-877
+  status: resolved
+  resolution_evidence: >-
+    rigging/pixels-validation.md: section 4 table gains the warning code ik_unreached_at_rest (an enabled chain whose
+    IkReport.reached is false in the evaluation of Pose::rest(), with the authored IkChain targets); new section 4.1 "Reach
+    at rest" defines it as a warning returned by qry:rig.validate, in chain id order, with the chain in RigIssue.chain and
+    IkReport.error in message, and states that reach at other poses is reported only by qry:rig.evaluate. AC-RIG-072.1
+    now requires zero errors (its warnings are checked by AC-RIG-072.3 and AC-RIG-073.2). New AC-RIG-072.3 states that the
+    warning set equals the rest-pose IkReport.reached flags. tests.md TEST-RIG-020 Verifies adds AC-RIG-072.3. RigIssue
+    (commands.md section 2) already accepts any section 4 code, so no change is needed there. The unreachable chain is a
+    warning, not an error, so writes still succeed (AC-RIG-072.2). SCN-05 step 12 must name the code in its expected
+    result, raised as DEF-SCN-R4-526.
+  resolved_by: conv-r4-rig
+  reviewed_by: confirm-r4-rig
+- id: DEF-SCN-R4-525
+  documents:
+  - reference-scenarios/SCN-01-creature-synthesis-2.md
+  - reference-scenarios/SCN-01-creature-synthesis-3.md
+  - rigging/retarget-locomotion.md
+  description: >-
+    SCN-01 step 25 still gives an incomplete GaitSpec (duty, step_height, bob, heading and step_threshold are not named), its legs are chain ids only without rest_offset, and it passes step 0, 15, 30 and 45 in one call although qry:pose.locomotion takes one scalar step. The rig contract (retarget-locomotion.md sections 3.1, 3.2, 4.4 and 4.5) now fixes the required fields, the source of rest_offset, one step per call and the Pose to PoseEntry correspondence, but the scenario does not use them. AC-SCN-106.2 states four keys per call and sixteen keys in total without naming the channels that the step creates, so its count cannot be checked against the table of section 4.5.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    In step 25 give the full GaitSpec literal for preset Walk (duty 0.75, cycle_steps, step_rate, stride, step_height, bob, heading, step_threshold), the four legs in order with their chain ids, phases i / 4 and rest_offset computed by qry:rig.evaluate at Pose::rest() as retarget-locomotion.md section 3.2 defines. Issue four qry:pose.locomotion calls, at steps 0, 15, 30 and 45. Name the Channel ids of the Translation, Position and Weight targets the step creates, and state the entries each cmd:anim.key_pose writes by the table of retarget-locomotion.md section 4.5. Correct AC-SCN-106.1 and AC-SCN-106.2 to those values.
+  raised_by: conv-r4-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R4-526
+  documents:
+  - reference-scenarios/SCN-05-autonomous-mcp-2.md
+  - reference-scenarios/SCN-05-autonomous-mcp.md
+  - rigging/pixels-validation.md
+  description: >-
+    SCN-05 step 12 reads the articulation result through qry:rig.validate, and the rig now reports an unreachable chain at the rest pose as the warning ik_unreached_at_rest (pixels-validation.md section 4.1). The step's expected result does not name that code, and step 13 does not say which report carries the pose-dependent reach, so the check cannot be written as an exact expected value.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    In step 12 state the expected result as the absence of an issue with rule ik_unreached_at_rest for the fixture's chains, or the exact list of such issues. In step 13 keep the qry:rig.evaluate IkReport.reached check for the poses of the locomotion sample, and name the rule code that step 12 checks. Keep the expected values in TEST-SCN-504 consistent with those steps.
+  raised_by: conv-r4-rig
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,87 @@
+- id: DEF-PLAT-R7-864
+  status: open
+  resolution_evidence: "platforms/native-host.md section 10.2 names the store (host-config.json in the application data root, separate from preferences.json), key mcp.allow_destructive, default false, load path (process start and each accepted MCP connection) and validation rule (JSON true only; every other case false plus one Effect::Log record); AC-PLAT-036.2 in platforms/requirements-host-config.md; TEST-PLAT-052; ADR-0921. security.md section 3.2 citing the location is raised as DEF-MCP-R8-615."
+  resolved_by: conv-r8-plat
+  reviewed_by: ""
+  confirm_note: "native-host.md section 10.2 'Load path' says the file is read 'with the section 5.4 read rule', but section 5.4 defines only the atomic save; no read rule (metadata size check before reading, UTF-8 decoding, unreadable-file case) is stated. The 'Citation' bullet says mcp/security.md section 3.2 cites section 10.2, which it does not yet do (DEF-MCP-R8-615 open). Close after the read rule is stated and the cross-reference lands."
+- id: DEF-PLAT-R7-885
+  status: resolved
+  resolution_evidence: "platforms/native-host.md section 5.3 no longer excepts the probe payload (the core receives only session tokens; the adapter keeps the token-to-path and key-to-path tables, recent-paths.json); section 10.1 steps 1 and 2 issue a FileToken per scratch store and recent entry and pass StoreLocation::Native { token }; types.md type:FileToken states session scope."
+  resolved_by: conv-r8-plat
+  reviewed_by: confirm-r8-plat
+- id: DEF-PLAT-R7-442
+  status: open
+  resolution_evidence: "platforms/browser-store-worker.md (creation, handshake, requests, failure, limits); browser-host.md sections 2.3, 4.1, 5; types.md section 7 StoreRun/StoreDone/StoreFailed; AC-PLAT-008.4; TEST-PLAT-046; ADR-0919."
+  resolved_by: conv-r8-plat
+  reviewed_by: ""
+  confirm_note: "browser-host.md section 12 summary still reads 'wasm budget, main / per worker 3 GiB / 1 GiB (7 GiB total)', which omits the store worker; section 4.1 totals 8 GiB including the store worker's 1 GiB. Make section 12 agree with section 4.1."
+- id: DEF-PLAT-R7-443
+  status: resolved
+  resolution_evidence: "platforms/boundary-adapters.md section 3.5 NotifyAdapter takes the UI Notification; NotificationDelivery and route removed from types.md section 4; stale NotificationDelivery row in platforms/_interfaces.md corrected; AC-PLAT-027.1; TEST-PLAT-033; ADR-0920 section 2."
+  resolved_by: conv-r8-plat
+  reviewed_by: confirm-r8-plat
+- id: DEF-PLAT-R7-894
+  status: open
+  resolution_evidence: "platforms/native-host.md new section 3.1 states present_mode Fifo, desired_maximum_frame_latency Some(1) through eframe wgpu_options.surface (egui-wgpu 0.38.0 SurfaceConfig, verified on docs.rs) and texture acquisition inside S4; browser-host.md section 3 refers to it; AC-PLAT-036.1; TEST-PLAT-051; ADR-0921. The REN reference is raised as DEF-REN-R8-616."
+  resolved_by: conv-r8-plat
+  reviewed_by: ""
+  confirm_note: "native-host.md section 3.1 states that rendering/gpu-architecture.md section 6 refers to it; it does not (DEF-REN-R8-616 open). The required resolution of this item includes that REN reference, so the PLAT text asserts a reference that is absent. Close after the reference lands or the sentence is reworded."
+- id: DEF-PLAT-R7-448
+  status: resolved
+  resolution_evidence: "platforms/native-host.md section 7 names egui::Context::request_repaint_after(delay) only; platforms/capability-matrix.md CAP-PLAT-TIMER native cell changed from event loop WaitUntil to request_repaint_after; ADR-0920 section 6."
+  resolved_by: conv-r8-plat
+  reviewed_by: confirm-r8-plat
+- id: DEF-PLAT-R7-454
+  status: resolved
+  resolution_evidence: "types.md sections 1 to 5 validation points; errors.md err:platform.value_too_large and err:platform.value_invalid; AC-PLAT-010.3, AC-PLAT-019.2, AC-PLAT-035.1, AC-PLAT-035.2; TEST-PLAT-048; ADR-0920 section 7."
+  resolved_by: conv-r8-plat
+  reviewed_by: confirm-r8-plat
+- id: DEF-PLAT-R7-906
+  status: resolved
+  resolution_evidence: "platforms/types.md type:ClipboardRequest: Read(ClipboardKind) is the only reading variant, requires host.user; write variants need none; new reads_clipboard classification; boundary-adapters.md section 3.2; AC-PLAT-036.3; TEST-PLAT-053; ADR-0921. The grants.md citation is raised as DEF-SEC-R8-617."
+  resolved_by: conv-r8-plat
+  reviewed_by: confirm-r8-plat
+- id: DEF-PLAT-R7-459
+  status: resolved
+  resolution_evidence: "platforms/capability-matrix.md CAP-PLAT-SCREEN-READER cites (REQ-UI-600, AC-UI-603.2); the malformed REQ-UI-603.2 is gone."
+  resolved_by: conv-r8-plat
+  reviewed_by: confirm-r8-plat
+- id: DEF-PLAT-R7-460
+  status: open
+  resolution_evidence: "PLAT side complete: platforms/types.md type:CapabilityId pattern CAP-PLAT-[A-Z0-9]+(-[A-Z0-9]+)* and one-row-ID rule; TEST-PLAT-042. identifiers.md is not PLAT-writable; the form is already raised as DEF-VER-R7-875 (resolutions/r7-plat.yaml), which stays the owner's item."
+  resolved_by: conv-r8-plat
+  reviewed_by: ""
+  confirm_note: "identifiers.md section 2 still has no CAP-PLAT form (checked), so CAP-PLAT row IDs cannot be registered or checked; the change is owned by DEF-VER-R7-875 (open). The PLAT side (types.md CapabilityId pattern) is accepted. Close when the form is added to identifiers.md."
+- id: DEF-MCP-R8-615
+  documents: [mcp/security.md, platforms/native-host.md]
+  description: "PLAT now names the store of mcp.allow_destructive (platforms/native-host.md section 10.2, host-config.json, default false, ADR-0921). mcp/security.md section 3.2 still says PLAT names it (DEF-PLAT-R7-864) and cites no location, and mcp/_interfaces.md lists the item as open."
+  severity: medium
+  subsystem: MCP
+  required_resolution: "Cite platforms/native-host.md section 10.2 in security.md section 3.2 and mark the mcp/_interfaces.md rows as closed."
+  raised_by: conv-r8-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-REN-R8-616
+  documents: [rendering/gpu-architecture.md, platforms/native-host.md]
+  description: "The presentation configuration (present_mode Fifo, desired_maximum_frame_latency 1, acquisition inside S4) is now stated in platforms/native-host.md section 3.1 (ADR-0921). The REN section that presents the surface (gpu-architecture.md section 6) does not refer to it."
+  severity: medium
+  subsystem: REN
+  required_resolution: "Add a reference to platforms/native-host.md section 3.1 in the presentation text of gpu-architecture.md section 6."
+  raised_by: conv-r8-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R8-617
+  documents: [security/grants.md, platforms/types.md]
+  description: "grants.md section 4.1 step 2 says PLAT names the clipboard read variant. PLAT now names it: ClipboardRequest::Read(ClipboardKind), classified by ClipboardRequest::reads_clipboard (platforms/types.md section 1, AC-PLAT-036.3)."
+  severity: medium
+  subsystem: SEC
+  required_resolution: "Replace the placeholder in grants.md section 4.1 step 2 with ClipboardRequest::Read(_) and cite platforms/types.md section 1."
+  raised_by: conv-r8-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,705 @@
+- id: DEF-PERF-R1-001
+  documents:
+  - performance/techniques-gpu.md
+  - performance/input-to-photon.md
+  - rendering/gpu-architecture.md
+  description: 'The viewport model in PERF is a tile atlas: up to 4 pages of 2048 x 2048 Rgba8Unorm, 32 x 32 slots per page, uploads keyed by FlattenedTileKey, least-recently-drawn slot replacement (techniques-gpu.md
+    sections 2 and 3, ADR-1057, AC-PERF-049.1, AC-PERF-049.2, AC-PERF-050.2, REQ-PERF-049). REN specifies a different viewport. REN section 6 makes the preview one texture of the whole canonical view size,
+    and the GPU cache is a hash-keyed store of whole request inputs with a 256 MiB cap and release after K = 8 preview requests (rendering/gpu-architecture.md sections 5 and 6). REN has no atlas, no slot
+    and no per-tile upload. PERF''s central brush claim (AC-PERF-049.1: 4 tiles and 65 536 bytes uploaded per dab) and its 2048 page limit therefore describe a pipeline that the owner of the GPU adapter
+    does not contain.'
+  severity: critical
+  subsystem: PERF
+  required_resolution: Choose one viewport model and make both documents state it. Either PERF restates REQ-PERF-014, REQ-PERF-025 and REQ-PERF-049 to 050 against REN's whole-view preview and its ContentHash
+    upload unit, or REN adds the tile atlas as a specified feature under its own ADR. Record the choice in an ADR that supersedes ADR-1057 or amends the REN preview rule, and add an acceptance criterion
+    that measures the upload unit the chosen model actually uses.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Adopted the 64x64 tile atlas as the interactive viewport model (ADR-1061; ADR-1057 unchanged). Edited performance/techniques-gpu.md (header, section 2 ordering and staleness, new
+    AC-PERF-049.3), performance/_interfaces.md (REN Consumes row, CI-PERF-06). REN''s gpu-architecture.md section 6 must state the atlas as its display feature: recorded as a cross-area Consumes item, not
+    edited in rendering/.'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-002
+  documents:
+  - performance/input-to-photon.md
+  - editor/aseprite/tools/stroke-model.md
+  - architecture/runtime.md
+  - decisions/ADR-0499.md
+  description: 'input-to-photon.md treats each brush dab as a transition with its own stamps t1 to t4 (''the inline rule applies per dab'', section 2; AC-PERF-051.2 requires each dab''s t3 in its frame).
+    ASE defines a stroke as one command: cmd:draw.stroke carries the whole StrokeInput and ''The write is one history entry'' (stroke-model.md section 3, step 10). ARCH requires every state change to have
+    a recorded command (architecture/runtime.md INV-ARCH-010), and ADR-0499 makes each Edit command one undo entry. PERF never says whether a dab is a qry:draw.preview, an executed partial stroke held in
+    session state, or a command, nor which command closes the stroke, nor how many history entries a stroke creates. Under the ASE model per-dab execution would create one history entry per dab; under the
+    PERF model REQ-PERF-012''s stroke commit would be applied a second time to the same payload.'
+  severity: critical
+  subsystem: PERF
+  required_resolution: Specify the live-stroke model in input-to-photon.md section 2. For each dab state whether it runs as qry:draw.preview or as an execute of a session-held in-progress stroke, what session
+    state holds between dabs, which command closes the stroke, and that undo sees one entry per stroke. Add an acceptance criterion that counts history entries for a 1000-dab stroke (expected one) and one
+    that shows the dab transitions and the REQ-PERF-012 commit of the same payload produce identical pixels.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Live stroke: each dab is qry:draw.preview (no state change, no history entry) and one cmd:draw.stroke on release (ADR-1062). Edited performance/input-to-photon.md sections 1, 2,
+    2.1 (new), 3, 6, 10, 11, 12 and new AC-PERF-051.3 (preview equals commit) and AC-PERF-051.4 (one history entry per stroke). Incremental preview for strokes above 1000 points is a recorded ASE Consumes
+    item.'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-003
+  documents:
+  - performance/parallelism.md
+  - decisions/ADR-1056.md
+  - architecture/contracts.md
+  description: parallelism.md section 1 says core crates have no threads, no thread pool and no rayon, and that 'Core functions are sequential'. Section 2 then says that for fixed_tree_reduce, which is
+    a core function, 'Chunk values may be computed concurrently, one chunk per task' and that pairs within a level 'may be computed concurrently'. AC-PERF-046.1 requires 'the result of the parallel evaluation
+    with 1, 2, 4, 8 and 16 threads' of fixed_tree_reduce, but no crate, function or adapter that performs that parallel evaluation is defined. ADR-1056 places threads only in eidovra-jobs. As written AC-PERF-046.1
+    cannot be built in the core, and the document does not say that the job adapter owns a second implementation of the same tree.
+  severity: high
+  subsystem: PERF
+  required_resolution: State in parallelism.md section 2 that fixed_tree_reduce is sequential in the core. Define a separate parallel evaluator in eidovra-jobs with a stated signature that must perform
+    exactly the applications listed for the same length, restate AC-PERF-046.1 against it, and remove the concurrency sentences from the core description. Close CI-PERF-05 by naming the function in contracts
+    section 10 rule 5.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: fixed_tree_reduce is sequential in the core; fixed_tree_reduce_parallel is the eidovra-jobs evaluator with the same applications (performance/parallelism.md sections 1, 2, 2.1; ADR-1065).
+    AC-PERF-046.1 restated against it; INV-PERF-007 restated; CI-PERF-05 closed.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-004
+  documents:
+  - performance/techniques-incremental.md
+  - performance/budgets-scale.md
+  - architecture/effects-jobs.md
+  - environments/_interfaces.md
+  description: 'PERF budgets scatter and terrain work as jobs: AC-PERF-018.3 (regeneration of affected tiles), AC-PERF-018.4 (''tile jobs running in parallel'', 5000 ms cold scatter of WL-FOR-M) and REQ-PERF-047
+    all depend on tile jobs. The counted-unit table of techniques-incremental.md section 4 and the step bound of REQ-PERF-045 cover only GeneratorEval, CanonicalRender, SimRun, Compile and Validate, which
+    is the JobKind enumeration of effects-jobs.md section 3.2. AC-PERF-045.1 lists WL-GEN, WL-CAN-VIEW, WL-PHY-B, WL-LIB and WL-ASSET-MAX as its reference inputs and no forest or terrain input. environments/_interfaces.md
+    (Contract issue 1) says ENV needs JobKind::ScatterTile and JobKind::TerrainBuild, which ARCH does not define. The step bound and the unit of work for the largest scatter budget are therefore unverifiable
+    against the spec.'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'Add the ENV scatter and terrain job kinds to the table in techniques-incremental.md section 4 with their counted units, add WL-FOR-M and WL-FOR-L and the terrain build to the reference
+    inputs of AC-PERF-045.1, and state in budgets.md section 2 which JobKind list governs. Resolve ENV Contract issue 1 through an ARCH change recorded in an ADR, and cite that ADR from AC-PERF-045.1. Confirm
+    r1: budgets.md section 2 does not state which JobKind list governs the step bound (the required statement is missing), and JobKind::ScatterTile and JobKind::TerrainBuild are still undefined in architecture/effects-jobs.md
+    section 3.2, so the ARCH side of Contract issue 1 is not yet closed by an ARCH change.'
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'performance/techniques-incremental.md section 4: the table now lists all thirteen JobKind variants of architecture/effects-jobs.md section 3.2 with a counted unit, the counter that
+    counts it and a reference input. ScatterTile and TerrainBuild keep the ADR-1068 units (ENV scatter candidate, terrain sample). The other eleven kinds get units in the new decisions/ADR-1070.md. The
+    "ARCH variant pending" wording is removed. AC-PERF-045.1 criterion names the thirteen variants, the reference inputs WL-FOR-M, WL-FOR-L and the terrain build of WL-FOR-M, and cites ADR-1068 and ADR-1070.
+    performance/workloads.md section 3 adds WL-RIG-AUTO, WL-ANI-BAKE and WL-ANI-CURVE, and the WorkloadFamily enum gains Rig and Animation. performance/budgets.md section 2 states that the closed JobKind
+    list of effects-jobs.md section 3.2 governs JOB_STEP_BUDGET_UNITS. ARCH side: effects-jobs.md section 3.2 defines ScatterTile and TerrainBuild (rulings R2.7), so the ENV Contract issue 1 is closed by
+    that ARCH change and ADR-1068. performance/_interfaces.md Consumes rows updated.'
+  resolved_by: integ-r2-perf
+  reviewed_by: confirm-r2-perf
+- id: DEF-PERF-R1-005
+  documents:
+  - performance/measurement.md
+  - performance/budgets-interactive.md
+  - decisions/ADR-1052.md
+  description: REQ-PERF-061 defines the budget verdict only as 'the median over three runs of the run-level p95'. AC-PERF-011.1 sets a p99 bound (50.0 ms on HW-A), and ADR-1052 says the bound is 'p95 for
+    every bound, and additionally p99 for the brush latency tail'. AC-PERF-061.1 and the verdict rule do not cover p99, and RunRecord and BenchmarkSummary give no field that the verdict reads for p99. AC-PERF-011.1
+    therefore has no defined pass condition.
+  severity: high
+  subsystem: PERF
+  required_resolution: State in measurement.md section 6 the verdict rule for p99 bounds (for example the median over three runs of the run-level p99, with the same nearest-rank definition). Extend AC-PERF-061.1
+    with synthetic triples for p99, and name the field of RunRecord or BenchmarkSummary that feeds it.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: p99 verdict defined as the median over three runs of the run-level p99 read from BenchmarkSummary.p99 (performance/measurement.md section 6, AC-PERF-061.1 extended with 1000 p99 triples;
+    ADR-1067).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-006
+  documents:
+  - performance/measurement.md
+  description: 'AC-PERF-062.2 requires that, over 200 pairs of run sets from one build, the regression rule reports at most 5 of 200 as regressions, and states the expected rate as 2.5 %. A correct rule
+    with an expected rate of 2.5 % gives a count distributed as Binomial(200, 0.025), with mean 5. P(count <= 5) is about 0.62, so a correct implementation fails this criterion about 38 % of the time. The
+    pairs are also not independent draws from a known distribution: AC-PERF-062.2 builds them by bootstrap resampling of one recorded set, which tests the resampling scheme rather than the gate.'
+  severity: high
+  subsystem: PERF
+  required_resolution: 'Replace the count threshold with a stated exact test: fix the seed and sample size, derive the acceptance count from the binomial tail at a stated significance level, or drop the
+    rate claim and test the one-sided interval rule on synthetic distributions with known medians. Name the stream that generates the 200 pairs.'
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'AC-PERF-062.2 replaced in performance/measurement.md: 200 synthetic pairs from one known distribution by stream perf.gate.falsealarm, at most 11 regressions, P(count above 11) =
+    0.49 % at the 2.5 % design rate; TEST-PERF-039 updated; ADR-1067.'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-007
+  documents:
+  - performance/input-to-photon.md
+  - performance/budgets-interactive.md
+  - decisions/ADR-1058.md
+  - rendering/gpu-architecture.md
+  description: input-to-photon.md section 1 defines t4 as the return of the present call and calls it the photon proxy. Section 3 bounds the chain at 30.2 ms, assuming one frame of wait and 8.0 ms of paint
+    before present. PERF does not fix the surface present mode, the maximum frame latency of the swapchain (wgpu exposes this as desired_maximum_frame_latency), or whether acquiring the next swapchain texture
+    blocks inside the S4 interval. A present call can return while its image is still queued behind earlier frames, so the proxy can meet 33.3 ms while the dab reaches the panel one or more frames later.
+    ADR-1058 states that the one-frame assumption holds, but nothing in the spec fixes the configuration that makes it hold. AC-PERF-011.1 therefore does not determine what is measured.
+  severity: high
+  subsystem: PERF
+  required_resolution: Fix in input-to-photon.md the swapchain configuration (present mode, maximum frame latency, and the owner of each value in REN or PLAT), state whether texture acquisition is inside
+    S4, and add an acceptance criterion that measures a value tied to displayed pixels (for example the frame index at which the dab first appears in a captured frame) or states the fixed latency model
+    with its constant. Record the chosen proxy in ADR-1058.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Presentation configuration fixed (Fifo, desired_maximum_frame_latency 1, acquire inside S4) in performance/input-to-photon.md sections 1, 1.1, 3 and ADR-1064; photon model bound 46.9
+    ms stated as a model, not a measurement; new AC-PERF-011.4 (acquire wait 2.0 ms p95, performance/budgets-interactive.md).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-008
+  documents:
+  - performance/input-to-photon.md
+  - performance/_interfaces.md
+  - architecture/contracts.md
+  - decisions/ADR-1058.md
+  description: contracts.md section 14 says 'Expensive pure work ... runs as a job'. input-to-photon.md section 2 flattens up to four 64 x 64 tiles inside transition, and AC-PERF-012.1 and AC-PERF-015.3
+    run stroke commit and whole-canvas fill inside transition with bounds of 50 ms and 200 ms. CI-PERF-03 asks the architect to amend section 14, but no ADR amends contracts section 14, and ADR-1058 does
+    not. Under contracts section 17 and the document rules, the conflict is a deficiency of this document until an ADR records a change to the contract. REQ-PERF-011 depends on the inline flatten, so the
+    33.3 ms bound rests on the unresolved conflict.
+  severity: high
+  subsystem: PERF
+  required_resolution: Either record an ADR that amends contracts section 14 to allow bounded inline pure work with a named constant for each owner that uses it, and cite that ADR from input-to-photon.md
+    section 2; or move the inline flatten to a job and restate REQ-PERF-011 with the frame that a job result adds. Close CI-PERF-03 with the chosen ADR.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: ADR-1063 amends contracts section 14 for bounded inline pure work with a named constant (INLINE_FLATTEN_TILES_MAX, UI_INLINE_TXN_COMMANDS_MAX in performance/budgets.md section 2);
+    performance/input-to-photon.md section 2 cites it; CI-PERF-03 closed.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-009
+  documents:
+  - performance/memory.md
+  - editor/aseprite/tools/stroke-model.md
+  - decisions/ADR-0499.md
+  - decisions/ADR-1060.md
+  description: 'memory.md section 2.2 defines retained(H) as the bytes of allocations ''reachable from any undo entry, and not reachable from the current state'', counted ''by an allocation registry that
+    records addresses and sizes''. A registry of addresses cannot answer reachability: the harness would have to traverse the persistent node graph of every undo entry and of the current state, and the
+    spec does not describe that traversal or the access it needs. AC-PERF-023.3 then states that retained(H) equals the sum over strokes of new_tiles x tile_bytes + new_nodes x node_bytes + payload, with
+    zero difference. That closed form counts tiles a stroke creates even when they are still in the current state, which the definition excludes. It also does not say whether an undo entry holds pre-stroke
+    or post-stroke tiles, and that choice decides which allocations are retained. ADR-0499 says undo ''restore[s] stored states exactly'' but does not fix the entry representation.'
+  severity: high
+  subsystem: PERF
+  required_resolution: Fix in PER and PERF the undo entry representation (pre-image or post-state per stroke). Derive the closed form from it, and define retained(H) as a stated traversal of the stored
+    representation with its inputs, output and cost. Replace the registry sentence in memory.md section 2.2 with that procedure, and correct AC-PERF-023.3 so that the closed form excludes allocations also
+    reachable from the current state.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Undo entries hold pre-state roots and redo entries post-state roots; retained(H) is a reachability walk (performance/memory.md section 2.2; ADR-1069). AC-PERF-023.3 restated as agreement
+    with a reference walk plus the closed form as an upper bound.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-010
+  documents:
+  - performance/workloads.md
+  - synthesis/language/types.md
+  - architecture/contracts.md
+  - performance/budgets-scale.md
+  description: The WL-GEN formula (workloads.md section 3) draws each of 950 nodes' operations from SYN's arithmetic class, with operands from the previous layer, and never states that the reference graph
+    evaluates without error. Under mul the magnitude of a layer roughly squares relative to the layer before, so values can exceed the f64 range within about ten layers. Contracts section 10 rule 4 forbids
+    storing infinity and requires a typed error, and synthesis/language/types.md section 7 makes overflow and division by zero err:generator.arithmetic. If evaluation errors, the fixture fails (workloads.md
+    section 6), and AC-PERF-017.1, AC-PERF-018.1 to 018.2, AC-PERF-043.2 and AC-PERF-044.1 measure nothing valid.
+  severity: high
+  subsystem: PERF
+  required_resolution: State the expected result of WL-GEN (a finite value and no GenError), and either restrict the operation draw to a class that stays in range or give the bounds of the operand values.
+    Record the node count, the evaluated output hash and the error-free status in the manifest, and make AC-PERF-017.1 refuse a run whose evaluation returns an error.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: WL-GEN operations restricted to add, sub, min and max on Scalar operands, so every value stays finite (magnitude at most 6.125 * 2^19); manifest records error_free (performance/workloads.md
+    WL-GEN row); AC-PERF-017.1 refuses a run whose evaluation returns GenError (performance/budgets-scale.md).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-011
+  documents:
+  - performance/memory.md
+  - performance/budgets-interactive.md
+  - decisions/ADR-0005.md
+  - architecture/contracts.md
+  description: ADR-0005 and contracts section 14 say each browser worker is an instance of the same wasm module, with its own linear memory. memory.md section 10 says the browser harness samples the byte
+    length of WebAssembly.Memory, and AC-PERF-024.3 bounds 'the peak non_derived_bytes (wasm linear memory)' at 1 GiB on HW-C-GPU and HW-C-GL. Only the main-thread memory is named, so the linear memories
+    of up to BROWSER_WORKERS_MAX = 4 worker instances are outside every browser memory criterion, and the browser footprint can exceed the 1 GiB bound by a multiple. INV-PERF-004 and TEST-PERF-024 do not
+    cover worker instances.
+  severity: high
+  subsystem: PERF
+  required_resolution: Define the browser memory account as the sum of the main-thread and all worker WebAssembly.Memory byte lengths, sampled at one named point, in memory.md sections 1 and 10. Restate
+    AC-PERF-024.3 on that sum, and record the worker count in the workload manifest. If the bound is meant per instance, state a separate per-worker constant and its criterion.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Browser memory account is the sum over the main-thread and all worker WebAssembly.Memory lengths (performance/memory.md sections 1 and 10); AC-PERF-024.3 restated; RunRecord.workers
+    added (performance/measurement.md section 9).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-012
+  documents:
+  - performance/techniques-gpu.md
+  - performance/memory.md
+  - rendering/gpu-architecture.md
+  - rendering/gpu-shaders.md
+  description: techniques-gpu.md section 1 says the instance record 'is the ENV InstanceSet entry ... 108 bytes per instance', and AC-PERF-025.2 bounds 90 000 instances of 108 bytes at 128 MiB. REN's UploadKind::Instances
+    and the per-instance vertex record are 112 bytes (world matrix, normal matrix, index and padding), and REN bounds the instance count at 100 000 per render. REN's GPU cache is capped at 256 MiB (gpu-architecture.md
+    section 5). PERF sets 128 MiB for viewport resources and for instance buffers (AC-PERF-025.1, AC-PERF-025.2) without referring to REN's cap. The two specifications give different sizes for the same
+    GPU object and different caps for the same cache.
+  severity: medium
+  subsystem: PERF
+  required_resolution: State in techniques-gpu.md that the GPU instance record is 112 bytes (REN) and that the domain InstanceSet record is 108 bytes (ENV). Restate AC-PERF-025.2 on the GPU record size,
+    and reconcile the 128 MiB criteria with REN's 256 MiB cache by saying which bound governs which resource.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: GPU instance record stated as 112 bytes (REN UploadKind::Instances) against the 108-byte domain record (performance/techniques-gpu.md section 1); AC-PERF-025.2 restated on 112-byte
+    records and four classes; the two 128 MiB bounds sum to REN's 256 MiB cap.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-013
+  documents:
+  - performance/hardware.md
+  description: hardware.md section 3 gives HW-A as '8 physical cores (16 threads)' and states that 'The class values are normative. A machine that differs in any row is not an instance of the class, even
+    when it is faster.' Section 8 states 'A machine with more cores than the class minimum passes the probe', and CpuSpec uses physical_cores_min. AC-PERF-001.1 requires an unmatched verdict when the cores
+    field differs. Under section 8 a 16-core machine both passes and fails the probe, so the rule for the cores row is undetermined.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Choose equality or a floor for the cores row. If equality, delete the sentence in section 8, drop physical_cores_min, and state the thread count as an exact row. If a floor, say so
+    in section 3 and change AC-PERF-001.1 so that the extra-cores case passes. Make CpuSpec match the rule.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Core-count row is an equality: physical_cores replaces physical_cores_min; section 8 sentence and the index edge case rewritten (performance/hardware.md sections 2, 3, 8; performance/index.md
+    section 14).'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-014
+  documents:
+  - performance/measurement.md
+  - performance/budgets-scale.md
+  - performance/memory.md
+  - performance/budgets-interactive.md
+  description: 'AC-PERF-060.2 and AC-PERF-061.1 say each verdict is the median of three independent process runs. Several criteria use n as a count of runs of the benchmark: AC-PERF-029.2 ''over n = 5 runs'',
+    AC-PERF-023.2 ''n = 5 runs'', AC-PERF-015.4 and AC-PERF-023.1 ''n = 10 runs'', AC-PERF-015.2 ''n = 30 runs''. For n = 5 samples the nearest-rank p95 is the maximum, so the verdict rests on the single
+    slowest sample. AC-PERF-010.1 uses ''n = 20 process launches'' without saying whether that is per run or in total. The unit of n is not defined for these criteria.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: Define n once in measurement.md section 2 as samples per run, state how many runs each verdict uses, and restate every criterion whose n names runs in those terms. State the minimum
+    n for each percentile the criteria use (p95 needs at least 20 samples for the nearest-rank value to be other than the maximum).
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Meaning of n defined once in performance/measurement.md section 2.1 (samples per run for events, runs for whole-run quantities, minimum counts 20 for p95 and 100 for p99); AC-PERF-010.1
+    wording fixed; ADR-1067.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-015
+  documents:
+  - performance/measurement.md
+  - decisions/ADR-1052.md
+  description: REQ-PERF-062 defines a regression 'against a recorded baseline', and REQ-PERF-064 fails the stack on a regression. measurement.md does not say where a baseline is stored, which run set becomes
+    the baseline, how the baseline is replaced after a change that is intentionally slower, what happens on the first run for a new class or workload, or how a baseline with a different manifest_hash is
+    handled beyond section 11's 'Missing'. Without an update rule, a legitimate change that trades speed for correctness fails the stack until a bound or baseline is edited by hand, and ADR-1052 forbids
+    silent relaxation.
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'Add a baseline section to measurement.md: the storage location and key (benchmark, class, manifest_hash), the accepted-update procedure (a recorded decision that names the change
+    and replaces the baseline), the first-run rule (verdict Missing until an explicit command records the baseline), and the fields of the regression report.'
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Baseline rules added in performance/measurement.md section 6.1 (key, first run Missing, accepted update only with a decision identifier, prior baseline kept); AC-PERF-062.3 added;
+    TEST-PERF-039 updated; ADR-1067.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-016
+  documents:
+  - performance/measurement.md
+  - performance/input-to-photon.md
+  - architecture/runtime.md
+  description: AC-PERF-063.1 allows clock reads only in the harness crate, 'the boundary timing module of each platform adapter' and 'the runtime's wake-up adapter'. input-to-photon.md section 1 takes stamps
+    t0 at host event delivery, t1 after event-to-command in the UI handler, t2 after transition in the runtime, t3 after the upload in eidovra-gpu, and t4 after present. The UI handler and the GPU adapter
+    are not in the allowed list, and the spec does not say where the stamps are written or whether they exist in the production build. Stamps stored in AppState would put clock values into domain state,
+    which contracts section 8 forbids.
+  severity: medium
+  subsystem: PERF
+  required_resolution: 'Name the module that takes each stamp, add those modules to AC-PERF-063.1''s allowed list, state that stamps are written only to the boundary record and never to AppState or the
+    command stream, and state whether stamping is compiled only in the harness build (a feature flag) or in every build. Confirm r1: the stamp t2 is taken by the runtime after the query returns (performance/input-to-photon.md
+    section 1), but the module that takes t2 is not named and is absent from the allowed list of AC-PERF-063.1, which names only the runtime wake-up adapter.'
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'performance/measurement.md REQ-PERF-063 and AC-PERF-063.1 name every module that takes a stamp or reads a clock: the eidovra-bench harness; the event-delivery timing modules of eidovra-platform-native
+    and eidovra-platform-web (t0); the input-translation module of eidovra-ui (t1); the dispatch loop and wake-up adapter of eidovra-runtime (t2, taken immediately after the preview query returns); and
+    the timing module of eidovra-gpu (t3, and t4 at the return of present). performance/input-to-photon.md section 1 states that stamps are written only to the stamp record that the eidovra-bench harness
+    holds, never to AppState, a Command or an Effect (contracts section 8), and that stamp code is compiled only under feature perf-stamps, which only the harness build enables, so a release build has zero
+    stamp reads.'
+  resolved_by: integ-r2-perf
+  reviewed_by: confirm-r2-perf
+- id: DEF-PERF-R1-017
+  documents:
+  - performance/memory.md
+  - performance/budgets.md
+  - requirements/source-brief.md
+  description: 'REQ-PERF-024 is titled ''Total memory'' and bounds only non-derived memory (1.5 GiB native, 1 GiB wasm). memory.md section 1 says ''No requirement bounds the sum of the three pools; each
+    pool is bounded separately''. The source brief section 18 asks for a memory-usage budget and the budget index lists ''Total memory''. A running application therefore has no bound on its combined footprint:
+    non-derived up to its limit, derived up to 1 GiB, and GPU up to its cap.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: Add a requirement that bounds the sum of non_derived_bytes, derived_bytes and gpu_bytes for each class, with a stated constant and an acceptance criterion, or rename REQ-PERF-024
+    and state in the budget index that the combined total is not bounded and why.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Implied combined ceiling stated: 2.75 GiB native and 1.5 GiB browser (performance/memory.md section 1; performance/index.md section 15 and budgets index); REQ-PERF-024 renamed to
+    non-derived memory in memory.md and budgets.md.'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-018
+  documents:
+  - performance/memory.md
+  description: memory.md section 1 defines non_derived_bytes as 'peak working set minus derived.total_bytes at the same instant', and then says PeakWorkingSetSize is 'sampled at the end of each measured
+    run'. A peak is a maximum over the process lifetime (including startup and the open of WL-SPR-A), and derived.total_bytes at the end of the run is not its value at the peak instant. The subtraction
+    therefore combines two instants. Section 10 also counts driver allocations inside non_derived_bytes, although they are not part of the domain pool.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Define non_derived_bytes as the value at one named instant, or as the maximum over the measured window of working set minus derived bytes computed at each sample. State the counter
+    and the window, and say whether driver allocations are inside the bound. Restate AC-PERF-024.1 and AC-PERF-024.2 on that definition.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: non_derived_bytes defined as the maximum over sample points of working set minus derived bytes at the same point; PeakWorkingSetSize and VmHWM replaced by WorkingSetSize and VmRSS
+    samples; driver allocations stated as inside the bound (performance/memory.md sections 1 and 10).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-019
+  documents:
+  - performance/input-to-photon.md
+  - performance/budgets-interactive.md
+  - editor/aseprite/tools/stroke-model.md
+  description: REQ-PERF-011 and AC-PERF-011.1 to 011.3 bound one 16 px round dab. A dab that touches more than INLINE_FLATTEN_TILES_MAX = 4 tiles goes to a job (input-to-photon.md section 2). ASE allows
+    brush diameters from 1 to 256 px (stroke-model.md section 6). A dab of diameter above 64 px can touch nine or more tiles, so it takes the job path, and no budget or workload covers it. The brush bounds
+    therefore hold only for a small part of the brush range that ASE permits.
+  severity: medium
+  subsystem: PERF
+  required_resolution: State the brush diameters for which REQ-PERF-011 holds (for example diameter at most 64 px, which touches at most four tiles), add a workload and a p95 bound for the job path at the
+    largest diameter, and name the owner of any inline limit for larger brushes.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Inline limit stated: round dabs of diameter at most INLINE_DAB_DIAMETER_PX_MAX (64 px, at most four tiles) in REQ-PERF-011 (performance/budgets-interactive.md) and input-to-photon.md
+    section 2; AC-PERF-011.5 and WL-DAB-LRG (performance/workloads.md) give the job-path bound for 256 px.'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-020
+  documents:
+  - performance/techniques-gpu.md
+  - performance/input-to-photon.md
+  - performance/techniques-incremental.md
+  description: techniques-gpu.md section 2 says a pending tile shows 'its previous content' 'for at most the frames the cap requires'. The cap requires ceil(pending bytes / 4 MiB) frames only if no new
+    tiles join the queue and low-priority tiles are not starved, and the spec guarantees neither. Section 11 says users 'see the previous pixels for one or two frames at most', with no criterion behind
+    it. input-to-photon.md section 10 says a job-path dab shows the previous content 'for the job's duration', and no criterion bounds job completion time for the reference inputs. No acceptance criterion
+    verifies staleness.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Add an acceptance criterion that bounds the frames a tile can remain stale as a function of the pending count and the cap, a starvation rule for lower-priority tiles, and a bound
+    on job-path staleness for the reference workloads. Remove the unbacked 'one or two frames' sentence or cite the criterion that backs it.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: TILE_STALE_FRAMES_MAX = 4 (performance/budgets.md section 2); age-first ordering (performance/techniques-gpu.md section 2); AC-PERF-049.3 staleness bound replaces the unbacked one-or-two-frames
+    sentence; job-path bound from AC-PERF-011.5.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-021
+  documents:
+  - performance/budgets-interactive.md
+  - performance/budgets-scale.md
+  - architecture/runtime.md
+  - performance/techniques-gpu.md
+  description: 'Several inline transitions run on the native frame loop: stroke commit 50 ms p95 (AC-PERF-012.1), whole-canvas fill 200 ms (AC-PERF-015.3), set-duration transaction 20 ms (AC-PERF-016.4),
+    100-update scene transaction 50 ms (AC-PERF-022.3), and a 2000 ms transaction of 4096 commands (AC-PERF-028.1, measured in the headless host). runtime.md section 6.1 applies inbox commands inside the
+    eframe update call. REQ-PERF-014 bounds frame intervals only in steady state, and the only stall bound (AC-PERF-026.3) is browser-only. A native user can therefore see unbounded frame stalls from these
+    commands, and a 2000 ms transaction submitted through the native MCP path would freeze the UI.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: State for each inline command class the maximum main-thread stall on each native class, add a native frame-stall criterion analogous to AC-PERF-026.3, and state which MCP transactions
+    run on the UI thread and which run in the headless host. Where a stall is not acceptable, move the command to a job and restate its bound.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: New AC-PERF-014.5 bounds native frame intervals for the four inline commands and the 100-sub-command transaction limit (UI_INLINE_TXN_COMMANDS_MAX in performance/budgets.md section
+    2); transactions above it run in the headless host or as a job (performance/_interfaces.md Consumes, MCP).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-022
+  documents:
+  - performance/memory.md
+  description: REQ-PERF-031 states that 'a job whose measured peak exceeds its declared peak is a failure of the owner's test', but memory.md section 3 gives no procedure for measuring a job peak. The counting
+    allocator and registry are described in section 2.2 for undo retention only, and AC-PERF-031.1 tests refusal before allocation, not measured-against-declared peaks. The measured-peak rule has no test
+    that could fail.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Add the measurement procedure to memory.md section 3 (a counting allocator per job, the attribution of live bytes to the job id, and the sampling points), and add an acceptance criterion
+    that compares measured and declared peaks for each reference job with a stated tolerance.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Measured job peak procedure added (performance/memory.md section 3.1: counting allocator attributed per job id, sampled at step boundaries); AC-PERF-031.2 compares measured and declared
+    peaks for the render jobs.'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-023
+  documents:
+  - performance/techniques-structural.md
+  - performance/memory.md
+  description: AC-PERF-040.3 bounds the bytes newly allocated by a WL-STK commit at touched x 16 384 + path_nodes x node_size + 4096. path_nodes is not defined in the criterion, the constant 4096 is not
+    derived, and the stroke payload (10 000 points) is not counted, although memory.md section 2.1 includes command_payload_bytes in a commit's retained cost. A 10 000-point payload is far larger than 4096
+    bytes, so the criterion either fails by construction or excludes a cost that the spec says is retained.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Define path_nodes and node_size by reference to memory.md section 2.1, derive the 4096 constant from a stated header size or add a payload term, state whether the boundary-built payload
+    belongs to the commit's allocations, and restate AC-PERF-040.3 with that term.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: AC-PERF-040.3 now defines path_nodes, node_size and payload_bytes and counts the stroke payload; the unexplained constant 4096 is removed (performance/techniques-structural.md section
+    1).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-024
+  documents:
+  - performance/workloads.md
+  description: Several workload formulas cannot be reproduced from the text. WL-SPR-I gives the tile pixel index as 1 + draw_u64 mod 255 and the palette as draw_u64(palette_stream, k) without naming the
+    stream index or defining palette_stream. WL-LRG uses i and j both as tile coordinates (0 <= i, j < 64) and as the pixel index inherited from WL-SPR-A, so its pixel index is undefined. WL-STK and WL-UNDO-*
+    use draw values without an index. workloads.md section 2 requires the content hash to follow from the formula, so AC-PERF-003.1 cannot be met for these workloads until every draw index is written out.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Write each draw as draw_u64(stream, index) with the index formula and the stream string spelled out, define palette_stream, rename the pixel index of WL-LRG so it does not reuse i
+    and j, and record a golden content hash for each workload in the manifest so replay can check the formula.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Draw indices written out in performance/workloads.md: WL-SPR-I palette and pixel draws, WL-LRG pixel index p distinct from tile coordinates, WL-MCP stroke points, WL-GEN operation
+    index; manifest records content_hash from the first HW-A build (section 2).'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-025
+  documents:
+  - architecture/contracts.md
+  - performance/_interfaces.md
+  description: PERF defines its own types (BudgetConstant, HardwareClass with CpuSpec and related records, WorkloadManifest, ReferenceWorkload, WorkloadFamily, MemoryAccount, ReductionTree, FlattenedTileKey,
+    RunRecord, BenchmarkSummary, Verdict), but contracts.md section 9.2 has no PERF row, and section 17 rule 1 forbids defining a type outside the ownership of section 9. The index records this as CI-PERF-02
+    and asks for a decision, but the conflict remains. Under the document rules it is a deficiency of this document until an ADR records the change.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Record an ADR that adds PERF to contracts section 9.2 with the listed types, or moves them under ARCH or DATA, and cite it from performance/_interfaces.md CI-PERF-02. Until then,
+    state the open contract conflict in performance/index.md section 5.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: ADR-1066 adds the PERF row to contracts section 9.2 with the listed types; performance/_interfaces.md CI-PERF-02 closed.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-026
+  documents:
+  - performance/budgets-scale.md
+  - performance/_interfaces.md
+  description: 'AC-PERF-021.2 requires ''a listing or name-search query over the 1000 assets of WL-LIB (the query owner''s qry: namespace)'' to take at most 100 ms. No qry identifier is named, and the parameters
+    and expected result count are not given, so the criterion does not say which query runs. It is not verifiable as written.'
+  severity: medium
+  subsystem: PERF
+  required_resolution: Name the query identifier, its parameters (name pattern and page size) and the expected result count for WL-LIB, and list it in the Consumes table of performance/_interfaces.md under
+    its owner.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: AC-PERF-021.2 names qry:asset.list (DATA) with parameters (project, document) and the 1000-row result; name search removed (performance/budgets-scale.md section 5; performance/_interfaces.md
+    Consumes DATA).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-027
+  documents:
+  - performance/workloads.md
+  - performance/index.md
+  - requirements/source-brief.md
+  description: The source brief's forest scenario (source-brief.md section 13) asks for a forest of 'trees, bushes, flowers, grass, rocks, terrain, water, atmospheric effects, and interactive creatures'.
+    workloads.md defines WL-FOR-S, M and L as trees, bushes and rocks plus field patches. Flowers, grass blades, water and creatures are not in any forest workload, and the spec does not say whether field
+    patches carry grass. performance/index.md section 2 nevertheless lists large forests as in scope, so the brief's forest is only partly measured.
+  severity: medium
+  subsystem: PERF
+  required_resolution: Add ground-cover (grass, flowers) and water workloads with exact counts and budgets, or state in workloads.md that field patches are the grass workload and give their instance count
+    in the manifest. State explicitly that any element not measured is out of scope and why.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: performance/workloads.md section 3.1 states which elements version 1 does not measure (flowers, grass blades, water, atmospheric effects, creatures) and that field patches are not
+    a grass workload; performance/index.md section 2 narrowed accordingly.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-028
+  documents:
+  - performance/workloads.md
+  description: WL-STK's brush is defined as 'as editor/aseprite/tools/brush.md defines'. That file does not exist. The editor/aseprite/tools directory has stroke-model.md, ink-modes.md, pencil-eraser-spray.md
+    and the other tool files, but no brush.md, so the workload's brush parameters cannot be resolved from the reference.
+  severity: low
+  subsystem: PERF
+  required_resolution: Point WL-STK to the file that actually defines the round brush, or state its parameters (diameter, hardness, opacity, ink) in the workload row. Correct the reference.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: WL-STK brush parameters stated in its row (diameter 16 px, hardness 100 %, opacity 255, simple paint ink); the reference to the non-existent brush.md removed (performance/workloads.md).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-029
+  documents:
+  - performance/memory.md
+  - environments/limits.md
+  description: memory.md section 6 gives terrain build memory as 5 x MAX_TERRAIN_SAMPLES bytes, 'about 5 MiB at the 262 144 samples of WL-FOR-*'. 5 x 262 144 = 1 310 720 bytes, which is 1.25 MiB. The same
+    arithmetic error is in environments/limits.md section 6. The stated figure overstates the terrain build by four times, which is conservative but wrong.
+  severity: low
+  subsystem: PERF
+  required_resolution: Correct the figure to 1.25 MiB in memory.md section 6, and correct the matching ENV row in environments/limits.md section 6, or state the per-sample byte count that yields 5 MiB.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Terrain build memory corrected to 1 310 720 bytes (1.25 MiB) in performance/memory.md section 6; the matching limits.md figure is a recorded ENV Consumes correction in performance/_interfaces.md.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-030
+  documents:
+  - performance/budgets-scale.md
+  - performance/budgets-interactive.md
+  - requirements/index.md
+  description: AC-PERF-029.3 is classed exact but has a 1000 ms p95 time bound with zero tolerance, which is an approximate criterion under identifiers.md section 4. AC-PERF-026.3 is classed exact but is
+    a frame-timing measurement on a live browser, with no sample count or clock stated. The classes do not match the criteria.
+  severity: low
+  subsystem: PERF
+  required_resolution: Split AC-PERF-029.3 into an approximate criterion for the time bound and an exact criterion for zero job steps. Restate AC-PERF-026.3 with its sample count and clock and classify
+    it approximate, or give the exact count rule and state the measurement.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: AC-PERF-029.3 split into an approximate time criterion (029.3) and an exact zero-step criterion (029.4); AC-PERF-026.3 restated as an exact count of frames above 50.0 ms with clock
+    and frame count (performance/budgets-interactive.md section 7).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-031
+  documents:
+  - performance/budgets.md
+  description: AC-PERF-030.1 says each of the 11 rows of budgets.md section 3 maps to at least one TEST-PERF identifier or to an AC of this subsystem. The row for editor/aseprite/selection/_interfaces.md
+    states 'PERF adds no time bound', so it maps to no test and no criterion. The 11-of-11 count is true only because that row is exempted by its own wording.
+  severity: low
+  subsystem: PERF
+  required_resolution: Either add a TEST-PERF identifier that checks the ASE selection limits are enforced before work starts, or state in AC-PERF-030.1 which rows are exempt and why, and count them separately.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: AC-PERF-030.1 counts ten mapped rows and one exempt row; new AC-PERF-030.2 verifies the exemption (performance/budgets.md section 3).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-032
+  documents:
+  - performance/budgets-interactive.md
+  - performance/tests.md
+  description: AC-PERF-016.1 seeks to 'a uniformly random frame' without naming the stream, and TEST-PERF-010 says 'seeded stream' without naming it. AC-PERF-016.2 counts 'missed presentation' frames, but
+    the scheduled presentation time that defines a miss is not defined. Neither criterion can be reproduced from the text.
+  severity: low
+  subsystem: PERF
+  required_resolution: Name the seed stream and its index for the seek frames, and define a missed presentation (for example the present call starting more than one frame interval after its scheduled time)
+    with its clock.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Seek frames drawn by stream perf.seek (AC-PERF-016.1); a missed presentation defined as a present call starting more than one frame interval after its slot start (AC-PERF-016.2, performance/budgets-interactive.md
+    section 5).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-033
+  documents:
+  - performance/parallelism.md
+  - requirements/identifiers.md
+  description: The heading 'type:ReductionTree' defines a function (pub fn fixed_tree_reduce) rather than a type. identifiers.md section 4 requires a type entry to carry a Rust block and an owner for a
+    data type, so the kind of the identifier does not match its content.
+  severity: low
+  subsystem: PERF
+  required_resolution: Rename the entry to a function identifier that the identifiers document accepts, or define the ReductionTree data type that the function uses, and keep the function under it.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: type:ReductionTree is now a data type (Rust struct with pub n and pub chunk_len) and fixed_tree_reduce is a function over it (performance/parallelism.md section 2).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-034
+  documents:
+  - performance/measurement.md
+  - performance/hardware.md
+  description: The idle and load gates (AC-PERF-002.1 and AC-PERF-002.2) are written as 'at most 10 % of the logical core count times 100 %' and '25 % of the logical core count times 100 %'. The units mix
+    a percentage of a total with a count, so the threshold is 160 percentage points on HW-A but reads as a count. The gate also does not say whether benchmark child processes count as the benchmark or as
+    competing load.
+  severity: low
+  subsystem: PERF
+  required_resolution: Write each gate as a percentage of total capacity in percentage points of one logical core times the logical core count, give the HW-A value in the criterion, and state which process
+    tree counts as the benchmark.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Idle and load gates stated as percentages of total capacity with HW-A values of 160 and 400 percentage points, and the benchmark process tree defined (performance/hardware.md AC-PERF-002.1
+    and AC-PERF-002.2; performance/measurement.md section 5).
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-035
+  documents:
+  - performance/measurement.md
+  - decisions/ADR-1053.md
+  description: ADR-1053 says 'A 5 % change that is within noise is reported as Warn only'. measurement.md section 9 says Warn is used for 'a regression whose change is below the noise threshold of section
+    5 but whose interval moved'. 'Interval moved' is not defined, so the two statements do not fix when Warn is reported.
+  severity: low
+  subsystem: PERF
+  required_resolution: Define 'interval moved' precisely in measurement.md section 9 (for example the intervals overlap and the new median exceeds the baseline median), and make ADR-1053 use the same condition.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: Warn condition defined in performance/measurement.md section 9 as a median change of at most 5 % with disjoint 95 % intervals; ADR-1067 records the same condition.
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-PERF-R1-036
+  documents:
+  - performance/memory.md
+  description: memory.md cites MAX_FRAGMENTS_PER_PIXEL (section 3) and MAX_TILES_PER_BUFFER (section 9) as named limits, but neither has a definition in the files checked. MAX_TILES_PER_BUFFER appears only
+    as prose in ADR-0350 and raster files, and MAX_FRAGMENTS_PER_PIXEL appears in memory.md and rendering text without a definition heading. A criterion that depends on an undefined limit cannot be checked
+    against its owner.
+  severity: low
+  subsystem: PERF
+  required_resolution: Cite the defining identifier (owner file and heading) for each named limit in memory.md, or ask the owner to define it. Keep the numeric value in the citing sentence only if the owner
+    defines the same value.
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'Named limits cited to their defining files: MAX_FRAGMENTS_PER_PIXEL (rendering/output-outlines-transparency.md section 4.1) and MAX_TILES_PER_BUFFER (raster/pixel-buffer.md) in performance/memory.md
+    sections 3 and 9; performance/_interfaces.md Consumes rows updated.'
+  resolved_by: fix-r1-perf
+  reviewed_by: confirm-r1-perf
+- id: DEF-VER-R1-001
+  documents:
+  - verification/performance.md
+  - performance/measurement.md
+  - architecture/crate-graph.md
+  description: 'verification/performance.md defines a second measurement and regression protocol for the same budgets, and it conflicts with performance/measurement.md on each rule. Sampling: 25 samples
+    after 3 warm-up invocations (VER AC-VER-017.1) against 120 warm-up and 600 measured frames, or 20 discarded events, in PERF. Statistic: median, MAD and nearest-rank p95 with no bootstrap, against bootstrap
+    intervals and three runs. Regression: 10 % and 3 x MAD, requiring two consecutive rounds, against 5 % and disjoint 95 % intervals in one comparison. Busy-machine guard: 0.20 CPU busy fraction for 1
+    s, against the 10 % and 25 % gates of PERF REQ-PERF-002. Clock placement: the perf binary of eidovra-conformance, which crate-graph.md lists as dev-dependency only, against the harness crate eidovra-bench
+    that PERF proposes and crate-graph.md does not contain. VER section 1 says the budgets belong to PERF while section 2 sets how they are measured, so the gate''s thresholds are not determined.'
+  severity: high
+  subsystem: VER
+  required_resolution: Make performance/measurement.md the only measurement and regression protocol. In verification/performance.md keep only the output-hash check and the cache checks, which PERF does
+    not define, and replace sections 2 and 3 with a reference to PERF's protocol. Name the crate that holds the harness, and reconcile crate-graph.md with it (register eidovra-bench, or move the binary
+    to a tool crate that crate-graph.md lists).
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'verification/performance.md rewritten: sections 2 and 3 now cite PERF''s protocol (performance/measurement.md section 2 for sampling, section 4 for statistics, section 5 for noise
+    thresholds, section 6 for gates and baselines) and state no count or statistic of VER. Kept in VER: the output check of every invocation (AC-VER-017.2), the output step of the regression decision (section
+    3, regression_verdict), the GPU frame check (AC-VER-017.7), the per-pass profile (AC-VER-017.9) and the cache checks (AC-VER-017.6, section 4). AC-VER-017.1 and AC-VER-017.4 are restated to check PERF''s
+    counts and PERF''s void rule by reference. The harness is eidovra-bench, which crate-graph.md section 2.3 registers (PERF, tool crate, may read a clock); performance.md section 2 and types.md name it,
+    and test-kinds-tooling.md section 1 and tiers-ci.md section 1 replace eidovra-conformance perf.rs and the perf binary with it. index.md sections 7, 8 and 15 and the Provides list of _interfaces.md are
+    aligned.'
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-ENV-R1-601
+  documents:
+  - environments/performance.md
+  - performance/budgets-scale.md
+  - performance/hardware.md
+  - performance/workloads.md
+  description: 'environments/performance.md states ENV budgets and hardware assumptions that conflict with PERF''s global budgets. Hardware: ENV assumes 8 logical cores at 3.0 GHz, 16 GiB and a 4 GiB discrete
+    GPU (section 2), while PERF''s HW-A is 8 physical cores at 4.0 GHz, 32 GiB and 8 GiB. ENV says browser budgets are ''the same times 2'' and that PERF applies the factor; PERF states browser bounds separately
+    and never applies a factor. Workloads: W-ENV-LARGE (1408 m, 100 000 objects) and W-ENV-FOREST (512 m, 256 tiles) are not WL-FOR-L (256 m, 90 000 objects) or WL-FOR-M. Figures for the same named commands
+    and queries differ in scope and value: scene.object_update 16 ms (ENV section 3.2) against 5 ms (AC-PERF-022.1), qry:scene.visible 8 ms against the 2 ms visible set (AC-PERF-020.2), instance sets 64
+    MiB against 128 MiB (AC-PERF-025.2), and full forest regeneration 2 s on 8 workers against the 5000 ms cold scatter (AC-PERF-018.4). PERF owns the global budgets, so these must agree.'
+  severity: high
+  subsystem: ENV
+  required_resolution: 'Remove the budget tables of environments/performance.md (sections 1 to 3) and replace them with references to the PERF criteria that cover the same quantities. Where ENV needs an
+    ENV-only budget, add it to performance/budgets-scale.md with its workload id in workloads.md. Point the hardware assumptions of section 2 at performance/hardware.md, and state the browser factor only
+    if PERF adopts it. [R2 confirm: environments/performance.md sections 1 and 3 map AC-PERF-025.2 (instance buffers) to WL-FOR-M, but AC-PERF-025.2 in performance/memory.md measures WL-FOR-L (90 000 objects).
+    The workload mapping is still a scope mismatch with PERF.] [R3: environments/performance.md section 3 and section 4 still say that no PERF criterion exists for the ENV-only quantities (cmd:scatter.override_set,
+    cmd:scatter.bake_tile, cmd:terrain.set_heights, qry:scene.layer_plan, qry:terrain.sample, qry:biome.evaluate) and cite DEF-ENV-R2-612. PERF resolved DEF-PERF-R2-612 (resolutions/r3-perf.yaml) and added
+    AC-PERF-053.1 to AC-PERF-053.4 in performance/budgets-scale.md section 9 (WL-FOR-M, HW-A). performance.md must cite those criteria and drop the no-criterion statements and the DEF-ENV-R2-612 reference.
+    The AC-PERF-025.2 workload mapping (WL-FOR-L) is now correct.]'
+  raised_by: review-r1-perf
+  status: resolved
+  resolution_evidence: 'environments/performance.md. Sections 1 and 3 hold no budget value: WL-FOR-M and WL-VIEW rows of section 1 name AC-PERF-053.1 to AC-PERF-053.4; section 3 maps each ENV quantity to
+    a PERF criterion (cmd:scatter.override_set and cmd:scatter.bake_tile to AC-PERF-053.1; cmd:terrain.set_heights to AC-PERF-053.2; qry:scene.layer_plan to AC-PERF-053.3; qry:terrain.sample and qry:biome.evaluate
+    to AC-PERF-053.4; the existing AC-PERF-018.3, 018.4, 020.2, 022.1, 022.2, 024.2 and 025.2 rows keep their workloads, WL-FOR-L for AC-PERF-025.2). The paragraph that stated the ENV-only quantities had
+    no PERF criterion is deleted, and the header no longer cites DEF-ENV-R1-601 or DEF-ENV-R2-612. Section 2 (hardware and browser) names performance/hardware.md and budgets-interactive.md and states that
+    no browser factor is applied; performance/budgets-scale.md, budgets-interactive.md and hardware.md were checked and contain no browser factor. No ENV-only budget was needed, so performance/budgets-scale.md
+    is unchanged by ENV. Identifiers: AC-PERF-018.3, AC-PERF-018.4, AC-PERF-020.2, AC-PERF-022.1, AC-PERF-022.2, AC-PERF-024.2, AC-PERF-025.2, AC-PERF-053.1, AC-PERF-053.2, AC-PERF-053.3, AC-PERF-053.4,
+    REQ-PERF-053, WL-FOR-M, WL-FOR-L, WL-VIEW, HW-A.'
+  resolved_by: conv-r4-env
+  reviewed_by: confirm-r4-env

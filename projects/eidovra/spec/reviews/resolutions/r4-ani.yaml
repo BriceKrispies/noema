@@ -1,0 +1,42 @@
+- id: DEF-ANI-R3-120
+  status: resolved
+  resolution_evidence: "animation/time.md section 8: anim.play, anim.pause and anim.stop return no Effect::Timer; new normative WakeSource with name 'anim' and pure next_wake function anim_next_wake(&AppState) over SessionState.animation (Playing playbacks contribute last_tick + PLAYBACK_WAKE_MS). Cancel and WakeAt are emitted only by finalise (ADR-0149 sections 2 and 3, state-model.md section 2.4, REQ-ARCH-126). animation/anim-commands.md cmd:anim.play (Effects rewritten), cmd:anim.pause and cmd:anim.stop (Effects: none). animation/_interfaces.md: ARCH Consumes rows for Timer, Tick and WakeSource, the Provides row (anim_next_wake), the platform paragraph, and CI-ANI-04 and CI-ANI-05 recorded as closed by ADR-0149 and rulings-r1 R4.1. The deficiency cites ADR-0135 for this; ADR-0135 is the crate-placement record, so ADR-0149 is cited instead."
+  resolved_by: conv-r4-ani
+  reviewed_by: confirm-r4-ani
+- id: DEF-ANI-R2-761
+  status: resolved
+  resolution_evidence: "animation/drivers.md section 3.3: AnimBake unit is one key sample evaluated at one bake time of one channel (one (channel, j) pair of step 3); AnimBake step is one channel's M samples, bounded by MAX_BAKE_SAMPLES = 1,000,000 < 2^20 (and M <= 8,192 when reduce is true); CurveSimplify unit is one key point examined (curves.md section 6.2), CurveSimplify step is one popped range of at most 8,190 units; the duplicated sentence of step 4 is removed and the M < 2 case is stated. animation/curves.md section 6: the complexity sentence states one evaluation and the worst case (n - 2)(n - 1) / 2 = 33,542,145 for n = 8,192; n squared is named as a loose bound that is not used as a count. animation/limits.md section 5 rewritten: notation, step bounds, and the largest admitted requests with U_b and U_r for reduce false (gate and commit: 1,048,576 AnimBake units), reduce false gate-only (16,000,000 units, refused at commit), reduce true (C = 1,024, M = 8,192, D = 8,191,000 us: 8,388,608 AnimBake units and 34,347,156,480 CurveSimplify units) and curve.simplify (n = 8,192: 33,542,145). animation/index.md section 15 reconciled with the same numbers. The PERF side is raised as DEF-PERF-R4-555."
+  resolved_by: conv-r4-ani
+  reviewed_by: confirm-r4-ani
+- id: DEF-ANI-R3-121
+  status: resolved
+  resolution_evidence: "animation/drivers.md section 1.1: the noise stream is written as let key = StreamKey::new(\"anim.noise\")?; let stream = params.seed.derive(&key); the Result<StreamKey, SeedError> of seeds.md section 1 is propagated with ? and returned as AnimError::Seed(SeedError), whose code is err:seed.invalid_key; no unwrap or expect; no tuple or literal construction of StreamKey remains in animation/ (grep for StreamKey( finds none)."
+  resolved_by: conv-r4-ani
+  reviewed_by: confirm-r4-ani
+- id: DEF-ANI-R3-343
+  status: resolved
+  resolution_evidence: "animation/_interfaces.md ASE row: type:TagDirection cited with owner ASE at editor/aseprite/structure/types.md section 9, its four variants named as the Tags chunk codes; ANI defines no direction type. animation/drivers.md section 5.1: 'Let E be the entry of the tag's direction (Tag::direction, of type:TagDirection, owner ASE, editor/aseprite/structure/types.md section 9; the four rows of the table below are its four variants)'. tools/specval.py --check --area ANI reports 0 errors, so type:TagDirection resolves."
+  resolved_by: conv-r4-ani
+  reviewed_by: confirm-r4-ani
+- id: DEF-PERF-R4-555
+  documents: [performance/workloads.md]
+  description: "WL-ANI-BAKE uses M = 1,000,000 samples without reduction. Animation admits that request only at the gate; its commit refuses more than 65,536 keys per channel and more than 1,048,576 keys per clip (animation/drivers.md section 3.3, animation/limits.md section 5). The reference input therefore does not measure any request that the animation area admits through to commit, and WL-ANI-BAKE and WL-ANI-CURVE do not yet carry the largest admitted values of animation/limits.md section 5."
+  severity: medium
+  subsystem: PERF
+  required_resolution: "Set WL-ANI-BAKE to two cases from animation/limits.md section 5 and state the unit counts in the workload row, with the units of ADR-1070. Case one is the reduce-true row (1,024 channels, M = 8,192 samples, D = 8,191,000 us, sin source, tolerance as the workload states), giving 8,388,608 AnimBake units and 34,347,156,480 CurveSimplify units. Case two is the reduce-false admitted row (16 channels, M = 65,536 samples, D = 65,535,000 us): 1,048,576 AnimBake units and no CurveSimplify units. Set WL-ANI-CURVE to the curve.simplify row (n = 8,192 keys, 33,542,145 CurveSimplify units). Keep the per-step criterion of techniques-incremental.md section 4 (every step at most 2^20 units)."
+  raised_by: conv-r4-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R4-556
+  documents: [architecture/state-model.md, animation/time.md, architecture/contracts.md]
+  description: "The WakeSource type that the animation area's wake contribution uses is listed in contracts section 9.2 (ARCH) and is named by ADR-0116 and ADR-0149, but architecture/ has no type:WakeSource heading. state-model.md section 2.4 describes it only in prose and in a one-line signature, so the fields name and next_wake are not defined by a typed definition, and the validator cannot resolve a reference to type:WakeSource."
+  severity: medium
+  subsystem: ARCH
+  required_resolution: "Add a type:WakeSource heading in architecture/state-model.md (section 2.4) with its owner, the Rust definition struct WakeSource { name, next_wake } with name of type &'static str and next_wake of type fn(&AppState) -> Option<Timestamp>, as in ADR-0116, the sorted and unique registry rule of ADR-0149 section 1, and a referenceable identifier so that animation/time.md section 8 can cite type:WakeSource. The ANI contribution anim_next_wake has the signature fn(&AppState) -> Option<Timestamp> and is registered with name anim."
+  raised_by: conv-r4-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

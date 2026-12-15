@@ -1,0 +1,17 @@
+size 16 16
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 6
+line 2 4 4 6
+line 4 6 6 7
+line 6 7 9 7
+line 9 7 11 6
+line 11 6 13 4
+swatch 4
+line 5 8 4 9
+line 8 8 8 10
+line 11 8 12 9

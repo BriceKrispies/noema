@@ -1,0 +1,306 @@
+- id: DEF-AUTO-R1-001
+  status: resolved
+  resolution_evidence: |-
+    spec/automation/headless.md AC-AUTO-009.1 now names the corpus as the four golden views of spec/rendering/art-direction/reference-golden.md
+    (meadow-edge main and close at 320 by 240; creature-grove main at 160 by 160; small-character-depth main at 256 by 192), each rendered
+    with render --view <name> --scale 1 against the reference scene of reference-scenes.md (zoom 1, ADR-0421). The 40-request set at widths
+    64, 256 and 1024 is removed. TEST-AUTO-009 is unchanged.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-004
+  status: resolved
+  resolution_evidence: |-
+    spec/mcp/tool-generation.md section 2.2 rewritten: namespaces contain no underscore (rulings-r1 R7.1, ADR-0800), enforced by MCP-LINT-001
+    and by SEC's Namespace::new, and MCP does not rely on the identifier syntax of identifiers.md section 2.2. AC-MCP-012.2 now also requires
+    Namespace::new to refuse layer_x, _x and a_b_c with err:permission.invalid_name. The SEC half (capabilities.md type:Namespace still
+    permits underscores) is raised as DEF-SEC-R2-672.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-020
+  status: resolved
+  resolution_evidence: |-
+    spec/mcp/security.md section 3.3 states the outcome path for ExportUnaccepted: refusal of include_unaccepted without the grant; the native
+    app's confirmation dialog (UI-owned); a confirm that issues permission.grant as the user actor with source Manual at Document scope; a
+    cancel that grants nothing; revocation by permission.revoke. The exporter profile text in section 3.2 is SEC section 9. New requirement
+    REQ-MCP-050 with AC-MCP-050.1 (verification ui-interaction, TEST-MCP-060 in spec/mcp/tests.md). protocol.md section 12 and index.md
+    section 4 now name the one exception. The consent wording no longer conflicts.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-027
+  status: open
+  confirm_note: "Not removed. ADR-0805 Decision still names the Private Network Access header and ADR-0805 has no back-pointer to ADR-0813 (the amendment marker is still pending). tests.md lines 242-243 still call the Firefox and Safari Local Network Access rules pending research, and hosting.md section 5 records them only as secondary or unconfirmed sources, so the required dated and versioned re-research of Firefox and Safari is incomplete."
+  resolution_evidence: |-
+    spec/mcp/hosting.md section 4.3 and section 5 rewritten with dated, versioned sources. Chrome is verified against the Local Network Access
+    page (developer.chrome.com/blog/local-network-access, read 2026-12-07): no preflight header is named, fetch and subresource requests are gated,
+    WebSocket is not gated at that page, and the prompt is launching in Chrome 142. Firefox and Safari were searched (MDN local network access
+    page; Mozilla bug 1996495; WebKit pull request 76405) and are recorded as secondary or unconfirmed, not as verified rules; their behaviour is a
+    platform-matrix row (TEST-MCP-035, TEST-MCP-036). The Private Network Access header is removed from the design. Decision spec/decisions/ADR-0813.md
+    withdraws the header named in ADR-0805. ADR-0805 is not edited in this round (outside the write scope); the coordinator marks it amended.
+  resolved_by: integ-r2-mcp
+  reviewed_by: ""
+- id: DEF-MCP-R1-029
+  status: open
+  confirm_note: "Not removed. TEST-MCP-031 (tests.md lines 118-123) names no expected digest and states that tests.md contains no computed vectors. The required test vector (input bytes, derive-key context and expected digest for each of the three contexts) is incomplete. DEF-VER-R2-681 is a pointer, not the vector. Record the three digests in TEST-MCP-031 or keep this entry open until VER records them."
+  resolution_evidence: |-
+    spec/mcp/security.md section 4.2 states the byte input of each hash (the 32 raw bytes decoded from the text token, never the text), the
+    derive-key context of each of the three tokens and the constant-time comparison of 32-byte digests. The digest values for the test vector
+    are not written into the specification, because they require executing the reference implementation; TEST-MCP-031 names the vector input
+    (raw bytes 00 01 02 ... 1f). The vector recording is raised as DEF-VER-R2-681. Status is resolved for the definition and open for the
+    recorded values, which VER owns.
+  resolved_by: integ-r2-mcp
+  reviewed_by: ""
+- id: DEF-MCP-R1-035
+  status: resolved
+  resolution_evidence: |-
+    spec/mcp/_interfaces.md Consumes: the ARCH rows for cmd:agent.open, cmd:agent.close, and qry:agent.audit are removed; ARCH keeps only the
+    storage of agent_sessions and the new QueryEnvelope and branch-binding rows (rulings R2.2, R4.2). The Provides table lists every agent
+    identifier (cmd:agent.open, cmd:agent.close, qry:agent.session, qry:agent.sessions, qry:agent.audit) with MCP as owner, per contracts section
+    9.1 and MCP-LINT-009. cmd:agent.audit_append is not defined by MCP (agent-sessions.md section 6.1). Its SEC reference is raised as DEF-SEC-R2-671.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-041
+  status: resolved
+  resolution_evidence: |-
+    spec/mcp/security.md section 3.1 states that no agent session opens a child session: agent_open is callable only by the bootstrap actor and
+    refused with an agent_session argument (REQ-MCP-042, AC-MCP-042.2, ADR-0809), so no audit entry records a parent and no further limit applies.
+    The author profile keeps Write(agent) for agent_close only. spec/decisions/ADR-0814.md records the narrowing of SEC rule G8 as a tool-layer
+    rule. Alignment with ADR-1002 and capabilities.md section 4.4 and section 9 is SEC's amendment, raised as DEF-SEC-R2-674.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-046
+  status: open
+  confirm_note: "Not removed. specval --check --area MCP reports 5 errors, not 4. mcp/_interfaces.md:50 and mcp/hosting.md:224 reference ui:panel.mcp, which UI does not define (UI names ui:panel.mcp_operations). mcp/_interfaces.md:51 references ui:menu.help.mcp_status. mcp/_interfaces.md:54 and mcp/worked-session.md:4 reference SCN-05. MCP must use the UI name ui:panel.mcp_operations, and may drop the optional ui:menu.help.mcp_status reference (DEF-UI-R2-676). SCN-05 waits for DEF-SCN-R2-679."
+  resolution_evidence: |-
+    The MCP-owned references are resolved. cmd:sim.run is gone from MCP (sim.init and sim.step are used, PHY). cmd:asset.set_export_metadata is
+    now defined by DATA (spec/data-model/commands-asset.md section cmd:asset.set_export_metadata) and MCP references it correctly. Two
+    references remain to foreign identifiers that MCP cannot define: ui:menu.help.mcp_status (raised as DEF-UI-R2-676) and SCN-05 (raised as
+    DEF-SCN-R2-679, referenced in spec/mcp/worked-session.md and spec/mcp/_interfaces.md). Until those land, specval --check for MCP still
+    reports them; the cause is outside MCP.
+  resolved_by: integ-r2-mcp
+  reviewed_by: ""
+- id: DEF-AUTO-R1-022
+  status: open
+  confirm_note: "Not removed. specval --check --area AUTO still reports 1 error: automation/_interfaces.md:31 reference to undefined SCN-05 (pending DEF-SCN-R2-679). The required pass of specval --check for AUTO is not reached."
+  resolution_evidence: |-
+    spec/automation/_interfaces.md: cmd:sim.run is replaced by cmd:sim.init and cmd:sim.step (PHY), so no reference to cmd:sim.run remains in
+    spec/automation. The one remaining reference is SCN-05 (automation/_interfaces.md Consumes, SCN row), which SCN has not defined and is
+    raised as DEF-SCN-R2-679.
+  resolved_by: integ-r2-mcp
+  reviewed_by: ""
+- id: DEF-MCP-R1-048
+  status: open
+  confirm_note: "Not removed. mcp/worked-session.md lines 336 and 350 still return err:agent.invalid_arguments for containment violations of export paths. security.md F-2, F-3 and AC-MCP-030.2 require err:permission.path_refused for those cases; err:agent.invalid_arguments is kept for argument shape only."
+  resolution_evidence: |-
+    spec/mcp/security.md: REQ-MCP-031 and AC-MCP-031.2 return err:permission.bind_refused (details address_class, host-hardening.md B2) for a
+    non-loopback bind; F-2 and F-3 and AC-MCP-030.2 return err:permission.path_refused; err:agent.invalid_arguments is kept for argument shape
+    only (F-2 last sentence). CI-SEC-09 in spec/security/_interfaces.md is the SEC side and is closed by these codes.
+  resolved_by: integ-r2-mcp
+  reviewed_by: ""
+- id: DEF-MCP-R1-049
+  status: open
+  confirm_note: "Not removed. mcp/resources.md lines 28 and 122 still use the earlier capability name agent.read, which ADR-1001 renames read.agent. security.md sections 2 and 3 now use the SEC names, but the earlier name set is still in circulation."
+  resolution_evidence: |-
+    spec/mcp/security.md section 2.1 uses SEC names only (Write(ns), Read(ns), HistoryRewrite, BranchPromote, ExportUnaccepted, host.*); section
+    3.2 states the author, reviewer and exporter profiles as capabilities.md section 9 gives them; section 3.3 gives the ExportUnaccepted outcome
+    path (see DEF-MCP-R1-020). The earlier names agent.manage, permission.manage and the like are not used. Rulings R7.2 close CI-SEC-06 for MCP.
+  resolved_by: integ-r2-mcp
+  reviewed_by: ""
+- id: DEF-AUTO-R1-023
+  status: resolved
+  resolution_evidence: |-
+    spec/automation/sdk.md section 2 names the dependencies of eidovra-sdk, and its remote transport is inside that crate, so no dependency on
+    eidovra-mcp-host exists. spec/architecture/crate-graph.md section 2.2 now has an eidovra-sdk row, which AUTO accepts for its binary-free
+    library role. The row's dependency list (section 3.1 and section 2.2) still omits eidovra-base and eidovra-mcp; that is ARCH's edit, raised as
+    DEF-ARCH-R2-680.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-AUTO-R1-025
+  status: resolved
+  resolution_evidence: |-
+    spec/automation/cli.md section 9 states the CLI write rule: the cli actor (Human trust) writes its export and render output to the path the
+    user names, as a documented exception to MCP section 5 and SEC filesystem scope. The exception keeps atomic writes (REQ-AUTO-011), refuses
+    links at the final component and reserved device names with err:permission.path_refused, and appends an ExportWritten record with the
+    path class. New acceptance criterion spec/automation/headless.md AC-AUTO-011.3 (verified by TEST-AUTO-011, now in tests.md). The amendment of
+    REQ-SEC-015 and TH-20 that the rule needs is SEC's, raised as DEF-SEC-R2-670.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-AUTO-R1-027
+  status: resolved
+  resolution_evidence: |-
+    spec/automation/cli.md section 4.5: sim run is the composition of cmd:sim.init and cmd:sim.step (PHY), and no cmd:sim.run appears anywhere in
+    spec/automation. spec/automation/_interfaces.md Consumes names the two PHY commands.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-MCP-R1-300
+  status: open
+  confirm_note: "Not removed. (1) mcp/hosting.md lines 224 and 250 and mcp/_interfaces.md line 50 name the panel ui:panel.mcp, but UI names the panel ui:panel.mcp_operations (frontend/application-shell/panel-registry.md). (2) mcp/tool-generation.md section 8 (lines 271-273) gives cmd:agent.pair_browser, cmd:agent.unpair_browser and qry:agent.bridge the capabilities host.clock, host.effects and write.diag, while hosting.md section 8 and security.md rule M-12 give HostUser. The pairing commands need one capability statement. (3) automation/cli.md line 102 relies on the cli actor holding HostUser, which ruling R7.4 excludes (DEF-AUTO-R2-957)."
+  resolution_evidence: |-
+    spec/mcp/hosting.md section 8 defines the host state as the query qry:agent.bridge (host-answered, HostUser), the type type:BridgeState, and
+    the two pairing commands cmd:agent.pair_browser and cmd:agent.unpair_browser, all host-only and with Surfaces naming ui:panel.mcp. security.md
+    section 2.1 rule M-12 gives them HostUser. The panel's reads and writes now name identifiers. The panel text in spec/frontend/panels/mcp-operations.md
+    is UI's edit, raised as DEF-UI-R2-677.
+  resolved_by: integ-r2-mcp
+  reviewed_by: ""
+- id: DEF-MCP-R1-301
+  status: resolved
+  resolution_evidence: |-
+    spec/decisions/ADR-0814.md records the correction: the command is cmd:branch.fast_forward (PER), its generated tool is branch_fast_forward
+    (ADR-0800), and promote is the fixed generic tool of spec/mcp/generic-tools.md section 6 that composes that command. spec/mcp/agent-sessions.md
+    section 7.2 and generic-tools.md section 6 state the composition. cmd:branch.promote is not defined anywhere and is not used by MCP. The panel
+    and ADR-0966 references are raised as DEF-UI-R2-675.
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-SEC-R2-670
+  documents: [spec/security/filesystem-scope.md, spec/security/_interfaces.md, spec/mcp/security.md]
+  description: The CLI writes export and render output to a user-named path under a documented exception (spec/automation/cli.md section 9). SEC's REQ-SEC-015 requires every filesystem path to pass contain, and TH-20 limits export output to the export root. The exception has no text in filesystem-scope.md.
+  severity: high
+  subsystem: SEC
+  required_resolution: Amend REQ-SEC-015 and TH-20 so that a Human-trust cli actor may write to the user-named output path under the rules of automation/cli.md section 9 (no link followed at the final component, reserved device names refused with err:permission.path_refused, ExportWritten recorded with the path class), and add the acceptance criterion that AC-AUTO-011.3 cites.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R2-671
+  documents: [spec/security/_interfaces.md, spec/security/audit-and-secrets.md, spec/security/capabilities.md]
+  description: SEC defines or cites cmd:agent.audit_append (capabilities.md lines 53 and 264, audit-and-secrets.md line 4, _interfaces.md line 26 with HostAudit). MCP does not define it; the host writes audit entries itself (spec/mcp/agent-sessions.md section 6.1, ADR-0810). The reference is undefined and the capability row names a command that does not exist.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Replace cmd:agent.audit_append with the host's audit write (an audit record class of the host, not a command), keep HostAudit as the host-only capability of that write if SEC wants one, and remove the command row of capabilities.md section 4.2.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R2-672
+  documents: [spec/security/capabilities.md]
+  description: type:Namespace in capabilities.md section 2 has the syntax [a-z][a-z0-9_]{0,31}, which permits underscores. Rulings-r1 R7.1 and ADR-0800 state that namespaces contain no underscore, and MCP's tool names depend on it (tool-generation.md section 2.2).
+  severity: medium
+  subsystem: SEC
+  required_resolution: Change the syntax to [a-z][a-z0-9]{0,31}, have Namespace::new refuse an underscore with err:permission.invalid_name, and cite MCP-LINT-001 as the same rule.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R2-673
+  documents: [spec/security/capabilities.md, spec/security/requirements.md, spec/architecture/contracts.md]
+  description: capabilities.md section 1 (item 5), section 7 and REQ-SEC-006 say the host edge calls authorize_query before query, and that the core does not check queries. Rulings-r1 R2.2 says query takes a QueryEnvelope { actor, request } and authorizes it as data, in the same way as transition. The two describe different places for the query check.
+  severity: high
+  subsystem: SEC
+  required_resolution: Restate REQ-SEC-006 and capabilities.md sections 1 and 7 so that query authorizes QueryEnvelope inside the core (rulings R2.2), and keep the edge check only as an early refusal that gives the same decision. Add the MCP envelope rule of spec/mcp/tool-generation.md section 5 step 8 as a cross-reference.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SEC-R2-674
+  documents: [spec/security/capabilities.md, spec/decisions/ADR-1002.md, spec/security/requirements.md]
+  description: capabilities.md section 4.4 and section 9 and ADR-1002 let an agent holding Write(agent) open sessions within G8. MCP narrows this to the bootstrap actor (spec/mcp/security.md section 3.1, ADR-0814), so no agent session opens a child. The SEC text describes a permission MCP does not expose.
+  severity: medium
+  subsystem: SEC
+  required_resolution: State in capabilities.md and ADR-1002 that an agent-held Write(agent) may close its own session and that the open is restricted by the MCP tool layer to the bootstrap actor (ADR-0814), or amend the MCP narrowing by ADR. Keep REQ-SEC-005 AC-SEC-005.2 consistent with the choice.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-675
+  documents: [spec/frontend/panels/_interfaces.md, spec/frontend/panels/agent-changes.md, spec/frontend/workspaces/_interfaces.md]
+  description: frontend/panels/_interfaces.md (line 69) still names cmd:branch.promote, which no owner defines. ADR-0966 and the panel interfaces treat it as the command. The command is cmd:branch.fast_forward (PER), and the MCP generic tool promote composes it (ADR-0814).
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace every cmd:branch.promote reference with cmd:branch.fast_forward and name promote only as the MCP tool. Ask the principal to record the correction in ADR-0966 through the ADR process.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-676
+  documents: [spec/frontend/_interfaces.md, spec/frontend/panels/mcp-operations.md, spec/mcp/_interfaces.md]
+  description: ui:menu.help.mcp_status is referenced by MCP as an optional help-menu entry that opens ui:panel.mcp, and UI has not defined it. The validator reports the undefined reference in spec/mcp/_interfaces.md.
+  severity: low
+  subsystem: UI
+  required_resolution: Define ui:menu.help.mcp_status in the UI menu catalogue (opening ui:panel.mcp) or state that UI has no such entry, in which case MCP drops its reference.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R2-677
+  documents: [spec/frontend/panels/mcp-operations.md]
+  description: mcp-operations.md reads the endpoint and pairing state from a host status call that is not named, and says Pair browser and Unpair are host actions that are not commands. ADR-0960 requires panels to read through qry identifiers and to write through cmd identifiers. MCP now defines qry:agent.bridge, cmd:agent.pair_browser and cmd:agent.unpair_browser (spec/mcp/hosting.md section 8).
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace the host status call with qry:agent.bridge (type:BridgeState) and the two host actions with cmd:agent.pair_browser and cmd:agent.unpair_browser. Remove the text that disables the control until MCP defines the command.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R2-678
+  documents: [spec/persistence/commands-history-revision-branch.md, spec/persistence/_interfaces.md]
+  description: Rulings-r1 R4.2 replaces the per-document checkout of MCP with a per-actor branch binding held in SessionState (state-model.md section 2). PER still defines cmd:branch.checkout as a session-state change, and its attribution rule for revisions made through an actor's binding (CI-MCP-02 and CI-PER-10) is not yet stated.
+  severity: medium
+  subsystem: PER
+  required_resolution: State the attribution rule as follows, a revision is recorded on the branch bound to the envelope's actor. Say whether cmd:branch.checkout remains for the human UI, and what its undo behaviour is after R4.2.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R2-679
+  documents: [spec/reference-scenarios/index.md, spec/mcp/worked-session.md, spec/mcp/_interfaces.md, spec/automation/_interfaces.md]
+  description: SCN-05 (autonomous MCP workflow) is referenced by MCP (worked-session.md line 4, _interfaces.md) and AUTO (_interfaces.md) and is not defined. spec/reference-scenarios/ has no SCN-05 file, so the validator reports the references as undefined.
+  severity: medium
+  subsystem: SCN
+  required_resolution: Define SCN-05 with its Actors, Preconditions, Steps and Expected result, or name the identifier that replaces it. MCP and AUTO will then point at the definition.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R2-680
+  documents: [spec/architecture/crate-graph.md, spec/automation/sdk.md]
+  description: The eidovra-sdk row of crate-graph.md (section 2.2 and section 3.1) lists eidovra-runtime, eidovra-core and eidovra-model. automation/sdk.md section 2 requires eidovra-base and eidovra-mcp (the descriptors, CommandOutcome and McpErrorPayload types, and the argument JSON), and the crate graph has no edge for them.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Add eidovra-base and eidovra-mcp to the eidovra-sdk dependency rows of section 2.2 and section 3.1, and check that the section 4 external dependencies of the SDK transport match the pinned facilities of PLAT.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-VER-R2-681
+  documents: [spec/mcp/security.md, spec/mcp/tests.md]
+  description: TEST-MCP-031 needs the reference digests of the three derive-key contexts for the raw bytes 00 01 02 ... 1f. The MCP specification cannot state them without executing the reference implementation, and no harness records them yet.
+  severity: low
+  subsystem: VER
+  required_resolution: Have the conformance harness compute the three digests with the reference BLAKE3 derive-key implementation, record them as fixtures of TEST-MCP-031, and report the values to MCP for inclusion in security.md section 4.2.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R2-682
+  documents: [spec/editor/aseprite/shortcuts/index.md]
+  description: spec/editor/aseprite/shortcuts/index.md is not valid UTF-8 (byte 0xa7 at offset 8916). tools/specval.py fails with UnicodeDecodeError while reading it, so no area can pass --check.
+  severity: high
+  subsystem: ASE
+  required_resolution: Re-encode the file as UTF-8 (replace the byte with the intended character), then re-run specval --check for every area.
+  raised_by: integ-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-AUTO-R2-957
+  documents: [spec/automation/cli.md, spec/automation/_interfaces.md, spec/security/capabilities.md, spec/mcp/hosting.md]
+  description: Ruling R7.4 (rulings-r1) says CLI and SDK actors take Human trust with no host capability, and capabilities.md section 3 excludes every host.* capability from the cli and sdk actors. cli.md section 4.5 (pair-host row, line 102) says pair-host issues cmd:agent.pair_browser, which needs HostUser, held by the cli Human actor. The ruling is therefore not applied on the CLI surface, and pair-host cannot pass the capability check that its own row describes.
+  severity: high
+  subsystem: AUTO
+  required_resolution: Make CLI pairing consistent with R7.4. Either remove pair-host from the CLI surface (pairing is done by the native host or by eidovra-host), or name a host-side route that needs no host.* capability of the cli actor. State in cli.md section 2 that the cli actor holds no host.* capability. Align cli.md section 4.5 with mcp/hosting.md section 8 and security.md rule M-12 in the same change.
+  raised_by: confirm-r2-mcp
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

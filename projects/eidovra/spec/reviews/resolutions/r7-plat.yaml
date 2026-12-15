@@ -1,0 +1,394 @@
+- id: DEF-PLAT-R5-600
+  documents: [platforms/native-host.md, platforms/browser-host.md, platforms/types.md, persistence/store-api.md, persistence/autosave-recovery.md]
+  description: >-
+    Start-up probe and recent-list locators. StoreLocation::Native must carry a token, not a path, and the browser RecentEntry locator form was undefined.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Native probe passes session tokens issued from recent-paths.json keyed by native:<key>; browser recent locators use opfs:<name> and handle:<token>; no path reaches the core.
+  raised_by: final-r5
+  status: resolved
+  resolution_evidence: "native-host.md §10.1 (probe steps 1 to 3 issue tokens; recent-paths.json holds keys and paths); browser-host.md §5 step 2 (opfs:/handle: locators); types.md §2 FileToken scope; ADR-0920 §9."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-440
+  documents: [platforms/boundary-adapters.md, platforms/types.md, architecture/effects-jobs.md]
+  description: >-
+    Clipboard write results contradicted ARCH (ClipboardOutput::Written against expects_result false).
+  severity: high
+  subsystem: PLAT
+  required_resolution: Choose one rule and state it identically in boundary-adapters §3.2, types §1 and effects-jobs §2; add an acceptance criterion.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "Write requests return Ok(None); ClipboardOutput has no write variant (types §1, boundary-adapters §3.2). AC-PLAT-010.4 added. ADR-0920 §1."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-441
+  documents: [platforms/browser-host.md, persistence/layouts.md, persistence/store-api.md]
+  description: >-
+    The OPFS layout was defined as a directory per project in browser-host §5 and as a pack file in layouts §3.1.
+  severity: high
+  subsystem: PLAT
+  required_resolution: browser-host §5 states the pack-file layout of layouts §3.1 and removes the subdirectory statement.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "browser-host.md §5 now states eidovra/projects/<project-text>.eidovra and eidovra/drafts/<project-text>.eidovra; no subdirectory. ADR-0920 §9."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-442
+  documents: [platforms/browser-host.md, platforms/types.md, platforms/_interfaces.md, architecture/runtime.md, persistence/layouts.md]
+  description: >-
+    The browser store worker was required but had no entry point, messages, budget or failure rule.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Store worker section in browser-host, store variants in types §7, TEST-PLAT and AC for store round trips.
+  raised_by: final-r7-plat
+  status: open
+  resolution_evidence: "New browser-store-worker.md (§1 creation, §2 handshake, §3 requests, §5 failure, §6 limits); browser-host.md §2.3, §4.1, §5; types.md §7 StoreRun/StoreDone/StoreFailed; AC-PLAT-008.4; TEST-PLAT-046; ADR-0919. The canonical encoding of PER's StoreRequest and StoreOutput is raised as DEF-PER-R7-876."
+  resolved_by: fixer-r7-plat
+  reviewed_by: ""
+  confirm_note: "Reopened: the store worker is in the total. browser-host.md section 4.1 gives 8 GiB (3 + 4x1 + 1), and ADR-0919 says the figure rises from 7 to 8 GiB. But capability-matrix.md CAP-PLAT-MEMORY, browser-host.md section 12 and index.md (Browser wasm memory row) still say 7 GiB total. Align them to 8 GiB including the store worker."
+
+- id: DEF-PLAT-R7-443
+  documents: [platforms/boundary-adapters.md, platforms/types.md, architecture/effects-jobs.md, frontend/application-shell/types.md]
+  description: >-
+    The notification payload did not map onto NotificationDelivery (no route, length mismatch, no owner of the conversion).
+  severity: high
+  subsystem: PLAT
+  required_resolution: Change NotifyAdapter to take the UI Notification and drop NotificationDelivery; cover with an acceptance criterion.
+  raised_by: final-r7-plat
+  status: open
+  resolution_evidence: "boundary-adapters §3.5 takes Notification; types §4 removes NotificationDelivery and route; AC-PLAT-027.1 restated; TEST-PLAT-033 method. ADR-0920 §2. The UI-side length bounds stay with UI (raised for check in DEF-UI-R7-874 scope note)."
+  resolved_by: fixer-r7-plat
+  reviewed_by: ""
+  confirm_note: "Reopened: platforms/_interfaces.md (UI interface row, line 40) still lists NotificationDelivery, which types.md section 4 removes. Remove the name there."
+
+- id: DEF-PLAT-R7-444
+  documents: [platforms/native-host.md, platforms/requirements.md, decisions/ADR-0916.md]
+  description: >-
+    No formula mapped XInput2 tilt and pressure valuators to degrees and to [0, 1].
+  severity: high
+  subsystem: PLAT
+  required_resolution: State formulas, valuator min/max source, rounding and missing-range fallback; add a recorded-stream test.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "native-host §4.3 X11 valuator mapping bullet (XIQueryDevice min/max, pressure and tilt formulas, f64, Fallback on absent or degenerate range); AC-PLAT-033.3; TEST-PLAT-047. ADR-0920 §3."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-445
+  documents: [platforms/boundary-adapters.md, platforms/capability-matrix.md, platforms/native-host.md, platforms/build-packaging.md, automation/cli.md]
+  description: >-
+    The headless adapter set contradicted the capability matrix, the native host and the write path for export packages.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Decide Files (WriteFiles, PickFile refused, PickDirectory unsupported), External absent; make all PLAT documents agree; state the headless WriteFiles result for a path argument.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "boundary-adapters §5 headless row (Files WriteFiles only to CLI-registered tokens, no External, MCP host row); capability-matrix §3.1 FILE-OPEN Unavailable, FILE-SAVE Available; native-host §1 and §9.2 wording; build-packaging §1 unchanged and consistent. AC-PLAT-029.2, TEST-PLAT-050. ADR-0920 §4. The AUTO side (the --out registration in automation/cli.md) is raised as DEF-AUTO-R7-877."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-446
+  documents: [platforms/technology-baseline.md, architecture/crate-graph.md, decisions/ADR-0120.md, decisions/ADR-0143.md, editor/aseprite/formats/ase-chunks.md]
+  description: >-
+    miniz_oxide was listed as used for Aseprite zlib cels, which the allow-list does not permit.
+  severity: high
+  subsystem: PLAT
+  required_resolution: Correct the Used-by column to the allow-listed crates; the ASE side is raised.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "technology-baseline §2.2 miniz_oxide row now names eidovra-export only; §7 bullet names the ase-chunks gap. PLAT side resolved. The encoder placement in ase-chunks.md is raised as DEF-ASE-R7-872."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-447
+  documents: [platforms/capability-matrix.md, platforms/errors.md, architecture/runtime.md, architecture/archlint.md, automation/headless.md]
+  description: >-
+    Headless timer handling was contradictory (Refuse versus Degraded, timer_unavailable versus loop-served wake).
+  severity: medium
+  subsystem: PLAT
+  required_resolution: One handling, same wording in capability-matrix §3.1 and errors.md, and state that the loop serves the wake.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "capability-matrix §3.1 CAP-PLAT-TIMER Available, runtime loop serves WakeAt (runtime §6.3); errors.md timer_unavailable not raised in headless; boundary-adapters §3.4 headless bullet; AC-PLAT-018.3; TEST-PLAT-050. ADR-0920 §4."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-448
+  documents: [platforms/native-host.md, architecture/runtime.md]
+  description: >-
+    The native wake was named as ControlFlow::WaitUntil in native-host and as request_repaint_after in runtime.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Name one mechanism the eframe runner exposes, consistent with runtime §5.
+  raised_by: final-r7-plat
+  status: open
+  resolution_evidence: "native-host §7 uses egui::Context::request_repaint_after(delay); cancel and late-tick rule stated. ADR-0920 §6."
+  resolved_by: fixer-r7-plat
+  reviewed_by: ""
+  confirm_note: "Reopened: capability-matrix.md CAP-PLAT-TIMER still names the native mechanism as event loop WaitUntil. native-host.md section 7 and ADR-0920 section 6 use egui::Context::request_repaint_after and forbid WaitUntil. Change the matrix cell to match."
+
+- id: DEF-PLAT-R7-449
+  documents: [platforms/native-host.md, platforms/types.md]
+  description: >-
+    native-host §4.4 names a time field that PointerSample does not carry.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Add the field to PointerSample and its constructor, or remove it from native-host and state the source of t_us.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "types §5 PointerSample gains time_us: u64 and the new() parameter; native-host §4.4 and browser-host §8.2 name the source. ADR-0920 §5. The ASE consumer side is raised as DEF-ASE-R7-873."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-450
+  documents: [platforms/browser-host.md, platforms/types.md]
+  description: >-
+    Touch pressure was called Degraded in browser-host and NoPressure with Available state in types.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State exact touch source, pressure, state and CAP-PLAT-PEN state; align browser-host §8.2, types §5 and REQ-PLAT-005.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "browser-host §8.2 touch bullet; types §5 PressureSource::Fallback and PointerSourceInfo.state Degraded; native-host §4.3 touch bullet; requirements REQ-PLAT-005 criterion with touch case (AC-PLAT-005.1); capability-matrix CAP-PLAT-PEN note. ADR-0920 §2."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-451
+  documents: [platforms/build-packaging.md, platforms/conformance.md, platforms/requirements.md]
+  description: >-
+    The canonical JSON backslash rule was ambiguous and the test vector had no backslash.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: State backslash as \\ and extend TEST-PLAT-035 with a backslash and a control character.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "build-packaging §8 escape list; conformance §7 second and third vectors (backslash plus U+0001, U+000A as \\u000a); TEST-PLAT-035 in conformance."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-452
+  documents: [platforms/types.md, platforms/boundary-adapters.md, platforms/requirements.md, platforms/errors.md]
+  description: >-
+    A SHA-256 mismatch was described both as a whole-request refusal and as a per-entry write-time refusal.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: One rule everywhere; state the output when earlier entries were written if a write-time check remains.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "types §2 FileWriteRequest rule 4 (refused before the first write); the write-time check is a read-back digest only, with reason read back mismatch (types §2, errors.md, AC-PLAT-034.1 and 034.2). ADR-0920 §9."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-453
+  documents: [platforms/types.md, platforms/browser-host.md, platforms/build-packaging.md]
+  description: >-
+    CapabilityId construction, WorkerMessage decode and manifest parse failures had no named error.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Name codes, retryable flags, details and pool behaviour; add rows to errors.md and PlatformError.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "errors.md rows value_invalid (capability_id), message_decode_failed, manifest_invalid, and the PlatformError enum; browser-host §7.4 decode-failure bullet; browser-store-worker §4; build-packaging §8 manifest_invalid bullet."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-454
+  documents: [platforms/types.md, platforms/boundary-adapters.md, platforms/errors.md]
+  description: >-
+    Declared size and count limits had no validation point, error code or acceptance criterion.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Name the validation point and code for each limit; add criteria.
+  raised_by: final-r7-plat
+  status: open
+  resolution_evidence: "types §1 to §5 validation points; errors.md value_too_large and value_invalid rows; AC-PLAT-010.3, AC-PLAT-019.2, AC-PLAT-035.1, AC-PLAT-035.2; TEST-PLAT-048. ADR-0920 §7."
+  resolved_by: fixer-r7-plat
+  reviewed_by: ""
+  confirm_note: "Reopened: types.md section 6 CapabilityEntry.reason (English, at most 128 bytes) is a declared limit with no named validation point or error code. The fix covers sections 1 to 5 only. Name the point and code, and add a criterion."
+
+- id: DEF-PLAT-R7-455
+  documents: [platforms/requirements.md, platforms/technology-baseline.md, platforms/conformance.md, architecture/crate-graph.md, decisions/ADR-0120.md]
+  description: >-
+    getrandom and naga had no pins, against REQ-PLAT-001.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Add rows (MSRV, crate-graph class) and extend AC-PLAT-001.1.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "technology-baseline §2.2 getrandom =0.4.4, MSRV 1.85, boundary only; tool-pins §1.1 naga via wgpu::naga; AC-PLAT-001.1 extended. Caveats: the getrandom pin was read from the local crates.io index cache, and the wasm32 feature set and the naga 31.0.1 version were not verified offline; both are recorded in those rows. ADR-0920 §11."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-456
+  documents: [platforms/browser-host.md, platforms/types.md, architecture/effects-jobs.md, decisions/ADR-0912.md]
+  description: >-
+    The browser pool size was min(4, hc) in effects-jobs §3.5 and clamp(hc - 1, 1, 4) in ADR-0912.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: One formula agreed with ARCH and stated in the PLAT documents.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "PLAT side: browser-host §7.1 keeps the ADR-0912 formula and names the effects-jobs difference; types §7 WorkerPoolConfig::browser. ARCH side (effects-jobs §3.5) is raised as DEF-ARCH-R7-870."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-457
+  documents: [platforms/browser-host.md, rendering/gpu-architecture.md, platforms/types.md]
+  description: >-
+    The channel for GpuLimits was named PlatformHost, which no document defines.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Define the transfer (receiving field or command, owner, validation) and remove the undefined name.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "browser-host §3.2 names the start-up input carrying GpuLimits and CapabilityReport; types §6 invariant. PLAT name removed. The ARCH start-up input and REN §9 wording are raised as DEF-ARCH-R7-871 and in the REN follow-up noted there. ADR-0920 §10."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-458
+  documents: [platforms/requirements.md, platforms/conformance.md]
+  description: >-
+    AC-PLAT-005.3 had no verifying test.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Add a TEST-PLAT entry whose Verifies names AC-PLAT-005.3.
+  raised_by: final-r7-plat
+  status: resolved
+  resolution_evidence: "conformance §7 TEST-PLAT-049 (pinch constructor totality), Verifies AC-PLAT-005.3."
+  resolved_by: fixer-r7-plat
+  reviewed_by: verify-r7-plat
+
+- id: DEF-PLAT-R7-459
+  documents: [platforms/capability-matrix.md, frontend/accessibility/requirements.md]
+  description: >-
+    The citation REQ-UI-603.2 is malformed.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Replace with AC-UI-603.2.
+  raised_by: final-r7-plat
+  status: open
+  resolution_evidence: "capability-matrix §3 CAP-PLAT-SCREEN-READER cites (REQ-UI-600, AC-UI-603.2)."
+  resolved_by: fixer-r7-plat
+  reviewed_by: ""
+  confirm_note: "Reopened: capability-matrix.md CAP-PLAT-SCREEN-READER cites (REQ-UI-600, AC-UI-603.2). AC-UI-603.2 belongs to REQ-UI-603 in frontend/accessibility/requirements.md, and REQ-UI-600 is the keyboard-operability requirement. Cite REQ-UI-603."
+
+- id: DEF-PLAT-R7-460
+  documents: [platforms/capability-matrix.md, platforms/types.md, traceability/identifiers.md]
+  description: >-
+    The CAP-PLAT identifier form is not defined in identifiers.md, so the validator cannot check cited rows.
+  severity: low
+  subsystem: PLAT
+  required_resolution: Add the CAP-PLAT form to identifiers.md section 2 with its owner and table-row rule.
+  raised_by: final-r7-plat
+  status: open
+  resolution_evidence: "PLAT side: types §6 CapabilityId pattern CAP-PLAT-[A-Z0-9]+(-[A-Z0-9]+)* stated. identifiers.md is not a PLAT-writable file; the change is raised as DEF-VER-R7-875."
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-870
+  documents: [architecture/effects-jobs.md]
+  description: >-
+    effects-jobs §3.5 states the browser pool as min(4, hardware concurrency), which differs from ADR-0912 clamp(hc - 1, 1, 4) that PLAT uses.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Align the §3.5 table with the ADR-0912 formula, or record a new ADR that replaces it.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-871
+  documents: [architecture/runtime.md, architecture/effects-jobs.md, rendering/gpu-architecture.md]
+  description: >-
+    The core start-up input must carry CapabilityReport and GpuLimits together; the PLAT documents now assume it, and REN §9 still names PlatformHost.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Define the start-up input type with both fields in runtime.md, and replace PlatformHost in rendering/gpu-architecture.md §9 with that input.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R7-872
+  documents: [editor/aseprite/formats/ase-chunks.md, architecture/crate-graph.md]
+  description: >-
+    The Aseprite zlib cel encoder in eidovra-aseprite has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
+  severity: high
+  subsystem: ASE
+  required_resolution: Move the cel encoder to an allow-listed crate and state that in ase-chunks.md, or add an ARCH allow-list row by ADR.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R7-873
+  documents: [editor/aseprite/tools/navigation-picking.md, platforms/types.md]
+  description: >-
+    navigation-picking §4 attaches t_us at the boundary, but PointerSample now carries time_us; the source of t_us must be named as PointerSample.time_us.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State t_us as the value of PointerSample.time_us and require monotone order per device.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-874
+  documents: [frontend/application-shell/types.md]
+  description: >-
+    RecentEntry.locator grammar is undefined; PLAT now writes opfs:<name>, handle:<token> (browser) and native:<key> (native).
+  severity: medium
+  subsystem: UI
+  required_resolution: Define the locator grammar in application-shell types (line 214) with these three forms, and the length limit.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-VER-R7-875
+  documents: [traceability/identifiers.md]
+  description: >-
+    identifiers.md has no CAP-PLAT form, so CAP-PLAT-* row IDs cannot be registered or checked (DEF-PLAT-R7-460).
+  severity: low
+  subsystem: VER
+  required_resolution: Add the CAP-PLAT form with owner directory platforms/ and the table-row definition rule.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-AUTO-R7-877
+  documents: [automation/cli.md]
+  description: >-
+    The headless Files adapter registers destination tokens from the --out argument (boundary-adapters §5); automation/cli.md must state that argument and the refusal for unregistered destinations.
+  severity: medium
+  subsystem: AUTO
+  required_resolution: Name the --out registration and the file_handle_expired result in automation/cli.md §1.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PER-R7-876
+  documents: [persistence/store-api.md, platforms/browser-store-worker.md]
+  description: >-
+    The store worker transfers the canonical encodings of StoreRequest and StoreOutput; PER must define those encodings.
+  severity: medium
+  subsystem: PER
+  required_resolution: State the canonical encoding (ADR-0006) of StoreRequest and StoreOutput in store-api.md, including the variant order.
+  raised_by: fixer-r7-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

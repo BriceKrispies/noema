@@ -1,0 +1,40 @@
+- id: DEF-PLAT-R5-600
+  status: open
+  confirm_note: "Reopened by confirm-r6-plat. (1) native-host.md 10.1 and 5.3 still pass StoreLocation::Native { path } in the cmd:autosave.probe payload, a core command, which contradicts INV-PLAT-005 (platforms/requirements.md) and layouts.md section 6. The exception is only assigned to PER under DEF-PER-R6-555, which is open, with no ADR recording it. (2) browser-host.md 5.1 builds probe locations from RecentEntry locators, but frontend/application-shell/types.md still defines RecentEntry.locator as 'native path or browser handle id' (DEF-UI-R6-555, open), so the OPFS locator form the probe relies on is undefined. The refused-open mapping (browser-host.md 5, AC-PLAT-008.3, TEST-PLAT-041) is confirmed and not in question."
+  resolution_evidence: "platforms/native-host.md section 10.1 (new, Start-up probe of recoverable projects): the host lists <temp>/eidovra-scratch/ with std::fs::read_dir and passes each .eidovra file as StoreLocation::Native, then the recent-project entries through recent-paths.json, cut to RECOVERY_PROBE_MAX = 64 with an Effect::Log record, and issues one cmd:autosave.probe at start (autosave-recovery.md sections 4.1 and 4.2). platforms/native-host.md section 5.3 rewritten so the core holds display names and tokens and the adapter keeps paths in recent-paths.json; the probe payload exception is named and owned by PER (DEF-PER-R6-555). platforms/browser-host.md section 5, new bullet Refused open: a ReadOnly OPFS open refused with NoModificationAllowedError (WebKit: InvalidStateError) returns err:store.locked with no holder detail, writes 0 bytes, and the same mapping applies to the writable open. platforms/browser-host.md section 5.1 (new, Start-up probe of recoverable projects): drafts/ listed through getDirectory() entries(), recent entries with OPFS locators passed as StoreLocation::Opfs, browser-handle entries not probed because FileToken is session-scoped (section 6.1), refused probes reported as autosave.probe_failed. platforms/requirements.md AC-PLAT-008.3 (new): 200 injected refusals, each mapped to err:store.locked, 0 bytes written, 100 percent. platforms/conformance.md TEST-PLAT-041 now verifies AC-PLAT-008.2 and AC-PLAT-008.3 with the injection method."
+  resolved_by: conv-r6-plat
+  reviewed_by: ""
+- id: DEF-PLAT-R5-664
+  status: resolved
+  resolution_evidence: "platforms/native-host.md line 197 (section 13): citation ADR-0968 replaced by ADR-0983. platforms/_interfaces.md line 115 (C-PLAT-07 Conflict): citation ADR-0968 replaced by ADR-0983. ADR-0146 item 3 and decisions/ADR-0968.md (Superseded by ADR-0983) confirm the citation. Other PLAT citations of the same decision in ADR-0909 and ADR-0917 are decisions/ files outside this area and are not edited."
+  resolved_by: conv-r6-plat
+  reviewed_by: confirm-r6-plat
+- id: DEF-PER-R6-555
+  documents:
+  - persistence/store-api.md
+  - persistence/autosave-recovery.md
+  - persistence/layouts.md
+  - platforms/requirements.md
+  description: "cmd:autosave.probe (autosave-recovery.md section 4.2) takes locations of type StoreLocation, and StoreLocation::Native { path: String } (store-api.md section 2) carries path text in a core command payload. INV-PLAT-005 (platforms/requirements.md) and layouts.md section 6 state that path text never enters the core or any record, so the probe contradicts both. The native host (platforms/native-host.md section 10.1) passes the paths it lists from the scratch folder and from recent-paths.json."
+  severity: medium
+  subsystem: PER
+  required_resolution: "PER either (a) replaces the path in StoreLocation::Native by an adapter-issued opaque token, as BrowserHandle already does with FileToken, and restates the probe payload in those terms, or (b) records by ADR an exception to INV-PLAT-005 and layouts.md section 6 for the probe payload, with the reason. Either way autosave-recovery.md section 4.2, store-api.md section 2 and layouts.md section 6 agree with each other and with platforms/requirements.md INV-PLAT-005, and native-host.md section 10.1 is updated to the chosen form."
+  raised_by: conv-r6-plat
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-UI-R6-555
+  documents:
+  - frontend/application-shell/types.md
+  - platforms/native-host.md
+  - platforms/browser-host.md
+  description: "type:RecentEntry (frontend/application-shell/types.md) defines locator as 'native path or browser handle id', which puts path text into a core value, contrary to INV-PLAT-005 (platforms/requirements.md). The start-up probe (native-host.md section 10.1, browser-host.md section 5.1) needs the locator of an OPFS-backed recent entry in the browser, and the type defines no such form."
+  severity: medium
+  subsystem: UI
+  required_resolution: "UI defines RecentEntry.locator as an opaque token issued by the adapter, with no path text in it: on native hosts the key of recent-paths.json (native-host.md section 10.1); on browser hosts either an OPFS file name for an eidovra/projects/ or eidovra/drafts/ store or a browser handle token. UI states the browser form and the native form in types.md, and the comment on the field is changed to match."
+  raised_by: conv-r6-plat
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

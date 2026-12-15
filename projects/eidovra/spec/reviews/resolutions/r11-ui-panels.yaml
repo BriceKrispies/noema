@@ -1,0 +1,207 @@
+- id: DEF-UI-R11-560
+  documents: [frontend/panels/common.md, frontend/panels/mcp-operations.md, frontend/panels/agent-changes.md, architecture/queries.md, architecture/gates-requirements.md]
+  description: >-
+    Host-answered queries have no defined panel data path. common.md section 4.1 states that every panel read is a query "sent as QueryEnvelope { actor, request } ... authorized as data" through query, and that a panel "never reads around the query path". mcp-operations.md (Data source) reads qry:agent.audit and qry:agent.bridge, and agent-changes.md (Data source) reads qry:agent.audit. architecture/queries.md section 7 (rules H1 and H2) and REQ-ARCH-164 in gates-requirements.md state that agent.audit and agent.bridge are host-answered: they have no QueryRequest variant, the core query function never sees them, and the host evaluates the caller's right before reading. Neither panel file says how a panel obtains these values, and runtime.md section 6.1 gives the frame function only HostSnapshot, which carries pairing but no audit list. A panel built from the spec has no defined way to read its audit or bridge data.
+  severity: high
+  subsystem: UI
+  required_resolution: Define one panel read path for host-answered queries (for example, named HostSnapshot fields or a host read with its authorization step, stated in runtime.md and cross-referenced). Amend common.md section 4.1 so that its "only through query" rule names that exception, and make mcp-operations.md and agent-changes.md cite the defined path. Add acceptance criteria for the refusal case of the host-answered read.
+  raised_by: final-r11-ui-panels
+  status: open
+  resolution_evidence: >-
+    Host-answered read path defined once: decisions/ADR-0026.md (new, principal range because 0950 to 0999 is
+    full) and frontend/panels/_interfaces.md C-28, C-30 and CR-6 (HostRead enum, SessionAudit, field
+    HostSnapshot.agent_audit built by the host in frame step 2 after the H3 authorization of queries.md section 7,
+    AUDIT_ROWS_PER_SESSION = 50). common.md section 4.1 gains the exception bullet naming HOST_ANSWERED_QUERIES
+    and the snapshot. mcp-operations.md Data source cites HostSnapshot.agent_audit and no longer reads
+    qry:agent.audit or qry:agent.bridge; agent-changes.md Data source cites the same field with the Refused and
+    NotRunning display. New AC-UI-304.3 (value path) and AC-UI-304.4 (refusal case, both panels) under REQ-UI-304 in common-requirements.md, verified by TEST-UI-304; the mcp-operations.md States table gains the refused row. The
+    snapshot field itself is ARCH's and is raised as DEF-ARCH-R11-930.
+  resolved_by: fixer-r11-ui-panels
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-ui-panels. The path is defined, but CR-6 in frontend/panels/_interfaces.md says the host calls
+    qry:agent.audit with limit = 50 "(the newest entries)", and mcp-operations.md Data source says the same. The definition
+    in mcp/agent-sessions.md section 10 returns entries with seq greater than since_seq in ascending order, at most limit, so
+    a call with since_seq absent returns the oldest 50 entries, not the newest. The host build rule must state the since_seq
+    it sends (for example from last_seq of an earlier page, or a tail read the host performs on its own log), or the
+    "newest" wording must go. Once that is fixed, re-verify.
+
+- id: DEF-UI-R11-561
+  documents: [frontend/panels/_interfaces.md, frontend/panels/common-requirements.md, frontend/panels/performance-profiling.md, frontend/panels/mcp-operations.md, frontend/application-shell/commands-queries.md, architecture/runtime.md, decisions/ADR-0128.md]
+  description: >-
+    The boundary-status channel is described in two incompatible ways. _interfaces.md C-28 says the host sampler's last sample time, endpoint, pairing and token state reach the panels "through Command::EffectResult into UiState (a host snapshot), read by queries", and CR-4 repeats this. mcp-operations.md (Data source) says the endpoint and listening state come "from the boundary-status channel ... in UiState". runtime.md section 6.1 and the HostSnapshot definition, and ADR-0128, state that HostSnapshot is "never a field of AppState", "no command or query returns a HostSnapshot value", and "no query reads it", and that it is passed to the frame function only. Related mismatches inside the panel files: performance-profiling.md names the sampler time as HostSnapshot.sampler_heartbeat in its Data source, but its acceptance criteria (REQ-UI-443 stale test) read a field named last_sample, which exists nowhere; the sampler pause is said to be read "through the host snapshot (CR-4)", yet HostSnapshot has no sampler_paused field, and commands-queries.md (cmd:ui.sampler_pause) says the boundary sampler reads UiState::sampler_paused directly. An implementer cannot tell whether last_sample and the endpoint live in UiState or in HostSnapshot, or how the boundary reads sampler_paused.
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one location for each boundary value (HostSnapshot per ADR-0128, or UiState with an amended ADR) and state it identically in _interfaces.md C-28 and CR-4, mcp-operations.md, performance-profiling.md (use the defined field name in the stale-sampler criteria) and commands-queries.md. State the boundary's read path for sampler_paused and align it with runtime.md.
+  raised_by: final-r11-ui-panels
+  status: resolved
+  resolution_evidence: >-
+    One location chosen for every boundary value: HostSnapshot per ADR-0128, recorded in decisions/ADR-0026.md.
+    frontend/panels/_interfaces.md C-28 and CR-4 rewritten identically (sampler_heartbeat, endpoint, pairing are
+    snapshot fields; no UiState copy; the command EffectResult path is withdrawn). mcp-operations.md reads
+    endpoint and pairing from HostSnapshot.endpoint and HostSnapshot.pairing (PairingStatus), the countdown is
+    removed from the layout because Issued carries a monotonic deadline, and Pair and Unpair enable rules read
+    HostSnapshot.pairing.bridge. performance-profiling.md: the stale-sampler requirement REQ-UI-444 and AC-
+    UI-444.1 and AC-UI-444.2 use the defined name sampler_heartbeat (Option<Timestamp>, None never stale, with a
+    None case added); the Pause row states that the host sampler reads UiState::sampler_paused directly from the
+    UiState it holds, as application-shell/commands-queries.md already says, that the snapshot has no
+    sampler_paused field, and that the panel reads the same UiState field. agent-sessions.md and diagnostics-
+    capabilities.md cite the snapshot. The commands-queries.md text needed no change. The matching sentence in
+    runtime.md is raised in DEF-ARCH-R11-930.
+  resolved_by: fixer-r11-ui-panels
+  reviewed_by: verify-r11-ui-panels
+
+- id: DEF-UI-R11-562
+  documents: [frontend/panels/generator-graph.md, frontend/panels/common.md]
+  description: >-
+    generator-graph.md has no context menu part. common.md section 1.1 lists "Context menu" as a required part of every panel ("Entries, each mapped to a cmd: identifier and an availability rule"), and common.md section 6 requires every entry to map to exactly one cmd: or LocalAction. The graph file's only right-click text is in its Editing table ("Right-click canvas > Add node > kind"). Nothing states the entries for a right-click on a node, on a port, on a wire, or on a selection of several nodes, nor their enable rules and disabled reasons. The brief (section 14, "Each panel specification must define ... contextual actions") is therefore not met for this panel, and an implementer must choose the menu contents.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Add a "Context menu" section to generator-graph.md listing, for each target kind (canvas, node, port, wire, multi-node selection, native library), every ContextMenuEntry with its cmd: identifier or LocalAction, its enable rule and its disabled reason, and add an acceptance criterion that checks the entries as REQ-UI-306 does.
+  raised_by: final-r11-ui-panels
+  status: resolved
+  resolution_evidence: >-
+    frontend/panels/generator-graph.md gains a Context menu section before Keyboard: a table of 12 rows over the
+    target kinds canvas, node, input port, output port, wire and selection of two or more nodes, each entry mapped
+    to one cmd:generator.graph_edit (with its GraphEdit variants) or one LocalAction, with enable rule and
+    disabled reason, the native library and not-loaded reasons, and the selection behaviour of common.md section
+    6. New AC-UI-337.3 under REQ-UI-337 (entries, registry resolution as REQ-UI-306, envelopes, native library), verified by TEST-UI-337, whose statement now covers the Edit entries of the menu.
+  resolved_by: fixer-r11-ui-panels
+  reviewed_by: verify-r11-ui-panels
+
+- id: DEF-UI-R11-563
+  documents: [frontend/panels/agent-changes.md, frontend/panels/common.md, architecture/queries.md]
+  description: >-
+    The Accept enable rule of agent-changes.md cannot be evaluated from the data the panel names. REQ-UI-451 (Statement) enables Accept "exactly when the target head equals the expected head, is an ancestor of the branch head, and the branch's agent session is not open". The Data source names qry:agent.sessions, qry:agent.session and qry:revision.diff, and the Controls state that expected_head is "the target branch's head read from qry:branch.list in the same query result that decides the status word". Because the expected head and the status word come from one answer, the equality test holds by construction. The ancestry test, which is the only real check, has no named source: qry:branch.list gives heads, qry:revision.diff gives the change list, and no query named in the file or in the owning PER definitions returns the ancestor relation between two revisions. The "diverged" status word and its Accept block depend on that relation too, so the enable rule of AC-UI-451.1 (100 generated head configurations) cannot be implemented as written.
+  severity: high
+  subsystem: UI
+  required_resolution: Name the query or computed field that supplies the ancestor relation between the target head and the branch head (or state that PER's fast-forward refusal is the only check and remove the panel-side ancestry rule), and state which value the panel stores as expected_head and when it is captured, so that the equality test has a meaning. Align REQ-UI-451, the status words of REQ-UI-450 and the diverged state text with that source.
+  raised_by: final-r11-ui-panels
+  status: open
+  resolution_evidence: >-
+    frontend/panels/agent-changes.md: the ancestor relation is derived from qry:revision.list of the agent branch
+    (PER, first-parent, newest first, at most ANCESTRY_PAGES_MAX = 4 pages of 1000), with qry:branch.list
+    supplying head, base and bound_by_session; statuses promotable, diverged, no changes and a new unknown
+    (history not loaded) with its States row and Accept reason. The panel-side equality of expected and target
+    head is removed from REQ-UI-451, the Accept control row, the layout line and the status glyph text:
+    expected_head is the target head of the answer of the epoch that computed the enable state, and staleness
+    between click and apply is PER's err:branch.head_moved, shown in the error line. REQ-UI-450 and REQ-UI-451 and
+    AC-UI-451.1 are rewritten with generated histories (on chain, off chain, beyond 4 pages, not loaded) and the
+    head_moved case. The panel rule is stated as a display aid; PER's walk and err:branch.not_fast_forward remain
+    authoritative; an exact flag is requested of PER as DEF-PER-R11-933.
+  resolved_by: fixer-r11-ui-panels
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-ui-panels. Two defects remain. (1) agent-changes.md Data source says the target head is an
+    ancestor of the branch head "exactly when it appears in the pages" of qry:revision.list, and the same paragraph and
+    DEF-PER-R11-933 say the walk follows first parents only and can call a reachable target diverged. Replace "exactly
+    when" with "on the first-parent chain of the branch". (2) The Controls paragraph says PER refuses fast-forward of a
+    branch checked out by an agent with err:branch.checked_out_by_agent. The PER definition of cmd:branch.fast_forward
+    (persistence/commands-history-revision-branch.md) raises that error when the target is owned by an agent session other
+    than the actor, not when the source agent branch is checked out. The open-session clause of REQ-UI-451 is therefore a
+    panel policy and must be stated as one, with its PER citation corrected. The ancestry text of REQ-UI-450, REQ-UI-451
+    and AC-UI-451.1 follows the same first-parent rule once (1) is made.
+
+- id: DEF-UI-R6-315
+  status: open
+  resolution_evidence: >-
+    Panel side complete and re-verified: frontend/panels/_interfaces.md contains no LocalKind and no local
+    selection (header, Contract issues item 1, CR-2) and names ADR-0146 item 9 and rulings-r1 R11.2; no panel file
+    keeps a local selection. ADR-0961 already carries the Superseded in part note that cites ADR-0146 item 9,
+    ADR-0148 and R11.2. The remaining half, the status line of decisions/ADR-0986.md, is a file outside the write
+    scope of this area and is raised as DEF-ARCH-R11-932.
+  resolved_by: fixer-r11-ui-panels
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r11-ui-panels. The panel side is correct, but the defect's own required resolution is not met:
+    decisions/ADR-0986.md still has Status accepted (line 3). The defect stays open until DEF-ARCH-R11-932 sets that status
+    to superseded, then re-verify. DEF-UI-R7-932 is the same open item.
+
+- id: DEF-UI-R7-932
+  status: unresolved
+  resolution_evidence: >-
+    decisions/ADR-0986.md is outside the files this fixer may write (panels, this resolutions file and new ADRs),
+    and a new ADR cannot change its Status line. The panel side is correct and the request is raised for the owner
+    of decisions/ as DEF-ARCH-R11-932 with the exact lines to write.
+  resolved_by: fixer-r11-ui-panels
+  reviewed_by: ""
+
+- id: DEF-ARCH-R11-930
+  documents: [architecture/runtime.md, decisions/ADR-0128.md, frontend/panels/_interfaces.md, decisions/ADR-0026.md]
+  description: >-
+    Panels need the result of the host-answered qry:agent.audit, which has no QueryRequest variant (queries.md
+    section 7), and runtime.md HostSnapshot has no field for it. ADR-0026 and frontend/panels/_interfaces.md CR-6
+    define the requested shape: enum HostRead<T> { Ok(T), Refused(ErrorCode), NotRunning }, struct SessionAudit {
+    session, page: AuditPage } and field HostSnapshot.agent_audit: HostRead<Vec<SessionAudit>>. runtime.md also
+    does not say that the host sampler reads UiState::sampler_paused directly, which application-shell/commands-
+    queries.md states.
+  severity: high
+  subsystem: ARCH
+  required_resolution: >-
+    Add the field, the two types and their owner rows to runtime.md type:HostSnapshot and ADR-0128, add the frame
+    step 2 build rule (the host evaluates read.agent for the human actor by rule H3 of queries.md section 7, then
+    calls qry:agent.audit per open session in ascending ActorId order with limit 50; a refusal stores
+    Refused(err:permission.denied), an absent host stores NotRunning), add the sentence on
+    UiState::sampler_paused, and place the types in eidovra-ui-model (ADR-0144). Add an acceptance criterion with
+    the refusal case.
+  raised_by: fixer-r11-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R11-931
+  documents: [architecture/runtime.md, platforms/capability-matrix.md, frontend/panels/diagnostics-capabilities.md]
+  description: >-
+    ui:panel.diagnostics shows the status of the three pen capabilities and PointerSourceInfo (PLAT), but
+    runtime.md HostSnapshot has no field that carries them, so the panel has no defined read path under ADR-0026
+    (one place: a named HostSnapshot field).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Add a HostSnapshot field for the host capability status (CapabilityState per capability with its handling) and
+    PointerSourceInfo, owned by PLAT, to runtime.md and ADR-0128, and name it so that diagnostics-capabilities.md
+    can cite it.
+  raised_by: fixer-r11-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R11-932
+  documents: [decisions/ADR-0986.md, decisions/ADR-0961.md]
+  description: >-
+    decisions/ADR-0986.md still has Status accepted and its decision of a labelled local selection for ten kinds
+    (LocalKind). ADR-0146 item 9 and rulings-r1 R11.2 supersede the whole of it. frontend/panels/_interfaces.md
+    and every panel file are already correct (DEF-UI-R6-315, DEF-UI-R7-932).
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Set the Status of decisions/ADR-0986.md to superseded with the line Superseded by ADR-0146 item 9 and
+    rulings-r1 R11.2, and make its Context and Decision lines carry no live rule; ADR-0961 already cites ADR-0146
+    item 9 and needs no change.
+  raised_by: fixer-r11-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PER-R11-933
+  documents: [persistence/commands-history-revision-branch.md, frontend/panels/agent-changes.md]
+  description: >-
+    agent-changes.md derives the ancestor relation of the target head and the branch head from the first-parent
+    pages of qry:revision.list, a display aid that can call a branch diverged when the target head is reachable
+    only through a second parent, while cmd:branch.fast_forward walks all parents. No query returns the exact
+    relation.
+  severity: low
+  subsystem: PER
+  required_resolution: >-
+    Add a field to the qry:branch.list rows, for example target_is_ancestor evaluated by the same walk as
+    cmd:branch.fast_forward with its bound, or a qry:branch.is_ancestor query, so that the panel can replace the
+    first-parent derivation with the authoritative relation.
+  raised_by: fixer-r11-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -1,0 +1,6 @@
+- id: DEF-SCN-R5-665
+  status: resolved
+  resolution_evidence: >-
+    reference-scenarios/SCN-04-traditional-pixel-art.md: precondition 8 now cites application-shell/workspaces-presets.md section 2.0c, states that the cel-creation rows (4, 18 and 27) need only the timeline selection (layer and frame selected in ui:panel.timeline, which ui:menu.cel.new_cel acts on), and lists as opened by cmd:panel.open only project_explorer, document_hierarchy and export_settings (rows 2, 36 and 37). Row 4 changed: the ui:panel.frames_cels step is replaced by ui:menu.cel.new_cel with L1 and F1 selected in ui:panel.timeline. reference-scenarios/SCN-04-traditional-pixel-art-3.md: rows 18 and 27 changed the same way (ui:menu.cel.new_cel with L2/F1 and L1/F2 selected in ui:panel.timeline). The payloads, effects and expected results of rows 4, 18 and 27 are unchanged. Validator for area SCN reports 0 errors.
+  resolved_by: conv-r6-scn-04
+  reviewed_by: confirm-r6-scn-04

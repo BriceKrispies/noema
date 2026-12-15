@@ -1,0 +1,137 @@
+- id: DEF-SCN-R3-800
+  documents: [reference-scenarios/, requirements/product-platform-quality.md]
+  description: At the time of this review the reference-scenarios directory defines only one SCN heading (SCN-02, interactive vegetation) and its file references SCN-05 and REQ-SCN-299, which are undefined. The other five mandatory end-to-end scenarios of brief section 21 (creature synthesis, environment synthesis, traditional pixel art, autonomous MCP workflow, cross-platform workflow) have no SCN identifier, so REQ-PRD-119 and REQ-PRD-121 to REQ-PRD-124 cannot be traced or run. REQ-PRD-120 depends on SCN-02, which does not yet carry an Expected result field.
+  severity: high
+  subsystem: SCN
+  required_resolution: Write one SCN heading per scenario (six scenarios) with Actors, Preconditions, Steps and Expected result fields, covering every command, state transition, frontend interaction, failure condition and acceptance test that brief section 21 asks for, and cite the area requirements each step exercises.
+  raised_by: write-r3-prd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R3-801
+  documents: [implementation/, requirements/product.md]
+  description: The implementation directory holds only a build-route note. It defines no dependency graph, no work package identifiers (WP-NN), no completion gates and no IMPL requirements, so brief section 22 (implementation readiness) has no realising requirement. REQ-PRD-116 has no realiser.
+  severity: high
+  subsystem: IMPL
+  required_resolution: Define the implementation dependency graph (foundational types, architectural boundaries, subsystem dependencies, integration contracts, verification dependencies, reference scenarios, completion gates) and WP-NN work packages, each with Requirements, Depends on and Completion gate fields that cite exact REQ and AC identifiers.
+  raised_by: write-r3-prd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PHY-R3-802
+  documents: [physics/requirements-model.md, requirements/product-rig-physics-anim.md]
+  description: Brief section 11 requires flexible beams and particle chains as physics representations. The physics area has no body kind or requirement for either; only the grammar derivation GRM-553 mentions beam and particle chain derivation, which belongs to the grammar owner. The physics owner does not state the entity set, constraint kinds or integration rules for these two kinds.
+  severity: medium
+  subsystem: PHY
+  required_resolution: Add a physics requirement that defines flexible beams and particle chains as body kinds with their fixed entity sets, constraint kinds, validation and an acceptance criterion, and reference it from GRM-553 instead of the grammar owning the physical definition.
+  raised_by: write-r3-prd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PRD-R3-860
+  documents: [requirements/product-platform-quality.md]
+  description: >-
+    Brief section 21 requires that each of the six reference scenarios specify every command, state transition, frontend interaction, failure condition, expected result and acceptance test. The acceptance criteria of REQ-PRD-119 to REQ-PRD-124 (AC-PRD-119.1 to AC-PRD-124.1) require only that each scenario completes every step with its stated expected result. No criterion names a failure condition, a refusal code or a rejected input that the scenario must exercise, so the failure paths of section 21 have no acceptance test at the product level.
+  severity: high
+  subsystem: PRD
+  required_resolution: >-
+    Add to each of AC-PRD-119.1 to AC-PRD-124.1 at least one failure-path check: the step, the injected failure, and the typed error code or refusal that must result. Cite the area codes that define those error codes. Keep the criteria exact and measurable.
+  raised_by: review-r3-prd
+  status: resolved
+  resolution_evidence: "Changed spec/requirements/product-platform-quality.md: AC-PRD-119.1 (failure path err:rig.invalid_skeleton with rule parent_cycle, from REQ-RIG-072), AC-PRD-120.1 (err:physics.invalid_parameter with path), AC-PRD-121.1 (err:export.source_not_found), AC-PRD-122.1 (err:export.atlas_overflow with max_side and required_area), AC-PRD-123.1 (err:app.precondition_failed and err:permission.denied), AC-PRD-124.1 (typed error of REQ-PER-094 on both targets)."
+  resolved_by: fix-r3-prd
+  reviewed_by: verify-r3-prd
+- id: DEF-PRD-R3-861
+  documents: [requirements/product-platform-quality.md, architecture/contracts.md, decisions/ADR-0016.md]
+  description: >-
+    REQ-PRD-124 (cross-platform scenario) states that rendering is confirmed equivalent "within tolerance". Brief section 21 says "rendering within specified tolerances", but ADR-0016 and contracts section 13 replace GPU and CPU tolerances with exact integer equality for every post-quantization stage. The statement therefore conflicts with the binding contract. AC-PRD-124.1 also lists state hashes, serialized documents, history and export bytes but no rendered-output check, so the rendering part of the scenario has no criterion at all.
+  severity: high
+  subsystem: PRD
+  required_resolution: >-
+    Restate REQ-PRD-124 so that rendering equality is exact under ADR-0016 and the canonical renderer, and add a criterion to AC-PRD-124.1 that compares canonical render bytes of the scenario views on native and wasm32. Remove the word tolerance from the statement, or name the single remaining approximate measure explicitly with its tolerance if one exists.
+  raised_by: review-r3-prd
+  status: resolved
+  resolution_evidence: "Changed spec/requirements/product-platform-quality.md REQ-PRD-124: the statement now requires bit-identical canonical rendering per ADR-0016 and contracts section 13, and the word tolerance is removed. AC-PRD-124.1 adds equal canonical render bytes (REQ-REN-012) on native and wasm32. REQ-REN-072 is added to Realised by."
+  resolved_by: fix-r3-prd
+  reviewed_by: verify-r3-prd
+- id: DEF-ASE-R3-867
+  documents: [editor/aseprite/parity/part-a.md, editor/aseprite/baseline.md, requirements/product-aseprite-editing.md]
+  description: >-
+    The Aseprite Drawing documentation page (https://www.aseprite.org/docs/drawing/) lists Tiled Mode as a drawing helper alongside Symmetry and the Preview Window. Part A of the parity matrix has rows for Symmetry and drawing preview but no row for Tiled Mode, and no requirement or refusal names it. The matrix therefore has an unmapped option, which breaks REQ-PRD-031 and AC-PRD-031.1, and Tiled Mode appears in no spec file.
+  severity: high
+  subsystem: ASE
+  required_resolution: >-
+    Add a parity row for Tiled Mode to parity/part-a.md with its Aseprite source (the Drawing page, S2) and either a specified REQ-ASE identifier with its cmd or qry, or a deliberate-difference status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there.
+  raised_by: review-r3-prd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PRD-R3-862
+  documents: [requirements/product-rig-physics-anim.md, requirements/product-platform-quality.md, requirements/product-environment-frontend.md, requirements/product-surfaces-export.md]
+  description: >-
+    Several scenario requirements have steps with no realising area requirement in their Realised by field. REQ-PRD-119 (creature synthesis) has no IK target or IK solve realiser (RIG-010, RIG-011) and no walking locomotion realiser (RIG-050, RIG-060), though it tests a walking animation. REQ-PRD-123 (autonomous MCP) says the agent validates articulation and corrects visual deficiencies, but names no RIG validation beyond RIG-072 and no ART or REN constraint or preview realiser for the correction step. REQ-PRD-120 (interactive vegetation) moves a character collider through vegetation, but its realisers include no collider manipulation requirement (PHY-033 or PHY-035 is the sandbox move, and neither is listed).
+  severity: medium
+  subsystem: PRD
+  required_resolution: >-
+    Add the missing area requirement identifiers to the Realised by fields of REQ-PRD-119, REQ-PRD-120 and REQ-PRD-123, each matched to the scenario step it realises, and state which step each one covers.
+  raised_by: review-r3-prd
+  status: resolved
+  resolution_evidence: "Changed spec/requirements/product-platform-quality.md: REQ-PRD-119 Realised by adds REQ-RIG-010, REQ-RIG-011, REQ-RIG-021, REQ-ANI-033, REQ-RIG-050, REQ-RIG-060, REQ-RIG-063 and REQ-RIG-074. REQ-PRD-120 adds REQ-PHY-033 (sandbox collider move). REQ-PRD-123 adds REQ-RIG-072, REQ-RIG-073, REQ-ART-021 and REQ-ART-022 (validation and correction)."
+  resolved_by: fix-r3-prd
+  reviewed_by: verify-r3-prd
+- id: DEF-PRD-R3-863
+  documents: [requirements/product-synthesis-render.md, requirements/product-aseprite-editing.md]
+  description: >-
+    REQ-PRD-122 (traditional pixel art scenario) requires creating a sprite using palettes, but its Realised by field lists no palette realiser. Palette editing (ASE-240) and palette types (RAS-013, RAS-021) are missing. The pixel art scenario therefore has a step with no realiser, and the same gap affects AC-PRD-122.1.
+  severity: medium
+  subsystem: PRD
+  required_resolution: >-
+    Add the palette area requirements (for example ASE-240 and RAS-013) to the Realised by field of REQ-PRD-122, and check that each scenario step named in the statement (brushes, selections, palettes, layers, frame animation, onion skinning, sprite sheet export) maps to a listed realiser.
+  raised_by: review-r3-prd
+  status: resolved
+  resolution_evidence: "Changed spec/requirements/product-platform-quality.md REQ-PRD-122 Realised by: adds REQ-ASE-243, REQ-ASE-415, REQ-ASE-540, REQ-RAS-020, REQ-RAS-021 and REQ-RAS-022 (palette operations, layers and onion settings). AC-PRD-122.1 adds the palette-index check of REQ-RAS-021. Each scenario step named in the statement now maps to a listed realiser."
+  resolved_by: fix-r3-prd
+  reviewed_by: verify-r3-prd
+- id: DEF-PRD-R3-864
+  documents: [requirements/product-platform-quality.md, requirements/product-surfaces-export.md]
+  description: >-
+    AC-PRD-089.1 checks that two agent sessions writing with one stale precondition give a conflict error and an unchanged branch head, and cites MCP-025 for this check. MCP-025 is the audit requirement (every agent call audited exactly once). The precondition and conflict behaviour is defined by MCP-028 (optimistic preconditions) and the promotion rule of MCP-026. The criterion therefore cites the wrong requirement for the behaviour it tests.
+  severity: medium
+  subsystem: PRD
+  required_resolution: >-
+    Change AC-PRD-089.1 so that the stale-precondition and unchanged-head check cites MCP-026 and MCP-028, and keep MCP-025 only for the single-audit-entry check.
+  raised_by: review-r3-prd
+  status: resolved
+  resolution_evidence: "Changed spec/requirements/product-surfaces-export.md AC-PRD-089.1: the stale-precondition conflict cites REQ-MCP-028 and the unchanged branch head cites REQ-MCP-026. REQ-MCP-025 is kept only for the single-audit-entry check."
+  resolved_by: fix-r3-prd
+  reviewed_by: verify-r3-prd
+- id: DEF-PRD-R3-865
+  documents: [requirements/product.md, requirements/product-foundations.md, requirements/product-synthesis-render.md, requirements/product-aseprite-editing.md, requirements/product-rig-physics-anim.md, requirements/product-environment-frontend.md, requirements/product-surfaces-export.md, requirements/product-platform-quality.md]
+  description: >-
+    The Realised by fields and the identifiers cited in criteria use the bare form, for example ARCH-001 or DATA-011, not the REQ-<AREA>-NNN form that traceability/identifiers.md section 2.1 and the Realised by convention in product.md require. All 827 Realised by tokens resolve only after a REQ- prefix is added, and the same bare form appears in criteria text. The validator and readers must guess which prefix each token means, and a bare token could match an AC or INV identifier of the same number.
+  severity: low
+  subsystem: PRD
+  required_resolution: >-
+    Rewrite every Realised by token and every cited area identifier in the product files to the full REQ-, AC-, INV- or TEST- form given by identifiers.md section 2.1, and check the rewritten files with tools/specval.py --check.
+  raised_by: review-r3-prd
+  status: resolved
+  resolution_evidence: "Rewrote every Realised by token and every cited area identifier to the REQ- AC- TEST- form in spec/requirements/product.md, product-foundations.md, product-synthesis-render.md, product-aseprite-editing.md, product-rig-physics-anim.md, product-environment-frontend.md, product-surfaces-export.md and product-platform-quality.md. Checked: python tools/specval.py --check --area PRD reports 0 errors, and no reported error names a requirements file."
+  resolved_by: fix-r3-prd
+  reviewed_by: verify-r3-prd
+- id: DEF-PRD-R3-866
+  documents: [requirements/product-platform-quality.md]
+  description: >-
+    AC-PRD-109.1 uses verification method inspection to check that each budget has a recorded measured run identifier. Identifiers section 5 allows inspection only for requirements about documents or process, never for behaviour. The criterion depends on a harness-recorded run, which is an observable result, so its method is wrong. The requirement REQ-PRD-109 also states no measured figure, so the criterion checks only the presence of a record.
+  severity: low
+  subsystem: PRD
+  required_resolution: >-
+    Change the verification method of AC-PRD-109.1 to static-analysis, which checks the registry for a run identifier and manifest on every adopted budget, and state the check exactly.
+  raised_by: review-r3-prd
+  status: resolved
+  resolution_evidence: "Changed spec/requirements/product-platform-quality.md AC-PRD-109.1: verification is static-analysis. The criterion reads traceability/registry.json and requires a run identifier and a manifest reference, recorded by the harness (REQ-PERF-030), on every budget marked adopted. The criterion states the check exactly."
+  resolved_by: fix-r3-prd
+  reviewed_by: verify-r3-prd

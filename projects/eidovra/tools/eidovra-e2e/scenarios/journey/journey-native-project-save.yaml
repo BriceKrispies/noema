@@ -1,0 +1,66 @@
+id: journey-native-project-save
+kind: journey
+title: Draw on the start-up sprite, save the project, quit, relaunch, open it, edit, save again
+primary: [cap:journey.native-project-save]
+shares: [cap:ase.part-c.sprite-creation-with-background-or-transparent-layer, cap:ase.part-a.pencil, cap:ase.part-a.line]
+unrun: true
+requires_host: [pick-script, read-file, binary-write]
+screen: 1920x1080
+seed: 201
+phases:
+  - id: create-and-save
+    picks: ["fs:sketch.eidovra"]
+    intent: |
+      # a person draws a line on the blank sprite they were given, then saves the project
+      click @tool-strip/tool[label='Line']
+      click @palettes/swatch[label='Index 3']
+      stroke @viewport/canvas 4,6 20,10
+      menu @file/save-as
+      wait 400
+      menu @file/quit
+    checks:
+      - id: saved-project
+        kind: file
+        path: sketch.eidovra
+        decoder: pack
+        proves: [cap:journey.native-project-save]
+        because: the project file the application wrote decodes (pack-format.md) to one 64 x 64 sprite whose pixels are the line the person drew, with the Bresenham pixel set of the line tool
+        assert:
+          - sprite_size: [64, 64]
+          - sprites: 1
+          - exactly: {oracle: line, from: [4, 6], to: [20, 10], rgba: "333333ff"}
+  - id: relaunch-open-edit-save
+    picks: ["fs:sketch.eidovra"]
+    intent: |
+      # a new process: open the file through the picker, see the line, add a pencil stroke, save, quit
+      menu @file/open
+      wait 400
+      click @tool-strip/tool[label='Pencil']
+      click @palettes/swatch[label='Index 11']
+      stroke @viewport/canvas 4,20 10,20
+      menu @file/save
+      wait 400
+      menu @file/quit
+    checks:
+      - id: loaded-then-edited
+        kind: canvas
+        canvas: 60000
+        proves: [cap:journey.native-project-save]
+        because: after open the sprite shows the saved line, and after the edit it also shows the new stroke, so loading restored the pixels and the edit applied to the loaded sprite
+        assert:
+          - pixel: {at: [4, 6], rgba: "333333ff"}
+          - pixel: {at: [20, 10], rgba: "333333ff"}
+          - pixel: {at: [4, 20], rgba: "bbbbbbff"}
+          - pixel: {at: [10, 20], rgba: "bbbbbbff"}
+          - colours: ["333333ff", "bbbbbbff"]
+      - id: saved-edit
+        kind: file
+        path: sketch.eidovra
+        decoder: pack
+        proves: [cap:journey.native-project-save]
+        because: the file now holds the line and the stroke, and differs from the file of the first phase by exactly the stroke
+        assert:
+          - sprite_size: [64, 64]
+          - changed_since: create-and-save
+          - pixel: {at: [4, 6], rgba: "333333ff"}
+          - pixel: {at: [10, 20], rgba: "bbbbbbff"}

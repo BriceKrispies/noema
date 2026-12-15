@@ -1,0 +1,88 @@
+- id: DEF-UI-R7-981
+  status: resolved
+  resolution_evidence: "frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.new_sprite is cmd:sprite.create on Mod+N (browser Mod+Alt+N), ui:menu.file.new_project has no default chord (ADR-0024 item 2), and AC-UI-144.1 no longer says Mod+Alt+N is bound to cmd:project.new (it is cmd:clipboard.new_sprite_from_selection on the native profile and cmd:sprite.create on the browser profile); frontend/application-shell/menus-predicates.md section 4.2 and the reserved-chord table agree. The two cross-area texts named by the R8 note are raised as DEF-SCN-R9-630 (SCN-04 step 1) and DEF-ASE-R9-631 (parity-gaps/transfer-profile.md)."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R8-496
+  status: resolved
+  resolution_evidence: "New project has no chord and Mod+N is shown on ui:menu.file.new_sprite (cmd:sprite.create) in frontend/application-shell/menus-file-edit-view-image-layer-select.md; both chord tables of frontend/application-shell/menus-predicates.md (section 4.2 browser alternatives and the reserved-chord table) name cmd:sprite.create for Mod+N and Mod+Alt+N; decision in decisions/ADR-0024.md item 2; AC-UI-144.1 corrected so no chord is shared by two commands."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R8-420
+  status: resolved
+  resolution_evidence: "No reference to cmd:render.preview remains in frontend/; ui:menu.scene.render in frontend/application-shell/menus-animation-physics-scene.md names cmd:render.request_preview with the payload fields of REN, and frontend/panels/render-bindings.md and frontend/viewport/commands.md no longer name the old identifier (checked by search of spec/frontend/ and spec/decisions/)."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R7-791
+  status: resolved
+  resolution_evidence: "frontend/application-shell/types.md type:Chord: the count is corrected to 16 keys (10 digits Num0 to Num9, 4 arrows, Equals and Backquote), matching the listed mapping of editor/aseprite/shortcuts/index.md sections 1 and 1.1; the stored and displayed text, the one-to-one mapping and the parsing of any modifier order and case were already stated."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R7-941
+  status: resolved
+  resolution_evidence: "The three design-system files now name UiState.keyboard_modality with the writer cmd:ui.focus_set (frontend/design-system/color.md line 259, tokens.md line 448, _interfaces.md line 24); no occurrence of UiTransient::keyboard_modality remains in frontend/ (the only remaining wording is the superseded item 4 of decisions/ADR-0959.md, read as UiState.keyboard_modality by ADR-0024 item 1)."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R8-780
+  status: resolved
+  resolution_evidence: "frontend/application-shell/menus-file-edit-view-image-layer-select.md section 5 adds ui:menu.layer.merge_down (cmd:layer.merge_down, no default chord because Mod+E is cmd:sprite.export_file, enabled by layer_mergeable_down); frontend/application-shell/menus-predicates.md adds ui:predicate.layer_mergeable_down; frontend/application-shell/types.md type:MenuContext adds layer_mergeable_down; frontend/application-shell/view-models.md section 3.2 gives its source and section 3.3 adds ui:reason.layer_mergeable_down; frontend/application-shell/panel-registry.md ui:context.layer lists ui:menu.layer.merge_down; REQ-UI-149, AC-UI-149.1 and TEST-UI-170 (frontend/application-shell/testing.md) verify the row and the predicate."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R8-632
+  status: resolved
+  resolution_evidence: "No unprefixed document.activate remains in frontend/application-shell/ (documents-and-fullscreen.md, commands-queries.md and _interfaces.md name cmd:document.activate); the PER citations in _interfaces.md, documents-and-fullscreen.md sections 1 and 3.4 and menus-file-edit-view-image-layer-select.md now point to persistence/commands-document-activate-revert.md (AC-PER-059.2) instead of commands-project-document.md; ui:menu.file.revert runs cmd:document.revert behind the Confirm modal of documents-and-fullscreen.md section 3.4 (confirmed = true only on the Revert button), by ADR-0024 item 3."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R8-735
+  status: resolved
+  resolution_evidence: "decisions/ADR-0024.md now exists (principal range, rulings-r1 R11.3), so the reference in frontend/application-shell/focus-and-keyboard.md section 7 resolves; python tools/specval.py --check --area UI reports 0 errors."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R7-707
+  status: resolved
+  resolution_evidence: "decisions/ADR-0981.md and decisions/ADR-0996.md each gain a 'Refined by' line stating that ADR-0019 refines them through its two classes (colour-separated and cue-separated pairs, frontend/accessibility/colour-blind.md section 6.3) and that both stay accepted."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R7-870
+  status: resolved
+  resolution_evidence: "frontend/application-shell/panel-registry-edit-controls.md defines a ui:control.* identifier for every control that runs an EDIT command (override layers group, bake node and layer, detach to raster, Conflicts section; REQ-UI-148, AC-UI-148.1, TEST-UI-169), and states cmd:conflict.reconcile has no control (UI: none in editor/non-destructive/conflicts-commands.md). The Reconcile step still named in frontend/workspaces/procedural-synthesis.md lines 78, 95 and 132 is another file of the workspaces owner and is raised as DEF-UI-R9-632."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-UI-R8-705
+  status: resolved
+  resolution_evidence: "frontend/application-shell/panel-registry.md section 1 (paragraph after the table) states 65 rows, 64 dockable panels and PanelKind::ALL of 64 including Terrain for ui:panel.terrain, agreeing with frontend/panels/common.md section 1; no sentence that the 64th row has no variant remains."
+  resolved_by: conv-r9-ui-shell
+  reviewed_by: confirm-r9-ui-shell
+- id: DEF-SCN-R9-630
+  documents: [reference-scenarios/SCN-04-traditional-pixel-art.md]
+  description: 'Step 1 of SCN-04 names ui:menu.file.new_project with the chord Mod+N. Since ADR-0024 item 2 Mod+N is ui:menu.file.new_sprite (cmd:sprite.create) and New project has no default chord, so the step cannot be performed as written.'
+  severity: medium
+  subsystem: SCN
+  required_resolution: 'In step 1 drop the chord Mod+N from ui:menu.file.new_project (the menu row opens the form through cmd:ui.modal_open { kind: NewProject }, which submits cmd:project.new), and check that no other step names Mod+N for a project.'
+  raised_by: conv-r9-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R9-631
+  documents: [editor/aseprite/parity-gaps/transfer-profile.md]
+  description: 'The paragraph "Chord resolution (decision, ADR-1155)" (lines 101-102) gives New project the chord Mod+N and the web Mod+Alt+N. ADR-0024 item 2 and shortcuts/index.md section 5 bind Mod+N to cmd:sprite.create (browser Mod+Alt+N) and leave cmd:project.new unbound; on the web Mod+Alt+N is cmd:sprite.create and cmd:clipboard.new_sprite_from_selection is unbound there.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Rewrite the chord resolution so that on the native profiles Mod+Alt+N is cmd:clipboard.new_sprite_from_selection, on the web profile it is not bound to that command (Mod+Alt+N is cmd:sprite.create, the browser alternative of Mod+N), and New project has no default chord, citing ADR-0024 item 2.'
+  raised_by: conv-r9-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R9-632
+  documents: [frontend/workspaces/procedural-synthesis.md]
+  description: 'The workspace text names cmd:conflict.reconcile as a UI action of the Conflicts section of ui:panel.generation_params, with a Reconcile step in the scenario (lines 78, 95 and 132). editor/non-destructive/conflicts-commands.md defines the command with UI: none (reconciliation runs automatically) and frontend/application-shell/panel-registry-edit-controls.md section 3 defines no reconcile control.'
+  severity: low
+  subsystem: UI
+  required_resolution: 'Remove the Reconcile offer and step from the workspace text, or state that reconciliation runs automatically after a Done result and that the user only keeps, reanchors, discards or bakes (cmd:conflict.keep, cmd:conflict.reanchor, cmd:conflict.discard, cmd:conflict.bake, controls of panel-registry-edit-controls.md section 3).'
+  raised_by: conv-r9-ui-shell
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

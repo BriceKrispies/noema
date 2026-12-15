@@ -1,0 +1,59 @@
+- id: DEF-PLAT-R2-375
+  status: resolved
+  resolution_evidence: "No edit needed; the type already carries the fields. platforms/types.md section 5: PointerSample has eraser: bool and phase: PointerPhase, PointerPhase is defined as Down, Move, Up, Cancel, PressureSource::Fallback keeps pressure 1.0 (PointerSample::new). Binding per host: platforms/native-host.md section 4.3 (Windows PEN_FLAG_ERASER, macOS pointingDeviceType, X11 eraser tool, Wayland tool type eraser) and section 4.4; platforms/browser-host.md section 8.1 and 8.2 (pointerType pen, PointerEvent.button == 5 or buttons bit 32). Consumer ASE mapping of press/drag/release is raised as DEF-ASE-R3-520."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-PLAT-R2-960
+  status: resolved
+  resolution_evidence: "platforms/_interfaces.md: Consumes row for GEO now names GEO's own f64 types (rulings-r1 R1.3, ADR-0109) with no pin; the SYN, GEO, RAS row names only the libm pin; C-PLAT-01 body replaced by its resolution by R1.3; C-PLAT-02 no longer lists glam. platforms/technology-baseline.md section 7 glam clause deleted and glam removed from the section 8 crates.io reference list; header already records the removal. platforms/technology-baseline.md section 2.2 has no glam row."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-PLAT-R2-310
+  status: resolved
+  resolution_evidence: "platforms/browser-host.md section 3.2 (renamed Adapter limits and oversize views): GpuLimits (rendering/gpu-architecture.md section 9) read once and passed to the core as data through PlatformHost; oversize rule of rendering/gpu-architecture.md section 6 stated (integer downscale k = ceil(max(width, height) / max_texture_dimension_2d), nearest-neighbour, degraded = true, status line rule P2, no tiling, REQ-REN-075); presentation needs a GPU adapter, software adapter acceptable (rulings-r1 R5.2, ADR-0917). platforms/capability-matrix.md row CAP-PLAT-CANVAS handling updated to the same rule."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-ARCH-R2-105
+  status: resolved
+  resolution_evidence: "platforms/technology-baseline.md has no glam pin (section 2.2) and section 7 glam clause deleted; ADR-0900 contains no glam pin (checked, no edit needed). platforms/requirements.md REQ-PLAT-018 statement cites architecture/runtime.md section 5 and REQ-ARCH-073. ClipboardRequest variants Read(ClipboardKind), WriteText, WriteImage, WriteHtml in platforms/types.md section 1 match the effect kinds of architecture/effects-jobs.md section 2.1 (ADR-0126)."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-PLAT-R2-460
+  status: resolved
+  resolution_evidence: "FileWriteRequest, FileWriteEntry and FileWriteOutput are defined in platforms/types.md section 2 (destination token, relative path, bytes, SHA-256). The save variant of the file pick is FilePickRequest::Save in types.md section 2. JPEG pin: platforms/tool-pins.md section 1.1 row libjpeg-turbo 3.2.1 (reference encoder, conformance only; GitHub release 3.2.1 marked Latest, dated 27 October, year taken from the work list and not shown on the page) with a paragraph stating the product JPEG codec is not a pinned crate; cross-reference added in platforms/technology-baseline.md section 2.2a."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-PLAT-R2-250
+  status: resolved
+  resolution_evidence: "platforms/technology-baseline.md has no glam version pin and no glam clippy list (the glam row and clause are absent; section 7 and section 8 glam mentions deleted). platforms/_interfaces.md C-PLAT-01 resolved by rulings-r1 R1.3. The rule that the core has no third-party vector crate is kept as TEST-PLAT-002 in platforms/conformance.md section 7."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-PLAT-R2-856
+  status: resolved
+  resolution_evidence: "platforms/capability-matrix.md CAP-PLAT-SCREEN-READER row: the browser column states state Degraded and handling Degraded, citing ADR-0979 and rulings-r1 R7.11 (eframe web_screen_reader stays Degraded until PLAT pins an eframe with a verified AccessKit web adapter; no DOM bridge), with the message and REQ-UI-600 and REQ-UI-603.2 references in the handling column."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-PLAT-R2-946
+  status: resolved
+  resolution_evidence: "platforms/capability-matrix.md CAP-PLAT-SCREEN-READER browser column: the no-DOM-bridge claim and the web_screen_reader behaviour are recorded as stated and not verified against the pinned egui 0.38.0 and eframe 0.38.0; the eframe WebOptions page returned HTTP 404 and the community bridge is documented against egui 0.36 only (platforms/technology-baseline.md section 3.2). TEST-PLAT-004 records the actual behaviour at build time."
+  resolved_by: conv-r3-plat
+  reviewed_by: confirm-r3-plat
+- id: DEF-PLAT-R2-822
+  status: open
+  resolution_evidence: "platforms/technology-baseline.md section 2.1 new row Rust nightly toolchain (verification tiers only): nightly-2026-12-07 (tool-pins section 1.1, ADR-1100), components llvm-tools, required capabilities cargo-fuzz --sanitizer address and cargo llvm-cov --branch, stated as not verified in this session and checked by TEST-PLAT-001. platforms/conformance.md (state hash definition paragraph) references ADR-1109 section 1 for state_hash and section 2 for undo_hash by name without restating them."
+  resolved_by: conv-r3-plat
+  reviewed_by: ""
+  confirm_note: "Not confirmed. The nightly row in technology-baseline.md section 2.1 is in place. But platforms/conformance.md line 41 still restates the state_hash definition as a formula (state_hash(s) = blake3::hash(canonical_encoding(s.project))), and the deficiency required the platform contract to reference ADR-1109 by name without restating it. Remove the formula from conformance.md section 7 state-hash paragraph and keep only the reference to ADR-1109 section 1 and section 2, then cite the changed lines."
+- id: DEF-ASE-R3-520
+  documents:
+  - editor/aseprite/tools/navigation-picking.md
+  - platforms/types.md
+  description: navigation-picking.md section 4 names pointer phases Press, Drag and Release for the eyedropper, and section 4 of the same file consumes phase from PointerSample. PLAT's PointerPhase (platforms/types.md section 5) is Down, Move, Up and Cancel. The mapping of the four PLAT phases to the ASE tool behaviour, and the behaviour on Cancel (no colour assigned, last colour kept), are not stated.
+  severity: medium
+  subsystem: ASE
+  required_resolution: State in editor/aseprite/tools/navigation-picking.md section 4 the mapping Down to Press, Move to Drag, Up to Release, and Cancel to the defined behaviour, and cite platforms/types.md section 5 PointerPhase by name.
+  raised_by: conv-r3-plat
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

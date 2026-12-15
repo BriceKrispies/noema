@@ -1,0 +1,805 @@
+- id: DEF-SEC-R1-001
+  documents:
+  - security/threat-model.md
+  - security/capabilities.md
+  - automation/cli.md
+  - security/index.md
+  description: cli.md section 2 defines '--actor <name>' with default 'cli' and only a shape check, so a name such as 'user' or 'host' is accepted. cli.md section 9 says the CLI 'runs with the user's authority'
+    and that only a run given '--agent-session' is subject to agent grants. threat-model.md section 2 assigns trust L2 (Human, actor cli) to every CLI run, with no proof that a human invoked it, and section
+    5 does not list this. A same-user process with shell access, including an MCP agent that can run commands, can run eidovra-headless as a Human actor and so hold every Write, HistoryRewrite, ExportUnaccepted
+    and host.user right, bypassing capabilities.md sections 4 to 6, REQ-SEC-001 and REQ-SEC-003.
+  severity: critical
+  subsystem: SEC
+  required_resolution: 'Define how a CLI run proves it acts for the human (for example a host-issued credential readable only by the user, required for every Human-trust run) and what happens to a run without
+    it (agent-level or no authority). Restrict --actor to the values its trust class may hold, so no run can claim ''user'' or ''host''. State the CLI trust rule in threat-model.md section 2 and section
+    5. Add an AC and a TEST that a CLI run without the human credential holds no Human authority and cannot apply a Write grant it was not given. Confirm r1: automation/cli.md is not aligned with ADR-1010
+    and K3. Its section 2 (line 34) says the CLI run actor is cli with Human trust with no credential condition, and its section 9 (line 283) says the CLI runs with the authority of the cli actor. Both
+    must state that Human trust requires the ccr_ credential and that a run without it is cli-unauthenticated with no authority.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Human trust needs the CLI credential, and the rule is stated in one place per document: security/host-hardening.md K3 (credential required for cli and sdk Human trust; a run without
+    it is cli-unauthenticated with no authority), section 2.4 K1 to K5; security/capabilities.md section 3.1 table rows CliVerified, CliUnverified and the new SdkRun (ADR-1017); security/threat-model.md
+    section 2 row L2 and the trust diagram of section 3; security/audit-and-secrets.md C7 (CliRun for cli, sdk or cli-unauthenticated). The --actor option is gone (ADR-0811), so no run can name user or
+    host: security/permission-commands.md section 5 row err:permission.actor_not_permitted, and security/host-hardening.md AC-SEC-036.2 rewritten. Acceptance: security/host-hardening.md AC-SEC-036.1 (no
+    authority without the credential, audit flag false) and AC-SEC-036.2 (actor is cli in every invocation), tests TEST-SEC-047 and TEST-SEC-048 in security/tests.md. The CLI base rights exclude every host.*
+    capability (security/capabilities.md section 3.2, ADR-1017). The AUTO half (automation/cli.md section 2 line 34 and section 9) is raised as DEF-AUTO-R2-790.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-SEC-R1-002
+  documents:
+  - security/capabilities.md
+  - mcp/agent-sessions.md
+  - security/index.md
+  - decisions/ADR-1002.md
+  description: 'capabilities.md section 4.4 says a new agent session ''receives grants no broader than the opener''s (section 5.2 escalation rule)''. Section 5.2 has no such rule: G3 governs permission.grant,
+    G6 governs apply_profile, and G7 says only permission.* and agent.close change grants. agent-sessions.md section 8 cmd:agent.open checks only that granted is a subset of requested and copies granted
+    into the session, with no scope and no comparison with the opener''s grants. Section 9 gives the author profile Write(agent), and section 4.4 covers a targetless command with any grant of its capability
+    at any scope. An agent holding Write(agent) at Branch scope can therefore open a child with author rights at a scope the spec never fixes. This breaks REQ-SEC-003, REQ-SEC-005 and ADR-1002 (an agent
+    changes only its own branch).'
+  severity: critical
+  subsystem: SEC
+  required_resolution: 'Add an explicit agent.open rule to capabilities.md section 5.2: each granted capability must be held by the opener at a scope covering the child''s scope (G3 applied to agent.open),
+    the child''s scope must be a required ScopeArg in the payload, and no default scope may be Host. Add the same check to agent-sessions.md section 8 algorithm step 2. Add an AC and TEST that a Branch-scoped
+    opener opening a child at Document or Host scope, or with a capability it does not hold, is refused with err:permission.escalation. Confirm r1: mcp/agent-sessions.md section 8 (cmd:agent.open algorithm,
+    step 2, line ''Reject if granted is not a subset'') still has no G8 check. Each granted capability must be held by the opener at a scope covering the child scope, and the child ScopeArg must be required.
+    The change the required resolution names for agent-sessions.md section 8 is not made, and CI-SEC-23 is still open.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Escalation at agent opening is now a rule of grants: security/grants.md section 2 G8 (each granted capability held by the opener at a scope covering the child''s ScopeArg; child
+    ScopeArg required; err:permission.escalation), G8b, G9 (Host child from an agent is err:permission.invalid_scope, checked first); section 4 step 5 (G8 applied in authorize); section 3 (grants installed
+    in the agent.open transition, rulings-r1 R7.2). security/capabilities.md section 4.2 row cmd:agent.open (write.agent scope-free; ScopeArg required; G8 and G9) and new section 5.2 paragraph stating the
+    Branch-to-Document escalation and the Host refusal. Acceptance: security/capability-requirements.md AC-SEC-005.2 (Branch opener, Document child refused with escalation) and AC-SEC-005.1; security/grants.md
+    AC-SEC-005.4 (atomic install) and AC-SEC-005.5 (child scope rules). Tests: TEST-SEC-040, TEST-SEC-074, TEST-SEC-075 in security/tests.md. The Host-scope case returns invalid_scope, not escalation, because
+    G9 is a fixed rule of request shape and is checked before G8; this is stated in grants.md section 2 G9 and capabilities.md section 5.2. MCP''s agent-sessions.md section 8 follow-up is raised as DEF-MCP-R2-792.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-SEC-R1-003
+  documents:
+  - security/capabilities.md
+  - architecture/contracts.md
+  - decisions/ADR-1002.md
+  - security/threat-model.md
+  description: capabilities.md section 4.3 resolves the target document only from a payload field named document, else session.active_document, and the branch from that document. Commands that act on entities
+    (layer, node, asset, cel and similar ids) carry no document field, so their target is the active document and not the document that owns the entity. contracts.md section 3.1 lets scenes reference assets
+    of other documents by id. An agent with Write(layer) at Branch(d, agent/a) whose active document is d can therefore address a layer id owned by document e, and authorize passes because the resolved
+    target is d. Ids are opaque (contracts section 6.1), so the owner cannot be read from the id. REQ-SEC-003 and TH-18 do not hold for any command that names an entity from another document.
+  severity: critical
+  subsystem: SEC
+  required_resolution: 'Define target resolution from every id-typed payload field: look up the owning project, document and branch in state, and require covers() for each one (multi-target permissions,
+    one per referenced entity, with path set). Refuse with err:permission.denied or invalid_scope when any referenced entity is outside the grant. Require each command''s table entry to list its target-bearing
+    fields and add a registry check that every id-typed field is declared. Add an AC with a cross-document reference fixture from a Branch-scoped agent that must be refused.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by ADR-1011: targets are derived from every identifier-typed payload field (capabilities.md 4.3, type-directed resolution with owner_of). Changed: capabilities.md 4.3. Added
+    AC-SEC-003.2 (cross-document identifier refused) and AC-SEC-003.3 (registry check of target fields). TEST-SEC-041, TEST-SEC-042. DATA registry and PER owner_of requested in _interfaces.md Consumes.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-ARCH-R1-902
+  documents:
+  - architecture/crate-graph.md
+  - security/capabilities.md
+  - security/_interfaces.md
+  description: crate-graph.md places Capability, CapabilityGrant and Permission in eidovra-security, whose only dependency is eidovra-base (row 107), and places AppState, Command and CommandEnvelope in
+    eidovra-core (row 52). capabilities.md section 6 defines authorize(&AppState, &CommandEnvelope) and required_permissions(&Command, &SessionState, &ProjectState), which need those core types. _interfaces.md
+    CI-SEC-05 asks that eidovra-core depend on eidovra-security. Security would then need core types and core would need security, a dependency cycle that cannot compile. The placement of the Permission
+    types for eidovra-data (row 109, which depends on eidovra-security) and eidovra-runtime is also unresolved.
+  severity: critical
+  subsystem: ARCH
+  required_resolution: 'Decide the placement and state it in crate-graph.md: either move the pure permission logic (authorize, required_permissions, covers) into eidovra-core and keep only the data types
+    in eidovra-security, or move the command and state types needed for the check into eidovra-base. Update rows 47, 52, 107, 109 and 125 and CI-SEC-05 to the chosen layout, and add an ARCH-LINT check that
+    no cycle exists.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'architecture/transition.md §2.4 and queries.md §1: authorize, authorize_query, required_permissions in eidovra-core module authz; crate-graph.md §2.1 eidovra-security holds data
+    types only and depends on eidovra-base; ADR-0130.'
+  resolved_by: integ-r2-arch
+  reviewed_by: confirm-r2-arch
+- id: DEF-SEC-R1-005
+  documents:
+  - security/capabilities.md
+  - decisions/ADR-1002.md
+  - security/index.md
+  description: capabilities.md section 4.6 gives a query's target as 'the document argument if present, else none (scope-free rule)', and section 4.4 covers a targetless permission with a grant of the capability
+    at any scope. An agent holding Read(layer) at Document(p, d) can issue qry:layer.list with no document argument and read every document's layers, because the query is covered by its grant at any scope.
+    Section 4.3's active-document fallback applies only to commands. ADR-1002 says agent reads are document-scoped, and REQ-SEC-003 covers writes only, so the read leak is not caught by any AC.
+  severity: high
+  subsystem: SEC
+  required_resolution: 'Give every query a target. When no document argument is present, either refuse the query with err:permission.invalid_scope or restrict its results to entities covered by the actor''s
+    grants, filtering each result with covers(). State the rule in capabilities.md section 4.6 and ADR-1002. Add an AC: a Document-scoped reader issuing 2,000 document-less queries receives only entities
+    of its grant scope.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by ADR-1011: queries require a target (capabilities.md 4.6); a document-less agent query returns err:permission.invalid_scope; grants.md 5 authorize_query. AC-SEC-006.2;
+    TEST-SEC-058.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-006
+  documents:
+  - security/capabilities.md
+  - security/index.md
+  - decisions/ADR-1002.md
+  description: capabilities.md section 3 gives Human the base 'every Capability at scope Host except host.clock, host.effects, host.audit', which includes HostUser. The bullet under the same table says
+    'Human has no host.* rights'. Section 2 says HostUser covers human-only effects and is 'never granted to agents'. Section 6.1 excludes only HostClock, HostEffects and HostAudit. index.md section 11
+    says Human holds every right that 'is not a host.* capability', and ADR-1002 says 'all except host.*'. An implementer cannot tell whether a Human actor may trigger PickFile, OpenExternal or a clipboard
+    read, which the native UI and the browser need.
+  severity: high
+  subsystem: SEC
+  required_resolution: Choose one rule and state it identically in capabilities.md sections 2, 3 and 6.1, index.md section 11 and ADR-1002. The review recommends Human holds HostUser and does not hold HostClock,
+    HostEffects or HostAudit, with the bullet 'Human has no host.* rights' corrected to match. Add an AC that a Human PickFile succeeds, an Agent PickFile is refused, and cmd:app.tick from Human is refused.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by ADR-1012: the Human base includes host.user, and the wording "Human has no host.* rights" is corrected in capabilities.md 2 and 3 to the base set host.user (base includes
+    it) and the excluded host.clock, host.effects and host.audit. TEST-SEC-050 (connection actor matrix).'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-007
+  documents:
+  - security/capabilities.md
+  - security/permission-commands.md
+  - security/threat-model.md
+  description: capabilities.md section 5.2 G2 says 'An Agent actor cannot grant' and, in the same rule, that the granting actor may instead 'hold Write(permission) covering the target scope'. Permission
+    commands have no target (section 4.2, 'none'), so under section 4.4 the phrase 'covering the target scope' tests nothing and any Write(permission) at any scope satisfies it. TH-05 and REQ-SEC-005 say
+    agents cannot grant, yet AC-SEC-005.1 tests agents holding Write(permission). The rules for revoke, for revoke_all and for a permission.* command's scope are therefore undefined for an agent holding
+    write.permission.
+  severity: high
+  subsystem: SEC
+  required_resolution: Decide whether an Agent may ever hold write.permission and, if so, what it may grant or revoke. Define the covering check of G2 against the ScopeArg of the permission command, not
+    the targetless rule, and state the revoke scope rule. Align G2, TH-05, REQ-SEC-005 and permission-commands.md section 2 (Errors lists) to one rule, and add an AC for revoke at a wider scope than the
+    actor holds.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by ADR-1011 and grants.md 2 G2: grant, apply_profile and set_policy are Host or Human only; an agent may revoke only inside a covering write.permission scope (G2, AC-SEC-005.3).
+    capabilities.md 4.2 table. AC-SEC-005.1, AC-SEC-005.3; TEST-SEC-006, TEST-SEC-060.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-008
+  documents:
+  - security/capabilities.md
+  - mcp/security.md
+  - mcp/agent-sessions.md
+  description: capabilities.md section 3 says the Host and Human base sets are 'computed by the code, not stored', but section 6.1 step 1 returns err:permission.denied when the actor has no ActorPermissions
+    entry ('an actor with no entry holds nothing'), and section 14 repeats it. Under those rules a Human or Host command is denied unless an entry exists, and the spec never says when the 'user' entry is
+    created. mcp/security.md section 1 and agent-sessions.md section 8 say a connection without an agent session may call agent.open, but SEC defines no actor for such a connection, so the first command
+    of the bootstrap path is denied by construction. Overlaps DEF-MCP-R1-001 from the SEC side.
+  severity: high
+  subsystem: SEC
+  required_resolution: 'Define the actor of every connection kind (human UI, CLI, bridge, discovery-token connection with no agent session, agent session) and make authorize treat a Host or Human actor
+    as holding base rights without an entry. Define which grant, if any, covers agent.open on a connection without a session, and state it in capabilities.md section 4.4 and 6.1. Add ACs: user commands
+    succeed with no entry, and an ungranted connection''s agent.open succeeds only under the stated grant.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in capabilities.md 3 and grants.md 3: the base sets are computed, the grant map stores only explicit grants, and an actor with no entry holds only its base rights (Human
+    and Host base rights are not stored). Reserved names are fixed in capabilities.md 3.1. AC-SEC-001.1; TEST-SEC-001, TEST-SEC-050.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-009
+  documents:
+  - security/audit-and-secrets.md
+  - security/host-hardening.md
+  - mcp/hosting.md
+  - security/capabilities.md
+  description: audit-and-secrets.md section 5 says 'A paired browser page can act for the user within its granted scope' and that 'the scope of the bridge is the browser project'. SEC defines no ActorId,
+    trust class, grant set or scope for a bridge. host-hardening.md section 4.2 BridgeState holds only origin, connected_at_ms and last_seq. Under capabilities.md section 3 a Human actor has base rights
+    at Host scope, so a paired page would act with Human authority across all projects unless the edge narrows it, and no rule does. The browser's file frames (filesystem-scope W2) therefore run with no
+    defined authority, and the residual-risk statement describes a limit that no mechanism implements.
+  severity: high
+  subsystem: SEC
+  required_resolution: Define the bridge's ActorId and trust class and its grants (for example a Project-scoped set chosen at pairing and stored in BridgeState). Make authorize and authorize_query use that
+    actor for every frame. State which capabilities a bridge may never hold, including file frames outside the export root. Make the residual-risk row in audit-and-secrets section 5 match the mechanism,
+    and add ACs for a bridge refused a Host-scope command and for a file frame refused outside the export root.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by ADR-1012 and host-hardening.md 4.2: the bridge is an agent-trust actor "bridge" bound to a project, with BridgeState {origin, actor, project, connected_at_ms, last_seq};
+    capabilities.md 9 profile bridge = author + Write(export) minus Write(agent). audit-and-secrets.md 5 records the residual. AC-SEC-037.3; TEST-SEC-070. CI-SEC-24 in _interfaces.md requests the MCP file-frame
+    change.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-010
+  documents:
+  - security/host-hardening.md
+  - security/capabilities.md
+  - mcp/security.md
+  - mcp/agent-sessions.md
+  description: host-hardening.md section 2.1 TokenRecord has no ActorId field. TokenKind has only Pairing and Agent, so the bearer token of the discovery file, which mcp/security.md section 4 requires on
+    every Streamable HTTP request, has no record in SEC. capabilities.md section 7 says the edge uses 'the connection's actor' and section 3.3(2) accepts a non-browser request with a bearer token, but SEC
+    never says which actor a valid discovery token or a valid agent token maps to. agent-sessions.md section 2.1 derives the agent ActorId from the token hash, which SEC does not reference, so SEC cannot
+    show that two tokens never share an actor. T6 rotates agent tokens only at host start and at agent.close, while agent-sessions.md section 8 has an IdleTimeout close reason that TokenRecord does not
+    cover.
+  severity: high
+  subsystem: SEC
+  required_resolution: Add ActorId (or a token-to-actor table keyed by token hash) to TokenRecord, add a TokenKind for the discovery bearer, and state the rule that each HTTP request carries exactly one
+    actor and the derivation (reference agent-sessions.md section 2.1). Add idle expiry to the token lifetime to match CloseReason IdleTimeout. Add ACs for the mapping and for a token whose session has
+    closed being refused.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in host-hardening.md 2.1: TokenRecord carries an actor field; TokenKind now has Discovery (mcd_) and Cli (ccr_); rule T7 carries the token only in the Authorization header.
+    ADR-1014. AC-SEC-013.3; TEST-SEC-043.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-011
+  documents:
+  - security/audit-and-secrets.md
+  description: audit-and-secrets.md section 2.1 says prev_hash is '32 zero bytes for seq 1 and for the first record of a file after rotation (see section 2.3)'. Rule A3 in section 2.3 says the new file
+    begins with an AuditRotated record whose prev_hash 'is the hash of the last record of the previous file'. Section 2.2 gives genesis as prev_hash = [0; 32] for seq 1 and reports any gap in seq as a failure.
+    After rule A4 deletes audit.7.log, the retained set starts at a seq greater than 1 with a non-zero prev_hash, so verify(file_set) reports a failure on a valid set. Head truncation at a file boundary
+    is not covered by any AC (AC-SEC-027.1 tests middle deletion only).
+  severity: high
+  subsystem: SEC
+  required_resolution: Pick one rule. The review recommends that the first record of every rotated file chains from the previous file's last hash (rule A3), and that verify of a retained set anchors on
+    the oldest retained AuditRotated record, stating explicitly that its prev_hash is an anchor and not checked. Correct the section 2.1 comment and the section 2.2 genesis rule. Add ACs for verifying a
+    set whose oldest file was deleted and for detecting removal of the head file's predecessor.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in audit-and-secrets.md 2.1 and 2.3: prev_hash is [0;32] only for seq 1 of the installation; the first record of each rotated file is an AuditRotated record that anchors
+    the previous file head (rule A3). ADR-1015. AC-SEC-027.2; TEST-SEC-051.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-012
+  documents:
+  - security/filesystem-scope.md
+  - architecture/contracts.md
+  - decisions/ADR-1004.md
+  description: filesystem-scope.md section 2.1 steps 7 and 8 read the file system (symlink_metadata on each ancestor, canonical of the deepest existing ancestor). Section 2.2 says the core 'computes the
+    intended path with steps 1 to 6 and 8' so that dry_run reports the same refusal. contracts.md section 2 rule 5 forbids file system access in the core, and ADR-1004 says only the text rules run identically
+    in the core. Section 2 describes contain as 'pure over its inputs except for the explicit filesystem metadata reads it documents' without saying which caller performs them. A dry run that consults the
+    disk is also not reproducible from state, which contradicts contracts section 4 (DryRun returns exactly what Execute would).
+  severity: high
+  subsystem: SEC
+  required_resolution: Split contain into a pure text function (steps 1 to 6) in the core and a boundary function (steps 7 to 10) that takes the root and the text as data. State that dry_run reports only
+    the text-rule refusals, or pass a filesystem snapshot as explicit input data. Correct filesystem-scope.md sections 2, 2.2 and the 'Interfaces' table in index.md section 7, and ADR-1004's consequences.
+    Add an AC that the core crate imports no file system API (archlint).
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by ADR-1013 and filesystem-scope.md 2.2: contain_text (steps 1 to 6) is pure and runs in the core and in dry_run; contain_fs (steps 7 to 10) runs at the boundary in Execute
+    only and returns an EffectResult failure. AC-SEC-015.3; TEST-SEC-049.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-AUTO-R1-025
+  documents:
+  - automation/cli.md
+  - security/filesystem-scope.md
+  - security/audit-and-secrets.md
+  - security/threat-model.md
+  description: cli.md section 9 says the CLI 'writes where the user names a path (atomic write), unlike MCP, whose paths are contained'. REQ-SEC-015 requires every file path accepted or produced by a command,
+    query, effect or client request to pass contain before any filesystem call, and TH-20 says export output reaches only the export root. The CLI is a client request source for export and render forms.
+    The two statements conflict. The CLI path also produces no ContainedPath or ExportWritten audit record, which audit-and-secrets.md rule C4 requires for every export that writes a file.
+  severity: high
+  subsystem: AUTO
+  required_resolution: 'Route CLI file writes through contain and the export root, or state in filesystem-scope.md an explicit exception for a Human-trust CLI run with a stated trust basis (see DEF-SEC-R1-001)
+    and an ExportWritten record naming the path class. Amend REQ-SEC-015 and TH-20 to the chosen rule. Add an AC that a CLI export outside the root is refused or is recorded with its path class. Confirm
+    r1: filesystem-scope.md sections 1 and 2 contain no rule for CLI writes (the word CLI does not occur there), so the cited evidence is absent from the text. automation/cli.md section 9 (line 283) still
+    says the CLI writes where the user names a path. No AC tests a CLI export outside the export root, since AC-SEC-015.4 covers only bridge file frames. The required AC and the chosen routing or exception
+    are missing.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'spec/automation/cli.md section 9 states the CLI write rule: the cli actor (Human trust) writes its export and render output to the path the
+
+    user names, as a documented exception to MCP section 5 and SEC filesystem scope. The exception keeps atomic writes (REQ-AUTO-011), refuses
+
+    links at the final component and reserved device names with err:permission.path_refused, and appends an ExportWritten record with the
+
+    path class. New acceptance criterion spec/automation/headless.md AC-AUTO-011.3 (verified by TEST-AUTO-011, now in tests.md). The amendment of
+
+    REQ-SEC-015 and TH-20 that the rule needs is SEC''s, raised as DEF-SEC-R2-670.'
+  resolved_by: integ-r2-mcp
+  reviewed_by: confirm-r2-mcp
+- id: DEF-SEC-R1-014
+  documents:
+  - security/capabilities.md
+  - security/permission-commands.md
+  - security/audit-and-secrets.md
+  description: capabilities.md section 9 gives the author profile Read(ns) for every namespace in U, which includes permission. permission-commands.md section 3 says qry:permission.actor is readable by
+    an Agent caller only for its own actor unless it holds Read(permission). Because author includes Read(permission), every author agent can read the grants of every actor, so that restriction has no effect
+    for the default profile. The disclosure rule in audit-and-secrets.md section 4 depends on the same restriction.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Exclude Read(permission) from author, or make qry:permission.actor enforce own-actor-only for Agent callers without relying on Read(permission). State the choice in section 9 and
+    add an AC that an author agent querying another actor's grants is refused.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in capabilities.md 9: the author profile excludes Read(permission) and Write(project, export, permission, app, diag); permission-commands.md 3 qry:permission.actor returns
+    err:permission.denied for other actors. AC-SEC-006.3; TEST-SEC-067.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-015
+  documents:
+  - security/capabilities.md
+  - architecture/transition.md
+  - performance/workloads.md
+  description: capabilities.md section 6.2 says R is 'at most 64 for a transaction of at most 64 children, ARCH'. architecture/transition.md section 4.2 allows up to 4096 commands (TXN_COMMANDS_MAX = 4096,
+    used by performance/workloads.md WL-MCP). The authorization cost bound and the worst-case figure in section 6.2 therefore rest on a limit ARCH does not set.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Restate the bound in capabilities.md section 6.2 using the transition.md limit of 4096 children (so R at most 4096 and the cost at most 4096 times 1024), and reference the PERF workload
+    that measures authorize at that size.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in grants.md 4 (complexity bound): R is at most TXN_COMMANDS_MAX (4096) children times 8 grants, so R at most 32,768 and cost at most 33,554,432; capabilities.md 6.2 cites
+    the ARCH transaction limit. AC-SEC-033.1; TEST-SEC-052.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-016
+  documents:
+  - security/audit-and-secrets.md
+  - security/capabilities.md
+  - security/permission-commands.md
+  description: audit-and-secrets.md rule A5 flushes only PairingPaired, PermissionChanged and ExportWritten before the response. AuthorizationDenied, PathRefused, EdgeRefused and LimitRefused may wait in
+    a buffer for up to one second and are written only at shutdown, so a crash loses records of refusals that were already answered. REQ-SEC-028 requires every recorded event to appear exactly once. The
+    spec also does not say whether a permission change is applied before or after its PermissionChanged append, or whether a change applied in memory is rolled back when the append fails (A6 answers 503
+    but says nothing about the state). REQ-SEC-008 atomicity depends on that order.
+  severity: high
+  subsystem: SEC
+  required_resolution: 'Flush every SecurityEvent before its response, or define a crash-consistent buffer whose loss is itself recorded. Define the commit order for permission.* commands (append, then
+    apply, or apply inside a transaction that rolls back on append failure), and the state of the host after a 503. Add ACs: kill the host after a refusal and find its record, and force an append failure
+    during permission.grant and check that the grant is absent.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in audit-and-secrets.md A5: every SecurityEvent is flushed before the response (no buffered event class). AC-SEC-028.2; TEST-SEC-055.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-017
+  documents:
+  - security/audit-and-secrets.md
+  - security/capabilities.md
+  description: audit-and-secrets.md section 2.1 PermissionChanged { command, capability, scope_kind } records the actor the change concerns (the record's actor field) but not the caller that issued it,
+    and records no scope identifiers. GrantSource in capabilities.md section 2 holds granted_by only inside the stored grant, and a grant removed by revoke leaves no trace of its granter. A permission change
+    by a human or by an agent holding write.permission therefore cannot be attributed from the audit log.
+  severity: medium
+  subsystem: SEC
+  required_resolution: 'Add caller: ActorId and the full ScopeArg identifiers to PermissionChanged, and state that revoke and revoke_all record the removed grants. Add an AC that every successful permission.*
+    command produces one record naming caller, target and scope.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in audit-and-secrets.md 2.1: PermissionChanged { caller, command, capability, scope: ScopeRecord, removed_count } records the caller and scope identifiers. permission-commands.md
+    2 defines ScopeRecord. AC-SEC-028.3; TEST-SEC-069.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-018
+  documents:
+  - security/host-hardening.md
+  - mcp/agent-sessions.md
+  - security/audit-and-secrets.md
+  - security/index.md
+  description: 'host-hardening.md section 2.1 hashes agent tokens with derive_key(''eidovra.token.v1'') into TokenRecord, while agent-sessions.md section 2.2 hashes them with derive_key(''eidovra.agent-token.v1'')
+    and stores token_hash in AgentSession. One secret is therefore held in two records under two hash contexts, which contracts.md section 17 rule 2 forbids. T2 requires a constant-time XOR comparison of
+    all 32 bytes, but agent-sessions.md section 2.2 says lookup is by hash map key with no timing-sensitive comparison. The carriage also differs: T6 treats the agent token as a bearer token, while agent-sessions.md
+    section 2.2 passes it as the agent_session tool argument, and audit-and-secrets.md S5 allows bearer tokens only in the Authorization header.'
+  severity: medium
+  subsystem: SEC
+  required_resolution: 'Keep one token record owned by SEC, with AgentSession referencing it; use one derive_key context; state one comparison rule (a map lookup on a one-way hash is acceptable, so restate
+    T2 for the hash only); and state the carriage of each token kind in one place that agrees with S5. Add an AC that the agent token is never accepted outside its carriage. Confirm r1: mcp/agent-sessions.md
+    section 2.2 (line 53) and mcp/security.md section 4 (line 195) still hash agent tokens under eidovra.agent-token.v1 and keep a token_hash in AgentSession. One secret is therefore still held in two records
+    under two derive-key contexts, which contracts.md section 17 rule 2 forbids. AgentSession must reference the SEC TokenRecord keyed by eidovra.token.v1, as ADR-1014 states. CI-SEC-22 is still open.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'One token record and one derive-key context: security/host-hardening.md section 2.1 TokenRecord keyed by blake3::derive_key("eidovra.token.v1", the 32 raw token bytes) (rulings-r1
+    R3.1); T2 restated for a hash-only lookup in an ordered map, with no timing-sensitive comparison and one context for every token kind; T7 states the single carriage per kind (Discovery, Agent and Cli
+    in the Authorization header, Pairing in the pair frame), which agrees with security/audit-and-secrets.md S5. Acceptance: security/host-hardening.md AC-SEC-013.3 (token never accepted outside its carriage,
+    500 cases plus two-header refusals), test TEST-SEC-043. The MCP side (agent-sessions.md section 2.2 and security.md section 4 still using eidovra.agent-token.v1, a token_hash in AgentSession and the
+    agent_session argument) is raised as DEF-MCP-R2-793, with DEF-MCP-R1-029 already open.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-SEC-R1-019
+  documents:
+  - security/host-hardening.md
+  - architecture/contracts.md
+  - security/audit-and-secrets.md
+  description: host-hardening.md section 2.3 computes expiry as now_ms >= issued_at_ms + ttl, with now_ms from a monotonic clock where the platform offers one and from the wall clock otherwise. issued_at_ms
+    is a wall-clock epoch value (TokenRecord, contracts.md section 8). Comparing a monotonic reading with a wall-clock issue time is undefined, and a switch between the two clocks can extend a token. The
+    claim that 'a clock step backwards never extends a token' holds only on the monotonic branch. ClockKind is recorded in PairingPaired but the clock used for issue is not.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Record the issue time on the same clock family as the comparison (a monotonic issue reading kept in boundary state, with the wall time kept as metadata), or use the wall clock only
+    and state the step-back behaviour. Name the clock per platform in section 16. Add an AC with a simulated backward step that a token does not become valid again.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in host-hardening.md 2.3 and ADR-1014: expiry uses the monotonic Instant (issued_mono_ms), not the wall clock; wall-clock time is metadata only (issued_at_ms). AC-SEC-013.4;
+    TEST-SEC-044.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-020
+  documents:
+  - security/host-hardening.md
+  - security/permission-commands.md
+  description: host-hardening.md section 2.2 T4 says expired, consumed and unknown tokens get distinct codes, but gives no precedence for a token that is both expired and consumed, or consumed with an origin
+    mismatch. Section 4.1 consumes the token only on a successful pair, and nothing says the consume is atomic. Two pair frames that arrive together can both observe 'unconsumed' before either sets consumed
+    = true. AC-SEC-013.2 expects one code per attempt, which cannot be written without a precedence.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Define the check order (for example unknown, then origin, then expired, then consumed) and state that consumption is an atomic compare-and-set in the boundary. Add an AC with two
+    concurrent pair frames for one token where exactly one succeeds and the other receives err:permission.token_used.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in host-hardening.md T4 and ADR-1014: fixed order unknown, origin, expired, consumed; a token both expired and consumed reports err:permission.token_expired. AC-SEC-013.5;
+    TEST-SEC-015, TEST-SEC-045.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-021
+  documents:
+  - security/untrusted-input.md
+  - security/resource-limits.md
+  description: untrusted-input.md rule P2 requires every parser to terminate 'without a charged operation', and section 4 counts a hang as more than 2,000,000 loop iterations 'without charging fuel'. resource-limits.md
+    section 3.1 charges only file decoders, generator nodes and resumable job steps. Command and query JSON (U7), HTTP and frame readers (U8), SYN parsing (U6) and archive central directories (U5, other
+    than entry reads) have no charge rule, so the hang counter cannot distinguish a hang from a long legitimate parse. 'Counted by an instrumented build' is also not defined.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Add per-byte and per-element charge rules for JSON, frame, HTTP and SYN parsing and for central-directory reads to resource-limits.md section 3.1, or drop 'charged' from P2 and bound
+    each such loop by a count ceiling. State how the hang counter is instrumented, or replace it with a wall-free step bound checked by the harness.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by ADR-1016 and untrusted-input.md P2: every loop consumes bytes or charges fuel, and a clock-free step bound of 2 times input length plus 1,024 read calls replaces the
+    hang counter. resource-limits.md 3.1 charges non-job parsers. AC-SEC-020.2; TEST-SEC-056.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-022
+  documents:
+  - security/resource-limits.md
+  - security/host-hardening.md
+  description: resource-limits.md section 1 principle 1 says 'No limit is a duration', but host-hardening.md section 2.2 T5 sets pairing_ttl_ms between 60 000 and 900 000 ms and section 6 sets a 15 s keep-alive
+    and a 45 s pong timeout. Section 6 bounds connections (64), headers (16 KiB) and bodies (4 MiB) but gives no read, header or idle deadline for an HTTP request or a bridge that is not yet paired, so
+    one client can hold a connection slot open indefinitely by sending a byte per interval.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Restate principle 1 to say that edge deadlines are boundary policy and not core limits, and name them as a separate class with values. Add header-read, request-body-read and unpaired-idle
+    deadlines to host-hardening.md section 6, and add an AC that a slow client is closed within the stated deadline and its slot is freed.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in resource-limits.md principle 1: edge deadlines are boundary policy in host-hardening.md 6, not parser limits; no parser limit is a duration. AC-SEC-034.1, AC-SEC-034.2;
+    TEST-SEC-046.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-023
+  documents:
+  - security/resource-limits.md
+  - security/threat-model.md
+  - architecture/effects-jobs.md
+  description: 'resource-limits.md bounds one input, one job (fuel) and one connection (8 in flight, 64 connections). TH-13 and asset A5 say a client cannot exhaust memory or CPU, but no ceiling bounds
+    what one actor or session can cause in total: commands per session or per window, retained revisions and undo entries, entities per document, derived-store bytes produced by generator runs, or total
+    fuel per session. effects-jobs.md caps concurrent jobs per actor at 64 but not jobs over time. An agent issuing valid commands within its grants can grow state without any refusal.'
+  severity: medium
+  subsystem: SEC
+  required_resolution: Add per-actor and per-session ceilings (commands per window expressed as a count, retained revisions, derived bytes, entity count, total fuel per session) to resource-limits.md section
+    2 with codes in section 5, and an AC for each that refuses the next command at the ceiling.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in resource-limits.md 2.5: session ceilings SESSION_COMMANDS_MAX, SESSION_FUEL_MAX, SESSION_DERIVED_BYTES_MAX, REVISIONS_PER_DOCUMENT_MAX, DOCUMENT_ENTITIES_MAX, refused
+    with err:permission.limit_exceeded. REQ-SEC-033 (AC-SEC-033.1 to 033.3); TEST-SEC-052 to TEST-SEC-054.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-024
+  documents:
+  - security/untrusted-input.md
+  - security/audit-and-secrets.md
+  - automation/cli.md
+  - mcp/hosting.md
+  description: 'untrusted-input.md section 1 lists U1 to U9, but several inputs that reach a parser or change security state are missing: the host preference file that carries GrantPolicy, pairing.origins
+    and export.root (audit-and-secrets.md section 3, read at start with no validation rule beyond set_policy); the CLI batch file (cli.md section 6, NDJSON); the file bytes inside browser file frames (hosting.md
+    section 4.5); any palette or colour-table format the import layer accepts; and clipboard paste of image data. None has an owner, a parser rule or a fuzz target.'
+  severity: medium
+  subsystem: SEC
+  required_resolution: Add U10 onward with owner, entry point and rules for each missing input. Require the preference-file load to apply the set_policy validation (no host.* and no Write(permission) in
+    a profile, no unknown capability text) and to refuse the file otherwise. Add fuzz targets or state why an input is not parsed.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: Resolved in untrusted-input.md U10 to U14 (preferences, CLI batch NDJSON, file frames, palette, clipboard image) with parser rules P1 to P12, and five new fuzz targets (17 in total,
+    AC-SEC-023.1). TEST-SEC-028, TEST-SEC-031.
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-ASE-R1-703
+  documents:
+  - security/untrusted-input.md
+  - editor/aseprite/formats/png-gif.md
+  description: untrusted-input.md rule P9 says an unknown ancillary chunk is skipped 'only when it does not change the decoded pixels or the document', and an unknown chunk that could change output is refused.
+    png-gif.md section 2.3 says 'an unknown ancillary chunk is skipped' with no classification, and no closed list of ancillary chunks or GIF extension labels states which ones can change output. Which
+    chunks may be skipped is therefore an implementer decision for both PNG and GIF import.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Add to png-gif.md a closed table of every known ancillary chunk and GIF extension label, each marked skippable or refused with the reason, and an AC that each skippable chunk produces
+    identical output with and without it. Reference the table from untrusted-input.md P9. [R2 confirm: The GIF label classification is prose, not a closed table: png-gif.md section 4.3 covers 0xFE, NETSCAPE
+    2.0 and 0x01, but graphic control (0xF9) and the other labels are not classified in a table, and no AC checks that a skipped GIF extension gives identical output (AC-ASE-620.3 covers PNG chunks only).
+    Add a closed GIF label table and an AC for the skipped labels.]'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'formats/png-gif.md section 2.3 is the closed PNG ancillary-chunk table (every chunk of the PNG specification and the
+
+    named ones; a skipped chunk changes no pixel or document, or is a warned, reported loss; refused chunks cICP, mDCv,
+
+    cLLi, sTER). Section 4.4 (new) is the closed GIF extension-label table: image descriptor, 0xF9 graphic control, 0xFE
+
+    comment, NETSCAPE2.0, other application extensions, 0x01 plain text (refused), other labels (skipped), trailer, other
+
+    introducers (refused). AC-ASE-620.3 covers PNG chunks; new AC-ASE-624.3 (png-gif.md section 7) covers skipped GIF
+
+    labels and the refused 0x01 label; TEST-ASE-624 names it.'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d
+- id: DEF-VER-R1-843
+  documents:
+  - security/untrusted-input.md
+  - security/tests.md
+  description: untrusted-input.md section 4 requires each fuzz target to run 'the address and undefined-behaviour sanitizers in the fuzz build'. Rust has no UndefinedBehaviorSanitizer equivalent to the
+    C and C++ one, and AddressSanitizer for Rust needs a nightly toolchain and a supported target. The spec does not say which toolchain, which sanitizers or which OS carries the fuzz gate, although Windows
+    is the primary developer platform and the pinned toolchain lives in platforms/technology-baseline.md. The 60,000-execution gate of AC-SEC-023.1 therefore cannot be run as written.
+  severity: medium
+  subsystem: VER
+  required_resolution: State the fuzz toolchain, the platform, and the exact sanitizers and assertions used (for example overflow checks and debug assertions, plus AddressSanitizer where the target supports
+    it). Make the gate definition in untrusted-input.md section 4 and tests.md name them, and record which fuzz targets run on Windows.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'fuzzing.md section 10 states the fuzz toolchain (the nightly pinned by PLAT, with the pin row raised as DEF-PLAT-R2-822), the platform (x86-64 Linux only), the sanitizer (AddressSanitizer,
+    --sanitizer address, the cargo-fuzz default), the assertions (debug assertions and overflow checks, which cargo-fuzz defaults to and the gate does not turn off with -O) and the absence of an undefined-behaviour
+    sanitizer (Rust has none; SEC P1 excludes unsafe in parser crates). fuzzing.md section 3 gives the exact smoke command with --sanitizer address and no -O. Record of Windows: none of the 29 targets runs
+    on Windows (fuzzing.md section 2, AC-VER-013.4). tests.md TEST-VER-016 names the sanitizer and the build flags. The SEC side (untrusted-input.md section 4 must name the same sanitizer and drop the undefined-behaviour
+    sanitizer claim) is raised as DEF-SEC-R2-820.'
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-SEC-R1-027
+  documents:
+  - security/threat-model.md
+  description: threat-model.md (header, lines 3 and 4) lists brief section 17 'recovery and integrity of persisted data' as a source, but no TH row covers torn or interrupted writes, pack corruption, substitution
+    of an object, or rollback of a project file. untrusted-input.md refers to fuzz_pack_read checking 'the PER recovery code', which SEC does not name. The threat table therefore claims coverage it does
+    not have.
+  severity: medium
+  subsystem: SEC
+  required_resolution: Add threats for persisted-data integrity (torn write, truncated pack, substituted object, rollback of a revision) with mitigations that name PER requirements, or remove the section
+    17 claim and point to PER's threat model. Add the PER recovery code to the mapping in resource-limits.md section 5.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: Resolved by threat-model.md TH-21 (torn and truncated writes, citing REQ-PER-011, 013, 015, 023), TH-22 (substitution, citing REQ-PER-003, 010) and the rollback and head-truncation
+    residuals in its 5. REQ-SEC-032 (AC-SEC-032.1, AC-SEC-032.2); TEST-SEC-039, TEST-SEC-064.
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-MCP-R1-048
+  documents:
+  - mcp/security.md
+  - security/host-hardening.md
+  - security/permission-commands.md
+  - security/_interfaces.md
+  description: mcp/security.md REQ-MCP-031 (bind criterion) returns err:agent.invalid_arguments for a non-loopback listen address, and rule F-2 returns err:agent.invalid_arguments for path refusals. host-hardening.md
+    B2 and permission-commands.md section 5 assign err:permission.bind_refused and err:permission.path_refused to the same conditions, and _interfaces.md CI-SEC-09 asked MCP to map containment failures
+    to the SEC code. The MCP text has not been changed, so one condition has two codes.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Replace err:agent.invalid_arguments with err:permission.bind_refused and err:permission.path_refused in mcp/security.md (REQ-MCP-031 and rule F-2), keep err:agent.invalid_arguments
+    for argument shape only, and update the generated registry. Mark CI-SEC-09 resolved with the changed identifiers. [R2 confirm: Not removed. mcp/worked-session.md lines 336 and 350 still return err:agent.invalid_arguments
+    for containment violations of export paths. security.md F-2, F-3 and AC-MCP-030.2 require err:permission.path_refused for those cases; err:agent.invalid_arguments is kept for argument shape only.]'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: spec/mcp/security.md REQ-MCP-031 and AC-MCP-031.2 return err:permission.bind_refused for a non-loopback address; F-2 and F-3 return err:permission.path_refused; err:agent.invalid_arguments
+    is kept for argument shape only (spec/mcp/tool-generation.md §5 step 5). spec/mcp/worked-session.md containment rows (export path refusals, 7 export and the rejected export row) now name err:permission.path_refused.
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-MCP-R1-049
+  documents:
+  - mcp/security.md
+  - security/capabilities.md
+  - decisions/ADR-1001.md
+  - security/_interfaces.md
+  description: mcp/security.md section 3 defines exporter as author plus write.export and export.unaccepted 'only with user confirmation in the native app'. capabilities.md section 9 defines exporter as
+    author plus Write(export), which excludes ExportUnaccepted and says it 'needs a manual human grant'. mcp/security.md section 2 still names agent.manage, permission.manage, permission.read, agent.read
+    and diag.read, which ADR-1001 renamed to write.agent, write.permission, read.permission, read.agent and read.diag (CI-SEC-06, not applied). Two profile definitions and two name sets are in circulation.
+  severity: medium
+  subsystem: MCP
+  required_resolution: 'Adopt the capabilities.md section 9 profiles and the ADR-1001 names in mcp/security.md sections 2 and 3, or amend capabilities.md section 9 and ADR-1001 first. State where the user-confirmation
+    step for ExportUnaccepted happens, since the SEC document says there is no consent prompt in version 1 (index.md section 18). Mark CI-SEC-06 resolved with the changed identifiers. [R2 confirm: Not removed.
+    mcp/resources.md lines 28 and 122 still use the earlier capability name agent.read, which ADR-1001 renames read.agent. security.md sections 2 and 3 now use the SEC names, but the earlier name set is
+    still in circulation.]'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: spec/mcp/security.md §2 and §3 use the SEC names and profiles (write.agent, read.permission, read.agent, read.diag, export.unaccepted, host.user) and the capabilities.md §9 profiles
+    (exporter is author plus write.export); spec/mcp/resources.md agent.read replaced by read.agent; the user-confirmation step for ExportUnaccepted is stated in spec/mcp/security.md §3.3 as the native
+    app dialog that issues a Manual grant as the user actor. spec/mcp/index.md and protocol.md use export.unaccepted. CI-MCP-06 in spec/mcp/_interfaces.md already records the SEC names.
+  resolved_by: conv-r3-mcp
+  reviewed_by: confirm-r3-mcp
+- id: DEF-UI-R1-402
+  documents:
+  - security/permission-commands.md
+  - security/index.md
+  - mcp/security.md
+  description: 'permission-commands.md section 2 marks every permission.* command ''UI: none'', and index.md section 18 says the MCP panel of UI is read-only. No UI control revokes an agent''s grants, revokes
+    all of them, or closes an agent session, so a human who wants to stop an agent must use the CLI (see DEF-SEC-R1-001 for that route''s trust problem). The brief''s permission boundaries need a visible,
+    direct human control.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add UI surfaces for revoke and revoke_all on each agent session in the MCP panel (with the ui: identifiers and a shortcut or control), and state in permission-commands.md section
+    2 which human-trust commands the native UI issues. Add an AC that a human can revoke all grants of a running agent from the UI in one action and that the next agent call is refused. [R3: security/permission-commands.md
+    section 2 still gives UI: none for cmd:permission.revoke and cmd:permission.revoke_all (DEF-SEC-R3-628 open), contradicting the shell''s ui:menu.tools.agent_revoke_all.] [R4: security/permission-commands.md
+    section 2 still gives cmd:permission.revoke UI: none and no per-grant revoke control exists in the MCP panel; only revoke_all is surfaced. The request named revoke and revoke_all.]'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'menus-tools-window-settings-help.md: new row ui:menu.tools.agent_revoke (cmd:permission.revoke with actor, capability and scope chosen from qry:permission.actor) beside ui:menu.tools.agent_revoke_all,
+    and AC-UI-141.3 (menu row and the per-row Revoke of ui:panel.agent_permissions each issue one cmd:permission.revoke, the next call needing the grant is refused with err:permission.denied). security/permission-commands.md
+    sections 2 and 7 still say UI: none for cmd:permission.revoke: raised as DEF-SEC-R5-666.'
+  resolved_by: conv-r5-ui-shell
+  reviewed_by: confirm-r5-ui-shell
+- id: DEF-SEC-R1-031
+  documents:
+  - security/permission-commands.md
+  - security/capabilities.md
+  description: capabilities.md section 3 says a Human actor 'is never granted explicitly', but permission-commands.md section 2 gives cmd:permission.grant no refusal for an actor that is Human, host or
+    cli. actor_not_found is defined only for an actor with no entry that is not Host or Human, so a grant to 'user' succeeds, bumps the revision and stores a grant that has no effect or is silently ignored.
+    The result of that case is undefined.
+  severity: low
+  subsystem: SEC
+  required_resolution: Add an error code (for example err:permission.actor_is_base) returned when the target is Host or Human, or define the no-op result explicitly, and add an AC for a grant to 'user'.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in permission-commands.md 2 and 5: grant to user or host returns err:permission.actor_is_base; grant to a non-agent actor follows the actor_not_permitted rule. AC-SEC-004.2;
+    TEST-SEC-066.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-032
+  documents:
+  - security/capabilities.md
+  - security/permission-commands.md
+  description: capabilities.md section 2 (PermissionState) says revision is '+1 on every successful permission.* command', and section 5.3 says the same. Rule G1 says a grant already present is a no-op
+    that 'still returns Ok and does not bump revision', and permission-commands.md returns changed = false for it. A successful no-op therefore has two answers for whether revision moves.
+  severity: low
+  subsystem: SEC
+  required_resolution: Make the revision rule say 'incremented when changed is true' (for grant, revoke, apply_profile with at least one new grant, set_policy with a different policy), and align sections
+    2, 5.2 G1 and 5.3 and the Result fields.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in grants.md 3: revision increases by 1 exactly when the state changed; a no-op grant leaves it unchanged, and capabilities.md 2 and 5.3 now state the same rule. TEST-SEC-009
+    (atomic and session-only property).'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-033
+  documents:
+  - security/capabilities.md
+  - architecture/transition.md
+  - security/permission-commands.md
+  description: transition.md section 2.1 check 4 (stale command id, which returns err:app.stale_command_id with last = the previous CommandId of the named actor) runs before the authorization check (SEC
+    CI-SEC-02 places authorize after check 4), so a caller can read the last CommandId of any actor name without a grant. capabilities.md section 4.3(4) returns err:permission.invalid_scope for a document
+    that is not open and err:permission.denied for one that is, which tells a Document-scoped agent which documents are open.
+  severity: low
+  subsystem: SEC
+  required_resolution: 'Place authorize before check 4 (or make check 4''s details carry no id for an unauthorized caller), and return one error for both not-open and not-permitted targets when the actor
+    holds no Host grant. Add an AC that an unauthorized caller learns nothing about another actor''s ids or documents. Confirm r1: architecture/transition.md section 2.1 still runs check 4 (err:app.stale_command_id
+    with last = e, line 64) inside validate_envelope, before authorize (transition step 2). No AC shows that an unauthorized caller learns nothing about another actor''s ids or documents. The required change
+    was deferred to an ARCH decision (CI-SEC-19), which has not been made.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'The SEC side is done and the ARCH order is set by rulings-r1 R2.3: transition.md section 2 step 1 runs authorize before envelope validation, which includes stale-id check 4 (verified
+    in architecture/transition.md section 2.1). security/grants.md section 4 step 3 maps any failure of required_permissions for an agent caller to err:permission.denied with no path and no details; step
+    4 denies not-open and not-permitted targets alike. security/grants.md section 5 and capabilities.md section 7 apply the same rule to queries. security/permission-commands.md section 5 row err:permission.denied
+    carries no details (ADR-1018). Acceptance: security/grants.md AC-SEC-002.4 (an unauthorized caller learns nothing about another actor''s command ids or documents, 12,000 cases) and AC-SEC-002.5. Tests:
+    TEST-SEC-071, TEST-SEC-072.'
+  resolved_by: integ-r2-sec
+  reviewed_by: confirm-r2-sec
+- id: DEF-SEC-R1-034
+  documents:
+  - security/permission-commands.md
+  - security/capabilities.md
+  description: permission-commands.md section 3 defines qry:permission.check with actor, capability and an optional document only. Grants can be scoped to a branch (GrantScope::Branch), so the query cannot
+    answer for a branch grant, and its reason value 'scope' is ambiguous for branch scope. The spec says the answer is the one authorize_query would give, which needs a branch.
+  severity: low
+  subsystem: SEC
+  required_resolution: Add the branch (or the full CommandTarget) to qry:permission.check and define one reason value for each scope case. Add an AC that the query and authorize_query agree for 1,000 generated
+    targets.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in permission-commands.md 3: qry:permission.check takes an optional branch, and reasons are granted, base_right, no_grant, scope and host_only. AC-SEC-002.3; TEST-SEC-065.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-035
+  documents:
+  - security/host-hardening.md
+  - mcp/security.md
+  - security/resource-limits.md
+  description: host-hardening.md section 3.3(2) says a request without Origin and without a valid bearer token gets 401, and gives no status for a request with a wrong or expired token. mcp/security.md
+    section 4 says a missing or wrong token gives HTTP 401, while permission-commands.md section 5 defines err:permission.token_invalid, token_expired and token_used with no HTTP status. The HTTP status
+    for each token refusal is therefore not fixed in SEC.
+  severity: low
+  subsystem: SEC
+  required_resolution: Add an HTTP status column to the token rows of permission-commands.md section 5 (401 for invalid and expired, 403 for origin and host refusals, as already stated, and the chosen status
+    for token_used) and reference it from host-hardening.md section 3.3.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in host-hardening.md 3.3 and permission-commands.md 5 (HTTP column): missing Origin and missing or wrong token give distinct statuses (401 for missing or wrong token, 403
+    for refused origin or host). AC-SEC-011.1, AC-SEC-013.3; TEST-SEC-012, TEST-SEC-015.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-036
+  documents:
+  - security/supply-chain-and-wasm.md
+  - security/untrusted-input.md
+  - security/resource-limits.md
+  description: supply-chain-and-wasm.md W-S3 sets panic = abort for the wasm release profile, so a panic in any code of the module ends the module and its session. untrusted-input.md rule E5 says malformed
+    input is refused 'without state change (the session is kept)'. The native host's panic strategy, and whether a panic in one request handler drops the session or only that request, are not stated.
+  severity: low
+  subsystem: SEC
+  required_resolution: State the panic strategy for native and wasm builds, what a panic in a request handler does to the session, and how E5 is reconciled with W-S3 (for example totality guarantees that
+    a parser panic is a defect with a regression test). Add an AC that a panic in a parser is reported as an internal error without a state change on native.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in untrusted-input.md E5: native builds convert a caught panic to err:app.internal (catch_unwind), wasm builds trap and end the module session with the last committed state
+    retained. ADR-1016. AC-SEC-023.4; TEST-SEC-057.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-037
+  documents:
+  - security/supply-chain-and-wasm.md
+  - mcp/hosting.md
+  - security/audit-and-secrets.md
+  description: supply-chain-and-wasm.md section 3 sets connect-src to http://127.0.0.1:*, ws://127.0.0.1:*, http://localhost:* and ws://localhost:*, which lets the page reach any local service on any port.
+    The bridge uses one configured pairing port (pairing.port in audit-and-secrets.md section 3, known at start), so the wildcard is wider than the design needs.
+  severity: low
+  subsystem: SEC
+  required_resolution: Pin connect-src to the configured pairing port in the served policy (generated at start), keep 127.0.0.1 and localhost as the only hosts, and add to C4 an assertion that a request
+    to another local port is blocked.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in supply-chain-and-wasm.md C2 and C5: connect-src is pinned to the configured pairing port on 127.0.0.1 and localhost only; other local ports are blocked. AC-SEC-031.1;
+    TEST-SEC-038.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-038
+  documents:
+  - security/filesystem-scope.md
+  - security/host-hardening.md
+  - security/audit-and-secrets.md
+  - mcp/hosting.md
+  description: filesystem-scope.md uses the type RootId in CanonicalRoot and ContainedPath, and no document defines it. The configuration key is named pairing.token_ttl in audit-and-secrets.md section 3
+    and hosting.md, but the field is pairing_ttl_ms in host-hardening.md section 2.2 and EdgePolicy, and the port key pairing.port has no field in EdgePolicy. The preference keys and the Rust names differ.
+  severity: low
+  subsystem: SEC
+  required_resolution: Define RootId (as a type in SEC with its owner and identifier syntax), and name each preference key once with its Rust field and its unit, in audit-and-secrets.md section 3 and host-hardening.md
+    section 2.2.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in filesystem-scope.md 1: RootId {Export, Project} is defined there; audit-and-secrets.md 3 uses the keys pairing.token_ttl_ms and the others consistently with UI (CI-SEC-25
+    in _interfaces.md). TEST-SEC-019.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-039
+  documents:
+  - security/resource-limits.md
+  - security/filesystem-scope.md
+  - security/capabilities.md
+  - security/tests.md
+  description: Several acceptance criteria name a method that does not match their criterion. AC-SEC-003.1 describes 2,000 generated (scope, target) pairs, but TEST-SEC-004 and its method say exhaustive
+    over 3 projects, 3 documents and 3 branches. AC-SEC-018.1 is 'unit' over 1,000 generated inputs, which is a property method. AC-SEC-009.1 is 'exhaustive' over 3,000 random inputs, and a random sample
+    is not exhaustive. identifiers.md section 5 defines these method names, so the verification class of each criterion is unclear.
+  severity: low
+  subsystem: SEC
+  required_resolution: 'Make each criterion and its test state one method that matches its population: exhaustive for the full enumerated universe, property for random samples. Correct AC-SEC-003.1, AC-SEC-009.1,
+    AC-SEC-018.1 and TEST-SEC-004 accordingly.'
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved by correcting the criteria and methods: AC-SEC-003.1 exhaustive (TEST-SEC-004), AC-SEC-018.1 property (TEST-SEC-022), AC-SEC-023.1 17 fuzz targets (TEST-SEC-028), tests.md
+    mapping updated to match each AC method.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-040
+  documents:
+  - security/filesystem-scope.md
+  description: filesystem-scope.md step 9 refuses reparse points but does not refuse a regular file with more than one hard link. A file inside the project root whose second hard link points to a file outside
+    it passes ReadExisting, so the read returns bytes from outside the root. ReplaceAtomic is safe because rename replaces the link. Hard links on the same volume are available to a same-user process, and
+    the spec's containment corpus (AC-SEC-015.1) has no hard-link case.
+  severity: low
+  subsystem: SEC
+  required_resolution: Refuse ReadExisting of a file whose link count is greater than 1 (nNumberOfLinks on Windows, st_nlink on POSIX) with err:permission.path_refused and rule F-SEC-09, and add hard-link
+    fixtures to the AC-SEC-015.1 corpus.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: 'Resolved in filesystem-scope.md 2.1 step 9: a regular file with a link count above 1 is refused for ReadExisting (F-SEC-09). AC-SEC-016.2; TEST-SEC-049.'
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec
+- id: DEF-SEC-R1-041
+  documents:
+  - security/threat-model.md
+  - security/capabilities.md
+  description: threat-model.md TH-04 (prompt injection) names only the agent (L3) as the actor and cites the grant rules as its mitigation. Content authored by others (asset names, notes, layer names, import
+    reports, validation messages) reaches an agent through queries, and nothing in SEC marks such text as untrusted when an agent reads it. The threat of instructions carried in project content, which the
+    L5 row in threat-model.md section 2 names as untrusted data, has no mitigation row.
+  severity: low
+  subsystem: SEC
+  required_resolution: Add a TH row for instruction-bearing content reaching an agent through queries, with a mitigation (for example a marker on every free-text field returned to agent sessions, and the
+    rule that such text is data in the tool result), and a requirement with an AC that such fields carry the marker.
+  raised_by: review-r1-sec
+  status: resolved
+  resolution_evidence: Resolved in threat-model.md TH-23 (instruction-bearing content reaching an agent) with the mitigation REQ-SEC-035 (type:UntrustedText, marking rule). AC-SEC-035.1, AC-SEC-035.2; TEST-SEC-062,
+    TEST-SEC-063.
+  resolved_by: fix-r1-sec
+  reviewed_by: confirm-r1-sec

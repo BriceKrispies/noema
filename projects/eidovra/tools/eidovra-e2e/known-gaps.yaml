@@ -1,0 +1,17 @@
+# Scenarios whose capability the application does not build yet although every widget they name is on screen.
+# A scenario listed here that fails is reported `not-built`; one that passes is reported `fail` until it is removed.
+# Each entry names the specification text that shows the gap.  (spec/verification/e2e.md section 5.2)
+- scenario: undo-drawing
+  reason: Edit > Undo (menu entry 2001) has no route in app.click (architecture/runtime.md section 2.2); undo and redo are not routed
+- scenario: ellipse-tool
+  reason: the first drawing slice leaves the Ellipse stroke unreachable (draw.slice_tool in editor/aseprite/tools/stroke-model.md); the strip selects the tool and the stroke ends the run with the outcome draw.slice.tool.ellipse (exit 10)
+- scenario: filled-ellipse-tool
+  reason: the same slice gap as ellipse-tool, outcome draw.slice.tool.ellipse
+- scenario: filled-rectangle-tool
+  reason: observed with the addressed view (WG-7001), the Tools > Tool > Filled rectangle entry is clicked but the Rectangle stroke stays an outline (56 of the 221 pixels of the filled box), so the entry selects no filled variant; the cause is not investigated
+- scenario: eraser-tool
+  reason: the first drawing slice defers the Eraser (ledger WG-6781-c; draw.slice_tool in stroke-model.md); the stroke ends the run with the outcome draw.slice.tool.eraser (exit 10)
+- scenario: tool-keys-line
+  reason: no key event reaches the application's step function (std.app.Event has no key variant, architecture/runtime.md section 2.2), so no tool key or shortcut selects anything
+- scenario: layer-hierarchy-panel
+  reason: the eye, lock, mode, group, duplicate and delete controls of the timeline are drawn disabled (architecture/runtime.md section 2.2a, ids 40000..41999 and 42012..42014; cmd:layer.set_properties not formalised, WG-6880); only New layer (42011) and New frame (42010) are routed, so the lock and duplicate checks fail

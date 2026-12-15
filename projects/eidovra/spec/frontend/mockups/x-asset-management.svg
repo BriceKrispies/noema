@@ -1,0 +1,270 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12">
+<!-- Asset management workspace (proposed ui:ws.asset_management) for the expansion brief sections 7 and 11. Rectangles: left dock 380 (groups 640 and 355), centre (DOC above a 300-point group), right dock 340 (500 and 495). Chrome colours: mockups/index.md section 1; artwork fills are sample content. -->
+<rect x="0" y="0" width="1920" height="1080" fill="#1B1D21"/>
+<rect x="0" y="0" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="16" fill="#E6E8EB">File</text>
+<text x="48" y="16" fill="#E6E8EB">Edit</text>
+<text x="88" y="16" fill="#E6E8EB">View</text>
+<text x="126" y="16" fill="#E6E8EB">Image</text>
+<text x="176" y="16" fill="#E6E8EB">Layer</text>
+<text x="220" y="16" fill="#E6E8EB">Select</text>
+<text x="266" y="16" fill="#E6E8EB">Sprite</text>
+<text x="312" y="16" fill="#E6E8EB">Generate</text>
+<text x="370" y="16" fill="#E6E8EB">Geometry</text>
+<text x="438" y="16" fill="#E6E8EB">Rig</text>
+<text x="474" y="16" fill="#E6E8EB">Animation</text>
+<text x="536" y="16" fill="#E6E8EB">Physics</text>
+<text x="600" y="16" fill="#E6E8EB">Scene</text>
+<text x="644" y="16" fill="#E6E8EB">Tools</text>
+<text x="686" y="16" fill="#E6E8EB">Window</text>
+<text x="736" y="16" fill="#E6E8EB">Settings</text>
+<text x="796" y="16" fill="#E6E8EB">Help</text>
+<rect x="0" y="24" width="1920" height="32" fill="#2A2E35"/>
+<rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
+<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
+<rect x="8" y="64" width="24" height="24" fill="#1F4470"/>
+<rect x="8" y="96" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="128" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="160" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="192" width="24" height="24" fill="#2F343C"/>
+<rect x="8" y="224" width="24" height="24" fill="#2F343C"/>
+<rect x="0" y="1056" width="1920" height="24" fill="#22252A"/>
+<text x="12" y="1072" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">assets 412   selected 1   unused 7   missing references 2   shared 96   project Forest.eidovrap</text>
+<text x="12" y="44" fill="#E6E8EB">Assets</text>
+<rect x="70" y="30" width="300" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="76" y="44" fill="#A3A9B3">Search: tag:tree type:sprite -unused</text>
+<rect x="410" y="30" width="42.4" height="20" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="418" y="44" fill="#E6E8EB">Tags</text>
+<rect x="458.4" y="30" width="42.4" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="466.4" y="44" fill="#A3A9B3">Type</text>
+<rect x="506.79999999999995" y="30" width="55.599999999999994" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="514.8" y="44" fill="#A3A9B3">Status</text>
+<rect x="568.4" y="30" width="82.0" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="576.4" y="44" fill="#A3A9B3">Collection</text>
+<rect x="664.4" y="30" width="110" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="670.4" y="44" fill="#A3A9B3">Sort: Name</text>
+<rect x="786.4" y="30" width="110" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="792.4" y="44" fill="#A3A9B3">View: Grid</text>
+<rect x="904.4" y="38" width="120" height="4" fill="#3A404A"/>
+<rect x="904.4" y="38" width="54.0" height="4" fill="#3D8BD9"/>
+<circle cx="958.4" cy="40" r="5" fill="#E6E8EB"/>
+<rect x="1530" y="30" width="120" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1590.0" y="44" fill="#E6E8EB" text-anchor="middle">Compare...</text>
+<rect x="1660" y="30" width="120" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1720.0" y="44" fill="#E6E8EB" text-anchor="middle">Batch...</text>
+<rect x="1790" y="30" width="120" height="20" fill="#3D8BD9"/>
+<text x="1850.0" y="44" fill="#E6E8EB" text-anchor="middle">New asset</text>
+<rect x="40" y="56" width="380" height="640" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="57" width="378" height="23" fill="#2A2E35"/>
+<rect x="41" y="57" width="109" height="22" fill="#22252A"/>
+<rect x="41" y="77" width="109" height="2" fill="#3D8BD9"/>
+<text x="52" y="73" fill="#E6E8EB">Asset browser</text>
+<text x="51" y="97" fill="#A3A9B3">Environment / Trees</text>
+<rect x="51" y="111" width="110" height="104" fill="#1F4470" stroke="#3D8BD9"/>
+<rect x="85" y="133" width="42" height="50" fill="#3E7B5C"/>
+<rect x="103" y="179" width="6" height="14" fill="#5B3A29"/>
+<text x="106" y="209" fill="#E6E8EB" text-anchor="middle">Oak</text>
+<rect x="55" y="115" width="48.400000000000006" height="16" fill="#2F343C" stroke="#3A404A"/>
+<text x="60" y="127" fill="#A3A9B3" font-size="10">shared</text>
+<rect x="172" y="111" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="206" y="133" width="42" height="50" fill="#3E7B5C"/>
+<rect x="224" y="179" width="6" height="14" fill="#5B3A29"/>
+<text x="227" y="209" fill="#E6E8EB" text-anchor="middle">Pine</text>
+<rect x="176" y="115" width="48.400000000000006" height="16" fill="#2F343C" stroke="#3A404A"/>
+<text x="181" y="127" fill="#A3A9B3" font-size="10">shared</text>
+<rect x="293" y="111" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="327" y="133" width="42" height="50" fill="#3E7B5C"/>
+<rect x="345" y="179" width="6" height="14" fill="#5B3A29"/>
+<text x="348" y="209" fill="#E6E8EB" text-anchor="middle">Birch</text>
+<rect x="297" y="115" width="54.800000000000004" height="16" fill="#2F343C" stroke="#3A404A"/>
+<text x="302" y="127" fill="#A3A9B3" font-size="10">variant</text>
+<rect x="51" y="247" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="85" y="269" width="42" height="50" fill="#3E7B5C"/>
+<rect x="103" y="315" width="6" height="14" fill="#5B3A29"/>
+<text x="106" y="345" fill="#E6E8EB" text-anchor="middle">Dead tree</text>
+<rect x="55" y="251" width="48.400000000000006" height="16" fill="#2F343C" stroke="#3A404A"/>
+<text x="60" y="263" fill="#E0A23B" font-size="10">unused</text>
+<rect x="172" y="247" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="206" y="269" width="42" height="50" fill="#3E7B5C"/>
+<rect x="224" y="315" width="6" height="14" fill="#5B3A29"/>
+<text x="227" y="345" fill="#E6E8EB" text-anchor="middle">Stump</text>
+<rect x="293" y="247" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="327" y="269" width="42" height="50" fill="#3E7B5C"/>
+<rect x="345" y="315" width="6" height="14" fill="#5B3A29"/>
+<text x="348" y="345" fill="#E6E8EB" text-anchor="middle">Fern</text>
+<rect x="297" y="251" width="48.400000000000006" height="16" fill="#2F343C" stroke="#3A404A"/>
+<text x="302" y="263" fill="#A3A9B3" font-size="10">shared</text>
+<rect x="51" y="383" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="85" y="405" width="42" height="50" fill="#2F343C"/>
+<text x="106" y="435" fill="#F2766B" text-anchor="middle" font-size="18">?</text>
+<text x="106" y="481" fill="#E6E8EB" text-anchor="middle">Bush</text>
+<rect x="55" y="387" width="54.800000000000004" height="16" fill="#2F343C" stroke="#3A404A"/>
+<text x="60" y="399" fill="#F2766B" font-size="10">missing</text>
+<rect x="172" y="383" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="206" y="405" width="42" height="50" fill="#3E7B5C"/>
+<rect x="224" y="451" width="6" height="14" fill="#5B3A29"/>
+<text x="227" y="481" fill="#E6E8EB" text-anchor="middle">Log</text>
+<rect x="293" y="383" width="110" height="104" fill="#16181C" stroke="#3A404A"/>
+<rect x="327" y="405" width="42" height="50" fill="#3E7B5C"/>
+<rect x="345" y="451" width="6" height="14" fill="#5B3A29"/>
+<text x="348" y="481" fill="#E6E8EB" text-anchor="middle">Mushroom</text>
+<rect x="297" y="387" width="48.400000000000006" height="16" fill="#2F343C" stroke="#3A404A"/>
+<text x="302" y="399" fill="#E0A23B" font-size="10">unused</text>
+<rect x="40" y="701" width="380" height="355" fill="#22252A" stroke="#3A404A"/>
+<rect x="41" y="702" width="378" height="23" fill="#2A2E35"/>
+<rect x="41" y="702" width="109" height="22" fill="#22252A"/>
+<rect x="41" y="722" width="109" height="2" fill="#3D8BD9"/>
+<text x="52" y="718" fill="#E6E8EB">Asset catalog</text>
+<text x="161" y="718" fill="#A3A9B3">External files</text>
+<text x="53" y="747" fill="#A3A9B3">All assets</text>
+<text x="407" y="747" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">412</text>
+<rect x="45" y="756" width="370" height="22" fill="#1F4470"/>
+<text x="53" y="771" fill="#E6E8EB">Forest kit</text>
+<text x="407" y="771" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">38</text>
+<text x="53" y="795" fill="#A3A9B3">Hero kit</text>
+<text x="407" y="795" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">64</text>
+<text x="53" y="819" fill="#A3A9B3">UI</text>
+<text x="407" y="819" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">29</text>
+<text x="53" y="843" fill="#A3A9B3">Smart: Unused</text>
+<text x="407" y="843" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">7</text>
+<text x="53" y="867" fill="#A3A9B3">Smart: Missing references</text>
+<text x="407" y="867" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">2</text>
+<text x="53" y="891" fill="#A3A9B3">Smart: Changed externally</text>
+<text x="407" y="891" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end">1</text>
+<rect x="51" y="916" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="116.0" y="930" fill="#E6E8EB" text-anchor="middle">New collection</text>
+<rect x="191" y="916" width="150" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="266.0" y="930" fill="#E6E8EB" text-anchor="middle">Add selection</text>
+<text x="51" y="966" fill="#A3A9B3" font-size="11">Drop assets onto a collection to add. A collection holds references,</text>
+<text x="51" y="982" fill="#A3A9B3" font-size="11">not copies; removing from a collection never deletes the asset.</text>
+<rect x="425" y="56" width="1150" height="695" fill="#16181C" stroke="#3A404A"/>
+<rect x="426" y="57" width="1148" height="23" fill="#2A2E35"/>
+<rect x="426" y="57" width="76" height="22" fill="#22252A"/>
+<rect x="426" y="77" width="76" height="2" fill="#3D8BD9"/>
+<text x="437" y="73" fill="#E6E8EB">Viewport</text>
+<text x="437" y="100" fill="#E6E8EB" font-size="11">Revision 12 (selected for compare)</text>
+<text x="1012" y="100" fill="#E6E8EB" font-size="11">Revision 14 (current)   mode: side by side</text>
+<line x1="1000" y1="81" x2="1000" y2="750" stroke="#3D8BD9" stroke-width="1"/>
+<circle cx="712" cy="373" r="100" fill="#3E7B5C"/>
+<rect x="698" y="453" width="28" height="110" fill="#5B3A29"/>
+<circle cx="1287" cy="373" r="100" fill="#6FA66B"/>
+<rect x="1273" y="453" width="28" height="110" fill="#5B3A29"/>
+<circle cx="1337" cy="353" r="22" fill="#D65F5F"/>
+<text x="437" y="739" fill="#A3A9B3" font-family="JetBrains Mono, Consolas, monospace">difference: 412 px changed in 3 layers</text>
+<rect x="425" y="756" width="1150" height="300" fill="#22252A" stroke="#3A404A"/>
+<rect x="426" y="757" width="1148" height="23" fill="#2A2E35"/>
+<rect x="426" y="757" width="103" height="22" fill="#22252A"/>
+<rect x="426" y="777" width="103" height="2" fill="#3D8BD9"/>
+<text x="437" y="773" fill="#E6E8EB">Dependencies</text>
+<text x="540" y="773" fill="#A3A9B3">Jobs</text>
+<text x="590" y="773" fill="#A3A9B3">Log</text>
+<text x="440" y="801" fill="#E6E8EB">Uses (4)</text>
+<text x="1241" y="801" fill="#E6E8EB">Used by (12)</text>
+<rect x="920" y="881" width="160" height="28" fill="#1F4470" stroke="#3D8BD9"/>
+<text x="928" y="899" fill="#E6E8EB">Oak.eidovra</text>
+<rect x="466" y="821" width="170" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="474" y="839" fill="#A3A9B3">Palette Forest</text>
+<line x1="636" y1="835" x2="920" y2="895" stroke="#3A404A" stroke-width="1"/>
+<rect x="466" y="871" width="170" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="474" y="889" fill="#A3A9B3">Material Bark</text>
+<line x1="636" y1="885" x2="920" y2="895" stroke="#3A404A" stroke-width="1"/>
+<rect x="466" y="921" width="170" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="474" y="939" fill="#A3A9B3">Rig Tree base</text>
+<line x1="636" y1="935" x2="920" y2="895" stroke="#3A404A" stroke-width="1"/>
+<rect x="466" y="971" width="170" height="28" fill="#2F343C" stroke="#F2766B"/>
+<text x="474" y="989" fill="#A3A9B3">Brush Leafy</text>
+<line x1="636" y1="985" x2="920" y2="895" stroke="#3A404A" stroke-width="1"/>
+<rect x="1170" y="821" width="190" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="1178" y="839" fill="#A3A9B3">Scene Forest</text>
+<line x1="1080" y1="895" x2="1170" y2="835" stroke="#3A404A" stroke-width="1"/>
+<rect x="1170" y="871" width="190" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="1178" y="889" fill="#A3A9B3">Scene Village</text>
+<line x1="1080" y1="895" x2="1170" y2="885" stroke="#3A404A" stroke-width="1"/>
+<rect x="1170" y="921" width="190" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="1178" y="939" fill="#A3A9B3">Hero.eidovra</text>
+<line x1="1080" y1="895" x2="1170" y2="935" stroke="#3A404A" stroke-width="1"/>
+<rect x="1170" y="971" width="190" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="1178" y="989" fill="#A3A9B3">Atlas Env (profile)</text>
+<line x1="1080" y1="895" x2="1170" y2="985" stroke="#3A404A" stroke-width="1"/>
+<rect x="1400" y="821" width="200" height="28" fill="#2F343C" stroke="#3A404A"/>
+<text x="1408" y="839" fill="#A3A9B3">+ 8 more (collapsed)</text>
+<text x="1560" y="1043" fill="#F2766B" text-anchor="end" font-size="11">Brush Leafy: missing reference (Repair...)</text>
+<rect x="1580" y="56" width="340" height="500" fill="#22252A" stroke="#3A404A"/>
+<rect x="1581" y="57" width="338" height="23" fill="#2A2E35"/>
+<rect x="1581" y="57" width="90" height="22" fill="#22252A"/>
+<rect x="1581" y="77" width="90" height="2" fill="#3D8BD9"/>
+<text x="1592" y="73" fill="#E6E8EB">Properties</text>
+<text x="1682" y="73" fill="#A3A9B3">Variations</text>
+<text x="1593" y="103" fill="#E6E8EB">Oak  (sprite asset)</text>
+<text x="1593" y="131" fill="#A3A9B3">Name</text>
+<rect x="1681" y="117" width="222" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1687" y="131" fill="#E6E8EB">Oak</text>
+<text x="1593" y="159" fill="#A3A9B3">Folder</text>
+<rect x="1681" y="145" width="222" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1687" y="159" fill="#E6E8EB">Environment/Trees</text>
+<text x="1593" y="187" fill="#A3A9B3">Palette</text>
+<rect x="1681" y="173" width="222" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1687" y="187" fill="#A3A9B3">Forest   (inherited)</text>
+<text x="1593" y="215" fill="#A3A9B3">Outline</text>
+<rect x="1681" y="201" width="222" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1687" y="215" fill="#A3A9B3">1 px dark   (inherited)</text>
+<text x="1593" y="243" fill="#A3A9B3">Naming</text>
+<rect x="1681" y="229" width="222" height="20" fill="#2F343C" stroke="#3A404A"/>
+<text x="1687" y="243" fill="#E6E8EB">tree_{name}_{frame}</text>
+<text x="1593" y="275" fill="#A3A9B3">Tags</text>
+<rect x="1681" y="261" width="42.4" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1689" y="275" fill="#A3A9B3">tree</text>
+<rect x="1729.4" y="261" width="55.599999999999994" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1737.4" y="275" fill="#A3A9B3">forest</text>
+<rect x="1791.0" y="261" width="75.4" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1799.0" y="275" fill="#A3A9B3">deciduous</text>
+<text x="1593" y="309" fill="#A3A9B3" font-size="11">Variant of: Tree base   overrides 2</text>
+<line x1="1589" y1="327" x2="1911" y2="327" stroke="#3A404A" stroke-width="1"/>
+<text x="1593" y="345" fill="#A3A9B3" font-size="11">Used by 12 assets in 3 documents   shared: yes</text>
+<rect x="1593" y="359" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1658.0" y="373" fill="#E6E8EB" text-anchor="middle">Open asset</text>
+<rect x="1733" y="359" width="130" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1798.0" y="373" fill="#E6E8EB" text-anchor="middle">Show used by</text>
+<rect x="1580" y="561" width="340" height="495" fill="#22252A" stroke="#3A404A"/>
+<rect x="1581" y="562" width="338" height="23" fill="#2A2E35"/>
+<rect x="1581" y="562" width="189" height="22" fill="#22252A"/>
+<rect x="1581" y="582" width="189" height="2" fill="#3D8BD9"/>
+<text x="1592" y="578" fill="#E6E8EB">Asset history and compare</text>
+<text x="1781" y="578" fill="#A3A9B3">Revision history</text>
+<rect x="1591" y="598" width="38" height="38" fill="#16181C" stroke="#3A404A"/>
+<rect x="1601" y="606" width="18" height="22" fill="#3E7B5C"/>
+<text x="1639" y="612" fill="#E6E8EB">Rev 14  (current)</text>
+<text x="1639" y="630" fill="#A3A9B3" font-size="11">today 18:02  recolour leaves</text>
+<rect x="1591" y="654" width="38" height="38" fill="#16181C" stroke="#3A404A"/>
+<rect x="1601" y="662" width="18" height="22" fill="#3E7B5C"/>
+<text x="1639" y="668" fill="#E6E8EB">Rev 13</text>
+<text x="1639" y="686" fill="#A3A9B3" font-size="11">today 16:40  new trunk</text>
+<rect x="1585" y="704" width="330" height="50" fill="#1F4470"/>
+<rect x="1591" y="710" width="38" height="38" fill="#16181C" stroke="#3A404A"/>
+<rect x="1601" y="718" width="18" height="22" fill="#3E7B5C"/>
+<text x="1639" y="724" fill="#E6E8EB">Rev 12</text>
+<text x="1639" y="742" fill="#A3A9B3" font-size="11">yesterday  initial variant</text>
+<rect x="1591" y="766" width="38" height="38" fill="#16181C" stroke="#3A404A"/>
+<rect x="1601" y="774" width="18" height="22" fill="#3E7B5C"/>
+<text x="1639" y="780" fill="#E6E8EB">Rev 11</text>
+<text x="1639" y="798" fill="#A3A9B3" font-size="11">3 days ago</text>
+<rect x="1591" y="836" width="100" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1641.0" y="850" fill="#E6E8EB" text-anchor="middle">Compare</text>
+<rect x="1701" y="836" width="100" height="20" fill="#3D8BD9"/>
+<text x="1751.0" y="850" fill="#E6E8EB" text-anchor="middle">Restore</text>
+<rect x="1811" y="836" width="90" height="20" fill="#2F343C" stroke="#7A8190"/>
+<text x="1856.0" y="850" fill="#E6E8EB" text-anchor="middle">Pin</text>
+<text x="1591" y="876" fill="#A3A9B3" font-size="11">Restore adds a new revision; no revision is deleted.</text>
+<g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
+<circle cx="388" cy="44" r="10" fill="#E0A23B"/><text x="388" y="48">1</text>
+<circle cx="405" cy="96" r="10" fill="#E0A23B"/><text x="405" y="100">2</text>
+<circle cx="395" cy="713" r="10" fill="#E0A23B"/><text x="395" y="717">3</text>
+<circle cx="1551" cy="116" r="10" fill="#E0A23B"/><text x="1551" y="120">4</text>
+<circle cx="1000" cy="818" r="10" fill="#E0A23B"/><text x="1000" y="822">5</text>
+<circle cx="657" cy="768" r="10" fill="#E0A23B"/><text x="657" y="772">6</text>
+<circle cx="1895" cy="68" r="10" fill="#E0A23B"/><text x="1895" y="72">7</text>
+<circle cx="1895" cy="826" r="10" fill="#E0A23B"/><text x="1895" y="830">8</text>
+<circle cx="1895" cy="573" r="10" fill="#E0A23B"/><text x="1895" y="577">9</text>
+<circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
+</g>
+</svg>

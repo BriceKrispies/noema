@@ -1,0 +1,19 @@
+Round-5 convergence work list for 'scn-04' (area SCN; files reference-scenarios/SCN-04).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (2), most severe first
+- DEF-SCN-R4-720 [high] docs=['reference-scenarios/SCN-04-traditional-pixel-art.md']: UI withdrew the panel identifier ui:panel.new_sprite (frontend/panels/project-explorer.md). SCN-04 line 49 still cites it, and the validator now reports it as an undefined reference. || REQUIRED: Replace ui:panel.new_sprite with ui:menu.file.new_sprite at line 49 of reference-scenarios/SCN-04-traditional-pixel-art.md. Re-run python tools/specval.py --check.
+- DEF-SCN-R4-499 [medium] docs=['reference-scenarios/SCN-04-traditional-pixel-art-3.md', 'editor/aseprite/sheets/index.md']: SCN-04 step 36 exports a sprite sheet without naming the base_name payload of cmd:sheet.export. sheets/index.md section 6.2 now defines the file names from base_name, so the step cannot name the files it expects (traditional_pixel_art.png and traditional_pixel_art.json) until its base_name value is stated. || REQUIRED: In step 36, state base_name as {title} (or the literal stem traditional_pixel_art), and state that the expected files are traditional_pixel_art.png and traditional_pixel_art.json under sheets/index.md section 6.2.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+

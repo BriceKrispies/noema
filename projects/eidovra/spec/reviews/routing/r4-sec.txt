@@ -1,0 +1,50 @@
+Round-4 convergence work list for 'sec' (area SEC; files security/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (5), most severe first
+- DEF-SEC-R3-600 [high] docs=['security/untrusted-input.md', 'verification/fuzzing.md', 'decisions/ADR-1113.md']: SEC section 4 of untrusted-input.md names 17 harnesses. Its list is not the target list of fuzzing.md section 2, which has 29 targets. The six format readers of editor/aseprite/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode, fuzz_fli_decode) and the six function and text targets (fuzz_mcp_frame, fuzz_canonical_decode, fuzz_id_text, fuzz_cli_args, fuzz_replay_log, fuzz_transaction_sequence) are not named in SEC section 4, and SEC's fixed count of 17 is text that ADR-1113 removes from the criteria. The R1 confirm of DEF-VER-R1-803 still applies to SEC. || REQUIRED: SEC section 4 names exactly the targets of verification/fuzzing.md section 2 (the 23 decoder targets, one per registry entry point and format reader, and the six function and text targets), with the same names and oracles where VER's oracle is the stronger one; AC-SEC-023.1 and AC-SEC-023.2 apply to the set of fuzzing.md section 2 without a count; the sanitizer statement follows fuzzing.md section 10. This supersedes the scope of DEF-SEC-R2-820, which tracks the same change.
+- DEF-SEC-R3-500 [medium] docs=['security/capabilities.md', 'mcp/security.md', 'decisions/ADR-0815.md']: MCP now carries an agent session on stdio by a connection binding that is made by the connection's own agent.open and held as connection state outside AppState (agent-sessions.md section 2.4). SEC's connection layer (security.md section 1 and capabilities.md section 3.1) does not state this binding, and host-hardening.md T7 says tokens travel only in the Authorization header, which stdio does not have. || REQUIRED: SEC confirms or amends the stdio connection binding of ADR-0815 decision 2 in its connection model (capabilities.md section 3.1 and host-hardening.md section 2), and states that the bootstrap actor's authority is the only authority of a stdio connection before its agent.open. SEC also confirms that agent.open takes the profile name and the required ScopeArg as its payload (grants.md G8b and G9), as ADR-0815 decision 4 uses them.
+- DEF-SEC-R3-501 [medium] docs=['security/_interfaces.md']: The SEC interface row CI-SEC-22 still records that MCP derives the agent token with the context eidovra.agent-token.v1 and passes it as the agent_session tool argument, and that MCP's agent session has a token hash of its own. ADR-0815 withdraws both: the token travels only in the Authorization header and is keyed as the SEC TokenRecord under eidovra.token.v1. || REQUIRED: SEC updates the CI-SEC-22 row of security/_interfaces.md to the ADR-0815 carriage and context, and confirms that the TokenRecord kinds Agent and Discovery carry the session actor and the bootstrap actor as host-hardening.md section 2 states.
+- DEF-SEC-R3-582 [medium] docs=['spec/decisions/ADR-1018.md', 'spec/decisions/README.md', 'spec/decisions/ADR-1019.md']: ADR-1018 line 10 names cmd:agent.audit_append, which no owner defines (ADR-0810 has the host write audit entries). The validator reports it as an undefined reference. ADR-1019 is accepted but has no row in decisions/README.md, which lists every ADR. Both files are in spec/decisions/, which the security area may not write. || REQUIRED: In ADR-1018 replace the reference to cmd:agent.audit_append with the host audit write of ADR-0810 and audit-and-secrets.md section 2.1 (Write key). Add a row for ADR-1019 (Agent opens are narrowed at the MCP layer, closes stay with the agent, and confirmation is a trust rule) to decisions/README.md. Run the validator; it must report no error in ADR-1018.
+- DEF-SEC-R3-628 [medium] docs=['security/permission-commands.md']: cmd:permission.revoke (section 2) and cmd:permission.revoke_all (section 2) state Surfaces 'UI: none', so no human control in the UI revokes an agent's grants (DEF-UI-R1-402). The shell now provides ui:menu.tools.agent_revoke_all (application-shell/menus-tools-window-settings-help.md section 6, REQ-UI-141), which issues cmd:permission.revoke_all with the agent's actor. || REQUIRED: Name ui:menu.tools.agent_revoke_all in the Surfaces of cmd:permission.revoke_all, and state which human-trust commands the native UI issues.
+
+## C. New principal rulings (R10) — apply those naming your area
+## R10. Rulings after round 3
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R10.1 | **Where selection lives** (DEF-UI-R3-665). The selection *set* is session state. `SessionState` holds it per `(actor, document)`, so an agent's selection never disturbs the human's, and commands and MCP tools act on the caller's selection. `UiState` holds only presentation of it: the primary item shown in inspectors, hover and the marquee in progress. Panels read the set through `qry:selection.get`. Rulings R4.3's `selection_primary` stays in `UiState` as presentation. | ARCH, UI |
+| R10.2 | **Contract amendments** are recorded in ADR-0017 (eff identifiers, type rows, pinned recordings, integer nearest colour, job kinds). | all |
+| R10.3 | **Default layouts** (DEF-UI-R1-651, DEF-UI-R3-700). The single authority for the default dock tree of each workspace is `frontend/application-shell/workspaces-presets.md` `preset(id)`. The workspace documents in `frontend/workspaces/` cite it and annotate it. They never define a second tree. Each preset contains the document group, and that group is never closed. | UI |
+| R10.4 | **Panel ids** (DEF-UI-R1-653, DEF-UI-R2-914). The panel registry (`frontend/application-shell/panel-registry.md`) is the only list of `ui:panel.*` ids. Workspaces, mockups, scenarios and other areas use those ids exactly. Alias rows are removed. A panel the workspaces need that has no registry row gets a row and a panel document in `frontend/panels/`. | UI, all |
+
+
+## D. All validator errors in the specification (fix those located in your files; duplicates name both files)
+ERROR err:job.not_found: defined 2 times (architecture/effects-jobs.md:657, architecture/effects-jobs.md:685)
+ERROR err:job.not_cancellable: defined 2 times (architecture/effects-jobs.md:658, architecture/effects-jobs.md:686)
+ERROR err:job.invalid_progress: defined 2 times (architecture/effects-jobs.md:659, architecture/effects-jobs.md:690)
+ERROR err:job.table_full: defined 2 times (architecture/effects-jobs.md:660, architecture/effects-jobs.md:687)
+ERROR err:job.input_missing: defined 2 times (architecture/effects-jobs.md:661, architecture/effects-jobs.md:688)
+ERROR err:job.step_failed: defined 2 times (architecture/effects-jobs.md:662, architecture/effects-jobs.md:689)
+ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:664, architecture/effects-jobs.md:691)
+ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
+ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
+ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/aseprite/structure/errors.md:133, editor/aseprite/structure/errors.md:137)
+ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
+ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
+ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)
+ERROR ui:shortcut.export.compile: defined 2 times (export/_interfaces.md:77, frontend/application-shell/menus-file-edit-view-image-layer-select.md:174)
+ERROR type:CommandRef: defined 2 times (frontend/application-shell/types.md:252, frontend/components/index.md:80)
+ERROR err:grm.budget_exceeded: defined 2 times (synthesis/grammars/common.md:131, synthesis/grammars/flora-env/09-readability.md:155)
+ERROR err:grm.nonpositive_value: defined 2 times (synthesis/grammars/common.md:132, synthesis/grammars/flora-env/01-common-model.md:467)
+ERROR architecture/rulings-r1.md:125: reference to undefined type:Side
+ERROR decisions/ADR-0417.md:4: reference to undefined type:Light
+ERROR decisions/ADR-0417.md:8: reference to undefined qry:light.list
+ERROR decisions/ADR-0814.md:4: reference to undefined cmd:branch.promote
+ERROR decisions/ADR-0960.md:6: reference to undefined ui:panel.layers
+ERROR decisions/ADR-0967.md:5: reference to undefined ui:panel.perf
+ERROR decisions/ADR-1017.md:4: reference to undefined cmd:agent.audit_append
+ERROR decisions/ADR-1018.md:10: reference to undefined cmd:agent.audit_append

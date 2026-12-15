@@ -1,0 +1,31 @@
+# Round-6 convergence resolutions for area REN (author: conv-r6-ren). Only the REN convergence author writes this file.
+# reviewed_by is left empty: the reviewing label is filled by the reviewer, who must differ from resolved_by.
+# New deficiencies for other areas are listed at the end as full entries (identifiers.md section 7); they are not written to reviews/deficiencies/.
+
+- id: DEF-ASE-R5-438
+  status: resolved
+  resolution_evidence: "rendering/camera.md section 5.4 rule 3 now names the derived layer as created by cmd:image.create_derived_layer (REQ-ASE-262, editor/aseprite/selection/derived-layers.md section 4), which must run before cmd:render.binding_create, and states that cmd:render.binding_create never creates the layer. rendering/_interfaces.md (interface notes, the render binding bullet) replaces the request DEF-ASE-R4-421 with cmd:image.create_derived_layer and REQ-ASE-262 and states that the render bindings panel runs both in the same history entry. rendering/commands.md cmd:render.binding_create, Surfaces: the add action of the render bindings panel first runs cmd:image.create_derived_layer when the sprite has no derived layer, so the layer is created first in the same history entry as the binding; the command itself is refused with err:render.sprite_layer_missing when the layer is absent. REQ-ASE-213 is still cited for the derived flag itself."
+  resolved_by: conv-r6-ren
+  reviewed_by: confirm-r6-ren
+
+- id: DEF-REN-R5-615
+  status: resolved
+  resolution_evidence: "rendering/gpu-architecture.md section 4, type:PassTimings: a new field dispatches (Vec of name and elapsed microseconds) sits beside passes, which is unchanged (graph pass entries G0 to G7 subset). The prose after the GpuRequest/GpuOutput type block states that dispatches holds one timed entry per visibility-path dispatch in graph order: cs_depth_max, cs_ordinal_min and cs_resolve (G1), then cs_shadow_depth_max (G2) when G2 ran (shadows flag true, compute and u32 atomics on the host); G1 entries are present when G1 ran; when supported is true every dispatch that ran has exactly one entry and a dispatch that did not run has none; when supported is false both lists are empty. rendering/commands.md qry:render.pass_timings Result names the dispatch entries and their presence rule; AC-REN-065.1 Criterion (commands.md) states the exact dispatch list and the absence on WebGL2 limits. The count of dispatches per frame is the one checked by AC-PERF-054.6. PERF citations of the entries are raised as DEF-PERF-R6-390 (performance/techniques-gpu.md and performance/tests.md still say the entries are a REN obligation)."
+  resolved_by: conv-r6-ren
+  reviewed_by: confirm-r6-ren
+
+# New deficiencies for other areas (identifiers.md section 7).
+
+- id: DEF-PERF-R6-390
+  documents:
+  - performance/techniques-gpu.md
+  - performance/tests.md
+  description: "rendering/gpu-architecture.md section 4 now defines PassTimings.dispatches, one timed entry in microseconds per visibility-path dispatch (cs_depth_max, cs_ordinal_min, cs_resolve, and cs_shadow_depth_max when G2 ran), and rendering/commands.md qry:render.pass_timings reports it. performance/techniques-gpu.md (the passes paragraph, the per-dispatch timer sentence) and performance/tests.md (TEST-PERF-008 method, AC-PERF-054.4) still say the per-dispatch entries are a REN obligation raised as DEF-REN-R5-615. That deficiency is resolved, so the references are stale."
+  severity: low
+  subsystem: PERF
+  required_resolution: "In performance/techniques-gpu.md and performance/tests.md, cite the field PassTimings.dispatches of type:PassTimings (rendering/gpu-architecture.md section 4) and qry:render.pass_timings (rendering/commands.md) for the per-dispatch p95 of AC-PERF-054.4 and the exact dispatch count of AC-PERF-054.6, and remove the statement that the entries are a REN obligation raised as DEF-REN-R5-615."
+  raised_by: conv-r6-ren
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

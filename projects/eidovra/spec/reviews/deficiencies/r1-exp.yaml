@@ -1,0 +1,1161 @@
+- id: DEF-EXP-R1-669
+  documents:
+  - export/atlas-sheet.md
+  - editor/aseprite/sheets/index.md
+  - decisions/ADR-0752.md
+  - decisions/ADR-0495.md
+  - export/_interfaces.md
+  description: Two accepted and incompatible algorithms define the Packed sprite sheet. export/atlas-sheet.md section 4 says Packed is MaxRects with BSSF (section 2, ADR-0752), and export/_interfaces.md
+    Contract issue 3 proposes that EXP own the packing. editor/aseprite/sheets/index.md section 2.4 and ADR-0495 define Packed as shelf packing in decreasing height with its own tie order, with padding
+    0..=1024 and a one-pixel extrude ring. atlas-sheet.md uses padding 0..=64 and extrusion 0..=8 with clamp-to-edge rings. The same Packed sheet request therefore has two different placements and two different
+    size rules.
+  severity: critical
+  subsystem: EXP
+  required_resolution: 'Choose one owner and one packing algorithm for sprite sheets. If EXP owns it, replace editor/aseprite/sheets/index.md section 2.4 and ADR-0495 Packed with a reference to atlas-sheet.md
+    section 2, supersede ADR-0495 for Packed, and reconcile padding and extrude ranges and semantics. If ASE owns it, remove Packed from atlas-sheet.md section 4. Either way add one placement fixture trace
+    for Packed that both documents must reproduce. Confirm r1: editor/aseprite/sheets/index.md section 2.4 still defines Packed as shelf packing with its own tie order and is still presented as the reference
+    layout, and ADR-0495 still carries status accepted with its one-pixel extrude ring and no supersession note; export/_interfaces.md records the ASE side as open. Replace section 2.4 with a reference
+    to atlas-sheet.md section 2, mark ADR-0495 as superseded for Packed, and reconcile the extrude semantics.'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'EXP side: atlas-sheet.md section 1 states that Packed uses the EXP ranges padding 0..=64 and extrusion 0..=8 and reconciles ADR-0495 for Packed (one-pixel extrude ring = extrusion
+    1 with clamp-to-edge pixels, padding range 0..=1024 replaced by 0..=64); atlas-sheet.md section 4 names section 2 as the only Packed placement; the worked check of section 2.9 (placements (0,0), (4,0),
+    (4,2)) is the single placement fixture of AC-EXP-020.2 that both documents must reproduce; ADR-0760 (accepted) supersedes ADR-0495 for Packed. The remaining ASE-side changes (replace editor/aseprite/sheets/index.md
+    section 2.4 and mark ADR-0495 superseded for Packed) cannot be made from the export area and are raised as DEF-ASE-R2-642 and DEF-EXP-R2-644.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-EXP-R1-002
+  documents:
+  - export/runtime-format.md
+  - export/engine-interop.md
+  - decisions/ADR-0753.md
+  description: runtime-format.md section 8 item 4 specifies blend factors SRC_ALPHA and ONE_MINUS_SRC_ALPHA for colour, with the same factors for alpha, and then calls this equivalent to the straight-alpha
+    over operator on encoded values (ADR-0753 says it matches the canonical renderer). That equivalence holds only when the destination alpha is 1. For destination alpha Ad the factor blend yields colour
+    Cs*As + Cd*(1-As) and alpha As*As + Ad*(1-As), whereas straight over yields Cout = (Cs*As + Cd*Ad*(1-As)) / Aout with Aout = As + Ad*(1-As). Composites onto transparent targets therefore differ, and
+    the zero-difference criteria AC-EXP-050.1 and AC-EXP-035.2 cannot be met by an engine that follows the factor form.
+  severity: high
+  subsystem: EXP
+  required_resolution: State one normative blend for straight-alpha encoded values, with its exact formula for colour and alpha including the destination alpha term and its rounding rule, or specify a blend
+    state that reproduces it exactly. Remove the word or in section 8 item 4. Add an AC that composites a semi-transparent source onto a semi-transparent destination and requires zero difference.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/engine-interop.md section 2.6 defines the over operator (alpha_o = alpha_s + alpha_d(1 - alpha_s)); export/runtime-format.md section 8 item 4 cites it and limits the factor
+    blend to destination alpha 255; the 'or' is removed. AC-EXP-035.2 and AC-EXP-050.1 require zero difference on semi-transparent destinations. ADR-0763.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-003
+  documents:
+  - export/reference-consumer.md
+  - export/engine-interop.md
+  - export/runtime-format.md
+  description: reference-consumer.md section 3 says composite_frame uses the straight-alpha over operator on texture values, and AC-EXP-050.1 requires a zero-difference match to the expected composite.
+    No document gives the over formula in integer or f64 form, the rounding rule of the result, the initial value of the canvas, or how LayerRecordDecl.opacity divided by 255 is rounded. engine-interop.md
+    section 2.5 says only that blend normal is straight-alpha over. An independent engine cannot be checked against an exact criterion from the text as written.
+  severity: high
+  subsystem: EXP
+  required_resolution: Give the over operator in exact form (formula, operation order, rounding rule per contracts section 10 item 7, canvas initial value) and the opacity rounding rule, and cite the RAS
+    compositing rule by identifier where it applies. Add a worked example vector to engine-interop.md section 2.5 that the reference consumer tests.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/engine-interop.md section 2.6 gives the exact formula, round half to even, the transparent result (0,0,0,0) and the worked vector (255,0,0,128) over (0,0,255,128) = (170,0,85,192);
+    export/reference-consumer.md section 3 implements it and defines the expected composite of AC-EXP-050.1 with it; AC-EXP-035.3 is the vector test. ADR-0763.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-004
+  documents:
+  - export/atlas-sheet.md
+  description: Section 2.2 orders rectangles by (h desc, w desc, input index asc), and the input index is the tie breaker. AC-EXP-020.1 requires that every random permutation of the input list gives the
+    same placement for each slot, keyed by slot identity, in 100 percent of permutations. For two slots with equal sizes, which are common in sets of 1 to 256 slots, permuting the inputs swaps their placements.
+    The AC is therefore false for the algorithm as written.
+  severity: high
+  subsystem: EXP
+  required_resolution: Break ties on a stable slot key that does not depend on input order (for example the entry name followed by the frame index, or the source id followed by the frame index), state that
+    key in section 2.2, and keep the fixture traces consistent with it. Restate AC-EXP-020.1 against that key.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/atlas-sheet.md section 2.2 orders by (h desc, w desc, name asc) with unique entry names; AC-EXP-020.1 restated against that key. ADR-0761.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-005
+  documents:
+  - export/atlas-sheet.md
+  - decisions/ADR-0752.md
+  description: Section 2.8 enumerates candidate texture sizes in area order and returns err:export.atlas_overflow after 4096 failed attempts. With pot false and max_side 4096 there are about one million
+    candidate pairs with W*H >= A. An input that packs at the 4097th candidate in area order is reported as atlas_overflow although it fits within max_side. AC-EXP-022.1 requires that the chosen (W,H) is
+    the first candidate that packs in 100 percent of cases, which this rule contradicts for such inputs. ADR-0752 says the size search gives the smallest candidate that packs, which has the same problem.
+  severity: high
+  subsystem: EXP
+  required_resolution: Either search every candidate up to max_side with a stated bound on work, or restate the result as the first packing candidate within the first 4096 in order and make overflow mean
+    only that no candidate in that window packs. Make AC-EXP-022.1 and ADR-0752 match the chosen rule, and add an AC with a packable input whose first packing candidate lies beyond the 4096th.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 2.8: size search examines the first 4,096 candidates in order; overflow returns err:export.atlas_overflow only when none of them packs; AC-EXP-022.3
+    verifies the window. ADR-0761.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-006
+  documents:
+  - export/atlas-sheet.md
+  description: The size search of section 2.8 generates all candidate pairs of the multiples of 4 (up to 2048 values per side, so about four million pairs), sorts them, and then runs up to 4096 full MaxRects
+    packings. Each packing is O(n times n_free) with n up to 4096 inputs and n_free up to 65536 by section 2.7. No wall time, memory bound or work budget is stated for a compile, and the candidate list
+    is not generated lazily.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Generate candidates lazily in the stated order, state the worst-case work and memory per compile, and set a budget in terms of PERF units with an overflow or resource error when it
+    is exceeded. Add a performance AC for the largest permitted input.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/atlas-sheet.md section 2.7 fixes PACK_WORK_BUDGET = 1,000,000,000 work units and the lazy candidate heap; exhaustion returns err:export.resource_limit with limit pack_work;
+    AC-EXP-022.4 is the perf-regression criterion over the largest permitted input. ADR-0761.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-007
+  documents:
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  - export/reference-consumer.md
+  - animation/curves.md
+  description: engine-interop.md section 6.3 and rig-physics-scene.md section 7.2 allow Bezier on rotation channels, interpolating quaternion components and then normalising, and reference-consumer.md section
+    4.2 category C tests Bezier clips. animation/curves.md says Quaternions do not accept Bezier and ANI raises err:key.curve_not_allowed for them. A valid ANI clip with a rotation Bezier segment therefore
+    has no ANI meaning but produces a valid ERF channel, and the two specifications give different rotation results for the same clip.
+  severity: high
+  subsystem: EXP
+  required_resolution: Add a validation rule to runtime-format.md section 10 that rejects Bezier interpolation on rotation channels, with a code, and delete the rotation case from section 6.3 and category
+    C. Alternatively, obtain an ANI change that permits it and specify the ERF rule to match. Add a negative fixture.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 7.2: Bezier only for BoneTranslation and BoneScale, BoneRotation with Bezier is err:export.clip_invalid (reason rotation_bezier); runtime-format.md
+    section 10 and engine-interop.md section 6.3 state the same. ADR-0767. ANI confirmation recorded as Contract issue 13 in export/_interfaces.md.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-008
+  documents:
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  - animation/curves.md
+  description: ERF Bezier is a cubic Hermite with tangents given in value units per second (engine-interop.md 6.3, rig-physics-scene.md 7.2), and the text says this is consistent with ANI AnimCurve. ANI
+    Bezier segments are defined by handle points that carry time and value (animation/curves.md section 2 with out_a and in_b), and REQ-ANI-019 requires a time solve for the Bezier parameter. A segment
+    whose handles are not at one third of the interval, or that has differing time and value handle lengths, cannot be represented by a tangent slope pair without a conversion, and EXP does not specify
+    one. The stated consistency is not demonstrated.
+  severity: high
+  subsystem: EXP
+  required_resolution: Either specify the exact conversion from ANI handles to ERF tangents, with its validity condition, or export the ANI handles and define the evaluation with the time solve. Add an
+    AC over ANI-generated handle cases that compares ERF sampling to the ANI evaluation within a stated tolerance.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/rig-physics-scene.md section 7.2 gives the exact handle conditions (3*(P1-P0)=h, 3*(P3-P2)=h) and the tangent formula m = 3*(P1 - P0)*1e6/h; non-conforming segments are err:export.clip_invalid
+    (reason bezier_handles); AC-EXP-045.3 compares 300 generated ANI curves. ADR-0767.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-009
+  documents:
+  - export/rig-physics-scene.md
+  - export/runtime-schema.md
+  - decisions/ADR-0558.md
+  - decisions/ADR-0550.md
+  description: rig-physics-scene.md section 6 stores skin weights as F64Le (four per vertex) and joints as U16Le, and section 5 requires the stored weights to sum to 1 within 1e-9 after f64 division. decisions/ADR-0558,
+    accepted for RIG, decides that export weights are u16 summing to exactly 65535 with u8 bone indices, quantised by a largest-remainder correction, and it states that the 256-bone limit is a hard format
+    limit. The two representations cannot both be the exported form. The buffer declarations, the schema and the tolerances of AC-EXP-043.1 and AC-EXP-052.1 all depend on which one holds.
+  severity: high
+  subsystem: EXP
+  required_resolution: Adopt the ADR-0558 integer representation in the ERF buffer declarations and the schema, with the sum and rounding rules restated for the quantised values, or supersede ADR-0558 by
+    a new ADR. Update the joints element type and the INV-EXP-003 statement to match.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: ADR-0765 adopts u16 weights summing to 65535 and u8 joint slots; export/rig-physics-scene.md section 5 and INV-EXP-003 restated; joints element is U8 in section 4 and runtime-schema.md.
+    Supersedes the export part of ADR-0558.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-010
+  documents:
+  - export/rig-physics-scene.md
+  - export/compile-pipeline.md
+  description: AC-EXP-043.1 generates vertices with 1 to 8 influences and requires the exported influence sets to equal the source sets after the sorting and dropping rules of section 5. Section 5 contains
+    no dropping rule. Section 15 lists Influences per vertex 4 with error err:export.skin_invalid, and INV-EXP-003 requires at most four non-zero influences. An implementer cannot tell whether a vertex
+    with five to eight influences is rejected, truncated to the four largest and renormalised, or handled some other way.
+  severity: high
+  subsystem: EXP
+  required_resolution: State the rule for more than four influences. If it is truncation, define the selection order for ties, the renormalisation, and the zero-sum case. Then make the AC and the section
+    15 error row agree with that rule.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 5 rule 1 and the source-weight rule: more than four non-zero influences is err:export.skin_invalid (rule influence_count), never truncated; normalisation
+    and largest-remainder quantisation are defined; AC-EXP-043.2 checks the rule. ADR-0765.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-011
+  documents:
+  - export/rig-physics-scene.md
+  - export/engine-interop.md
+  - export/reference-consumer.md
+  description: rig-physics-scene.md section 7.2 requires channel times to be strictly increasing. Section 7.4 builds sprite-clip key times as the cumulative sum of duration_ms times 1000. Any frame with
+    duration 0 then produces a key equal to the key of the following frame, which violates section 7.2 and the clip_range validation rule. engine-interop.md 2.4 accepts zero-duration frames and AC-EXP-045.2
+    draws durations from 0 to 65535, so the rule rejects legal sprites.
+  severity: high
+  subsystem: EXP
+  required_resolution: Define how zero-duration frames map to sprite-clip keys, for example by dropping the key of a zero-duration frame and keeping the frame index on the following key, or by relaxing
+    strictness for Step channels with a stated rule. State the rule in sections 7.2 and 7.4 and add a fixture with zero-duration frames to the golden corpus category S.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 7.4: a zero-duration frame has no key and takes no time; an all-zero cycle has one key at 0 with duration_us 1; engine-interop.md section 2.4
+    states the same for playback. AC-EXP-045.2 checks it.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-012
+  documents:
+  - export/runtime-format.md
+  - export/runtime-schema.md
+  - export/compile-pipeline.md
+  description: runtime-format.md section 2 says human names match [A-Za-z0-9_.#-] and keeps GRM keys such as leg.front.left#0. Section 1 rule 2 and the schema file_name pattern allow only [a-z0-9][a-z0-9_-]{0,63}
+    for buffers/ and textures/ file names, and PackagePath segments (compile-pipeline.md section 4) allow only lowercase letters, digits, underscore, dot and hyphen. A buffer or texture whose name is valid
+    in the manifest, such as leg.front.left#0 or Leg, has no valid file path, so the package cannot be written and the schema rejects a package the manifest rules accept.
+  severity: high
+  subsystem: EXP
+  required_resolution: Define a mapping from manifest names to file names that is injective and portable, for example an index-based file name with the name kept in the manifest, and state it in runtime-format.md
+    section 1 and compile-pipeline.md section 5. Make the schema file_name pattern follow that mapping.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/runtime-format.md section 1 rule 2 names payload files buffers/NNNN.bin and textures/NNNN.png; export/runtime-schema.md file_name pattern is index-based; export/compile-pipeline.md
+    section 5 runtime file names use {index:04}. ADR-0769.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-013
+  documents:
+  - export/runtime-schema.md
+  - export/runtime-format.md
+  - export/rig-physics-scene.md
+  description: runtime-format.md section 6.2 declares ElementType as U8, U16Le, I32Le, U32Le, F32Le and F64Le. The schema buffer.element enum is u8, u16le, i32le, u32le, f32le, f64le and i64le. rig-physics-scene.md
+    section 7.2 requires clip key times in an I64Le buffer, which ElementType does not have and the schema spells with a different case convention. A clip time buffer is therefore rejected by the schema
+    or cannot be typed by the Rust declaration.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Add I64Le to ElementType and use one spelling for each element in the Rust type, the schema and the text, with the wire string of each variant stated once.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/runtime-format.md section 6.2 ElementType lists U8, U16Le, I32Le, U32Le, I64Le, F32Le, F64Le with one wire string each (i64le included); export/runtime-schema.md element enum
+    has the same seven strings.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-014
+  documents:
+  - export/runtime-format.md
+  - export/engine-interop.md
+  - export/reference-consumer.md
+  - export/runtime-schema.md
+  description: runtime-format.md section 1 rule 1 says loaders verify each payload when the integrity mode requires it (section 10), but section 10 has no integrity mode and always checks digests. engine-interop.md
+    section 1 step 3 verifies only when integrity.required is true and says every shipped package sets it. runtime-schema.md accepts required false, and reference-consumer.md defaults IntegrityPolicy to
+    Verify independently of the manifest. The meaning of required false is undefined for three readers.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Define the reader behaviour for each value of integrity.required, or remove the flag and always verify. Make all four documents state the same rule and make the reference consumer
+    policy an explicit caller choice that cannot override a required manifest.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/runtime-format.md section 6.1: integrity.required must be true (rule integrity); export/reference-consumer.md section 2: load takes no policy argument and verifies every payload;
+    export/runtime-schema.md integrity.required is const true. ADR-0769.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-015
+  documents:
+  - export/runtime-format.md
+  - export/runtime-schema.md
+  - export/rig-physics-scene.md
+  description: The section 10 validation table has no row for colour_space and alpha values, texture sampling values (REQ-EXP-034 and AC-EXP-035.1 require them), palette size, unit axis vectors (rig-physics-scene.md
+    section 9 rule 2 states a tolerance of 1e-9), the 2^53 integer bound that runtime-schema.md section 1 says is a validation error, or the constraint and collider kind rules beyond names. Section 10 also
+    says the first error stops the rest, but ValidationReport.issues is a list sorted by severity, which implies all issues are collected. TEST-EXP-034 (one corrupted package per row) cannot cover rules
+    that have no row.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Add a row with a stable code for each rule listed above, and state whether validation stops at the first error or collects all issues. Make TEST-EXP-034 list one fixture per row.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/runtime-format.md section 10 validation table gives one stable code per rule and collects all issues instead of stopping at the first; TEST-EXP-034 lists its fixtures in export/runtime-format.md.
+    ADR-0769 records the optional-key and integrity rules the table cites.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-016
+  documents:
+  - export/runtime-format.md
+  - export/reference-consumer.md
+  - architecture/contracts.md
+  - data-model/serialization.md
+  description: runtime-format.md section 9 says a native package lets another installation reopen the assets without the project (ADR-0758). The package holds only the objects of the asset roots. Sprites,
+    palettes, scenes, clips, render bindings and generator instances that an asset refers to are not included, and the only reference rule covers asset-to-asset references. ObjectKind Document is listed
+    but no target produces a document object. In addition, the reference crate forbids postcard (reference-consumer.md section 1), while the envelope decoding required by section 9 is the DATA postcard
+    encoding (contracts.md section 15), so no independent reader can verify a native package.
+  severity: high
+  subsystem: EXP
+  required_resolution: 'Define the closure of objects a native package must contain for the roots (all referenced sprites, palettes, clips, scenes, bindings and generators), and state which objects a document
+    target contributes. Specify the envelope decoding a conforming reader must implement, and either allow the reference crate that decoder behind the native-package feature or add a separate conformance
+    reader with its own AC. Confirm r1: no independent conformance reader exists for native packages, because reference-consumer.md sections 1 and 5 item 5 exclude them and AC-EXP-037.1 and AC-EXP-037.2
+    are checked only through DATA decoder, so the stated problem that no independent reader can verify a native package stands. Add a native package reader behind a feature of the reference crate, or a
+    separate conformance reader with its own AC, as the required resolution allows.'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/runtime-format.md section 9: the document closure (ObjectKind Document, one envelope per document containing a root asset and each document reached by DATA references; a document
+    envelope carries every sprite, palette, clip, scene, generator instance, render binding and override of that document) is stated as the object set, and the envelope decoding a conforming reader must
+    implement is stated in full (BLAKE3 content check, magic, kind, schema gate, postcard body under DATA serialization section 2-4, id check). export/reference-consumer.md section 5 item 5 and section
+    6 add the separate native conformance reader erf-native-ref (dependencies blake3 and postcard; the engine crate erf-reference keeps its dependency list of section 1) and REQ-EXP-062 with AC-EXP-062.1,
+    and section 8 adds TEST-EXP-062. Native packages are verified by an independent reader, not only by DATA''s decoder. ADR-0766 is unchanged.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-EXP-R1-017
+  documents:
+  - export/rig-physics-scene.md
+  - export/engine-interop.md
+  - decisions/ADR-0759.md
+  description: engine-interop.md section 7.3 defines Distance as keeping the distance between anchors at rest, and its table gives Distance the fields a, b and rest. ConstraintDecl::Distance has no anchor
+    fields, and no rule says which points are the anchors (body origins, bone origins or a local point). For Hinge, Ball and Fixed the anchor or frame is given only in body a, so the initial relative pose
+    and the attachment point on body b are undefined. AC-EXP-054.2 requires the constructed joints to have the anchors of section 7.3, which cannot be checked for Distance.
+  severity: high
+  subsystem: EXP
+  required_resolution: Add the anchor of each body to ConstraintDecl::Distance or define the body origin as the anchor. For every constraint state the frame on body b and the initial relative pose at build
+    time, and add the corresponding validation.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 7.3: ConstraintDecl::Distance carries anchor_a_m and anchor_b_m; every constraint has its frame on body a (rule 1); engine-interop.md section
+    7.3 gives the build-time placement; AC-EXP-054.2 checks coincidence and rest length. ADR-0768.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-018
+  documents:
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  description: engine-interop.md section 7.2 derives collider masses from mass_kg and the collider volumes and never uses density_kg_m3 of PhysicalMaterialDecl. rig-physics-scene.md section 9 exports both
+    mass_kg and density_kg_m3 as values. When the two disagree, or when a dynamic body has density but mass_kg of zero, the body mass is undefined.
+  severity: medium
+  subsystem: EXP
+  required_resolution: State the precedence of mass_kg and density_kg_m3 for dynamic bodies, or remove density from the exported description if it is not used. Add a validation rule for the chosen case.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 3 PhysicalMaterialDecl: density_kg_m3 is informative; mass_kg governs mass; engine-interop.md section 7.1 states the precedence; validation rule
+    body_mass; AC-EXP-046.3. ADR-0768.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-019
+  documents:
+  - export/engine-interop.md
+  - export/reference-consumer.md
+  description: Section 5.2 limits FABRIK to 16 iterations with a 1e-6 m stop rule. AC-EXP-052.2 requires a tip error of at most 1e-6 m for all 300 random chains of three to eight links with targets within
+    reach, and no text proves or tests that 16 iterations suffice. Out-of-reach targets for three or more links have no defined result, unlike the two-link clamp of section 5.1. The rotations derived by
+    the shortest-arc rule leave the twist about each link undefined, so two conforming engines can return different poses with identical joint positions. The axis A of the pole rule is undefined when the
+    target equals the root.
+  severity: high
+  subsystem: EXP
+  required_resolution: Define the iteration bound and its convergence condition so that AC-EXP-052.2 is provably met, or change the AC. Define the out-of-reach result for three or more links, the twist
+    of each link rotation (for example, keep the rest twist), and the degenerate axis case, and add vectors to the conformance suite.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/engine-interop.md section 5.2: reach clamp to target'', at most 64 iterations with ik.not_converged diagnostic, twist kept as q_swing * q_rest, beyond-reach behaviour for
+    chains of 100; AC-EXP-052.2 restated against those bounds. ADR-0768.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-020
+  documents:
+  - export/engine-interop.md
+  description: Section 5.1 step 5 places the first link toward the bend side in the bend plane, but the bend side is never given a sign convention, and with no pole step 4 falls back to the rest bend plane
+    without a rule for which side is positive. Step 4 orthogonalises the pole direction against D without handling a pole that lies on the line of D. Two conforming engines can bend the chain to opposite
+    sides, and AC-EXP-052.2 compares them to a reference.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Define the bend side as the sign of the dot product of the orthogonalised pole direction with the bend-plane normal, define the normal for the no-pole case from the rest links, and
+    define the result when the pole is collinear with D.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/engine-interop.md section 5.1 defines the bend side from the sign of the dot product with the bend-plane normal, the normal for the no-pole case from the rest links, and the
+    collinear-pole result.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-021
+  documents:
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  description: Section 5.3 decomposes rotations with swing = asin(-m20), whose range is [-pi/2, pi/2]. JointLimitDecl permits any min <= max with no range restriction (rig-physics-scene.md 4.1), so a swing
+    limit beyond plus or minus 90 degrees cannot be reached by the decomposition. The text also does not clamp -m20 to [-1, 1] before asin, so a rounding overshoot yields NaN rather than the singular branch,
+    and the singular test |m20| = 1 is an exact float comparison.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Restrict swing limits to [-pi/2, pi/2] in the validation of section 4.1 or define a decomposition for larger ranges. Clamp the argument of asin and define the singular branch with
+    a stated tolerance.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 4.1: swing limits restricted to [-pi/2, pi/2] (validation rule joint_limit); export/engine-interop.md section 5.3 clamps the asin argument and
+    defines the singular branch with tolerance 1e-12. ADR-0768.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-022
+  documents:
+  - export/engine-interop.md
+  description: Section 6.3 gives slerp with sin and acos and no branch for a dot product near 1, where sin tends to 0 and the formula divides by it. The text also does not say what happens for a zero-length
+    or non-unit quaternion in a pose. AC-EXP-053.1 has a 1e-9 tolerance that depends on the branch used.
+  severity: low
+  subsystem: EXP
+  required_resolution: Add the near-parallel branch (for example normalised linear interpolation below a stated threshold) and the handling of non-unit quaternions, with the threshold stated.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/engine-interop.md section 6.3 adds the near-parallel branch of the slerp with a stated threshold and the handling of non-unit quaternions.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-023
+  documents:
+  - export/engine-interop.md
+  - export/reference-consumer.md
+  description: Section 6.4 says an event fires when t_prev < e <= t_now in mapped time. It does not define an event at time 0 (the strict lower bound means it never fires at clip start), the behaviour when
+    one playback step spans more than one Loop or PingPong cycle, the events in the reversed half of PingPong, or whether events at the clamped end of a Once clip fire. AC-EXP-053.2 compares to a reference
+    event sequence that cannot be derived from this text.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Define each of these cases, with the per-cycle counting rule for multi-cycle steps and the start-of-playback rule for time 0, and add a fixture for each.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/engine-interop.md section 6.4 defines events on the unwrapped playback time U with the event set E(e) of each loop mode and U_prev = -1 at playback start; per-cycle counting
+    for multi-cycle steps is stated there; AC-EXP-053.3 covers the cases.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-024
+  documents:
+  - export/reference-consumer.md
+  - export/engine-interop.md
+  description: The declared signature sample_clip(clip, t_us, pkg) takes one time, but ClipSample is described as holding the events fired between the previous and the current time. Without a previous time
+    the function cannot produce the event set of engine-interop.md 6.4, and the event rows of the section 4.3 expected outputs cannot be generated through the declared interface. draw_order takes only a
+    SceneDecl, while AC-EXP-051.1 covers layer sets, which have no declared entry point.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Give sample_clip an explicit previous time or a sampler state type with a defined update, and give layer order its own function (or extend draw_order) with a declared input type.
+    Update the conformance outputs to use them.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/reference-consumer.md: sample_clip takes prev_us and now_us (prev_us None at playback start) and layer_order is its own function; the ClipSample event rule cites engine-interop.md
+    section 6.4; the conformance outputs use these signatures.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-025
+  documents:
+  - export/engine-interop.md
+  - export/raster-maps.md
+  - export/rig-physics-scene.md
+  description: Section 3 item 2 sorts a sprite layers by (depth_order, z_order), with depth_order falling back to z_order when absent. Partitioned layers carry depth_order from an ENV LayerPartition, which
+    is a scene-scale value, while unpartitioned layers use z_order, which is a sprite-scale value. The relative order of a partitioned layer and an unpartitioned layer in the same sprite is then not meaningful,
+    and AC-EXP-051.1 generates layer sets that can mix the two.
+  severity: medium
+  subsystem: EXP
+  required_resolution: State that the layers of one sprite are either all partitioned or none, with a validation rule, or define how mixed sets are ordered.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/raster-maps.md section 4 partition rule: a sprite''s layers are either all partitioned or none; a mixed set is err:export.scene_invalid (rule mixed_depth_order); engine-interop.md
+    section 3 cites the same rule. ADR-0762 for the partition statement.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-026
+  documents:
+  - export/engine-interop.md
+  description: Section 3 item 3 defines the depth test for a fragment but does not say whether a covered pixel with alpha 0 writes depth or is blended, what the initial value of the stored depth buffer
+    is (it must be below every valid depth and equal to NO_DEPTH), or how fragments of sprites with no depth buffer interact with depth-tested ones. AC-EXP-051.2 tests only the pass or skip decision, so
+    pixel results of partially transparent depth-tested fragments are not defined.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Define whether transparent covered pixels update depth, the clear value of the depth buffer, and the combination of depth-tested and untested fragments in one frame. Add a pixel-level
+    AC with partially transparent fragments.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/engine-interop.md section 3 depth-buffer rules: clear value NO_DEPTH, alpha-0 texels write no depth, untested fragments defined for the frame; pixel-level criterion added
+    to the section.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-027
+  documents:
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  - export/runtime-format.md
+  description: engine-interop.md 4.6 draws a mesh without a texture in the flat colour of its material index taken from the art direction. MaterialRefDecl (rig-physics-scene.md section 3) holds only an
+    index and a name, and no ERF table carries material colours or palette references. A conforming engine cannot compute the flat colour from the package. The material index is u16 in MeshDecl and 0..4095
+    in the schema, and raster-maps.md section 7 gives the REN index range 1..4095 without stating how it maps onto the ART material table.
+  severity: high
+  subsystem: EXP
+  required_resolution: Export a material table with the colour value of each material, or with a palette index into a declared PaletteDecl, and state the 0 value of MeshDecl.material. Update MaterialRefDecl,
+    the schema and AC coverage for flat-colour meshes.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 3: MaterialRefDecl carries colour [u8; 4] and AssetDecl.materials lists the table; section 6 rule 5 makes MeshDecl.material 0 only for textured
+    meshes; export/runtime-schema.md materials carry colour. ADR-0764.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-028
+  documents:
+  - export/engine-interop.md
+  - export/reference-consumer.md
+  - export/rig-physics-scene.md
+  description: Section 4.6 maps the uv of a textured mesh part to texels with nearest sampling. No document defines the triangle rasterisation rule (pixel-centre sampling, fill convention, edge tests, interpolation
+    precision), the depth ordering of mesh parts relative to sprites and layers (section 3 covers sprites only), or how mesh pixels blend. No AC or golden category covers rendered mesh pixels, so exact
+    conformance for skinned, textured parts cannot be stated, although the brief requires articulation of sprite parts.
+  severity: high
+  subsystem: EXP
+  required_resolution: Specify the rasterisation of mesh triangles in the 2D output (sample point, fill rule, interpolation, precision), the depth and order rule for mesh parts, and the blend. Add an AC
+    and a golden category with textured skinned parts.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/engine-interop.md section 4.6 fixes the uv-to-texel rule and the material colour; mesh pixels are declared outside v1 conformance (ADR-0764); conformance is numerical through
+    AC-EXP-044.2.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-029
+  documents:
+  - export/rig-physics-scene.md
+  - export/engine-interop.md
+  description: 'AttachmentPxDecl.bone names the bone that a 2D attachment follows (rig-physics-scene.md section 2), and the attachment origin is in untrimmed source-frame pixels. No section of engine-interop.md
+    gives the placement of a 2D attachment from its bone: section 2 places sprites from the pivot and screen origin, and section 4.4 covers sockets only. The conversion from bone-space metres to source
+    pixels, which needs the sprite projection and pixels_per_metre, is undefined, so attachment metadata required by the brief cannot be applied.'
+  severity: high
+  subsystem: EXP
+  required_resolution: Give the placement formula for a 2D attachment that follows a bone (bone world matrix, projection, pixels_per_metre, pivot and trim offset), state the reference frame of the origin,
+    and add an AC with an articulated example.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/engine-interop.md section 2.7 gives the placement formula project(W_b origin) + (origin_px - pivot_px) with the trim offset; export/rig-physics-scene.md section 2 cites it
+    for bone-following attachments; AC-EXP-042.2 is the articulated numerical criterion.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-030
+  documents:
+  - export/rig-physics-scene.md
+  - export/engine-interop.md
+  - export/atlas-sheet.md
+  description: DeformTrack values hold 3 times vertex_count asset-space positions per key (rig-physics-scene.md 7.3), but mesh export expands each mesh per distinct corner tuple (section 6 rule 1). The
+    vertex count and vertex order of a deform track are therefore not defined relative to the exported MeshDecl, and a track can have the wrong length for the mesh. The key times are step times converted
+    to microseconds as step / step_rate seconds, with no rounding rule for values that are not whole microseconds, although contracts.md section 10 item 7 requires round-half-even.
+  severity: high
+  subsystem: EXP
+  required_resolution: Define the vertex correspondence between the physics recording and the exported (expanded) mesh vertices, state the expected track vertex count, and define the microsecond rounding
+    rule. Add a validation rule for the track length.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 7.3: track vertices are the exported (corner-expanded) vertices, values hold 3 * vertex_count f64 per key, t_us = round_half_even(step * 1e6 /
+    step_rate), collisions of keys are err:export.clip_invalid (reason deform_keys_collide); validation rule clip_range checks the length.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-031
+  documents:
+  - export/compile-pipeline.md
+  - export/atlas-sheet.md
+  description: AtlasInput::Binding carries a DataChannel of Depth, Normal or MaterialIndex (compile-pipeline.md section 2), but AtlasOutput.texture is an RGBA8 PNG (atlas-sheet.md section 1), and the trim
+    rule of section 3.1 uses alpha greater than 0. Depth is i32 and material indices are u16, and neither fits 8-bit RGBA without a stated encoding. Trimming a depth channel by alpha is undefined. No packing
+    rule for data channels exists, so the packer cannot be implemented for these inputs.
+  severity: high
+  subsystem: EXP
+  required_resolution: Either restrict atlas inputs to colour channels, or define the packing of data channels (element type, texture or buffer form, trim criterion and extrusion rule for each data type),
+    and state the AtlasOutput form for them.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 2 rejects non-colour channels with err:export.atlas_option_invalid (option channel): atlas inputs are colour channels only, so data channels are not
+    packed.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-032
+  documents:
+  - export/compile-pipeline.md
+  - decisions/ADR-0804.md
+  - decisions/ADR-1001.md
+  - frontend/workspaces/export-compilation.md
+  description: ADR-0804 and ADR-1001 name export.unaccepted as the capability required to export an asset whose stack status is not accepted, and frontend/workspaces/export-compilation.md says an unaccepted
+    source is compiled only when the actor holds that capability. compile-pipeline.md section 8 lists the errors and surfaces of cmd:export.compile without any acceptance check, and the only capability
+    named in the export area is export.write. A compile can therefore include unaccepted sources without the grant that the security decisions require.
+  severity: high
+  subsystem: EXP
+  required_resolution: 'Add an acceptance precondition to cmd:export.compile that rejects unaccepted sources without export.unaccepted, with a named error code, list the capability and the error in its
+    definition, and add an AC covering a prompt-injected agent without the grant. Confirm r1: frontend/workspaces/export-compilation.md (the refusal paragraph and the AC criterion) still names err:permission.denied
+    as the refusal code for an unaccepted source, and frontend/workspaces/_interfaces.md names err:export.unaccepted, which is undefined (specval reports it); align both with the single code err:export.unaccepted_source
+    of compile-pipeline.md sections 4.1, 8 and 10.'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md: cmd:export.compile payload is { profile, include_unaccepted: bool } with default false (generic-tools.md, SEC capabilities.md section 4.2). Section 4.1
+    step 2a and section 8 state the gate: include_unaccepted = false with an unaccepted source returns err:export.unaccepted_source before any encoder or job; include_unaccepted = true without the capability
+    export.unaccepted is refused by authorization as err:permission.denied. The capability and the error are listed in the command definition (Capability and Errors bullets). The stale reference to a nonexistent
+    section 2a in the header and command text is corrected. export/compile-requirements.md AC-EXP-001.3 adds the prompt-injected agent case (include_unaccepted = true without the grant, no source read,
+    no job, no package). The frontend text naming err:permission.denied for an unaccepted source without the grant is raised to UI as DEF-UI-R2-643.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-EXP-R1-033
+  documents:
+  - export/compile-pipeline.md
+  - decisions/ADR-0255.md
+  description: ADR-0255 requires export to check generator material references and report unresolved names as diagnostics. compile-pipeline.md section 4 defines only two warning codes, palette_truncated
+    and no_collider, and says they are the only warning codes of v1. An unresolved material name therefore produces no diagnostic, and the package can be written with the material index 0 without notice.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Add a diagnostic code (for example unresolved_material) with its severity, its path and its effect on the material index, and list it in section 4.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 4: unresolved material is err:export.material_unresolved (details name, path), severity Error, no package written; the diagnostic never yields
+    material index 0 silently (ADR-0764).'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-034
+  documents:
+  - export/raster-maps.md
+  - export/compile-pipeline.md
+  - decisions/ADR-0461.md
+  description: ADR-0461 excludes reference layers from every export flatten. raster-maps.md section 4 writes one file per selected layer and compile-pipeline.md section 2 selects layers with LayerSelection,
+    but neither says whether reference layers are included in a LayerSelection, in layers.json, or as atlas inputs from a sprite.
+  severity: medium
+  subsystem: EXP
+  required_resolution: State that reference layers are removed from every LayerSelection resolved by EXP, in layers.json and in atlas inputs, and add an AC with a reference layer in each target kind.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/raster-maps.md section 4: reference layers are removed from every LayerSelection before compositing and raster maps, and from layers.json and atlas inputs; AC-EXP-016.2 covers
+    each target kind. ADR-0762.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-035
+  documents:
+  - export/raster-maps.md
+  - export/compile-pipeline.md
+  description: raster-maps.md section 10 says animated images use the ASE ScaleFactor (ASE 6.3), not ZoomLevel. ExportTarget::Gif and ExportTarget::Apng in compile-pipeline.md section 2 have no scale or
+    zoom field, and no rule passes a scale to the encoder. The export scale of animated images is therefore fixed or unspecified, while REQ-EXP-018 covers raster outputs only.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Add a zoom field of type ZoomLevel to Gif and Apng, or state that animated images are always exported at scale 1, and give the mapping to ScaleFactor.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 5 target variants Gif and Apng gain zoom: ZoomLevel, with the ScaleFactor mapping of section 10; animated zoom is stated there.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-036
+  documents:
+  - export/compile-pipeline.md
+  - export/raster-maps.md
+  - decisions/ADR-0492.md
+  description: ExportTarget::Png composes the selected layers in sprite mode (compile-pipeline.md section 2). raster-maps.md section 2 lists three PngImage variants, but no rule states which variant a Png
+    target produces for Indexed, Grayscale and RGBA sprites, or whether an Indexed sprite is composited in palette index space or on RGBA values. The output colour type, and therefore the bytes checked
+    by REQ-EXP-010, depend on this choice.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Add a table from sprite colour mode to Png output variant and to the compositing space, with the rule for indexed compositing.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/raster-maps.md section 2.0 variant table: RGBA maps to Rgba8, Grayscale to GrayAlpha8, Indexed to Rgba8 for Png and Indexed8 only for layered PNG, with the compositing space
+    per variant.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-037
+  documents:
+  - export/compile-pipeline.md
+  - export/runtime-format.md
+  - export/raster-maps.md
+  - platforms/types.md
+  description: 'Several types in normative signatures have no definition under any heading: DataChannel (compile-pipeline.md section 2, raster-maps.md), MaskSource (compile-pipeline.md CollisionMask, described
+    only in raster-maps.md section 8), SourceKind and ExportError (compile-pipeline.md sections 3 and 10), and TransformDecl, which appears only in prose in rig-physics-scene.md section 1. ExportDestination::Directory
+    uses PickToken, which exists nowhere; platforms/types.md defines FileToken. The validator also reports the undefined reference type:FileWriteRequest from export/_interfaces.md and export/compile-pipeline.md.'
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Define each missing type under its own heading with a Rust block and Owner. Replace PickToken with the PLAT FileToken or define the PLAT type that is meant. Resolve the FileWriteRequest
+    reference through the PLAT owner (see the PLAT finding). Confirm r1: TransformDecl is still defined only as prose in rig-physics-scene.md section 1 with no Rust block and no Owner heading; define it
+    under its own heading with a Rust block and Owner.'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 1 defines type:TransformDecl under its own heading with a Rust block and Owner EXP (TransformDecl was prose only). PickToken no longer appears
+    in export/: compile-pipeline.md section 8 uses FileToken (PLAT, platforms/types.md section 2) for ExportDestination::Directory. DataChannel, MaskSource, SourceKind and ExportError (compile-pipeline.md
+    section 2) already have their own headings with Owner EXP. FileWriteRequest is PLAT''s type and is cited without a type: prefix; its missing definition is DEF-PLAT-R1-001, which stays with PLAT.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-EXP-R1-038
+  documents:
+  - export/atlas-sheet.md
+  - editor/aseprite/sheets/index.md
+  - decisions/ADR-0463.md
+  - decisions/ADR-0496.md
+  - export/runtime-format.md
+  description: atlas-sheet.md section 5.1 gives the frameTags entries as name, from, to and direction only. editor/aseprite/sheets/index.md section 4.1 also emits repeat, and ADR-0463 defines tag repeat
+    semantics (repeat 0 unbounded, one cycle on export). ADR-0496 says the JSON keeps the Aseprite key set, which the two documents read differently. The ERF TagDecl has no repeat field either, so tag repeat
+    is lost in the engine package.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Agree one frameTags key set with ASE, add repeat to the ERF TagDecl with its meaning, and restate the Aseprite-compatibility claim for exactly the keys listed.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 5.1: frameTags keys name, from, to, direction and optional repeat; directions forward, reverse, pingpong, pingpong_reverse; export/rig-physics-scene.md
+    TagDecl.repeat; ASE consumption recorded in export/_interfaces.md. ADR-0496 cited for the key set.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-039
+  documents:
+  - export/atlas-sheet.md
+  - decisions/ADR-0757.md
+  description: atlas-sheet.md section 5.1 states the per-frame key set of the sprite sheet JSON as the Aseprite layout, and then says the per-frame keys were not visible in the fetched documentation and
+    are fixed only by fixture AC-EXP-023.1, which has not been generated. ADR-0757 is accepted on that layout. A decision recorded as accepted therefore rests on an unverified format, and REQ-EXP-023 cannot
+    be checked.
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'Either generate the Aseprite fixture set and cite its digest in the conformance manifest before ADR-0757 is accepted, or change its status to proposed and mark the key set as provisional.
+    Confirm r1: decisions/ADR-0757.md still reads status accepted while atlas-sheet.md section 5.1 marks the key set provisional; set the ADR status to proposed, as the second branch of the required resolution
+    asks, or record the fixture digest in conformance/manifest.json before acceptance. [R4: Still missing: the JSON example of export/atlas-sheet.md section 5.1 (line 298) still writes the tag as "repeat":
+    2 (a number). Rule 4 and AC-EXP-023.2 require a quoted decimal string ("repeat": "2") and only above 0. Correct the example. The rest of the section 5.1 key set is confirmed against ADR-0773 item 1
+    by the read of the rules, but the external writer source cannot be checked from this review.]'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/atlas-sheet.md section 5.1 example JSON writes the frame tag as "repeat": "2" (quoted decimal string, rule 4 and AC-EXP-023.2). The key set is the one read from the Aseprite
+    writer (decisions/ADR-0773.md item 1); the section carries no provisional marker, and the fixture of AC-EXP-023.1 is the regression check pinned to an Aseprite version. The stale consequence text of
+    ADR-0757 is superseded by ADR-0773 and listed for the decisions owner in DEF-ARCH-R5-556.'
+  resolved_by: conv-r5-exp
+  reviewed_by: confirm-r5-exp
+- id: DEF-EXP-R1-040
+  documents:
+  - export/raster-maps.md
+  - export/rig-physics-scene.md
+  - rendering/rasterization.md
+  description: AC-EXP-014.1 requires the decoded normal to differ from the REN normal by at most 0.64 degrees, the bound REN gives for its octahedral code (AC-REN-022.2). The EXP encoding stores each component
+    in an 8-bit channel (raster-maps.md section 6 step 2), whose quantisation error is larger than the code error. The AC does not say whether the decoding is from the PNG channels or from the REN code,
+    so the stated tolerance is not the bound of the stored file.
+  severity: medium
+  subsystem: EXP
+  required_resolution: State that the decode is from the 8-bit PNG channels, derive the angular bound for that quantisation (or state a combined bound), and use it in AC-EXP-014.1.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/raster-maps.md section 6: decode tolerance 0.389 degrees from the 8-bit channel quantisation, and AC-EXP-014.1 uses 0.40 degrees.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-041
+  documents:
+  - export/raster-maps.md
+  - export/compile-pipeline.md
+  description: MaskSource::Layer(name) (raster-maps.md section 8) selects the source layer by name. Layer names in a sprite need not be unique and no uniqueness rule is cited for them, while the rest of
+    the export uses layer index for identity. The collision mask of a named layer can therefore be ambiguous or taken from the wrong layer.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Select the layer by its index (or an id) in MaskSource, or require unique layer names in the sprite validation and cite that rule.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/raster-maps.md section 8: MaskSource::Layer{index} selects the layer by index (the ASE layer index, compile-pipeline.md section 2 comment); no name-based selection.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-042
+  documents:
+  - export/raster-maps.md
+  - export/compile-pipeline.md
+  description: Brief section 16 requires material masks as a separate export. raster-maps.md section 7 exports only a u16 material index buffer per frame, from which a binary mask for one material is not
+    directly available. No target produces a binary mask for a chosen material index.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Add a MaterialMask target that writes one packed 1-bit mask per selected material index, using the packing of section 8, with its sidecar, or state explicitly that the index buffer
+    is the material mask and why a per-material mask is not required.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/raster-maps.md section 8.1 adds MaterialMask: one packed 1-bit mask per selected material index with its sidecar, using the packing of section 8; compile-pipeline.md target
+    list includes MaterialMask{binding, material: u16}.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-043
+  documents:
+  - export/runtime-format.md
+  - rendering/projection.md
+  description: runtime-format.md section 4.2 gives raster.x = ppm*(ax*X + bx*Z) and raster.y = ppm*(ay*X + by*Z - vy*Y) with no offset term, so the text does not say which raster point is the world origin
+    or the ground origin. A sprite placed in world space cannot be positioned from the package without this, and the pivot rule of rig-physics-scene.md section 2 does not cover it. If REN defines an origin
+    offset, EXP omits it; if REN does not, the origin rule must be stated.
+  severity: medium
+  subsystem: EXP
+  required_resolution: State the raster coordinate of the world origin (or the rule that makes the pivot the origin), and make the formula in section 4.2 include that offset.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/runtime-format.md section 4.2: projection is linear with no offset and the world origin maps to raster (0, 0); the formula in section 4.2 is stated without a pivot term. ADR-0768.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-044
+  documents:
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  description: engine-interop.md section 8 item 2 places terrain vertices at origin + (i*cell_x, 0, j*cell_z) and then says the height heights[j*cols+i] is used on the Y axis. It does not say whether y
+    = origin.y + height or y = height, while TerrainDecl.origin_m is documented as the world position of the first sample, which includes Y. Engines will disagree about every terrain height.
+  severity: medium
+  subsystem: EXP
+  required_resolution: State the vertex position formula explicitly, for example y = origin.y + heights[j*cols+i], and define whether origin.y is added.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/engine-interop.md section 8: vertex height y = origin.y + heights[j*cols + i]; origin.y is added, stated in the terrain section.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-045
+  documents:
+  - export/rig-physics-scene.md
+  - environments/index.md
+  description: TerrainDecl.biomes is a U16Le buffer of ENV Biome indices (rig-physics-scene.md section 8), but no biome table is exported, and no ERF declaration maps an index to a biome name, colour or
+    parameters. The indices cannot be interpreted by an engine, and the brief requires scene descriptions that an engine can use.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Export a biome table (names and the parameters an engine needs, with its index order) and validate that every index is in range.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 8: SceneDecl.biomes (BiomeDecl with index and name) exported, TerrainDecl.biomes indexes it, validation rule scene_biome checks every index; AC-EXP-047.2;
+    export/runtime-schema.md biomes array.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-046
+  documents:
+  - export/rig-physics-scene.md
+  - export/engine-interop.md
+  description: Section 7.4 defines the key times of a sprite-driven clip from frame durations, but ClipDecl.duration_us has no rule for a sprite-driven clip (for example the sum of all frame durations,
+    or the sum for a tag). engine-interop.md section 2.4 defines tag playback modes Forward, Reverse and PingPong but says nothing about the behaviour after the last frame of a non-looping clip, and section
+    6.1 Once, Loop and PingPong apply to clips only. Neither section says whether a sprite clip holds, loops or stops after its last frame, so the timing of sprite clips at their end is not fixed.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Define duration_us of a sprite-driven clip as a formula over its frames, and define the end-of-clip behaviour for each LoopMode so that a sprite clip and a tag play identically.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 7.4: duration_us is cycle_us for repeat 0 and k * cycle_us for repeat k; LoopMode end behaviour (Once holds the last frame, Loop wraps) is stated
+    so a sprite clip plays as its tag; AC-EXP-045.2.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-047
+  documents:
+  - export/rig-physics-scene.md
+  - animation/anim-commands.md
+  - export/engine-interop.md
+  description: rig-physics-scene.md section 4.4 states that IK targets and poles are rest positions and are not animated values, and ChannelTargetDecl (section 7.2) has no target that drives an IK target
+    or pole. Animated IK, such as foot planting over a walk cycle, can therefore be exported only by baking the resulting bone channels, and the export does not say so. The brief requires joint and IK metadata
+    for an engine to articulate and animate a rig.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Either add an IK-target channel target to ChannelTargetDecl with its interpolation and validation, or state explicitly that IK-driven motion is exported only as baked bone channels,
+    with the bake rule and an AC.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 4.4: IK targets and poles are rest positions, animated IK is baked to bone channels before export, ChannelTargetDecl has no IK target; AC-EXP-041.3
+    verifies it. ADR-0768.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-048
+  documents:
+  - export/runtime-schema.md
+  - export/runtime-format.md
+  description: The schema uses null for absent optional fields in some places (frame.texture, bone.parent, mesh.skin) and forbids null in others (palette.transparent is an integer only, and sprite.palette
+    is nullable). The Rust types in runtime-format.md and rig-physics-scene.md use Option but no document states whether Option::None is written as null or as an absent key. Writers and readers can therefore
+    disagree on the same field.
+  severity: medium
+  subsystem: EXP
+  required_resolution: 'State one serialisation rule for Option fields (for example absent key for None, with no nulls), and make the schema follow it for every optional field. Confirm r1: runtime-schema.md
+    lists bone.parent as required, while rig-physics-scene.md section 4.1 gives BoneDecl.parent as Option with None for a root and ADR-0769 makes None an absent key, so no root bone can be written under
+    the schema; make parent optional in the schema.'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/runtime-schema.md: bone.required no longer lists parent (BoneDecl.parent is Option, ADR-0769), so a root bone is valid. The schema rule of section 1 is stated once for every
+    optional field: a None value is an absent key, and null occurs only as an element of an array of Option values (layer_record.textures). export/rig-physics-scene.md section 1 states the same rule as
+    the serialisation rule for Option fields and cites ADR-0769. frame.texture, bone.parent and mesh.skin follow the rule in the schema.'
+  resolved_by: integ-r2-exp
+  reviewed_by: confirm-r2-exp
+- id: DEF-EXP-R1-049
+  documents:
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  description: rig-physics-scene.md section 8 gives SceneObjectDecl.partition and PartitionDecl.objects, which both record object membership in a partition, and no invariant requires them to agree. engine-interop.md
+    section 3 uses the object partition to order drawing, so an inconsistent package has two orders.
+  severity: low
+  subsystem: EXP
+  required_resolution: Keep one representation (for example only SceneObjectDecl.partition) or add a validation rule that the two agree.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/rig-physics-scene.md section 8: SceneObjectDecl.partition is the one representation of partition membership; PartitionDecl stores name and depth order only; export/runtime-schema.md
+    partitions carry no objects list. ADR-0769.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-050
+  documents:
+  - export/compile-pipeline.md
+  - editor/aseprite/formats/png-gif.md
+  description: The compile errors of cmd:export.compile list err:export.colour_mode_unsupported (compile-pipeline.md section 8 and section 10), while the GIF rule in section 2 says the same condition is
+    raised as err:sprite.export_colour_mode_unsupported by ASE. Two codes name one condition.
+  severity: low
+  subsystem: EXP
+  required_resolution: Pick one code for the condition (the ASE code, re-exported under the export namespace if needed) and use it in both places.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/compile-pipeline.md sections 8 and 10 no longer list err:export.colour_mode_unsupported; the GIF rule in section 2 uses err:sprite.export_colour_mode_unsupported (ASE), one
+    code for the condition.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-051
+  documents:
+  - export/compile-pipeline.md
+  - export/raster-maps.md
+  description: Layered PNG naming is inconsistent. compile-pipeline.md section 5 says frame numbers have the digit count of the frame count with a minimum of 3, while raster-maps.md section 4 uses a fixed
+    {frame:03} pattern in layers.json, which breaks for more than 999 frames (up to 4096 are allowed). The naming table of section 5 also omits the .part.bin file that raster-maps.md section 7 produces
+    for the MaterialIndex target.
+  severity: low
+  subsystem: EXP
+  required_resolution: Use one frame-digit rule in both places and add the part buffer and its naming to the section 5 table.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: export/compile-pipeline.md section 5 uses {frame:W} with W = max(3, digits(frame count)) and {index:04} for runtime files; export/compile-requirements.md item 2 and export/raster-maps.md
+    use the same rule; the section 5 table includes the .part.bin file of the MaterialIndex target.
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-052
+  documents:
+  - export/compile-pipeline.md
+  - decisions/ADR-0493.md
+  description: 'palette: PaletteFormat (raster-maps.md section 9) and Palette targets do not state that formats must be non-empty and free of duplicates, and no rule applies the target validation of section
+    2 to them. ExportTarget rules in compile-pipeline.md section 2 also rely on a duplicate_name rule cited in compile-requirements.md section 11 that is not in the section 2 table.'
+  severity: low
+  subsystem: EXP
+  required_resolution: Add the non-empty and no-duplicate rules for palette formats, and add the duplicate-name rule to the section 2 validation table with its error reason.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md section 5 validation row 8 (duplicate equal targets, reason duplicate_name) and row 9 (palette_formats: non-empty, no duplicates), both in the section
+    2 validation table.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-053
+  documents:
+  - export/index.md
+  - export/compile-pipeline.md
+  - decisions/ADR-0493.md
+  - editor/aseprite/formats/png-gif.md
+  description: ADR-0493 puts BMP, JPEG, TGA, PCX, ICO and SVG export in the ASE format set, and ADR-0494 fixes their flattening and quality rules. No ExportTarget variant can request these formats, so an
+    export profile cannot produce them and the brief scope of export formats is not covered by the EXP targets. The gap is not stated in export/index.md.
+  severity: low
+  subsystem: EXP
+  required_resolution: Either add targets for the in-scope ASE formats that reference ASE encoders, or state in export/index.md that these formats are sprite-level exports outside profiles, with the command
+    that produces them.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/index.md Decisions section: ICO, BMP, JPEG, TGA, PCX and SVG are sprite-level exports outside profiles; they are not packages, sheets or runtime formats.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-EXP-R1-054
+  documents:
+  - export/index.md
+  - export/engine-interop.md
+  description: engine-interop.md section 9 says L3 covers IK and joint limits (sections 5 and 7), but section 5 uses skeleton and bone data from section 4, which is at L2, and L4 scenes use assets and clips
+    from L2. The conformance levels do not state these dependencies, so an L3 engine can claim conformance without the skeleton it needs.
+  severity: low
+  subsystem: EXP
+  required_resolution: State the level dependencies in the section 9 table (each level includes the levels it uses).
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/engine-interop.md section 9 conformance table has an Includes column: L3 includes L2 (IK chains and bodies are built from the skeleton of section 4) and L4 includes L2 (scene
+    objects instance assets and clips).'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-ANI-R1-675
+  documents:
+  - export/_interfaces.md
+  - animation/curves.md
+  - export/engine-interop.md
+  - export/rig-physics-scene.md
+  description: export/_interfaces.md Contract issue 9 says the ANI, PHY, RIG and ENV variants (interpolation kinds, loop modes, constraint and collider kinds, SimRecording step rate) must be defined exactly
+    as EXP assumes. animation/curves.md names the value-kind modes Constant, Linear and Bezier, while EXP uses Step, and the LoopMode names of animation files are not confirmed against Once, Loop and PingPong.
+    The mapping is unrecorded in ANI and in EXP.
+  severity: medium
+  subsystem: ANI
+  required_resolution: 'ANI defines the variant names that ERF encodes, with a one-to-one mapping table to ERF Step, Linear, Bezier, Once, Loop and PingPong, and EXP cites that table. [R2 confirm: The ANI
+    table in model.md section 1 is complete, but the required EXP citation is missing: export/_interfaces.md Contract issue 9 does not cite it yet (DEF-EXP-R2-584 is open). model.md states that EXP cites
+    this table, which is not yet true. Either EXP cites it (then reconfirm), or that sentence is corrected to point at DEF-EXP-R2-584.]'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'model.md section 1 (Export variant names) gives the one-to-one mapping of AnimCurve::Constant to Step, Linear to Linear, Bezier to Bezier, and LoopMode::Once, Loop and PingPong to
+    the same names. The ANI variant names are confirmed against the enum definitions in model.md section 1 (LoopMode) and AnimCurve. The sentence that said EXP cites this table is corrected: EXP is asked
+    to cite it, and the citation is the open deficiency DEF-EXP-R2-584 (export/_interfaces.md is EXP''s file, not edited here).'
+  resolved_by: conv-r3-ani
+  reviewed_by: confirm-r3-ani
+- id: DEF-ARCH-R1-401
+  documents:
+  - export/_interfaces.md
+  - architecture/contracts.md
+  - decisions/ADR-0750.md
+  - export/compile-pipeline.md
+  description: architecture/contracts.md section 5 is binding and lists the Effect enum without any file-write variant. compile-pipeline.md section 8 and export/_interfaces.md Contract issue 1 require Effect::WriteFiles(FileWriteRequest),
+    and ADR-0750 says it is a contract change that ARCH must accept. As written, cmd:export.write cannot be implemented under the binding contract, and the write protocol of compile-pipeline.md section
+    8 is conditional on an effect that does not exist.
+  severity: critical
+  subsystem: ARCH
+  required_resolution: 'Add Effect::WriteFiles to contracts.md section 5 through an ADR that also records its payload owner (PLAT) and its result type, and update the effect list in architecture/effects-jobs.md
+    to match. [R3: The evidence cites ADR-0134, which records allow-list rows and does not record Effect::WriteFiles. The WriteFiles decision is ADR-0126. effects-jobs.md section 1 (line 59) and the PLAT
+    row of architecture/_interfaces.md cite ADR-0134 for it. Correct the citations to ADR-0126.]'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: contracts.md section 5 lists Effect::WriteFiles and eff:WriteFiles (rulings R2.6, ADR-0126, ADR-0017).
+  resolved_by: principal
+  reviewed_by: coordinator-check
+- id: DEF-ASE-R1-701
+  documents:
+  - editor/aseprite/sheets/index.md
+  - export/compile-pipeline.md
+  - export/_interfaces.md
+  - architecture/contracts.md
+  description: cmd:sheet.export in editor/aseprite/sheets/index.md runs its own JobKind::SheetExport and emits two Effect::Store writes per sheet through PER. compile-pipeline.md section 8 and REQ-EXP-001
+    say files leave the system only through cmd:export.write and Effect::WriteFiles, with the request hash, write protocol and export.write capability. contracts.md section 9.1 assigns sheet to ASE and
+    export to EXP. Sheet export therefore has a second compile job and a second write path that bypass the export profile, the content hash and the capability check.
+  severity: high
+  subsystem: ASE
+  required_resolution: 'Make cmd:sheet.export a command that builds an ExportTarget::Atlas (or a one-target profile) and calls cmd:export.compile and cmd:export.write, or remove it. Remove the Effect::Store
+    sheet writes and the JobKind::SheetExport. Record the ownership split in both files. [R2 confirm: Remnants of the removed sheet job remain: sheets/index.md section 11 (line 483) says sheet rendering
+    is the CanonicalRender job; sheets/requirements.md REQ-ASE-667 (line 214) says rendered by the CanonicalRender job; formats/index.md line 45 says the sprite export writes bytes through Effect::Store,
+    while ase-chunks.md section 8 uses Effect::WriteFiles; formats/_interfaces.md line 39 lists Effect::Store for encoded file writes. Change each to cmd:export.compile and cmd:export.write.]'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'cmd:sheet.export (sheets/index.md section 3, Build line) builds ExportTarget::Atlas and calls cmd:export.compile
+
+    and cmd:export.write; it owns no JobKind and no Effect::Store (ruling R6.1, R2.6). sheets/index.md section 11 names
+
+    the EXP compile job and cmd:export.write instead of CanonicalRender. sheets/requirements.md REQ-ASE-667 statement and
+
+    AC-ASE-667.1 state the compile and write path and that no Effect::Store is emitted. formats/index.md (cmd:sheet.export
+
+    row, cmd:sprite.export_file row and the paragraph after the table) routes every file write through cmd:export.write
+
+    and Effect::WriteFiles. formats/_interfaces.md Consumes (ARCH rows) drops Effect::Store and JobKind::CanonicalRender
+
+    for part D and states that no part-D JobKind is defined.'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d
+- id: DEF-ASE-R1-702
+  documents:
+  - editor/aseprite/formats/png-gif.md
+  - export/raster-maps.md
+  - decisions/ADR-0355.md
+  - export/_interfaces.md
+  description: editor/aseprite/formats/png-gif.md sections 3.1 and 3.2 and export/raster-maps.md section 2 both define the PNG encoder rules. export/_interfaces.md Contract issue 2 proposes that EXP own
+    the codec and that ASE sections 3.1 and 3.2 become references, but the ASE owner has not confirmed it, so the two copies can diverge. ADR-0355 names EXP as the PNG codec owner.
+  severity: medium
+  subsystem: ASE
+  required_resolution: 'Replace ASE png-gif.md sections 3.1 and 3.2 with references to raster-maps.md section 2, and record the confirmation from the ASE owner. [R2 confirm: REQ-ASE-622 (png-gif.md line
+    338) still says PNG export uses ''the filter rule of section 3.3'', but section 3.3 is now the output mode and the filter rule is in export/raster-maps.md section 2. Remove that reference.]'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'ASE accepts the EXP ownership of the PNG encoder rules (ruling R6.2, ADR-0355; export/_interfaces.md contract issue 2).
+
+    formats/png-gif.md section 3.1 references export/raster-maps.md section 2 and keeps no copy of the encoder rules;
+
+    REQ-ASE-622 statement now names the encoder rules of section 3.1 (raster-maps.md section 2) and the stale reference to
+
+    section 3.3 for the filter rule is removed. section 3.2 keeps only the contract ASE places on the encoder (the tRNS
+
+    round trip, AC-ASE-622.2). formats/_interfaces.md item 12 states the same ownership.'
+  resolved_by: conv-r3-ase-d
+  reviewed_by: confirm-r3-ase-d
+- id: DEF-RIG-R1-003
+  documents:
+  - export/reference-consumer.md
+  - export/rig-physics-scene.md
+  - export/_interfaces.md
+  - decisions/ADR-0550.md
+  description: rig-physics-scene.md section 4.1 says joint limits are authored in degrees by RIG or GRM and converted by EXP. export/_interfaces.md Contract issue 8 states that the RIG JointLimit unit is
+    not yet written, so the unit that EXP converts from is an assumption. The conversion in AC-EXP-041.1 is correct only if the assumption holds.
+  severity: medium
+  subsystem: RIG
+  required_resolution: State the unit of JointLimit in the RIG specification (degrees or radians) and make the EXP conversion rule follow it.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: rigging/data-structures.md section 0 states that all angles are radians and section 3.2 states that JointLimit values are radians (the fields of Hinge, Ball and the limits of the
+    presets of pixels-validation.md section 3.1). rigging/_interfaces.md Provides row for EXP states that JointLimit values are radians (ruled R6.8). export/rig-physics-scene.md section 4.1 already reads
+    the limits in radians, and the export side is raised as DEF-EXP-R2-522 for the remaining export interface text.
+  resolved_by: integ-r2-rig
+  reviewed_by: confirm-r2-rig
+- id: DEF-REN-R1-202
+  documents:
+  - export/_interfaces.md
+  - export/runtime-format.md
+  - rendering/rasterization.md
+  - rendering/pipeline.md
+  description: export/_interfaces.md Contract issue 6 says the normal space of REN RenderOutput.normal is not stated in rasterization.md section 4.3, and raster-maps.md section 6 assumes world space. The
+    issue is rated high because a wrong space flips lighting, but the REN specification has not been amended. The conversion and every normal map depend on this statement.
+  severity: high
+  subsystem: REN
+  required_resolution: State the space of the octahedral normal in rasterization.md section 4.3 (world or object), with a test vector, and confirm that raster-maps.md section 6 matches.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'rendering/rasterization.md section 4.3: the octahedral normal encoding is in world space (S = 32767, integer decode), with the normal test vectors (1,0,0) to (32767,0), (0,0,1) to
+    (0,0), (0,0,-1) to (32767,32767) in REQ-REN-025 and AC-REN-022.2 (bound 0.005 degrees, the only approximate criterion). rendering/gpu-shaders.md and rendering/lighting-shadows.md section 3.2 use the
+    same integer scale. The EXP reading of world-space normals is requested as DEF-EXP-R2-310.'
+  resolved_by: integ-r2-ren
+  reviewed_by: confirm-r2-ren
+- id: DEF-PLAT-R1-001
+  documents:
+  - export/compile-pipeline.md
+  - platforms/types.md
+  - platforms/_interfaces.md
+  - export/_interfaces.md
+  description: export/compile-pipeline.md section 8 and export/_interfaces.md use FileWriteRequest, which is not defined in platforms/types.md or anywhere else. The PLAT types define FileToken and FilePickOutput,
+    and EXP refers to a PickToken that does not exist. The adapter that executes the write protocol of compile-pipeline.md section 8 has no PLAT-owned request type.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Define FileWriteRequest (path, bytes, SHA-256 per file, destination token, overwrite flag) and its adapter contract in platforms/types.md and the boundary adapters, and use FileToken
+    as the destination token.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: types.md section 2 defines type:FileWriteRequest (destination FileToken, overwrite, files of FileWriteEntry with relative_path, bytes and sha256), its validate rules, type:FileWriteOutput
+    and FileWriteRecord, and adds FilePickRequest::PickDirectory and FilePickOutput::Directory for the folder token that export/compile-pipeline.md section 8 names. boundary-adapters.md section 3.3 adds
+    FileAdapter::write that runs validate and the EXP write protocol. errors.md adds err:platform.directory_pick_unsupported. Rulings R2.6 cited.
+  resolved_by: integ-r2-plat
+  reviewed_by: confirm-r2-plat
+- id: DEF-DATA-R1-402
+  documents:
+  - export/runtime-format.md
+  - data-model/validation.md
+  - reviews/deficiencies/r1-data.yaml
+  description: 'The validator reports reference to undefined err:validate.dangling_reference from export/runtime-format.md section 9 and section 10 text. The identifier is cited as DATA behaviour but has
+    no err: definition in the DATA directory.'
+  severity: medium
+  subsystem: DATA
+  required_resolution: 'Define err:validate.dangling_reference under its owner heading in data-model/validation.md with its details fields, or change the EXP citations to the DATA code that exists. [R2
+    confirm: Reopened by confirm-r2-data: data-model/_interfaces.md line 117 still names err:validate.dangling_reference (heading ''Dangling reference to err:validate.dangling_reference (resolved)''). specval.py
+    --check --area DATA reports it as an undefined identifier (ERROR data-model/_interfaces.md:117). Reword the item so the undefined name is not written as an err: identifier.]'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'DATA side: spec/data-model/_interfaces.md contract issue 13 names only err:validate.reference_dangling (errors.md section 2, the
+
+    code DATA defines) and no longer writes the undefined name err:validate.dangling_reference; the validator reports no DATA error
+
+    (python tools/specval.py --check --area DATA: 0 errors). The EXP citations in export/runtime-format.md sections 9 and 10 are EXP''s
+
+    to correct: raised as DEF-EXP-R3-140.'
+  resolved_by: conv-r3-data
+  reviewed_by: confirm-r3-data
+- id: DEF-UI-R1-401
+  documents:
+  - export/compile-pipeline.md
+  - export/_interfaces.md
+  - frontend/workspaces/export-compilation.md
+  description: The validator reports reference to undefined ui:menu.file.export, ui:menu.file.export_as, ui:menu.file.export_profile_new and ui:shortcut.export.compile. These names are cited as Surfaces
+    of export commands but no UI document defines them.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Define the four ui identifiers in the frontend menu and shortcut registry under their owner headings, with the command each one issues. [R2 confirm: round-2 attempted: Not closed
+    here (owner decision, as the task directs).]'
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'The four identifiers are defined as rows of frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.export (row at line 52), ui:menu.file.export_as (line
+    53), ui:menu.file.export_profile_new (line 54) and ui:shortcut.export.compile (line 174). specval --check reports no undefined reference to them. frontend/workspaces/export-compilation.md cites none
+    of them. The export/ documents named by the deficiency are not in this area.'
+  resolved_by: conv-r3-ui-workspaces
+  reviewed_by: confirm-r3-ui-workspaces
+- id: DEF-EXP-R1-055
+  documents:
+  - export/compile-pipeline.md
+  - editor/aseprite/formats/png-gif.md
+  description: The export of the Eidovra-only data check in ASE decisions (ADR-0490) fails with err:sprite.export_would_drop_data unless allow_drop is passed, while EXP targets for PNG, layered PNG, atlas
+    and sheet have no equivalent rule that lists the dropped categories. An export profile does not say whether they read Eidovra-only sprite data, so the drop rule of that decision is not carried into
+    the export targets.
+  severity: low
+  subsystem: EXP
+  required_resolution: State in compile-pipeline.md section 4.1 that EXP targets never drop data, or that they use the ASE rule and list dropped categories as diagnostics.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'export/compile-pipeline.md: Compile sets allow_drop = false for the ASE encode (ADR-0490), so err:sprite.export_would_drop_data propagates as the compile error and EXP targets never
+    drop data silently.'
+  resolved_by: fix-r1-exp
+  reviewed_by: confirm-r1-exp
+- id: DEF-RAS-R1-040
+  documents:
+  - raster/_interfaces.md
+  - raster/fill-and-masks.md
+  - export/_interfaces.md
+  description: export/_interfaces.md Contract issue 5 leaves the RasterMask bit order unconfirmed by RAS. raster-maps.md section 8 assumes MSB-first packing for collision masks and says the bit order is
+    RAS to confirm. Until RAS confirms it, the MaskSpec bit_order field is an assumption.
+  severity: low
+  subsystem: RAS
+  required_resolution: State the RasterMask bit order in raster/fill-and-masks.md and confirm or repack per export/_interfaces.md Contract issue 5.
+  raised_by: review-r1-exp
+  status: resolved
+  resolution_evidence: 'raster/fill-and-masks.md section 6 (MaskTile) now states the bit order: column lx is bit lx of rows[ly], least significant bit first, as the logical order; RAS defines no byte form.
+    raster/_interfaces.md Contract issue 8 records the confirmation and hands the MSB-first byte packing of export/raster-maps.md section 8 to EXP, which packs it from RasterMask::contains. EXP''s own step
+    is raised as DEF-EXP-R2-282 below.'
+  resolved_by: integ-r2-ras
+  reviewed_by: confirm-r2-ras

@@ -1,0 +1,158 @@
+- id: DEF-DOM-R1-001
+  status: resolved
+  resolution_evidence: |-
+    spec/domain/examples.md rewritten: section 0 (conventions, enum JSON rule, art direction cited by name), section 0.1 (authored id
+    table, counter 4 dropped, row mat_0000000000000G00000000000P added for counter 22), section 0.2 (library values the examples name, with
+    owners), section 2.1 (doc_CREATURES complete as JSON with ast_0000000000000G000000000005 embedded, every field of Document present),
+    section 3.1 (doc_TREES complete JSON), section 4.1 (SceneObject JSON), section 4.2 (doc_FOREST complete JSON with the Scene, its
+    terrain and every ENV-owned value in the JSON form of serialization.md section 6), section 4.3 (form of the ENV values), section 5
+    (AC-DOM-010.1 states the validation as written). The owner component payloads (Skeleton, Geometry, PixelSurface, MaterialRef,
+    SkinWeights, AnimationBinding) are not restated, by design: DOM does not define owner types, and section 2.2 lists the keys and owners.
+    Every document of section 2 to 4 now decodes under deny_unknown_fields with no placeholder. domain/tests.md TEST-DOM-010 Method and
+    domain/_interfaces.md ENV and RIG rows are aligned. Library values gen_..N and mat_..P are named by id (section 0.2), and their owners
+    are raised (DEF-SYN-R4-332, DEF-ART-R4-331).
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DOM-R1-002
+  status: resolved
+  resolution_evidence: |-
+    spec/domain/examples.md section 3.1: GeneratorInstance fields are id, generator, version, overrides, seed, label, as in
+    synthesis/instances-and-versioning.md section 3. Section 4.1: SceneObject fields are id, name, kind, transform, ground_snap,
+    ground_offset_m, seed, visible, band_override, collider, interactive (kind is SceneObjectKind::Placement(ObjectContent), not content).
+    Section 4.2: Scene fields are id, name, extent, seed, terrains, biomes, scatter_rules, objects, object_order, overrides, climate,
+    atmosphere, layers, chunking, lod, wind, each present with its value, so no field is missing and none is unknown
+    (environments/model-scene.md section 3, type:Scene). The Scene is no longer given by id only.
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DOM-R3-461
+  status: open
+  confirm_note: 'Reopened. Section 4.3 does not cite environments/canonical-fixture.md and copy or reference its values unchanged, as the required resolution says. It rewrites them (snake_case variants, band_haze as an array) while canonical-fixture.md still uses Rust variant names (Constant, Authored, Surface, Exact, M32) and an object for band_haze, so the two files give different JSON for the same ENV values. Still missing: canonical-fixture.md conformed to serialization.md section 6 (ENV, DEF-ENV-R4-330, still open), after which section 4.3 cites it unchanged.'
+  resolution_evidence: |-
+    spec/domain/examples.md section 4.1: the placement is written as kind: {"placement": {"asset": {...}}} (SceneObjectKind::Placement,
+    environments/model-scene.md section 3.x), with no content field. Section 4.3 cites environments/canonical-fixture.md as the source of
+    Climate, SceneAtmosphere, LayerPartition, ChunkConfig, LodPolicy and Terrain and states how its values are written (section 4.2 gives
+    them in full). Section 0.1 adds mat_0000000000000G00000000000P (counter 22, project library material, layer 0 of
+    ter_0000000000000G00000000000H).
+  resolved_by: conv-r4-data
+  reviewed_by: ""
+- id: DEF-DATA-R3-120
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/identity.md section 3.1 already uses the derive-key construction (steps 2 to 4: context "eidovra.derived-id.v1" as the
+    context of blake3::derive_key, key material x, no keyed hash). This change adds to the worked-form paragraph that the conformance vectors
+    of TEST-DATA-003 (data-model/tests.md) are the single source for the construction, and that the construction is that of contracts
+    section 6.1 and rulings-r1 R3.1, so the vector source is named.
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DOM-R3-280
+  status: resolved
+  resolution_evidence: |-
+    spec/domain/examples.md section 0 ("Art direction" bullet) and section 0.3 cite the fixtures by name: "project art direction (initial
+    preset)" and "document override doc_TREES" of rendering/art-direction/fixtures.md, and restate no value. Every document of the examples sets
+    art_direction to null, so the project value applies; the note says so explicitly, and states that the examples do not depend on an art
+    direction value.
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DATA-R3-481
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/commands-asset.md (cmd:asset.set_export_metadata, the paragraph after the algorithm): the statement that acceptance is not
+    a field of ExportMeta is replaced. ExportMeta carries acceptance: AcceptanceState (export/compile-pipeline.md type:ExportMeta); DATA stores
+    the whole payload unchanged and does not interpret it; the MCP argument is aligned by DEF-MCP-R2-130 (MCP's change).
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DATA-R3-541
+  status: open
+  confirm_note: 'Reopened. serialization.md section 4.1 holds the kind-3 body sprites as OrdMap<Id<Sprite>, ContentHash>. The required resolution, and PER''s object-model.md S3, use ObjectRef<Sprite> (a struct holding hash: ContentHash plus a kind marker). Still missing: section 4.1 states ObjectRef<Sprite> as S3 does, or PER and the requirement are changed so DATA and PER agree on the type of the kind-3 body''s sprite map.'
+  resolution_evidence: |-
+    spec/data-model/serialization.md section 4: the object-kind registry is now a table. Kind 3 is the PER stored form S3 of the Document
+    (sprites held by reference, assets embedded); kind 4 is reserved and never assigned; kinds 5 to 15 are reserved for DATA; kinds 16 to 22
+    are registered by PER, kind 22 is CelBuffer with body StoredPixelBuffer (S6, rulings-r1 R9.2, ADR-0872); kinds 23 to 65535 are reserved
+    for registration by other owners.
+  resolved_by: conv-r4-data
+  reviewed_by: ""
+- id: DEF-DOM-R3-420
+  status: resolved
+  resolution_evidence: |-
+    spec/domain/lifecycle.md section 1.2 rewritten: the live run is addressed by (SimRunKey, StepIndex), defined by physics/recording-modes.md
+    section 2.5; SimRecording has no id prefix and no authored id; a stored recorded run is addressed by its ContentHash. The IdentityKind
+    comment (lifecycle.md section 1, Rust block) uses (SimRunKey, StepIndex). spec/domain/_interfaces.md rows for the run key and for PHY
+    name SimRunKey and physics/recording-modes.md section 2.5; the srn reference is removed.
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DOM-R3-160
+  status: open
+  confirm_note: 'Reopened. examples.md names gen_...N and section 0.2 cites instances-and-versioning.md section 9 as its record, but section 9 gives that generator under gen_...D, which the example does not use. No complete Generator value exists in the spec: section 9 is Rust with placeholder hashes, and the JSON form is raised to SYN (DEF-SYN-R4-332, still open). Still missing: one generator id agreed between examples.md section 0.1 and SYN section 9, and the Generator''s JSON value supplied by SYN.'
+  resolution_evidence: |-
+    spec/domain/examples.md section 0.1: gen_OAK is gen_0000000000000G00000000000N (counter 21). It is not gen_0000000000000G00000000000D,
+    the id of synthesis/instances-and-versioning.md section 9, because counters are global to ProjectState (identity.md section 4.1) and
+    counter 13 is nod_HOUND_TAIL of the same project. Section 0.2 names gen_…N as a SYN library value, and section 3.1 cites
+    synthesis/instances-and-versioning.md section 9 for the record. The GeneratorInstance keeps gin_0000000000000G00000000000G in both
+    places of section 3.1 and 3.2. Section 9 gives the Generator only in Rust form with placeholder hashes, so the JSON form is raised
+    against SYN (DEF-SYN-R4-332).
+  resolved_by: conv-r4-data
+  reviewed_by: ""
+- id: DEF-DATA-R2-550
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/components.md section 1 and section 2: PhysicsDefaults is the sixteenth Component variant, owner PHY, key
+    ComponentKey::PhysicsDefaults, valid only on the root node of an asset. spec/data-model/prefixes.md lists phy as not allocated (an
+    addressed component payload, ADR-0203). New spec/decisions/ADR-0219.md records the sixteenth variant, amends ADR-0203 on the variant
+    count (15 to 16; ADR-0203 itself is not edited here because decisions/ADR-0203.md is outside this area's write set), and keeps
+    CURRENT_SCHEMA at (1, 0). ADR-0203's closed-enum and (node, key) rules stand.
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-DATA-R3-220
+  status: resolved
+  resolution_evidence: |-
+    spec/data-model/serialization.md section 6: new row Mat3 (GEO) with the object form { "cols": [c0, c1, c2] }, each c_i a Vec3 array in
+    column order, citing geometry/vectors-transform.md REQ-GEO-009; the row notes that Affine3.m takes this form.
+  resolved_by: conv-r4-data
+  reviewed_by: confirm-r4-data
+- id: DEF-ENV-R4-330
+  documents:
+  - environments/canonical-fixture.md
+  - domain/examples.md
+  - data-model/serialization.md
+  description: |-
+    The canonical forest fixture writes enum variants in Rust names and an OrdMap as an object, which serialization.md section 6 does not allow. Section 2 writes tile_m as "M32", mode as "Exact", band_haze as {}, and the band role as "Midground"; section 3 writes "Constant", "Authored", "Surface" and similar Rust variant names. serialization.md section 6 is binding: unit variants are snake_case strings, a payload variant is a one-key object with a snake_case key, and an OrdMap is an array of {key, value}. The fixture's own convention (section 1) states the opposite. The domain examples (section 4.2) follow section 6, so the two documents disagree on the same scene.
+  severity: high
+  subsystem: ENV
+  required_resolution: |-
+    Rewrite environments/canonical-fixture.md sections 2 and 3 in the JSON form of serialization.md section 6 (snake_case variant names; band_haze as an array of {key, value}; the values unchanged), and state the form in section 1. Then domain/examples.md section 4.2 and the fixture are the same values in the same form.
+  raised_by: conv-r4-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ART-R4-331
+  documents:
+  - rendering/art-direction/fixtures.md
+  - environments/canonical-fixture.md
+  - domain/examples.md
+  description: |-
+    The forest terrain's layer 0 names material mat_0000000000000G00000000000P (counter 22) as its base material. No document defines that material. rendering/art-direction/fixtures.md defines the project art direction and its override, but no Material value, and the project library the examples name holds none. Without it the forest scene's terrain layer is a dangling reference (references row R29) and doc_FOREST does not validate as written.
+  severity: high
+  subsystem: ART
+  required_resolution: |-
+    Define the material mat_0000000000000G00000000000P as an ART Material value in JSON form (serialization.md section 6), in rendering/art-direction/fixtures.md as a named fixture, for the project library of prj_GAME, and cite it from domain/examples.md section 0.2 and environments/canonical-fixture.md section 4.
+  raised_by: conv-r4-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SYN-R4-332
+  documents:
+  - synthesis/instances-and-versioning.md
+  - domain/examples.md
+  description: |-
+    Section 9 gives the tapered-limb Generator only as a Rust-style literal with placeholder hashes (/* the text above */, /* vector V-LIMB-SEM */, /* vector V-LIMB-GRAPH */), so it has no complete JSON value, and it uses id gen_0000000000000G00000000000D, which is nod_HOUND_TAIL's counter (13) in the domain examples' project. domain/examples.md section 3.1 needs a decodable Generator in the project library under gen_0000000000000G00000000000N (counter 21).
+  severity: medium
+  subsystem: SYN
+  required_resolution: |-
+    Give the section 9 Generator as complete JSON in serialization.md section 6 form, with the ContentHash values written in their 64-character hex form from the conformance store, under id gen_0000000000000G00000000000N, or state the id mapping to counter 21 explicitly. Keep the section 9 source text unchanged.
+  raised_by: conv-r4-data
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

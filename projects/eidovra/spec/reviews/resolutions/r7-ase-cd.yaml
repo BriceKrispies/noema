@@ -1,0 +1,394 @@
+- id: DEF-ASE-R7-280
+  documents: [formats/ase-chunks.md, structure/types.md, structure/layers.md]
+  description: |-
+    The lock-movement bit has two representations that disagree. formats/ase-chunks.md §3 (layer row) says "bit 2 (editable) gives `locked = !editable` ... Bit 4 (lock movement) ... use §3.3", and §3.3 maps the bit to the user-data property `eidovra.layer.movement_locked`. structure/types.md §5 defines `locked` as covering movement: "locked: no pixel or cel edit; move of the layer is also refused". structure/layers.md §4.1 refuses `cmd:layer.move` on a locked layer. A file with Editable set and lock-movement set decodes to `locked = false` in the model, so the movement lock is either dropped or held in a second place that no lock rule reads. The round trip cannot be both lossless and consistent with the lock table.
+  severity: high
+  subsystem: ASE
+  required_resolution: |-
+    Give the lock-movement bit one model field, or define the mapping of the four combinations of (Editable, lock-movement) to `LayerFlags.locked` and to a separately modelled movement flag, state which of them `cmd:layer.move` and the lock table read, and add a fixture AC for the combination Editable set with lock-movement set. Remove the user-data key if the field is modelled.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "Added LayerFlags.movement_locked (structure/types.md type:LayerFlags and rules for the four combinations); LayerPatch.movement_locked; lock table rows of layer.move, layer.group, layer.ungroup read locked or movement_locked (structure/layers.md 4.1); formats/ase-chunks.md layer row maps bit 4 to movement_locked and the user-data key eidovra.layer.movement_locked is removed; AC-ASE-416.4 for Editable set with lock movement set, AC-ASE-601.1 generates all four combinations; TEST-ASE-416 and TEST-ASE-601 updated."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-281
+  documents: [structure/layers.md]
+  description: |-
+    `cmd:layer.delete` contradicts itself on locked layers. Its Errors line lists `err:layer.locked` ("Errors: err:layer.not_found, err:layer.last_layer, err:layer.locked"). Its Semantics say "A locked layer can be deleted, and so can a derived layer", and the lock table row reads "| `cmd:layer.delete` | no | Structure removal (decision of this file). |". An implementer cannot tell whether deleting a locked layer returns `err:layer.locked` or succeeds.
+  severity: high
+  subsystem: ASE
+  required_resolution: |-
+    Remove `err:layer.locked` from the Errors line of `cmd:layer.delete` so that it matches the lock table and the Semantics, and add an AC that deletes a locked layer and checks success with the undo restoring it. If refusal is intended instead, change the lock table row and Semantics to match and keep the Errors line.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/layers.md: err:layer.locked removed from the Errors line of cmd:layer.delete; Semantics cite AC-ASE-413.2; new AC-ASE-413.2 (delete of a locked layer succeeds and undo restores it), TEST-ASE-413 Verifies updated."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-282
+  documents: [shortcuts/index.md, timeline/behaviour.md, tools/navigation-picking.md]
+  description: |-
+    The default table binds a chord that the key grammar of shortcuts/index.md §1 refuses. §1 lists the named keys (Space, Enter, Tab, Backspace, Delete, Home, End, PageUp, PageDown, Up, Down, Left, Right, Comma, Period, Slash, Backslash, Minus, Equal, BracketLeft, BracketRight, Grave, Semicolon, Quote, Apostrophe) and states "Other keys are refused with `err:keymap.unsupported_key`". The §5 row "`cmd:frame.stop` | - | Timeline | `Escape` | timeline/behaviour.md" uses `Escape`, which is not in that list. The row cites timeline/behaviour.md, whose §2 table has no Escape row. timeline/playback.md and tools/navigation-picking.md also use Escape (cancel and stop), so the key is needed. The default keymap as specified fails its own validation.
+  severity: high
+  subsystem: ASE
+  required_resolution: |-
+    Add `Escape` to the named-key list of shortcuts/index.md §1 (with its canonical text), or bind frame.stop to a listed key and update timeline/playback.md. Correct the source cell of the row to the document that states the binding, and add a test row that loads the default table through the §1 parser.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "shortcuts/index.md 1: Escape added to the named keys, Apostrophe made a parse alias of Quote (the default row Mod+Quote); frame.stop source cell now timeline/behaviour.md 2 and timeline/playback.md; timeline/behaviour.md 2 gains the Escape row; AC-ASE-700.3 loads the default table through the 1 parser (TEST-ASE-700)."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-283
+  documents: [shortcuts/index.md, parity/part-d.md, formats/_interfaces.md]
+  description: |-
+    The keymap fold rule contradicts the rule on multiple chords. shortcuts/index.md §2.1 says "A command may have several chords. A chord has at most one command in each context." §2.3 says the effective keymap is folded so that "Later records replace earlier ones for the same command and context." Under that fold a second user `bind` of a command in a context removes its first chord, so a command cannot keep several chords. The fold key should be the chord and context, or the rule should say that a bind replaces only the chord it names.
+  severity: high
+  subsystem: ASE
+  required_resolution: |-
+    Change the §2.3 replacement key to (chord, context) or to (command, context, chord) as intended, state what `unbind` removes under that key, and add a fold test with one command holding two chords in one context and an unbind of one of them.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "shortcuts/index.md 2.1 and 2.3: fold key is (context, chord); bind replaces only the entry at its own key; unbind with no chord removes all chords of the command in the context, with a chord removes that entry; AC-ASE-702.3 (two chords of one command, unbind of one), TEST-ASE-702. Single-chord unbind request form raised as DEF-UI-R7-790."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-284
+  documents: [parity/part-d.md, shortcuts/index.md, formats/_interfaces.md]
+  description: |-
+    Types that part D names as data structures are not defined anywhere. parity/part-d.md §1 row 6 lists `Keymap` and `KeyBinding`, and its §5 row cites "the Keymap type (`shortcuts/index.md` §2)". shortcuts/index.md §2 gives no Rust definition of `Keymap`. `KeyChord`, `NamedKey` and `BindingContext` appear in formats/_interfaces.md (Provides to UI) and have no definition in ASE or UI files. `CanonicalArgs` (formats/_interfaces.md, Consumes from DATA) has no definition either. `Modifiers`, `KeyCode` and `KeyBinding` are defined in frontend/application-shell/types.md, so ownership of the same names is split between ASE and UI with no keeper rule.
+  severity: high
+  subsystem: ASE
+  required_resolution: |-
+    Define `Keymap`, `KeyChord`, `NamedKey` and `BindingContext` as Rust types in shortcuts/index.md §1 and §2 with their fields. Choose one keeper for `Modifiers`, `KeyCode` and `KeyBinding` under the rulings-r1 R8 rule and have the other area reference it. Define or drop `CanonicalArgs` in the Consumes row.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "shortcuts/index.md 1.1 defines type:Keymap with KeymapEntry, KeymapUnbind, KeymapArgs, DragValueSetup and DragDirection; keeper of Modifiers, KeyCode, Chord, KeyBinding, KeymapContext is UI (rulings-r1 R8) and is referenced with the text-to-KeyCode map; NamedKey, KeyChord, BindingContext, CanonicalArgs dropped from formats/_interfaces.md and parity/part-d.md row 6. Text mismatch of Chord rendering raised as DEF-UI-R7-791."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-285
+  documents: [parity/part-d.md, formats/_interfaces.md, structure/_interfaces.md]
+  description: |-
+    The CLI option `--export-tileset` has no defined behaviour. parity/part-d.md §3.2 row: "| `--export-tileset` | `--export-tileset` | export tilesets of visible tilemap layers as PNG | referenced to part C (tilesets) |". formats/_interfaces.md Consumes lists "PART C (ASE) | tileset export under `--export-tileset`". No file in structure/, tilemaps/ or timeline/ defines a tileset export: tilemaps/tilesets.md §5 and §6 have no export command, and no output file naming, layout, scale or sheet rule is given. The status cell is also not one of the two allowed parity statuses (`specified` or `deliberate-difference` followed by an ADR). The option cannot be implemented from the specification.
+  severity: high
+  subsystem: ASE
+  required_resolution: |-
+    Define the tileset export as a command (or as a `cmd:sheet.export` option that builds an `ExportTarget::Atlas`) with its inputs, output file names, image layout, base-index use and error codes, owned by the file that defines it. Replace the status cell with `specified` and a reference to that definition.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "sheets/index.md 3.4 defines the tileset export as cmd:sheet.export with SheetExportRequest.source = Tilesets (units, cells, base index, layout, names, refused options); new type:SheetExportRequest, errors err:sheet.no_tilesets and err:sheet.tileset_option_unsupported, token {tileset}; AC-ASE-667.4; parity/part-d.md 3.2 row now specified; formats/_interfaces.md Consumes row corrected."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-286
+  documents: [structure/layers.md, structure/_interfaces.md]
+  description: |-
+    The background conversion of a layer inside a group is undefined. structure/layers.md `cmd:layer.convert_background` Semantics step 2 says the command "sets flags.background, stores background_colour ..., moves the layer to root_layers[0] (§3)". The Errors list includes `err:layer.background_must_be_root`, and the REQ-ASE-422 statement says a background "is the first entry of root_layers". The text does not say whether a grouped layer is refused with `err:layer.background_must_be_root` or is removed from its group. The conversion rule for a layer with a parent is therefore a decision the implementer must make.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    State the refusal or the removal from the group explicitly in the Semantics of `cmd:layer.convert_background`, name the error that is raised for it, and add an AC for a layer nested in a group.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/layers.md cmd:layer.convert_background step 0: a layer with a parent group is refused with err:layer.background_must_be_root and is not regrouped; AC-ASE-422.4; TEST-ASE-422 updated."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-287
+  documents: [structure/cels.md]
+  description: |-
+    `cmd:cel.link` leaves one case undefined. structure/cels.md §5.2 Semantics says each target "either does not exist and is created as Linked ..., or exists and `replace` is true, in which case its content is replaced by the link". Nothing says what happens to an existing target when `replace` is false, although `err:cel.exists` is in the Errors list. Separately, §5.3 says a holder "replaced by `cel.link` with `replace`" triggers re-homing, but the same section refuses replacing a holder that has other linked cels, so a replaced holder never has members to re-home. The re-homing clause for `cel.link` is unreachable as written.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    State the result for an existing target with `replace` false (the error that is raised, and that the state is unchanged), remove or correct the `cel.link` clause of §5.3, and add an AC for each case.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/cels.md cmd:cel.link: existing target with replace false is err:cel.exists, a target that is the resolved holder is err:cel.exists, the command is atomic; the cel.link clause of 5.3 removed and explained; AC-ASE-464.2, TEST-ASE-463 updated."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-288
+  documents: [structure/layers.md, parity/part-a.md, tools/errors.md, structure/_interfaces.md]
+  description: |-
+    Part A required part C to state that a hidden image layer is paintable, and part C does not. editor/aseprite/_interfaces.md Consumes row for Part C says "Part C must state that a hidden image layer is paintable (AC-ASE-040.1)", and tools/errors.md says "A hidden image layer is paintable." structure/layers.md REQ-ASE-416 states only that "A hidden layer is not drawn in viewport, flatten or export". The paintability of hidden layers is therefore stated in part A only, and the part C obligation is unmet.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    Add to REQ-ASE-416 (or to the §4.1 lock table notes) the statement that a hidden image layer accepts edits and draws, with a reference to AC-ASE-040.1, and state that visibility does not affect `err:draw.layer_not_paintable`.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/layers.md REQ-ASE-416 states that a hidden image layer is paintable (AC-ASE-040.1) and that visibility never affects err:draw.layer_not_paintable."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-289
+  documents: [structure/frames.md, structure/tags.md, structure/cels.md, structure/layers.md, structure/slices.md, structure/sprite.md, timeline/onion-skin.md, timeline/playback.md, tilemaps/tilesets.md, tilemaps/tilemap-edit.md, structure/_interfaces.md]
+  description: |-
+    Commands that take a document do not list the document-not-found error. contracts.md §16 says "Every command definition lists the error codes it can return." Forty-nine of the 61 part C and part D commands whose payload carries `document: Id<Document>` (for example `cmd:frame.delete` in structure/frames.md, `cmd:layer.create` in structure/layers.md, `cmd:cel.create` in structure/cels.md, `cmd:onion.set` in timeline/onion-skin.md) list `err:sprite.not_found` or another code but not `err:document.not_found`, which structure/_interfaces.md names as the error for "a command naming a missing document". A document value that is absent is reachable through these payloads, so each command returns an error that its definition does not list.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    Add `err:document.not_found` to the Errors line of every part C and part D command whose payload carries `document`, or amend the contract text to say that the document gate is an envelope error and name the envelope code. Add one AC that sends an absent document to each command class.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "err:document.not_found appended to the Errors line of the 47 part C and part D commands whose payload carries document (structure/cels, frames, grid-guides, layers, slices, tags, timeline/onion-skin, tilemaps/tilemap-edit, tilemaps/tilesets, parity-gaps/transfer-profile); AC-ASE-497.2 sends an absent document to each command class."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-290
+  documents: [structure/grid-guides.md, tilemaps/tilemap-edit.md]
+  description: |-
+    The tile grid of a tilemap is defined two ways. structure/grid-guides.md §1.1 says "The **tile grid** of a tilemap layer is the grid of the sprite at the time the tilemap is created (`tilemaps/tilemap-edit.md` §1.2)". tilemaps/tilemap-edit.md §1.2 says "A tilemap's grid is the tileset's tile size" and "The sprite grid ... is not a constraint on a tilemap after creation". `cmd:tilemap.create` takes a tileset whose tile size is arbitrary, and tilemaps/tilesets.md §2 fixes tile size per tileset, not per sprite grid. An implementer following grid-guides.md would size cells from the sprite grid, and one following tilemap-edit.md from the tileset.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    Correct grid-guides.md §1.1 to say that the tile grid is the tileset's tile size, and keep the sprite grid as an input only to `cmd:layer.convert_to_tilemap`, as tilemaps/index.md §3 already states.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/grid-guides.md 1.1: the tile grid is the tileset's tile size; the sprite grid is an input only to cmd:layer.convert_to_tilemap."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-291
+  documents: [formats/ase-chunks.md, structure/types.md]
+  description: |-
+    The mapping of `eidovra.layer.continuous` contradicts the model. formats/ase-chunks.md §3.3 says "The part C model has no field for the data below", then lists `eidovra.layer.continuous` with the entry "`flags.continuous`". structure/types.md §5 defines `LayerFlags.continuous` as a field. The same fact is therefore held as a model field and as a reserved user-data property, which breaks the one-representation rule (contracts §6 and structure/types.md §10 keep user data separate from flags). A user-data write through `cmd:layer.set_properties` could set the key and the flag to different values.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    Remove `eidovra.layer.continuous` from the reserved table and map the file's continuous representation to `flags.continuous` in the layer chunk rules (§3.1 of ase-chunks.md), or document the user-data key as the only storage and remove `flags.continuous`. Correct the sentence "The part C model has no field for the data below" to name only the entries that have no field.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "formats/ase-chunks.md 3.3: eidovra.layer.continuous is declared a codec carrier of flags.continuous (decode moves it into the field and keeps no user-data key, encode ignores a same-named user-data property); the lead sentence names only the entries without a model field."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-292
+  documents: [structure/layers.md, structure/types.md]
+  description: |-
+    `cmd:layer.create` accepts flags that the rest of the spec does not define. Its payload is `LayerCreate { ..., flags: LayerFlags, ... }`, which includes the `background` and `reference` flags. Its Errors list `err:layer.background_exists`, `err:layer.background_must_be_root` and `err:layer.reference_requires_image`, so these flags are accepted. But INV-ASE-408 requires `Layer.background_colour` to be `Some` exactly when `flags.background` is set, and the payload has no colour field. The Semantics of `cmd:layer.create` do not say what colour, position or opacity result when `flags.background` is true, and whether `cmd:layer.create` may set `reference` on a non-image kind is only implied by its error.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    State in `cmd:layer.create` that `flags.background` must be false (refused with `err:layer.invalid_property`, as is done for `derived`), or add the colour field and the rules of `cmd:layer.convert_background` to the payload. Add an AC for each refused combination.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/layers.md cmd:layer.create: flags.background true is err:layer.invalid_property, reference on a non-image kind is err:layer.reference_requires_image, background_exists and background_must_be_root removed from its Errors (and from structure/errors.md rows); AC-ASE-410.3."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-293
+  documents: [formats/_interfaces.md, structure/_interfaces.md]
+  description: |-
+    A type that part D's Provides table gives to UI is undefined. formats/_interfaces.md Provides row for UI lists `SpriteSheetOptions`, `SheetLayout`, `JsonFormat`, `SheetPlan`, `SheetCell`, `SheetOutput`, `GridImport`, `SheetImportRequest` and `SheetRenderInput`. The grep of the spec finds no definition of `SheetRenderInput`, and `SheetImportRequest` appears only as an inline payload in sheets/index.md ("Payload: `SheetImportRequest { image: ContentHash, ... }`) with no type block. The UI export dialog and the sheet preview cannot be built from a type that is absent.
+  severity: medium
+  subsystem: ASE
+  required_resolution: |-
+    Define `SheetRenderInput` with its fields in sheets/index.md, or remove it from the Provides row and the parity-matrix type list. Give `SheetImportRequest` a `type:` block with its fields instead of an inline payload.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "sheets/index.md gains type:SheetExportRequest and type:SheetImportRequest blocks; SheetRenderInput removed from the Provides row of formats/_interfaces.md."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-294
+  documents: [formats/_interfaces.md, structure/slices.md]
+  description: |-
+    A default that part D requests from part C is not in part C. formats/_interfaces.md contract issue 8 says "Requested from part C also: `Slice.colour` is `Rgba8` with default `(0, 0, 255, 255)`". structure/slices.md `cmd:slice.create` takes `colour: Rgba8` as a required payload field and states no default, and structure/types.md `Slice.colour` has no default. The import path reads slice colour from the user data chunk, so the default is needed only for a file without one, but the request is unanswered.
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    State the default of `Slice.colour` in structure/slices.md (or record that the decoder supplies it) and reference it from formats/ase-chunks.md §3.3.
+  raised_by: final-r7-ase-cd
+  status: open
+  resolution_evidence: "structure/slices.md cmd:slice.create states the default of Slice.colour (0, 0, 255, 255), supplied by the boundary and by the decoder."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: formats/ase-chunks.md 3.3 (the slice colour paragraph, line 150) does not reference the Slice.colour default of structure/slices.md cmd:slice.create or say what the decoder supplies for a slice whose user data has no colour. The required reference from formats/ase-chunks.md 3.3 is missing."
+
+- id: DEF-ASE-R7-295
+  documents: [parity/part-d-preferences.md]
+  description: |-
+    AC-ASE-727.1 uses a verification method that is not in the closed list. The AC reads "**Verification:** inspection and unit". identifiers.md §4 requires `Verification` to be one of the methods of §5, and `unit` and `inspection` are two of them. A combined value bypasses the validator, so the AC has no single method that a verifier must run.
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    Choose one method for AC-ASE-727.1 (inspection, since it compares tables, or unit with the table as a fixture) and split the other check into a second AC with its own method.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "parity/part-d-preferences.md: AC-ASE-727.1 verification is unit; the table agreement check is the new AC-ASE-727.2 (inspection); TEST-ASE-727 updated."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-296
+  documents: [structure/cels.md, structure/layers.md]
+  description: |-
+    AC-ASE-470.2 is placed under the wrong requirement. In structure/cels.md the AC block "AC-ASE-470.2 — Tilemap cels never leave their tileset" is written under the heading "### REQ-ASE-471 — Copy is independent", so a reader of the requirement index sees the tilemap rule under the copy requirement. Its criterion cites REQ-ASE-573 and INV-ASE-404, and TEST-ASE-469 verifies it. An AC identifier belongs to the requirement of the same number (identifiers.md §2.1), so the traceability of the tilemap move rule to REQ-ASE-470 is not shown.
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    Move the AC-ASE-470.2 block under REQ-ASE-470 and cite it there, and state in REQ-ASE-470 that a move of a tilemap cel is refused across tilesets.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/cels.md: AC-ASE-470.2 moved under REQ-ASE-470; the statement of REQ-ASE-470 cites it."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-297
+  documents: [structure/sprite.md, structure/cels.md]
+  description: |-
+    AC-ASE-498.2 cannot be carried out as written. It says the background cel of a 4096 x 4096 sprite "is filled by `cmd:cel.create` on a second layer at the full canvas size". structure/cels.md §6 defines `cmd:cel.create` as creating "a transparent image of the given size" with pixels written later by part A commands, and no command in part C fills a cel. The AC names an operation that does not exist, so the test cannot be written from it.
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    Change AC-ASE-498.2 to create the full-size cel with `cmd:cel.create` (transparent) and check that `qry:sprite.validate` reports no issue, or name the part A `cmd:draw.fill` call that fills it.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "structure/sprite.md AC-ASE-498.2 creates a transparent full canvas cel with cmd:cel.create and checks qry:sprite.validate; TEST-ASE-498 method updated."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-298
+  documents: [parity-gaps/session-help.md]
+  description: |-
+    A test identifier is malformed. parity-gaps/session-help.md (the Recover Files criterion) says "using the injection of TEST-PER for AC-PER-073.1". `TEST-PER` has no number, so it is not an identifier of the form in identifiers.md §2.1 and cannot be resolved in the registry. The intended test is a TEST-PER identifier defined by the persistence owner.
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    Replace `TEST-PER` with the full identifier of the persistence test that verifies AC-PER-073.1, or name the persistence file that defines it.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "parity-gaps/session-help.md names TEST-PER-073 (persistence/tests.md)."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-299
+  documents: [formats/_interfaces.md, formats/png-gif.md]
+  description: |-
+    The requirement number 630 is both unassigned and defined. formats/_interfaces.md says "REQ-ASE-630..639, 675..679, 694..699, 709..719, 728..739, 750..759 are unassigned and carry no requirement", while formats/png-gif.md defines "### REQ-ASE-630 — Apply pixel ratio" (§6.2). The partition table in the same file gives REQ-ASE-620..630 to png-gif.md, so the interfaces file contradicts the owner file on one number.
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    Change the unassigned list in formats/_interfaces.md to 631..639, and keep the partition table row for png-gif.md at 620..630.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "formats/_interfaces.md: REQ-ASE-630 stated as defined by png-gif.md; the unassigned list starts at 631 and is written so that it contains no undefined identifier."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-300
+  documents: [formats/other-formats.md]
+  description: |-
+    An approximate criterion names a reference that is not reproducible. The SVG acceptance criterion says "rendering the SVG with a reference rasteriser at 1:1 gives pixels equal to the composite on every opaque pixel, and alpha within one level (of 255) on every partly transparent pixel". No rasteriser, version or pinned build is named, so the check cannot be repeated on another machine. Its Class is given without the pin that the JPEG criterion in the same file supplies (libjpeg-turbo 3.2.1).
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    Name the reference rasteriser with a version and a pinned input, or replace the external check with a comparison against a committed reference image whose provenance is recorded.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "formats/other-formats.md AC-ASE-646.2 replaced by an exact unit check through the in-repo rect reader of the fixed SVG structure; no external rasteriser; TEST-ASE-646 method updated."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R7-301
+  documents: [timeline/playback.md]
+  description: |-
+    The last entry of a ping-pong scope is stated for the wrong length. timeline/playback.md §2 says "for `Tag(t)` with `once`, the last entry of the cycle of `tags.md` §2, which for `PingPong` is the frame at index 1 of the tag, not its last frame." For a one-frame tag the PingPong cycle is the single frame at index 0 (tags.md §2 gives length 1 when n = 1), so index 1 does not exist. The last entry of `PingPongReverse` is not stated, although the cycle of tags.md §2 ends at index 0 for two-frame tags and at index n-2 otherwise.
+  severity: low
+  subsystem: ASE
+  required_resolution: |-
+    State the last entry of each of the four directions for n = 1, n = 2 and n >= 3, and reference the table from the same sentence.
+  raised_by: final-r7-ase-cd
+  status: resolved
+  resolution_evidence: "timeline/playback.md 2: table of the last entry for the four directions and n = 1, 2, >= 3; AC-ASE-532.3; TEST-ASE-532."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R5-435
+  status: resolved
+  resolution_evidence: "types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/ase-chunks.md 3 (layer row: derived is not a .aseprite bit, stored in the project encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-ASE-601.4; project encoding of the field raised as DEF-DATA-R7-792."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R6-450
+  status: resolved
+  resolution_evidence: "formats/ase-chunks.md 3 layer row and ase-chunks-requirements.md AC-ASE-601.1 (derived excepted) and new AC-ASE-601.4 (TEST-ASE-601 Verifies updated)."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R5-600
+  status: resolved
+  resolution_evidence: "parity-gaps/session-help.md rule 1 no longer names a force flag, AC-ASE-800.1 states the confirmed close of ADR-0869 (reopens clean at the saved head, undo_entries 0), citing persistence/closed-documents.md; parity/part-d-session.md 2.1 and its dirty requirement use confirmed instead of force. ADR-1150 item 1 is already superseded by ADR-1155 (existing records are not edited here)."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R6-421
+  status: open
+  resolution_evidence: "The parity-gaps part of DEF-ASE-R5-600, R5-601, R5-318 and R5-668 is applied in parity-gaps/session-help.md, view.md, transfer-profile.md and sequence-cli.md (see those entries)."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened with DEF-ASE-R5-601: its required application of R5-601 is incomplete (AC-ASE-803.1 lacks the REQ-PER-120 and AC-PER-120.1 citation). The R5-600, R5-318 and R5-668 parts are confirmed."
+
+- id: DEF-ASE-R5-318
+  status: resolved
+  resolution_evidence: "session-help.md 2.3 states that files.closed_retention_min is stored in SessionState.closed_retention_min (0..=1440, default 15) and expires at commands.md 5 step 4a; view.md 3.1 cites SessionState.tiled_mode keyed by TiledKey = (document, sprite)."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-ASE-R5-601
+  status: open
+  resolution_evidence: "session-help.md REQ-ASE-803 is satisfied through qry:autosave.recoverable after cmd:autosave.probe, REQ-ASE-804 through cmd:autosave.recover; AC-ASE-803.1 and AC-ASE-804.1 cite REQ-PER-120 and AC-PER-120.1."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: ""
+  confirm_note: "Reopened: AC-ASE-803.1 (parity-gaps/session-help.md) does not cite REQ-PER-120 or AC-PER-120.1 in its criterion; only the REQ-ASE-803 statement cites REQ-PER-120, and AC-ASE-804.1 cites AC-PER-120.1. The required citations in the criteria are incomplete."
+
+- id: DEF-ASE-R5-668
+  status: resolved
+  resolution_evidence: "Surfaces and notes cite ui:menu.file.reopen_closed, ui:menu.edit.new_sprite_from_selection, ui:menu.view.zoom_level_16, ui:menu.view.zoom_level_32, ui:menu.view.tiled_mode with its four rows, ui:menu.sprite.transfer_from_document, ui:panel.recovery and ui:modal.sequence_confirm; the requested-from-UI wording is removed from the four parity-gaps files."
+  resolved_by: fixer-r7-ase-cd
+  reviewed_by: verify-r7-ase-cd
+
+- id: DEF-UI-R7-790
+  documents: [frontend/application-shell/commands-queries.md, editor/aseprite/shortcuts/index.md]
+  description: |-
+    cmd:prefs.keymap_bind has the payload { command, chord: Option<Chord>, profile, context } and says chord None unbinds the command's chord. With several chords per command in one context (shortcuts/index.md 2.1), a request cannot name which single chord to remove. shortcuts/index.md 2.1 and 2.3 now define a stored KeymapUnbind with chord: Option<Chord>: None removes every chord of the command in the context, Some removes only that chord.
+  severity: medium
+  subsystem: UI
+  required_resolution: |-
+    Add an unbind form that names one chord (for example an `unbind: bool` with the chord, or a separate cmd:prefs.keymap_unbind), state that chord None removes every chord of the command in the context, and cite shortcuts/index.md 2.3 and AC-ASE-702.3.
+  raised_by: fixer-r7-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-791
+  documents: [frontend/application-shell/types.md, editor/aseprite/shortcuts/index.md]
+  description: |-
+    type:Chord in frontend/application-shell/types.md says the canonical text writes the key "as written in the enum" (Num0, ArrowLeft, Equals, Backquote) and that parsing accepts only that form. shortcuts/index.md 1 fixes the stored canonical text with the key names 0, Left, Equal, Grave and accepts any modifier order and case (ADR-0497). The two canonical forms differ for 11 keys and for parsing, and shortcuts/index.md 1.1 maps the ASE text to KeyCode one to one.
+  severity: medium
+  subsystem: UI
+  required_resolution: |-
+    State in types.md that the stored and displayed text of a Chord is the text of shortcuts/index.md 1 (with the mapping of 1.1), not the enum names, and that parsing accepts any modifier order and case.
+  raised_by: fixer-r7-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-DATA-R7-792
+  documents: [data-model/serialization.md, editor/aseprite/structure/types.md]
+  description: |-
+    type:LayerFlags gained movement_locked (the file lock-movement bit) and derived (not an .aseprite bit). The canonical encoding of Layer in the Eidovra project encoding must carry both fields so that the model round trips (formats/ase-chunks.md 3, AC-ASE-601.4); serialization.md does not list them.
+  severity: medium
+  subsystem: DATA
+  required_resolution: |-
+    List every LayerFlags field including movement_locked and derived in the canonical encoding of Layer, with a default of false when absent for old data.
+  raised_by: fixer-r7-ase-cd
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

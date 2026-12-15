@@ -1,0 +1,91 @@
+- id: DEF-VER-R1-001
+  status: resolved
+  resolution_evidence: "verification/performance.md rewritten: sections 2 and 3 now cite PERF's protocol (performance/measurement.md section 2 for sampling, section 4 for statistics, section 5 for noise thresholds, section 6 for gates and baselines) and state no count or statistic of VER. Kept in VER: the output check of every invocation (AC-VER-017.2), the output step of the regression decision (section 3, regression_verdict), the GPU frame check (AC-VER-017.7), the per-pass profile (AC-VER-017.9) and the cache checks (AC-VER-017.6, section 4). AC-VER-017.1 and AC-VER-017.4 are restated to check PERF's counts and PERF's void rule by reference. The harness is eidovra-bench, which crate-graph.md section 2.3 registers (PERF, tool crate, may read a clock); performance.md section 2 and types.md name it, and test-kinds-tooling.md section 1 and tiers-ci.md section 1 replace eidovra-conformance perf.rs and the perf binary with it. index.md sections 7, 8 and 15 and the Provides list of _interfaces.md are aligned."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-843
+  status: resolved
+  resolution_evidence: "fuzzing.md section 10 states the fuzz toolchain (the nightly pinned by PLAT, with the pin row raised as DEF-PLAT-R2-822), the platform (x86-64 Linux only), the sanitizer (AddressSanitizer, --sanitizer address, the cargo-fuzz default), the assertions (debug assertions and overflow checks, which cargo-fuzz defaults to and the gate does not turn off with -O) and the absence of an undefined-behaviour sanitizer (Rust has none; SEC P1 excludes unsafe in parser crates). fuzzing.md section 3 gives the exact smoke command with --sanitizer address and no -O. Record of Windows: none of the 29 targets runs on Windows (fuzzing.md section 2, AC-VER-013.4). tests.md TEST-VER-016 names the sanitizer and the build flags. The SEC side (untrusted-input.md section 4 must name the same sanitizer and drop the undefined-behaviour sanitizer claim) is raised as DEF-SEC-R2-820."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-803
+  status: open
+  resolution_evidence: "fuzzing.md section 2 is rebuilt as the only target list: section 2.1 has 23 decoder targets, one per decoder entry point of the registry (U1 to U14, with U1, U7 and U8 having two entry points each, U6 and U9 one each) and the six format readers of editor/aseprite/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode, fuzz_fli_decode); fuzz_palette_decode is renamed fuzz_palette to SEC's name and covers the ADR-0355 palette readers; fuzz_preferences (U10), fuzz_batch_ndjson (U11), fuzz_file_frame (U12) and fuzz_clipboard_image (U14) are added with SEC's oracles. Section 2.2 lists the six function and text targets (fuzz_mcp_frame, fuzz_canonical_decode, fuzz_id_text, fuzz_cli_args, fuzz_replay_log, fuzz_transaction_sequence). AC-VER-013.6 replaces the fixed count with the bijection over the registry entry points and the format readers (ADR-1111 rule 2), bound to U1 to U14; the count is 29 at this revision (section 14). TEST-VER-055 maps it. The SEC side (untrusted-input.md section 4 must name the same targets) is raised as DEF-SEC-R2-820 and recorded as contract issue 5 in _interfaces.md."
+  resolved_by: integ-r2-ver
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r2-ver: ADR-1111 rules 1 and 2 (decisions/ADR-1111.md) still bind the fuzz-target bijection to SEC U1 to U9 only, while AC-VER-013.6 binds it to U1 to U14, so the two disagree. The required resolution was to bind the bijection to the full registry range in ADR-1111 as well. The SEC side (untrusted-input.md section 4 naming the same targets) is tracked as DEF-SEC-R2-820."
+- id: DEF-VER-R1-807
+  status: resolved
+  resolution_evidence: "One golden model, decided by ADR-1112 and stated in golden-snapshot-subjective.md section 2 (hash function paragraph): every golden, manifest entry and review hash is BLAKE3 of the canonical encoding; goldens are keyed by GoldenKey (scene, view, width), one key per render request, and the request corpus of AUTO uses the same key form (types.md GoldenKey; test-data.md section 1). A headless PNG passes when its decoded pixels equal the golden's pixels (AC-VER-009.6, TEST-VER-063); no SHA-256 of PNG bytes is a VER hash, and the byte identity of the PNG encoder is EXP's REQ-EXP-010. The 'never compared' wording is kept for the PNG preview of ADR-1103. Remaining work is on AUTO: AC-AUTO-009.1 must be restated on decoded pixels, raised as DEF-AUTO-R2-821 and recorded as contract issue 8 in _interfaces.md."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-811
+  status: resolved
+  resolution_evidence: "cargo vet --locked and cargo deny check are in the static tier (tiers-ci.md section 1, gate G1) and in the static-analysis row of test-kinds-tooling.md section 1 and the pin row of section 2. New acceptance criterion AC-VER-002.7 (tiers-ci.md section 4, REQ-VER-002) fails a stack whose lock file holds an unaudited or unexempted dependency at gate G1, on seeded lock files; TEST-VER-039 (tests.md) now verifies AC-VER-002.7 with the seeded lock files."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-823
+  status: open
+  resolution_evidence: "property-exhaustive.md AC-VER-004.2 names the oracle: blend_reference(mode, a, b), a function of the eidovra-conformance test crate written from the integer formulas of raster/blend-modes.md, not calling the production blend function, with no committed table (numerics.md section 4 rule 5 applies). types.md type:ExhaustiveDomain gains the field oracle, which names the test-crate reference function or a committed table with provenance. tests.md TEST-VER-005 names blend_reference and no longer says table. _interfaces.md Consumes row for BlendMode moves to RAS (formulas, not a reference table)."
+  resolved_by: integ-r2-ver
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r2-ver: numerics.md section 4 rule 5 is still scoped to approximate tests (its text reads 'The reference of each approximate test'). AC-VER-004.2 states that the rule applies to the exact blend oracle, and the required resolution was to extend the rule to exact tests. Extend rule 5 to exact tests, or state the independence requirement in AC-VER-004.2 and cite that instead. The oracle naming (blend_reference in AC-VER-004.2, ExhaustiveDomain.oracle in types.md, TEST-VER-005) is in place."
+- id: DEF-VER-R1-829
+  status: resolved
+  resolution_evidence: "traceability.md section 1 now states the generated-test rule (the generator carries each id once in its source; Stage B reads the GeneratedCheckList and records the function count per id; an orphan is a generated function without a listed id). traceability.md section 3 step 1 reads the GeneratedCheckList and step 2 accepts one occurrence in the generator source. Section 5 rule 5 points to section 1. command-conformance.md section 2 and ui-mcp-tests.md section 2.2 cite traceability.md section 1 for the generated tests, and tests.md header already cites it. AC-VER-022.7 and TEST-VER-066 are unchanged."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-831
+  status: resolved
+  resolution_evidence: "test-data.md section 1 lists the 100 path vectors by rule (96 valid lines dir_NN/asset_NN.ase for NN 00 to 95 and four literal invalid lines); AC-VER-012.4 names that rule and requires the file's BLAKE3 to equal its vectors manifest entry. property-catalogue.md AC-VER-020.4 states the generator (case i drawn from StreamKey test path with draw index i; even i mutates one byte of a canonical encoding, odd i is a drawn byte string of length 0 to 256; the seed corpus is added). AC-VER-020.5 states the mutation set and the two checks (accepted strings format back; formatting never yields a rejected string). AC-VER-021.5 states the 100 times as draw_u64 of the vectors stream mod (key_b - key_a) for the first key pair of each clip, the file holds exactly those times, and the check regenerates them. property-exhaustive.md section 1 rule 7 names the two permitted data-generation keys (corpus.log_id and vectors.file_name)."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-834
+  status: resolved
+  resolution_evidence: "index.md section 10 now states the Skipped exception: a Skipped test is accepted only where the gate names its condition (tiers-ci.md section 3 rule 2): the GPU preview tests on a machine whose probe reports no GPU adapter, at G3 (golden-snapshot-subjective.md section 10). A skip on a machine that reports an adapter fails, and a skip under any other gate fails. types.md type:TestState is consistent with this text."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-835
+  status: resolved
+  resolution_evidence: "The mechanical and reviewer parts are separated and the validator named. AC-VER-011.2 now includes the label check (reviewer and implementer are valid ReviewerLabel values and differ), so AC-VER-011.6 is performed by that validator and its reviewer step is AC-VER-011.1; golden-snapshot-subjective.md section 6. AC-VER-010.3 names the validator of TEST-VER-045 for the diff_hash, and the reviewer reading of the diff is AC-VER-010.4 (inspection). AC-VER-012.6 is a static check of the manifests (TEST-VER-049), and the licence reading is AC-VER-012.7 (inspection)."
+  resolved_by: integ-r2-ver
+  reviewed_by: confirm-r2-ver
+- id: DEF-VER-R1-838
+  status: open
+  resolution_evidence: "property-exhaustive.md section 1 rule 7 is the one random-stream rule (StreamKey test path, case or sample index as draw index) and now names the two permitted data-generation keys corpus.log_id (replay-conformance.md section 4, the stream key that was test:corpus and is corrected) and vectors.file_name (test-data.md section 1). Criteria that draw random values now name the rule: numerics.md AC-VER-005.1, AC-VER-005.3, AC-VER-005.4, AC-VER-005.8; property-catalogue.md intro (every generated input) and AC-VER-020.4, AC-VER-020.5, AC-VER-021.5; performance.md AC-VER-017.3; replay-conformance.md AC-VER-007.2 already names it. command-conformance.md section 3 states that its mutation values are fixed by type and make no random draw, so it names no stream."
+  resolved_by: integ-r2-ver
+  reviewed_by: ""
+  confirm_note: "Reopened by confirm-r2-ver: the reviewed clip-sample stream key is not permitted by property-exhaustive.md section 1 rule 7. AC-VER-021.5 (property-catalogue.md) and test-data.md section 1 generate the sample times from StreamKey(\"vectors.clip-samples.\" + clip_name), but rule 7 permits only StreamKey(\"vectors.\" + file_name) for a fixed vector file and states that no other key is permitted. AC-VER-021.5 also cites test-data.md's stream rule rather than rule 7 by number, which the rule requires. Use the permitted key (or extend rule 7's list and cite it) and refer to rule 7 by number in AC-VER-021.5."
+- id: DEF-SEC-R2-820
+  documents: [security/untrusted-input.md, verification/fuzzing.md]
+  description: "The fuzz target list in security/untrusted-input.md section 4 does not match verification/fuzzing.md section 2, which is the only list of targets (ADR-1111). SEC names 17 targets, all of which VER names with the same name, but SEC does not name the six format-reader targets (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode, fuzz_fli_decode), and SEC's registry does not list the format readers of editor/aseprite/formats as untrusted entries. SEC's section 4 also states an undefined-behaviour sanitizer that Rust does not have (fuzzing.md section 10). The stdio JSON-RPC frame decoder behind fuzz_mcp_frame has no registry row, so AC-VER-013.6 cannot bind it to an entry point until SEC registers it."
+  severity: high
+  subsystem: SEC
+  required_resolution: "Make untrusted-input.md section 4 name the same targets as fuzzing.md section 2.1 with the same names and oracles; register the six format readers of editor/aseprite/formats as untrusted entries in section 1 (or name the owner that does); register the stdio JSON-RPC frame as an entry point for fuzz_mcp_frame; state AddressSanitizer as the sanitizer and remove the undefined-behaviour sanitizer claim, with the reference to fuzzing.md section 10."
+  raised_by: integ-r2-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-AUTO-R2-821
+  documents: [automation/headless.md, verification/golden-snapshot-subjective.md]
+  description: "AC-AUTO-009.1 compares the SHA-256 of the headless PNG bytes with the SHA-256 of the native canonical PNG over a corpus of 40 render requests. ADR-1112 (rule 2) and AC-VER-009.6 compare the decoded pixels of the headless PNG with the golden's pixels, keyed by render request (scene, view, width), with BLAKE3 as the only VER hash. The two criteria disagree, and the byte identity of the PNG encoder is EXP's REQ-EXP-010, not a headless criterion."
+  severity: medium
+  subsystem: AUTO
+  required_resolution: "Restate AC-AUTO-009.1 on decoded pixels: for every request of the 40-request corpus, the headless PNG decodes to pixels equal to the golden with the same GoldenKey (ADR-1112, AC-VER-009.6). Keep the PNG byte identity of the native encoder in EXP's REQ-EXP-010 only."
+  raised_by: integ-r2-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R2-822
+  documents: [platforms/technology-baseline.md, verification/test-kinds-tooling.md, verification/fuzzing.md]
+  description: "The pin table of platforms/technology-baseline.md section 2.1 has a stable Rust toolchain row and no nightly row. VER requires one nightly toolchain, pinned by PLAT, for cargo-fuzz (fuzzing.md section 3) and cargo-llvm-cov --branch (coverage-mutation.md section 2), with the llvm-tools component. The fuzz gate and the coverage gate cannot name their toolchain until the pin exists. Platform contract state_hash is referenced to ADR-1109 (rulings-r1 R7.7) and not restated."
+  severity: medium
+  subsystem: PLAT
+  required_resolution: "Add a nightly toolchain row to the pin table of platforms/technology-baseline.md section 2.1 with its version and its verified capabilities (cargo-fuzz run with --sanitizer address; llvm-cov --branch; llvm-tools), and reference the state_hash and undo_hash definitions of ADR-1109 by name in the platform contract, without restating them."
+  raised_by: integ-r2-ver
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

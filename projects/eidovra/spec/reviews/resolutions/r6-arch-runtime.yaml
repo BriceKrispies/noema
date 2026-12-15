@@ -1,0 +1,155 @@
+# Round 6 convergence, label conv-r6-arch-runtime, area ARCH (runtime documents and ADR-0146). New deficiencies for other owners: DEF-<CODE>-R6-315 onward, status open.
+- id: DEF-ARCH-R4-694
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md items 9, 10, 11 and 17 (title and Consequences updated): item 9 now follows rulings-r1 R11.2 and withdraws the local selection of ten kinds; the whole of ADR-0986 and the local-highlight clause of ADR-0961 are superseded, every panel selection is a SelectionTarget of SessionState.selection (selection-commands.md section 1, ADR-0148); items 10 and 11 give the panel ids ui:panel.layer_hierarchy and ui:panel.performance, the ADR-0967 write list with cmd:ui.sampler_pause, cmd:ui.export_pick_destination, cmd:ui.export_cancel, and cmd:branch.fast_forward for ADR-0966. No number free in the ARCH range, so the record is ADR-0146. Status lines of ADR-0961 and ADR-0986: DEF-UI-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-465
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 12: the Decision and Consequences of ADR-0483 that give a zero-duration .aseprite frame the header speed are superseded by rulings-r1 R6.4 and editor/aseprite/formats/ase-chunks.md section 4.1 rule 11 (1 ms with FrameDurationRaised, header speed never used). The GIF rule stands. Status note in ADR-0483: DEF-ASE-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R1-005
+  status: open
+  resolution_evidence: 'decisions/ADR-0145.md item 1 fixes the construction (entity prefix then canonical key, blake3 derive_key, first 16 bytes little-endian, 127 bits) and equals data-model/identity.md section 3.1; decisions/ADR-0146.md item 13(c) records that contracts.md section 6.1 reads as ADR-0145 item 1 and cites it; conformance vector sources are TEST-DATA-003 and TEST-ARCH-138 (ADR-0145 item 3). Text of contracts.md: DEF-ARCH-R6-316.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: ""
+  confirm_note: 'contracts.md section 6.1 (lines 230-232) is unchanged: it still gives the derived-id construction without the three-byte entity prefix and cites no ADR. The routing requires section 6.1 to cite ADR-0145 (or to record the construction), and ADR-0146 item 13(c) states that it cites ADR-0145, which is false of the binding text. ADR-0145 and identity.md section 3.1 agree, but a literal reader of section 6.1 still builds a different id. Reopened until section 6.1 cites ADR-0145 (DEF-ARCH-R6-316).'
+- id: DEF-ARCH-R3-630
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 3 now also states that ADR-0997 (the reverse direction) is itself superseded and has status superseded, so one direction governs: ADR-0983, ADR-0984 and ADR-0985 survive; ADR-0968, ADR-0969 and ADR-0970 have status superseded with Superseded by lines naming ADR-0983, ADR-0984 and ADR-0985.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R3-631
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0992.md Context attributes the 1024x640 and 1366x768 figures to design choices of the UI shell area, not to the source brief, and carries a Corrected by line citing decisions/ADR-0146.md item 4, which relates the metric list to ShellMetrics (application-shell/types.md section 9.1a).'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R4-325
+  status: open
+  resolution_evidence: 'decisions/ADR-0146.md item 13 records the four contracts.md amendments as an ADR change (contracts.md allows this): (a) session row and AppState session list hold animation, sim and per-actor selection (ADR-0148, ADR-0149); (b) eff:Timer cites ADR-0149; (c) section 6.1 cites ADR-0145; (d) section 9.1 allocates no light namespace to REN (R9.1, ADR-0417, ADR-0434). The edit of contracts.md itself is outside every convergence author and is DEF-ARCH-R6-316.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: ""
+  confirm_note: 'contracts.md is unchanged: the section 3 session row (line 59) still omits animation, sim and per-actor selection; the section 5 eff:Timer row (line 214) still cites ADR-0135; section 6.1 (lines 230-232) cites no ADR-0145; section 9.1 (line 348) still allocates the light namespace to REN. The four amendments are recorded in ADR-0146 item 13, not in ADR-0017, which rulings R10.2 names as the record of contract amendments and which the deficiency offers as the alternative. Reopened until the contracts.md text is amended or ADR-0017 records the four changes (DEF-ARCH-R6-316).'
+- id: DEF-ARCH-R4-587
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 14: ADR-0759 superseded by ADR-0770; ADR-0495 superseded for Packed by ADR-0760; collider items of ADR-0770 and ADR-0771 revised by ADR-0772. decisions/README.md (generated) lists ADR-0772 to ADR-0775. Status lines and notes in the EXP records: DEF-EXP-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-300
+  status: resolved
+  resolution_evidence: 'architecture/runtime.md section 6.1 step 2 and the text after type:HostSnapshot: the host (composition roots eidovra-app-native and eidovra-app-web) builds HostSnapshot from its own data, names it through the eidovra-ui re-export and passes it to the frame function; the type lives in eidovra-ui-model (ADR-0144); eidovra-runtime neither names nor builds it.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-556
+  status: resolved
+  resolution_evidence: 'decisions/README.md (generated) lists ADR-0774 and ADR-0775; decisions/ADR-0146.md item 14 records that the Consequence of ADR-0757 is replaced by ADR-0773 item 1 and that the water consequence of ADR-0772 is revised by ADR-0774. Status notes in the EXP records: DEF-EXP-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-600
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md section 2: new field SessionState.recovery: RecoveryList (owner PER, session layer) and new rule S19 (locations only, excluded from the conformance state hash, at most RECOVERY_PROBE_MAX entries, written only by cmd:autosave.probe, cmd:autosave.recover, cmd:project.save, cmd:project.discard_recovery and cmd:project.close with confirmed); AC-ARCH-011.1 now covers S1 to S19; architecture/commands.md new section Host-only commands lists cmd:autosave.probe as host trust (host.clock) and states cmd:autosave.recover is not host-only.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-660
+  status: resolved
+  resolution_evidence: 'architecture/commands.md: AppCommand::Quit and cmd:app.quit have no force flag (ADR-0869, REQ-PER-056), algorithm step 1 always checks dirty documents; architecture/commands-requirements.md REQ-ARCH-030 and AC-ARCH-030.1 rewritten (quit reachable only after confirmed closes; a payload naming force is err:app.invalid_payload; no sequence without confirmed reaches quit with a dirty document); architecture/tests.md TEST-ARCH-030, queries.md AC text and transition.md error table updated; decisions/ADR-0146.md item 17. UI citations of cmd:app.quit { force: false }: DEF-UI-R6-316.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-706
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 16 records the two-class pair rule of frontend/accessibility/colour-blind.md section 6.3 (colour-separated at 0.10 or more; cue-separated from 0.02 with a different cue; failing otherwise) as a refinement of ADR-0996 and ADR-0981; decisions/README.md (generated) lists ADR-0146.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-410
+  status: resolved
+  resolution_evidence: 'decisions/README.md (generated by tools/specval.py) already lists ADR-0434 (row after ADR-0433); no change needed in ARCH files.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-826
+  status: resolved
+  resolution_evidence: 'decisions/README.md (generated) lists ADR-1155; decisions/ADR-0146.md item 15 confirms that ADR-1150 to ADR-1155 are ASE decisions and that 1150 to 1159 is ASE''s overflow range. The identifiers.md row: DEF-ARCH-R6-317.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-ARCH-R5-690
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 9 supersedes ADR-0986 and the earlier item 9 (every panel selection is SelectionTarget in SessionState.selection, rulings-r1 R10.1, R11.2); the record is ADR-0146 because no number is free in 0950 to 0999 or 0100 to 0149; decisions/README.md lists it. Status lines: DEF-UI-R6-315.'
+  resolved_by: conv-r6-arch-runtime
+  reviewed_by: confirm-r6-arch-runtime
+- id: DEF-UI-R6-315
+  documents: [decisions/ADR-0961.md, decisions/ADR-0986.md, frontend/panels/_interfaces.md]
+  description: 'ADR-0961 has a Superseded in part note that still describes the bounded local selection of ten kinds, and ADR-0986 still has status accepted. ADR-0146 item 9 now supersedes both on the rule that no panel keeps a local selection (rulings-r1 R11.2); LocalKind remains in frontend/panels/_interfaces.md.'
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Change the note of ADR-0961 to cite ADR-0146 item 9 (no local highlight), set ADR-0986 to superseded by ADR-0146 item 9, and remove LocalKind and local selection from frontend/panels/_interfaces.md.'
+  raised_by: conv-r6-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R6-316
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/application-shell/view-models.md, frontend/application-shell/window-and-chrome.md]
+  description: 'These documents cite cmd:app.quit { force: false } and force = false. cmd:app.quit has no payload and no force flag (ADR-0869, architecture/commands.md, ADR-0146 item 17).'
+  severity: low
+  subsystem: UI
+  required_resolution: 'Replace every citation by cmd:app.quit with no payload.'
+  raised_by: conv-r6-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R6-315
+  documents: [decisions/ADR-0483.md]
+  description: 'ADR-0483 Decision and Consequences still give a zero-duration .aseprite frame the header speed; ADR-0146 item 12 supersedes this on rulings-r1 R6.4 and formats/ase-chunks.md section 4.1 rule 11, but the record itself has no note.'
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Add a Superseded in part by ADR-0146 item 12 note to ADR-0483 (or amend its Decision to the literal R6.4 rule).'
+  raised_by: conv-r6-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-EXP-R6-315
+  documents: [decisions/ADR-0759.md, decisions/ADR-0495.md, decisions/ADR-0770.md, decisions/ADR-0771.md, decisions/ADR-0757.md, decisions/ADR-0772.md]
+  description: 'The status lines and notes required by ADR-0146 item 14 are not in the records: ADR-0759 superseded by ADR-0770, ADR-0495 superseded for Packed by ADR-0760, collider items of ADR-0770 and ADR-0771 revised by ADR-0772, the ADR-0757 consequence replaced by ADR-0773 item 1, the water consequence of ADR-0772 revised by ADR-0774.'
+  severity: low
+  subsystem: EXP
+  required_resolution: 'Make the five status or note changes named in ADR-0146 item 14.'
+  raised_by: conv-r6-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R6-315
+  documents: [architecture/archlint.md, architecture/crate-graph.md]
+  description: 'The named fixtures of archlint.md section 4.1 for ARCH-LINT-021 on a dev-dependency use the boundary crate eidovra-runtime; the case of a core crate whose dev-dependency is eidovra-conformance (crate-graph section 3.4) is neither a fixture nor stated as covered by the boundary case (DEF-ARCH-R2-111, outside the write set of the runtime author).'
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Add the fixture ARCH-LINT-021/devdep-conformance-violating with its passing pair, or state in section 4.1 that the boundary-crate case covers it.'
+  raised_by: conv-r6-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R6-316
+  documents: [architecture/contracts.md]
+  description: 'contracts.md still lacks the four amendments recorded in ADR-0146 item 13 (session row and AppState session list with animation, sim and selection per actor and document; eff:Timer citing ADR-0149; section 6.1 citing ADR-0145; no light namespace in section 9.1).'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'Principal: apply the four amendments to the text of contracts.md, as recorded in ADR-0146 item 13.'
+  raised_by: conv-r6-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R6-317
+  documents: [traceability/identifiers.md]
+  description: 'identifiers.md section 1.1 gives ASE only 0450 to 0499, which is full, while ADR-1150 to ADR-1155 are ASE records (ADR-0146 item 15).'
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Principal: add 1150 to 1159 as ASE overflow to the table of section 1.1.'
+  raised_by: conv-r6-arch-runtime
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

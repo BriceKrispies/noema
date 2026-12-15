@@ -1,0 +1,135 @@
+# Round 5 convergence, label conv-r5-arch-runtime, area ARCH (architecture/ runtime documents and new ADRs 0144). New deficiencies for other owners are DEF-<CODE>-R5-315 onward, status open.
+- id: DEF-ARCH-R3-629
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md items 1, 2 and 7: zoom range [0.0625, 64.0], the 68-entry DISPLAY_ZOOM_STEPS, the single fit rule of viewport/state.md 3.5 and UiState.interaction as the gesture state, each naming the part of ADR-0974, ADR-0988 and ADR-0956 it supersedes. The numbers are allocated (ADR-0146 is in ARCH''s range, which is the only range with a free slot). The status-line edits of the three records are outside ARCH''s write set and are tracked by DEF-UI-R4-317 and DEF-UI-R5-315.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: confirm-r5-arch-runtime
+- id: DEF-ARCH-R4-691
+  status: resolved
+  resolution_evidence: decisions/ADR-0146.md items 1, 2 and 7 state the interaction placement, the display bound and the fit rule against ADR-0956, ADR-0974 and ADR-0988; the superseded-in-part marking in those files is DEF-UI-R4-317 and DEF-UI-R5-315.
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: confirm-r5-arch-runtime
+- id: DEF-ARCH-R4-694
+  status: open
+  confirm_note: "ADR-0146 item 9 cites frontend/panels/common.md section 5.5 rule 7 for the bounded local selection (ten kinds, LocalKind). common.md section 5 has seven rules, no section 5.5 and no LocalKind; LocalKind appears only in frontend/panels/_interfaces.md. The local-selection rule is not written where ADR-0146 cites it."
+  resolution_evidence: 'decisions/ADR-0146.md items 9, 10 and 11: the local selection of ten kinds replaces the local highlight clause of ADR-0961 (common.md 5.5 rule 7, INV-UI-301, ADR-0148); panel ids are those of panel-registry.md; the ADR-0967 write list names cmd:ui.sampler_pause, cmd:ui.export_pick_destination and cmd:ui.export_cancel; branch.promote is cmd:branch.fast_forward (ADR-0814). python tools/specval.py --check reports no reference error in ADR-0814, ADR-0960 or ADR-0967. Status-line edits of the UI records: DEF-UI-R5-315.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: ''
+- id: DEF-ARCH-R3-630
+  status: open
+  confirm_note: "ADR-0146 item 3 supersedes ADR-0968, ADR-0969 and ADR-0970 by ADR-0983, ADR-0984 and ADR-0985, but accepted ADR-0997 says the reverse (ADR-0983 to ADR-0985 superseded by ADR-0968 to ADR-0970). Two accepted records give opposite supersession directions for one decision; ADR-0997 or ADR-0146 must be superseded so one direction governs. Status lines are tracked by DEF-UI-R5-315."
+  resolution_evidence: 'decisions/ADR-0146.md item 3 records ADR-0968, ADR-0969 and ADR-0970 as superseded by ADR-0983, ADR-0984 and ADR-0985. The status lines in the three files are outside ARCH''s write set: DEF-UI-R4-317 (open) and DEF-UI-R5-315.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: ''
+- id: DEF-ARCH-R3-631
+  status: open
+  confirm_note: "decisions/ADR-0992.md Context still attributes the 1024x640 minimum window and the 1366x768 laptop size to the source brief (text unchanged). ADR-0146 item 4 states the figures are UI shell design choices, but the Context of ADR-0992 itself was not corrected."
+  resolution_evidence: 'decisions/ADR-0146.md item 4 corrects the source of the 1024x640 and 1366x768 figures (design choices of the UI shell) and states how the ADR-0992 metric list equals the Compact menu bar and the Standard context bar, status bar and tab strip of ShellMetrics. The Context text of ADR-0992 itself is a UI file: DEF-UI-R5-315.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: ''
+- id: DEF-ARCH-R3-635
+  status: resolved
+  resolution_evidence: 'python tools/specval.py --check --area ARCH reports 0 errors: type:Side, type:Light, qry:light.list, cmd:branch.promote, ui:panel.layers, ui:panel.perf and cmd:agent.audit_append no longer appear as undefined references in any of the listed files (checked after this round''s edits).'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: confirm-r5-arch-runtime
+- id: DEF-ARCH-R4-556
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md 2.4: new heading type:WakeSource (Owner ARCH) with the Rust definition struct WakeSource { name: &''static str, next_wake: fn(&AppState) -> Option<Timestamp> }, the sorted-and-unique registry rule of ADR-0149 section 1 (TEST-ARCH-130), and the ANI contribution anim_next_wake registered as anim.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: confirm-r5-arch-runtime
+- id: DEF-ARCH-R4-325
+  status: open
+  confirm_note: "The four contracts.md amendments are not in contracts.md: section 3 session row still omits animation, sim and per-actor selection; section 5 eff:Timer row still cites ADR-0135 not ADR-0149; section 6.1 has no ADR-0145 citation; section 9.1 still allocates the light namespace (line 348). ADR-0144 is the host snapshot record and contains none of these amendments, so the cited evidence is wrong."
+  resolution_evidence: 'decisions/ADR-0144.md (new): the four amendments of contracts.md (section 3 session row and fields, section 5 eff:Timer cites ADR-0149, section 6.1 cites ADR-0145 with the entity-prefix construction, section 9.1 light namespace holds no commands), read with contracts.md until the principal folds them in.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: ''
+- id: DEF-ARCH-R1-005
+  status: open
+  confirm_note: "contracts.md section 6.1 still gives the derived-id construction without the entity prefix and cites no ADR (text unchanged, lines 230-232), so ADR-0145 is not cited. The evidence also cites ADR-0144 item 3, which is about AppState and the host snapshot and does not state the construction."
+  resolution_evidence: decisions/ADR-0144.md item 3 states the derived-id construction of contracts section 6.1 as ADR-0145 (entity prefix || canonical DerivationKey, blake3 derive-key mode, little-endian 127 bits), identical to data-model/identity.md 3.1, and ADR-0145 item 3 names the conformance vectors (TEST-DATA-003, TEST-ARCH-138).
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: ''
+- id: DEF-ARCH-R4-870
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md 2: SessionState.closed_documents: ClosedDocuments, closed_retention_min: u32 and tiled_mode: OrdMap<TiledKey, TiledMode> with rules S16, S17, S18 and S10 extended; architecture/commands.md 5 cmd:app.tick step 4a (expiry of closed documents on tick time, release of undo information); S18 excludes the tiled mode from every export, render and derived-cache input; REQ-ARCH-129, AC-ARCH-129.1, AC-ARCH-129.2 (state-model-requirements.md) and TEST-ARCH-139 (tests.md); index.md lists REQ-ARCH-129.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: confirm-r5-arch-runtime
+- id: DEF-ARCH-R2-111
+  status: open
+  confirm_note: "The named fixtures of archlint.md 4.1 for ARCH-LINT-021 use a boundary crate (eidovra-runtime) as the dev-dependency, not the conformance dev-dependency that the deficiency names. Add the conformance-crate case or state that the boundary case covers it."
+  resolution_evidence: 'architecture/archlint.md 4.1 already holds the five named fixtures: ARCH-LINT-021/devdep-violating and devdep-passing (core crate with a boundary or core dev-dependency) and ARCH-LINT-002/no-source-violating and no-source-passing (manifest without the package.metadata.eidovra source key), with their expected diagnostics; AC-ARCH-120.1 counts 61 fixtures. tests.md TEST-ARCH-120 and TEST-ARCH-121 now compare against them (DEF-ARCH-R4-300).'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: ''
+- id: DEF-ARCH-R4-300
+  status: resolved
+  resolution_evidence: 'architecture/tests.md: TEST-ARCH-120 Method now states 61 fixtures (the 56 rule pairs of archlint.md 4 and the 5 named fixtures of 4.1); TEST-ARCH-121 compares the fixture directory names with the rule IDs of archlint.md 3 and with the 5 named fixture directories of archlint.md 4.1.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: confirm-r5-arch-runtime
+- id: DEF-ARCH-R4-735
+  status: resolved
+  resolution_evidence: 'decisions/ADR-0146.md item 7 (the amendment of ADR-0974 and ADR-0988: range [0.0625, 64.0], 68-entry DISPLAY_ZOOM_STEPS, single fit rule) and item 8 (the refinement of ADR-0996: gizmo Y axis light bluish green, anchors light purple, light lightness variant of colour-blind.md 2.1), each with its text and the superseded points named. ADR-0146 is the record because its number is in ARCH''s range; the status lines of ADR-0974, ADR-0988 and ADR-0996 and the README row are DEF-UI-R5-315.'
+  resolved_by: conv-r5-arch-runtime
+  reviewed_by: confirm-r5-arch-runtime
+- id: DEF-UI-R5-315
+  documents:
+  - decisions/ADR-0974.md
+  - decisions/ADR-0988.md
+  - decisions/ADR-0956.md
+  - decisions/ADR-0961.md
+  - decisions/ADR-0996.md
+  - decisions/ADR-0960.md
+  - decisions/ADR-0967.md
+  - decisions/ADR-0966.md
+  - decisions/ADR-0992.md
+  - decisions/ADR-0968.md
+  - decisions/ADR-0969.md
+  - decisions/ADR-0970.md
+  description: ADR-0146 items 1 to 11 supersede or correct parts of these records, but each still has Status accepted and no note naming ADR-0146. ADR-0992 Context still attributes the 1024x640 and 1366x768 figures to the source brief. ADR-0960 and ADR-0967 and ADR-0966 still carry the wording that ADR-0146 items 10 and 11 correct.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Add to each record a status note: superseded in part by ADR-0146 item N (0974, 0988: items 1 and 7; 0956: item 2; 0968, 0969, 0970: item 3, superseded by 0983, 0984, 0985; 0992: item 4; 0961: item 9; 0996: item 8; 0960 and 0967: item 10; 0966: item 11), and correct the ADR-0992 Context.'
+  raised_by: conv-r5-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-EXP-R5-316
+  documents:
+  - decisions/ADR-0759.md
+  - decisions/ADR-0770.md
+  - decisions/ADR-0771.md
+  - decisions/README.md
+  description: ADR-0759 (superseded by ADR-0770) still reads accepted without a supersession note, ADR-0770 and ADR-0771 carry no note that ADR-0772 revises their collider items, and decisions/README.md lists neither ADR-0772 nor ADR-0773 (DEF-ARCH-R4-587). These files are outside ARCH.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Mark ADR-0759 superseded by ADR-0770, add the revision note (collider items revised by ADR-0772) to ADR-0770 and ADR-0771, and list ADR-0772 and ADR-0773 in decisions/README.md.
+  raised_by: conv-r5-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R5-317
+  documents:
+  - decisions/ADR-0495.md
+  description: ADR-0495 is superseded for Packed by ADR-0760 but its Status line reads accepted with no supersession note (DEF-ARCH-R4-587).
+  severity: low
+  subsystem: ASE
+  required_resolution: 'Add the status note: superseded for Packed by ADR-0760.'
+  raised_by: conv-r5-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-ASE-R5-318
+  documents:
+  - editor/aseprite/parity-gaps/session-help.md
+  - editor/aseprite/parity-gaps/view.md
+  description: 'ARCH now stores SessionState.closed_documents: ClosedDocuments, SessionState.closed_retention_min: u32 and SessionState.tiled_mode: OrdMap<TiledKey, TiledMode> with TiledKey = (Id<Document>, Id<Sprite>) (state-model.md 2, rules S16 to S18) and expires closed records at cmd:app.tick step 4a. The two ASE documents still describe these as fields requested from ARCH, and files.closed_retention_min has no stated writer for the stored field.'
+  severity: medium
+  subsystem: ASE
+  required_resolution: State in session-help.md 2.3 that the preference files.closed_retention_min is stored in SessionState.closed_retention_min (range 0..=1440, default 15) by its preference command, cite commands.md 5 step 4a for the expiry, and in view.md 3.1 cite SessionState.tiled_mode keyed by (document, sprite).
+  raised_by: conv-r5-arch-runtime
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

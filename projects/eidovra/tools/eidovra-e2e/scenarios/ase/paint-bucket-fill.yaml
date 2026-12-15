@@ -1,0 +1,29 @@
+id: paint-bucket-fill
+title: Draw a rectangle outline, then pour a different colour inside it with the paint bucket
+primary: [cap:ase.part-a.paint-bucket]
+driver: intent
+needs: ["@tool-strip/tool[label='Rectangle']", "@palettes/swatch[label='Index 3']", "@viewport/canvas", "@tool-strip/tool[label='Paint bucket']", "@palettes/swatch[label='Index 11']"]
+screen: 1920x1080
+seed: 110
+start: startup
+intent: |
+  click @tool-strip/tool[label='Rectangle']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 6,5 22,17
+  click @tool-strip/tool[label='Paint bucket']
+  click @palettes/swatch[label='Index 11']
+  stroke @viewport/canvas 14,11 14,11
+checks:
+  - id: interior-filled
+    kind: canvas
+    canvas: 60000
+    proves: [cap:ase.part-a.paint-bucket]
+    because: the bucket fills the connected region of the clicked pixel and stops at the outline, so the 15 x 11 interior takes the new colour and the 56 outline pixels keep theirs; the sprite outside the outline is not one region with the interior, so it stays transparent
+    assert:
+      - count: {rgba: "333333ff", min: 56, max: 56}
+      - count: {rgba: "bbbbbbff", min: 165, max: 165}
+      - bbox: [6, 5, 22, 17]
+      - colours: ["333333ff", "bbbbbbff"]
+mutants:
+  - {id: no-gesture, delete: [4, 5, 6], fails: [interior-filled]}
+  - {id: fill-outline, replace: {6: "stroke @viewport/canvas 6,5 6,5"}, fails: [interior-filled]}

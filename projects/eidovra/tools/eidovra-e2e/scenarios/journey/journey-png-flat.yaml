@@ -1,0 +1,57 @@
+id: journey-png-flat
+kind: journey
+title: Draw a filled rectangle, export a flattened PNG, relaunch, import the PNG, edit, export again
+primary: [cap:journey.png-flat]
+shares: [cap:ase.part-a.filled-rectangle]
+unrun: true
+requires_host: [pick-script, read-file, binary-write]
+screen: 1920x1080
+seed: 203
+phases:
+  - id: draw-and-export
+    picks: ["fs:flat.png"]
+    intent: |
+      click @tool-strip/tool[label='Rectangle']
+      click @palettes/swatch[label='Index 3']
+      key U
+      stroke @viewport/canvas 6,5 22,17
+      menu @file/export-as
+      wait 400
+      menu @file/quit
+    checks:
+      - id: png-file
+        kind: file
+        path: flat.png
+        decoder: png
+        proves: [cap:journey.png-flat]
+        because: the exported PNG decodes to the flattened sprite, the filled rectangle in the foreground colour on transparent pixels
+        assert:
+          - exactly: {oracle: rect_filled, from: [6, 5], to: [22, 17], rgba: "333333ff"}
+  - id: relaunch-import-edit-export
+    picks: ["fs:flat.png", "fs:flat.png"]
+    intent: |
+      menu @file/import-sprite
+      wait 400
+      click @tool-strip/tool[label='Eraser']
+      stroke @viewport/canvas 9,11 15,11
+      menu @file/export-as
+      wait 400
+      menu @file/quit
+    checks:
+      - id: imported-then-erased
+        kind: canvas
+        canvas: 60000
+        proves: [cap:journey.png-flat]
+        because: the imported PNG shows the filled rectangle, and the eraser removes pixels from it
+        assert:
+          - set: [{at: [6, 5], rgba: "333333ff"}, {at: [22, 17], rgba: "333333ff"}]
+          - transparent: [[9, 11], [15, 11]]
+      - id: png-after
+        kind: file
+        path: flat.png
+        decoder: png
+        proves: [cap:journey.png-flat]
+        because: the PNG written after the edit has the erased pixels transparent and the rest of the rectangle intact
+        assert:
+          - transparent: [[9, 11], [12, 11], [15, 11]]
+          - set: [{at: [6, 5], rgba: "333333ff"}, {at: [22, 17], rgba: "333333ff"}]

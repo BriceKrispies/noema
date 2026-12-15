@@ -1,0 +1,26 @@
+- id: DEF-ASE-R9-602
+  status: open
+  confirm_note: "Reopened: only BrushName.0 is annotated (brushes.md line 102, AC-ASE-045.5, TEST-ASE-022). The layer-name and tag-name categories still have no #[user_authored] field; that part is deferred to DEF-ASE-R10-405 (open). The deficiency's required resolution covers each layer name and tag name field, so REQ-SEC-035 / AC-SEC-035.1 still lack an annotated field for those categories."
+  resolution_evidence: "editor/aseprite/brushes.md: type:BrushName field 0 carries #[user_authored] (the only free-text field of part A); new AC-ASE-045.5 (registry key user_authored lists BrushName.0 and no other part A field) under REQ-ASE-045; TEST-ASE-022 now verifies AC-ASE-045.5 with a registry-reading static-analysis check. Layer and tag name fields are types of structure/types.md (ASE part C, outside part A); raised as DEF-ASE-R10-405."
+  resolved_by: conv-r10-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R7-663
+  status: open
+  confirm_note: "Reopened: the partition row now lists ADR-1158 and the REQ-ASE-053, AC-ASE-053.1 and TEST-ASE-075 citations are corrected, but the contradiction remains. decisions/ADR-0489.md item 1 still calls Tiled Mode UI viewport state and consequence 2 still forbids any tiled setting on part A identifiers, with no amendment note pointing to ADR-1152 or ADR-1158 (DEF-ASE-R9-435, open). The required statement in ADR-0489 is missing, so an implementer still cannot tell whether the tiled setting is a part A command."
+  resolution_evidence: "editor/aseprite/_interfaces.md partition table: ADR-1158 is now listed in the part A row (0450-0456, 0471-0472, 0489, 1156, 1158), ADR-1152 and the other overflow numbers 1150-1155 and 1157 in the part D row, so the false claim of R9 is gone; REQ-ASE-053, AC-ASE-053.1, TEST-ASE-075 and the matrix row of editor/aseprite/parity/part-a.md already cite ADR-0489, ADR-1152 and ADR-1158. The status note inside ADR-0489 is a decisions/ file outside part A and stays with DEF-ASE-R9-435 (open)."
+  resolved_by: conv-r10-ase-a
+  reviewed_by: ""
+- id: DEF-ASE-R10-405
+  documents: [editor/aseprite/structure/types.md, editor/aseprite/structure/layers.md, editor/aseprite/structure/tags.md]
+  description: Layer and tag name fields (LayerName, TagName, and the slice and sprite name types) carry user-typed text but their type definitions in structure/types.md have no #[user_authored] attribute, so the generated registry lists nothing under user_authored for the layer-name and tag-name categories of REQ-SEC-035 (DEF-ASE-R9-602). Part A annotated its own BrushName only.
+  severity: medium
+  subsystem: ASE
+  required_resolution: Part C annotates the name fields of LayerName, TagName, SliceName and SpriteName in structure/types.md with #[user_authored] (data-model/annotations.md sections 1 and 2), adds an AC that the registry lists them under user_authored, and names it in a TEST Verifies field.
+  raised_by: conv-r10-ase-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ASE-R6-421
+  status: open
+  confirm_note: "not handled"

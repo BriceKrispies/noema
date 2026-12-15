@@ -1,0 +1,198 @@
+- id: DEF-UI-R7-600
+  documents: "spec/frontend/workspaces/pixel-edit.md section 3; spec/frontend/mockups/index.md section 3.1"
+  description: |
+    pixel-edit.md section 3 states "This is 23 buttons plus the Tile draw button" and then "The strip always has 24 buttons." The enumerated list in the same section yields 23 items including Tile draw, so the count of tool strip buttons is stated two ways and the enumeration does not produce 24. mockups/index.md section 3.1 callout 2 repeats "Tool strip (24 buttons, active tool highlighted)". An implementer cannot tell whether the strip has 23 or 24 entries, and the golden oracle depends on it.
+  severity: high
+  subsystem: UI
+  required_resolution: State a single button count for the pixel-edit tool strip, make the enumerated list produce that count (add or remove the missing entry explicitly), and make the mockup callout 2 text match.
+  raised_by: final-r7-ui-workspaces
+  status: open
+  resolution_evidence: |
+    The strip has 23 buttons, one per entry of the enumerated list (Tile draw included, separators excluded). Changed: spec/frontend/workspaces/pixel-edit.md section 3 (the two "24" statements replaced by 23 and the list count stated), REQ-UI-661 statement and AC-UI-661.1 (24 changed to 23 in both states). Changed: spec/frontend/mockups/index.md section 3.1 callout 2 ("23 buttons"). Changed: spec/frontend/mockups/pixel-edit.svg tool strip redrawn with 23 buttons (Tile draw at its slot after Slice, disabled tone).
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: ""
+  confirm_note: |
+    Reopened by verify-r7-ui-workspaces. pixel-edit.md AC-UI-669.1 still reads "the tool strip ... shows all its buttons (23, or 24 with a tilemap layer)", which contradicts section 3 and AC-UI-661.1 (23 buttons in both states; Tile draw is disabled, not added). The 23 count is otherwise consistent in section 3, REQ-UI-661, mockups/index.md section 3.1 callout 2 and pixel-edit.svg (23 button rects counted).
+
+- id: DEF-UI-R7-601
+  documents: "spec/frontend/workspaces/index.md section 9 step 1 and section 14; spec/frontend/application-shell/commands-queries.md (err:workspace.layout_panel_unknown)"
+  description: |
+    Three statements disagree on a tree that names an unregistered panel id. index.md section 9 step 1 says "A tree naming an unregistered id fails." index.md section 14 says "The panel id is dropped from the tree; the tab group keeps its other tabs." commands-queries.md defines err:workspace.layout_panel_unknown as "is repaired to its registry default placement and this code is posted as a warning notification on load." A load of a saved workspace containing an unknown id therefore has three outcomes: fail, drop, or repair.
+  severity: high
+  subsystem: UI
+  required_resolution: Choose one behaviour for an unregistered panel id on load, state it identically in index.md sections 9 and 14 and in the error definition, and make the code (error or warning) match that behaviour.
+  raised_by: final-r7-ui-workspaces
+  status: open
+  resolution_evidence: |
+    Behaviour chosen: an unregistered id is not a validation failure; it is removed from the tree, its tab group keeps its other tabs, an emptied group is removed, and err:workspace.layout_panel_unknown is posted as a Warning on load; steps 2 to 5 then run on the repaired tree. Changed: spec/frontend/workspaces/index.md section 9 step 1 and section 14 (bullet on a saved or imported layout naming an unregistered id). The shell's error definition (application-shell/commands-queries.md, row err:workspace.layout_panel_unknown) still says "repaired to its registry default placement", which is not the rule above; that owner change is raised as DEF-UI-R7-950.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: ""
+  confirm_note: |
+    Reopened by verify-r7-ui-workspaces. The index.md sections 9 and 14 wording now agrees, but the shell's err:workspace.layout_panel_unknown row (application-shell/commands-queries.md) still says the panel "is repaired to its registry default placement", and workspaces-presets.md section 2.0b says "default". The third statement still contradicts the workspace rule, as the required resolution demands identical wording in the error definition. Tracked as open DEF-UI-R7-950.
+
+- id: DEF-UI-R7-602
+  documents: "spec/frontend/workspaces/criteria.md AC-UI-655.1; each spec/frontend/workspaces/<name>.md"
+  description: |
+    AC-UI-655.1 has the criterion "Each workspace document states its N." No workspace document contains a statement of N, so the criterion cannot pass for any of the twelve documents. N is not defined by the criterion text, so the implementer cannot tell what value or sentence to write.
+  severity: medium
+  subsystem: UI
+  required_resolution: Define N in AC-UI-655.1 (the quantity and where it is stated) and add the statement to each of the twelve workspace documents, or remove the criterion.
+  raised_by: final-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    spec/frontend/workspaces/criteria.md AC-UI-655.1 now defines N = 4 + S + G: the 4 are the menu bar, tool-options bar, viewport (DOC group) and status bar; S is 1 when the workspace's task_tools (index.md section 6) is non-empty and 0 otherwise; G is the number of tab groups of preset(id) other than the DOC group. The sentence "Each workspace document states its N." is removed, so no workspace document has to state it; N is computed from the preset and the task tools.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: verify-r7-ui-workspaces
+
+- id: DEF-UI-R7-603
+  documents: "spec/frontend/workspaces/procedural-synthesis.md section 7; spec/frontend/workspaces/criteria.md AC-UI-671.2"
+  description: |
+    procedural-synthesis.md section 7 and AC-UI-671.2 describe the debounce timer differently. AC-UI-671.2 requires "one Effect::Timer request at the first commit" and that "the request's Tick at 250 ms after the last commit" fires the evaluation. Section 7's behaviour is not consistent with a single request issued at the first commit (it describes a restart on each commit), so an implementer cannot know whether a new request is issued per commit or only once, and the acceptance test cannot be satisfied by both.
+  severity: medium
+  subsystem: UI
+  required_resolution: Make section 7 and AC-UI-671.2 describe the same timer protocol (number of Effect::Timer requests, when each is issued, and when the Tick is delivered relative to the last commit), using the ARCH timer model.
+  raised_by: final-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    spec/frontend/workspaces/procedural-synthesis.md section 7 (auto-evaluate bullet) and AC-UI-671.2 now use one protocol, the ARCH keyed-timer model of architecture/commands.md section 5: each Dirty commit is a transaction with cmd:app.timer_set for key ui.eval.<instance id> and due = issued_at + 250 ms, which replaces the previous timer of that instance; finalisation emits Effect::Timer(WakeAt) for every change of the armed wake; the Tick that fires the timer starts one job. AC-UI-671.2 gives the test: commits at 0, 100 and 200 ms, WakeAt requests at 250, 350 and 450 ms, the one job at the Tick with now = 450 ms. spec/frontend/workspaces/index.md section 18 (nudge burst timer) is aligned to the same model as ui.nudge_burst. The tick subscriber ui.pending_eval is raised as DEF-ARCH-R7-952.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: verify-r7-ui-workspaces
+
+- id: DEF-UI-R7-604
+  documents: "spec/frontend/workspaces/scene-composition.md sections 4 and 7.2; spec/architecture/rulings-r1.md R3.2"
+  description: |
+    rulings-r1 R3.2 withdraws the ScatterKey identifier for a DerivationKey whose root is a ScatterRule. scene-composition.md section 4 still says the UI "paints a ScatterKey-addressed override", and section 7.2 says the panel "collects the ScatterKeys of members". Both use the withdrawn identifier, so the workspace cannot be built against the ruling.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace ScatterKey in scene-composition.md sections 4 and 7.2 with the identifier R3.2 defines for scatter members (DerivationKey), and confirm no other UI workspace document uses ScatterKey.
+  raised_by: final-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    spec/frontend/workspaces/scene-composition.md: the scatter brush bullet (section 4) now reads DerivationKey-addressed override, a DerivationKey whose root is ScatterRule(id) (rulings-r1 R3.2); the brush-stroke bullet (section 7.2) collects the DerivationKeys with root ScatterRule. spec/frontend/mockups/scene-composition.svg overrides annotation changed to DerivationKey records with a ScatterRule root. A search of spec/frontend/workspaces and spec/frontend/mockups finds no ScatterKey.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: verify-r7-ui-workspaces
+
+- id: DEF-UI-R7-605
+  documents: "spec/frontend/workspaces/physics-experimentation.md section 6; spec/physics/commands.md (sim.init, sim.play, sim.pause, sim.stop, sim.record_start, sim.replay); spec/physics/errors.md (err:sim.running)"
+  description: |
+    The description-edit row of physics-experimentation.md section 6 reads "any | description edit | Stale when the edit is accepted in Ready or Paused". The sandbox has no Ready state: physics/commands.md defines session modes Running and Paused, with Stopped as the absence of a session. The row also gives no behaviour for a description edit while Recording or Replaying, and physics/errors.md refuses description edits with err:sim.running while Running. The Stale transition therefore cannot be implemented as written and two live states are undefined.
+  severity: medium
+  subsystem: UI
+  required_resolution: Replace "Ready" with the physics session state names, state the outcome of a description edit in every state (Paused, Running, Recording, Replaying, Stopped), and reference the err:sim.running refusal where it applies.
+  raised_by: final-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    spec/frontend/workspaces/physics-experimentation.md section 6: the states are the physics session modes Stopped, Paused and Running (physics/sim-state.md section 6.1), with the flags Recording and Stale and the job state Replaying; "Ready" is removed from the table, from the sandbox-configuration bullet (section 4), from the walkthrough step 2 (section 12) and from the step-rate criterion (section 13, the state is now Paused). The description-edit rows give the outcome per state: Paused gives Stale with one entry; Stopped gives no state change; Recording is refused with err:sim.recording_active; Replaying is refused with err:sim.job_active; Running is refused with err:sim.running. The workspace disables the control in each refused state and issues no command.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: verify-r7-ui-workspaces
+
+- id: DEF-UI-R7-606
+  documents: "spec/frontend/workspaces/scene-composition.md section 9; spec/frontend/workspaces/geometry-editing.md (gizmo mode keys)"
+  description: |
+    scene-composition.md section 9 says "Q, W, E, R switch to Select, Move, Rotate, Scale", so Move is W and Scale is R. geometry-editing.md says "G, R, S set the gizmo mode to Move, Rotate, Scale", so Move is G, Rotate is R and Scale is S. The same viewport gizmo therefore has different key bindings in two workspaces.
+  severity: low
+  subsystem: UI
+  required_resolution: Define one key mapping for the viewport gizmo modes in the shared rules and have each workspace document cite it, or state the per-workspace difference explicitly.
+  raised_by: final-r7-ui-workspaces
+  status: open
+  resolution_evidence: |
+    spec/frontend/workspaces/shared-rules.md gains the section "Viewport gizmo keys": W sets Move, E Rotate and R Scale (viewport/commands.md element panel.viewport.gizmo_mode; ADR-0976), applied only while the active tool is Select, Pan or Zoom. spec/frontend/workspaces/scene-composition.md section 9 now reads Q switches to Select; W, E and R set the gizmo mode. spec/frontend/workspaces/geometry-editing.md toolbar text, the gizmo row of its event table and its keyboard paragraph now read W, E and R; G and S are no longer gizmo keys.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: ""
+  confirm_note: |
+    Reopened by verify-r7-ui-workspaces. shared-rules.md "Viewport gizmo keys" limits W, E and R to the Select, Pan and Zoom active tools, but geometry-editing.md (toolbar text, gizmo row, keyboard paragraph) and scene-composition.md section 9 state that W, E and R set the gizmo mode without that condition. While a drawing tool such as Extrude or Add triangle is active the workspaces disagree about the same key. The per-workspace statements must carry the shared condition, or the condition must be dropped from shared-rules.md.
+
+- id: DEF-UI-R7-607
+  documents: "spec/frontend/workspaces/animation.md section 9; spec/frontend/workspaces/criteria.md AC-UI-718.2"
+  description: |
+    animation.md section 9 and AC-UI-718.2 use the symbol D, which is not defined in animation.md, in the workspace index, or in the interfaces file. The criterion cannot be evaluated without knowing what D denotes (a duration, a count, or a constant).
+  severity: low
+  subsystem: UI
+  required_resolution: Define D where it is first used (name, unit and value or source) or replace it with the named constant it stands for.
+  raised_by: final-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    spec/frontend/workspaces/animation.md (the Left and Right key paragraph) defines D as the duration of the edited clip, the duration field of type:Clip (animation/clip-commands.md, a TimeUs value in microseconds). AC-UI-718.2 now fixes D with the clip duration 400000 us, so Right with the playhead at 300000 us moves it to 400000 us.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: verify-r7-ui-workspaces
+
+- id: DEF-UI-R5-722
+  documents: "spec/frontend/mockups/*.svg (twelve files); spec/frontend/mockups/index.md section 1a"
+  description: |
+    Routing item from round 5 (open). The twelve SVG mockups must match the rectangle tables of their workspace documents section 2. The routing text gives Compact figures (bars 24, 28 and 22; work area 1880 x 1006 at y 52) and asks for the exception sentence of mockups/index.md section 1a to be removed. Neither matches the current documents: the tables and application-shell/types.md section 9.1a use bars 24, 32 and 24 and the work area 1880 x 1000 at y 56, and the text of section 1a contains no exception sentence.
+  severity: medium
+  subsystem: UI
+  required_resolution: Redraw each SVG at 1920 x 1080 from the 1920 column of its section 2 table, with the Document group strip and the preset tab labels, and state in section 1a the reference figures used.
+  raised_by: fixer-r7-ui-workspaces
+  status: open
+  resolution_evidence: |
+    Partial. spec/frontend/mockups/pixel-edit.svg tool strip redrawn with 23 buttons (see DEF-UI-R7-600). Not done in this round: the other eleven SVGs were not redrawn or measured against their tables. The reference figures of section 1a were confirmed against the tables and types.md section 9.1a (24, 32, 24; 1880 x 1000 at y 56), so the routing's Compact figures were not applied. mockups/index.md section 1a has no exception sentence to remove. The bracketed round-6 note is done: spec/frontend/workspaces/mcp-activity.md (the sessions tab strip sentence) now names the registry titles "Agent sessions | MCP operations", which mcp-activity.svg already draws.
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R6-660
+  documents: "spec/frontend/workspaces/art-direction.md section 4, 5, 8 and 13; spec/frontend/panels/pattern-editor.md"
+  description: |
+    Routing item from round 6. The art direction workspace describes no pattern editing surface, although cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune name the pattern editor (scope This document, action Use library pattern). The workspace lists no ui:panel.pattern_editor or ui:panel.pattern and no event rows for the commands.
+  severity: medium
+  subsystem: UI
+  required_resolution: In art-direction.md sections 4 and 8 add the pattern editor (ui:panel.pattern_editor with ui:panel.pattern), with the scope control and the action Use library pattern, mapped to cmd:material.pattern_update, cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune, with an acceptance criterion of verification ui-interaction that cites AC-UI-873.1.
+  raised_by: fixer-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    spec/frontend/workspaces/art-direction.md section 4: new bullet for ui:panel.pattern_editor with ui:panel.pattern, the scope control (Library or This document), the action Use library pattern, and the panel document reference (REQ-UI-873, AC-UI-873.1). Section 5 unchanged in structure. Section 8: three rows for the pattern field commits and Use library pattern, mapped to cmd:material.pattern_update, cmd:artdir.set_pattern_tune and cmd:artdir.clear_pattern_tune. Section 13: AC-UI-757.2 (verification ui-interaction, class exact) citing AC-UI-873.1. Placement: preset(material_palette) places the pattern editor and preset(art_direction) does not; the floating-open rule and the placement question are raised as DEF-UI-R7-951.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: verify-r7-ui-workspaces
+
+- id: DEF-UI-R6-632
+  documents: "spec/frontend/workspaces/export-compilation.md section 1 and 2; spec/frontend/workspaces/_interfaces.md section 1.1"
+  description: |
+    Routing item from round 6. export-compilation.md did not match preset(export_compilation): it named the Document group, the lower centre group and the package and validate sections in a form that differed from the preset, and _interfaces.md still reproduced the alias table that rulings-r1 R10.4 removes. Neither file stated the sub-element form ui:control.<panel>.<name>.
+  severity: medium
+  subsystem: UI
+  required_resolution: Rewrite the group list and the rectangle rows of export-compilation.md section 2 to the preset (Document group body is the viewport only; package and validate are controls of ui:panel.export_settings), delete the alias table in workspaces/_interfaces.md or state it as a reading aid no document may write, and state in both files that sub-elements are ui:control.<panel>.<name> ids defined once in the panel document.
+  raised_by: fixer-r7-ui-workspaces
+  status: resolved
+  resolution_evidence: |
+    spec/frontend/workspaces/export-compilation.md: section 2 group list and rectangles match preset(export_compilation) (Document group holds ui:panel.viewport alone; lower centre group holds ui:panel.jobs and ui:panel.performance; package and validate are ui:control.export_settings.package and ui:control.export_settings.validate); section 1 states that sub-elements are ui:control.<panel>.<name> ids defined once in the panel document. spec/frontend/workspaces/_interfaces.md section 1.1: the alias table is deleted (R10.4) and the sub-element form is stated.
+  resolved_by: fixer-r7-ui-workspaces
+  reviewed_by: verify-r7-ui-workspaces
+
+- id: DEF-UI-R7-950
+  documents: "spec/frontend/application-shell/commands-queries.md (err:workspace.layout_panel_unknown row); spec/frontend/application-shell/workspaces-presets.md (repair note in section 2.0b); spec/frontend/workspaces/index.md sections 9 and 14"
+  description: |
+    workspaces/index.md now defines the one load behaviour for an unregistered panel id: the id is removed from the tree, the tab group keeps its other tabs, and err:workspace.layout_panel_unknown is posted as a Warning. The shell's error definition says the panel "is repaired to its registry default placement", which has no meaning for an id that is not in the registry, and the shell note at workspaces-presets.md section 2.0b says "default". The two wordings differ from the workspace rule.
+  severity: medium
+  subsystem: UI
+  required_resolution: Reword err:workspace.layout_panel_unknown and the workspaces-presets.md note to the removal rule of workspaces/index.md section 9 step 1, or change index.md to the shell's wording and define the default placement; state the result identically in all three places.
+  raised_by: fixer-r7-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R7-951
+  documents: "spec/frontend/application-shell/workspaces-presets.md (preset art_direction, section 2.0b); spec/frontend/workspaces/art-direction.md section 4"
+  description: |
+    preset(art_direction) places neither ui:panel.pattern_editor nor ui:panel.pattern, although the art direction workspace edits patterns through the pattern editor. preset(material_palette) places ui:panel.pattern_editor. Until the preset decides, art-direction.md opens both panels with cmd:panel.open as floating panels, because a workspace document may not define a second tree.
+  severity: medium
+  subsystem: UI
+  required_resolution: Decide whether preset(art_direction) places ui:panel.pattern_editor and ui:panel.pattern. If it does, change the preset and remove the floating-open sentence of art-direction.md section 4; if it does not, state in the preset that these panels are opened by cmd:panel.open.
+  raised_by: fixer-r7-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-952
+  documents: "spec/architecture/state-model.md section 2.4; spec/architecture/commands.md section 5 (cmd:app.tick, TICK_SUBSCRIBERS); spec/frontend/workspaces/procedural-synthesis.md section 7; spec/frontend/workspaces/index.md section 18"
+  description: |
+    The workspace debounce and the nudge burst use keyed timers ui.eval.<instance id> and ui.nudge_burst, set by cmd:app.timer_set, and a tick subscriber named ui.pending_eval that starts the held job when its timer fires. The TICK_SUBSCRIBERS registry as written names no UI subscriber, and the registry is sorted by name with no duplicates (ADR-0116). The workspace takes the due time from the commit's issued_at, which contracts section 8 allows for scheduling only. The key ui.eval.<instance id> must also be a valid TimerKey (`[a-z0-9][a-z0-9._-]{0,63}`, architecture/commands.md), while the text form of an id is Crockford base32 (identifiers.md, contracts section 6.1); ARCH must state how an instance id enters a timer key.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: Register ui.pending_eval as a TickSubscriber under ADR-0116 (or name the owner that registers it), confirm that issued_at-based due times for keyed timers are scheduling under contracts section 8, and state where the nudge subscriber, if separate, is registered.
+  raised_by: fixer-r7-ui-workspaces
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

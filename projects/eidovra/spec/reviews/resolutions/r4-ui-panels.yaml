@@ -1,0 +1,98 @@
+# Round-4 resolutions for area UI, panels (frontend/panels/). Written by conv-r4-ui-panels only.
+# Each entry records one deficiency from the registry handled in this round, or a new deficiency raised for another
+# owner (full entry per identifiers.md section 7). Deficiencies in reviews/deficiencies/ are not edited here.
+
+- id: DEF-UI-R3-463
+  status: resolved
+  resolution_evidence: "frontend/panels/scene-hierarchy.md: the Light objects row of the controls table (line 65) names cmd:scene.object_add with SceneObjectKind::Light, cmd:scene.object_update, cmd:scene.object_move and cmd:scene.object_delete, and now cites SelectionScope::AllLights (ADR-0138) for selecting all lights. No cmd:scene.set_lights remains in frontend/panels/. The UI validator reports no error for scene-hierarchy.md."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: confirm-r4-ui-panels
+
+- id: DEF-UI-R3-704
+  status: resolved
+  resolution_evidence: "frontend/panels/scene-hierarchy.md: cmd:scene.set_lights replaced by the scene-object commands of rulings-r1 R9.1 (cmd:scene.object_add, cmd:scene.object_update, cmd:scene.object_move, cmd:scene.object_delete) and the select-all-lights action cites SelectionScope::AllLights. The same wording appears in frontend/panels/lights.md (new, REQ-UI-822, REQ-UI-823)."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: confirm-r4-ui-panels
+
+- id: DEF-UI-R2-971
+  status: resolved
+  resolution_evidence: "frontend/panels/_interfaces.md item 5 records the choice: agent_activity is ui:panel.mcp_operations; new_sprite has no panel row, the new-sprite modal is opened by the menu row ui:menu.file.new_sprite (defined in frontend/application-shell/menus-file-edit-view-image-layer-select.md) and is documented in frontend/panels/project-explorer.md under the heading 'New sprite modal (opened by ui:menu.file.new_sprite)'. ui:panel.new_sprite is withdrawn in frontend/panels/index.md, _interfaces.md, common.md (section 1 rules), project-explorer.md. No cmd:light.* reference remains in frontend/panels/ or frontend/workspaces/. Lights content is ui:panel.lights (frontend/panels/lights.md) with cmd:artdir.set_light for the key light. Cross-area references to the withdrawn id are raised as DEF-ASE-R4-720 and DEF-SCN-R4-720."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: confirm-r4-ui-panels
+
+- id: DEF-UI-R3-620
+  status: resolved
+  resolution_evidence: "One panel document per registry row without a panel document, each following common.md section 1.1 with its PanelKind variant (common.md section 1 enum, ALL = 61): frontend/panels/agent-sessions.md (AgentSessions), agent-permissions.md (AgentPermissions), animation-layers.md (AnimationLayers), animation-states.md (AnimationStates), art-metrics.md (ArtMetrics), biomes.md (Biomes), colour.md (Color, ui:panel.color), diagnostics-capabilities.md (Diagnostics, ui:panel.diagnostics; shows CAP-PLAT-PEN, CAP-PLAT-PEN-TILT and CAP-PLAT-PEN-ERASER, separate from diagnostics.md), document-overrides.md (DocumentOverrides), force-fields.md (ForceFields), generator-source.md (GeneratorSource), lights.md (Lights), palette-remap.md (PaletteRemap), palette-usage.md (PaletteUsage), patterns.md (Pattern, ui:panel.pattern), pattern-editor.md (PatternEditor), physics-bodies.md (PhysicsBodies), projection.md (Projection), colour-ramps.md (Ramps, ui:panel.ramps), reference-scenes.md (ReferenceScenes), scatter-rules.md (ScatterRules), sim-controls.md (SimControls), sim-timeline.md (SimTimeline), skin-weights.md (SkinWeights), surface-inspector.md (SurfaceInspector), tool-options.md (ToolOptions), variation-set.md (VariationSet), variations.md (Variations). Requirements REQ-UI-800 to REQ-UI-855 with ACs and TESTs. Registry rows that were added later by the shell and name panels/ as their behaviour owner are also covered: scene-settings.md (SceneSettings), depth-layers.md (DepthLayers), preview.md (Preview), REQ-UI-859 to REQ-UI-864. The registry is not edited by this file set."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: confirm-r4-ui-panels
+
+- id: DEF-UI-R3-625
+  status: resolved
+  resolution_evidence: "frontend/panels/export-settings.md: Write flow step 5 (refusal): err:permission.path_refused shows the notification of application-shell/commands-queries.md section 6, pending_export is cleared as cmd:ui.export_cancel does, the Write button returns to its initial state, and no picker state survives the refusal; States table row 'Destination refused' (the compiled package stays compiled). Refers to SEC rule F-SEC-08 and cmd:ui.export_pick_destination."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: confirm-r4-ui-panels
+
+- id: DEF-UI-R2-280
+  status: resolved
+  resolution_evidence: "frontend/panels/palettes.md: Remove row of the controls table, the Remove dialog and REQ-UI-387 / AC-UI-387.1 now read the refusal details as index and count (err:palette.entry_in_use with details index and count, matching raster/palette.md cmd:palette.remove and raster/errors.md RasError::PaletteEntryInUse). The err:palette.index_in_use spelling is absent from frontend/panels/. frontend/panels/_interfaces.md row C-25 names err:palette.entry_in_use with details.index and details.count. The remap form is frontend/panels/palette-remap.md (REQ-UI-824, REQ-UI-825)."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: confirm-r4-ui-panels
+
+- id: DEF-UI-R3-500
+  status: resolved
+  resolution_evidence: "frontend/panels/mcp-operations.md (ui:panel.mcp_operations): the status read is qry:agent.bridge (type BridgeState), the pairing actions are cmd:agent.pair_browser and cmd:agent.unpair_browser, and both controls are enabled only for the user actor (rows Pair browser and Unpair of the controls table). No host action that is not a command remains; the endpoint comes from the boundary-status channel (_interfaces.md C-28), which is a read."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: confirm-r4-ui-panels
+
+- id: DEF-UI-R3-818
+  status: open
+  confirm_note: "Reopened: the controls, their commands and REQ-UI-856 to 858 are present in frontend/panels/render-bindings.md, but the deficiency requires each control's identifier to be in the panel registry, and application-shell/panel-registry.md has no row for ui:panel.render_bindings (the panel file itself says 'no registry row yet'). The menu identifier ui:menu.render.render_canonical is also undefined. Both are the open item DEF-UI-R4-720; this entry closes when that item is resolved."
+  resolution_evidence: "frontend/panels/render-bindings.md (new): the controls are the table-row identifiers ui:panel.render_bindings.add (cmd:render.binding_create), ui:panel.render_bindings.edit (cmd:render.binding_update), ui:panel.render_bindings.delete (cmd:render.binding_delete) and ui:panel.render_bindings.canonical (cmd:render.canonical); reads are qry:render.cache_status, qry:render.source_bounds and qry:render.inspect_pixel; REQ-UI-856 to REQ-UI-858. The registry row for the parent panel and the menu identifier ui:menu.render.render_canonical are not in frontend/panels/ (registry and menus are the shell's); they are raised as DEF-UI-R4-720."
+  resolved_by: conv-r4-ui-panels
+  reviewed_by: ""
+
+- id: DEF-UI-R4-720
+  documents:
+  - frontend/application-shell/panel-registry.md
+  - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+  - frontend/panels/render-bindings.md
+  description: "The render bindings controls of frontend/panels/render-bindings.md (ui:panel.render_bindings.add, .edit, .delete and .canonical, resolving DEF-UI-R3-818) need a parent panel row in the registry, and the canonical render menu entry ui:menu.render.render_canonical is named by the render menu but has no definition."
+  severity: medium
+  subsystem: UI
+  required_resolution: "Add the registry row ui:panel.render_bindings (title Render bindings, right, dockable, requires document, behaviour in panels/ (render bindings), owner frontend/panels/render-bindings.md) to panel-registry.md section 1, and add the table-row definition of ui:menu.render.render_canonical to the menus file, sending cmd:render.canonical for the focused binding. Then give the heading of frontend/panels/render-bindings.md the registry identifier and add PanelKind::RenderBindings to frontend/panels/common.md section 1."
+  raised_by: conv-r4-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ASE-R4-720
+  documents:
+  - editor/aseprite/structure/sprite.md
+  - editor/aseprite/structure/_interfaces.md
+  description: "UI withdrew the panel identifier ui:panel.new_sprite (frontend/panels/project-explorer.md; registry rule panel-registry.md section 1.2). The new-sprite modal is opened by ui:menu.file.new_sprite. sprite.md line 20 and _interfaces.md line 56 still cite ui:panel.new_sprite, which the validator now reports as an undefined reference."
+  severity: high
+  subsystem: ASE
+  required_resolution: "Replace ui:panel.new_sprite with ui:menu.file.new_sprite in both files (the menu row is defined in frontend/application-shell/menus-file-edit-view-image-layer-select.md). Re-run python tools/specval.py --check."
+  raised_by: conv-r4-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-SCN-R4-720
+  documents:
+  - reference-scenarios/SCN-04-traditional-pixel-art.md
+  description: "UI withdrew the panel identifier ui:panel.new_sprite (frontend/panels/project-explorer.md). SCN-04 line 49 still cites it, and the validator now reports it as an undefined reference."
+  severity: high
+  subsystem: SCN
+  required_resolution: "Replace ui:panel.new_sprite with ui:menu.file.new_sprite at line 49 of reference-scenarios/SCN-04-traditional-pixel-art.md. Re-run python tools/specval.py --check."
+  raised_by: conv-r4-ui-panels
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-UI-R2-912
+  status: open
+  confirm_note: "not handled"

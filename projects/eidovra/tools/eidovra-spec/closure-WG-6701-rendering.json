@@ -1,0 +1,344 @@
+{
+ "name": "WG-6701-rendering",
+ "task": "WG-6701",
+ "description": "cmd:/qry: units of the rendering commands and art-direction command files, with their numeric blocks and generators.",
+ "decision_tables": [
+  "cmd:camera.set",
+  "cmd:camera.set_zoom",
+  "cmd:camera.pan",
+  "cmd:camera.snap_target",
+  "cmd:camera.reset",
+  "cmd:render.binding_create",
+  "cmd:render.binding_update",
+  "cmd:render.binding_delete",
+  "cmd:render.canonical",
+  "cmd:render.request_preview",
+  "qry:render.inspect_pixel",
+  "qry:render.cache_status",
+  "qry:render.pass_timings",
+  "qry:render.source_bounds",
+  "qry:camera.get",
+  "cmd:artdir.apply_preset",
+  "cmd:artdir.set_pixels_per_metre",
+  "cmd:artdir.set_projection",
+  "cmd:artdir.set_palette",
+  "cmd:artdir.ramp_create",
+  "cmd:artdir.ramp_derive",
+  "cmd:artdir.ramp_update",
+  "cmd:artdir.ramp_remove",
+  "cmd:artdir.set_family_ramp",
+  "cmd:artdir.set_shading",
+  "cmd:artdir.set_light",
+  "cmd:artdir.set_dither",
+  "cmd:artdir.set_outline",
+  "cmd:artdir.set_atmosphere",
+  "cmd:artdir.set_detail",
+  "cmd:artdir.set_scale",
+  "cmd:artdir.set_constraints",
+  "cmd:artdir.override_create",
+  "cmd:artdir.override_remove",
+  "cmd:artdir.check_render",
+  "cmd:artdir.golden_regenerate",
+  "qry:artdir.effective",
+  "qry:artdir.key_light",
+  "qry:artdir.report",
+  "qry:artdir.golden_status",
+  "cmd:material.create",
+  "cmd:material.update",
+  "cmd:material.remove",
+  "cmd:material.assign",
+  "cmd:material.pattern_create",
+  "cmd:material.pattern_update",
+  "cmd:material.pattern_remove",
+  "qry:material.list",
+  "qry:material.get",
+  "qry:material.sample_pattern",
+  "cmd:artdir.set_pattern_tune",
+  "cmd:artdir.clear_pattern_tune"
+ ],
+ "behaviour_fields": {
+  "cmd:camera.set": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:camera.set_zoom": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:camera.pan": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:camera.snap_target": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:camera.reset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:render.binding_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:render.binding_update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:render.binding_delete": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:render.canonical": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:render.request_preview": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:render.inspect_pixel": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:render.cache_status": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:render.pass_timings": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:render.source_bounds": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:camera.get": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:artdir.apply_preset": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_pixels_per_metre": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_projection": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_palette": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.ramp_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.ramp_derive": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.ramp_update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.ramp_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_family_ramp": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_shading": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_light": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_dither": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_outline": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_atmosphere": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_detail": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_scale": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.set_constraints": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.override_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.override_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.check_render": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.golden_regenerate": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:artdir.effective": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:artdir.key_light": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:artdir.report": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:artdir.golden_status": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:material.create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:material.update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:material.remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:material.assign": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:material.pattern_create": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:material.pattern_update": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:material.pattern_remove": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "qry:material.list": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:material.get": [
+   "Gating",
+   "Limits"
+  ],
+  "qry:material.sample_pattern": [
+   "Gating",
+   "Limits"
+  ],
+  "cmd:artdir.set_pattern_tune": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ],
+  "cmd:artdir.clear_pattern_tune": [
+   "Gating",
+   "Effects",
+   "Limits"
+  ]
+ },
+ "text_tables": [],
+ "blocks": [
+  "pixel.metric_fixed",
+  "pixel.shade_value",
+  "pixel.quantize",
+  "pixel.bayer",
+  "pixel.atmosphere",
+  "pixel.outline",
+  "oklab.transfer",
+  "oklab.transform",
+  "oklab.gamut",
+  "pattern.lattice",
+  "pattern.sample",
+  "render.accessors",
+  "camera.validate",
+  "camera.zoom",
+  "camera.pan",
+  "gen.CameraPan",
+  "camera.default",
+  "render.binding_value",
+  "render.cache_rows",
+  "render.source_bounds",
+  "artdir.scope",
+  "artdir.palette_set",
+  "artdir.ramp_create",
+  "artdir.ramp_update",
+  "artdir.golden_status",
+  "material.library",
+  "material.list",
+  "material.sample_grid"
+ ],
+ "generators": {
+  "cmd:camera.pan": "gen.CameraPan"
+ },
+ "kernel_images": []
+}

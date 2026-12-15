@@ -1,0 +1,27 @@
+Round-8 convergence work list for 'ani' (area ANI; files animation/).
+
+## A. Validator errors in your files
+- none
+
+## B. Open deficiencies assigned to you (3), most severe first
+- DEF-ANI-R7-368 [medium] docs=['animation/clip-commands.md', 'animation/drivers.md', 'animation/limits.md']: cmd:clip.create_from_tag lists as Errors only err:clip.sprite_tag_invalid, err:clip.invalid_name and err:key.limit_exceeded, yet limits.md enforces MAX_CLIPS_PER_DOCUMENT in clip.create_from_tag (err:clip.limit_exceeded) and the clip duration of drivers.md section 5.2 (clip.duration = sum of frame durations) has no bound check. A tag whose expanded sequence has 65,536 frames of 65,535 ms has duration 4,294,901,760 us, above MAX_CLIP_DURATION_US (3,600,000,000), and the spec gives no error for it. contracts section 17 rule 4 requires every command to list its errors. || REQUIRED: Add err:clip.limit_exceeded (clips per document) and err:clip.duration_invalid (expanded duration above MAX_CLIP_DURATION_US) to the Errors of cmd:clip.create_from_tag, and state in drivers.md section 5.2 that the duration bound is checked before the clip is created.
+- DEF-ANI-R7-701 [medium] docs=['animation/drivers.md']: animation/drivers.md line 67 gives the code of AnimError::Seed(SeedError) as err:seed.invalid_key. ADR-0020 (ARCH) renames it to err:app.invalid_stream_key (rulings-r1 R7.8 gives ARCH no seed namespace). || REQUIRED: Replace err:seed.invalid_key by err:app.invalid_stream_key in animation/drivers.md and in any ANI test that names it.
+- DEF-ANI-R7-810 [medium] docs=['animation/retarget-onion-playback.md', 'animation/_interfaces.md', 'rigging/retarget-locomotion.md']: The rotation rule of clip.retarget in retarget-onion-playback.md section 1.1 turns a key value q into q ⊗ δ
+"renormalized to within 1e-12", and AC-ANI-049.2 says "renormalized, with | |q'| − 1 | <= 1e-12". RIG's rule
+(retarget-locomotion.md section 2.1, AC-RIG-051.5) is r_d = normalize(r_s ⊗ δ) with normalize(p) = p / sqrt(p · p),
+and δ = rest_delta(s) is canonicalised by canon (data-structures.md section 0). AC-RIG-051.5 requires bit-identical
+rotations between retarget_pose and clip.retarget, which holds only when ANI computes the same normalize(q ⊗ δ) with the
+same δ. "Renormalized to within 1e-12" leaves the bits unfixed. || REQUIRED: In retarget-onion-playback.md section 1.1 (Rotation row) and AC-ANI-049.2, replace "renormalized to within 1e-12" and
+"renormalized" by normalize(q ⊗ δ) as defined in retarget-locomotion.md section 2.1, with δ = rest_delta from RIG's
+RetargetMap. Keep the translation row as scale × rotate(conj(δ), v), with rotate as defined in retarget-locomotion.md
+section 2.1. State in AC-ANI-049.2 that the rotation equals RIG's retarget_pose rotation bit for bit.
+
+## C. New principal rulings (R11) — apply those naming your area
+## R11. Rulings after round 5
+
+| # | Ruling | Areas to update |
+|---|---|---|
+| R11.1 | **Gesture state lives in `UiState`** (DEF-UI-R3-680). `UiState.interaction` holds the viewport and panel gesture state machine, with default `Idle`. It is never persisted: it is not part of layouts or preferences. Keeping it in the core state makes gestures replayable and testable as data, which the functional core requires. ADR-0956's `UiTransient` is superseded on this point: the boundary keeps only raw platform handles (pointer capture tokens and IME composition handles), never a gesture state. `interactions/state-machines.md` section 1.3 and `viewport/_interfaces.md` name `UiState.interaction`. | UI |
+| R11.2 | **No local highlight sets** (DEF-UI-R3-664 item 1). Under R4.4 and R10.1, `SelectionTarget` covers every selectable kind, so panels never keep a local highlight set. ADR-0961's interim local-highlight clause is superseded. ADR-0986's bounded list of ten kinds becomes variants of `SelectionTarget`, and `frontend/panels/common.md` section 5.5 rule 7 reads the session selection. | UI, ARCH |
+| R11.3 | **Editorial ADR fixes** (DEF-UI-R3-664 items 2–4). Panel ids and command names cited inside earlier ADRs are corrected in place to the registry names (ADR-0960, ADR-0966, ADR-0967). This is a correction of references, not a change of decision. The commands `cmd:ui.sampler_pause`, `cmd:ui.export_pick_destination` and `cmd:ui.export_cancel` join ADR-0967's write list. Records that need a new number when an area's range is full take the next free number in the principal range 0018–0099. | UI |
+

@@ -1,0 +1,359 @@
+- id: DEF-UI-R3-890
+  documents: [reference-scenarios/SCN-06-cross-platform.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md, persistence/commands-project-document.md]
+  description: >-
+    persistence/commands-project-document.md gives cmd:project.import the surface "menu File > Import project" and cmd:project.export the surface "menu File > Export project". The File menu table in frontend/application-shell/menus-file-edit-view-image-layer-select.md has no row for either command, and no panel control names them. SCN-06 hands the project between the desktop and the browser through exactly these two commands (steps 12 and 19), so the scenario cannot be carried out from the user interface.
+  severity: high
+  subsystem: UI
+  required_resolution: >-
+    Add File menu rows for cmd:project.import (mode KeepIds and Copy, with the file pick of FilePurpose ProjectFile) and for cmd:project.export (location Native or Download, with the save pick), each with its enablement state, shortcut and file pick, to the File menu table, and cite the rows from SCN-06 steps 12 and 19.
+  raised_by: write-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R3-891
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/commands-project-document.md, persistence/import-export.md, persistence/layouts.md]
+  description: >-
+    cmd:project.import takes the payload { source, mode } only. import-export section 2 says the import is "followed by a copy into a new store", but no rule says where that store is: a scratch store of the native host, or the browser origin's drafts or projects directory of layouts section 3.1. In the browser, SCN-06 step 12 must choose a location for the copy before step 18 can save it, and the scenario has to assume one.
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    State the destination rule of project.import for each host: the scratch store of the native host and the browser draft location (name rule, layout and cleanup on close). Confirm that the copy is saved to a named location by project.save_as as SCN-06 step 18 assumes, or add the destination to the payload.
+  raised_by: write-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PER-R3-892
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/store-api.md, platforms/types.md, platforms/browser-host.md]
+  description: >-
+    store-api section 1 defines StoreLocation::BrowserHandle with token: String. platforms/types.md returns a picked file as FileRef { display_name, token: FileToken }, and browser-host section 6.4 keeps tokens as u64. No area states how a pick result becomes a StoreLocation: which command receives the FileRef, which field of it becomes the BrowserHandle token, and what error the open or import then reports when the handle has expired. SCN-06 steps 12 and 21 depend on this path.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    Make the token type of StoreLocation::BrowserHandle identical to the FileToken that PLAT returns (or state the conversion), and define the step from a FilePickOutput::Opened to a StoreLocation for cmd:project.open and cmd:project.import, including the case of an expired handle (err:platform.file_handle_expired).
+  raised_by: write-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R3-893
+  documents: [reference-scenarios/SCN-06-cross-platform.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md]
+  description: >-
+    The File menu row ui:menu.file.save_as is "cmd:project.save_as (file pick)". It does not say what the browser offers as the save target: an origin-private store (Opfs), a download (Download), or a file-system save picker. SCN-06 step 18 saves into the origin-private store, and step 19 exports the same project as a download; the menu does not say which of these the user gets from the same menu row.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    In the browser, state the save targets that ui:menu.file.save_as offers, the StoreLocation that each choice sets, and the order in which the choices appear, so that a browser save into the origin-private store and an export as a download are both reachable from the File menu.
+  raised_by: write-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R3-894
+  documents: [reference-scenarios/SCN-06-cross-platform.md, architecture/contracts.md, traceability/identifiers.md]
+  description: >-
+    traceability/identifiers.md section 2.2 defines the form eff:<Name> for effects, and the reference scenarios are required to cite the effects they emit. No area defines any eff: identifier: the generated registry holds none, and contracts section 5 lists the Effect variants only in a code block. SCN-06 names each effect by its Effect variant (for example Effect::Store) because an eff: identifier cannot be cited.
+  severity: medium
+  subsystem: ARCH
+  required_resolution: >-
+    Define one eff: identifier for each Effect variant of contracts section 5, with the owner of each variant's request type and its failure codes, in architecture/. Then the scenario steps can cite eff:Store, eff:PickFile, eff:WriteFiles, eff:Job, eff:Gpu and eff:Emit.
+  raised_by: write-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-932
+  documents: [reference-scenarios/SCN-06-cross-platform.md, data-model/identity.md, data-model/prefixes.md]
+  description: >-
+    The fixed-identifier table gives text ids that are not valid ids. An id text is a three-letter prefix and 26 Crockford characters that encode a 128-bit value (identity.md section 2, prefixes.md section 1). Decoded, the values of doc_VM8V04BV7QQ5P43MKEMNEZCM6W, brn_ANTQDRQMC5E8RXGW4AJX15YX8Z, spr_W1133XA03KN14V18PEW80JMXSX, frm_RFT5BTTP4DPR9MN120E14CZ3XC and ckp_BFSYVZXFHCKJR5N0GRH9GD800M need 129 or 130 bits, so no decoder accepts them. The project id prj_3QVP8XYWABK1NTN6R5T4ZD2D9V decodes with a replica field of about 8.6 times 10 to the 18th, not ReplicaId 1 as the table states (contracts section 6.2, identity.md section 6). The sprite id and the layer id have bit 127 set, which makes them derived ids; sprite.create creates authored entities, and only generators produce derived ids. The checkpoint name is also a mismatch: cmd:revision.checkpoint returns checkpoint as a ContentHash (commands-history-revision-branch.md section 2), not a prefixed id.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Replace every fixed identifier with a value that decodes to 128 bits, with origin bit 0 and the replica and counter of the step (bits 64..126 and 0..63, identity.md section 6.2) for authored ids, and with bit 127 set for derived ids (RevisionId from revision_id_of). State the ReplicaId and counter used for each name. Give the checkpoint as the ContentHash that the command returns and stop calling it a ckp_ id. Re-check every id with identity.md section 2 decoding.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md fixed-identifier table: prj_0000000000000G000000000001, doc_0000000000000G000000000002, brn_0000000000000G000000000003, spr_0000000000000G000000000004, frm_0000000000000G000000000005, lay_0000000000000G000000000006 (ReplicaId 1, counters 1 to 6, bit 127 clear, first body character 0); checkpoints are ContentHash CK_A and CK_B, not ckp_ ids; revisions stay derived rev_ ids (bit 127 set) and RB. SCN-06-cross-platform-2.md AC-SCN-601.1 updated to the same values."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-933
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/commands-project-document.md]
+  description: >-
+    Step 2 issues cmd:document.open after cmd:document.create. The create command already opens the document on branch main (commands-project-document.md section 3, cmd:document.create Result). The second command then fails with err:document.already_open, which the open command lists, so the step cannot complete as written. The step gives no expected result for that failure.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Remove the cmd:document.open call from step 2 and state that cmd:document.create opens the document, or make the step's expected result name err:document.already_open and its recovery. Make the qry:document.head expectation of step 2 match the create result.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md step 2: cmd:document.open removed; cmd:document.create opens the document on main (commands-project-document.md cmd:document.create Result); the qry:document.head expectation names brn_0000000000000G000000000003 with dirty true; the failure row no longer relies on err:document.already_open."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-934
+  documents: [reference-scenarios/SCN-06-cross-platform.md, data-model/serialization.md, editor/aseprite/tools/stroke-model.md]
+  description: >-
+    The JSON payloads use Rust variant names in PascalCase. serialization.md section 6 writes a unit enum variant as a string in snake_case and a variant with a payload as a one-key object keyed the same way, and the ToolId serial form is snake_case (stroke-model.md section 2). The payloads therefore fail strict decoding (serialization.md section 6 rejects unknown values). Affected values include "tool":"Pencil", "phase":"Down", "button":"Primary", "colour_mode":"Rgba", "kind":"Sprite", "layout":"Pack", "mode":"ReadWrite" and "KeepIds", "frames":"All", "layers":"Visible", "direction":"Forward", "cel_content":"Compressed", the variant keys "Native", "Opfs", "BrowserHandle", "Download", "Cel" and "Rgba", and the tool name in the tool.select payload and in the qry:tool.state result.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Write every enum value in every payload and expected result in the JSON form of serialization.md section 6: unit variants as snake_case strings (for example "pencil", "down", "primary", "rgba", "sprite", "pack", "read_write", "keep_ids") and payload variants as one-key objects with snake_case keys (for example {"native": {"path": ...}}). State the form once in the scenario preamble and check every step against it.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md: every payload and expected result rewritten in the serialization.md section 6 form (snake_case unit variants such as pencil, down, primary, rgba, sprite, pack, read_write, keep_ids; one-key snake_case payload variants such as native, opfs, browser_handle, download, cel, rgba); the form is stated in the scenario notation paragraph and every step follows it."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-935
+  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/aseprite/tools/stroke-model.md, editor/aseprite/colour.md]
+  description: >-
+    The cmd:draw.stroke payloads in steps 5 and 16 are not complete values. The settings field is written as the prose "the defaults of step 4 precondition 4", which is not a ToolSettings value. Precondition 4 names only the tool, the colour, symmetry and the brush, while ToolSettings holds many more fields with defaults in colour.md section 4. The symmetry field is written as "off, resolved to no axes", but stroke-model.md section 2 states that axes are resolved and never None, so an explicit SymmetrySettings value is required. The step 16 payload says only "the same target" and a "step 5 form", so it leaves settings, symmetry, brush_body, closed and rotation undefined. Precondition 4 also cites REQ-ASE-023 for the default brush, but that requirement defines mask shapes and not the default selection.
+  severity: high
+  subsystem: SCN
+  required_resolution: >-
+    Write the full StrokeInput JSON for steps 5 and 16 with every field: settings as the colour.md section 4 defaults field by field, symmetry as an explicit resolved SymmetrySettings value, brush_body null, closed false, rotation 0.0, seed 1. Cite colour.md section 4 and REQ-ASE-037.2 for the defaults in precondition 4 and drop REQ-ASE-023 from that role.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: "SCN-06-cross-platform.md steps 5 and 16: the full StrokeInput with settings equal to the colour.md section 4 defaults field by field (dynamics per symmetry-dynamics.md section 3.4), symmetry as an explicit SymmetrySettings value with both toggles off, brush_body null, closed false, rotation 0.0, seed 1. Precondition 4 cites colour.md section 4 and REQ-ASE-037 instead of REQ-ASE-023. pattern_alignment is set to source and stated as inert for a round brush (brushes.md section 2); the owner gives no default for it, which is noted in the step text."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: ""
+  confirm_note: >-
+    Reopened by verify-r3-scn-06. The step 5 and step 16 settings and symmetry are now explicit, but
+    symmetry carries axis_x2 and axis_y2 as null. stroke-model.md section 2 (type:StrokeInput) says the
+    axes are resolved and never None, and rule 6 of its section 2 requires Some axes, so the cited
+    defect (the unresolved symmetry value) is not gone. The payload must carry the canvas centre as
+    Some values for both axes (axis_x2 16 and axis_y2 16 for the 16 by 16 canvas, stored doubled per
+    symmetry-dynamics.md section 2.1), in steps 5 and 16. The settings field matches colour.md section 4
+    and symmetry-dynamics.md section 3.4 and is not the open part.
+- id: DEF-SCN-R3-936
+  documents: [reference-scenarios/SCN-06-cross-platform.md, data-model/serialization.md, raster/colour-modes.md]
+  description: >-
+    Two values in the payloads have no JSON form that the owners define. The seed is written as {"0":1}, but Seed is a tuple struct (contracts section 12), and serialization.md section 6 has no row for a tuple struct; struct rules use Rust field names, which a tuple struct does not have. The colour is written as {"Rgba":[0,0,0,255]}, an array, but Rgba8 is a struct with fields r, g, b and a (raster/colour-modes.md), which section 6 serializes as an object with field names.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Use the JSON form the owners define: the seed as the u64 value 1 under the u64 rule of serialization.md section 6 (or as the form that the Seed owner states, if DATA adds a tuple-struct row), and the colour as {"rgba": {"r": 0, "g": 0, "b": 0, "a": 255}} (and the red colour likewise). Where the owner states no form, record a deficiency against DATA rather than inventing one in the scenario.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md steps 5, 16 and the payloads of steps 9, 15, 20, 24 and 25: seed is the u64 value 1 under the u64 rule of serialization.md section 6, and colour is {rgba: {r, g, b, a}} as the Rgba8 struct fields of raster/colour-modes.md. No tuple-struct row exists in serialization.md; no form is invented for Seed beyond the u64 rule that the ruling permits."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-937
+  documents: [persistence/commands-project-document.md, persistence/import-export.md, persistence/history-undo.md, reference-scenarios/SCN-06-cross-platform.md]
+  description: >-
+    The KeepIds import does not define two things that steps 12 to 15 and 25 depend on. First, it does not define that the imported documents open. cmd:project.import gives only a ProjectOpened completion, and import-export.md section 2 says only that the pipeline is the open pipeline followed by a copy. Step 12 expects the documents open on main at the source's latest Save checkpoint, and step 13 queries their head, which fails with err:document.not_open unless they are open. Second, it does not define the undo stack. The command's undo class is Baseline for each imported document (history-undo.md section 2), and REQ-PER-055 states that imported documents are baselines. import-export.md section 2 says only that the KeepIds revisions keep their history, while REQ-PER-045 covers reopen and not import. Steps 14, 15 and 25 and AC-SCN-601.2 and AC-SCN-603.2 need undo entries to survive the import.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    For mode KeepIds, state in commands-project-document.md section 2 and import-export.md section 2: which documents open, on which branch (the Save checkpoint's open_documents entry), that the undo cursor is rebuilt by history-undo.md section 6 from the copied history, and the undo class of the KeepIds import (state whether Baseline applies to KeepIds). Give the ProjectOpened payload and the open events. Align REQ-PER-055 so it does not contradict the KeepIds undo behaviour.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-938
+  documents: [reference-scenarios/SCN-06-cross-platform-2.md, decisions/ADR-0868.md, persistence/replay-determinism.md, persistence/import-export.md]
+  description: >-
+    The replay criteria include the import, but the owner excludes it. AC-SCN-602.2 and TEST-SCN-607 require the envelope log of the desktop and browser runs to replay with ReplayVerdict::Match, and AC-SCN-606.1 and TEST-SCN-610 require c13-cross-host-move to match at each hop. Step 12 is a project.import with KeepIds, and c13 includes the PER import (platforms/conformance.md section 2.1). ADR-0868 clause 3 and REQ-PER-096 exclude an import Baseline from replay, because its command reads a source store outside the revision. The scenario does not say how the replay of step 12 is treated, so a test author cannot tell whether the expected Match is reachable. ADR-0868 says the copied KeepIds history is replayable, but it does not say that the import step itself is.
+  severity: high
+  subsystem: PER
+  required_resolution: >-
+    Decide and state, in ADR-0868 or replay-determinism.md, how a log that contains a project.import replays: either the source root and the id map are recorded as replay inputs so the import is replayable, or the replay starts from the imported root that the log records as its hop. Then state in SCN-06 which of these applies to step 12 and how AC-SCN-602.2 and AC-SCN-606.1 judge the Match at that step.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-939
+  documents: [platforms/types.md, platforms/native-host.md, reference-scenarios/SCN-06-cross-platform.md, persistence/store-api.md]
+  description: >-
+    A native file pick returns no path, but the scenario passes one. FilePickOutput::Saved and Opened carry a FileRef (types.md), and FileRef never carries the folder or the path (native-host section 5.3). Steps 8, 9, 21 and 24 say the native dialog returns <work-n>/... and then pass that path as StoreLocation::Native { path } to cmd:project.save_as and cmd:project.open, and as the destination of Effect::WriteFiles. No rule turns a FileRef into the path text that the command receives. FilePickRequest::Save also carries the bytes to write, so the save pick and the later Effect::WriteFiles of steps 9, 20 and 24 overlap, and the scenario uses both without a defined order.
+  severity: high
+  subsystem: PLAT
+  required_resolution: >-
+    Define, in native-host.md section 5.3 and types.md, how a native pick becomes a StoreLocation::Native path (the boundary-held mapping from FileToken to path, with the path text supplied by the boundary to the command), and whether a Save pick writes the bytes itself or returns a destination for Effect::WriteFiles. Make steps 8, 9, 21 and 24 follow that rule, and cite it.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-940
+  documents: [frontend/application-shell/panel-registry.md, reference-scenarios/SCN-06-cross-platform.md]
+  description: >-
+    The status bar shows less than the scenario expects. ui:statusbar.app is defined as a summary of Ready, Unsaved changes, Saving or Quitting. It names neither the project nor the host class. Step 1 expects the status bar to show the project name, and step 11 expects it to show the browser host.
+  severity: medium
+  subsystem: UI
+  required_resolution: >-
+    Add the open project name and the host class to the ui:statusbar.app definition and its data source, or change steps 1 and 11 to the state the status bar shows and read the name and host from a query that the scenario cites.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-941
+  documents: [architecture/queries.md, platforms/requirements.md, reference-scenarios/SCN-06-cross-platform.md]
+  description: >-
+    Step 11's failure rows cite a query that cannot fail. qry:app.status is defined as total ("Errors: none"), and AppStatus has no host, GPU or storage field. The rows for err:platform.gpu_unavailable, err:platform.storage_unavailable and err:platform.browser_unsupported therefore cannot come from that query, and the expected result's Degraded state has no field to be read from. The gpu_unavailable row cites REQ-PLAT-006, whose statement covers only the WebGPU or WebGL2 choice and the report of that choice.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: >-
+    Name the query or field that reports the GPU adapter, storage and browser floor results to the page, with its result type, and cite the requirement that defines the Degraded stop for an absent adapter (REQ-PLAT-026 covers the floor only). Correct step 11's failure rows to read from that source.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-942
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/commands-project-document.md, persistence/errors.md]
+  description: >-
+    Several step rows cite error codes that the owning command does not list. Step 12 cites err:store.locked, err:platform.file_handle_expired and err:platform.storage_quota_exceeded, none of which cmd:project.import lists. Step 18 cites err:platform.storage_quota_exceeded, err:platform.storage_unavailable and err:store.locked, none of which cmd:project.save_as lists. Step 8 cites err:platform.path_not_utf8, which native-host.md section 10 defines for Linux only, while the native host of the scenario is N-WIN. contracts section 16 requires each command to list the codes it can return, and rows must cite those codes.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Restrict each row to the codes in its command's Errors field, or raise a deficiency against PER for the missing codes and cite the updated list. Remove or qualify err:platform.path_not_utf8 for the N-WIN host.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-943
+  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/aseprite/tools/stroke-model.md]
+  description: >-
+    The expected result of step 5 is not observable. It says the covered canvas pixels are "the pixels that REQ-ASE-005 defines for these samples", which gives no pixel set. The scenario says the expected result is observable, but no reader can compare the sprite with that text. The rest of the scenario checks the stroke only through the hash CH_A, so the step 5 result has no checkable content.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    State the exact set of pixels that the step 5 stroke changes, with their colour, computed from the samples and the Pencil rules, and state that the same set appears in the qry:sprite.encode output check. Make the step 16 expected result name its pixels in the same way, as it already does.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-944
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/commands-history-revision-branch.md, persistence/diff-merge.md]
+  description: >-
+    Step 23's result cannot be read through the steps' cited commands. cmd:revision.compare returns () and emits DomainEvent::RevisionCompared with a key. Its result body is a derived artifact described in diff-merge.md section 4, and the query that reads the comparison is qry:revision.diff (diff-merge.md line 78). Step 23 cites neither that query nor a key, yet AC-SCN-605.1 requires the body to list exactly (8, 8) and (9, 8).
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add a row, or extend step 23, that reads the comparison result through qry:revision.diff with its parameters, the key from the event, and the result type, and cite diff-merge.md section 4 for the body. State the threshold semantics used with threshold 0.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-945
+  documents: [architecture/domain-events.md, persistence/commands-project-document.md, persistence/commands-history-revision-branch.md, persistence/_interfaces.md]
+  description: >-
+    The events that the persistence commands announce have no evt definitions. commands-project-document.md names DomainEvent::ProjectOpened and ProjectOpenFailed, and commands-history-revision-branch.md names DomainEvent::RevisionCompared, RevisionLoaded and BranchLoaded. domain-events.md section 7.2 requires each owner to list its owned events as evt table rows in its own document (rulings R7.9), and states that the only owner event at this revision is evt:anim.event_fired. The persistence documents have no such rows, so these events cannot be traced or validated, and SCN-06 steps 12, 21 and 23 rely on them.
+  severity: medium
+  subsystem: PER
+  required_resolution: >-
+    Add evt:project.opened, evt:project.open_failed, evt:revision.compared, evt:revision.loaded and evt:branch.loaded as table rows in the PER documents, with their payloads and the emitting command, and use the same names in the commands that announce them.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-946
+  documents: [reference-scenarios/SCN-06-cross-platform.md, persistence/history-undo.md]
+  description: >-
+    The undo effect in steps 14 and 25 is hedged. The step names "Effect::Store (Append of the undo cursor, if persisted by PER)". history-undo.md section 4 says undo moves each branch head with a RefUpdate of reason Undo, and that record is an Append through the store. The scenario should state the effect that PER defines, not a conditional.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    State the effect of cmd:history.undo and cmd:history.redo as an Effect::Store Append carrying the RefUpdate with reason Undo or Redo (history-undo.md section 4), and remove the conditional.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md (steps 14, 15 and 25): the undo and redo effect is Effect::Store Append of the RefUpdate with reason Undo or Redo (history-undo.md section 4); the conditional is removed."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-947
+  documents: [reference-scenarios/SCN-06-cross-platform-2.md, reference-scenarios/SCN-06-cross-platform.md]
+  description: >-
+    The project export result is recorded but never checked. Step 19 writes cross-platform-demo-browser.eidovra and says the harness records its SHA-256, but no acceptance criterion or test compares that hash or states what the export must contain. AC-SCN-604.2 covers only the PNG files. The brief's clause on export results covers the exported assets as well as the rendered files. Steps 21 and 22 check the reopened head indirectly, but not the export bytes.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add an acceptance criterion for step 19 that states the expected SHA-256 of the export (taken from the expected file of c13, if it holds it, or derived from the hop 2 state hash), and a test that checks it, or state in the criterion why the export equals the hop 2 state by its reopen result in steps 21 and 22.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform-2.md AC-SCN-604.4 (verification golden-image) and TEST-SCN-614 check the SHA-256 of the step 19 export against the expected.json entry of that file name and the hop 2 state hash after the step 21 open; SCN-06-cross-platform.md step 19 names the digest E_B. Dependency outside this scenario: c13-cross-host-move must hold that entry (platforms/conformance section 2.1, not edited here)."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-948
+  documents: [reference-scenarios/SCN-06-cross-platform-2.md, rendering/pipeline.md, architecture/contracts.md]
+  description: >-
+    The scenario checks canonical encodings only, not rendered output. The brief asks for rendering within specified tolerances on both hosts. AC-SCN-604.1 checks qry:sprite.encode bytes, which are the canonical CPU output. The viewport image that the GPU renderer draws on each host (contracts section 13, ADR-0016) is not compared in any step or criterion, so a GPU fault on either host would not be detected by the scenario.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Add a criterion and a test that compare the viewport image of the browser and the native host with the canonical output at steps 5, 16 and 25 (exact, per the conformance section 5 tolerance), or state in the scenario that the brief's rendering clause is met by the canonical encoding and cite the ruling that allows it.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform-2.md new AC-SCN-604.3 (verification conformance, class exact) and TEST-SCN-613 (conformance) compare the viewport readback at steps 5, 16 and 25 with the canonical render at zero tolerance (ADR-0016, contracts section 13, rulings R5.2)."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-949
+  documents: [reference-scenarios/SCN-06-cross-platform-2.md]
+  description: >-
+    AC-SCN-604.1 names one verification method and its test names another. AC-SCN-604.1 has Verification conformance, while TEST-SCN-604 has Method golden-image. identifiers.md section 3 requires each test to verify its criterion by the stated method.
+  severity: low
+  subsystem: SCN
+  required_resolution: >-
+    Make the test method and the criterion's verification method the same, either conformance or golden-image, and state the comparison that the test makes.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform-2.md TEST-SCN-604 method changed to conformance, matching AC-SCN-604.1 (verification conformance); the comparison is the bytes content hash against CH_A and CH_B under zero tolerance (platforms/conformance section 5)."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-950
+  documents: [implementation/dependency-graph.md, implementation/work-packages-3.md, reference-scenarios/SCN-06-cross-platform-2.md]
+  description: >-
+    No work package names the SCN-06 test or criteria. TEST-SCN-601 to TEST-SCN-612 and AC-SCN-601.1 to AC-SCN-607.2 appear in no work package completion gate. dependency-graph.md lists SCN-06 only as "SCN-06 pass" in gate G8 and as a row mapping to WP-03, WP-10, WP-36, WP-38, WP-39 and WP-40. brief section 22 requires each work package to reference the exact requirements and acceptance criteria it needs.
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Name TEST-SCN-601 to TEST-SCN-612 in the completion gates of the work packages that deliver their subsystems (PER, PLAT, ASE and the conformance harness), with each test's owner package, and cite the AC-SCN identifiers in the same entries.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-SCN-R3-951
+  documents: [reference-scenarios/SCN-06-cross-platform.md, architecture/queries.md, architecture/transition.md, persistence/replay-determinism.md, platforms/requirements.md]
+  description: >-
+    Several step rows cite requirements that do not state what the row needs. Step 21 cites REQ-PER-114, which constrains the objects a replay reads, not opening a project. Step 25 cites REQ-ARCH-046, which requires identical results across platforms, not undo and redo. Step 10 cites REQ-ARCH-040, which states that transition never panics, not closing. Steps 12 and 13 cite REQ-PER-096 and REQ-PER-097 as support for the import, but REQ-PER-096 excludes import baselines from replay. The completion criteria of brief section 23 require every reference scenario to be fully traceable.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    Replace each citation with the requirement whose statement covers the row (for example the project open requirement REQ-PER-051 for step 21, and the undo requirement REQ-PER-041 for step 25), and remove REQ-PER-096 from the import rows once DEF-SCN-R3-938 is resolved.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform-2.md traceability: step 10 drops REQ-ARCH-040; steps 12 and 13 drop REQ-PER-096 and REQ-PER-097; step 21 keeps REQ-PER-051 and REQ-PER-028 and drops REQ-PER-114 and REQ-PER-096; step 25 replaces REQ-ARCH-046 by REQ-PER-041. Step rows of SCN-06-cross-platform.md carry the same requirement identifiers in their text."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-952
+  documents: [reference-scenarios/SCN-06-cross-platform.md, platforms/conformance.md, platforms/browser-host.md]
+  description: >-
+    The browser host path is stated inconsistently. The actors line says the browser application runs the WebGPU path (host class W-CHROME). conformance.md section 4 says W-CHROME uses the WebGPU path on Windows or macOS and the WebGL2 path on Linux, and the stack runner that gates the scenario is Linux. The scenario does not say which path its conformance run uses, so the expected results of steps 11 and 16 (the device-loss path and the canonical fallback of contracts section 13) are not defined for the gated run.
+  severity: medium
+  subsystem: SCN
+  required_resolution: >-
+    State the host class, operating system and path (WebGPU or WebGL2) used by the scenario's conformance run and by the manual run, and make steps 11 and 16 use that path. Cite conformance.md section 4 for the class definition.
+  raised_by: review-r3-scn-06
+  status: resolved
+  resolution_evidence: "SCN-06-cross-platform.md notation and preconditions 4 and actors: the manual run is W-CHROME on Windows or macOS on the WebGPU path, the gated conformance run is W-CHROME on Linux on the WebGL2 path (platforms/conformance section 4); steps 11 and 16 state their outcome per path. SCN-06-cross-platform-2.md TEST-SCN-613 names both paths."
+  resolved_by: fix-r3-scn-06
+  reviewed_by: verify-r3-scn-06
+- id: DEF-SCN-R3-953
+  documents: [reference-scenarios/SCN-06-cross-platform.md, editor/aseprite/formats/types.md]
+  description: >-
+    The export options of step 9 cannot be fully written from the owner's text. The step says every ExportOptions field not given takes its default of formats/types.md section 2. That section states defaults for most fields, but gives none for filename_pattern, which is a SmolStr with no Option, so the payload cannot be completed for PNG output.
+  severity: medium
+  subsystem: ASE
+  required_resolution: >-
+    State the default of filename_pattern in formats/types.md section 2 (for example the empty pattern, if it means a single file, or the default pattern of png-gif.md section 6.4), and state for each other field whether the default is the value written in its type comment.
+  raised_by: review-r3-scn-06
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

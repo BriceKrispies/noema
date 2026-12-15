@@ -1,0 +1,199 @@
+- id: DEF-ANI-R7-360
+  documents: [animation/state-machine.md, animation/time.md]
+  description: 'AC-ANI-036.3 (state-machine.md section 4 REQ-ANI-036) requires that for two tick partitions reaching the same total advance, state_time and the from-side time are equal and the taken transitions are equal (zero differences). The step rule in state-machine.md section 4 cannot satisfy this: step 5 sets rt.state_acc := 0 on entry, discarding the overshoot of the tick that took the transition, and "At most one transition is taken per step" with one transition per tick. A single 1000 ms tick that passes an AtTime exit yields a local time of cycle_offset, while the same advance in 16 ms ticks yields cycle_offset plus the leftover. Two Immediate transitions crossed in one tick are chained only across ticks.'
+  severity: high
+  subsystem: ANI
+  required_resolution: Either make step 5 carry the exact overshoot into the entered state and take chained transitions at their exact boundary times so the result is partition-independent, or withdraw partition independence from REQ-ANI-036 and AC-ANI-036.3 and state the replay rule as the only guarantee (REQ-ANI-014 already gives replay equality). Restate AC-ANI-036.3 so that its criterion is a fact the step rule produces.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "Partition independence withdrawn. animation/state-machine.md section 4 step 5 now states that the overshoot of the taken step is discarded, and the paragraph after the step list says partition independence is not guaranteed (only replay equality, REQ-ANI-014 and AC-ANI-036.2). AC-ANI-036.3 restated as a fact of the step rule: the entered state_time equals states[C.to].cycle_offset immediately after the taken step. REQ-ANI-036 unchanged. decisions/ADR-0671.md (new) records the decision and amends the partition clause of ADR-0666."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-361
+  documents: [animation/time.md, animation/queries.md, animation/tests.md]
+  description: 'time.md section 1 table row "Sprite frame duration | millisecond | u16 (ASE Frame::duration_ms, 1..=65535)", rule 1 "TimeUs::from_frame_ms(ms: u16)", AC-ANI-010.1 ("all 65,536 u16 values"), queries.md line 52 "pub duration_ms: u16" and tests.md line 65 "exhaustive conversion check over u16" disagree with contracts.md section 7.1 (sprite frame duration "u32") and rulings-r1 R6.4 ("Frame duration is u32 with range 1..=65535 ms"). ANI consumes the ASE type, so the ANI signature and the ASE type cannot both match the binding ruling.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Change every ANI occurrence of the frame duration to u32 (range 1..=65535, with the exhaustive check over that range or a stated subset), or cite the ASE type by name and state its width; align queries.md section on frame starts to the same type.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/time.md section 1 table row, rule 1 (TimeUs::from_frame_ms(ms: u32), range 1..=65535) and AC-ANI-010.1 (exhaustive over u32 1..=65535); animation/queries.md section 4 FramePlanItem duration_ms now u32; animation/tests.md TEST-ANI-010 method. Matches contracts 7.1 and rulings-r1 R6.4."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-362
+  documents: [animation/time.md, animation/state-machine.md]
+  description: 'time.md section 4 field comment says "last_tick ... None when Stopped". Section 5.1 ends with "last_tick = Some(now'')" and runs on every applied tick, including the tick that sets state = Stopped for a Once clip reaching its end (section 5.1 "playhead = D; state = Stopped; finished = true") or a playhead beyond MAX_PLAYHEAD_US. Section 5.3 then says a stopped playback "contributes None after that tick", which depends on state, not on last_tick. The stored value of last_tick after a stopping tick is therefore undefined by the spec. The record and the rule disagree on one stored field.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: State the stored last_tick after a tick that stops playback (None, to match the field comment, or Some, with the field comment changed), and make section 5.1, section 5.3 and the field comment say the same thing. Add the case to AC-ANI-014.3 or a new AC.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/time.md section 5.1: last_tick = Some(now') only while the playback is Playing, otherwise None, matching the section 4 field comment and the wake contribution text of section 8 (rewritten to say a playback that stops has last_tick None). New AC-ANI-014.4 in animation/playback-acceptance.md; tests.md TEST-ANI-014 verifies it."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-363
+  documents: [animation/drivers.md, animation/errors.md]
+  description: 'drivers.md section 3.1 says an AfterIk target not driven by an IK chain or class 0 to 3 is refused with err:anim.bake_invalid (reason ik_target_absent), and AC-ANI-043.5 expects that refusal. The command gate list in section 3.3 step 1 does not contain the AfterIk check at all. Step 3 of the job instead says that the value of an absent target is err:anim.rest_missing. The job therefore has two conflicting failure paths for one condition, and the job output type BakeOutput has no error variant that says which applies.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Add the ik_target_absent check to the section 3.3 step 1 gate, so the job never runs for an absent target, and state what the job does if the check is bypassed (an internal invariant, not a user error), or name the job failure type and its code. Align AC-ANI-043.5 with the gate.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/drivers.md section 3.3 step 1 adds the ik_target_absent gate for AfterIk (refused before any job starts); step 3 reports a missing rest value through the new BakeOutput.rest_missing field (section 3.4) instead of a job error; step 5 commit refuses with err:anim.rest_missing when that field is set; AC-ANI-043.5 states job count 0."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-364
+  documents: [animation/limits.md, animation/errors.md, animation/drivers.md]
+  description: 'Three error-code assignments disagree. limits.md section 1 row MAX_TOLERANCE is enforced by anim.bake with err:curve.tolerance_invalid, while errors.md row err:anim.bake_invalid says "Bake rate or tolerance out of range" and drivers.md section 3.3 step 1 states the tolerance range without naming a code. limits.md row MAX_SPEED_PERMILLE says state speed is refused with err:anim.speed_invalid, while errors.md defines err:animstate.speed_invalid for state speed (and AnimState speed is listed under err:animstate in state-machine.md section 1). An implementer cannot pick one code for a refused bake tolerance or a refused state speed from the spec.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Choose one code per condition and make limits.md, errors.md and drivers.md section 3.3 state the same code for a bake tolerance out of range and for a state speed out of range. Add the chosen code to the Errors field of the command that refuses it.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/limits.md MAX_SPEED_PERMILLE row: err:anim.speed_invalid for playback and layers, err:animstate.speed_invalid for states; MAX_TOLERANCE row: err:curve.tolerance_invalid for curve.simplify, err:anim.bake_invalid for anim.bake; animation/errors.md err:anim.speed_invalid row scoped to playback or layer speed; animation/drivers.md section 3.3 step 1 names err:anim.bake_invalid for rate and tolerance."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-365
+  documents: [animation/curves.md, animation/blending.md, animation/anim-commands.md]
+  description: 'REQ-ANI-022 (curves.md section 5) states that s = 0 returns a exactly and s = 1 returns b or -b, and AC-ANI-022.2 requires q == b or q == -b componentwise in f64 bits with zero differences, yet its Class is approximate and no tolerance is stated. The formula of curves.md section 5 at s = 0 computes (sin(theta) times a) divided by sin(theta) and then renormalizes q, which is not bit-exact in IEEE arithmetic, and the nlerp branch normalizes a + (b - a) s. blending.md section 7 likewise promises that a Quat Override with w = 1 returns the layer value bit-identically, while REQ-ANI-027 restricts the bit-identity to Scalar, Vec3 and Color. An implementer following section 5 cannot meet AC-ANI-022.2 as written.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Add an explicit endpoint rule to curves.md section 5 (return a for s = 0 and b for s = 1 before the formula, with the sign rule stated), or change AC-ANI-022.2 to an approximate criterion with a stated tolerance. Make blending.md section 7 and REQ-ANI-027 agree on whether Quat Override with w = 1 is bit-exact.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/curves.md section 5 adds the endpoint rule (s = 0 returns a, s = 1 returns the sign-adjusted b, bit-exact); AC-ANI-022.2 restated as approximate for s in 0.25, 0.5, 0.75 with tolerance 1e-12; new AC-ANI-022.3 (exact endpoints, class exact). animation/blending.md REQ-ANI-027 statement and AC-ANI-027.1 criterion extended to Quat through the curves.md endpoint rule. tests.md TEST-ANI-022 verifies AC-ANI-022.3."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-366
+  documents: [animation/clip-commands.md, animation/drivers.md, animation/errors.md, animation/references.md]
+  description: 'clip-commands.md cmd:clip.import_baked states that source is "a BakedChannels object of PHY in the derived store (ADR-0608)" and its error err:anim.recording_unavailable says "the baked source is not in the derived store". drivers.md section 2 states that the object "is a pinned project object (ADR-0660, ADR-0669), so it is never a derived-store entry", and that a recording not in the project store is refused with err:anim.recording_not_pinned. ADR-0017 and contracts section 3 say a derived object referenced by project data is project data and pinned while referenced. An implementer cannot tell which store clip.import_baked reads, nor which code applies when a physics bake is missing from the project store.'
+  severity: high
+  subsystem: ANI
+  required_resolution: Make clip.import_baked read its source from the project store (pinned, per ADR-0660), and state which error applies when the source is absent or unpinned. Align the cmd:clip.import_baked Errors list and the Result of the recording error rows with drivers.md section 2.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/clip-commands.md cmd:clip.import_baked Payload: source is read from the project store and pinned (ADR-0660, drivers.md section 2), never the derived store; Errors: err:anim.recording_unavailable for an absent source and err:anim.recording_not_pinned for an unpinned one. animation/errors.md rows err:anim.recording_unavailable and err:anim.recording_not_pinned name the project store and cmd:clip.import_baked."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-367
+  documents: [animation/clip-commands.md, animation/limits.md, animation/drivers.md]
+  description: 'cmd:clip.import_baked says that larger imports "use the bake job path (ADR-0664)", but limits.md defines MAX_IMPORT_KEYS (65,536 keys per clip.import_baked command) as a refusal with err:key.limit_exceeded, and the Errors list of the same command refuses more than MAX_IMPORT_KEYS. No job kind or command for a larger physics import is defined (AnimBake samples a driver, not a baked source). An implementer cannot tell whether a larger import is refused, run as a job, or split.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Delete the sentence about the bake job path, or define the job route for imports above MAX_IMPORT_KEYS (its JobKind input, output and commit command). State that the refusal is the only behaviour if the job route is deleted.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/clip-commands.md cmd:clip.import_baked Algorithm: the sentence routing larger imports to the bake job path (ADR-0664) is deleted. Imports above MAX_IMPORT_KEYS are refused with err:key.limit_exceeded and are neither split nor run as a job; the refusal is the only behaviour."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-368
+  documents: [animation/clip-commands.md, animation/drivers.md, animation/limits.md]
+  description: 'cmd:clip.create_from_tag lists as Errors only err:clip.sprite_tag_invalid, err:clip.invalid_name and err:key.limit_exceeded, yet limits.md enforces MAX_CLIPS_PER_DOCUMENT in clip.create_from_tag (err:clip.limit_exceeded) and the clip duration of drivers.md section 5.2 (clip.duration = sum of frame durations) has no bound check. A tag whose expanded sequence has 65,536 frames of 65,535 ms has duration 4,294,901,760 us, above MAX_CLIP_DURATION_US (3,600,000,000), and the spec gives no error for it. contracts section 17 rule 4 requires every command to list its errors.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Add err:clip.limit_exceeded (clips per document) and err:clip.duration_invalid (expanded duration above MAX_CLIP_DURATION_US) to the Errors of cmd:clip.create_from_tag, and state in drivers.md section 5.2 that the duration bound is checked before the clip is created.
+  raised_by: final-r7-ani
+  status: open
+  resolution_evidence: "animation/clip-commands.md cmd:clip.create_from_tag Errors adds err:clip.limit_exceeded (MAX_CLIPS_PER_DOCUMENT) and err:clip.duration_invalid (expanded duration above MAX_CLIP_DURATION_US); animation/drivers.md section 5.2 states the duration and clip-count checks run before the clip is created."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: ""
+  confirm_note: 'Reopened: limits.md section 1 row MAX_CLIP_DURATION_US lists its enforcement points as clip.create, clip.set_timing and clip.duplicate only. It omits clip.create_from_tag, which clip-commands.md and drivers.md section 5.2 now enforce with err:clip.duration_invalid. Add clip.create_from_tag to that row so the limits table and the command agree.'
+- id: DEF-ANI-R7-369
+  documents: [animation/time.md, animation/anim-commands.md, animation/errors.md]
+  description: 'time.md section 6 defines anim.step { target, direction } and section 7 defines anim.seek { target, time }, but anim-commands.md section 2 defines AnimCommand::Step { document, direction, unit } and AnimCommand::Seek { document, time } with no target. The commands also have no defined behaviour when the document has no AnimPlayback (no playback was ever started, or it was never given a target): time.md section 4 creates an AnimPlayback only with a PlaybackTarget, and anim-commands.md section 5 says a playback "starts with" a target. anim.seek, anim.step, anim.pause, anim.stop and anim.set_speed name no error for this case; their Errors list only err:anim.document_not_open. The operation has no defined result for an absent playback.'
+  severity: high
+  subsystem: ANI
+  required_resolution: Make the payloads of anim.step and anim.seek identical in time.md and anim-commands.md. Define what each playback command does when SessionState.animation has no entry for the document (refuse with a named code, or create a Stopped playback without a target), add that code to each Errors list, and add an AC for it.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/time.md section 4 (no AnimPlayback: pause, seek, step and set_speed refuse with err:anim.no_playback, stop is a no-op); sections 6 and 7 payloads aligned to anim-commands.md section 2 (anim.step is document, direction, unit; anim.seek is document, time; no target in the payload). animation/anim-commands.md Errors of cmd:anim.pause, cmd:anim.seek, cmd:anim.step and cmd:anim.set_speed, and the cmd:anim.stop undo text; animation/errors.md new row err:anim.no_playback; new AC-ANI-013.5 in animation/playback-acceptance.md."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-370
+  documents: [animation/anim-commands.md, animation/time.md, animation/state-machine.md]
+  description: 'cmd:animstate.set_base (anim-commands.md section 6) says that "the base runtime of the playback is removed (MachineRuntime::initial is created on the next anim.play, ADR-0666)". time.md section 5.3 keeps the machine runtime across edits while Playing for layers, states and drivers, but set_base is not in that row, and the spec gives no rule for the next tick when a playback is Playing, the binding now has a base, and the runtime is absent (time.md section 5.1 calls the base step with the playback runtime, and state-machine.md section 4 needs rt.current). The tick behaviour of a Playing playback without a runtime is undefined.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: State the runtime of a Playing playback after set_base (keep it, or create MachineRuntime::initial at the next tick) and add the case to the time.md section 5.3 table and to an AC. Make cmd:animstate.set_base list the codes it returns for a playback that is Playing.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/anim-commands.md cmd:animstate.set_base Errors and Undo (runtime replaced by MachineRuntime::initial of the new base when the document has a playback; no added code while Playing); animation/time.md section 5.3 new row for set_base and clear_base while Playing or Paused; animation/state-machine.md section 1 initialisation sentence; new AC-ANI-013.6 in animation/playback-acceptance.md."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-371
+  documents: [animation/references.md, animation/time.md, animation/errors.md]
+  description: 'references.md section 1 notes say "A playback whose target is deleted stops, and its playhead is dropped (session rule, time.md section 4)". time.md section 4 contains no such rule. time.md section 5.3 instead refuses clip deletion while the clip is a playback target (err:anim.in_use), and errors.md err:anim.in_use names only cmd:anim.unbind and cmd:clip.delete. Deleting an asset whose binding is the target of a Playing playback is therefore neither refused nor defined: the spec cites a rule that does not exist and leaves the asset case open.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Either add the stop-and-drop rule to time.md section 4 with its code and an AC, or change references.md to refuse the deletion with err:anim.in_use. Name the asset deletion command in errors.md err:anim.in_use if that path is refused.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/references.md section 1 session-reference note now states that deletion is refused (no stop-and-drop rule); animation/time.md section 4 defines playback_refers_to_asset and playback_refers_to_clip; animation/errors.md err:anim.in_use row names asset deletion; new AC-ANI-013.7 in animation/playback-acceptance.md; asset deletion caller raised as DEF-DATA-R7-830."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-372
+  documents: [animation/queries.md, animation/drivers.md, animation/model.md]
+  description: 'qry:anim.frame_plan (queries.md section 4) says the last frame ends at round_half_even(D / 1000) milliseconds, and FramePlanItem::duration_ms is u16 with range 1 ..= 65535. A clip of duration 1 us (valid under REQ-ANI-002, which admits durations from 1 us) gives round_half_even(0.001) = 0 ms, so the plan contains a 0 ms frame that the stated range forbids. No AC covers qry:anim.frame_plan, so the case is neither specified nor tested.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Define the frame plan for clip durations whose rounded duration is 0 ms (for example by a minimum of 1 ms on the last frame, or by refusing with a named code), state the rule in queries.md section 4, and add an AC for qry:anim.frame_plan covering the boundary.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/queries.md section 4 qry:anim.frame_plan states the rounding rule with s_j and e, the last-frame end max(s_last + 1, e), and the clamp duration max(1, end_j - s_j) so that every duration is in 1..=65535; FramePlanItem duration_ms u32. New AC-ANI-043.6 in animation/drivers.md covers the boundary cases 1, 499, 500 and 999 microseconds."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-373
+  documents: [animation/tests.md, animation/limits.md]
+  description: 'limits.md section 5 and section 1 say TEST-ANI-040 checks every row of limits.md section 1, but TEST-ANI-040 lists as Verifies only AC-ANI-002.1, AC-ANI-008.1, AC-ANI-043.2 and AC-ANI-023.2. Several enforced limits have no acceptance criterion anywhere in the area, for example MAX_LAYERS_PER_BINDING (32, err:anim.layer_limit_exceeded), MAX_MASK_ENTRIES (256), MAX_TRANSITIONS_PER_MACHINE (1,024) and MAX_CONDITIONS_PER_TRANSITION (16). A limit with no AC has no verifiable acceptance.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Add one AC per enforced limit family (or one AC per row of limits.md section 1 that is enforced by a command) under the requirement that owns it, and list every AC in the Verifies field of TEST-ANI-040.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/limits.md adds REQ-ANI-054 with AC-ANI-054.1 to AC-ANI-054.7, covering every enforced row of section 1 and the caps; animation/tests.md TEST-ANI-040 Verifies lists all seven criteria; TEST-ANI-013, TEST-ANI-014, TEST-ANI-022 and TEST-ANI-042 extended to the new criteria."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-ANI-R7-374
+  documents: [animation/_interfaces.md, animation/tests.md, animation/model.md]
+  description: '_interfaces.md Consumes row for DATA says validate.asset and validate.document call "ANI rules R-ANI-01 to R-ANI-12, R-ANI-W1, R-ANI-W2". tests.md section 2 defines two further enforced rules, R-ANI-13 (every channel driver has a shape allowed for its value kind, with the morph descriptor check) and R-ANI-14 (every Recorded driver source is a pinned project object), and model.md section 1 and drivers.md section 2 rely on both. The consumer contract omits them, so validation would not run rules that model.md and REQ-ANI-003 treat as required.'
+  severity: medium
+  subsystem: ANI
+  required_resolution: Change the DATA row of _interfaces.md to list R-ANI-01 to R-ANI-14 with R-ANI-W1 and R-ANI-W2 (and the referrer rules R-ANI-R1 and R-ANI-R2 if DATA calls them), and make the DATA side confirm the call.
+  raised_by: final-r7-ani
+  status: resolved
+  resolution_evidence: "animation/_interfaces.md DATA rows (validate.asset and validate.document hooks, and the rules row) now list R-ANI-01 to R-ANI-14, R-ANI-W1 and R-ANI-W2; the referrer rules are stated as reported by qry:clip.referrers. DATA's confirmation of the call is raised as DEF-DATA-R7-831."
+  resolved_by: "fixer-r7-ani"
+  reviewed_by: verify-r7-ani
+- id: DEF-DATA-R7-830
+  documents: [animation/time.md, animation/references.md, animation/errors.md]
+  description: 'Asset deletion (DATA asset.delete) must refuse with err:anim.in_use when the asset is the Binding target of an AnimPlayback of the document. ANI now defines the check playback_refers_to_asset (animation/time.md section 4) and the rule (animation/references.md section 1). DATA does not call it yet, so a deleted asset could leave a dangling playback target.'
+  severity: medium
+  subsystem: DATA
+  required_resolution: 'DATA asset.delete calls playback_refers_to_asset of animation/time.md section 4 before deleting and refuses with err:anim.in_use, and lists err:anim.in_use among the errors of asset.delete.'
+  raised_by: fixer-r7-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-DATA-R7-831
+  documents: [animation/_interfaces.md, animation/tests.md]
+  description: 'ANI now names R-ANI-01 to R-ANI-14 and R-ANI-W1 and R-ANI-W2 as the rules that DATA calls in validate.asset and validate.document (animation/_interfaces.md, DATA rows). DATA has not confirmed this call in its own interface, so the consumer contract is unverified on the DATA side.'
+  severity: medium
+  subsystem: DATA
+  required_resolution: 'DATA confirms in its interface document that validate.asset and validate.document call the ANI rules R-ANI-01 to R-ANI-14, R-ANI-W1 and R-ANI-W2 listed in animation/tests.md section 2, and names the calls.'
+  raised_by: fixer-r7-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R7-832
+  documents: [animation/drivers.md]
+  description: 'animation/drivers.md section 1.1 names err:seed.invalid_key as the code of the seed error that the recorded or procedural noise arm can return. No err: identifier of that name is defined, and contracts section 9.1 lists no owner namespace for seed. The reference is undefined in the specification.'
+  severity: medium
+  subsystem: ARCH
+  required_resolution: 'ARCH defines the seed error codes (err:seed.invalid_key or its replacement) as err: rows in its catalogue under a namespace owned by ARCH, and states the invalid-key condition of StreamKey::new; ANI then cites that row.'
+  raised_by: fixer-r7-ani
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

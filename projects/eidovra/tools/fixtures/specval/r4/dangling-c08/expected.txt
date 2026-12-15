@@ -1,0 +1,1 @@
+editor/aseprite/mask.md:8: AC-VER-023.4

@@ -1,0 +1,1 @@
+editor/aseprite/tool.md:8: AC-VER-023.4

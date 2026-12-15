@@ -1,0 +1,178 @@
+- id: DEF-RAS-R11-200
+  documents: [raster/palette.md, raster/_interfaces.md, editor/aseprite/parity/part-a.md, editor/aseprite/_interfaces.md]
+  description: >-
+    raster/palette.md section 8.4 says: "Cel buffers are read through `cel_buffers(sprite) -> Result<Vec<PixelBuffer>, AseError>` and written through `set_cel_buffers(sprite, buffers) -> Result<(), AseError>`." The write function returns only a unit value, so it can change state only in place or through hidden state. editor/aseprite/parity/part-a.md REQ-ASE-054 confirms this: both functions "act on the working state of the transition of the calling command". contracts.md section 2 rules 2 and 3 forbid in-place mutation of domain values, and contracts.md section 4 requires transition to return the new AppState. The brief section 2 prohibition list names "In-place domain state mutation" and "Hidden dependencies". A palette command built from palette.md section 8.4 therefore cannot be written as the pure transition the architecture requires. The read function cel_buffers(sprite) takes no project or state argument, so it also depends on hidden state.
+  severity: critical
+  subsystem: RAS
+  required_resolution: >-
+    Replace the pair with pure state functions that take the state and return the new state, for example cel_buffers(sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite, buffers) -> Result<Sprite, AseError> (or a project-level equivalent), and state that the palette command threads the returned value through its single transition. Update raster/palette.md section 8.4, the Consumes row for ASE in raster/_interfaces.md, editor/aseprite/parity/part-a.md REQ-ASE-054 and the ASE row of editor/aseprite/_interfaces.md to the same signatures.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/palette.md section 8.4 now gives cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, AseError>, both pure, and a five-step transaction in which each step takes the value the previous step returned; raster/_interfaces.md Consumes ASE row updated to the same signatures; decision recorded in spec/decisions/ADR-0364.md decision 1. The ASE side (editor/aseprite/parity/part-a.md REQ-ASE-054 and the ASE row of editor/aseprite/_interfaces.md) is outside this area and is raised as DEF-ASE-R11-750.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R11-201
+  documents: [raster/palette.md, architecture/rulings-r1.md, editor/non-destructive/reconciliation.md]
+  description: >-
+    rulings-r1.md R3.6 is binding: "Every command that addresses document content carries `document: Id<Document>` in its payload, so that routing never searches." The sprite-target palette commands of raster/palette.md section 6.5 (for example `cmd:palette.add`, Payload "`{ target: PaletteTarget, at: Option<PaletteIndex>, rgba: Rgba8, name: Option<PaletteName> }`") and the sprite-target queries of section 6.6 carry no document, and PaletteTarget::Sprite holds only Id<Sprite>. Section 8.4 nevertheless says each such command calls "`remap_pixel_payloads(document, M)`" inside its transaction, but the command has no document value to pass. editor/non-destructive/reconciliation.md line 52 defines the function with a different arity, `remap_pixel_payloads(document: &Document, sprite: Id<Sprite>, map: &PaletteIndexMap)`, so the two RAS and EDIT signatures also disagree.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Add `document: Id<Document>` to the payload of every sprite-target palette command and to the parameters of every sprite-target palette query (or make the sprite target carry its document), and make the call in raster/palette.md section 8.4 match the EDIT signature by passing the document and the sprite.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/palette.md section 6 PaletteTarget::Sprite is now `Sprite { document: Id<Document>, sprite: Id<Sprite> }`, the alternative the reviewer allows, so every sprite-target command (section 6.5) and query (section 6.6) addresses its document through its target; section 8.4 step 5 and the RAS-2 paragraph call `remap_pixel_payloads(&document, sprite, &M)`, matching the signature in editor/non-destructive/reconciliation.md line 52; raster/_interfaces.md EDIT row updated; ADR-0364 decision 2. ASE and UI construction sites are raised as DEF-ASE-R11-750.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R11-202
+  documents: [raster/fill-and-masks.md, raster/errors.md, raster/pixel-buffer.md]
+  description: >-
+    fill-and-masks.md section 15 states that the limit "`MAX_TILES_PER_BUFFER`" for "Tiles per mask" is enforced by "constructors and operations". The functions of section 7 that can build a large mask (`from_rect`, `invert`, and `flood_mask`/`magic_wand` in global mode) list no tile-limit code: from_rect lists only `raster.invalid_rect` and `raster.area_limit_exceeded`. Section 8.2 step 0 and section 8.5 accept a clip of area up to 2^28, for example x 0, y 0, w 1, h 2^28. Such a rectangle covers 2^22 tiles, which is 64 times MAX_TILES_PER_BUFFER (65 536), and each MaskTile is 512 bytes, so from_rect would allocate about 2 GiB. errors.md section 8 lists raster.tile_limit_exceeded only for pixel-buffer, palette and colour-modes functions. An implementer cannot tell whether these calls must fail, with which code, or whether the tile limit does not apply to masks.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Count the tiles that a result would store, in u64, before any tile is built, and return raster.tile_limit_exceeded when the count exceeds MAX_TILES_PER_BUFFER (or state a separate mask tile bound and its code). Add raster.tile_limit_exceeded to the Errors of from_rect, invert, flood_mask and magic_wand in fill-and-masks.md section 7, add the matching row to errors.md section 8, and add an acceptance criterion with a thin clip.
+  raised_by: final-r11-ras
+  status: open
+  resolution_evidence: >-
+    raster/fill-and-masks.md section 7: from_rect, flood_mask, magic_wand, invert and shift list raster.tile_limit_exceeded; section 8.2 step 0 counts the tiles intersecting clip in u64 before any work; section 8.4 bounds the key count of union and xor before any tile is built; section 8.5 orders the from_rect checks (validity, area, tile count); section 15 names the enforcement points; INV-RAS-063 added in section 12; AC-RAS-057.5 (thin clip 1 x 2^28 refused with zero tiles, 16 384 square accepted, two-operand union refused) added and verified by TEST-RAS-057; raster/errors.md section 8 tile_limit_exceeded row now names fill-and-masks.md sections 8.2, 8.4, 8.5, 8.6.
+  resolved_by: fixer-r11-ras
+  reviewed_by: ""
+  confirm_note: "Reopened by verify-r11-ras. The key-count check added to union and xor in section 8.4 and the area check of the same section are both made before any tile is built, and the section states no order between them. AC-RAS-057.3 requires raster.area_limit_exceeded for two disjoint masks of area 2^28 - 1, but each such mask stores 65 536 tiles, so the union has 131 072 keys and the key-count check fires first under the text as written, so the expected code is unreachable. Required: state in fill-and-masks.md section 8.4 (and section 15) that the area check precedes the key-count check for union and xor, or restate AC-RAS-057.3 with the code the key-count check returns."
+- id: DEF-RAS-R11-203
+  documents: [raster/colour-modes.md]
+  description: >-
+    colour-modes.md section 8.7 step 3 handles transparent cases before the palette requirement, and lists only "Rgba to Indexed" and "Indexed to Rgba or Grayscale". Step 4 says "A remaining case that reads or searches the palette requires `palette`; `None` returns `raster.palette_required`", and step 5 says "Gray to Indexed: §8.5 applied to `gray_to_rgba(g)`, with the same `palette` requirement as step 4." So convert_colour(Gray(Gray8 { v: 0, a: 0 }), Grayscale, Indexed { transparent: t }, None) must return raster.palette_required. INV-RAS-011 states that "`convert_colour(empty(source), target)` equals `empty(target)` for every row of the table in §8.6, and for every `ColorMode` pair that the table covers". The table includes Grayscale (0, 0) to Indexed transparent, so the same call must return Indexed(t). AC-RAS-015.3 gives the no-palette transparent rule for Rgba only. For a None palette the two rules conflict, and the specification does not say which one applies.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Add to step 3 the rule "Grayscale to Indexed: if value.a < 128, return Indexed(t)", state the same no-palette rule for convert_buffer in section 8.6, and extend AC-RAS-015.3 to the Grayscale case. Alternatively state that INV-RAS-011 applies only when a palette is supplied and remove the Grayscale rows from its scope.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/colour-modes.md section 8.7 step 3 now reads "Rgba or Grayscale to Indexed: if value.a < 128, return Indexed(t)", so convert_colour(Gray(0, 0), Grayscale, Indexed { transparent: t }, None) returns Indexed(t); step 5 makes Gray to Indexed use the step 3 and step 4 rules; section 8.6 table rows for Rgba and Grayscale to Indexed state the same no-palette rule per pixel; AC-RAS-015.3 extended to the Grayscale case and to raster.palette_required for opaque grey with a None palette; INV-RAS-011 holds for every row of the empty-value table.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R11-204
+  documents: [raster/colour-modes.md, raster/dithering.md]
+  description: >-
+    colour-modes.md section 8.6 defines the buffer rule for Rgba to Indexed as "§8.5 per pixel with the palette LUT", which is plain nearest colour. Section 8.7 step 4 gives convert_colour an exact four-channel match priority: "if some index `i != t` has an entry whose full RGBA equals `value` (all four channels), return the lowest such index". AC-RAS-014.1 requires the buffer output to equal "the per-pixel conversion (§8.6 and §8.7)", and AC-RAS-042.1 requires PLAIN to equal "the per-pixel nearest conversion (`colour-modes.md` §8.6)". The rules disagree when two entries have equal RGB and different alpha. Example: palette [0: (10, 10, 10, 128), 1: (10, 10, 10, 255)] with transparent index 5 converting the pixel (10, 10, 10, 255). Section 8.5 returns 0, and section 8.7 returns 1. A conforming buffer conversion cannot satisfy AC-RAS-014.1 as written.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Choose one rule for Rgba to Indexed at buffer level. Either apply the exact-match priority of section 8.7 step 4 inside convert_buffer and state it in section 8.6, or state that buffer conversion uses section 8.5 only and correct AC-RAS-014.1 to refer to that rule. Make AC-RAS-042.1 name the same rule, and add the two-entry example as a test case.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    The exact-match priority is applied inside convert_buffer: raster/colour-modes.md section 8.6 table rows for Rgba and Grayscale to Indexed state the section 8.7 steps 3 and 4 rule per pixel; AC-RAS-014.1 names that rule and carries the two-entry example (palette [0: (10, 10, 10, 128), 1: (10, 10, 10, 255)], t = 5, pixel (10, 10, 10, 255) gives index 1); raster/dithering.md AC-RAS-042.1 names the same rule and includes the example.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R11-205
+  documents: [raster/palette-criteria.md, raster/palette.md]
+  description: >-
+    palette-criteria.md AC-RAS-021.2 states: "Removing a used index with `remap_to = j` leaves every pixel's RGBA equal to its RGBA before the command, for 1 000 random cases." palette.md section 8.3 step 5 rewrites every pixel holding index i to j, and section 8.2 states that on a sprite target "every pixel that uses the index changes colour, because the palette is the colour source for indexed pixels". After the removal a remapped pixel therefore shows the RGBA of entry j, which equals its old RGBA only when entries i and j are equal. With random j the criterion cannot be met by a conforming implementation, so the requirement has no satisfiable acceptance criterion.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Restate AC-RAS-021.2 so that after a removal with remap_to = j every remapped pixel has the RGBA of entry j in the new palette, and keep the equal-RGBA case as a separate criterion where the pixel RGBA is unchanged. Make the test choose j with a known relation to i.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/palette-criteria.md AC-RAS-021.2 restated: a removal of used index i with remap_to = j makes every pixel that held i show the old RGBA of entry j (new index map.get(j)), other pixels keep their RGBA; the equal-RGBA case (palette[i].rgba == palette[j].rgba) is a separate sub-claim in which every pixel's RGBA is unchanged; the test draws i and j at random and includes the equal-RGBA case.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R11-206
+  documents: [raster/fill-and-masks.md, editor/aseprite/selection/_interfaces.md, editor/aseprite/selection/commands.md]
+  description: >-
+    editor/aseprite/selection/_interfaces.md line 32 lists as RAS-provided and "present" in fill-and-masks.md: "`RasterMask` ... with: `empty()`, `from_rect(RasterRect)`, `contains(x, y)`, `bounds()`, `count()`, `union`, `subtract`, `intersect`, `shift(dx, dy)`, `clip_to(RasterRect)`". fill-and-masks.md section 7 defines no shift and no clip_to, and names the size function `area(a)`, not count(). ASE's move-selection command in editor/aseprite/selection/commands.md (the "Move selection edges" statement, which "shifts `current` by `(dx, dy)`", and the paragraph that clips the shifted mask to the canvas and returns an error when a coordinate leaves the coordinate range) depends on a shift of a RasterMask whose tile re-alignment for offsets that are not multiples of 64, bit-row copy, clipping and range check are defined nowhere in RAS.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Add RasterMask::shift(&self, dx, dy) and clip_to(&self, rect) to fill-and-masks.md section 7 with their Errors (coordinate range and tile limit), their algorithm (tile re-alignment and row bit operations, with the cost bound), and acceptance criteria; state whether count() is area() or change the consumer's name; add the same rows to the RAS _interfaces.md Provides list.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/fill-and-masks.md section 7 adds shift(a, dx, dy) (Errors raster.coord_out_of_range, raster.tile_limit_exceeded) and clip_to(a, r) (Errors raster.invalid_rect), and states that each function whose first argument is a RasterMask is also a method, with count() the method form of area() (same value); section 8.6 defines shift (range check on bounds in i64 with no clipping, row-word re-alignment with qx, rx, qy, ry, two-pass candidate count with the tile limit, cost O(stored tiles x 4 x 64)); section 8.7 defines clip_to as intersect with from_rect without building it; AC-RAS-057.6 and AC-RAS-057.7 added and verified by TEST-RAS-057; raster/_interfaces.md Provides row names the method forms. editor/aseprite/selection/_interfaces.md already uses these names and needs no change.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R11-207
+  documents: [raster/palette.md, raster/index.md, architecture/contracts.md]
+  description: >-
+    raster/index.md "Cost model and job boundary" states: "RAS functions are pure and bounded synchronous calls (ADR-0360). Each file states the cost of its functions in its §9 and the limit that bounds it in its §15." contracts.md section 14 allows work to run inside transition only when "its worst-case cost is bounded by a named constant". palette.md section 8.4 requires every index-moving sprite-target command to apply remap_indices "to every cel buffer of the sprite in the same transition", and section 9 gives the cost as O(stored pixels). Section 15 of palette.md names no limit on the number of cel buffers or on the pixels remapped, and the JobKind list of rulings-r1 R2.7 contains no palette remap kind. The cost of one command therefore grows with the sprite and is bounded by no named constant, so an implementer cannot decide whether these commands run inline, run as a job with a conditional commit, or refuse large sprites.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Either name a limit that bounds a sprite-target palette command inline (a maximum cel buffer count and a maximum total of stored tiles, as constants in palette.md section 15, with the refusal code and its Errors entry), or define a palette-remap job kind with its input, its progress and its commit path, and update the cost model text in raster/index.md to match.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/palette.md section 15 defines PALETTE_REMAP_BUFFERS_MAX = 1 024 and PALETTE_REMAP_TILES_MAX = 1 024 as the inline bound; section 8.4 step 1 checks both before any remap and returns palette.remap_too_large; section 9 states the cost O(buffers + stored tiles x 4096); raster/errors.md section 8 adds err:palette.remap_too_large and the RasError variant PaletteRemapTooLarge; raster/index.md cost model text names the bound; ADR-0364 decision 3 records the inline choice and the rejection of a palette job kind. The constants must also appear in performance/budgets.md section 2 under ADR-1063, raised as DEF-PERF-R11-751.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R11-208
+  documents: [raster/palette.md, editor/aseprite/_interfaces.md, architecture/contracts.md]
+  description: >-
+    palette.md section 8.4 says: "Sprite-target commands inherit from them `sprite.not_found` ... and `raster.mode_mismatch` ..., and list both in their Errors fields (§6.5)." The Errors fields of cmd:palette.add, cmd:palette.remove, cmd:palette.move, cmd:palette.resize, cmd:palette.sort and cmd:palette.import in section 6.5 list `sprite.not_found` but never `raster.mode_mismatch`. The RAS row of editor/aseprite/_interfaces.md says the set_cel_buffers call can return `err:sprite.buffer_set_mismatch` and that "RAS lists the three codes in the Errors of its sprite-target commands", but no RAS Errors field names that code. contracts.md section 16 requires "Every command definition lists the error codes it can return", so the command definitions in section 6.5 contradict section 8.4 and the contract.
+  severity: high
+  subsystem: RAS
+  required_resolution: >-
+    Add raster.mode_mismatch and sprite.buffer_set_mismatch to the Errors fields of the sprite-target index-moving commands in palette.md section 6.5 where the write can return them, and state in section 8.4 which codes each command can return, so that the section 8.4 text and the section 6.5 fields agree.
+  raised_by: final-r11-ras
+  status: resolved
+  resolution_evidence: >-
+    raster/palette.md section 6.5: the Errors fields of cmd:palette.add, remove, move, resize, sort and import list raster.mode_mismatch, sprite.buffer_set_mismatch and palette.remap_too_large in addition to their earlier codes; section 8.4 closing paragraph states which codes sprite-target commands return and at which step (steps 1, 3 and 4), and that cmd:palette.edit lists sprite.not_found only. sprite.buffer_set_mismatch is ASE's code: its definition and the ASE row of editor/aseprite/_interfaces.md are raised as DEF-ASE-R11-750.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R7-202
+  status: resolved
+  resolution_evidence: >-
+    raster/dithering.md sections 8.2, 8.3 and 9 visit only stored pixels and state O(stored tiles x 4096), with AC-RAS-041.4 and AC-RAS-042.3 at PIXEL_COORD_MIN and PIXEL_COORD_MAX rows (alpha rule and zero-tile case included); raster/raster-algorithms.md section 8.5, section 13, section 14 and AC-RAS-054.4 define the Outer edge at the coordinate range (dropped, not an error); raster/colour-modes.md section 8.6 visits stored pixels only. Checked in this pass; the text was already present.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-RAS-R9-585
+  status: resolved
+  resolution_evidence: >-
+    raster/scaling-rotation.md section 6 declares RotSpriteConfig::MAX_SOURCE_SIDE as `budgets::ROTSPRITE_MAX_SIDE` (alias, never a literal, ADR-1086) and section 15 names eidovra-base::budgets::ROTSPRITE_MAX_SIDE as the one definition. Checked in this pass; the text was already present.
+  resolved_by: fixer-r11-ras
+  reviewed_by: verify-r11-ras
+- id: DEF-ASE-R11-750
+  documents: [editor/aseprite/_interfaces.md, editor/aseprite/parity/part-a.md, raster/palette.md, decisions/ADR-0364.md]
+  description: >-
+    RAS (ADR-0364) now requires ASE to provide cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, AseError>, both pure, and to return sprite.buffer_set_mismatch from the second. The ASE row of editor/aseprite/_interfaces.md and REQ-ASE-054 in editor/aseprite/parity/part-a.md still use the in-place signatures (DEF-RAS-R11-200). RAS also changed PaletteTarget::Sprite to { document: Id<Document>, sprite: Id<Sprite> } (DEF-RAS-R11-201), so ASE's call sites must construct it with the document.
+  severity: high
+  subsystem: ASE
+  required_resolution: >-
+    Change the ASE row of editor/aseprite/_interfaces.md and REQ-ASE-054 in editor/aseprite/parity/part-a.md to the two pure signatures of raster/palette.md section 8.4; define err:sprite.buffer_set_mismatch in ASE's errors; construct PaletteTarget::Sprite { document, sprite } at every ASE call site of the palette commands.
+  raised_by: fixer-r11-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PERF-R11-751
+  documents: [performance/budgets.md, decisions/ADR-1063.md, raster/palette.md]
+  description: >-
+    raster/palette.md section 15 defines PALETTE_REMAP_BUFFERS_MAX = 1 024 and PALETTE_REMAP_TILES_MAX = 1 024 as the inline bound of one sprite-target palette command (ADR-0364, DEF-RAS-R11-207). ADR-1063 requires each inline constant to appear once in performance/budgets.md section 2 and to be verified by a perf-regression criterion; neither exists for these constants.
+  severity: medium
+  subsystem: PERF
+  required_resolution: >-
+    List PALETTE_REMAP_BUFFERS_MAX and PALETTE_REMAP_TILES_MAX once in performance/budgets.md section 2 with the owner RAS and the palette command as the rule; name them in the constants list of ADR-1063; add a perf-regression criterion that a sprite at each bound completes its palette command inline within the transition budget.
+  raised_by: fixer-r11-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-IMPL-R11-752
+  documents: [implementation/work-packages.md, raster/dithering.md]
+  description: >-
+    REQ-RAS-043 (procedural dithering of shading bands, raster/dithering.md) is listed in the Requirements field of no work package. The RAS work package at implementation/work-packages.md line 68 lists REQ-RAS-040, REQ-RAS-041 and REQ-RAS-042 only, so tools/specval.py --check fails at raster/dithering.md:317 (AC-VER-023.5, step 1 of TEST-IMPL-001).
+  severity: medium
+  subsystem: IMPL
+  required_resolution: >-
+    Add REQ-RAS-043 to the Requirements field of the RAS work package in implementation/work-packages.md.
+  raised_by: fixer-r11-ras
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
