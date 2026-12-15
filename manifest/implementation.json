@@ -2,6 +2,25 @@
  "project": "noema",
  "capabilities":
  [{"status": "implemented",
+   "source": "NM-20.json",
+   "modules":
+   ["plugins/csharp/exporter/NoemaCsExport/Loader.cs",
+    "plugins/csharp/exporter/NoemaCsExport/LoadSupport.cs",
+    "plugins/csharp/exporter/NoemaCsExport/Program.cs"],
+   "limitations":
+   ["Source generators built against a newer Roslyn than the exporter's 4.11 are refused by Roslyn and recorded as analyzer newer-compiler; the .NET 10 LibraryImport and GeneratedRegex generators are among them",
+    "packages.config is restored by the exporter itself from local sources (RestoreSources, the global packages folder, local nuget.config sources) into the solution's packages folder; repositoryPath in nuget.config is not read",
+    "A project with no design-time command line is loaded from its evaluation (load mode evaluation), which may miss compiler arguments that targets add"],
+   "capability":
+   "C# exporter loads any .sln, .slnx or C# project through the SDK's MSBuild in its own process (restore, build, design-time Compile with the compiler command line), so sources, defines, language version, nullable, references, analyzers, generators, additional files and analyzer configs come from the project; no project names are built in"},
+  {"status": "implemented",
+   "source": "NM-20.json",
+   "modules": ["CsharpExport.Model", "CsharpMain"],
+   "limitations":
+   ["loaddiag records only the unresolved-name diagnostics CS0012, CS0234, CS0246 and CS0518"],
+   "capability":
+   "Load health as data in NSEM 2: load, unloaded, loaded, analyzer, loadproblem and loaddiag records with census keys, decoded and re-encoded byte for byte by noema-csharp and listed by noema-csharp check"},
+  {"status": "implemented",
    "source": "NM-22.json",
    "modules":
    ["Noema.Query.Relations",
@@ -44,6 +63,53 @@
     "eval_string does not fold string.Concat/Format of constants; template holes are {}"],
    "capability":
    "Value built-ins inside, eval_string (depth 12), route_join, route_fill, display; string-building built-ins refused in recursive components (datalog.constructs_in_recursion)"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules": ["Noema.Query.Derive", "Noema.Query.Derived"],
+   "limitations":
+   ["Near misses (unknown_x) keep (Src, [Hint,] Site) and cannot be declared",
+    "A node column other than the site is checked to be a layer-1 node but is stored as its node id, not placed"],
+   "capability":
+   "Declared heads in derive: an exported head of any arity, Site last, declared in the rule file header (% schema: name(Col: str|nat|node, ..., Site: node)); the declaration is checked (one per relation across files, exported, not a base or prelude relation, not a near miss, every rule of the head at its arity) and each row against it (derive.column_type, derive.column_not_node, derive.site_not_node); an undeclared head other than (Src, [Dst,] Site) is refused by name (derive.head_undeclared)"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules":
+   ["Noema.Query.Derived",
+    "Noema.Query.Datalog.Base",
+    "NoemaShell.QuerySource",
+    "NoemaShell.QueryMain"],
+   "limitations":
+   ["Checked on the Quarry layer-1 store with a scratch rule file; no shipped rule file declares a head yet (NM-25 to NM-31 do)"],
+   "capability":
+   "Typed derived row relations: the rows of a declared head stored as one q.DRows object per relation and file of the site (q.drows:<relation>:<path>, the declaration, the rule set, each row's columns, provenance and placed site), replaced whole by the next derive, and read by later query programs as a reserved base relation under the head's own name and columns; derive itself never reads them"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules":
+   ["Noema.Query.Derived", "Noema.Query.Derive", "NoemaShell.FactStore"],
+   "limitations":
+   ["A template replaces whole runs of letters, digits and _ that equal a pattern variable; a literal word spelled like a variable is replaced too",
+    "Only edges are lowered; a lowering to an unknown is not supported"],
+   "capability":
+   "Lowering: % lower: name(V1, ..., Site) -> edge Src Dst maps each row of a declared head to a q.Derived edge of the fact vocabulary at the row's site with the row's provenance (Lowering.apply_site, parseLower_edge); the prelude's calls/effect/consumes/provides/reads/writes read it through derived, and noema-query's callers, effects, users, readers, stats and check read derived edges of the vocabulary beside the link steps' facts"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules":
+   ["Noema.Query.Datalog.Eval",
+    "Noema.Query.Datalog.Base",
+    "Noema.Query.Derive"],
+   "limitations":
+   ["Format overloads with a format provider first are not declared (the format text is taken from the first argument)",
+    "An array passed for a params argument folds to {} for each placeholder or part it holds",
+    "A call whose targets carry two different fold kinds is not folded"],
+   "capability":
+   "eval_string folds calls of members a rule file declares in fold_member(Member, Kind), Kind concat, join (separator first) or format (format text first; {k}, {k,align}, {k:spec}, {{ and }}), the call's targets taken from resolves (which holds every call site and target) and its arguments from arg in order; the evaluator names no member; a rule naming eval_string reads all of fold_member (it is stratified after it), and several rule files may add to fold_member; rules/csharp/string-folds.dl declares the string members"},
+  {"status": "implemented",
+   "source": "NM-37.json",
+   "modules": ["Noema.Query.Derive", "NoemaShell.QuerySource"],
+   "limitations":
+   ["Determinism is checked by #guard (base rows in either order) and by two derives on the Quarry layer-1 store, not proven"],
+   "capability":
+   "Determinism and fixtures for declared heads: the rows are sorted on their text and deduplicated, the run's digest covers them after the edge rows (unchanged when no head is declared), and derive --check / --write-expected compare and write derived_row lines in the file's .expected"},
   {"status": "implemented",
    "source": "WG-6210.json",
    "modules": ["Noema.Core.Check"],
@@ -2520,5 +2586,5 @@
  "audit":
  {"violation_count": 0,
   "modules_audited": 410,
-  "exported_theorems": 2235,
-  "constants_audited": 63383}}
+  "exported_theorems": 2237,
+  "constants_audited": 63580}}
