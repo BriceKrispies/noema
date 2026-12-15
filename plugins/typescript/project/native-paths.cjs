@@ -2,7 +2,7 @@
 // Align the deliberately small inverse grammar with the *final* kernel
 // result paths. Any control flow we cannot pair one-to-one is a refusal.
 const {logical} = require("./compiler.cjs");
-const {replaceTerminals,identifierTerminals} = require("./syntax.cjs");
+const {identifierTerminals} = require("./syntax.cjs");
 
 function inspect(ts, result, file, symbol, paths) {
   const sf = result.program.getSourceFile(logical(file));
@@ -13,10 +13,13 @@ function inspect(ts, result, file, symbol, paths) {
   const checker = result.program.getTypeChecker();
   const matches = sf.statements.filter(n => ts.isFunctionDeclaration(n) && n.name?.text === symbol);
   const fn = matches[0];
+  const primitive = new Map([[ts.SyntaxKind.StringKeyword,ts.TypeFlags.StringLike],
+    [ts.SyntaxKind.NumberKeyword,ts.TypeFlags.NumberLike],[ts.SyntaxKind.BooleanKeyword,ts.TypeFlags.BooleanLike]]);
+  const allowed = primitive.get(fn?.type?.kind);
   if (matches.length !== 1 || !fn.body || fn.asteriskToken || fn.typeParameters || !fn.parameters.length ||
-      fn.type?.kind !== ts.SyntaxKind.StringKeyword || fn.modifiers?.length !== 1 ||
+      !allowed || fn.modifiers?.length !== 1 ||
       fn.modifiers[0].kind !== ts.SyntaxKind.ExportKeyword)
-    fail("requires one named exported synchronous function returning string");
+    fail("requires one named exported synchronous function returning a primitive");
   const params = fn.parameters.map(p => {
     if (!ts.isIdentifier(p.name) || p.name.text === "this" || p.initializer || p.dotDotDotToken ||
         p.questionToken || !p.type || p.modifiers || p.name.getText(sf) !== p.name.text)
@@ -60,7 +63,9 @@ function inspect(ts, result, file, symbol, paths) {
       const param = params.indexOf(checker.getSymbolAtLocation(n));
       if (param < 0 || origins.has(path)) fail("unbound or duplicated read at " + path);
       origins.set(path,{node:n,param});
-    } else if (!ts.isStringLiteral(n)) fail("unsupported return at " + n.getStart(sf));
+    } else if (!ts.isStringLiteral(n) && !ts.isNumericLiteral(n) &&
+        ![ts.SyntaxKind.TrueKeyword,ts.SyntaxKind.FalseKeyword].includes(n.kind))
+      fail("unsupported return at " + n.getStart(sf));
   }
   function branch(n, path) {
     statements(ts.isBlock(n) ? n.statements : [n],path);
@@ -85,12 +90,12 @@ function inspect(ts, result, file, symbol, paths) {
     for (const index of [from,to]) {
       const type = checker.getTypeFromTypeNode(fn.parameters[index].type);
       const parts = type.isUnion() ? type.types : [type];
-      if (!parts.some(t=>t.flags===ts.TypeFlags.String) ||
-          parts.some(t=>![ts.TypeFlags.String,ts.TypeFlags.Null].includes(t.flags)))
-        fail("requires a string or nullable string binding at " + path);
+      if (!parts.some(t=>t.flags & allowed) ||
+          parts.some(t=>!(t.flags & allowed) && t.flags!==ts.TypeFlags.Null))
+        fail("incompatible parameter binding at " + path);
     }
-    if (n.getText(sf) !== n.text || checker.getTypeAtLocation(n).flags !== ts.TypeFlags.String)
-      fail("requires a plain read narrowed to string at " + path);
+    if (n.getText(sf) !== n.text || !(checker.getTypeAtLocation(n).flags & allowed))
+      fail("requires a plain read narrowed to the result type at " + path);
     const start = n.getStart(sf), end = n.end;
     const target = fn.parameters[to].name.text;
     if (checker.resolveName(target,n,ts.SymbolFlags.Value,false) !== params[to])
@@ -100,9 +105,7 @@ function inspect(ts, result, file, symbol, paths) {
       line:location.line+1,column:location.character+1,
       byteStart:Buffer.byteLength(sf.text.slice(0,start)),byteEnd:Buffer.byteLength(sf.text.slice(0,end))};
   });
-  const target = result.query.symbols.find(s => s.name === symbol && s.file === file && s.kind === "FunctionDeclaration");
-  const callers = result.query.facts.filter(f => f.rel === "calls" && target && f.dst === target.id);
-  return {sites,reads,callers,unknownCalls:result.query.facts.filter(f => f.rel === "calls" && f.reason).length};
+  return {sites,reads};
 }
 
 // Compare bindings across compilations by traversal order and declaration
@@ -124,17 +127,4 @@ function bindings(ts, result) {
   });
 }
 
-function lower(ts, files, texts, file, site) {
-  const expected = structuredClone(files);
-  const row = expected.find(r=>r.path === file);
-  const original = texts.get(file);
-  const token = [String(ts.SyntaxKind.Identifier),"word",site.value,""];
-  const printed = replaceTerminals(row,[{start:site.start,old:site.old,token}]);
-  const bytes = Buffer.from(original);
-  const intended = Buffer.concat([bytes.subarray(0,site.byteStart),Buffer.from(site.value),bytes.subarray(site.byteEnd)]);
-  if (!Buffer.from(printed).equals(intended)) throw Error("writer.reingest.mismatch outside result read");
-  const candidate = new Map(texts);
-  candidate.set(file,printed);
-  return {expected,candidate};
-}
-module.exports = {inspect,bindings,lower};
+module.exports = {inspect,bindings};

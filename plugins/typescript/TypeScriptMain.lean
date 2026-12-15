@@ -486,6 +486,7 @@ private def projectFrontend (args : List String) : IO UInt32 :=
       ("project/expression.cjs",include_str "project/expression.cjs"),
       ("project/native.cjs",include_str "project/native.cjs"),
       ("project/native-paths.cjs",include_str "project/native-paths.cjs"),
+      ("project/native-expressions.cjs",include_str "project/native-expressions.cjs"),
       ("project/native-agreement.cjs",include_str "project/native-agreement.cjs"),
       ("project/native-direct.mjs",include_str "project/native-direct.mjs"),
       ("agreement/driver.mjs",include_str "agreement/driver.mjs"),
@@ -510,7 +511,9 @@ replace-expression --file PATH --symbol ENCLOSING --old EXACT --expression NEW
 edit --plan FILE [--out NEW_DIR]     apply ordered edits in one revision
 set-constant --file PATH --symbol NAME --value JSON
 observe --cases FILE | census        inspect the checked project
-native-read --file PATH --symbol NAME
+native-census                        list native definitions and edit candidates
+native-export                        print the verified native runtime as Noema
+native-read --file PATH (--symbol NAME | --key KEY)
 native-preview --plan PLAN --cases TSV [--regression JSON]
 native-apply --plan PLAN --cases TSV [--regression JSON] --receipt PREVIEW
 
