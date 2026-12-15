@@ -470,7 +470,7 @@
   "target_file": "spec/editor/pixel/tools/navigation-picking.md",
   "anchor": "6. Default tool keys (REQ-PXL-034)",
   "must_contain": [
-   "| Tool | Key | Source |",
+   "| Tool | Key |",
    "| Pencil | `B` |",
    "toolbar surface is the tool button of the UI"
   ],
@@ -1476,7 +1476,7 @@
   "claim_no": 3,
   "source_file": "spec/editor/pixel/tools/fill-gradient-effects.md",
   "source_line": 132,
-  "source_text": "The `VisibleComposite` sample is the reference to the visible layers of the reference editor's Paint Bucket",
+  "source_text": "The `VisibleComposite` sample is the reference to the visible layers of the Paint Bucket",
   "type": "reference",
   "evaluator": "builtin",
   "target_file": "spec/editor/pixel/classic-gaps/tool-options.md",
@@ -1929,7 +1929,7 @@
   "target_file": "spec/editor/pixel/tools/ink-modes.md",
   "anchor": "",
   "must_contain": [
-   "Blur and Jumble are not inks in the documentation; they are stroke tools (ADR-0451).",
+   "Blur and Jumble are not inks; they are stroke tools (ADR-0451).",
    "| Eraser, Blur, Jumble, Text and every non-painting tool | no | they have no ink"
   ],
   "must_not_contain": [],
@@ -1960,7 +1960,7 @@
   "claim_no": 4,
   "source_file": "spec/editor/pixel/tools/fill-gradient-effects.md",
   "source_line": 473,
-  "source_text": "(ADR-1250, which replaces the earlier refusal; the reference editor's Blur ink has an Indexed form)",
+  "source_text": "(ADR-1250, which replaces the earlier refusal; the Blur ink has an Indexed form)",
   "type": "reference",
   "evaluator": "builtin",
   "target_file": "spec/decisions/ADR-1250.md",

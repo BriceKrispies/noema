@@ -93,7 +93,7 @@ type env      :: { screen: size, theme: theme_choice, os: os_choice, seed: u64, 
 type scenario_status :: Active | Unrun | Gap(task: wg_key).
 
 type step :: Do(action) | Expect(name: str, basis: basis, observations: array(observation)).
-type basis :: FromClaim | FromReference(capture: fixture_ref) | FromOracle(name: str).
+type basis :: FromClaim | FromOracle(name: str).
                                          where the expected literals came from (rule C5)
 
 type action ::
@@ -152,15 +152,14 @@ Rules of the shape:
 - **Literals only in expectations.**  Every field of an `observation` or `action` is a literal: strings, integers,
   colours, points, chords, selectors.  No field has type `ref` except `covers`, `proves`, `start.After` and
   `start.Relaunched`, and those refer only to claims, criteria, capabilities and scenarios (section 8).  The fixture
-  references of `start.Opened` and `basis.FromReference` name fixtures with provenance records, never definitions.
+  references of `start.Opened` name fixtures with provenance records, never definitions.
 - **Ids** take the pattern `SCN-<AREA>-<n>`, from the vocabulary (O9).
 - **Expectations interleave with actions.**  An `Expect` takes a snapshot of the frame and of every addressed canvas
   once the session has settled (addressing 7.3, the `snapshot` intent: no running job, no unanswered I/O), so a save or
   an export has finished before its file is read.  The end of the run is a final implicit `Expect("end", ..)`, whose
   file and window observations read the run directory after the process ended.
 - **Every `Expect` states its basis.**  `FromClaim`: the literals are read from the covered claims' text.
-  `FromReference(capture)`: they were observed in the reference application, and `capture` is the recorded capture (a
-  screenshot or file with its provenance record, section 4).  `FromOracle(name)`: an independent oracle of the runner
+  `FromOracle(name)`: an independent oracle of the runner
   computes them (C4).  The YAML's `because` was prose; the basis is a typed reference, so C5 can be checked.
 
 ## 4. Starting states, in user terms
@@ -184,7 +183,6 @@ flags the runner passes, checked by the runner's self-test.
 
 Fixtures (`tools/fixtures/`) carry a provenance record: who produced them and how.  A fixture is valid only if
 something other than Eidovra produced it.  Allowed sources:
-- the reference application (a classic pixel editor);
 - a hand-written byte listing;
 - the runner's independent encoder.
 
@@ -367,8 +365,8 @@ expect agrees with the application by construction and proves nothing.  So:
 | **C1. Expectations are literals.** An expected label, value, count, order, colour, pixel position, file fact or title is written in the record as data, never as an expression | the record type has no expression fields (section 3); the reader refuses a term where a literal is due |
 | **C2. No reference to a definition.** A scenario's `ref` fields may name claims, criteria, capabilities and other scenarios, nothing else | reader: the target kind of each `ref` |
 | **C3. The UI is named only by address.** Addresses come from the names the view declares, an interface contract like a menu's label.  Resolving one proves only that the element exists, and `Element(at, [])` with no facts proves nothing. | landing: `scenario.vacuous` for an observation with no fact; the `exists`-on-`needs` rule of `e2e.md` 4.1 carries over |
-| **C4. Oracles and decoders are independent code.** Line, rectangle and ellipse rasterisation, and the PNG, GIF and pack decoders, are the runner's own Python, written from the published algorithm or format, never generated from or importing the spec | `tools/eidovra-e2e` imports nothing from `tools/eidovra-spec` or the emitted crates (a landing grep).  Each oracle and decoder has fixed vectors from the reference application in its self-test. |
-| **C5. Expectations are written before they are seen.** An author writes them from the claim's text and, for classic-editing parity, from the reference application, then runs | each `Expect` names its `basis` (section 3); a `FromReference` basis must name a capture with a provenance record; `status: Unrun` until a run shows them (`e2e.md` 3.1 rule 7).  A change to an expectation in the same commit as a change to the application, or a change of an `Unrun` scenario's literals in the commit that makes it `Active`, is listed for review with the run's evidence beside it. |
+| **C4. Oracles and decoders are independent code.** Line, rectangle and ellipse rasterisation, and the PNG, GIF and pack decoders, are the runner's own Python, written from the published algorithm or format, never generated from or importing the spec | `tools/eidovra-e2e` imports nothing from `tools/eidovra-spec` or the emitted crates (a landing grep).  Each oracle and decoder has fixed vectors from the published algorithm or format in its self-test. |
+| **C5. Expectations are written before they are seen.** An author writes them from the claim's text and from Eidovra's specification, never from another application, then runs | each `Expect` names its `basis` (section 3); `status: Unrun` until a run shows them (`e2e.md` 3.1 rule 7).  A change to an expectation in the same commit as a change to the application, or a change of an `Unrun` scenario's literals in the commit that makes it `Active`, is listed for review with the run's evidence beside it. |
 | **C6. Fixtures are not made by the application under test** | provenance record (section 4) |
 | **C7. Setup goes through the interface.** A scenario reaches its state by user actions or a fixture opened by user actions, never by writing state, commands or settings | the action type has no such constructor |
 | **C8. No internal identifiers.** A selector has no numeric key (section 3), and no literal is an internal id, a definition name or a `cmd:` name | reader (`scenario.internal-key`); landing refuses a literal that matches a `cmd:` or definition name |
@@ -456,7 +454,7 @@ record SCN-UI-0001 :: scenario{
         Do(Click("layers/duplicate", Primary, [])),
         Expect("duplicated", [
             Count("layers/layer", 3, [CLM-pilot-1210]),
-            Order("layers/layer", ["Layer 2 Copy", "Layer 2", "Layer 1"], [CLM-pilot-1210]),
+            Order("layers/layer", ["Layer 2 copy", "Layer 2", "Layer 1"], [CLM-pilot-1210]),
             TextIn("layers", "3 layers", [CLM-pilot-1210]) ]) ],
     picks: [], inert: [], status: Unrun }.
 ```
@@ -464,8 +462,8 @@ record SCN-UI-0001 :: scenario{
 What changed from the YAML:
 - `exists: 30002`, which was true of whatever stood in row 3, became counts, orders and labels a person can read.
 - The lock observation names the row by its layer, and checks that the other row did not lock.
-- `"Layer 2 Copy"` is the duplicate name the reference application gives.  It is written from the claim and from
-  classic editing (C5), and is `Unrun` until seen.
+- `"Layer 2 copy"` is the duplicate name that Eidovra's specification gives (`structure/layers.md`).  It is written from the
+  specification (C5), and is `Unrun` until seen.
 - The YAML's four mutants are now automatic: muting `layers/add`, `.../lock` and `layers/duplicate` must each fail the
   expectation that proves its claim.
 - `CLM-pilot-N` stands for the claim record of pilot line N until WG-6946 assigns ids.
@@ -475,8 +473,6 @@ What changed from the YAML:
 - The lock button is drawn disabled in the current view (`layer-hierarchy.md`, WG-6872: its command has no route yet).
   The `locked` expectation therefore fails today, which is the correct verdict: the scenario stays `Unrun` and the claim
   planned until WG-6872 lands.  Disabled controls resolve (addressing 6.1), so the click is still made.
-- `"Layer 2 Copy"` should carry `basis: FromReference(..)` with the capture from the reference application, since the
-  claim does not state the name.
 
 ### 9.3 Converted: `journey-png-flat` (two processes, a file on disk)
 
@@ -719,7 +715,7 @@ WG-6970 generates input sequences from the application's declared input model.  
   window-size check of addressing 5.3 at each snapshot, and no file outside the run directory.  These are generic
   properties, not behaviour claims, so a generated run covers no claim.
 - **Promotion.**  A generated sequence that shows an interesting behaviour becomes a scenario when a person writes its
-  expectations from a claim or the reference application, with `status: Unrun`, and C5 applies as to any scenario.
+  expectations from a claim or the specification, with `status: Unrun`, and C5 applies as to any scenario.
 
 What it still needs from addressing: a declared key-binding table (addressing Q12), since std.app delivers keys to the
 program and a dump-only generator cannot otherwise find F2 or a tool key; and a drop event for drags between nodes
