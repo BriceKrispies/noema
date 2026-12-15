@@ -98,7 +98,7 @@ def format : NoemaShell.SourceFormat where
 private def fixturePath := "examples/noema-lang/eidovra-slice/negative/dangling-id.nl"
 private def fixtureDigest := "f7bed6ffd07467617b336e8a1b9964934290848a27fc631d2328591347c8397f"
 private def receiptId := "nl.source.ExpectedDiagnostic"
-private def receiptKey (sha : String) := "nl.source.diagnostic:" ++ sha
+private def receiptKey (sha checker : String) := "nl.source.diagnostic:" ++ sha ++ ":" ++ checker
 
 /-- Replay the program against the same spec prerequisites as the command-line
 regression. Supplying the missing requirement must make this program elaborate. -/
@@ -127,10 +127,10 @@ def negativeFixture (sources : List (String × String)) : NoemaShell.SourceElabo
      let some rebuilt := format.write model | throw "Noema source writer failed"
      let evidence ← diagnostic rebuilt checker
      let ty := SemObject.type ⟨0,[⟨"Expected",List.replicate 6 .str⟩]⟩
-     return {objects := types ++ [(sourceKey fixtureDigest,.value model), (receiptId,ty), (receiptKey fixtureDigest,evidence)],
+     return {objects := types ++ [(sourceKey fixtureDigest,.value model), (receiptId,ty), (receiptKey fixtureDigest checker,evidence)],
              level := .meaning, reason := "Reconstructed fixture reproduced lang.dangling_id for REQ-ASE-99999"}
    writer := fun snap _ sha => do
-     let receipt ← snap.get? (receiptKey sha)
+     let receipt ← snap.get? (receiptKey sha checker)
      let result ← format.writer snap fixturePath sha
      return do
        let bytes ← result

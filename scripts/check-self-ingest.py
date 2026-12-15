@@ -4,6 +4,7 @@ Run from the project root after building Noema, noemaingest, noemadist, noemalan
 and NoemaAuditFixture. Uses private stores and does not modify the checkout.
 """
 
+import copy
 import hashlib
 import io
 import json
@@ -91,6 +92,29 @@ def check_source_files(tmp, dist, lang):
     call(*base, "checkout", report["commit"], checked, "--writers-only")
     if (checked / Path(name).name).read_bytes() != program:
         raise ValueError("diagnostic writer changed the fixture")
+    # A pre-upgrade database can hold the same source checked by an older compiler.
+    def rpc(method, params):
+        return json.loads(call(*base, "call", method, json.dumps(params)))["result"]
+
+    legacy = "nl.source.diagnostic:" + hashlib.sha256(program).hexdigest()
+    row, = rpc("object.list", {"prefix": legacy})["objects"]
+    current = row["id"]
+    checker_sha = current.removeprefix(legacy + ":")
+    if len(checker_sha) != 64 or len(bytes.fromhex(checker_sha)) != 32:
+        raise ValueError("expected a checker-specific diagnostic")
+    current_object = rpc("object.get", {"id": current})["object"]
+    old = copy.deepcopy(current_object)
+    payload = bytes.fromhex(old["value"]["hex"])
+    if payload.count(checker_sha.encode()) != 1:
+        raise ValueError("expected a single checker identity")
+    old["value"]["hex"] = payload.replace(checker_sha.encode(), b"0" * 64).hex()
+    if not rpc("txn.commit", {"authorizedChanges": [current], "ops": [
+            {"put": [legacy, old]}, {"remove": current}]})["committed"]:
+        raise ValueError("could not populate the legacy diagnostic")
+    call(*base, "ingest", tree, "--path", Path(name).parent.as_posix())
+    if (rpc("object.get", {"id": legacy})["object"] != old or
+            rpc("object.get", {"id": current})["object"] != current_object):
+        raise ValueError("re-ingestion did not preserve both checker results")
     fixture = tree / name
     fixture.write_bytes(program.replace(b"REQ-ASE-99999", b"REQ-ASE-99998"))
     rc, report = ingest_revision()
