@@ -154,15 +154,36 @@ def main():
         new_callers = run(query, "--db", db, "callers", "allSlots")
         if "availabilityGrid" not in new_callers or ":slotGrid " in new_callers:
             raise ValueError(("query returned stale graph after rename", new_callers))
+        old = "ToolClassId[id]"
+        new = "ToolClassId[id + 1]"
+        lines = (renamed / flags_path).read_text(encoding="utf8").splitlines()
+        at, = [f"{i}:{line.index(old)+1}" for i, line in enumerate(lines, 1) if old in line]
+        expression = ["--file", flags_path, "--at", at]
+        use("replace-expression", *expression, "--old", old, "--expression", new)
+        shifted = tmp / "shifted"
+        use("write", "--out", shifted)
+        for f in files:
+            before = (renamed / f).read_bytes()
+            exact = before.replace(old.encode(), new.encode()) if f.as_posix() == flags_path else before
+            if (shifted / f).read_bytes() != exact:
+                raise ValueError(f"expression edit changed unrelated source in {f}")
+        compile_project(shifted, tmp / "shifted-js")
+        shifted_values = json.loads(run("node", "--experimental-vm-modules", "-e", observe, tmp / "shifted-js/fees/flags.js"))
+        if shifted_values != ["class 3", "class 7"]:
+            raise ValueError(("standalone Node produced unexpected edited results", shifted_values))
+        machine(shifted_values)
         def read():
             return json.loads(run(prefix, "project-read", "--db", db, "--repo", "quarry-web"))
         prior = read()
         use("set-constant", "--file", flags_path, "--symbol", "FeeFlag.Weekend", "--value", '"eight"', ok=False)
         use("set-constant", "--file", flags_path, "--symbol", "FeeFlag.Weekend", "--value", "2", "--base", "0", ok=False)
+        use("replace-expression", *expression, "--old", new, "--expression", "false", ok=False)
+        use("replace-expression", *expression, "--old", new, "--expression", '"first"; return "second"', ok=False)
         if prior != read():
             raise ValueError("rejected edit changed the database")
         print(f"{len(files)} exact compiler inputs, {len(original_js)} identical compiler outputs. "
-              "Caller lookup, two scalar edits, a cross-file rename, dependent emission, four runtime outcomes, and rollback passed.")
+              "Caller lookup, two scalar edits, a cross-file rename, a function expression edit, dependent emission, "
+              "six independently observed runtime outcomes, and rollback passed.")
 
 
 if __name__ == "__main__":
