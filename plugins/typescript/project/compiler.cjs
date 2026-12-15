@@ -26,31 +26,40 @@ function toolchain(libDir) {
 }
 
 function readDirectory(root) {
-  const files = new Map();
+  const paths = new Map();
+  const cache = new Map();
   function walk(dir) {
     for (const e of fs.readdirSync(dir,{withFileTypes:true})) {
       const p = path.join(dir,e.name);
-      if (e.isDirectory() && ![".git","node_modules"].includes(e.name)) walk(p);
+      if (e.isDirectory() && e.name !== ".git") walk(p);
       else if (e.isFile() && /\.(?:[cm]?[jt]sx?|json)$/i.test(e.name)) {
-        const b = fs.readFileSync(p);
-        const s = b.toString("utf8");
-        if (!Buffer.from(s).equals(b)) throw Error("unsupported source encoding: " + p);
-        files.set(path.relative(root,p).split(path.sep).join("/"),s);
+        paths.set(path.relative(root,p).split(path.sep).join("/"),p);
       }
     }
   }
   walk(root);
-  return files;
+  return {
+    keys: () => paths.keys(),
+    get(name) {
+      if (!paths.has(name)) return undefined;
+      if (cache.has(name)) return cache.get(name);
+      const bytes = fs.readFileSync(paths.get(name));
+      const text = bytes.toString("utf8");
+      if (!Buffer.from(text).equals(bytes)) throw Error("unsupported source encoding: " + name);
+      cache.set(name,text);
+      return text;
+    }
+  };
 }
 
 function project(tools,files,configName = "tsconfig.json") {
   const {ts,standard} = tools;
-  const all = new Map(standard);
+  const all = new Set(standard.keys());
   const consumed = new Set();
-  for (const [p,s] of files) {
+  for (const p of files.keys()) {
     if (p.split("/").some(part => !part || part === "." || part === "..") || /[:\\]/.test(p))
       throw Error("invalid project path: " + p);
-    all.set(logical(p),s);
+    all.add(logical(p));
   }
   const dirs = new Map();
   function addDir(p) {
@@ -67,8 +76,11 @@ function project(tools,files,configName = "tsconfig.json") {
   }
   function readFile(name) {
     const p = logical(name);
-    if (p.startsWith("/project/") && all.has(p)) consumed.add(p.slice(9));
-    return all.get(p);
+    if (!all.has(p)) return undefined;
+    if (standard.has(p)) return standard.get(p);
+    const relative = p.slice("/project/".length);
+    consumed.add(relative);
+    return files.get(relative);
   }
   const entries = p => dirs.get(logical(p)) || {files:[],directories:[]};
   const host = {
