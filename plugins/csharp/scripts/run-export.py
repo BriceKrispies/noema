@@ -8,125 +8,229 @@
 
     python -I plugins/csharp/scripts/run-export.py OUT.nsem
 
-Each RPC session commits the tool objects first (the revision is per session) and takes the revision from that
-commit's reply.
+run_project(source_replacements, suites) builds an isolated snapshot and returns its export and oracle answers.
+NOEMA_CS_TOOLS_DIR may point to a shared read-only export-quarry.sh manifest directory. No build products or
+answers are taken from that directory.
 """
-import json, os, shutil, subprocess, sys
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from hashlib import sha256
+from pathlib import Path
 
-NOEMA = os.environ.get("NOEMA", ".lake/build/bin/noema.exe")
+ROOT = Path(__file__).resolve().parents[3]
 TREES = ["plugins/csharp/exporter/NoemaCsExport", "plugins/csharp/fixture", "corpus/dotnet"]
 CASES = ["plugins/csharp/agreement/" + n for n in ("ClrType.cases.tsv", "ToPascal.cases.tsv", "ReadBalanced.cases.tsv", "At.cases.tsv", "SqlColumn.ctor.cases.tsv", "SqlTable.ctor.cases.tsv", "models.cases.tsv", "regex.cases.tsv",
                                                       "TryFeeInputs.cases.tsv", "Shape.cases.tsv", "ReservedMinutes.cases.tsv", "OpenReservations.cases.tsv",
                                                       "WriteLog.cases.tsv", "AuditRunAsync.cases.tsv",
                                                       "Tools.cases.tsv", "Render.cases.tsv", "SplitTopLevel.cases.tsv", "RetiredToolRule.Apply.cases.tsv", "LaserHoursRule.Apply.cases.tsv")]
-EXTRA = ["corpus/db/schema.sql"]
-FIXTURE_CASES = sorted("plugins/csharp/agreement/fixture/" + n for n in os.listdir("plugins/csharp/agreement/fixture") if n.endswith(".cases.tsv"))
-TOOLS = "out/csharp/tools.jsonl"
+SCHEMA = "corpus/db/schema.sql"
+DLL = "out/exporter/NoemaCsExport.dll"
 REV = 2
-PUBLISHED = "out/csharp/published.txt"
 CSPROJ = "plugins/csharp/exporter/NoemaCsExport/NoemaCsExport.csproj"
 
-def source_inputs(roots):
+
+def snapshot(sources):
+    """Resolve replacements against an inventory, never as arbitrary filesystem paths."""
     inputs = {}
-    for root in roots:
-        for d, dirs, files in os.walk(root):
-            dirs[:] = sorted(x for x in dirs if x not in ("bin", "obj"))
-            for f in sorted(files):
-                p = os.path.join(d, f).replace("\\", "/")
-                data = open(p, "rb").read()
-                try:
-                    inputs[p] = data.decode("utf-8")
-                except UnicodeDecodeError:
-                    inputs[p] = {"hex": data.hex()}
-    for p in EXTRA:
-        inputs[p] = open(p, "rb").read().decode("utf-8")
+    for root in TREES:
+        for folder, dirs, files in os.walk(ROOT / root, onerror=walk_error):
+            dirs[:] = sorted(d for d in dirs if d not in ("bin", "obj"))
+            for name in sorted(files):
+                path = Path(folder) / name
+                if path.resolve() != path:
+                    raise ValueError(f"linked project input: {path}")
+                inputs[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+    schema = ROOT / SCHEMA
+    require(schema.resolve() == schema, f"linked schema: {schema}")
+    inputs[SCHEMA] = schema.read_bytes()
+    for name, data in sources.items():
+        path = f"corpus/dotnet/{name}"
+        if not isinstance(name, str) or path not in inputs or not name.endswith(".cs"):
+            raise ValueError(f"expected an existing corpus/dotnet .cs path: {name!r}")
+        if not isinstance(data, bytes):
+            raise TypeError(f"expected bytes for {name}")
+        data.decode("utf-8")
+        inputs[path] = data
     return inputs
 
-def session(requests):
-    """One RPC session: commit the tool objects, then the requests. Returns the replies (the last line of each)."""
-    commit = open(TOOLS, encoding="utf-8").read()
-    p = subprocess.run([NOEMA, "--permit", '[{"kind":"host.tool.run","scope":"any"}]', "rpc"],
-                       input=(commit + "".join(json.dumps(r) + chr(10) for r in requests)).encode("utf-8"),
-                       capture_output=True, timeout=900)
-    lines = p.stdout.decode("utf-8").strip().splitlines()
-    committed = json.loads(lines[0])["result"]["revision"]["rev"]
-    if committed != REV:
-        sys.exit(f"the tool objects committed at revision {committed}, the requests name {REV}")
-    return [json.loads(l).get("result") for l in lines[1:]]
 
-def run_request(rid, tool, values, inputs):
-    return {"jsonrpc": "2.0", "id": rid, "method": "tool.run",
-            "params": {"tool": tool, "rev": REV, "values": values, "inputs": inputs,
-                       "grants": [{"kind": "host.tool.run", "scope": "any"}]}}
+def walk_error(error):
+    raise error
 
-def check(label, res):
-    print(label, "outcome:", res.get("outcome"), "exit:", res.get("exitCode"), "limits:", res.get("limits"))
-    if res.get("outcome") != "ran" or res.get("exitCode") != 0:
-        for o in res.get("outputs") or []:
-            if o["path"].endswith("build.log"):
-                print("build log (tail):")
-                print(open(o["blob"], encoding="utf-8", errors="replace").read()[-4000:])
-        print("stdout:", (res.get("stdout") or "")[-3000:])
-        print("stderr:", (res.get("stderr") or "")[-3000:])
-        print("missing:", res.get("missingOutputs"))
-        print("reply:", json.dumps(res)[:1500])
-        sys.exit(1)
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+class Runner:
+    """One private blob store per project. The staged SDK is shared, read-only and keyed by its manifest."""
+
+    def __init__(self, work):
+        self.work = Path(work).resolve()
+        self.exe = Path(os.environ.get("NOEMA", ROOT / ".lake/build/bin/noema.exe")).resolve()
+        directory = Path(os.environ.get("NOEMA_CS_TOOLS_DIR", ROOT / "out/csharp"))
+        self.published = ["out/exporter/" + name for name in (directory / "published.txt").read_text().split()]
+        require(DLL in self.published and "out/exporter/buildroot.txt" in self.published and
+                len(self.published) == len(set(self.published)), "invalid published.txt")
+        config = json.loads((directory / "tools.jsonl").read_bytes())
+        self.tools = dict(op["put"] for op in config["params"]["ops"])
+        tree = json.loads((directory / "dotnet-tree.json").read_bytes())
+        entries = {p: h for p, _, h in tree["files"]}
+        require(tree["exe"] == "dotnet.exe" and tree["execWork"] and
+                "feed/microsoft.codeanalysis.csharp.4.11.0.nupkg" in entries, "expected staged Roslyn 4.11.0")
+        self.binary = entries["dotnet.exe"]
+        canonical = "".join(f"{p}\t{n}\t{h}\n" for p, n, h in tree["files"])
+        self.key = sha256(canonical.encode()).hexdigest()
+        for item in self.tools.values():
+            tool = item["tool"]
+            require(tool["tier"] == "appContainer" and tool["tree"] == tree and tool["sha256"] == self.binary
+                    and not tool["readRoots"], "inconsistent toolchain or sandbox declaration")
+
+    def run(self, tool, values, inputs, expected):
+        # Commit just this tool in the ephemeral RPC store. Both the operator and
+        # the request grant only its exact identity.
+        grant = [{"kind": "host.tool.run", "scope": {"path": tool}}]
+        commit = {"jsonrpc": "2.0", "id": 1, "method": "txn.commit", "params": {
+            "message": "C# project tool", "ops": [{"put": [tool, self.tools[tool]]}]}}
+        request = {"jsonrpc": "2.0", "id": 2, "method": "tool.run", "params": {
+            "tool": tool, "rev": REV, "values": values, "inputs": inputs, "grants": grant}}
+        payload = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in (commit, request))
+        p = subprocess.run([self.exe, "--permit", json.dumps(grant), "rpc"], cwd=self.work,
+                           input=payload.encode(), capture_output=True, timeout=900)
+        lines = p.stdout.splitlines()
+        require(p.returncode == 0 and len(lines) == 2,
+                f"{tool}: RPC exit {p.returncode}, stdout {p.stdout[-1500:]!r}, stderr {p.stderr[-3000:]!r}")
+        replies = [json.loads(line) for line in lines]
+        for i, reply in enumerate(replies, 1):
+            require(reply.get("id") == i and "result" in reply and "error" not in reply,
+                    f"{tool}: invalid RPC reply {i}: {str(reply)[:2000]}")
+        require(replies[0]["result"]["revision"]["rev"] == REV, f"{tool}: unexpected tool revision")
+        result = replies[1]["result"]
+        if (result.get("outcome") != "ran" or result.get("exitCode") != 0 or result.get("missingOutputs") != []
+                or result.get("limits") != {"timedOut": False, "memory": False, "cpu": False}
+                or result.get("stderr")):
+            log = ""
+            for item in result.get("outputs", []):
+                if item["path"] == "out/build.log":
+                    log = self.read(item)[-5000:].decode(errors="replace")
+            raise RuntimeError(f"{tool}: {result.get('outcome')} {result.get('code', '')} {result.get('message', '')}, "
+                               f"exit {result.get('exitCode')}, limits {result.get('limits')}, "
+                               f"missing {result.get('missingOutputs')}\n{result.get('stderr', '')[-5000:]}\n"
+                               f"{result.get('stdout', '')[-3000:]}\n{log}")
+        require(result["tool"] == tool and result["tier"] == "appContainer" and result["toolchain"] == self.key
+                and result["binary"]["sha256"] == self.binary, f"{tool}: different runtime or sandbox")
+        outputs = {o["path"]: o for o in result["outputs"]}
+        require(len(outputs) == len(result["outputs"]) and set(outputs) == set(expected),
+                f"{tool}: unexpected outputs {sorted(outputs)}")
+        return outputs
+
+    def read(self, item):
+        path = Path(item["blob"])
+        digest = item["sha256"]
+        require(re.fullmatch("[0-9a-f]{64}", digest) and path.is_absolute() and
+                path.resolve() == self.work / "out/tools/blobs" / digest, f"unexpected blob path {path}")
+        data = path.read_bytes()
+        require(len(data) == item["size"] and sha256(data).hexdigest() == digest, f"invalid blob {path}")
+        return data
+
+    def build(self, files):
+        # Noema rehashes every referenced binary blob on input to subsequent tools.
+        inputs = {name: {"hex": data.hex()} for name, data in files.items()}
+        outputs = ["out/build.log", *self.published]
+        result = self.run("tool.dotnet-quarry-build", [CSPROJ, *outputs], inputs, outputs)
+        self.assemblies = {name: {"blob": result[name]["sha256"]} for name in self.published}
+        self.schema = inputs[SCHEMA]
+        self.buildroot = self.read(result["out/exporter/buildroot.txt"]).decode("utf-8-sig").rstrip("\r\n")
+
+    def export(self, files, fixture=False):
+        prefix = ("plugins/csharp/fixture" if fixture else "corpus/dotnet") + "/"
+        sources = {p: b for p, b in files.items() if p.startswith(prefix)}
+        inputs = {p: {"hex": b.hex()} for p, b in sources.items()}
+        inputs.update(self.assemblies)
+        if not fixture:
+            inputs[SCHEMA] = self.schema
+        tool = "tool.dotnet-fixture-export" if fixture else "tool.dotnet-quarry-export"
+        output = "out/fixture.nsem" if fixture else "out/export.nsem"
+        blob = self.run(tool, [DLL, output], inputs, [output])[output]
+        data = self.read(blob)
+        lines = data.decode("utf-8").splitlines()
+        require(self.buildroot and lines[:2] == ["nsem\t1", "build\t" + self.buildroot.encode().hex()],
+                f"{tool}: wrong export version or build root")
+        expected = {p[len(prefix):]: (len(b), sha256(b).hexdigest()) for p, b in sources.items() if p.endswith(".cs")}
+        for line in lines:
+            fields = line.split("\t")
+            if fields[0] == "file" and fields[4] == "src":
+                name = bytes.fromhex(fields[1]).decode()
+                require(expected.pop(name, None) == (int(fields[2]), fields[3]), f"{tool}: source mismatch {name}")
+        require(not expected, f"{tool}: missing source files {sorted(expected)}")
+        if not fixture:
+            self.startup = {"blob": blob["sha256"]}
+        return data
+
+    def agree(self, name, cases, fixture=False):
+        path = "plugins/csharp/agreement/" + ("fixture/" if fixture else "") + name + ".cases.tsv"
+        output = f"out/{name}.outputs.tsv"
+        inputs = {**self.assemblies, path: {"hex": cases.hex()}, SCHEMA: self.schema,
+                  "out/exporter/export.nsem": self.startup}
+        result = self.run("tool.dotnet-quarry-agree", [DLL, path, output], inputs, [output])
+        data = self.read(result[output])
+        rows = [line.split("\t") for line in data.decode("utf-8").splitlines()]
+        require(all(len(r) == 2 and r[1] for r in rows) and [r[0] for r in rows] == case_ids(cases),
+                f"{name}: missing, malformed or misordered oracle answers")
+        return data
+
+
+def case_ids(cases):
+    lines = cases.decode("utf-8-sig").splitlines()
+    ids = [line.split("\t", 1)[0] for line in lines if line and not line.startswith("#")]
+    # The database oracle includes the id in its private scratch filename.
+    require(ids and len(ids) == len(set(ids)) and all(re.fullmatch(r"[A-Za-z0-9_.-]+", i) for i in ids),
+            "expected unique filename-safe case IDs")
+    return ids
+
+
+def run_project(sources: dict[str, bytes], cases: dict[str, bytes]) -> tuple[bytes, dict[str, bytes]]:
+    """Build existing corpus/dotnet sources with exact .cs replacements and run the named TSV suites."""
+    files = snapshot(sources)
+    cases = dict(cases)
+    for name, batch in cases.items():
+        if (not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name) or name.endswith(".cases.tsv")
+                or re.match(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)", name)):
+            raise ValueError(f"expected a bare suite name: {name!r}")
+        if not isinstance(batch, bytes):
+            raise TypeError(f"expected TSV bytes for {name}")
+        case_ids(batch)
+    with tempfile.TemporaryDirectory(prefix="ncs-") as work:
+        runner = Runner(work)
+        runner.build(files)
+        export = runner.export(files)
+        return export, {name: runner.agree(name, batch) for name, batch in cases.items()}
+
 
 def main():
-    out = sys.argv[1]
-    published = [f"out/exporter/{n}" for n in open(PUBLISHED).read().split()]
-
-    # 1. the build: the published files come back as output blobs
-    (build,) = session([run_request(2, "tool.dotnet-quarry-build", [CSPROJ, "out/build.log"] + published,
-                                    source_inputs(TREES))])
-    check("build", build)
-    blobs = {o["path"]: o for o in build["outputs"]}
-    missing = [p for p in published if p not in blobs]
-    if missing:
-        sys.exit(f"the build did not publish: {missing}")
-
-    # 2. the export: the built program and its references are inputs (by blob), the corpus is text
-    inputs = source_inputs(TREES[2:])
-    for p in published:
-        inputs[p] = {"blob": blobs[p]["sha256"]}
-    (export,) = session([run_request(2, "tool.dotnet-quarry-export", ["out/exporter/NoemaCsExport.dll", "out/export.nsem"], inputs)])
-    check("export", export)
-    o = [x for x in export["outputs"] if x["path"].endswith("export.nsem")][0]
-    shutil.copyfile(o["blob"], out)
-    print("wrote", out, o["sha256"], o["size"])
-
-    # 2b. the fixture export (WG-6691): the same program on the adversarial fixture project, to OUT-fixture.nsem
-    finputs = {k: v for k, v in source_inputs(TREES[1:2]).items() if k.startswith("plugins/")}
-    for p in published:
-        finputs[p] = {"blob": blobs[p]["sha256"]}
-    (fexp,) = session([run_request(2, "tool.dotnet-fixture-export", ["out/exporter/NoemaCsExport.dll", "out/fixture.nsem"], finputs)])
-    check("fixture export", fexp)
-    fo = [x for x in fexp["outputs"] if x["path"].endswith("fixture.nsem")][0]
-    fixture_out = out.replace(".nsem", "-fixture.nsem")
-    shutil.copyfile(fo["blob"], fixture_out)
-    print("wrote", fixture_out, fo["sha256"], fo["size"])
-
-    # 3. the agreements (WG-6542): each cases file runs in the built program (its name picks the function or the
-    # library models); the outputs come back as a blob and are copied next to the cases
-    for cases in CASES + FIXTURE_CASES:
-        agree_inputs = {p: {"blob": blobs[p]["sha256"]} for p in published}
-        agree_inputs[cases] = open(cases, "rb").read().decode("utf-8")
-        # the export beside the program: the oracle applies the program's start-up state from it
-        agree_inputs["out/exporter/export.nsem"] = open(out, "rb").read().decode("utf-8")
-        # the members that read a database build it from the schema, which the oracle finds above its own folder
-        agree_inputs["corpus/db/schema.sql"] = open("corpus/db/schema.sql", "rb").read().decode("utf-8")
-        name = os.path.basename(cases).replace(".cases.tsv", "")
-        outp = f"out/{name}.outputs.tsv"
-        if cases in FIXTURE_CASES:
-            name = "fixture/" + name
-            outp = f"out/{os.path.basename(outp)}"
-        (agree,) = session([run_request(2, "tool.dotnet-quarry-agree",
-                                        ["out/exporter/NoemaCsExport.dll", cases, outp], agree_inputs)])
-        check("agree " + name, agree)
-        a = [x for x in agree["outputs"] if x["path"].endswith(os.path.basename(outp))][0]
-        os.makedirs(os.path.dirname(f"out/csharp/{name}.outputs.tsv"), exist_ok=True)
-        shutil.copyfile(a["blob"], f"out/csharp/{name}.outputs.tsv")
-        print("wrote out/csharp/" + name + ".outputs.tsv", a["sha256"], a["size"])
+    out = Path(sys.argv[1])
+    files = snapshot({})
+    runner = Runner(ROOT)
+    runner.build(files)
+    fixture = ROOT / "plugins/csharp/agreement/fixture"
+    for is_fixture in (False, True):
+        data = runner.export(files, is_fixture)
+        dest = out.with_name(out.stem + "-fixture.nsem") if is_fixture else out
+        dest.write_bytes(data)
+        print("wrote", dest, sha256(data).hexdigest(), len(data))
+    for case in [*(ROOT / n for n in CASES), *sorted(fixture.glob("*.cases.tsv"))]:
+        name = case.name.removesuffix(".cases.tsv")
+        dest = ROOT / "out/csharp" / ("fixture" if case.parent == fixture else "") / (name + ".outputs.tsv")
+        data = runner.agree(name, case.read_bytes(), case.parent == fixture)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        print("wrote", dest, sha256(data).hexdigest(), len(data))
 
 
-main()
+if __name__ == "__main__":
+    main()
