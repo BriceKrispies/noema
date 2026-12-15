@@ -55,18 +55,21 @@ private def prepare (j : Lean.Json) (snap : Snapshot) (rev : Nat) : Except Strin
   let rows ← j.getObjValAs? (Array Lean.Json) "files"
   let lookup := Std.HashMap.ofList sourceObjects
   let mut files : Std.HashMap String String := {}
+  let mut tokenObjects := #[QuerySources.tokenSchema]
   for row in rows do
     let path ← row.getObjValAs? String "path"
     if files.contains path then throw s!"duplicate TypeScript project path {path}"
     let some obj := lookup[fileKey name path]? | throw s!"missing encoded TypeScript source {path}"
-    files := files.insert path (← ProjectSource.render obj)
+    let (text,tokens) ← ProjectSource.querySource obj
+    files := files.insert path text
+    tokenObjects := tokenObjects.push (QuerySources.tokenObject name path tokens)
   let graph ← objects name files (← j.getObjVal? "query")
   let existing := Std.HashMap.ofList snap.entries
   let mut contents : Std.HashMap ObjId SemObject := {}
   let mut ops := #[]
   let mut authority := #[]
   let anchors := files.toList.map fun (path,_) => QuerySources.object (fileKey name path) path
-  for (id,obj) in sourceObjects ++ graph ++ (QuerySources.typeObject :: anchors) do
+  for (id,obj) in sourceObjects ++ graph ++ tokenObjects.toList ++ (QuerySources.typeObject :: anchors) do
     if let some previous := contents[id]? then
       unless previous == obj do throw s!"conflicting TypeScript compiler products for {id}"
       continue
