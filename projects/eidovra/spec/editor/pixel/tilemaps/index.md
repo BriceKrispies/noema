@@ -38,7 +38,3 @@ A tilemap has its own cell size from its tileset, so changing the sprite grid do
 | Tile index | 0..=536,870,911 (29 bits), further limited by the tileset count | `types.md` §8 |
 | Tile area per tileset | 16,777,216 pixels | `tilesets.md` §11 |
 | Authored pixels per sprite, tile areas included | 67,108,864 pixels | `../structure/sprite.md` REQ-PXL-499 |
-
-## References
-
-- Reference editor Tilemap documentation (no address kept) (fetched 2026-12-07).

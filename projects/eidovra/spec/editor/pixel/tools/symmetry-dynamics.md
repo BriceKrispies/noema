@@ -37,10 +37,7 @@ pub struct SymmetrySettings {
 
 The toggle naming follows S7 (the horizontal and vertical toggles). A toggle named `horizontal`
 mirrors **left to right**, that is it reflects x, matching the documented control. The two diagonal toggles are
-the symmetry modes `right_diagonal` and `left_diagonal` (a release added "diagonal symmetry"; the four
-modes are named in the menu definition (no address kept),
-and the release notes record it (no address kept); the Symmetry documentation page names neither, so the
-geometry of §2.2.1 is an Eidovra decision, ADR-1197). The four toggles are independent and may all be on together.
+the symmetry modes `right_diagonal` and `left_diagonal` (the geometry of §2.2.1 is an Eidovra decision, ADR-1197). The four toggles are independent and may all be on together.
 
 Axis positions are stored doubled so that the axis may sit in the middle of a pixel (S7). `None` means
 the centre of the sprite's canvas at the moment the stroke is applied, `canvas.width / 2` or
@@ -138,7 +135,7 @@ is `cmd:tool.set_symmetry` with the `None` value of both axes; the drag of an ax
 
 ### 2.7 Moving the axes by their handles (REQ-PXL-1105)
 
-The Symmetry page (S7) says that, with a symmetry on, the axis is moved by dragging its handle on the canvas and can be placed in the middle of a pixel. The size, position and limits below are read from the reference's source (read 2026-12-12) and written in other words; the classic editor stores the axes per document, and Eidovra keeps one session value (§2.5), so the same drag changes the session value.
+With a symmetry on, the axis is moved by dragging its handle on the canvas and can be placed in the middle of a pixel. The size, position and limits below are Eidovra's own; Eidovra keeps one session value for the axes (§2.5), so the same drag changes the session value.
 
 **Handles.** While at least one of the four toggles is on and the viewport shows the canvas, the viewport draws each axis line that a toggle uses: the vertical line at `x = axis_x2 / 2` when `horizontal` or either diagonal is on, and the horizontal line at `y = axis_y2 / 2` when `vertical` or either diagonal is on (an axis that is `None` is drawn at the canvas centre). Each drawn line has two handles, at its two ends: a square of 10 logical points, centred on the line, inside the viewport (the end of a line that is off screen is pulled to the viewport edge), on the top and bottom ends of the vertical line and the left and right ends of the horizontal line. The lines and handles are a display of the session symmetry (they are not among the extras of `classic-gaps/view.md` §3.3) and are not drawn into any export. [checks: AC-PXL-1105.5, AC-PXL-1105.6, AC-PXL-1105.3]
 

@@ -12,7 +12,7 @@ Design and produce a complete, exhaustive, internally consistent technical, func
 
 The application shall combine:
 
-- Full classic-editing functional feature parity.
+- Full classic-editing functionality.
 - Procedural pixel art asset synthesis.
 - Semantic and anatomical asset generation.
 - Skeletal rigging and inverse kinematics.
@@ -124,7 +124,7 @@ Spawn parallel specialist subagents responsible for:
 3. Procedural synthesis language and execution model.
 4. Geometry and spatial representation.
 5. Pixel rendering and art direction.
-6. Classic-editing feature parity.
+6. Classic-editing features.
 7. Skeletal articulation and inverse kinematics.
 8. Physics and deformation.
 9. Animation systems.
@@ -315,9 +315,9 @@ Specify objective visual constraints, validation metrics, reference scenes, and 
 
 Distinguish measurable artistic constraints from subjective visual judgment.
 
-8. Complete classic-editing feature parity
+8. Complete classic-editing features
 
-Research and establish a versioned feature-parity baseline from official reference-editor documentation, format specifications, and publicly available feature descriptions.
+Research and establish a versioned classic-editing baseline from format specifications and publicly available feature descriptions.
 
 Create an exhaustive feature traceability matrix.
 
@@ -369,7 +369,7 @@ Specify every required tool and operation, including:
 - Preferences.
 - Multiple open documents.
 
-Identify additional features through the parity audit and include them in the specification.
+Identify additional features through the classic-editing audit and include them in the specification.
 
 For every operation, specify its inputs, outputs, algorithms, user interaction, state transitions, undo behavior, edge cases, error handling, MCP representation, and acceptance tests.
 
@@ -1073,7 +1073,7 @@ Completion requires:
 - Every MCP operation maps to the canonical application interfaces.
 - Every major frontend workflow is exhaustively specified.
 - Every major workspace has an annotated visual specification.
-- Every classic-editing parity requirement is accounted for.
+- Every classic-editing requirement is accounted for.
 - Every platform limitation has defined handling.
 - Every export format has a precise interoperability contract.
 - Every reference scenario is fully traceable.

@@ -7,10 +7,10 @@ The runner tests of the same criteria kept by VER are in [verification/tests-prd
 
 ## Classic-editing editing, environment and frontend
 
-### TEST-PRD-036 — Parity matrix has no unmapped option
+### TEST-PRD-036 — Classic-editing matrix has no unmapped option
 
 - **Verifies:** AC-PRD-031.1
-- **Method:** static-analysis. Reads the classic option table of the parity specification and the matrix, and fails when an option has neither the identifier of an area requirement nor a stated refusal reason, or when a matrix row has neither.
+- **Method:** static-analysis. Reads the classic option table of the classic-editing specification and the matrix, and fails when an option has neither the identifier of an area requirement nor a stated refusal reason, or when a matrix row has neither.
 
 ### TEST-PRD-037 — Stroke and brush fixtures produce their stated pixels
 

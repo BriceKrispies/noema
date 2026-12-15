@@ -6,10 +6,9 @@ filled ellipse are area tools: they write cells directly (§4). Contour and Poly
 (§4.2, REQ-PXL-831), and Rectangle and FilledRectangle have rounded corners when `corner_radius` is not 0 (§4.3, REQ-PXL-832).
 All of them produce their change through `cmd:draw.stroke`, so one shape is one undo step (REQ-PXL-004). [checks: PC-C2-34, PC-C2-35, PC-C2-36]
 
-Sources of REQ-PXL-831 and REQ-PXL-832 (read 2026-12-12): the Context Bar page lists Corner Radius, in pixels, for the rectangle tools and the Rectangular Marquee, with the key `C` held during the drag
-(reference documentation, no address kept); a release added rounded rectangles (release notes, no address kept); the tool definitions of the menu data give Contour and Polygon the
-attribute `fill="always"` (and the rectangle tool `optional`, `filled_rectangle` `always`), so they are filled shapes and single tools. The Drawing page names only "Countour (D key)" and "Polygon (Shift+D key)" and says nothing of fill;
-the fill rule, the pass order and the rounding rule below are therefore Eidovra decisions (ADR-1182, ADR-1183).
+Corner Radius, in pixels, for the rectangle tools and the Rectangular Marquee, with the key `C` held during the drag. The tool definitions of the menu data give Contour and Polygon the
+attribute `fill="always"` (and the rectangle tool `optional`, `filled_rectangle` `always`), so they are filled shapes and single tools.
+The fill rule, the pass order and the rounding rule below are Eidovra decisions (ADR-1182, ADR-1183).
 
 **Limits table.**
 
