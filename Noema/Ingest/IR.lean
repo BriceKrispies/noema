@@ -1,4 +1,5 @@
 import Noema.Build.Named
+import Noema.Ingest.StrBytes
 import Noema.Graph.Object
 /-!
 # Language-neutral ingestion IR and its translation to kernel objects
@@ -413,6 +414,11 @@ def trPrim (name : String) (args : List NExpr) : Except String NExpr :=
   | "Bytes.zeros", [n] => .ok (.prim .bytesMake [n, .lit (.u8 0)])
   | "Bytes.len", [b] => .ok (.prim .bytesLen [b])
   | "Bytes.set", [b, i, x] => .ok (.prim (.bytesSet (.int .u8)) [b, i, x])
+  | "Lean.strByteAt", [a,b] => .ok ([a,b].foldl NExpr.app (.ref (StrBytes.helperId "strByteAt") []))
+  | "Lean.strSlice", [a,b,c] => .ok ([a,b,c].foldl NExpr.app (.ref (StrBytes.helperId "strSlice") []))
+  | "Lean.strOfBytes", [a] => .ok (.app (.ref (StrBytes.helperId "strOfBytes") []) a)
+  | "Lean.bytesZeros", [n] => .ok (.app (.ref (StrBytes.helperId "bytesZeros") []) n)
+  | "Lean.bytesSet", [b,i,x] => .ok ([b,i,x].foldl NExpr.app (.ref (StrBytes.helperId "bytesSet") []))
   | "String.length", [a] => .ok (.prim .strLen [a])
   | "String.eq", [a, b] => .ok (.prim .strEq [a, b])
   | "Nat.repr", [a] | "Int.repr", [a] => .ok (.prim .strOfInt [a])
@@ -428,7 +434,7 @@ def primNames : List String :=
    "Int.le", "Int.eq", "Int.ofNat", "Int.negSucc", "Int.toNat", "Int.natAbs", "Int.repr", "Bool.not",
    "Bool.and", "Bool.or", "Bool.eq", "String.append", "String.length", "String.eq", "String.lt",
    "String.byteLen", "String.byteAt", "String.slice", "String.ofBytes", "Bytes.zeros",
-   "Bytes.len", "Bytes.set"] ++
+   "Bytes.len", "Bytes.set", "Lean.strByteAt", "Lean.strSlice", "Lean.strOfBytes", "Lean.bytesZeros", "Lean.bytesSet"] ++
   (["UInt8", "UInt16", "UInt32", "UInt64"].flatMap fun t => uintOps.map fun o => t ++ "." ++ o)
 
 /-- Order alternatives by the declared constructor order; every constructor needs exactly one. -/
@@ -585,7 +591,8 @@ def translate (pre : String) (ds : List IngestDecl) : Except (List Diag) (List (
     | .error m => some ({ decl := n, msg := m } : Diag)
     | .ok _ => none
   if errs.isEmpty then
-    .ok ((rs.filterMap fun (_, r) => r.toOption).foldl
+    let entries := rs.filterMap fun (_, r) => r.toOption
+    .ok ((StrBytes.link entries ++ entries).foldl
       (fun acc (id, o) => Snapshot.insertSorted id o acc) [])
   else .error errs
 

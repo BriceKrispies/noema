@@ -1,0 +1,8 @@
+[
+  {
+    "capability": "Regenerate tracked decoder expectations during repository ingestion from the corresponding Git input through the JSON, TOML, YAML, INI, XML or solution decoder. Store typed keys, values and diagnostics and write the canonical expected output from them.",
+    "status": "implemented",
+    "modules": ["DataFormats.Oracle", "DataFormats.Decoders", "NoemaShell.Repo"],
+    "limitations": ["The expectation name must identify one corpus input using the existing oracle's filename convention. The meaning gate checks the exact expected decoder result for that input."]
+  }
+]

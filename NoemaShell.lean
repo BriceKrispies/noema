@@ -1,5 +1,6 @@
 import NoemaShell.Main
 import NoemaShell.Shell
+import Noema.Layer1.SourceSeq
 import NoemaShell.Audit
 import NoemaShell.Sandbox
 import NoemaShell.Ingest
