@@ -1,7 +1,7 @@
 /-!
 # The C# semantic export, decoded (WG-6542)
 
-The exporter (`plugins/csharp/exporter`, Roslyn 4.11.0) writes one text file per run: `NSEM` version 2, one record per
+The exporter (`plugins/csharp/exporter`, built against the SDK's own Roslyn) writes one text file per run: `NSEM` version 2, one record per
 line, tab-separated fields.  This module decodes it into records, checks every field against the record's schema,
 and encodes the records back; a file is exact when encoding the decoded records gives its bytes.
 
