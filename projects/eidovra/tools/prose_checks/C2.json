@@ -2238,7 +2238,7 @@
   "target_file": "spec/editor/pixel/shortcuts/index.md",
   "anchor": "",
   "must_contain": [
-   "| `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it (the reference editor's documentation names no chord for Insert Text)"
+   "| `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it"
   ],
   "must_not_contain": [],
   "table_rows": [],

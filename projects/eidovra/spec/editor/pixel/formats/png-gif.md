@@ -2,17 +2,15 @@
 
 Owner: PXL (part D). Identifiers: REQ-PXL-620..630, AC-PXL-620..630, TEST-PXL-620..630. Decisions: ADR-0491 (GIF timing), ADR-0492 (PNG and GIF colour mapping). Shared types: `formats/types.md`.
 
-Official basis: the reference editor exports PNG (one image per frame, numbered by file name) and GIF (animation)
-through File > Export (S-EXP). The export page states no
-default for quality, interlace or colour mode and no GIF option beyond the frame and direction
-controls. Everything below that the page does not state is an Eidovra decision.
+Export writes PNG (one image per frame, numbered by file name) and GIF (animation)
+through File > Export (S-EXP). Everything below is an Eidovra decision unless a source is named.
 
 ## 1. Scope
 
 - PNG import (`cmd:sprite.import`, format `Png`) and export (`qry:sprite.encode`, format `Png`).
 - GIF import (`cmd:sprite.import`, format `Gif`) and export (`qry:sprite.encode`, format `Gif`).
 - Multi-frame output: PNG sequence and GIF animation (`ExportOptions`, `formats/types.md` §2).
-- APNG is not a feature of the reference editor (verified 2026-12-12: its file-format code has no APNG reader or writer, its files and exporting documentation and its release notes name none, and its feature requests for APNG are open); import decodes the default image (§2.3) as the reference editor does, and Eidovra's APNG export (`Apng`, ADR-0754) is an extra feature; out of scope here: compositing rules (RAS, `raster/compositing.md`);
+- APNG is not read on import: import decodes the default image (§2.3), and Eidovra's APNG export (`Apng`, ADR-0754) is an extra feature; out of scope here: compositing rules (RAS, `raster/compositing.md`);
   colour conversion (RAS).
 
 ## 2. PNG import
@@ -73,7 +71,7 @@ them only as a warned, reported loss.
 | `pHYs` | skipped | ignored silently; the pixel ratio is not taken from `pHYs` |
 | `sCAL`, `pCAL`, `oFFs`, `eXIf`, `dSIG` | skipped | ignored silently; no pixel or document change |
 | `tEXt`, `zTXt`, `iTXt` | skipped | not imported; counted in `chunks_skipped` |
-| `acTL`, `fcTL`, `fdAT` (APNG) | skipped, warned (reported loss) | only the default image is decoded; warning `ApngIgnored` (the reference editor's PNG reader does the same: it has no APNG support, §1) |
+| `acTL`, `fcTL`, `fdAT` (APNG) | skipped, warned (reported loss) | only the default image is decoded; warning `ApngIgnored` |
 | `cICP`, `mDCv`, `cLLi`, `sTER` | refused | these change the meaning of the colour or the picture, and the model has no field for them: `err:sprite.format_png_invalid` |
 | `tRNS` | used | §2.2 |
 | any other ancillary chunk | skipped | counted in `chunks_skipped`; the decoder reads no data from it |
@@ -760,11 +758,11 @@ evidence := sampled(gen.PixelRatioCase, 500).
 
 ## 11. References
 
-- S-EXP: reference editor exporting documentation (no address kept) (formats, frame selection, numbering, direction, resize, pixel ratio; fetched 2026-12-07)
-- S-SAVE: reference editor save documentation (no address kept) (PNG and GIF export; fetched 2026-12-07)
+- S-EXP: reference editor exporting documentation (formats, frame selection, numbering, direction, resize, pixel ratio; fetched 2026-12-07)
+- S-SAVE: reference editor save documentation (PNG and GIF export; fetched 2026-12-07)
 - PNG Specification, W3C Recommendation, https://www.w3.org/TR/PNG/ (colour types, tRNS, filters, Adam7, CRC)
 - GIF89a specification, CompuServe, 1989 (block structure, LZW, disposal methods; referenced, not copied)
-- APNG is not a feature of the reference editor (§1, verified against its source and feature requests 246 and 5472); the APNG extension is used only for Eidovra's own export (`export/raster-maps.md`).
+- The APNG extension is used only for Eidovra's own export (`export/raster-maps.md`).
 
 ## Integer export factors
 

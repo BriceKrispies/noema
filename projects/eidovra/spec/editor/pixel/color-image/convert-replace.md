@@ -56,8 +56,7 @@ The working region is the cel's stored bounds. Non-matching pixels are unchanged
 - **Errors:** err:image.target_not_found, err:image.layer_locked, err:image.layer_not_paintable, err:image.derived_layer,
   err:image.color_mode_mismatch, err:image.index_out_of_range, err:image.invalid_parameter, err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > Adjustments > Replace Color (the reference editor's FilterChannels and from/to/tolerance parameters are the
-  ones of the reference editor's ReplaceColor command; the menu location is the Eidovra menu); MCP tool `image_replace_color`;
+- **Surfaces:** Edit > Adjustments > Replace Color (parameters from, to and tolerance); MCP tool `image_replace_color`;
   CLI `eidovra image replace-color`. (The MCP tool name is `image_replace_color`.)
 
 **Decision table.**
@@ -127,8 +126,7 @@ none (ADR-0478).
 - **Errors:** err:image.target_not_found, err:image.tileset_present, err:image.derived_layer, err:image.index_out_of_range,
   err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry over the whole sprite.
-- **Surfaces:** Sprite > Color Mode > RGB / Grayscale / Indexed (the reference editor's Color Mode documentation gives the three modes and
-  states that Indexed palettes hold up to 256 colours); MCP tool `image_convert_mode`; CLI
+- **Surfaces:** Sprite > Color Mode > RGB / Grayscale / Indexed (Indexed palettes hold up to 256 colours); MCP tool `image_convert_mode`; CLI
   `eidovra image convert`.
 
 **Decision table.**
@@ -157,8 +155,7 @@ specified in this part. A conversion recolours every cel, so a sprite with a der
 ### 4.1 Purpose
 
 `cmd:image.quantize` makes an Indexed palette of at most `max_colors` entries from the composite of the sprite and then
-converts the sprite to Indexed with that palette. It is the reference editor's ColorQuantization operation (its API command
-ColorQuantization: `withAlpha`, `maxColors`, `useRange`, `algorithm` with values "default", "rgb5a3", "octree").
+converts the sprite to Indexed with that palette.
 
 ### type:QuantMethod
 
@@ -181,8 +178,7 @@ values; its alpha is not used. These are the only classes; the rule covers every
    of the colours inserted below it. Only opaque pixels are inserted when `with_alpha` is true. When `with_alpha` is false,
    transparent pixels are inserted with their RGB values as well, so every pixel has a palette colour.
 2. Reserve one entry for the transparent colour when `with_alpha` is true and some pixel of the composite is transparent
-   (that entry is index `0`, the reference editor's convention documented in its colour mode page for the transparent
-   index). `max_colors = 1` with `with_alpha = true` is refused with `err:image.invalid_parameter`: the reserved entry would
+   (that entry is index `0`, the transparent index). `max_colors = 1` with `with_alpha = true` is refused with `err:image.invalid_parameter`: the reserved entry would
    leave no opaque entry, and the reduction could never end. With no transparent pixel, nothing is reserved.
 3. While the number of leaves exceeds `max_colors − reserved`, reduce: pick the deepest internal node whose children are
    all leaves, ties by the smallest Morton code; merge its children into it (sum the sums and counts). Repeat. The limit is at
@@ -216,7 +212,7 @@ such entry.
 - **Effects:** none
 - **Limits:** limit.quantize_colors_max, limit.image_work_per_cel_max
 - **Payload:** `Quantize { document: Id<Document>, sprite: Id<Sprite>, max_colors: u16, method: QuantMethod, with_alpha: bool,
-  options: ConvertOptions, replace: Option<Vec<u8>> }`. `max_colors` is `1..=256`. `replace` is the reference editor's `useRange`: `None` is the whole-palette
+  options: ConvertOptions, replace: Option<Vec<u8>> }`. `max_colors` is `1..=256`. `replace` names a palette range: `None` is the whole-palette
   form above; `Some(entries)` names palette indices, strictly increasing, whose colours the quantisation replaces and nothing else
   (`../classic-gaps/filters-indexed.md` §4).
 - **Result:** `ConvertReceipt` (`CommandReceipt::Image(ImageReceipt::Convert)`, §5).
@@ -239,7 +235,7 @@ such entry.
 | 5 | `image.sprite_work(State, Document, Sprite) > limit.image_work_per_cel_max * image.sprite_cel_count(State, Document, Sprite)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
 | 6 | `true` | `ok(image.quantize_state(State, Document, Sprite, MaxColors, Method, WithAlpha, Options, Replace), image.convert_receipt(State, Document, Sprite, MaxColors, Method, WithAlpha, Options, Replace), [])` | `REQ-PXL-242`, `REQ-PXL-241`, `REQ-PXL-257` |
 
-`useRange` of the reference editor's API (replacing a colour range of the palette) is the payload field `replace` of §4.4 (ADR-1210; REQ-PXL-909,
+Replacing a colour range of the palette is the payload field `replace` of §4.4 (ADR-1210; REQ-PXL-909,
 `../classic-gaps/filters-indexed.md` §4). With `replace` `None` the palette is replaced as a whole and the sprite converted, as above.
 
 ## 5. Receipt type

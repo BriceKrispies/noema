@@ -135,8 +135,8 @@ ADR-0458 records the rule. For one flatten of one frame:
 3. Composite the cels of `S` in ascending lexicographic order of `key`. Cels of a group are composited into the group's buffer
    by the same rule within the group's own list, and the group buffer is one entry of its parent list at the group's index.
 
-For a sprite without groups, `S` is the whole layer list and the rule is the reference editor's rule (sort by layer index plus z-index, then by
-z-index on ties). The group extension is decision ADR-0458 because that rule does not state how groups participate.
+For a sprite without groups, `S` is the whole layer list and the rule sorts by layer index plus z-index, then by
+z-index on ties. The group extension is decision ADR-0458 because that rule does not state how groups participate.
 
 **Example.** Layers A(index 0), B(index 1), C(index 2); cel of A has z = 2. Keys: A = (2, 2, 0), B = (1, 0, 1), C = (2, 0, 2). Ascending
 order: B (1), then A and C tie on 2 with z 2 and 0: C (2,0,2) before A (2,2,0). Composite order: B, C, A.

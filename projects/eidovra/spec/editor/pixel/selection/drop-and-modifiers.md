@@ -50,7 +50,7 @@ pub struct SelectionDrop {
 }
 ```
 
-`transparent = None` means the value that is transparent in the target sprite's mode: an `Rgba` pixel with alpha 0 (the colour channels do not matter), a `Gray` pixel with alpha 0, an `Indexed` pixel with the sprite's transparent index. `transparent = Some(c)` means exactly the value `c` (all channels, or the index), which the boundary converts to the sprite's mode (ADR-0453) and which is a mask colour in the sense of the Context Bar page. The default value is `SelectionDrop { Transparent, None, true }` (`colour.md` §4): the reference editor's page does not state a default; automatic choice on and the transparent mode are an Eidovra decision (ADR-1193), taken because the Preferences page presents the automatic mode as an option that moves the mode to the layer and the usual lifted selection of a transparent layer is transparent.
+`transparent = None` means the value that is transparent in the target sprite's mode: an `Rgba` pixel with alpha 0 (the colour channels do not matter), a `Gray` pixel with alpha 0, an `Indexed` pixel with the sprite's transparent index. `transparent = Some(c)` means exactly the value `c` (all channels, or the index), which the boundary converts to the sprite's mode (ADR-0453) and which is a mask colour in the sense of the Context Bar page. The default value is `SelectionDrop { Transparent, None, true }` (`colour.md` §4): automatic choice on and the transparent mode are an Eidovra decision (ADR-1193), taken because the automatic mode moves the mode to the layer and the usual lifted selection of a transparent layer is transparent.
 
 The effective mode of a drop onto the layer `L`, `drop.effective_mode(Drop, L)`, is the stored `mode` when `auto` is `false`; when `auto` is `true` it is `Opaque` for a layer with the Background flag and `Transparent` for every other layer (the Preferences page: the mode follows the layer; the Background layer has no transparency to keep).
 
@@ -98,7 +98,7 @@ pub struct ModifierBinding { pub action: ModifierAction, pub held: HeldModifiers
 
 - **Owner:** PXL
 
-The actions that the reference editor's Action Modifiers documentation lists and that this file maps (§4).
+The actions that this file maps (§4).
 
 ```rust
 pub enum ModifierAction {
@@ -251,7 +251,7 @@ drop.written(Drop, Mode, IsBackground, Sampled, Kept) :=
 
 ## 4. The action modifiers (REQ-PXL-860 to REQ-PXL-863)
 
-The table maps every Action Modifier of the reference editor's Keyboard Shortcuts documentation that concerns the selection and the Move tool. The keys are the reference editor's defaults; Alt, Ctrl and Shift are written as the keys (Ctrl is `Mod`, Cmd on macOS). The phase is the phase of `tools/navigation-picking.md` §5.1: **press** modifiers are read once at the press, **drag** modifiers on every sample of the drag.
+The table maps every Action Modifier that concerns the selection and the Move tool. The keys are the defaults; Alt, Ctrl and Shift are written as the keys (Ctrl is `Mod`, Cmd on macOS). The phase is the phase of `tools/navigation-picking.md` §5.1: **press** modifiers are read once at the press, **drag** modifiers on every sample of the drag.
 
 | Action (`ModifierAction`) | Default | Phase | Gesture | Rule |
 |---|---|---|---|---|
@@ -325,9 +325,9 @@ modifier.conflict(K) :=
 
 ## 5. The press resolution rule (REQ-PXL-860, REQ-PXL-861)
 
-The reference editor gives Alt and Ctrl two jobs: a quick tool (the Eyedropper for Alt, the Move tool for Ctrl) and, with Shift, a selection combine mode. Eidovra's `tools/navigation-picking.md` §5.2 made Alt and Ctrl tool switches at every press, which left no room for `Alt+Shift` and `Ctrl+Shift`, and ADR-0018 resolved it by dropping those two chords. ADR-1194 supersedes ADR-0018 and resolves the conflict by this rule, which gives every held chord exactly one meaning:
+Eidovra's `tools/navigation-picking.md` §5.2 made Alt and Ctrl tool switches at every press, which left no room for `Alt+Shift` and `Ctrl+Shift`, and ADR-0018 resolved it by dropping those two chords. ADR-1194 supersedes ADR-0018 and resolves the conflict by this rule, which gives every held chord exactly one meaning:
 
-**The exact-chord rule for the selection tools.** When the active tool is the Rectangular Marquee, the Elliptical Marquee, the Lasso, the Polygonal Lasso or the Magic Wand (the five selection tools; ADR-1181 added the Elliptical Marquee and the Polygonal Lasso after ADR-1194, and the reference editor gives all five the same chords), the meaning of a press is decided from the whole set of held modifiers and the button, in this order, and the first line that matches decides:
+**The exact-chord rule for the selection tools.** When the active tool is the Rectangular Marquee, the Elliptical Marquee, the Lasso, the Polygonal Lasso or the Magic Wand (the five selection tools; ADR-1181 added the Elliptical Marquee and the Polygonal Lasso after ADR-1194), the meaning of a press is decided from the whole set of held modifiers and the button, in this order, and the first line that matches decides:
 
 1. `Space` held: `TemporaryTool(Hand)`, with any other modifier.
 2. Primary button with exactly `Shift` and `Alt`: `Combine(Subtract)`.
@@ -340,7 +340,7 @@ The reference editor gives Alt and Ctrl two jobs: a quick tool (the Eyedropper f
 
 A tool switch of §5.2 of `tools/navigation-picking.md` therefore applies to a selection tool only when its modifier is held **alone**, and a chord that includes `Shift` is never a switch (§5.2 already says Shift is never a switch). For every other tool §5.2 is unchanged: `Alt` alone or with other modifiers is the temporary Eyedropper, `Space` the temporary Hand, `Ctrl` the temporary Move except on the four rectangle and ellipse tools, and the combine modes do not exist (they are meaningless without a selection tool).
 
-**The Move tool and a press inside the mask.** When the active tool is Move (reached by key, so Ctrl starts no switch, `navigation-picking.md` §5.2), the press is `CopyTranslate` when exactly `Ctrl` is held and the press cell is inside the current mask (the reference editor's Copy Selection modifier: Ctrl pressed before moving); otherwise `Plain`. A press with the Ctrl temporary switch from another tool is `TemporaryTool(Move)` and never a copy: Copy Selection needs the Move tool to be the active tool already.
+**The Move tool and a press inside the mask.** When the active tool is Move (reached by key, so Ctrl starts no switch, `navigation-picking.md` §5.2), the press is `CopyTranslate` when exactly `Ctrl` is held and the press cell is inside the current mask (the Copy Selection modifier: Ctrl pressed before moving); otherwise `Plain`. A press with the Ctrl temporary switch from another tool is `TemporaryTool(Move)` and never a copy: Copy Selection needs the Move tool to be the active tool already.
 
 **Drag-phase modifiers.** The press decides the gesture. The drag-phase modifiers of §4 (`Alt` snap, `Shift` lock axis and aspect ratio, `Ctrl` fine, `Alt` scale from centre, `Shift` angle snap) are read on every sample after the press and do not start a tool switch (`navigation-picking.md` §5.1: a tool-switch modifier pressed during a drag has no effect until the next press). A modifier that the press consumed as a switch or a combine chord is not read again as a drag modifier in the same gesture; the same key held for the whole gesture is therefore a combine chord or a switch at the press and nothing afterwards. This is how `Alt` is the Eyedropper at a press and the snap to grid during a translating drag, and `Ctrl` is the Move tool at a press and the fine translation during a drag.
 
@@ -377,7 +377,7 @@ modifier.press_meaning(T, H, B, Target) :=
 
 ## 6. Translating a selection (REQ-PXL-862)
 
-A translating drag moves the selected content (`cmd:transform.move_drop`, §3) or, with the Move tool and a cel selection and no mask, cels (`classic-gaps/tool-options.md` §5.2). The offset of each drag sample is computed from the raw pointer offset `(rx, ry)` in whole canvas cells, by these steps in order. The reference editor's documentation names the modifiers and does not state their arithmetic; the values below are Eidovra decisions (ADR-1194).
+A translating drag moves the selected content (`cmd:transform.move_drop`, §3) or, with the Move tool and a cel selection and no mask, cels (`classic-gaps/tool-options.md` §5.2). The offset of each drag sample is computed from the raw pointer offset `(rx, ry)` in whole canvas cells, by these steps in order. The values below are Eidovra decisions (ADR-1194).
 
 1. **Fine (`Ctrl` held after the drag began).** Each component is divided by `4`, truncating toward zero: `fine(d) = d div 4` for `d >= 0` and `0 - ((0 - d) div 4)` for `d < 0`. The pointer therefore moves the content a quarter as fast.
 2. **Lock axis (`Shift` held).** The component with the smaller absolute value becomes `0`; on equal absolute values `dy` becomes `0`.
@@ -414,7 +414,7 @@ The handles of the lifted selection build the `ops` of `cmd:transform.apply_drop
 - **Maintain aspect ratio (`Shift`).** For a corner handle with the raw factors `(sx, sy)`, both factors become the one that differs more from `1.0`: `s = sx` when `abs(sx - 1.0) >= abs(sy - 1.0)` and `s = sy` otherwise, and `(sx, sy) = (s, s)`.
 - **Scale from centre (`Alt`).** The pivot of the `Scale` is the centre of the bounds of the lifted content, `(bx + w / 2.0, by + h / 2.0)`. Without it the pivot is the point opposite the dragged handle.
 - **Fine scaling (`Ctrl`).** Each factor moves a quarter as far from `1.0`: `s' = 1.0 + (s - 1.0) * 0.25`. It is applied before the aspect ratio rule.
-- **Angle snap (`Shift` while rotating).** The angle in degrees, wrapped to `(-180, 180]`, snaps to the closest entry of the list `0, 26.565, 45, 63.435, 90, 116.565, 135, 153.435, 180, 180, -153.435, -135, -116, -90, -63.435, -45, -26.565`, the first entry in list order winning a tie (the reference editor's pixel movement code; the 26.565 and 63.435 entries are the 1:2 and 2:1 pixel slopes; the entry `-116` is the reference editor's, kept so that the snap matches its output, ADR-1253). It replaces the earlier multiple-of-15-degrees rule.
+- **Angle snap (`Shift` while rotating).** The angle in degrees, wrapped to `(-180, 180]`, snaps to the closest entry of the list `0, 26.565, 45, 63.435, 90, 116.565, 135, 153.435, 180, 180, -153.435, -135, -116, -90, -63.435, -45, -26.565`, the first entry in list order winning a tie (the 26.565 and 63.435 entries are the 1:2 and 2:1 pixel slopes; the entry `-116` is kept as listed, ADR-1253). It replaces the earlier multiple-of-15-degrees rule.
 
 All operations are `f64` by the float rule of `traceability/mechanical-forms.md` §2.
 
@@ -722,7 +722,7 @@ evidence := [sampled(gen.ScaleModifierCase, 5000), sampled(gen.ScalePivotCase, 2
 
 ## 10. Changes to other tables, and errors
 
-`tools/navigation-picking.md` §5.2 gains the exact-chord rule for the selection tools (a pointer to §5 above), `selection/state.md` §3.2 states the modifier mapping of REQ-PXL-860, `shortcuts/index.md` §3.5 repeats it, and the parity rows of `classic/part-b.md` and `classic/part-a.md` change in the same commit as this file. ADR-0018 is superseded by ADR-1194.
+`tools/navigation-picking.md` §5.2 gains the exact-chord rule for the selection tools (a pointer to §5 above), `selection/state.md` §3.2 states the modifier mapping of REQ-PXL-860, `shortcuts/index.md` §3.5 repeats it, and the classic-editing rows of `classic/part-b.md` and `classic/part-a.md` change in the same commit as this file. ADR-0018 is superseded by ADR-1194.
 
 | Code | Meaning | Returned by |
 |---|---|---|
