@@ -341,8 +341,41 @@ private def projectFrontend (args : List String) : IO UInt32 := IO.FS.withTempDi
     args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
   child.wait
 
+private def projectHelp : String := r#"noema-ts project COMMAND --db DB --repo NAME [--base REV]
+
+ingest --root DIR                    ingest a checked TypeScript project
+show --file PATH                     print one stored file as source
+write --out NEW_DIR                  write the whole stored project
+verify                               check stored source and compiler facts
+rename --file PATH --symbol OLD --name NEW
+replace-expression --file PATH --symbol ENCLOSING --old EXACT --expression NEW
+edit --plan FILE [--out NEW_DIR]     apply ordered edits in one revision
+set-constant --file PATH --symbol NAME --value JSON
+observe --cases FILE | census        inspect the checked project
+
+Examples:
+  noema-ts project show --db app.db --repo app --file src/config.ts
+  noema-ts project edit --db app.db --repo app --plan edits.json --out edited
+
+edits.json:
+  [{"op":"rename","file":"src/config.ts","symbol":"limit","name":"maxCount"},
+   {"op":"replace-expression","file":"src/config.ts","symbol":"maxCount","old":"10","expression":"20"}]
+
+Each step selects a unique declaration by name in the current checked file.
+For rename or replace-expression, use --at LINE:COLUMN (plan field "at")
+instead of --symbol for one-based UTF-16 coordinates. Use --tslib DIR to
+select the pinned TypeScript lib directory."#
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
+  | ["--help"] | ["-h"] => do
+    IO.println "noema-ts project --help   read, query and edit a stored TypeScript project"
+    IO.println "noema-ts roundtrip EXPORT | census EXPORT PROJECT | query-batch --db DB --repo R --list LIST --out DIR"
+    IO.println projectHelp
+    return 0
+  | ["project"] | ["project","--help"] | ["project","-h"] => do
+    IO.println projectHelp
+    return 0
   | "project" :: rest => projectFrontend rest
   | "project-read" :: _ | "project-commit" :: _ | "project-verify" :: _ => TypeScriptPlugin.ProjectCommand.run args
   | ["roundtrip", path] =>
@@ -495,5 +528,5 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   | "query-facts" :: r => TsQueryCmd.run r false
   | "query-batch" :: r => TsQueryCmd.batch r
   | _ =>
-    IO.eprintln "usage: noema-ts project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME | roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv | query-l2/query-facts --db DB --repo R --export E --prefix P | query-batch --db DB --repo R --list LIST --out DIR"
+    IO.eprintln "usage: noema-ts --help | project --help | project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME | roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv | query-l2/query-facts --db DB --repo R --export E --prefix P | query-batch --db DB --repo R --list LIST --out DIR"
     pure 2
