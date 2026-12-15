@@ -1,7 +1,7 @@
 # Ink modes: how a painting tool writes a pixel
 
 Owner: PXL (Part A). Ink is the rule that combines the stroke colour with the destination pixel.
-pixel editor documents five inks (S3, S4): Simple, Alpha Compositing, Copy Alpha+Color, Lock Alpha and
+Five inks are documented (S3, S4): Simple, Alpha Compositing, Copy Alpha+Color, Lock Alpha and
 Shading. Blur and Jumble are not inks in the documentation; they are stroke tools (ADR-0451). The
 ink set below is the documented five, with the formulas Eidovra defines for them (ADR-0456).
 
@@ -207,7 +207,7 @@ ink.over_c(Sc, Dc, As, Da, OutA) :=
 
 ### 2.6 Ink opacity (REQ-PXL-1100)
 
-The Opacity field of the pixel editor Context Bar (S1, the context bar page) is a percentage from 0 to 100 percent that makes the paint of
+The Opacity field of the Context Bar (S1, the context bar page) is a percentage from 0 to 100 percent that makes the paint of
 a tool more or less transparent. The page says it is shown for most painting tools and only with some inks, and does not
 list them; the table below is the Eidovra rule, recorded here and in `colour.md` §3.
 

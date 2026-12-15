@@ -1,4 +1,4 @@
-# Ledger WG-6836: closing every pixel editor coverage gap
+# Ledger WG-6836: closing every classic-editing coverage gap
 
 Branches merged into this ledger: slots a1, a2, a3 (tools, options, brushes, symmetry, tiled mode), b1, b2 (images, filters, paste, files, timeline, input), c (panels), d1 (formats, CLI), d2 (scripting and extensions), e (sweep of exclusions the first audit missed). Each slot's own ledger follows, unedited, under its heading: it holds the owner questions (with options and a recommendation), the reversible decisions taken, and the items that wait.
 
@@ -12,7 +12,7 @@ The owner decided every question below as recommended. The spec states each deci
 | WG-6836-d2-2 | Script permission model | security | grants for extensions, prompt for loose scripts, all denied when headless (decided) |
 | WG-6836-d2-3 | What scripts may touch (files, network, processes, documents, registry, limits) | security | closed list in the ledger of slot d2 (decided) |
 | WG-6836-d2-4 | Extension package format and stored form | saved format | ZIP as import plus a native stored form, local install only, SHA-256 recorded (decided) |
-| WG-6836-d2-5 | Public scripting API names and apiVersion | interface | pixel editor names in version 1 (decided) |
+| WG-6836-d2-5 | Public scripting API names and apiVersion | interface | Names of the classic API in version 1 (decided) |
 | WG-6836-d2-6 | Exposure of script.* and extension.install to agents and the SDK | interface, security | CLI and SDK may; agents only by grant (decided) |
 | WG-6836-d2-7 | Font files in theme packages | security | no (decided) |
 | WG-6836-a1-1 | Font source for the Text tool | security, platform | bundled plus project-embedded fonts; user fonts imported explicitly (decided) |
@@ -35,7 +35,7 @@ The owner decided every question below as recommended. The spec states each deci
 | WG-6836-d1-1 | Lossy WebP encoder | dependency | pure deterministic encoder written in Noema (decided) |
 | WG-6836-e-1 | Where ICC profile bytes are stored | saved format | reserved sprite key written to the ICC chunk and PNG iCCP (decided) |
 | WG-6836-e-2 | Colour-management library for LUT, Lab and CMYK profiles | dependency | in-tree matrix/TRC evaluator only (decided) |
-| WG-6836-e-3 | Byte layout of selection files | saved format | the pixel editor's .msk exactly (decided) |
+| WG-6836-e-3 | Byte layout of selection files | saved format | The `.msk` layout exactly (decided) |
 
 ## Second round: eight questions raised after the decisions, all decided by the owner 2026-12-12 ("owner: as recommended")
 
@@ -43,9 +43,9 @@ Raised while closing the rows the independent check found uncovered, and while w
 
 | Id | Subject | Class | Recommendation (decided as recommended) |
 |---|---|---|---|
-| WG-6836-g-1 | Shape of the public `ToolSettings.ink_opacity` field (C15, ADR-1263): `u8` 0..=255, `u8` percent 0..=100, or `f64`; and whether Eraser, Blur and Jumble also take opacity | interface | `u8` 0..=255, shown as percent; Eraser, Blur and Jumble excluded (the pixel editor docs are silent) |
+| WG-6836-g-1 | Shape of the public `ToolSettings.ink_opacity` field (C15, ADR-1263): `u8` 0..=255, `u8` percent 0..=100, or `f64`; and whether Eraser, Blur and Jumble also take opacity | interface | `u8` 0..=255, shown as percent; Eraser, Blur and Jumble excluded (the reference documentation is silent) |
 | WG-6836-g-2 | Stabilizer scope (C19, ADR-1260): one global pair of preferences `editor.stabilizer` and `editor.stabilizer_factor`, or one pair per tool as a map-valued preference | persisted state | one global pair |
-| WG-6836-g-3 | Default of the sprite grid `snap` (C34, ADR-1261): `structure/grid-guides.md` section 1.2 defaults it to true, pixel editor to off, and brush snapping now follows it | persisted state, interface | false (a one-line change of the default) |
+| WG-6836-g-3 | Default of the sprite grid `snap` (C34, ADR-1261): `structure/grid-guides.md` section 1.2 defaults it to true, the reference editor to off, and brush snapping now follows it | persisted state, interface | false (a one-line change of the default) |
 | WG-6836-f33-1 | Storage of wheel and Drag Value rebinding (F33, ADR-1271): `wheel` list in `Keymap` plus an `action` on `DragValueSetup`, a `Wheel` pseudo-key in the chord grammar, or no rebinding | persisted state, interface | a `wheel: Vec<WheelBinding>` list in `Keymap` |
 | WG-6836-f33-2 | Background tile target of the wheel action `BgTile` (F33): the session keeps one tile selection | core state shape | a session-only `bg_tile` beside the tile picker selection; the action does nothing until decided |
 | WG-6836-e-4 | `PropertyValue::Blob(Vec<u8>)` (a fifth variant, 1 to 4,194,304 bytes, allowed only under `eidovra.colour_profile.icc`) added to `structure/types.md` so decision e-1 can store ICC bytes; changes the canonical postcard encoding | core state shape, saved format | keep the variant; the alternative, base64 `Text`, is 33 percent larger and over the 4096-byte `Text` limit |
@@ -104,21 +104,21 @@ Waiting: AC-PXL-835.1 (golden pixels), AC-PXL-835.3 (antialias coverage values) 
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-the pixel editor's own pages document no re-edit of text on a cel (verified: https://www.pixel-editor.org/docs/text-tool/ and release 1.3.11-beta1), so the spec writes pixels only.
+The reference documentation shows no re-edit of text on a cel (verified on its text tool page and in its release notes), so the spec writes pixels only.
 
-Options: (A) pixels only, text is not stored; (B) the text source kept in the project store beside the cel; (C) B, and also in `.pixel-editor` user data.
+Options: (A) pixels only, text is not stored; (B) the text source kept in the project store beside the cel; (C) B, and also in `.classic-sprite` user data.
 
-Recommendation: A (matches pixel editor as documented; no new saved bytes). B and C add persisted core state and, for C, a file-format byte layout.
+Recommendation: A (matches the reference documentation; no new saved bytes). B and C add persisted core state and, for C, a file-format byte layout.
 
 Waiting: nothing in the current rules; any choice other than A adds a stored record and a re-edit gesture to `text-tool.md` section 5.
 
 ## Reversible decisions taken
 
-1. Contour and Polygon fill by default (`ToolSettings.shape_filled`, true), interior by the even-odd centre test on ADR-0480-snapped vertices, interior pass first then outline pass, symmetry copies in order original, H, V, HV; a degenerate path has an empty interior and is not an error; `shape_filled=false` is the old outline (ADR-1182). pixel editor has no separate filled tools (verified in `data/gui.xml`: both are `fill="always"`).
+1. Contour and Polygon fill by default (`ToolSettings.shape_filled`, true), interior by the even-odd centre test on ADR-0480-snapped vertices, interior pass first then outline pass, symmetry copies in order original, H, V, HV; a degenerate path has an empty interior and is not an error; `shape_filled=false` is the old outline (ADR-1182). The reference has no separate filled tools (verified in its menu data: both are `fill="always"`).
 2. Corner radius: `u16`, any value valid, effective radius `min(r, a, b)`; filled rule `ex^2 + ey^2 <= rr^2 + 1e-9`; outline of four quarter arcs of `max(2, ceil(2 rr))` segments each (`limit.corner_radius_arc_min` = 2); rotation applied after rounding; `corner_radius` ignored by other tools. First slice refuses a non-zero radius with `unreachable("draw.slice.rectangle-corner-radius")`.
 3. Marquee rounding uses a new command `cmd:mask.select_rounded_rect` (so the payload of `cmd:mask.select_rect` is unchanged) and an exact doubled-coordinate integer rule (`shapes-and-wand.md` section 2.4); `MaskShape::RoundedRect` added.
 4. `C` held during a drag sets the radius as `max(0, r_c + floor(x - x_c))`; it is a drag modifier, not a row of the default table.
-5. Keys adopted from the pixel editor's `data/gui.xml`: EllipticalMarquee `Shift+M`, Lasso `Q`, PolygonalLasso `Shift+Q`, MagicWand `W`, Text `T`, Spray `Shift+B`, PaintBucket `G`, Gradient `Shift+G`, Blur `R` (second press Jumble). No Global chord conflicts were found; `Mod+Q` stays the application's.
+5. Keys adopted from the reference menu data: EllipticalMarquee `Shift+M`, Lasso `Q`, PolygonalLasso `Shift+Q`, MagicWand `W`, Text `T`, Spray `Shift+B`, PaintBucket `G`, Gradient `Shift+G`, Blur `R` (second press Jumble). No Global chord conflicts were found; `Mod+Q` stays the application's.
 6. ToolId variants appended at the end (`elliptical_marquee`, `polygonal_lasso`, `text`, indices 24 to 26), so existing indices do not move. The tool strip keeps 23 slots: the Ellipse select slot is EllipticalMarquee, and the selection slot formerly named Polygon is PolygonalLasso (it selected the drawing Polygon tool, a mismatch); the drawing Polygon tool and Text have no slot.
 7. Icons: three reserved rows in `icons.md` section 5 (`ui:icon.tool.select_ellipse`, `ui:icon.tool.select_polygon`, `ui:icon.tool.text`, 16 px) whose mask is that of `ui:icon.missing` until `tools/eidovra-icon/icons/<name>.script` is drawn; `style.md` lists metaphors as suggestions only.
 8. Text: one command `cmd:draw.text` and one query `qry:draw.text_preview` in the `draw` namespace; ink always Simple with a8 = coverage; fill pass then stroke pass; antialias off thresholds coverage at 128; stroke colour is the foreground colour when fill is off, else the background colour; no brush, dynamics or symmetry; no selection change. Edit session is UI only: `Mod+Enter` commits, Escape cancels, an outside click or non-temporary tool switch commits. Limits: 1 to 4096 characters, size 1 to 512, stroke width 1 to 64, area 4,194,304 px, box 65,536.
@@ -147,7 +147,7 @@ Files: `spec/editor/pixel/classic-gaps/tool-options.md` (REQ-PXL-850 to 857, TES
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-- **Question:** The pixel editor Selecting page says that the Add, Subtract and Intersect keys (and the other Action Modifiers: translate, scale, rotate, Auto Select Layer) can be changed under Edit, Keyboard Shortcuts, Action Modifiers. Should Eidovra offer that?
+- **Question:** The reference selecting page says that the Add, Subtract and Intersect keys (and the other Action Modifiers: translate, scale, rotate, Auto Select Layer) can be changed under Edit, Keyboard Shortcuts, Action Modifiers. Should Eidovra offer that?
 - **Why it is the owner's:** it needs a persisted preference record (the shape of a key-to-action map in the user's preferences), which is a persisted state shape that is hard to reverse once files exist.
 - **Options:** (A) fixed defaults only, as specified in `selection/drop-and-modifiers.md` section 4; (B) a persisted map from `ModifierAction` to a held-modifier set, stored with the keymap preferences, with a conflict check against the press rule of section 5.
 - **Recommendation:** B, after the keymap preference record of `shortcuts/` has an owner-approved extension point; ship A until then.
@@ -159,7 +159,7 @@ Files: `spec/editor/pixel/classic-gaps/tool-options.md` (REQ-PXL-850 to 857, TES
 |---|---|---|---|
 | 1 | Pick mode effect | The assigned pixel does not depend on the pick mode; the mode decides the stored `ColourModel` (hue kept for HSV and HSL). Docs are silent on alpha and stored form | ADR-1189 |
 | 2 | Separate `PickSource` | A new type rather than new `SampleSource` variants, so the wand and bucket are untouched | ADR-1189 |
-| 3 | First Reference Layer | Lowest reference layer in bottom-to-top depth-first order, raw cel pixel; none falls back to All Layers (pixel editor issue 5685) | ADR-1189 |
+| 3 | First Reference Layer | Lowest reference layer in bottom-to-top depth-first order, raw cel pixel; none falls back to All Layers (reference editor issue 5685) | ADR-1189 |
 | 4 | Current Layer read | Raw cel pixel, no opacity or blend (page: blend modes ignored) | ADR-1189 |
 | 5 | Auto Select pick | Topmost visible non-reference image layer with a non-transparent pixel; locked layers are picked and the move refused; the Ctrl switch always runs with it on | ADR-1192 |
 | 6 | Multi-cel set | A cel selection of two or more cels that includes the pressed cel moves all, atomically (`cmd:cel.translate`); any locked or Background cel refuses the whole set | ADR-1192 |
@@ -178,7 +178,7 @@ Files: `spec/editor/pixel/classic-gaps/tool-options.md` (REQ-PXL-850 to 857, TES
 ## Not closed, and conflicts noticed outside this slot
 
 - Picking a colour from outside the window is P23 (another slot).
-- The pixel editor Action Modifiers also list freehand (Straight Line from Last Point, Angle Snap from Last Point) and shape modifiers (Square Aspect, Draw From Center, Rotate Shape, Move Origin). They are not in this slot's rows. `tools/navigation-picking.md` section 5.3 and `shortcuts/index.md` section 3.4 say that Shift does not draw a straight line with the Pencil and that no modifier rotates a shape, which sits badly with audit rows C30 and C39 marked Covered. Someone should check those rows.
+- The classic action modifiers also list freehand (Straight Line from Last Point, Angle Snap from Last Point) and shape modifiers (Square Aspect, Draw From Center, Rotate Shape, Move Origin). They are not in this slot's rows. `tools/navigation-picking.md` section 5.3 and `shortcuts/index.md` section 3.4 say that Shift does not draw a straight line with the Pencil and that no modifier rotates a shape, which sits badly with audit rows C30 and C39 marked Covered. Someone should check those rows.
 - Generated case types and helper names used by the criteria (`gen.*`, `pxl.*` references) are holes by rule 6; they need definitions when the verification kit is written.
 
 
@@ -219,11 +219,11 @@ The three draw payloads carry a `tiled` snapshot of the sprite's Tiled Mode. The
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-pixel editor does not say. The spec holds the slots as session state, `ToolState.brush_session.slots`.
+The reference does not say. The spec holds the slots as session state, `ToolState.brush_session.slots`.
 - Option A: session only (current).
 - Option B: in the project's libraries beside the custom brush library, so they travel with the project and are undoable like the library.
 - Option C: in user preferences, so they follow the user across projects.
-- Recommendation: C, because the pixel editor's slots belong to the user's brush bar and not to a document; this needs a preference-store row and a stored shape for `BrushSlot`.
+- Recommendation: C, because the reference's slots belong to the user's brush bar and not to a document; this needs a preference-store row and a stored shape for `BrushSlot`.
 - Waits on it: persistence of REQ-PXL-872; every other rule of REQ-PXL-872 stands.
 
 ### WG-6836-a3-3 — Keymap form of the Space-letter brush transform (keymap grammar, shortcut bytes)
@@ -241,7 +241,7 @@ Space is a hold key and never a chord modifier in `shortcuts/index.md` §1, and 
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-The six toggles are session state. pixel editor keeps them across runs.
+The six toggles are session state. The reference keeps them across runs.
 - Option A: session only (current).
 - Option B: preferences `view.show_extras`, `view.show_layer_edges`, `view.show_selection_edges`, `view.show_auto_guides`, `view.show_brush_preview`, `view.show_brush_preview_in_preview`, replacing `cursors.brush_preview` as the source of the brush preview value.
 - Recommendation: B.
@@ -275,7 +275,7 @@ Nothing is left open apart from the four owner questions above. The shared count
 | M24 | classic-gaps/paste-reference.md REQ-PXL-900, ADR-1205 |
 | M25 | classic-gaps/paste-reference.md REQ-PXL-901, ADR-1206 |
 | M62 | classic-gaps/paste-reference.md REQ-PXL-902, REQ-PXL-903, ADR-1206 |
-| M103 | Not an pixel editor feature (https://www.pixel-editor.org/api/command/ModifySelection lists border, expand, contract) |
+| M103 | Not a feature of the reference editor (its modify-selection command lists border, expand, contract) |
 | M43 | classic-gaps/resize-rotate.md REQ-PXL-904, REQ-PXL-905, ADR-1207 |
 | C29 | classic-gaps/resize-rotate.md REQ-PXL-906, ADR-1208 |
 | M34 | classic-gaps/filters-indexed.md REQ-PXL-907, REQ-PXL-908, ADR-1209 (stored list waits on WG-6836-b1-2) |
@@ -295,7 +295,7 @@ Nothing is left open apart from the four owner questions above. The shared count
 - RotSprite for a general matrix uses Scale2x x3 and the 8x8 vote; mask goes through it with ties to 0; destination box limit 512.
 - `selection.rotation_algorithm` preference, default fast.
 - Convolution: side limit 17, value limit 65535, Auto divisor = sum (1 if zero), Auto bias = 128 on zero sum, outside reads 0, no transparent-neighbour renormalisation, ties to even.
-- Colour curve gets a palette form (the pixel editor source shows a pixel path only).
+- Colour curve gets a palette form (the reference source shows a pixel path only).
 - `index` channel added to `ChannelSet`; unchanged colour keeps its own index.
 
 ## Shared lines likely to conflict
@@ -317,7 +317,7 @@ Rows: M09, M14, M17, M38, M70, M81, M91, M92, M93, F34, F35. Files: `spec/editor
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-- **Question:** The pixel editor Run Command window runs inline Lua after a leading `@`. Does Eidovra have an embedded scripting host (ADR-0011 left automation to the SDK, the CLI and MCP)? This is the same question as the scripting question of slot d2; it is recorded here because the palette row depends on it.
+- **Question:** The reference Run Command window runs inline Lua after a leading `@`. Does Eidovra have an embedded scripting host (ADR-0011 left automation to the SDK, the CLI and MCP)? This is the same question as the scripting question of slot d2; it is recorded here because the palette row depends on it.
 - **Options:** (A) no scripting host: the `@` row stays reserved and disabled with `err:ui.palette_script_unavailable`. (B) a sandboxed host, the row runs a line with the grants of the user actor and keeps globals for the session. (C) the row runs a line of the Noema-native language of WG-6688 instead of Lua.
 - **Recommendation:** follow the answer to slot d2's question; until then A, which is what the spec says.
 - **Waits:** REQ-PXL-939 and its AC-PXL-939.1 (specified for A); audit row M38 (Lua part). Everything else of REQ-PXL-938 holds for every option.
@@ -326,7 +326,7 @@ Rows: M09, M14, M17, M38, M70, M81, M91, M92, M93, F34, F35. Files: `spec/editor
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-- **Question:** Repeat Last Export writes the same file again without a dialog in pixel editor. Eidovra's commands never name a path (`contracts.md` §2 rule 5) and a `FileToken` lasts one session. May the host retain the destination token chosen at the last export and write to it again with no dialog (a write outside the project, so a security matter)?
+- **Question:** Repeat Last Export writes the same file again without a dialog in the reference editor. Eidovra's commands never name a path (`contracts.md` §2 rule 5) and a `FileToken` lasts one session. May the host retain the destination token chosen at the last export and write to it again with no dialog (a write outside the project, so a security matter)?
 - **Options:** (A) retain the token for the session, write directly; on the web only where the browser file handle keeps its permission. (B) never retain: Repeat Last Export re-opens the save dialog with the remembered file name and the remembered options.
 - **Recommendation:** A where the host supports it, with B as the fallback on any host that cannot (this is what the spec's effect list already allows: `PickFile` then `WriteFiles`, answered from the retained token or by the dialog).
 - **Waits:** the `destination` field of `LastExport` and the no-dialog behaviour in `file-commands.md` §3; the options, refusals and record lifetime of REQ-PXL-931 hold for both.
@@ -335,16 +335,16 @@ Rows: M09, M14, M17, M38, M70, M81, M91, M92, M93, F34, F35. Files: `spec/editor
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-- **Question:** The pixel editor sources say only that tags are separated into groups in the timeline (v1.3.18); none says whether a group is stored. Does Eidovra store a group assignment on a tag (a new field of `Tag`, persisted state)?
-- **Options:** (A) groups are derived from the tag ranges, nothing stored (what the spec says). (B) `Tag.group: Option<TagGroupId>` plus a list of named groups, saved with the sprite (needs an extension of the tag chunk or a user-data convention in the `.pixel-editor` format). (C) A, plus a stored display order of rows per group.
-- **Recommendation:** A. It changes no stored state or format and covers what the sources show; B needs a format decision for files that pixel editor also reads.
+- **Question:** The reference sources say only that tags are separated into groups in the timeline; none says whether a group is stored. Does Eidovra store a group assignment on a tag (a new field of `Tag`, persisted state)?
+- **Options:** (A) groups are derived from the tag ranges, nothing stored (what the spec says). (B) `Tag.group: Option<TagGroupId>` plus a list of named groups, saved with the sprite (needs an extension of the tag chunk or a user-data convention in the `.classic-sprite` format). (C) A, plus a stored display order of rows per group.
+- **Recommendation:** A. It changes no stored state or format and covers what the sources show; B needs a format decision for files that the reference also reads.
 - **Waits:** a stored assignment only. REQ-PXL-936 and its criteria are specified for A.
 
 ### WG-6836-b2-4 — How a dropped file becomes data
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-- **Question:** A file dropped on the timeline is read from outside the sandbox. May the host turn a drop into a staged blob the way a file picked in the open dialog is turned into one (user-initiated, same size and format limits, same capability `file.read`)? And what does a drop outside the timeline do (pixel editor opens an image from another application as a new document)?
+- **Question:** A file dropped on the timeline is read from outside the sandbox. May the host turn a drop into a staged blob the way a file picked in the open dialog is turned into one (user-initiated, same size and format limits, same capability `file.read`)? And what does a drop outside the timeline do (the reference opens an image from another application as a new document)?
 - **Options:** (A) a drop is the same user grant as a pick: PLAT stages the bytes, the UI issues `cmd:sprite.import_drop` for the timeline and `cmd:sprite.import` per file elsewhere. (B) drops are accepted on native hosts only. (C) as A, with a confirmation modal for more than 4 files or any file above 16 MiB.
 - **Recommendation:** A, with C's confirmation for large drops if the owner wants a guard.
 - **Waits:** the platform event and effect that stage the bytes (not specified; the command takes the staged `ContentHash`es) and the outside-the-timeline rule; the zone rules, refusals and one undo entry of REQ-PXL-937 hold for every option.
@@ -355,22 +355,22 @@ Rows: M09, M14, M17, M38, M70, M81, M91, M92, M93, F34, F35. Files: `spec/editor
 
 - **Question:** The keymap records of `shortcuts/index.md` §2.3 are saved preferences. The two new chord keys need a stored spelling. Which?
 - **Options:** (A) `MouseBack` and `MouseForward` (recommended, as the spec writes them). (B) `Mouse4` and `Mouse5`. (C) `MouseX1` and `MouseX2`.
-- **Recommendation:** A: it names the function, and pixel editor shows Back and Forward in its own dialog.
+- **Recommendation:** A: it names the function, and the reference shows Back and Forward in its own dialog.
 - **Waits:** the canonical text in `shortcuts/index.md` §1 and the `KeyCode` names; the behaviour of REQ-PXL-940 holds for every spelling. The change is a rename of two names before the first keymap with such a binding is saved.
 
 ## Reversible decisions taken
 
 1. Save Copy As is not a separate command: it is `cmd:sprite.export_file`, with no new chord (`Mod+E` already binds it). Verified: the application's menu file shows `SaveFileCopyAs` is the Export As entry.
-2. `LastExport` is session state per document, replaced by every successful file or sheet export, removed at close, not saved. Chord `Mod+Shift+X` (the pixel editor's Ctrl+Shift+X).
+2. `LastExport` is session state per document, replaced by every successful file or sheet export, removed at close, not saved. Chord `Mod+Shift+X` (the reference's Ctrl+Shift+X).
 3. Close All is atomic (every open document or none) and takes `confirmed` as `cmd:document.close` does; chord `Mod+Shift+W`, dropped on the web where `Mod+Shift+W` is reserved. It lives in the `sprite` namespace so the PER `document` namespace is untouched.
-4. Solo Layer is undoable (the pixel editor's reportedly is not), has no default chord (the sources name none), and toggles back by showing every layer. The sources are silent on the second call; showing every layer is the rule that needs no stored memory.
-5. New Empty Frame is its own command, `cmd:frame.create_empty`, with chord `Alt+B` (the pixel editor's), creating no cel at all. The audit's "background fill" has no basis: the pixel editor's empty frame adds no cel and its docs describe no fill. `AC-PXL-701.4` of the shortcuts requirements gained `Alt+B`.
+4. Solo Layer is undoable (the reference's is reportedly not), has no default chord (the sources name none), and toggles back by showing every layer. The sources are silent on the second call; showing every layer is the rule that needs no stored memory.
+5. New Empty Frame is its own command, `cmd:frame.create_empty`, with chord `Alt+B` (the reference's), creating no cel at all. The audit's "background fill" has no basis: the reference's empty frame adds no cel and its docs describe no fill. `AC-PXL-701.4` of the shortcuts requirements gained `Alt+B`.
 6. Constant Frame Rate is `cmd:frame.set_duration` over every frame plus a menu row; no new command.
 7. Tag groups: derived (connected components of overlapping tag ranges, rows by greedy interval partitioning), nothing stored (option A of question 3).
 8. Timeline drop: three zones named by their result (`AsLayers`, `AsFrames`, `OnCel`), built on `cmd:sprite.transfer` and the import decoders; at most 16 files; one undo entry; the dropped sprite is converted to the target colour mode by the clipboard rule. The sources describe the drop places inconsistently, so zones are named by what they create.
-9. Run Command: second chord `Mod+Space` (dropped on macOS), one palette entry per keymap row with arguments, `=` math rows through the pure query `qry:ui.palette_expression` (grammar, constants and functions from the pixel editor page; `ln` and `log` are both natural; NaN for invalid text; Enter on the math row does nothing), `@` reserved for the script row.
+9. Run Command: second chord `Mod+Space` (dropped on macOS), one palette entry per keymap row with arguments, `=` math rows through the pure query `qry:ui.palette_expression` (grammar, constants and functions from the reference page; `ln` and `log` are both natural; NaN for invalid text; Enter on the math row does nothing), `@` reserved for the script row.
 10. Mouse X1 and X2: chord keys with no default rows, a new platform event `PointerAuxEvent` (not a field of `PointerSample`), capability `CAP-PLAT-POINTER-AUX`, press resolves like a key and a release ends a `Hold:` binding.
-11. Simulated mouse button: `cmd:tool.simulate_button` on a `Hold:<chord>` binding in the Canvas context, session state `simulated_button`; a real press wins; no default chord (pixel editor declares both actions with no key).
+11. Simulated mouse button: `cmd:tool.simulate_button` on a `Hold:<chord>` binding in the Canvas context, session state `simulated_button`; a real press wins; no default chord (the reference declares both actions with no key).
 
 ## For the coordinator
 
@@ -388,23 +388,23 @@ Rows: M09, M14, M17, M38, M70, M81, M91, M92, M93, F34, F35. Files: `spec/editor
 
 Rows of `docs/pixel-editor-coverage.md` closed here: P02, P07, P12, P13, P16, P17, P19, P22, P23, P27, P28. Files: `spec/editor/pixel/classic-gaps/colour-ui.md`, `slice-ops.md`, `timeline-marks.md`; ADR-1223, ADR-1224, ADR-1225. Numbers used: REQ-PXL-960 to 966, 970 to 975; AC and TEST with the same numbers.
 
-## Verification against pixel editor (fetched 2026-12-12)
+## Verification against the reference editor (fetched 2026-12-12)
 
 | Row | Result | Source |
 |---|---|---|
-| P02 | pixel editor feature (the continuous icon marks a layer's cel preference; linked cels are shown in the timeline). Pages describe no icon in words; icons are Eidovra decisions. | https://www.pixel-editor.org/docs/continuous-layers/ , /docs/linked-cels/ |
-| P07 | pixel editor feature: v1.3-beta1 "Added support to resize tags with drag & drop". The Tags page does not describe it. | https://www.pixel-editor.org/release-notes/ |
-| P12 | pixel editor feature: RGB and HSB sliders on the Color Bar page; color wheel (v1.3-rc1), HSL from the application's tabs and community forum. Gray and Index tabs are decisions. | /docs/color-bar/ , release notes |
-| P13 | pixel editor feature: Color Bar page, "a warning icon appears when the color isn't in the palette; clicking adds it". | /docs/color-bar/ |
-| P16 | pixel editor feature: v1.3-beta1 "Added HSL palette gradients" (RGB gradient not named by the notes, kept: the audit row says RGB or HSL). | release notes |
-| P17 | pixel editor feature: v1.3.3 "New button to reload palette presets", v1.3.14 "Added pin icon to the Palette presets". | release notes |
-| P19 | pixel editor feature: v1.3.3 "Copy palette colors as hex values into native clipboard". | release notes |
+| P02 | Reference feature (the continuous icon marks a layer's cel preference; linked cels are shown in the timeline). Pages describe no icon in words; icons are Eidovra decisions. | reference documentation (no address kept) |
+| P07 | Reference feature: "Added support to resize tags with drag & drop" (a beta release). The Tags page does not describe it. | reference release notes (no address kept) |
+| P12 | Reference feature: RGB and HSB sliders on the Color Bar page; color wheel (a release candidate), HSL from the application's tabs and community forum. Gray and Index tabs are decisions. | reference documentation (no address kept), release notes |
+| P13 | Reference feature: Color Bar page, "a warning icon appears when the color isn't in the palette; clicking adds it". | reference documentation (no address kept) |
+| P16 | Reference feature: "Added HSL palette gradients" (RGB gradient not named by the notes, kept: the audit row says RGB or HSL). | release notes |
+| P17 | Reference feature: "New button to reload palette presets", "Added pin icon to the Palette presets". | release notes |
+| P19 | Reference feature: "Copy palette colors as hex values into native clipboard". | release notes |
 | P22 | The Color Bar and Palette pages are silent (the Palette page answers 404); the preferences option "Draw palette separation" exists (S-PREFS). Swatch size and separation ranges are decisions. | /docs/color-bar/ , preferences |
-| P23 | pixel editor feature: v1.3-beta1 "Added support to pick colors from the desktop", v1.3.6 fix. | release notes |
-| P27 | pixel editor feature: v1.3.15.1 (the blog lists v1.3.15) "Added slices copy & paste and duplication". | release notes, blog |
-| P28 | pixel editor feature: v1.3.11-beta1 "Added "Transform" checkbox to move slices with its content" (slice tool context bar). | release notes |
+| P23 | Reference feature: "Added support to pick colors from the desktop", a later fix. | release notes |
+| P27 | Reference feature: "Added slices copy & paste and duplication". | release notes, blog |
+| P28 | Reference feature: "Added "Transform" checkbox to move slices with its content" (slice tool context bar). | release notes |
 
-None of the eleven items is "Not an pixel editor feature". No existing ADR excluded any of them, so no ADR is superseded.
+None of the eleven items is "Not a feature of the reference editor". No existing ADR excluded any of them, so no ADR is superseded.
 
 ## Owner decisions (decided 2026-12-12, owner: as recommended)
 
@@ -416,14 +416,14 @@ Security and platform capability. Options:
 - (a) Never: only the in-app window pick (`ScreenSource::AppWindow`), which reads a pixel of the application's own presented frame and needs no permission.
 - (b) Allowed on native desktop hosts when the operating system grants a screen-capture permission, on a user gesture (the user presses the pick button and clicks), never in the browser build, never by an agent (no MCP tool, no CLI command).
 - (c) As (b) but behind a user preference `colour.pick_desktop`, default off.
-Recommendation: (c), because the feature exists in pixel editor, the read is one pixel per user click and the preference keeps the default safe. `AppWindow` ships either way.
+Recommendation: (c), because the feature exists in the reference editor, the read is one pixel per user click and the preference keeps the default safe. `AppWindow` ships either way.
 Waiting on it: `colour.desktop_pick_allowed(State)` in `colour-ui.md` §9 (false until decided, so a `Desktop` sample is refused with `err:color.screen_source_unavailable`), the `Desktop` branch of `ui:control.colour.pick_screen`, a PLAT capability row for the screen read, and whether `Effect::SampleWindowPixel` is joined by `Effect::SampleDesktopPixel`. Specified up to it in `colour-ui.md` §9, AC-PXL-966.1 to AC-PXL-966.3, `frontend/panels/colour.md` §8.
 
 ### owner question WG-6836-c-2 — Palette presets from a user folder (P17)
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-Filesystem outside the project sandbox. the pixel editor's presets are palette files in a user folder that Reload rescans. Options:
+Filesystem outside the project sandbox. The reference's presets are palette files in a user folder that Reload rescans. Options:
 - (a) Presets are only the project's palette library; Reload re-reads the library (specified).
 - (b) Additionally list `.gpl .pal .act .hex .pxl` palette files of one user-chosen folder, read through the existing `Effect::PickFile` grant, parsed by `cmd:palette.import`'s parsers.
 - (c) As (b) with the folder fixed by the platform (an application data folder).
@@ -475,11 +475,11 @@ New decisions superseding exclusions: ADR-1229 (supersedes ADR-0493 for the form
 
 | Audit row | Finding (sources read 2026-12-12) | Result |
 |---|---|---|
-| F05 FLI/FLC export | `fli_format.cpp` has `FILE_SUPPORT_SAVE`; encoder (pixel-editor/flic `encoder.cpp`) always writes an FLC header | specified: `formats/modern-formats.md` §5, REQ-PXL-984 |
-| F06 SVG import | `svg_format.cpp` `onLoad` returns false | Not an pixel editor feature (https://github.com/pixel-editor/pixel-editor/blob/main/src/app/file/svg_format.cpp); SVG export options specified (ADR-1233, REQ-PXL-985) |
+| F05 FLI/FLC export | the FLI format supports save; the encoder (flic `encoder.cpp`) always writes an FLC header | specified: `formats/modern-formats.md` §5, REQ-PXL-984 |
+| F06 SVG import | the SVG loader returns false | Not a feature of the reference editor (no address kept); SVG export options specified (ADR-1233, REQ-PXL-985) |
 | F07 QOI | `qoi_format.cpp` load and save; release notes 1.3-rc1 | specified: §2, REQ-PXL-980 |
 | F08 WebP | `webp_format.cpp`, `webp_options.h`; release notes 1.3-rc3, 1.3-rc5, 1.3.9 | specified: §3, REQ-PXL-981, 982; lossy encoder waits on WG-6836-d1-1 |
-| F09 CSS | `css_format.cpp` save only; not in release notes | specified: §4, REQ-PXL-983 (export only; pixel editor has no CSS import) |
+| F09 CSS | `css_format.cpp` save only; not in release notes | specified: §4, REQ-PXL-983 (export only; the reference has no CSS import) |
 | F14 Export for Twitter | docs page names the option only; effect read in `gif_format.cpp`, `png_format.cpp`, `export_file_window.cpp` | specified: §7, REQ-PXL-986 |
 | F20 power-of-two sheet | release notes 1.3.18-beta2 (CLI `--power-of-two-size`) and 1.3.18 (UI); `doc_exporter.cpp` rounds with `nextPowerOf2` | specified: `sheets/index.md` §2.9, REQ-PXL-987 |
 | F24 `--noinapp` | CLI page: no Steam connection, no "in game", no playtime; 1.3.5; 1.3.15.5 `-batch` same effect | specified as accepted no-op: ADR-1231, REQ-PXL-988 |
@@ -490,7 +490,7 @@ New decisions superseding exclusions: ADR-1229 (supersedes ADR-0493 for the form
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-The spec specifies the lossy WebP type (`WebpKind::Lossy`, quality 0 to 100, preset) as pixel editor has it. The platform baseline pins pure-Rust codecs only, and the product JPEG codec is not a pinned crate either. A lossless WebP encoder and a WebP decoder (VP8, VP8L, animation) are within that baseline and need no decision. A lossy (VP8) encoder is a large piece of codec work, or a native dependency.
+The spec specifies the lossy WebP type (`WebpKind::Lossy`, quality 0 to 100, preset) as the reference has it. The platform baseline pins pure-Rust codecs only, and the product JPEG codec is not a pinned crate either. A lossless WebP encoder and a WebP decoder (VP8, VP8L, animation) are within that baseline and need no decision. A lossy (VP8) encoder is a large piece of codec work, or a native dependency.
 
 - Option A: write the VP8 lossy encoder in Noema (emitted Rust), deterministic, pure; the largest piece of work; keeps one toolchain and the wasm32 build.
 - Option B: a pinned third-party crate or the C library libwebp (also the conformance reference); adds a native dependency to the core (against the "no I/O, pure codec" boundary of `formats/index.md`) and a supply-chain and wasm32 build question, which is a security-and-platform decision.
@@ -502,24 +502,24 @@ No other item of this slot touches a stored byte format of the project, an MCP t
 
 ## Reversible decisions taken
 
-1. **Format options travel in `ExportOptions`.** New fields `pixel_scale`, `css_gutter`, `css_with_variables`, `css_generate_html`, `webp`, `for_twitter`, all optional with defaults, are additive to a command payload (`formats/types.md` §2). Recommendation taken: additive payload fields. The CLI gets no new flag for them, as the pixel editor's CLI has none; `--save-as` uses the defaults. Option names for the MCP payload follow the field names.
+1. **Format options travel in `ExportOptions`.** New fields `pixel_scale`, `css_gutter`, `css_with_variables`, `css_generate_html`, `webp`, `for_twitter`, all optional with defaults, are additive to a command payload (`formats/types.md` §2). Recommendation taken: additive payload fields. The CLI gets no new flag for them; `--save-as` uses the defaults. Option names for the MCP payload follow the field names.
 2. **Format options are session-remembered, not stored.** The export dialog keeps the values per format in the remembered export options of `SessionState`; there is no new preference key and no stored byte.
-3. **QOI channel choice** is by pixel (4 channels when any alpha is below 255), where pixel editor decides from the layer structure. Reason: a deterministic rule that depends only on the exported pixels.
+3. **QOI channel choice** is by pixel (4 channels when any alpha is below 255), where the reference decides from the layer structure. Reason: a deterministic rule that depends only on the exported pixels.
 4. **QOI export of Indexed and Grayscale** writes composite colours, as the TGA rule does, where PCX, GIF and FLI refuse non-indexed sprites. Reason: QOI is a colour format, and no quantisation is needed.
-5. **CSS translucent colours** are written with a valid CSS alpha (`a / 255`, six decimals); pixel editor writes the raw 0 to 255 integer, which a browser clamps to opaque. The golden comparison with pixel editor (AC-PXL-983.1) uses alpha 0 or 255 only.
-6. **CSS HTML helper** names the CSS file by its file name only and escapes it, where pixel editor writes the full path. The second file is written in the same `cmd:export.write` request.
-7. **CSS gutter** is exposed as `css_gutter` (default 0), because the pixel editor's code supports it while its dialog does not.
-8. **WebP delays above 65,535 ms** are clamped with a warning (like GIF), not refused. WebP import ignores the loop count, as the pixel editor's loader does.
-9. **Lossless WebP** writes RGB 0 under alpha 0 (libwebp's `exact` off, which pixel editor leaves off).
-10. **FLC export**: non-Indexed sprites are refused with `err:sprite.export_colour_mode_unsupported` (the GIF and PCX precedent, ADR-0492), where pixel editor converts. Packet choice of the encoder is Eidovra's (criteria compare decoded frames). Both `Fli` and `Flc` write an FLC file, as the pixel editor's encoder does.
-11. **SVG export** adopts the pixel editor's greedy rectangle merge and a pixel scale (ADR-1233); the document layout of `other-formats.md` §6 stays.
+5. **CSS translucent colours** are written with a valid CSS alpha (`a / 255`, six decimals); the reference writes the raw 0 to 255 integer, which a browser clamps to opaque. The golden comparison with the reference (AC-PXL-983.1) uses alpha 0 or 255 only.
+6. **CSS HTML helper** names the CSS file by its file name only and escapes it, where the reference writes the full path. The second file is written in the same `cmd:export.write` request.
+7. **CSS gutter** is exposed as `css_gutter` (default 0), because the reference's code supports it while its dialog does not.
+8. **WebP delays above 65,535 ms** are clamped with a warning (like GIF), not refused. WebP import ignores the loop count.
+9. **Lossless WebP** writes RGB 0 under alpha 0 (libwebp's `exact` off).
+10. **FLC export**: non-Indexed sprites are refused with `err:sprite.export_colour_mode_unsupported` (the GIF and PCX precedent, ADR-0492), where the reference converts. Packet choice of the encoder is Eidovra's (criteria compare decoded frames). Both `Fli` and `Flc` write an FLC file.
+11. **SVG export** adopts a greedy rectangle merge and a pixel scale (ADR-1233); the document layout of `other-formats.md` §6 stays.
 12. **Export for Twitter** on an output other than Png and Gif is refused (`err:sprite.export_option_unsupported`) instead of ignored.
-13. **Power-of-two sheet** for `Packed` sets the atlas `pot`, so EXP's size search picks the sides, where pixel editor rounds the bounding box.
-14. **`--noinapp`** is accepted in any position, with no effect and exit code 0, and logs one line under `--verbose`. `--batch` has the same effect. `--power-of-two-size` is added with the pixel editor's own name; both names are the pixel editor's, so no new name is invented.
+13. **Power-of-two sheet** for `Packed` sets the atlas `pot`, so EXP's size search picks the sides.
+14. **`--noinapp`** is accepted in any position, with no effect and exit code 0, and logs one line under `--verbose`. `--batch` has the same effect. `--power-of-two-size` is added under the same name; both names come from the reference CLI, so no new name is invented.
 
 ## Not closed
 
-- the pixel editor's FLI import merges identical frames and keeps a palette per frame, and caps the size at 10,000; the import rules of `other-formats.md` §5 (provisional until VER compares with pixel editor) are not changed by this slot.
+- The reference's FLI import merges identical frames and keeps a palette per frame, and caps the size at 10,000; the import rules of `other-formats.md` §5 (provisional until VER compares with the reference) are not changed by this slot.
 - The coordinator edits: `docs/pixel-editor-coverage.md` sections 7 to 9 (the exclusion list rows for `--noinapp`, Export for Twitter, QOI/WebP/CSS and FLI/FLC export/SVG import are now closed or not exclusions), the generated `spec/decisions/README.md` and `spec/traceability/registry.json`, and the requirement counts of `implementation/dependency-graph.md` (WP-25 requirements 44 to 53 and gate tests 45 to 54, WP-26 25 to 26 and 25 to 26, WP-43 34 to 35 and 36 to 37, total 2069 to 2080), which will conflict when several slots add requirements.
 
 
@@ -532,8 +532,8 @@ No other item of this slot touches a stored byte format of the project, an MCP t
 Slot d2 closes the audit rows M18, F10, F23, F27, F28, F29 and F30 of `docs/pixel-editor-coverage.md`. Numbers used: REQ-PXL-1000 to 1039, AC-PXL-1000.n to 1039.n, TEST-PXL-1000 to 1039, ADR-1237 to ADR-1244.
 Files: `spec/editor/pixel/classic-gaps/scripting.md` (REQ-PXL-1000 to 1019) and `spec/editor/pixel/classic-gaps/extensions.md` (REQ-PXL-1020 to 1039).
 
-pixel editor sources read on 2026-12-12: https://www.pixel-editor.org/api/ (index of objects), the API repository pages raw.githubusercontent.com/pixel-editor/api/main/api/{app,sprite,layer,cel,image,dialog,plugin,timer,events,websocket,palette,selection,tileset,color,range,site,editor,tag,slice,frame,properties,graphicscontext,brush,app_command,app_fs,app_os,app_clipboard,app_theme,app_preferences,json}.md,
-https://www.pixel-editor.org/docs/scripting/, /docs/extensions/, /docs/extensions/{themes,languages,palettes,dithering-matrices,keys}/, /docs/cli/ and https://www.pixel-editor.org/release-notes/.
+Reference sources read on 2026-12-12 (no addresses kept): the index of objects and the API pages {app,sprite,layer,cel,image,dialog,plugin,timer,events,websocket,palette,selection,tileset,color,range,site,editor,tag,slice,frame,properties,graphicscontext,brush,app_command,app_fs,app_os,app_clipboard,app_theme,app_preferences,json}.md,
+the scripting, extensions (themes, languages, palettes, dithering-matrices, keys), CLI and release-notes pages.
 Things the pages do not state are recorded in the spec as Eidovra decisions.
 
 ## 1. Owner decisions (decided 2026-12-12, owner: as recommended; hard to reverse: security, public interface)
@@ -544,17 +544,17 @@ The owner decided every item below as recommended on 2026-12-12. The specificati
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-pixel editor scripts are Lua 5.4 programs. The product must cover the whole pixel editor scripting surface (owner rule of 2026-12-12), so the choice is how scripts execute.
+The reference's scripts are Lua 5.4 programs. The product must cover the whole scripting surface of the reference editor (owner rule of 2026-12-12), so the choice is how scripts execute.
 
 | Option | Meaning | For | Against |
 |---|---|---|---|
-| A | Lua 5.4 binding: the reference C Lua linked into the application (a Rust binding crate) | pixel editor scripts run unchanged; smallest surface to write | native code runs in the host process; the sandbox is only what the binding removes from the Lua standard library; not available in the browser build without a separate wasm build of C Lua |
+| A | Lua 5.4 binding: the reference C Lua linked into the application (a Rust binding crate) | Scripts written for the reference run unchanged; smallest surface to write | native code runs in the host process; the sandbox is only what the binding removes from the Lua standard library; not available in the browser build without a separate wasm build of C Lua |
 | B | A Lua-compatible engine written in Rust and embedded | memory safety; builds for native and browser from one source; can be capped exactly | the compatibility with Lua 5.4 must be proven (a conformance suite); largest implementation |
-| C | Lua 5.4 compiled to WebAssembly and hosted by a wasm runtime, host functions exposed as imports | pixel editor scripts run unchanged; the sandbox is the wasm sandbox (no ambient file, network or process access, fuel and memory limits); same artifact on native and browser | needs a wasm runtime in the native build (a dependency the technology baseline does not list yet); call overhead across the boundary |
-| D | WebAssembly modules in any language, no Lua | strongest sandbox, language-neutral | no pixel editor script runs; fails the parity rule for scripts |
+| C | Lua 5.4 compiled to WebAssembly and hosted by a wasm runtime, host functions exposed as imports | Scripts written for the reference run unchanged; the sandbox is the wasm sandbox (no ambient file, network or process access, fuel and memory limits); same artifact on native and browser | needs a wasm runtime in the native build (a dependency the technology baseline does not list yet); call overhead across the boundary |
+| D | WebAssembly modules in any language, no Lua | strongest sandbox, language-neutral | no reference script runs; fails the parity rule for scripts |
 | E | SDK only (the state before this ledger) | nothing to build | no in-application scripts, no Scripts menu, no `--script`; fails the parity rule |
 
-Recommendation: C. It is the only option that gives the pixel editor's script compatibility and a sandbox that does not depend on removing library functions one by one, and it works in the browser build. A is the fallback if a wasm runtime is refused; E conflicts with the owner rule.
+Recommendation: C. It is the only option that gives compatibility with the reference's scripts and a sandbox that does not depend on removing library functions one by one, and it works in the browser build. A is the fallback if a wasm runtime is refused; E conflicts with the owner rule.
 Waits on it: REQ-PXL-1001 (the engine behind `cmd:script.run`), REQ-PXL-1016 (`--shell`), REQ-PXL-1017 (engine availability), REQ-PXL-1013 (plugin lifecycle code), REQ-PXL-1033 (handler code of custom file formats).
 What holds for every option and is specified: the host session, the activation and its transaction, the error codes, the API surface (names and effects), the mapping to commands, the Scripts menu, the folder, the CLI flags and exit codes. `err:script.engine_unavailable` is the outcome when no engine exists (option E), so a build under any option conforms to the text.
 
@@ -562,13 +562,13 @@ What holds for every option and is specified: the host session, the activation a
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-pixel editor asks the user before a script uses `io.popen`, `io.lines`, `io.input` and `io.output` (release 1.3.7) and fixed a case where one script inherited another's access (1.3.17); the pages do not describe the prompts further.
+The reference asks the user before a script uses `io.popen`, `io.lines`, `io.input` and `io.output` and a later release fixed a case where one script inherited another's access; the pages do not describe the prompts further.
 
 | Option | Meaning | For | Against |
 |---|---|---|---|
 | P0 | None: a script holds the rights of the actor that started it | simplest; what the audit row assumes | a downloaded extension has the full authority of the user, including files and network |
 | P1 | Per-script capability grants, declared in the script header or the extension manifest, granted at install and stored; a script without a grant is refused | auditable; fits the capability model of `security/capabilities.md` (`Capability`, `CapabilityGrant`) | needs a manifest field, an install-time consent screen, and a rule for loose script files |
-| P2 | Prompt on first use of each capability class (files outside the sandbox, network, processes), remembered per script, revocable | familiar from pixel editor; no manifest needed | prompts in headless runs have no one to answer; needs a default for `--batch` |
+| P2 | Prompt on first use of each capability class (files outside the sandbox, network, processes), remembered per script, revocable | familiar from the reference editor; no manifest needed | prompts in headless runs have no one to answer; needs a default for `--batch` |
 | P3 | P1 for extensions and P2 for loose files; in headless runs only grants given on the command line | covers both sources | two mechanisms |
 
 Recommendation: P3, with every capability denied by default in headless runs unless the run passes it explicitly.
@@ -584,7 +584,7 @@ Holds for every option: a script never holds more authority than the actor that 
 | Files | outside the project sandbox (`filesystem-scope.md`) | none; the scripts folder and the project only; any path the user's grants allow; any path | the scripts folder, the extension's own folder and files the user picked in a dialog (`app.fs` and `io` limited to them); any other path needs a grant |
 | Network | `WebSocket` | none; grant per host; any | grant per host name, none in headless runs |
 | Processes | `os.execute`, `io.popen` | none; grant; any | none (not offered to scripts; the one place where parity is deliberately not met would need an owner decision; this question asks for it) |
-| Other documents | a script reads or edits documents it did not start in | only the active document; any open document of the project | any open document of the project (the pixel editor's `app.sprites`) |
+| Other documents | a script reads or edits documents it did not start in | only the active document; any open document of the project | any open document of the project (the reference's `app.sprites`) |
 | Command registry | which `cmd:` a script may issue through `app.command` and the object API | all that the actor may; all except `permission.*`, `agent.*`, `project.*` and host-only commands; a fixed list | all except `permission.*`, `agent.*` and host-only commands; the actor's own grants still apply |
 | Resources | run time, memory, command count, output | limits with owner-set numbers; none | limits (numbers in REQ-PXL-1019 are the starting values and are reversible) |
 
@@ -594,15 +594,15 @@ Waits on it: REQ-PXL-1007 (the set of commands `app.command` may run is the tabl
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-pixel editor packages are ZIP archives named `.pixel-editor-extension` with a `package.json` (page: docs/extensions). The product needs a package container for code and data.
+Packages are ZIP archives named `.eidovra-extension` with a `package.json`. The product needs a package container for code and data.
 
 | Option | Meaning | For | Against |
 |---|---|---|---|
-| K1 | the pixel editor's format byte for byte: ZIP with `package.json` (name, displayName, publisher, version, description, categories, contributes) | existing extensions install unchanged | ZIP parsing in the trust path (path traversal, bombs) and the `package.json` fields are only partly documented |
+| K1 | The reference's package format byte for byte: ZIP with `package.json` (name, displayName, publisher, version, description, categories, contributes) | existing extensions install unchanged | ZIP parsing in the trust path (path traversal, bombs) and the `package.json` fields are only partly documented |
 | K2 | An Eidovra container (a single-file archive with a manifest in the stored encoding of `persistence/`) | one format with its own digest and limits | no existing extension installs |
 | K3 | K1 as the import format and K2 as the stored format: an installed extension is the K2 form, produced by validating a K1 package | compatibility and a controlled stored form | two formats |
 
-Trust: install from a local file only; or a signed package (publisher key); or a catalogue. Recommendation: K3, install from a local file only in version 1, no signing (pixel editor has none), and every package recorded with its SHA-256 and source path in the extension store. Updates: install over the same id with a higher version replaces; equal or lower is refused (REQ-PXL-1038).
+Trust: install from a local file only; or a signed package (publisher key); or a catalogue. Recommendation: K3, install from a local file only in version 1, no signing (the reference has none), and every package recorded with its SHA-256 and source path in the extension store. Updates: install over the same id with a higher version replaces; equal or lower is refused (REQ-PXL-1038).
 Stored form and placement: the specification places installed extensions in a user-level store beside the scripts folder, never in a project or document (so a shared project installs nothing on a recipient); the stored encoding of that store is part of this question and is persisted state that is hard to reverse.
 Waits on it: REQ-PXL-1038 (the container and its decoder), REQ-PXL-1021 (the decode step before the logical manifest is validated), the stored encoding of the extension store (`extensions.md` §3.1). The logical manifest of REQ-PXL-1020 and every data schema are specified and hold for each option.
 
@@ -610,12 +610,12 @@ Waits on it: REQ-PXL-1038 (the container and its decoder), REQ-PXL-1021 (the dec
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-The script API is a public interface. The spec lists the pixel editor objects, properties and functions as the vocabulary and maps each to commands and queries; what is exposed to the script language is the owner's choice.
+The script API is a public interface. The spec lists the reference's objects, properties and functions as the vocabulary and maps each to commands and queries; what is exposed to the script language is the owner's choice.
 
 | Option | Meaning | For | Against |
 |---|---|---|---|
-| N1 | pixel editor names exactly (`sprite:newLayer()`, `app.command.NewLayer`) with `app.apiVersion` equal to a stated pixel editor API level | scripts unchanged | the names are frozen once published; the pixel editor's quirks (deprecated aliases `activeSprite` and others) become ours |
-| N2 | Eidovra names, with no compatibility layer | a cleaner surface | no pixel editor script runs |
+| N1 | The reference's names exactly (`sprite:newLayer()`, `app.command.NewLayer`) with `app.apiVersion` equal to a stated API level | scripts unchanged | the names are frozen once published; the reference's quirks (deprecated aliases `activeSprite` and others) become ours |
+| N2 | Eidovra names, with no compatibility layer | a cleaner surface | no reference script runs |
 | N3 | N1 as a compatibility module plus an Eidovra-native module over the same bindings | scripts unchanged now, a clean surface later | two surfaces to keep stable |
 
 Recommendation: N1 for version 1 (the owner rule), the deprecated aliases omitted unless a script corpus needs them, `app.apiVersion` fixed by the owner when the surface is frozen.
@@ -640,7 +640,7 @@ Waits on it: the Surfaces lines of the commands of both files, `mcp/tool-generat
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-REQ-DS-002 says the application renders all UI text with the four bundled font files and no other font data. pixel editor themes can name fonts. Options: F1 a theme may only choose among the bundled fonts (recommended, the specification as it stands); F2 a package may carry font files, which relaxes REQ-DS-002 and puts font parsing (a native-code attack surface) in the trust path.
+REQ-DS-002 says the application renders all UI text with the four bundled font files and no other font data. Reference themes can name fonts. Options: F1 a theme may only choose among the bundled fonts (recommended, the specification as it stands); F2 a package may carry font files, which relaxes REQ-DS-002 and puts font parsing (a native-code attack surface) in the trust path.
 Waits on it: `ThemeContribution.fonts` (REQ-PXL-1025) is specified as F1.
 
 ## 2. Reversible decisions taken
@@ -656,7 +656,7 @@ Waits on it: `ThemeContribution.fonts` (REQ-PXL-1025) is specified as F1.
 | R7 | `--script` and `--script-param` repeat; params are run-wide; a repeated name keeps the last value; scripts run in the order given, after the project is opened | REQ-PXL-1005, 1015 |
 | R8 | CLI exit codes of a script run: 0 ok; 1 script not found or usage; 2 script raised an error or a command inside returned a typed error; 4 file I/O error of a script; 5 interrupted; 6 permission denied; 8 internal | REQ-PXL-1015 |
 | R9 | `--shell` reads one chunk per line group from standard input; each chunk is one activation; an error prints and the session continues; end of input exits 0 | REQ-PXL-1016 |
-| R10 | `app.command` is a closed table of pixel editor command names mapped to commands; an unknown name is `err:script.unknown_command` | REQ-PXL-1007 |
+| R10 | `app.command` is a closed table of reference command names mapped to commands; an unknown name is `err:script.unknown_command` | REQ-PXL-1007 |
 | R11 | Pixel writes of scripts go through the new `cmd:cel.write_image` | REQ-PXL-1009 |
 | R12 | Script events are derived by the host from the commands applied (the domain events of ARCH have no sprite events), by the table of `scripting.md` §5.8; handlers run after the commit of the activation or user command that caused them | REQ-PXL-1012 |
 | R13 | Extension ids are `publisher/name`; content kinds are themes, languages, palettes, dithering matrices, key sets (data) and scripts, file formats (code) | REQ-PXL-1020 |
@@ -676,7 +676,7 @@ Waits on it: `ThemeContribution.fonts` (REQ-PXL-1025) is specified as F1.
 
 ## 3. Items not closed
 
-None is left open for lack of an pixel editor page. Parity of byte-level script semantics (Lua standard library behaviour, for example `os.rename`, `string.format` details) depends on owner question 1 and is covered by the conformance AC of REQ-PXL-1017, not by a table.
+None is left open for lack of a reference page. Parity of byte-level script semantics (Lua standard library behaviour, for example `os.rename`, `string.format` details) depends on owner question 1 and is covered by the conformance AC of REQ-PXL-1017, not by a table.
 
 
 ---
@@ -694,16 +694,16 @@ Numbers: REQ-PXL-1040 to 1079, AC-PXL-1040.n to 1079.n, TEST-PXL-1040 to 1079, A
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
 - Option A: not stored. An ICC profile lives in the open document only; a save writes `0x2007` type 0 with warning `IccProfileDropped` (today's behaviour).
-- Option B: a reserved sprite key `eidovra.colour_profile.icc` (Blob) holds the bytes; the `.pixel-editor` `0x2007` chunk of type 2 round-trips them; PNG `iCCP` is written from them.
+- Option B: a reserved sprite key `eidovra.colour_profile.icc` (Blob) holds the bytes; the `.classic-sprite` `0x2007` chunk of type 2 round-trips them; PNG `iCCP` is written from them.
 - Option C: B plus a project-level profile library shared by sprites.
-- Recommendation: B (pixel editor keeps the bytes in the file; the cost is one reserved key and a Blob property type check).
+- Recommendation: B (the reference keeps the bytes in the file; the cost is one reserved key and a Blob property type check).
 - Waits: AC-PXL-1054.3, the stored-form clauses of `classic-gaps/colour-management.md` section 2, `formats/pxl-chunks.md` rows 0x2007 and `eidovra.colour_profile`, REQ-PXL-609 clause on ICC, `formats/types.md` mapping row. Everything else specified holds for every option.
 
 ### WG-6836-e-2: a colour-management library for lookup-table profiles (security and supply chain: new dependency)
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-- Option A: no library; the in-tree matrix and tone-curve evaluator only (what the pixel editor's Skia path evaluates in practice); lookup-table, Lab and CMYK profiles are kept, assigned and shown by name, and conversion to or from them changes no pixel (warning `ProfileNotEvaluable`).
+- Option A: no library; the in-tree matrix and tone-curve evaluator only (what the reference's Skia path evaluates in practice); lookup-table, Lab and CMYK profiles are kept, assigned and shown by name, and conversion to or from them changes no pixel (warning `ProfileNotEvaluable`).
 - Option B: vendor a colour-management library (for example a CMM) to evaluate lookup-table profiles; costs a pinned dependency with audit.
 - Recommendation: A.
 - Waits: nothing; section 3 of `colour-management.md` is complete under A. B would add an evaluator class and its tolerance.
@@ -713,8 +713,8 @@ Numbers: REQ-PXL-1040 to 1079, AC-PXL-1040.n to 1079.n, TEST-PXL-1040 to 1079, A
 
 **Decided 2026-12-12: owner: as recommended.** The recommendation below is the decision; the spec states it as a rule.
 
-- Option A: exactly the pixel editor's `.msk` (Animator Pro mask: 64-byte header, one-bit block), so files interchange; the old 8,000-byte Animator format is read.
-- Option B: an Eidovra format (a one-bit PNG of the mask) with import of the pixel editor layout.
+- Option A: exactly the `.msk` format (Animator Pro mask: 64-byte header, one-bit block), so files interchange; the old 8,000-byte Animator format is read.
+- Option B: an Eidovra format (a one-bit PNG of the mask) with import of the `.msk` layout.
 - Recommendation: A.
 - Waits: AC-PXL-1074.2 only (the byte layout); commands, query, errors and AC-PXL-1074.1 hold for both.
 
@@ -722,13 +722,13 @@ Numbers: REQ-PXL-1040 to 1079, AC-PXL-1040.n to 1079.n, TEST-PXL-1040 to 1079, A
 
 ### Item 1: freehand and shape action modifiers (`classic-gaps/action-modifiers.md`, ADR-1245 to ADR-1247)
 
-1. The freehand straight line applies to Pencil, Eraser, Spray, Contour, Blur and Jumble (pixel editor: freehand controller with a paint ink). Source: `data/gui.xml`, `editor.cpp` (`startStraightLineWithFreehandTool`).
-2. A Shift press without a last point is an ordinary stroke (pixel editor: the press is a plain stroke). Shift with Ctrl and no last point is also plain and never the temporary Move (the rule of ADR-1194 that a chord with Shift is never a switch).
+1. The freehand straight line applies to Pencil, Eraser, Spray, Contour, Blur and Jumble (the reference: freehand controller with a paint ink). Source: the reference's menu data and editor code (`startStraightLineWithFreehandTool`).
+2. A Shift press without a last point is an ordinary stroke (the reference: the press is a plain stroke). Shift with Ctrl and no last point is also plain and never the temporary Move (the rule of ADR-1194 that a chord with Shift is never a switch).
 3. Shift and Ctrl at the press give one two-sample segment that follows the pointer through the drag; Shift alone gives the segment to the press cell and then a freehand continuation. Source: `LineFreehandController` of `controllers.h`.
-4. The angle snap is the pixel editor's five directions with thresholds 18, 36, 54 and 72 degrees (source `controllers.h`), replacing the multiple-of-45 rule of the Line tool; Gradient uses it too (its intertwine snaps by angle).
+4. The angle snap is five directions with thresholds 18, 36, 54 and 72 degrees, replacing the multiple-of-45 rule of the Line tool; Gradient uses it too (its intertwine snaps by angle).
 5. Square Aspect takes the smaller extent (source), replacing the larger-extent rule.
 6. The last drawing point is boundary state per document with undo and redo tracking; cleared on a tiled-mode change instead of shifting by the main-tile move.
-7. `editor.preview_straight_line` defaults to on (pixel editor `data/pref.xml`); the audit and the earlier spec had off.
+7. `editor.preview_straight_line` defaults to on; the audit and the earlier spec had off.
 8. The payload carries cell centres only when a modifier was effective in the gesture; otherwise the continuous positions of before, so no golden changes.
 9. Alt rotation: the angle is the absolute `atan2` of the pointer from the pivot (source); the symmetric-about-pivot shape after a rotation is the source's behaviour; the session option `shape_rotation` is the starting angle and is not written back.
 10. A rotated marquee is a polygon selection built from the outline of the drawing shape (no new command); an ellipse polygon is capped at 10,000 vertices by the `select_polygon` limit.
@@ -737,9 +737,9 @@ Numbers: REQ-PXL-1040 to 1079, AC-PXL-1040.n to 1079.n, TEST-PXL-1040 to 1079, A
 
 ### Item 2: colour profiles (`classic-gaps/colour-management.md`, ADR-1248)
 
-1. The six pixel editor colour preferences with pixel editor defaults (management on, working sRGB, embedded, assign, monitor), replacing `color.colour_management` default off.
-2. Convert also converts tile images (pixel editor skips them); gamma-to-gamma rounds once.
-3. A convert involving a non-evaluable profile assigns it with warning `ProfileNotEvaluable` (the pixel editor's behaviour); `err:sprite.profile_conversion_unsupported` removed.
+1. The six colour preferences with the reference defaults (management on, working sRGB, embedded, assign, monitor), replacing `color.colour_management` default off.
+2. Convert also converts tile images; gamma-to-gamma rounds once.
+3. A convert involving a non-evaluable profile assigns it with warning `ProfileNotEvaluable`; `err:sprite.profile_conversion_unsupported` removed.
 4. History labels "Assign Color Profile" and "Convert Color Profile".
 5. cHRM synthesises a deterministic minimal v2.4 matrix profile named `PNG cHRM`; gAMA alone gives sRGB with gamma 65536/g.
 6. The host port gains `host.colour_profiles`, `host.colour_profile_bytes`, `host.display_profile`; the browser host returns none and `monitor` falls back to sRGB.
@@ -747,19 +747,19 @@ Numbers: REQ-PXL-1040 to 1079, AC-PXL-1040.n to 1079.n, TEST-PXL-1040 to 1079, A
 
 ### Item 3: menu mnemonics (`classic-gaps/menu-mnemonics.md`, ADR-1249)
 
-1. Letters are derived by a pure first-free-letter rule, pinned to the pixel editor's letters where the menu exists there (File F, Edit E, View V, Layer L, Select t, Sprite S, Help H; New N, Open O); the other ten Eidovra menus get distinct pinned letters.
+1. Letters are derived by a pure first-free-letter rule, pinned to the reference's letters where the menu exists there (File F, Edit E, View V, Layer L, Select t, Sprite S, Help H; New N, Open O); the other ten Eidovra menus get distinct pinned letters.
 2. Browser profile: mnemonics only after F10 or a bar click (Alt chords belong to the browser).
 
 ### Item 4: APNG
 
-No change to behaviour. APNG is not an pixel editor feature (source tree, docs pages, release notes, open issues 246 and 5472), so the earlier "excluded" wording became "Not an pixel editor feature" with evidence; Eidovra's APNG export stays as an extra.
+No change to behaviour. APNG is not a feature of the reference editor (source tree, docs pages, release notes, open issues 246 and 5472), so the earlier "excluded" wording became "Not a feature of the reference editor" with evidence; Eidovra's APNG export stays as an extra.
 
 ### Item 5: sweep (`classic-gaps/view-frame-mask-gaps.md`, ADR-1250, ADR-1251, `tools/fill-gradient-effects.md`)
 
-1. Blur and Jumble now work on Indexed sprites (the pixel editor's Indexed ink forms): Blur averages palette colours, blends, maps to the nearest entry by the Q12 OKLab rule (alpha under 128 gives the transparent index); Jumble copies the neighbour's index.
+1. Blur and Jumble now work on Indexed sprites (the reference's Indexed ink forms): Blur averages palette colours, blends, maps to the nearest entry by the Q12 OKLab rule (alpha under 128 gives the transparent index); Jumble copies the neighbour's index.
 2. Frame navigation by tag, Go to Frame, Duplicate View and Full Screen Preview are specified as pure target choices and UI behaviours over existing commands; chords `,` `.` `Alt+G` `F8`.
-3. `.msk` load reads the origin as signed (pixel editor reads it unsigned), and a selection wider than 9,999 is refused at save (pixel editor writes a file it cannot read).
+3. `.msk` load reads the origin as signed (the reference reads it unsigned), and a selection wider than 9,999 is refused at save (the reference writes a file it cannot read).
 4. The debugger is specified as a state table over the scripting engine of owner question WG-6836-d2-1.
 5. Same ink: a boolean session flag `tools.share_ink` (default off); other-layers opacity values `view.other_layers_opacity` and `view.preview_other_layers_opacity` (0..=255, default 255); new query `qry:palette.used_entries`; chords Up, Down, Shift+Z, Shift+F7, `,`, `.`, Alt+G, F8.
-6. Not closed: the pixel editor playback modes (Play All, Play Subtags, loop of the tag at the playhead). the pixel editor's `doc::Playback` is a nested-tag state machine of about 600 lines; Eidovra plays an explicit scope. This is audit row X75 (Partly) and must become its own task.
+6. Not closed: the reference playback modes (Play All, Play Subtags, loop of the tag at the playhead). The reference's `doc::Playback` is a nested-tag state machine of about 600 lines; Eidovra plays an explicit scope. This is audit row X75 (Partly) and must become its own task.
 
