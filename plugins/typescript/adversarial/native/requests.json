@@ -1,0 +1,63 @@
+[
+  {
+    "key": "src/format.ts:Format.serverTime",
+    "intent": "Write UTC timestamps with an explicit +00:00 offset. Keep whole-second precision and pass invalid input through unchanged.",
+    "before": "\"Z\"",
+    "after": "\"+00:00\"",
+    "probes": [
+      {
+        "args": ["2024-02-29T23:59:59.987Z"],
+        "before": "2024-02-29T23:59:59Z",
+        "after": "2024-02-29T23:59:59+00:00"
+      },
+      {
+        "args": ["2025-01-01T01:15:00+02:00"],
+        "before": "2024-12-31T23:15:00Z",
+        "after": "2024-12-31T23:15:00+00:00"
+      },
+      {
+        "args": [""],
+        "before": "",
+        "after": ""
+      },
+      {
+        "args": ["2024-13-01T00:00:00Z"],
+        "before": "2024-13-01T00:00:00Z",
+        "after": "2024-13-01T00:00:00Z"
+      }
+    ]
+  },
+  {
+    "key": "src/router.ts:matchRoute",
+    "intent": "Reserve the /** suffix for catch-all routes. Treat a single star as a literal path segment and keep the first matching entry.",
+    "before": "\"/*\"",
+    "after": "\"/**\"",
+    "probes": [
+      {
+        "args": [[{"pattern":"/*","handler":"fallback"},{"pattern":"/tools","handler":"catalog"}], "/tools"],
+        "before": {"entry":{"pattern":"/*","handler":"fallback"},"params":{}},
+        "after": {"entry":{"pattern":"/tools","handler":"catalog"},"params":{}}
+      },
+      {
+        "args": [[{"pattern":"/**","handler":"fallback"}], "/tools/12"],
+        "before": null,
+        "after": {"entry":{"pattern":"/**","handler":"fallback"},"params":{}}
+      },
+      {
+        "args": [[{"pattern":"/*","handler":"star"}], "/*"],
+        "before": {"entry":{"pattern":"/*","handler":"star"},"params":{}},
+        "after": {"entry":{"pattern":"/*","handler":"star"},"params":{}}
+      },
+      {
+        "args": [[{"pattern":"/tools","handler":"catalog","title":"Tools"},{"pattern":"/**","handler":"fallback"}], "/tools/"],
+        "before": {"entry":{"pattern":"/tools","handler":"catalog","title":"Tools"},"params":{}},
+        "after": {"entry":{"pattern":"/tools","handler":"catalog","title":"Tools"},"params":{}}
+      },
+      {
+        "args": [[{"pattern":"/tools","handler":"catalog"}], "/tools/12"],
+        "before": null,
+        "after": null
+      }
+    ]
+  }
+]

@@ -167,7 +167,7 @@ function applyEdit(ts, before, texts, step) {
 async function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
     options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases","old","expression","plan","receipt","regression","key"].map(k=>[k,{type:"string"}]))});
-  if (!["ingest","write","show","set-constant","rename","replace-expression","edit","verify","observe","census","native-census","native-export","native-read","native-preview","native-apply"].includes(cmd) || !o.db || !o.repo)
+  if (!["ingest","write","show","set-constant","rename","replace-expression","edit","verify","observe","census","native-census","native-export","native-read","native-probe","native-preview","native-apply"].includes(cmd) || !o.db || !o.repo)
     throw Error("usage: noema-ts project COMMAND --db DB --repo NAME (see noema-ts project --help)");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);

@@ -489,6 +489,8 @@ private def projectFrontend (args : List String) : IO UInt32 :=
       ("project/native-reads.cjs",include_str "project/native-reads.cjs"),
       ("project/native-expressions.cjs",include_str "project/native-expressions.cjs"),
       ("project/native-agreement.cjs",include_str "project/native-agreement.cjs"),
+      ("project/native-probes.cjs",include_str "project/native-probes.cjs"),
+      ("project/native-typed.cjs",include_str "project/native-typed.cjs"),
       ("project/native-direct.mjs",include_str "project/native-direct.mjs"),
       ("agreement/driver.mjs",include_str "agreement/driver.mjs"),
       ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
@@ -515,6 +517,7 @@ observe --cases FILE | census        inspect the checked project
 native-census                        list native definitions and edit candidates
 native-export                        print the verified native runtime as Noema
 native-read --file PATH (--symbol NAME | --key KEY)
+native-probe --file PATH --symbol NAME [--cases TSV]
 native-preview --plan PLAN --cases TSV [--regression JSON]
 native-apply --plan PLAN --cases TSV [--regression JSON] --receipt PREVIEW
 
