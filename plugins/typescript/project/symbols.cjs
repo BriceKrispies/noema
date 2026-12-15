@@ -108,6 +108,13 @@ function facts(ts,program,files) {
       const decl = preferred(original);
       const dest = subject(decl);
       add("references",scope,dest,n,original ? "outside-project-or-implicit" : "no-checker-symbol",n.text);
+      if (ts.isShorthandPropertyAssignment(n.parent) && n === n.parent.name) {
+        // The same token declares an object key and reads a separate lexical binding.
+        const value = unalias(checker.getShorthandAssignmentValueSymbol(n.parent));
+        const target = subject(preferred(value));
+        add("references",scope,target,n,"unresolved-shorthand-value",n.text);
+        add("reads",scope,target,n,"unresolved-shorthand-value",n.text);
+      }
       if (dest !== undefined) {
         const t = checker.getTypeAtLocation(n);
         add("type",dest,typeText(t,n),n);
