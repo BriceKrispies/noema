@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Resolve typed value substitutions by source binding, verify their inverse and compare the resulting program to the requested native definitions.",
+    "status": "implemented",
+    "modules": ["TypeScriptPlugin.NativeDelta", "TypeScriptPlugin.NativeEdit", "TypeScriptMain"],
+    "limitations": [
+      "Uses checked primitive data reads with unambiguous declarations in the TypeScript plugin. Computed names, getters and new captures are excluded.",
+      "Requires a unique bounded inverse, unchanged public declarations and runtime observations for the transaction."
+    ]
+  }
+]
