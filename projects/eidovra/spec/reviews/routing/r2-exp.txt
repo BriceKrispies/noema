@@ -22,7 +22,7 @@ Round-2 integration work list for area 'exp' (codes EXP; dirs export/).
 ## D. Principal rulings naming your area (spec/architecture/rulings-r1.md)
 | R2.6 | **File writes** (EXP item 1). `Effect::WriteFiles(FileWriteRequest)` is added. PLAT owns `FileWriteRequest` (destination token, then per file a relative path, bytes and SHA-256). Contracts §5 is amended. | ARCH, PLAT, EXP |
 | R5.7 | **Part surface textures** (EXP item 7). REN provides a canonical part surface texture render mode, producing texels in the part's surface uv, for engine export. | REN, EXP |
-| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the reference-editor metadata. PXL's `sheet.*` commands build an `ExportTarget::Atlas`. | PXL, EXP |
+| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the metadata. PXL's `sheet.*` commands build an `ExportTarget::Atlas`. | PXL, EXP |
 | R6.2 | **PNG and GIF codecs** (EXP item 2). EXP owns the PNG codec rules. PXL part D references them, and keeps GIF and the other formats. | PXL, EXP |
 | R6.8 | **Rigging authority.** RIG is authoritative for joint-limit units (radians) and ranges, the rest-frame definition (CI-RIG-01), the Ball-to-cone-twist mapping (PHY adopts it), fresh-vertex weights, and the ANI adapter signatures and retarget translation rule (ANI adopts them). Subdivided vertices with more than four influences keep the four largest weights, ties broken by smaller bone id, then renormalize. | RIG, ANI, PHY, GEO, EXP |
 | R6.9 | **Owners are authoritative for their variants.** For EXP item 9 (variant names), EXP maps the owners' variants and does not dictate them. | EXP |

@@ -32,7 +32,7 @@
   description: "The Delete key has no binding for the selection. Part B now defines cmd:image.clear (selection/commands.md section 5a) with the surface Edit > Delete (Del). shortcuts/index.md section 5 still has no Delete row for it, its paragraph at line 100 states that no command clears the selection by key, and its mask row for cmd:mask.delete_saved (line 178) states that the Delete key does not clear the selection."
   severity: medium
   subsystem: PXL
-  required_resolution: "Add a row to the default table of shortcuts/index.md section 5 that binds cmd:image.clear to Delete in the canvas (viewport) context, with Source or reason citing selection/commands.md section 5a and the reference editor Edit-menu page (its Delete command deletes the selected content). State how that binding and the Timeline binding of cmd:cel.delete to Delete are resolved by the context rule of section 2, so that the two do not collide. Replace the sentence at line 100 and the mask row at line 178 so that they match the new row. Keep every surface of cmd:image.clear in its Surfaces list reflected in the table."
+  required_resolution: "Add a row to the default table of shortcuts/index.md section 5 that binds cmd:image.clear to Delete in the canvas (viewport) context, with Source or reason citing selection/commands.md section 5a. State how that binding and the Timeline binding of cmd:cel.delete to Delete are resolved by the context rule of section 2, so that the two do not collide. Replace the sentence at line 100 and the mask row at line 178 so that they match the new row. Keep every surface of cmd:image.clear in its Surfaces list reflected in the table."
   raised_by: conv-r3-pxl-b
   status: open
   resolution_evidence: ""

@@ -67,7 +67,7 @@
   status: resolved
   resolution_evidence: |-
     shortcuts/index.md section 5 gains the row cmd:image.clear, context Canvas, chord Delete, source selection/commands.md
-    section 5a and the reference editor Edit > Delete (Del, verified 2026-12-07). The context rule is in
+    section 5a. The context rule is in
     section 2.2 (Canvas and Timeline:<kind> contexts, resolved before Global). The Timeline Delete rows are split by kind:
     cmd:cel.delete (Timeline:cel), cmd:frame.delete (Timeline:frame), cmd:layer.delete (Timeline:layer), cmd:slice.delete
     (Timeline:slice), so they do not collide with the Canvas row. The sentence on Delete in section 5 rules and the
@@ -98,7 +98,7 @@
   status: resolved
   resolution_evidence: |-
     shortcuts/index.md section 5: two rows of cmd:transform.flip, Shift+H with axis Horizontal and Shift+V with axis Vertical,
-    cited to the reference editor Edit > Flip Horizontal and Flip Vertical (verified 2026-12-07). Section 5 rules
+    cited to the Edit > Flip Horizontal and Flip Vertical entries. Section 5 rules
     record the two keys. AC-PXL-701.2 requires each key once. The part B flip row (classic/part-b.md) is outside this writer's
     write set and is raised as DEF-PXL-R4-497.
   resolved_by: conv-r4-pxl-d
@@ -109,8 +109,7 @@
   resolution_evidence: |-
     classic/part-d-preferences.md section 1.3 row files.recover_interval_s: default 60 (was 300), range 5..=3600 s (was 30..=3600),
     basis decision ADR-0498. The default equals AUTOSAVE_INTERVAL_DEFAULT_MS = 60,000 and the range equals
-    AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS of persistence/autosave-recovery.md section 2. The reference editor Data
-    Recovery default of 2 minutes (verified 2026-12-07) is a stated difference in the row.
+    AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS of persistence/autosave-recovery.md section 2.
     PER must read the preference as the autosave source: raised as DEF-PER-R4-496.
   resolved_by: conv-r4-pxl-d
   reviewed_by: ""
@@ -156,7 +155,7 @@
   description: The autosave interval default is held twice. PER autosave-recovery.md section 2 sets AUTOSAVE_INTERVAL_DEFAULT_MS to 60,000 ms, and the PXL preference files.recover_interval_s is now 60 s with range 5..=3600 s (part-d-preferences.md section 1.3). PER does not read the preference, so an implementer cannot tell which value governs the autosave.
   severity: medium
   subsystem: PER
-  required_resolution: State in autosave-recovery.md section 2 that the autosave interval default is the value of files.recover_interval_s (60 s, PXL part D preferences), that AUTOSAVE_INTERVAL_DEFAULT_MS is that value, and that the minimum and maximum equal the preference range. The reference editor default of 2 minutes stays a stated difference.
+  required_resolution: State in autosave-recovery.md section 2 that the autosave interval default is the value of files.recover_interval_s (60 s, PXL part D preferences), that AUTOSAVE_INTERVAL_DEFAULT_MS is that value, and that the minimum and maximum equal the preference range.
   raised_by: conv-r4-pxl-d
   status: open
   resolution_evidence: ""
@@ -165,10 +164,10 @@
 
 - id: DEF-PXL-R4-497
   documents: [editor/pixel/classic/part-b.md, editor/pixel/shortcuts/index.md]
-  description: The part B flip row for cmd:transform.flip cites no key, while the default table of shortcuts/index.md now binds Shift+H (axis Horizontal) and Shift+V (axis Vertical) to it, citing the reference editor Edit > Flip. The part B row must cite the same keys so the parity matrix and the keymap agree.
+  description: The part B flip row for cmd:transform.flip cites no key, while the default table of shortcuts/index.md now binds Shift+H (axis Horizontal) and Shift+V (axis Vertical) to it. The part B row must cite the same keys so the classic-editing matrix and the keymap agree.
   severity: medium
   subsystem: PXL
-  required_resolution: In classic/part-b.md, add the Shift+H and Shift+V defaults of shortcuts/index.md section 5 to the cmd:transform.flip row, citing the reference editor's Flip page.
+  required_resolution: In classic/part-b.md, add the Shift+H and Shift+V defaults of shortcuts/index.md section 5 to the cmd:transform.flip row.
   raised_by: conv-r4-pxl-d
   status: open
   resolution_evidence: ""

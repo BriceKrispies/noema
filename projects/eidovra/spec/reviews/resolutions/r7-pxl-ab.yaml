@@ -429,7 +429,7 @@
 - id: DEF-PXL-R7-282
   documents: [editor/pixel/tools/symmetry-dynamics.md]
   description: >-
-    DynamicsSettings (section 3.1) has the field ink_alpha, which the text calls the reference editor "Gradient" row. The defaults of section 3.4
+    DynamicsSettings (section 3.1) has the field ink_alpha, which the text calls the "Gradient" row. The defaults of section 3.4
     and the validation range of section 3.2 refer to a row named gradient ("gradient: low = 0.0, high = 1.0, min = 1.0, max = 1.0" and
     "gradient 0.0..=1.0"). No field of that name exists, so the row a default refers to is ambiguous.
   severity: low
@@ -446,7 +446,7 @@
 - id: DEF-PXL-R4-467
   status: resolved
   resolution_evidence: >-
-    Both residual contradictions fixed: editor/pixel/selection/_interfaces.md contract issue 6 now names ADR-0018 as the boundary rule and states the difference from the reference editor (no Alt+Shift or Ctrl+Shift chord); decisions/ADR-0018.md Context now says Ctrl is the temporary Move that moves the cel under the pointer (tools/navigation-picking.md section 5.2). decisions/README.md already lists ADR-0018 (line 24); selection/state.md section 3.2, the classic/part-b.md row and the note in ADR-0473 item 2 were already correct.
+    Both residual contradictions fixed: editor/pixel/selection/_interfaces.md contract issue 6 now names ADR-0018 as the boundary rule and states that no Alt+Shift or Ctrl+Shift chord applies; decisions/ADR-0018.md Context now says Ctrl is the temporary Move that moves the cel under the pointer (tools/navigation-picking.md section 5.2). decisions/README.md already lists ADR-0018 (line 24); selection/state.md section 3.2, the classic/part-b.md row and the note in ADR-0473 item 2 were already correct.
   resolved_by: fixer-r7-pxl-ab
   reviewed_by: verify-r7-pxl-ab
 

@@ -413,7 +413,7 @@
   documents:
   - traceability/pixel-editor.md
   - editor/pixel/shortcuts/index.md
-  description: The parity matrix row "New sprite, Ctrl+N" still says Mod+N runs cmd:document.create and cmd:project.new and is specified-with-difference. Since ADR-1156 Mod+N is bound to cmd:sprite.create
+  description: The classic-editing matrix row "New sprite, Ctrl+N" still says Mod+N runs cmd:document.create and cmd:project.new and is specified-with-difference. Since ADR-1156 Mod+N is bound to cmd:sprite.create
     in shortcuts/index.md section 5.
   severity: medium
   subsystem: PXL
