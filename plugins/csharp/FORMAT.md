@@ -264,3 +264,39 @@ What each relation holds, where the design leaves it open:
   site after an `if` or a loop is unguarded. Cond is the branch value's node; a `??` or `?.` condition is its operand,
   with polarity 1 meaning "is null". An unconditional site has no rows. Past 8 conditions or 6 alternatives the site
   has the row `unknown(guard, Caller, Site, guard.capped)` instead, written as an `unknown` fact.
+
+## Runtime model oracle (NM-32)
+
+Some mapping facts exist only once an ORM has built its model: a table named by convention, the join table of a
+many-to-many pair that the sources never name, the tables a type hierarchy spreads over. The oracle asks the program's
+own model for them. It runs the program's code, so it is opt-in per ingest (`run-export.py --model-oracle`) and runs
+in the sandbox as `tool.dotnet-model-oracle`: the exporter with `--model`, which loads and builds the entry as an export
+does (with `CopyLocalLockFileAssemblies=true`, so each project's output folder holds its dependencies) and then hands
+the built projects to `NoemaModelOracle` (`plugins/csharp/oracle`) instead of exporting. ORM knowledge lives only
+there, as adapters; the exporter and the Lean plugin name no ORM.
+
+* **.NET projects** load in a load context of their own (their deps.json). A context type is built by the program's
+  design-time factory if it has one, else by its options constructor with the relational provider found in the
+  project's output (a `Use...(builder, connectionString)` extension of an assembly built on the relational layer; two
+  providers are refused by name), else by its parameterless constructor. The connection string is never used. The
+  design-time model is read: each entity's table and schema, each property's column in that table and its
+  nullability, the base type and mapping strategy, and the join entity of each many-to-many pair.
+* **.NET Framework projects** run on the .NET Framework: `NoemaModelOracle.Fx.exe` (a net48 build of the oracle, a child
+  process) loads the project in an application domain whose base is its output folder and whose configuration is its
+  own `Web.config` or `App.config`. No context is constructed (its constructor creates a connection, which fails in
+  the AppContainer): a `DbModelBuilder` of the context's version registers its `DbSet` types and runs its own
+  `OnModelCreating`, and builds for the provider the configuration's connection strings name (one; two are
+  `orm.provider_ambiguous`) with a fixed manifest token (`orm.manifest_token_unknown` for an unlisted provider). The
+  model is written as EDMX and read from its mapping and storage parts. A store set that only an association maps is a
+  join table.
+
+The output (`nmodel 1`) is one line per row of `orm_entity`, `orm_column`, `orm_join`, `orm_join_column`,
+`orm_inherits` and `evidence` (`Noema/Query/Relations.lean`) or per refusal (`unknown REASON SUBJECT HINT`), sorted and
+distinct, fields escaped as in a fact file. Subjects are the exporter's symbol ids. Every context whose rows were given
+has an `evidence(Ctx, oracle-run, SOURCE)` row naming the adapter, the ORM's assembly version and the runtime: the
+trust ledger's entry for those rows (docs/SECURITY.md, "Trusted base"). Refusals: `orm.unbuilt`,
+`orm.runtime_unavailable`, `orm.context_unconstructible`, `orm.model_failed`, `orm.manifest_token_unknown`, `orm.provider_ambiguous`,
+`orm.not_table` (an entity mapped to a view, function or query). `noema-csharp model-check` decodes the file and checks
+that it re-encodes to the same bytes; `noema-csharp model-facts MODEL --export EXPORT --prefix DIR` writes its rows as
+`row` lines placed at the subject's declaration (`decl`), the type for `orm_entity`, `orm_column` and `orm_inherits`,
+else the context; a refusal becomes an `unknown` fact of relation `orm`.

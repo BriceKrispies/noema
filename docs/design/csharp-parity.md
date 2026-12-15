@@ -319,7 +319,7 @@ existing fact vocabulary**, so the engine's `callers`, `effects` and `users` ans
 | 12 | Branch guards on each call and sink | `guard`, `text` | `common/guards.dl` | `guarded(Site, Alt, Text)` | `guard.capped` (from the exporter) | NM-21, NM-25 |
 | 13 | Entry points and bounded reachability to sinks across bus hops | everything above | `csharp/entry.dl`, `common/reach.dl` | `entry(E, Kind, Name)`, `reaches(E, Fn)`, `sink(E, Kind, Target, Site)`, `reaches_bus(E, Fn, Depth)` (Depth < 8) | `reach.truncated` | NM-25 |
 | 14 | Project and configuration data: project and package references with versions, `Directory.Build.props`, `app.config`/`web.config`/`appsettings*.json` keys joined to the code that reads them | `manifest`, `call`, `arg`, `eval_string` | `csharp/config-reads.dl` | `manifest` rows; `reads_setting(Fn, Key, Site)` | `setting.key_dynamic`, `setting.undeclared` | NM-26 |
-| 14b | Runtime model oracle: an ORM's real mapping (pluralised names, implicit join tables) | `runtime_model(Ctx, Kind, A, B)` (base, from the oracle run) | read by `csharp/orm-ef.dl` | `table_of` Source `runtime` | `orm.runtime_unavailable` | NM-32 |
+| 14b | Runtime model oracle: an ORM's real mapping (pluralised names, implicit join tables) | `orm_entity`, `orm_column`, `orm_join`, `orm_join_column`, `orm_inherits`, `evidence` (base, from the oracle run; see "As built (NM-32)") | read by `csharp/orm-ef.dl` | `table_of` Source `runtime` | `orm.runtime_unavailable`, `orm.context_unconstructible`, `orm.model_failed`, `orm.manifest_token_unknown`, `orm.not_table` | NM-32 |
 | 15 | Change impact between two snapshots: changed members, split into logic and mechanical; entry points whose sinks moved | `body`, `decl`, `guard`; the reach rules of both snapshots | `common/impact.dl` | `changed(M, Class)`, `sinks_moved(E, Kind, Target, Side)` | `impact.unpaired` | NM-34 |
 | 16 | Parity gate | the `.expected` fixtures | `scripts/csharp-parity.sh` | none | a drift fails | NM-33 |
 
@@ -385,6 +385,45 @@ deleted.
 | The exporter's corpus project list and SchemaGen special case | NM-20 loading; source generators run through the compilation's own generator drivers from the project's analyzer references | the corpus export's census unchanged | NM-20 |
 
 The layer-3 work (translation, agreement, coverage) is untouched. It reads the `body` operation records, which stay.
+
+### As built (NM-32)
+
+The oracle is plugin C# code in `plugins/csharp/oracle` (format and refusals in `plugins/csharp/FORMAT.md`, "Runtime
+model oracle"). Choices taken, each open to the owner:
+
+* **Relations.** The contract's single `runtime_model(Ctx, Kind, A, B)` is replaced by typed relations, because a join
+  needs six columns and a column needs its table: `orm_entity(Ctx, ClrType, Table, Schema)`,
+  `orm_column(Ctx, ClrType, Property, Table, Column, Nullable)`, `orm_join(Ctx, Table, EntityA, NavA, EntityB, NavB)`,
+  `orm_join_column(Ctx, Table, Entity, Column)` and `orm_inherits(Ctx, ClrType, Base, Strategy)` (`tph`, `tpt`,
+  `tpc`). A column row is the type's own: a property inherited into the base type's table is the base type's row.
+* **Trust ledger.** There is no ledger object in the store yet. Each context the oracle read has an
+  `evidence(Ctx, "oracle-run", SOURCE)` row (adapter, ORM assembly version, runtime), so a rule or a query can tell
+  oracle rows from source rows; the oracle and the .NET Framework runtime are rows of the trusted base in
+  `docs/SECURITY.md`.
+* **Where it runs.** As a mode of the export tool (`--model`), not a second build: the exporter's loader builds the
+  entry (with `CopyLocalLockFileAssemblies=true`) and passes the built projects to the oracle library. The oracle's
+  adapters bind to the program's own ORM late, so no ORM version is pinned by the oracle.
+* **Placing rows.** The oracle knows types, not places. `noema-csharp model-facts` keys each row at its subject's
+  `decl` in the export: the mapped type, else the context.
+* **EF6 needs no server, and no connection.** A context's constructor creates its connection, and inside the
+  AppContainer even creating a SQL Server connection fails (its performance counters are refused). So the model is
+  built as the context builds it, without the context: a `DbModelBuilder` of the context's version, its `DbSet`
+  types registered, its own `OnModelCreating` run on an instance whose constructor never ran, and `Build` for the
+  provider the configuration names with a fixed manifest token. What this leaves out: model set-up done in a
+  context's constructor, and a context whose connection names another provider than the configuration's single one.
+  It runs on the host's .NET Framework (the program's own runtime) in an application domain configured by the
+  program's `Web.config`; the alternative, EF6 on .NET, needs a SQL client package the Depot does not ship.
+* **Measured.** In the sandbox (`tool.dotnet-model-oracle` on the Depot): two runs give the same bytes, and the rows
+  equal an unsandboxed run's. The exporter's build publishes the SDK's `Microsoft.CodeAnalysis.CSharp.dll`, which in
+  SDK 10.0.403 is 19 MB, over the tools' 16 MB output cap; that is not this task's change (the check raised the cap
+  in its local tool objects only).
+
+On the Depot the oracle's rows equal `corpus/dotnet-depot/expected/depot-context.create.sql` table for table and
+column for column: the convention-named join table `PartWorkOrder (PartsId, WorkOrdersId)`,
+`technician_certifications (CertificationsId, TechniciansId)`, TPT `powered_tools`/`hand_tools` keyed by `Id`, and
+`work_orders.TechnicianId` the only nullable column. The EF6 context gives `counter_items`, `loanable_tools` and
+`consumables` (TPT), `members`, `skills`, `loans` and the join table `member_skills (MemberId, SkillId)`, as the ORM
+scenario states.
 
 ## Owner decisions (2026-12-15, NM-19)
 
