@@ -1,0 +1,169 @@
+[
+  {
+    "id": "r3-01",
+    "answer": [
+      "audit",
+      "charge",
+      "describe",
+      "digest",
+      "preferred",
+      "quote",
+      "withPrice"
+    ]
+  },
+  {
+    "id": "r3-02",
+    "answer": {
+      "resolution": "dynamic",
+      "target": null
+    }
+  },
+  {
+    "id": "r3-03",
+    "answer": [
+      {
+        "key": "regular",
+        "target": {
+          "file": "src/rates.ts",
+          "name": "economy"
+        }
+      },
+      {
+        "key": "rush",
+        "target": {
+          "file": "src/rates.ts",
+          "name": "priority"
+        }
+      }
+    ]
+  },
+  {
+    "id": "r3-04",
+    "answer": {
+      "resolution": "static",
+      "target": {
+        "file": "src/rates.ts",
+        "name": "economy"
+      }
+    }
+  },
+  {
+    "id": "r3-05",
+    "answer": {
+      "resolution": "static",
+      "target": {
+        "file": "src/rates.ts",
+        "name": "priority"
+      }
+    }
+  },
+  {
+    "id": "r3-06",
+    "answer": "string"
+  },
+  {
+    "id": "r3-07",
+    "answer": "number"
+  },
+  {
+    "id": "r3-08",
+    "answer": [
+      {
+        "amounts": [
+          7,
+          -2
+        ],
+        "notes": [
+          "other",
+          "id:A"
+        ],
+        "total": 10
+      },
+      {
+        "amounts": [],
+        "notes": [],
+        "total": 3
+      }
+    ]
+  },
+  {
+    "id": "r3-09",
+    "answer": [
+      {
+        "total": 6,
+        "labels": "other|id:A"
+      },
+      {
+        "total": 1,
+        "labels": ""
+      }
+    ]
+  },
+  {
+    "id": "r3-10",
+    "answer": [
+      4,
+      0,
+      -4
+    ]
+  },
+  {
+    "id": "r3-11",
+    "answer": [
+      7,
+      1,
+      -5
+    ]
+  },
+  {
+    "id": "r3-12",
+    "answer": [
+      "other",
+      "id:3"
+    ]
+  },
+  {
+    "id": "r3-13",
+    "answer": [
+      {
+        "file": "src/channels.ts",
+        "code": 2322
+      }
+    ]
+  },
+  {
+    "id": "r3-14",
+    "answer": [
+      "kind",
+      "serial"
+    ]
+  },
+  {
+    "id": "r3-15",
+    "answer": [
+      "kind",
+      "lane",
+      "units"
+    ]
+  },
+  {
+    "id": "r3-16",
+    "answer": [
+      "labels",
+      "total"
+    ]
+  },
+  {
+    "id": "r3-17",
+    "answer": [
+      {
+        "file": "src/channels.ts",
+        "function": "preferred"
+      }
+    ]
+  },
+  {
+    "id": "r3-18",
+    "answer": []
+  }
+]
