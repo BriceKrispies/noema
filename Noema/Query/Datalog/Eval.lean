@@ -54,6 +54,55 @@ def unavailable : List (String × String) :=
 /-- `eval_string`'s depth bound. -/
 def evalDepth : Nat := 12
 
+/-- The relation a rule file fills to make `eval_string` fold calls of a member: `fold_member(Member, Kind)`, Kind
+`concat`, `join` (the first argument is the separator) or `format` (the first argument is the format text). The
+evaluator names no member; which members fold is rule data. -/
+def foldRel : String := "fold_member"
+
+private structure FmtState where
+  out : String := ""
+  /-- 0 text, 1 after `{`, 2 inside a placeholder, 3 after `}` -/
+  mode : Nat := 0
+  buf : String := ""
+
+/-- A format text with `{k}`, `{k,align}` and `{k:spec}` replaced by the k-th value (`{}` when there is none) and
+`{{`, `}}` unescaped. A brace that opens no placeholder is kept. -/
+def formatText (fmt : String) (vals : List String) : String :=
+  let place (buf : String) : String :=
+    let digits := buf.toList.takeWhile Char.isDigit
+    let rest := buf.toList.dropWhile Char.isDigit
+    match (String.ofList digits).toNat?, rest.head? with
+    | some k, none => vals.getD k "{}"
+    | some k, some c => if c == ':' || c == ',' then vals.getD k "{}" else "{" ++ buf ++ "}"
+    | none, _ => "{" ++ buf ++ "}"
+  let text (s : FmtState) (c : Char) : FmtState :=
+    if c == '{' then { s with mode := 1 } else if c == '}' then { s with mode := 3 } else { s with out := s.out.push c }
+  let st := fmt.toList.foldl (fun (s : FmtState) c =>
+    match s.mode with
+    | 1 => if c == '{' then { s with out := s.out.push '{', mode := 0 }
+           else if c == '}' then { s with out := s.out ++ "{}", mode := 0 }
+           else { s with mode := 2, buf := String.singleton c }
+    | 2 => if c == '}' then { s with out := s.out ++ place s.buf, mode := 0, buf := "" } else { s with buf := s.buf.push c }
+    | 3 => if c == '}' then { s with out := s.out.push '}', mode := 0 } else text { s with out := s.out.push '}', mode := 0 } c
+    | _ => text s c) {}
+  match st.mode with
+  | 1 => st.out.push '{'
+  | 2 => st.out ++ "{" ++ st.buf
+  | 3 => st.out.push '}'
+  | _ => st.out
+
+#guard formatText "/api/{0}/items/{1:D4}" ["shop", "7"] == "/api/shop/items/7"
+#guard formatText "{{x}} {0,5} {2} {a}" ["v"] == "{x} v {} {a}"
+#guard formatText "tail {" [] == "tail {"
+
+/-- A folded call's value from its argument values, by the kind its member is declared with. -/
+def foldValues (kind : String) (vals : List String) : String :=
+  match kind, vals with
+  | "concat", vs => String.join vs
+  | "join", sep :: vs => sep.intercalate vs
+  | "format", fmt :: vs => formatText fmt vs
+  | _, _ => "{}"
+
 /-- A route template joined to a prefix: `~/` at the start of the template drops the prefix. -/
 def routeJoin (a b : String) : String :=
   let segs (x : String) := (x.splitOn "/").filter (· != "")
@@ -169,9 +218,10 @@ def Rule.check (base : List String) (r : Rule) : Except String Unit := do
   | some v => throw s!"datalog.unsafe: line {r.line}: head variable {v} is not bound"
   | none => pure ()
 
-/-- Relations a literal reads, each with whether it must be complete first (negation, aggregate). -/
+/-- Relations a literal reads, each with whether it must be complete first (negation, aggregate; `eval_string` reads
+the whole of `fold_member`). -/
 def Lit.deps : Lit → List (String × Bool)
-  | .simple (.pos a) => [(a.pred, false)]
+  | .simple (.pos a) => if a.pred == "eval_string" then [(a.pred, false), (foldRel, true)] else [(a.pred, false)]
   | .simple (.neg a) => [(a.pred, true)]
   | .simple (.cmp ..) => []
   | .agg _ _ _ body => body.filterMap fun
@@ -318,9 +368,27 @@ def Db.single (d : Db) (p : String) (n : String) : Db × Option String :=
   let (d, rs) := d.lookup p [0] [.str n]
   (d, if rs.size == 1 then (rs[0]?).bind (strAt · 1) else none)
 
+/-- The fold kind of a call node: the one kind `fold_member` gives the members the node resolves to (`resolves` holds
+every `call` site and target), `none` when there is none or more than one. -/
+def Db.foldKind (d : Db) (n : String) : Db × Option String :=
+  let (d, decls) := d.lookup "resolves" [0] [.str n]
+  let targets := (decls.toList.filterMap (strAt · 1)).eraseDups
+  let (d, kinds) := targets.foldl (fun (d, acc) t =>
+    let (d, rs) := d.lookup foldRel [0] [.str t]
+    (d, acc ++ rs.toList.filterMap (strAt · 1))) (d, [])
+  (d, match kinds.eraseDups with | [k] => some k | _ => none)
+
+/-- The argument nodes of a call site in order (`arg` rows by position, then node). -/
+def Db.argNodes (d : Db) (n : String) : Db × List String :=
+  let (d, rows) := d.lookup "arg" [0] [.str n]
+  let key (t : Tuple) : Nat × String := (match t[1]? with | some (Val.nat i) => i | _ => 0, (strAt t 3).getD "")
+  let sorted := rows.toList.mergeSort fun a b => let x := key a; let y := key b; x.1 < y.1 || (x.1 == y.1 && x.2 ≤ y.2)
+  (d, sorted.filterMap (strAt · 3))
+
 /-- The string an expression node evaluates to, to depth `fuel`: its constant (`const_value`), its literal, a template's
-text with `{}` for its holes (`@template`), the parts of a `+` or of parentheses, or the single value assigned to what it
-resolves to. A part it cannot know is `{}`. -/
+text with `{}` for its holes (`@template`), the parts of a `+` or of parentheses, a call of a member a rule file
+declares in `fold_member` folded over its arguments, or the single value assigned to what it resolves to. A part it
+cannot know is `{}`. -/
 def Db.evalString (d : Db) : Nat → String → Db × String
   | 0, _ => (d, "{}")
   | f + 1, n =>
@@ -335,6 +403,13 @@ def Db.evalString (d : Db) : Nat → String → Db × String
     let (d, tv) := d.single "@template" n
     match tv with
     | some v => (d, v)
+    | none =>
+    let (d, fk) := d.foldKind n
+    match fk with
+    | some kind =>
+      let (d, args) := d.argNodes n
+      let (d, vals) := args.foldl (fun (d, acc) a => let (d, v) := d.evalString f a; (d, acc ++ [v])) (d, [])
+      (d, foldValues kind vals)
     | none =>
     let (d, kids) := d.lookup "child" [0] [.str n]
     let ks := (kids.qsort fun a b => (a[1]?.getD (Val.nat 0)).cmp (b[1]?.getD (Val.nat 0)) == .lt).toList.filterMap (strAt · 2)
@@ -595,5 +670,18 @@ private def keyed : List (String × Rel) :=
 #guard (runText edges "c(R) :- e(X, Y), concat(X, Y, R), strip_prefix(R, \"a\", T), T = \"b\". ? c(R).").toOption == some [["ab"]]
 #guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), concat(X, \"z\", R)." with
   | .error e => e.startsWith "datalog.constructs_in_recursion" | .ok _ => false)
+-- folding: calls `k` (concat of `c1`, `l1`) and `m` (format of `fm` with `c1`); nothing folds unless a rule file
+-- declares the member in `fold_member`
+private def calls : List (String × Rel) :=
+  [("const_value", #[[.str "c1", .str "shop"], [.str "fm", .str "/api/{0}/items/{1:D}"]]),
+   ("literal", #[[.str "l1", .str "/items"]]),
+   ("resolves", #[[.str "k", .str "lib:core:M:Text.Cat(Text,Text)"], [.str "m", .str "lib:core:M:Text.Fmt(Text,Any)"]]),
+   ("arg", #[[.str "k", .nat 1, .str "b", .str "l1"], [.str "k", .nat 0, .str "a", .str "c1"],
+             [.str "m", .nat 0, .str "format", .str "fm"], [.str "m", .nat 1, .str "arg0", .str "c1"]]),
+   ("n", #[[.str "k"], [.str "m"]])]
+#guard (runText calls "v(N, S) :- n(N), eval_string(N, S). ? v(N, S).").toOption == some [["k\t{}", "m\t{}"]]
+#guard (runText calls "fold_member(\"lib:core:M:Text.Cat(Text,Text)\", \"concat\").
+fold_member(M, \"format\") :- resolves(_, M), contains(M, \":M:Text.Fmt(\").
+v(N, S) :- n(N), eval_string(N, S). ? v(N, S).").toOption == some [["k\tshop/items", "m\t/api/shop/items/{}"]]
 
 end Noema.Query.Datalog

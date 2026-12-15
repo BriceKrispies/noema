@@ -35,7 +35,10 @@ test(A)   :- construct(A, _, File, _, _), contains(File, "/test/").
   * `inside(Node, Ancestor)`: both bound; `Node` lies within `Ancestor`'s byte range in the same file.
   * value built-ins (NM-22), each binding its last argument from the others: `eval_string(Node, S)` (the string an
     expression evaluates to, depth 12: its `const_value`, its `literal`, a template's text with `{}` for each hole, the
-    parts of `+` and of parentheses, the single value assigned to what it `resolves` to; any other part is `{}`),
+    parts of `+` and of parentheses, a call of a member the program declares in `fold_member(Member, Kind)` folded over
+    its `arg` values (Kind `concat`, `join` with the separator first, `format` with the format text first and `{k}`,
+    `{k,align}`, `{k:spec}` replaced), the single value assigned to what it `resolves` to; any other part is `{}`;
+    a rule naming `eval_string` reads the whole of `fold_member`, so it sits in a later stratum (NM-37)),
     `route_join(A, B, R)` (`B` under the prefix `A`; `~/` drops the prefix), `route_fill(T, Name, Value, R)` (every
     `[Name]` and `{Name}` of `T` replaced), `display(Ref, S)` (a `tref:` without the prefix and `global::`).
     `eval_string`, `route_join`, `route_fill` and `display` build strings: a rule naming one may not be in a recursive
@@ -68,6 +71,7 @@ Base relations, from the index (the predicates are reserved and cannot be heads)
 | the resolver relations: `decl`, `type_kind`, `modifier`, `inherits`, `implements`, `implements_direct`, `type_ref`, `type_ref_arg`, `type_param`, `overrides`, `implements_member`, `member_type`, `param`, `attribute`, `call`, `call_type_arg`, `receiver`, `arg`, `value_type`, `const_value`, `assign`, `lambda`, `catch`, `catch_filter`, `throw`, `guard`, `metric`, `resolves`, `manifest` | the `row` lines exporters commit (`Noema.Query.Relations`, `docs/design/csharp-parity.md`); `resolves` also holds every `call` site and target |
 | `derived(Rel, Src, Dst, How, File, Line)`, `derived_unknown(Rel, Src, Hint, Reason, File, Line)` | the rows of the last `derive` (`Noema.Query.Derive`) |
 | `fired(Rule, N)` | each rule's row count in the last `derive`, the rule named `<file>:<line>` |
+| a declared head of the last `derive`, under its own name and columns (`route(Handler, Verb, Path, Site)`) | the typed rows a rule file declares with `% schema:` (`q.DRows`, NM-37); read by query programs, never by `derive` |
 
 Relations are made on demand: a program gets the rows of the relations it names and those its built-ins read. When
 every `node` literal names its kind, only nodes of those kinds are made.
@@ -76,7 +80,8 @@ The anonymous function a test registrar (`test`, `it`, `describe` and their modi
 
 A prelude of rules names the common relations: `calls(A, B)`, `effect(A, E)`, `consumes(A, E)`, `provides(A, E)`,
 `reads(A, X)`, `writes(A, X)`, `lines(F, L)`. Each of the six relations unions the link steps' `fact` rows and the
-`derived` rows of the same name. `derive` itself runs without the prelude, so rules never read derived rows.
+`derived` rows of the same name, which include the edges a declared head is lowered to (`% lower:`). `derive` itself
+runs without the prelude, so rules never read derived rows.
 
 ## Where it lives
 

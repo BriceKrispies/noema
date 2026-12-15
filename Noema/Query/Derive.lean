@@ -15,11 +15,24 @@ the derived rows of an earlier run). A file's header names what it commits:
 
 * **Exported heads.** Only the relations a file exports are committed; its other heads are helpers. A helper is the
   file's own: two files defining one helper is refused (`derive.helper_shared`), an exported relation may be derived by
-  several files. An exported head has two or three columns: the source, optionally one more value, and last the
-  matched node (the `Site`). `name(Src, Dst, Site)` gives `derived(name, Src, Dst, How, File, Line)`;
-  `unknown_x(Src, Hint, Site)` gives `derived_unknown(x, Src, Hint, <file stem>.x, File, Line)` (the reason of a
-  near miss in `common/dispatch.dl` is `dispatch.x`). A two-column head has an empty `Dst` or `Hint`. Any other arity
-  is refused (`derive.head_arity`), as is a site that is not a layer-1 node (`derive.site_not_node`).
+  several files. `fold_member`, which `eval_string` reads, is a helper any file may add to. An undeclared exported head
+  has two or three columns: the source, optionally one more value, and last the matched node (the `Site`).
+  `name(Src, Dst, Site)` gives `derived(name, Src, Dst, How, File, Line)`; `unknown_x(Src, Hint, Site)` gives
+  `derived_unknown(x, Src, Hint, <file stem>.x, File, Line)` (the reason of a near miss in `common/dispatch.dl` is
+  `dispatch.x`). A two-column head has an empty `Dst` or `Hint`. A site that is not a layer-1 node is refused
+  (`derive.site_not_node`).
+* **Declared heads** (NM-37). A head of any other arity is declared in the header, its columns typed `str`, `nat` or
+  `node` and the site last; an undeclared one is refused by name (`derive.head_undeclared`). Its rows are typed rows
+  (`q.DRows`, `Noema.Query.Derived`), checked against the declaration (`derive.column_type`, `derive.column_not_node`)
+  and read by later programs under the relation's name. A `% lower:` line maps each row to an edge of the fact
+  vocabulary at the row's site, so `callers`, `effects` and `users` answer from it:
+
+```
+% exports: route
+% schema: route(Handler: str, Verb: str, Path: str, Site: node)
+% lower: route(H, V, P, S) -> provides H http:V P
+```
+
 * **Provenance.** `How` is `rule:<file>:<line>@<object id>`, the rule's file and line and the file's object
   (`q.rule:<sha256 of its text>`); every row also carries the rule set's id (`Noema.Query.Derived`).
 * **Counts.** `fired(Rule, N)` is the number of distinct head rows each rule gives (`<file>:<line>`), helpers included.
@@ -43,17 +56,23 @@ structure Header where
   exports : List String := []
   languages : Option (List String) := none
   task : String := ""
+  /-- `% schema:` and `% lower:` lines, with their line numbers -/
+  schemas : List (Nat × String) := []
+  lowers : List (Nat × String) := []
   deriving Repr, Inhabited
 
 private def words (s : String) : List String :=
   ((s.replace "," " ").splitOn " ").filter (· != "")
 
 def header (text : String) : Header :=
-  (text.splitOn "\n").foldl (fun h l =>
+  let ls := text.splitOn "\n"
+  (ls.zip (List.range ls.length)).foldl (fun h (l, i) =>
     let l := (l.dropEndWhile (· == '\r')).toString.trimAscii.toString
     if l.startsWith "% exports:" then { h with exports := h.exports ++ words (l.drop 10).toString }
     else if l.startsWith "% languages:" then { h with languages := some ((h.languages.getD []) ++ words (l.drop 12).toString) }
     else if l.startsWith "% task:" then { h with task := (l.drop 7).toString.trimAscii.toString }
+    else if l.startsWith "% schema:" then { h with schemas := h.schemas ++ [(i + 1, (l.drop 9).toString.trimAscii.toString)] }
+    else if l.startsWith "% lower:" then { h with lowers := h.lowers ++ [(i + 1, (l.drop 8).toString.trimAscii.toString)] }
     else h) {}
 
 #guard (header "% exports: a, b\n% languages: rust\n% task: NM-22\np(1).").exports == ["a", "b"]
@@ -72,14 +91,51 @@ def rulesetId (fs : List RuleFile) : String :=
   let lines := (fs.map fun f => f.path ++ "\t" ++ f.objId).mergeSort fun a b => decide (a ≤ b)
   "q.ruleset:" ++ sha256HexBA ("\n".intercalate lines).toUTF8
 
-/-- A rule file read: its header and rules (lines counted in the file). -/
+/-- A rule file read: its header, rules (lines counted in the file), declared heads and lowerings. -/
 structure Loaded where
   file : RuleFile
   header : Header
   rules : List Rule
+  schemas : List Relations.RelSpec := []
+  lowers : List Lowering := []
   deriving Inhabited
 
 def Loaded.exported (l : Loaded) (p : String) : Bool := l.header.exports.contains p
+
+/-- The heads the prelude of every query program defines: a declared head may not take one of their names. -/
+def preludeHeads : List String :=
+  match parse prelude with
+  | .ok p => (p.rules.map (·.head.pred)).eraseDups
+  | .error _ => []
+
+/-- Every declared head of the files, once each. -/
+def declared (ls : List Loaded) : List Relations.RelSpec :=
+  (ls.flatMap (·.schemas)).foldl (fun acc sp => if acc.any (·.name == sp.name) then acc else acc ++ [sp]) []
+
+def lowerings (ls : List Loaded) : List Lowering := ls.flatMap (·.lowers)
+
+/-- A file's `% schema:` and `% lower:` lines, checked. -/
+def loadDecls (f : RuleFile) (h : Header) : Except String (List Relations.RelSpec × List Lowering) := do
+  let mut sch : List Relations.RelSpec := []
+  for (ln, t) in h.schemas do
+    let sp ← (parseSchema t).mapError (s!"derive.schema: {f.path}:{ln}: " ++ ·)
+    unless h.exports.contains sp.name do
+      throw s!"derive.schema_not_exported: {f.path}:{ln}: {sp.name} is declared but the file does not export it"
+    if sp.name.startsWith "unknown_" then
+      throw s!"derive.schema_unknown: {f.path}:{ln}: a near miss keeps (Src, [Hint,] Site) and is not declared"
+    if reservedNames.contains sp.name || preludeHeads.contains sp.name then
+      throw s!"derive.schema_reserved: {f.path}:{ln}: {sp.name} is a base relation or a relation of the prelude"
+    sch := sch ++ [sp]
+  let mut lws : List Lowering := []
+  for (ln, t) in h.lowers do
+    let lw ← (parseLower t).mapError (s!"derive.lower: {f.path}:{ln}: " ++ ·)
+    match sch.find? (·.name == lw.rel) with
+    | none => throw s!"derive.lower_undeclared: {f.path}:{ln}: {lw.rel} has no % schema: line in this file"
+    | some sp =>
+      unless sp.arity == lw.vars.length do
+        throw s!"derive.lower_arity: {f.path}:{ln}: {lw.rel} has {sp.arity} columns, the pattern {lw.vars.length}"
+    lws := lws ++ [lw]
+  return (sch, lws)
 
 /-- Read and check every rule file. -/
 def load (fs : List RuleFile) : Except String (List Loaded) := do
@@ -90,21 +146,38 @@ def load (fs : List RuleFile) : Except String (List Loaded) := do
     let heads := p.rules.map (·.head.pred)
     for e in h.exports do
       unless heads.contains e do throw s!"derive.export_undefined: {f.path}: {e} is exported but no rule derives it"
-    for r in p.rules do
-      if h.exports.contains r.head.pred && !(r.head.args.length == 2 || r.head.args.length == 3) then
-        throw s!"derive.head_arity: {f.path}:{r.line}: an exported head has two or three columns (source, [value,] site); {r.head.pred} has {r.head.args.length}"
-    out := out ++ [⟨f, h, p.rules⟩]
-  -- a helper belongs to one file
+    let (sch, lws) ← loadDecls f h
+    out := out ++ [{ file := f, header := h, rules := p.rules, schemas := sch, lowers := lws }]
+  -- one declaration per relation, whichever files repeat it
+  let all := out.flatMap (·.schemas)
+  for a in all do
+    match all.find? (fun b => b.name == a.name && schemaText b != schemaText a) with
+    | some b => throw s!"derive.schema_conflict: {a.name} is declared as {schemaText a} and as {schemaText b}"
+    | none => pure ()
+  let decls := declared out
+  for l in out do
+    for r in l.rules do
+      if l.exported r.head.pred then
+        let n := r.head.args.length
+        match decls.find? (·.name == r.head.pred) with
+        | some sp =>
+          unless sp.arity == n do
+            throw s!"derive.schema_arity: {l.file.path}:{r.line}: {r.head.pred} is declared with {sp.arity} columns, the head has {n}"
+        | none =>
+          unless n == 2 || n == 3 do
+            throw s!"derive.head_undeclared: {l.file.path}:{r.line}: {r.head.pred} has {n} columns; a head other than (Src, [Dst,] Site) is declared with % schema:"
+  -- a helper belongs to one file, except the declarations `eval_string` reads
+  let own (l : Loaded) : List String := (l.rules.map (·.head.pred)).eraseDups.filter (· != foldRel)
   for a in out do
     for b in out do
       if a.file.path < b.file.path then
-        let ha := (a.rules.map (·.head.pred)).eraseDups.filter (!a.exported ·)
-        let hb := (b.rules.map (·.head.pred)).eraseDups
+        let ha := (own a).filter (!a.exported ·)
+        let hb := own b
         match ha.find? hb.contains with
         | some x => throw s!"derive.helper_shared: {x} is defined in {a.file.path} and {b.file.path}; a helper is its file's own"
         | none =>
           let hb' := hb.filter (!b.exported ·)
-          match (a.rules.map (·.head.pred)).eraseDups.find? hb'.contains with
+          match (own a).find? hb'.contains with
           | some x => throw s!"derive.helper_shared: {x} is defined in {a.file.path} and {b.file.path}; a helper is its file's own"
           | none => pure ()
   return out
@@ -115,6 +188,8 @@ def program (ls : List Loaded) : Datalog.Program := { rules := ls.flatMap (·.ru
 /-- What a run gives. -/
 structure Result where
   rows : List DFact
+  /-- the rows of declared heads -/
+  wide : List WRow := []
   /-- `(<file>:<line>, distinct head rows)` for every rule, in file and line order -/
   fired : List (String × Nat)
   /-- the files that gave no row on a snapshot holding their language -/
@@ -136,9 +211,14 @@ structure Raw where
   stem : String
   rel : String
   unk : Bool
-  src : String
-  mid : String
+  src : String := ""
+  mid : String := ""
   site : String
+  /-- a declared head's row: its values as the rule gave them -/
+  wide : Bool := false
+  vals : List Val := []
+  /-- the node ids to place: the site, and a declared head's other `node` columns before it -/
+  nodes : List String := []
   deriving Inhabited
 
 /-- Re-fire every rule once on the fixpoint, so each row has its rule: the exported rows, the `fired` counts, and the
@@ -149,6 +229,7 @@ def collect (ls : List Loaded) (d : Db) (grammars : List String) :
   let mut fired : Array (String × Nat) := #[]
   let mut zero : Array String := #[]
   let mut d := d
+  let decls := declared ls
   for l in ls do
     let mut total := 0
     for r in l.rules do
@@ -159,27 +240,75 @@ def collect (ls : List Loaded) (d : Db) (grammars : List String) :
       fired := fired.push (key, uniq.length)
       total := total + uniq.length
       if !l.exported r.head.pred then continue
-      let unk := r.head.pred.startsWith "unknown_"
-      let rel := if unk then (r.head.pred.drop 8).toString else r.head.pred
-      for t in uniq do
-        let (src, mid, site) := match t.map valText with
-          | [a, b] => (a, "", b)
-          | [a, b, c] => (a, b, c)
-          | _ => ("", "", "")
-        raws := raws.push ⟨key, "rule:" ++ key ++ "@" ++ l.file.objId, l.file.stem, rel, unk, src, mid, site⟩
+      let how := "rule:" ++ key ++ "@" ++ l.file.objId
+      match decls.find? (·.name == r.head.pred) with
+      | some sp =>
+        for t in uniq do
+          let nodes := (sp.cols.zip t).filterMap fun ((_, c), v) => match c, v with
+            | .node, .str x => some x
+            | _, _ => none
+          let site := (t.getLast?.map valText).getD ""
+          let x : Raw := { key := key, how := how, stem := l.file.stem, rel := r.head.pred, unk := false, site := site,
+                           wide := true, vals := t, nodes := nodes }
+          raws := raws.push x
+      | none =>
+        let unk := r.head.pred.startsWith "unknown_"
+        let rel := if unk then (r.head.pred.drop 8).toString else r.head.pred
+        for t in uniq do
+          let (src, mid, site) := match t.map valText with
+            | [a, b] => (a, "", b)
+            | [a, b, c] => (a, b, c)
+            | _ => ("", "", "")
+          raws := raws.push { key := key, how := how, stem := l.file.stem, rel := rel, unk := unk, src := src, mid := mid, site := site, nodes := [site] }
     let present := match l.header.languages with
       | some ls => ls.any grammars.contains
       | none => !grammars.isEmpty
     if total == 0 && present then zero := zero.push l.file.path
   return (raws, fired.toList, zero.toList)
 
+/-- Whether a value has a column's type. -/
+def typeOk : Relations.Col → Val → Bool
+  | .nat, .nat _ => true
+  | .str, .str _ => true
+  | .node, .str _ => true
+  | _, _ => false
+
+/-- Sorted on their text and without repeats: the same rows give the same list. -/
+def sortWide (ws : List WRow) : List WRow :=
+  let keyed := ws.map fun w => (w.line ++ "\t" ++ Relations.renderRow w.fields, w)
+  let sorted := keyed.mergeSort fun a b => decide (a.1 ≤ b.1)
+  (sorted.foldr (fun x acc => match acc with | y :: _ => if y.1 == x.1 then acc else x :: acc | [] => [x]) []).map (·.2)
+
 /-- Place every row at its site (`siteOf` gives a node id's file and span, `none` when it is no node; `siteId` the
-layer-1 object of a path), then sort on text and make the ids unique: the same rows give the same bytes. -/
+layer-1 object of a path), check a declared head's row against its declaration and lower it, then sort on text and make
+the ids unique: the same rows give the same bytes. The digest covers the rows of declared heads too. -/
 def finish (raws : Array Raw) (siteOf : String → Option (String × Nat × Nat × Nat × Nat)) (siteId : String → String)
-    (ruleset : String) : List DFact × List String × String := Id.run do
+    (ruleset : String) (decls : List Relations.RelSpec := []) (lowers : List Lowering := []) :
+    List DFact × List WRow × List String × String := Id.run do
   let mut rows : Array DFact := #[]
+  let mut wide : Array WRow := #[]
   let mut refused : Array String := #[]
   for x in raws do
+    if x.wide then
+      let some sp := decls.find? (·.name == x.rel)
+        | refused := refused.push s!"derive.head_undeclared: {x.key}: {x.rel}"
+      match (sp.cols.zip x.vals).find? (fun ((_, c), v) => !typeOk c v) with
+      | some ((cn, c), v) =>
+        refused := refused.push s!"derive.column_type: {x.key}: {x.rel}.{cn} is {colName c}, `{valText v}` is not"
+      | none =>
+        match x.nodes.dropLast.find? (siteOf · |>.isNone) with
+        | some b => refused := refused.push s!"derive.column_not_node: {x.key}: {x.rel}: `{b}` is not a layer-1 node"
+        | none =>
+          match siteOf x.site with
+          | none => refused := refused.push s!"derive.site_not_node: {x.key}: {x.rel}: `{x.site}` is not a layer-1 node"
+          | some (path, sl, sc, el, ec) =>
+            let w : WRow := ⟨x.rel, x.vals.map valText, ruleset, x.how, ⟨siteId path, path, sl, sc, el, ec⟩⟩
+            wide := wide.push w
+            for lw in lowers do
+              match lw.apply w with
+              | some d => rows := rows.push d
+              | none => pure ()
+    else
     match siteOf x.site with
     | none => refused := refused.push s!"derive.site_not_node: {x.key}: {x.rel}: `{x.site}` is not a layer-1 node"
     | some (path, sl, sc, el, ec) =>
@@ -190,7 +319,8 @@ def finish (raws : Array Raw) (siteOf : String → Option (String × Nat × Nat 
   let sorted := keyed.mergeSort fun a b => decide (a.1 ≤ b.1)
   let uniq := sorted.foldr (fun x acc => match acc with | y :: _ => if y.2.id == x.2.id then acc else x :: acc | [] => [x]) []
   let out := uniq.map (·.2)
-  return (out, refused.toList, sha256HexBA ("\n".intercalate (out.map DFact.line)).toUTF8)
+  let ws := sortWide wide.toList
+  return (out, ws, refused.toList, sha256HexBA ("\n".intercalate (out.map DFact.line ++ ws.map WRow.line)).toUTF8)
 
 /-- Load the rule files and evaluate them over the base relations (`base` is asked for the rules' relations). -/
 def run (fs : List RuleFile) (base : List Rule → List (String × Rel))
@@ -201,8 +331,8 @@ def run (fs : List RuleFile) (base : List Rule → List (String × Rel))
   let d ← evaluate (base prog.rules) prog
   let (raws, fired, zero) := collect ls d grammars
   let rs := rulesetId fs
-  let (rows, refused, digest) := finish raws siteOf siteId rs
-  return { rows, fired, zero, refused, ruleset := rs, digest }
+  let (rows, wide, refused, digest) := finish raws siteOf siteId rs (declared ls) (lowerings ls)
+  return { rows, wide, fired, zero, refused, ruleset := rs, digest }
 
 /-- The report rows of a run: `fired` (one per rule) and `zero` (one per silent file). -/
 def reportRows (r : Result) : List Row :=
@@ -216,10 +346,11 @@ def reportRows (r : Result) : List Row :=
 of the file. -/
 def fixtureLines (r : Result) (path : String) : List String :=
   let mine := r.rows.filter (·.how.startsWith ("rule:" ++ path ++ ":"))
+  let wide := r.wide.filter (·.how.startsWith ("rule:" ++ path ++ ":"))
   let strip (l : String) : String := match l.splitOn "@q.rule:" with
     | [a, b] => a ++ ((b.splitOn "\t").drop 1 |>.foldl (fun acc x => acc ++ "\t" ++ x) "")
     | _ => l
-  (mine.map (strip ∘ DFact.line)).mergeSort fun a b => decide (a ≤ b)
+  ((mine.map DFact.line ++ wide.map WRow.line).map strip).mergeSort fun a b => decide (a ≤ b)
 
 /-- Compare a file's rows with its fixture: the lines only expected (`-`) and only derived (`+`). -/
 def diffFixture (expected got : List String) : List String :=
@@ -251,8 +382,47 @@ private def demoFiles : List RuleFile :=
 #guard (match load [⟨"a.dl", "% exports: p\np(X, X) :- q(X).\nq(1)."⟩, ⟨"b.dl", "q(2)."⟩] with
   | .error e => e.startsWith "derive.helper_shared: q" | .ok _ => false)
 #guard (match load [⟨"a.dl", "% exports: p\np(X, Y, Z, W) :- q(X, Y, Z, W).\nq(1, 2, 3, 4)."⟩] with
-  | .error e => e.startsWith "derive.head_arity" | .ok _ => false)
+  | .error e => e.startsWith "derive.head_undeclared: a.dl:2: p has 4 columns" | .ok _ => false)
 #guard (match load [⟨"a.dl", "% exports: p\nq(1)."⟩] with
   | .error e => e.startsWith "derive.export_undefined" | .ok _ => false)
+
+-- declared heads: typed rows, lowered to an edge at the row's site, in the fixture and the digest
+private def wideFile : RuleFile := ⟨"common/endpoints.dl", "% exports: endpoint
+% schema: endpoint(Fn: str, Verb: str, Path: str, Depth: nat, Site: node)
+% lower: endpoint(F, V, P, D, S) -> provides F http:V P
+endpoint(F, \"GET\", P, 1, S) :- literal(S, P), starts_with(P, \"/api/\"), encloses(F, S).
+"⟩
+
+private def runWide (fs : List RuleFile) (rev : Bool := false) : Except String Result :=
+  run fs (fun rs => if rev then (demoBase rs).map (fun (n, r) => (n, r.reverse)) else demoBase rs) demoSite
+    (fun p => "syn.file:r:" ++ p) ["typescript"]
+
+#guard (runWide [wideFile]).toOption.map (fun r => (r.wide.map (·.cols), r.rows.map (·.fact.rel), r.refused)) ==
+  some ([["ts:f", "GET", "/api/x", "1", "a.ts#3"]], ["provides"], [])
+#guard (runWide [wideFile]).toOption.map (fixtureLines · "common/endpoints.dl") == some [
+  "derived\tprovides\tts:f\thttp:GET /api/x\trule:common/endpoints.dl:4\ta.ts:1",
+  "derived_row\tendpoint\tts:f\tGET\t/api/x\t1\trule:common/endpoints.dl:4\ta.ts:1"]
+-- the lowered edge is at the row's site
+#guard (runWide [wideFile]).toOption.map (fun r => r.rows.map (·.fact.site) == r.wide.map (·.at_)) == some true
+-- two runs give the same digest whatever the order of the base rows, and the digest covers the declared rows
+#guard (runWide [wideFile]).toOption.map (·.digest) == (runWide [wideFile] true).toOption.map (·.digest)
+#guard (runWide [wideFile]).toOption.map (·.digest) != (runWide [demoFiles.headD wideFile]).toOption.map (·.digest)
+-- a row that does not fit its declaration is refused by name
+#guard (runWide [⟨"x.dl", "% exports: e\n% schema: e(F: str, N: nat, S: node)\ne(F, P, S) :- literal(S, P), encloses(F, S).\n"⟩]).toOption.map
+  (fun r => (r.wide.length, r.refused.all (·.startsWith "derive.column_type: x.dl:3: e.N is nat"))) == some (0, true)
+#guard (runWide [⟨"x.dl", "% exports: e\n% schema: e(F: node, P: str, S: node)\ne(F, P, S) :- literal(S, P), encloses(F, S).\n"⟩]).toOption.map
+  (fun r => r.refused.all (·.startsWith "derive.column_not_node")) == some true
+-- declarations are checked
+private def loadErr (fs : List RuleFile) (code : String) : Bool :=
+  match load fs with | .error e => e.startsWith code | .ok _ => false
+#guard loadErr [⟨"a.dl", "% exports: p\n% schema: p(A: str, B: str, S: node)\np(1, 2) :- q(1).\nq(1)."⟩] "derive.schema_arity: a.dl:3"
+#guard loadErr [⟨"a.dl", "% exports: p\n% schema: q(A: str, S: node)\np(1, 2)."⟩] "derive.schema_not_exported"
+#guard loadErr [⟨"a.dl", "% exports: provides\n% schema: provides(A: str, S: node)\nprovides(1, 2)."⟩] "derive.schema_reserved"
+#guard loadErr [⟨"a.dl", "% exports: p\n% schema: p(A: str, S: node)\np(1, 2)."⟩, ⟨"b.dl", "% exports: p\n% schema: p(B: str, S: node)\np(1, 2)."⟩]
+  "derive.schema_conflict"
+#guard loadErr [⟨"a.dl", "% exports: p\n% schema: p(A: str, S: node)\n% lower: p(A, S) -> serves A x\np(1, 2)."⟩] "derive.lower: a.dl:3"
+#guard loadErr [⟨"a.dl", "% exports: p\n% lower: p(A, S) -> calls A x\np(1, 2)."⟩] "derive.lower_undeclared"
+-- `fold_member` may be added to by several files
+#guard (load [⟨"a.dl", "fold_member(\"m\", \"concat\")."⟩, ⟨"b.dl", "fold_member(\"n\", \"join\")."⟩]).toOption.isSome
 
 end Noema.Query.Derive

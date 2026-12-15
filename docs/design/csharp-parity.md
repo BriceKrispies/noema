@@ -183,17 +183,14 @@ Where the contract above left a choice open, NM-22 took the following; each is o
   `row resolves`, and `resolves` also holds every `call` site and target. Configuration readers (NM-26) write
   `row manifest`.
 * **Exported heads** have two or three columns, `(Src, [Dst,] Site)`; `unknown_x(Src, [Hint,] Site)` gives
-  `derived_unknown(x, Src, Hint, <file stem>.x, File, Line)`. A head of another arity is refused
-  (`derive.head_arity`): `route(Handler, Verb, Path, Site)` and the other wide heads of the capability table need a
-  decision on how their middle columns are stored before NM-25 to NM-31.
+  `derived_unknown(x, Src, Hint, <file stem>.x, File, Line)`. Wider heads are declared (NM-37, below); an undeclared
+  one is refused by name (`derive.head_undeclared`).
 * **Region trees.** A region's embedded tree has node ids `<host node id>/<j>`, its `File` is the host node id and
   its offsets are those of the decoded text. A rule places such a node at its region.
 * **Literals** are cooked from the grammar's `LiteralForm` (`Noema/Layer1/Plugin.lean`, filled by each syntax plugin);
   C# takes `const_value` for its literal kinds (`fromResolver`).
 * **`eval_string`** follows constants, literals, `+`, parentheses, template texts (`{}` per hole) and single
-  assignments. `string.Concat`/`Format` of constants is not built: recognising those members is library knowledge,
-  and the contract puts it in the built-in, which is language-neutral code. Options: a rule-file relation naming the
-  concatenating members that `eval_string` reads, or per-language data beside `LiteralForm`.
+  assignments, and folds the calls a rule file declares (NM-37, below).
 * **`sql_touch`** is refused by name (`datalog.builtin_unavailable`). It parses SQL with the SQL plugin's tree-sitter
   grammar, which the pure evaluator cannot run. Options for NM-30: the shell parses every distinct candidate text
   before evaluation (texts from `literal` and `eval_string` of the sink arguments, a two-pass run), or an SQL parser
@@ -204,6 +201,43 @@ Where the contract above left a choice open, NM-22 took the following; each is o
   sharper meaning.
 * **Replacement.** `derive` removes the last run's objects (`q.derived:`, `q.rule:`, `q.row:derive:`, `q.derivation`)
   that the new run does not give, as authorized changes of the transaction.
+
+### As built (NM-37)
+
+* **Declared heads.** A rule file declares a head of any arity in its header, the site last:
+
+  ```
+  % exports: route
+  % schema: route(Handler: str, Verb: str, Path: str, Site: node)
+  % lower: route(H, V, P, S) -> provides H http:V P
+  ```
+
+  Column types are `str`, `nat` and `node`. `load` checks the declaration: exported by its file, not a base or prelude
+  relation, not a near miss, one declaration per relation across files (`derive.schema_conflict`), every rule of the
+  head at its arity (`derive.schema_arity`). Each row is checked against it (`derive.column_type`;
+  `derive.column_not_node` for a `node` column that is no layer-1 node; `derive.site_not_node`).
+* **Storage.** The rows are `q.DRows` objects, one per relation and file of the site, as resolver rows are:
+  `q.drows:<relation>:<path>`, holding the declaration, the rule set and each row's columns, provenance and placed
+  site (`Noema.Query.Derived`). They belong to the derivation and are replaced with it. A later query program reads
+  them as a reserved base relation under the head's name and columns (`? route(H, V, P, S).`); `derive` never does.
+* **Lowering.** A `% lower:` line maps each row to an edge of the fact vocabulary (`calls reads writes defines
+  provides consumes effect`; `derive.lower` otherwise). The source is the first word after the relation and the
+  destination the rest; a run of letters, digits and `_` equal to a pattern variable is replaced by its column. The
+  edge is a `q.Derived` edge at the row's site with the row's provenance (`Noema.Query.Lowering.apply_site`,
+  `Noema.Query.parseLower_edge`), so the prelude's edge relations read it through `derived`. `noema-query`'s
+  `callers`, `effects`, `users`, `readers`, `stats` and `check` read every derived edge of the vocabulary beside the
+  link steps' facts; a query program's `fact` stays the link steps' own.
+* **Folding.** `eval_string` folds a call node whose targets (`resolves`, which holds every `call` site and target)
+  carry exactly one kind in `fold_member(Member, Kind)`: `concat`, `join` (separator first) or `format` (format text
+  first; `{k}`, `{k,align}`, `{k:spec}`, `{{`, `}}`), over the `arg` nodes in order. The evaluator names no member;
+  `rules/csharp/string-folds.dl` declares the string members by documentation id. A rule naming `eval_string` reads
+  all of `fold_member`, so it is stratified after it; several files may add to `fold_member`. Format overloads with a
+  format provider first are not declared.
+* **Determinism and fixtures.** Declared rows are sorted on their text and deduplicated; the digest covers them after
+  the edge rows, so a run with no declared head keeps its NM-22 digest. `.expected` files hold them as
+  `derived_row <relation> <columns before the site> <rule> <file>:<line>` lines. On the Quarry layer-1 store, a scratch
+  file declaring a five-column head gave 26 rows and 26 lowered edges; two derives gave the same digest and
+  `derive --check` passed.
 
 ### Measurements (NM-22)
 
@@ -408,7 +442,7 @@ All seven questions raised with this design were decided as recommended:
 
 | Point | Decision |
 |---|---|
-| Exported heads wider than `(Src, [Dst,] Site)` | allowed at any arity, `Site` last, stored as typed derived row relations (`q.Rows`); a rule may also lower a wide head to the edge vocabulary so the existing queries answer from it (NM-37) |
+| Exported heads wider than `(Src, [Dst,] Site)` | allowed at any arity, `Site` last, stored as typed derived row relations (`q.Rows`); a rule may also lower a wide head to the edge vocabulary so the existing queries answer from it (NM-37; built as `q.DRows`, see "As built (NM-37)") |
 | SQL text to touches (`sql_touch`) | two passes: `derive` yields the candidate SQL texts, the shell parses them with the pinned SQL tooling of `plugins/sql`, and the resulting `sql_touch` rows feed a second pass (NM-30) |
 | Folding `string.Concat`, `string.Format` and the like in `eval_string` | a rule file declares the concatenating and formatting members as facts and `eval_string` reads them; no member names in the evaluator (NM-37) |
 | `q.Rows` as the row-object type; the other choices listed under "As built (NM-22)" | accepted |

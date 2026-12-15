@@ -44,9 +44,10 @@ def treesOf (snap : Snapshot) (kinds : Std.HashMap String (Array String)) (repo 
   | none => .ok []
   | some d => SynRel.fileTrees (valueOf? snap) (fun g => kinds.getD g #[]) path d
 
-/-- The base relations' source of a head snapshot. -/
+/-- The base relations' source of a head snapshot. `wide` adds the typed rows of the last derivation's declared heads
+(`q.DRows`), which a query program reads and `derive` never does. -/
 def sourceOf (snap : Snapshot) (es : List (ObjId × SemObject)) (ix : Index) (repo : String)
-    (langs : Option (List String) := none) : Datalog.Source :=
+    (langs : Option (List String) := none) (wide : Bool := false) : Datalog.Source :=
   let kinds := kindTables es
   let rowSets := es.filterMap fun (id, o) =>
     if Relations.isRowsId id then (match o with | .value vd => Relations.RowSet.ofD vd.val | _ => none) else none
@@ -58,8 +59,10 @@ def sourceOf (snap : Snapshot) (es : List (ObjId × SemObject)) (ix : Index) (re
        | .value vd => (Row.ofD vd.val).bind fun r => if r.key == columnsKey then none else some (r.key, r.cols.toNat?.getD 0)
        | _ => none)
     else none
+  let wideSets := if !wide then [] else es.filterMap fun (id, o) =>
+    if isDRowsId id then (match o with | .value vd => DRowSet.ofD vd.val | _ => none) else none
   { ix, toksOf := fun p => (valueOf? snap (fileId repo p)).bind dataToTree |>.map (treeTokens #[]),
-    treesOf := treesOf snap kinds repo, literalForm, dataForm, rowSets, derived, fired, langs }
+    treesOf := treesOf snap kinds repo, literalForm, dataForm, rowSets, derived, fired, langs, wide := wideSets }
 
 /-- The head snapshot, its entries and its widened index. -/
 def headOf (sv : Api.Server) (repo : String) : Option (Snapshot × List (ObjId × SemObject) × Index) := do
@@ -191,24 +194,27 @@ def derive (c : DeriveCfg) : IO UInt32 := do
     (fileInfo? v).map (·.head.grammar)).eraseDups
   let (raws, fired, zero) := Derive.collect loaded d grammars
   let t2 ← IO.monoMsNow
-  -- place the sites: walk only the files the rows name
+  -- place the sites and the other node columns: walk only the files the rows name
   let cache : TreeCache ← IO.mkRef {}
   let mut spans : Std.HashMap String (String × Nat × Nat × Nat × Nat) := {}
   for x in raws do
-    let path := (x.site.splitOn "#").headD x.site
-    if !x.site.contains '#' || spans.contains x.site then continue
-    match ← cachedTrees cache snap kinds c.repo path with
-    | .ok ts => match siteOfNode ts x.site with
-      | some (sl, sc, el, ec) => spans := spans.insert x.site (path, sl, sc, el, ec)
-      | none => pure ()
-    | .error _ => pure ()
+    for n in x.nodes do
+      let path := (n.splitOn "#").headD n
+      if !n.contains '#' || spans.contains n then continue
+      match ← cachedTrees cache snap kinds c.repo path with
+      | .ok ts => match siteOfNode ts n with
+        | some (sl, sc, el, ec) => spans := spans.insert n (path, sl, sc, el, ec)
+        | none => pure ()
+      | .error _ => pure ()
   let rs := Derive.rulesetId files
-  let (rows, refused, digest) := Derive.finish raws (spans.get? ·) (fileId c.repo) rs
-  let r : Derive.Result := { rows, fired, zero, refused, ruleset := rs, digest }
+  let decls := Derive.declared loaded
+  let (rows, wide, refused, digest) := Derive.finish raws (spans.get? ·) (fileId c.repo) rs decls (Derive.lowerings loaded)
+  let r : Derive.Result := { rows, wide, fired, zero, refused, ruleset := rs, digest }
+  let wideSets := groupWide decls rs wide
   for x in refused do IO.eprintln s!"REFUSED {x}"
   for z in zero do IO.println s!"ZERO {z}: no rows on a snapshot that holds its language"
   let nUnk := (rows.filter fun x => match x.fact with | .unknown .. => true | _ => false).length
-  IO.println s!"derive: {files.length} rule files, {prog.rules.length} rules, {rows.length} rows ({nUnk} unknown), {refused.length} refused, {zero.length} silent files"
+  IO.println s!"derive: {files.length} rule files, {prog.rules.length} rules, {rows.length} rows ({nUnk} unknown), {wide.length} declared-head rows, {refused.length} refused, {zero.length} silent files"
   IO.println s!"rule set {rs}"
   IO.println s!"digest {digest}"
   if c.stats then IO.eprintln s!"evaluated in {t2 - t1} ms"
@@ -235,8 +241,8 @@ def derive (c : DeriveCfg) : IO UInt32 := do
     return if drift == 0 && refused.isEmpty then 0 else 1
   -- the run replaces the last one whole: the changed and removed objects of the last run are authorized changes
   let puts := derivedTypeObjects ++ reportTypeObjects ++ files.map (fun f => ruleObject f.sha f.path f.text) ++
-    rows.map DFact.object ++ (Derive.reportRows r).map Row.object ++
-    [derivationObject rs (inputId sv) digest rows.length]
+    rows.map DFact.object ++ wideSets.map DRowSet.object ++ (Derive.reportRows r).map Row.object ++
+    [derivationObject rs (inputId sv) digest (rows.length + wide.length)]
   let fresh : Std.HashMap ObjId SemObject := puts.foldl (fun m (id, o) => m.insert id o) {}
   let removes := es.filterMap fun (id, o) =>
     if isDerivationObject id && (fresh.get? id).all (fun n => !decide (n = o)) then some id else none
@@ -250,7 +256,7 @@ def derive (c : DeriveCfg) : IO UInt32 := do
     | .ok _ => pure ()
   let t3 ← IO.monoMsNow
   if c.stats then IO.eprintln s!"committed in {t3 - t2} ms"
-  IO.println s!"committed {rows.length} rows, removed {removes.length} objects of the last derivation"
+  IO.println s!"committed {rows.length} rows and {wide.length} declared-head rows in {wideSets.length} row sets, removed {removes.length} objects of the last derivation"
   Sqlite.close db
   return if refused.isEmpty then 0 else 1
 
