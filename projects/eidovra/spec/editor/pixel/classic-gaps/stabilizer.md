@@ -1,10 +1,9 @@
-# Parity gaps: the Stabilizer
+# Classic-editing gaps: the Stabilizer
 
-Owner: PXL (area PXL, parity gap files); the setting and the control are rendered by UI, the smoothing runs in the UI boundary that builds the stroke samples. Identifiers: REQ-PXL-1101 and REQ-PXL-1102, AC-PXL-1101.n and AC-PXL-1102.n, TEST-PXL-1101 and TEST-PXL-1102. Decision: ADR-1260, which supersedes the earlier exclusion of the Stabilizer (`tools/navigation-picking.md` §4 rule 4 of before, `baseline.md` §2.2, `classic/part-a.md`).
+Owner: PXL (area PXL, classic-editing gap files); the setting and the control are rendered by UI, the smoothing runs in the UI boundary that builds the stroke samples. Identifiers: REQ-PXL-1101 and REQ-PXL-1102, AC-PXL-1101.n and AC-PXL-1102.n, TEST-PXL-1101 and TEST-PXL-1102. Decision: ADR-1260, which supersedes the earlier exclusion of the Stabilizer (`tools/navigation-picking.md` §4 rule 4 of before, `baseline.md` §2.2, `classic/part-a.md`).
 
-Sources, read 2026-12-12. The reference editor's Dynamics documentation says that the Stabilizer toggle helps to stabilise the stroke by drawing it a certain number of pixels away from the cursor, and gives neither a factor nor an algorithm. The reference editor's Context Bar documentation does not mention it. The release notes list the mouse and pen stabiliser as new in an early beta and, in a later release, note that it is disabled for the straight-line preview that Shift starts. The rest is read from the reference editor's source code: a dynamics widget with a checkbox and a slider of 0 to 64, value 16; the options `stabilizer` and `stabilizer_factor` of each tool's dynamics; the filter of the tool loop; and the exemption of the standby state. It is written here in other words.
 
-## 1. What the reference editor does
+## 1. What the stabilizer does
 
 Each tool has the options `stabilizer` (a boolean) and `stabilizer_factor` (an integer) in its dynamics settings. While the option is on and the factor is above 0, every movement of the pointer during a stroke does not go to the tool as it is: a point called the centre starts at the press position and, at each movement, moves toward the pointer by one `factor`-th of the vector from the centre to the pointer. The tool receives the centre. So the drawn path trails the pointer and is a smoothed version of it; a factor of 1 follows the pointer exactly and a larger factor trails it more. The filter runs once per movement event, whatever time separates the events, so the amount of smoothing depends on the event rate of the machine; a press that begins the straight-line preview of Shift switches the filter off for that stroke.
 

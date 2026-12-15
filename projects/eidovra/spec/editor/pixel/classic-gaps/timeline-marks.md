@@ -1,12 +1,9 @@
-# Parity gaps: layer mode and linked-cel indicators, and dragging the ends of a tag
+# Classic-editing gaps: layer mode and linked-cel indicators, and dragging the ends of a tag
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-974 and REQ-PXL-975, TEST-PXL-974 and TEST-PXL-975. Decisions: ADR-1225.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-974 and REQ-PXL-975, TEST-PXL-974 and TEST-PXL-975. Decisions: ADR-1225.
 The panel geometry is `frontend/panels/animation-timeline.md`; this file adds the rules that its section 8 (the indicators and the tag handles) cites. No new command is defined: both features send existing commands.
 
-Sources, fetched 2026-12-12. The reference editor's Continuous Layers documentation states that the timeline marks a layer with a continuous icon that says what kind of cels it prefers when they are copied: the
-normal icon creates unlinked (copied) cels and the continuous icon creates linked cels; the Linked Cels documentation states that linked cels share their image and position and that an edit of one updates all
-and shows them in the timeline with an illustration only. The pages describe neither icon in words. The reference editor's Tags documentation shows tags in the timeline without describing a resize.
-The release notes state "Added support to resize tags with drag & drop". All three are features of the reference editor. The icons, the placement, the handle width and the clamping rules are Eidovra decisions (ADR-1225).
+The icons, the placement, the handle width and the clamping rules are Eidovra decisions (ADR-1225).
 
 ## 1. Identifiers defined here
 

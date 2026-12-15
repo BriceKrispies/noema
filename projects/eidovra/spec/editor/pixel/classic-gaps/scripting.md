@@ -1,15 +1,9 @@
 # Classic gaps: scripting (reference Lua scripting API, Scripts menu, CLI script flags)
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-1000 to REQ-PXL-1019 and TEST-PXL-1000 to TEST-PXL-1019. Decisions: ADR-1237, ADR-1238, ADR-1244. Closes audit rows M18, F23 and F27 of `docs/pixel-editor-coverage.md`; the extension rows are in `extensions.md`.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-1000 to REQ-PXL-1019 and TEST-PXL-1000 to TEST-PXL-1019. Decisions: ADR-1237, ADR-1238, ADR-1244. Closes audit rows M18, F23 and F27 of `docs/pixel-editor-coverage.md`; the extension rows are in `extensions.md`.
 Commands are in the new namespace `script` (owner PXL, `architecture/contracts.md` §9.1) and in `cel` (§3.4). The owner decisions of 2026-12-12 on the engine, the permissions, what scripts may touch, the public names and the exposure by actor are the rules of §1.
 
-Sources, fetched 2026-12-12. The reference API index (no address kept) lists the global `app` namespace (`app.clipboard`, `app.command`, `app.fs`, `app.os`, `app.pixelColor`, `app.theme`, `json`), 18 constant sets and the classes Brush, Cel, Color,
-ColorSpace, Dialog, Editor, Events, Frame, GraphicsContext, Grid, Image, ImageSpec, KeyEvent, Layer, MouseEvent, Palette, Plugin, Point, Properties, Range, Rectangle, Selection, Site, Size, Slice, Sprite, Tag, Tile, Tileset, Timer, Tool, TouchEvent, Version, Uuid, WebSocket and Window.
-The member lists of §5 were read from the API repository pages (app, sprite, layer, cel, image, dialog, plugin, timer, events, websocket, palette, selection, tileset, color, range, site, editor, tag, slice, frame, properties, graphicscontext, brush, app_command, app_fs, app_os, app_clipboard, app_theme, app_preferences, json).
-The reference Scripting page (no address kept) says only that scripts live in a user scripts folder, opened by File > Scripts > Open Scripts Folder, and that scripting arrived in an early beta. The reference CLI page (no address kept) describes `--script <filename>` ("runs the given script"), `--script-param name=value`
-(filled into the `app.params` table) and `--shell` (a REPL for the scripting API); it documents no exit codes and no error output. The release notes (no address kept) record: an earlier point release asks permission for `io.popen`, `lines`, `input` and `output`, and fixed errors inside `app.transaction()`;
-1.3.16 stops property changes outside a transaction from creating undo steps; 1.3.17 fixed a script inheriting another script's access. The pages do not state how a script run is grouped for undo, what `app.apiVersion` is, how errors are shown, or what the Scripts menu contains beyond Open Scripts Folder;
-those points are Eidovra decisions here (ADR-1238). Everything that executes code, the permission model and the public names are decided in §1 (ADR-1237).
+Points not fixed by §1 to §5 are Eidovra decisions here (ADR-1238). Everything that executes code, the permission model and the public names are decided in §1 (ADR-1237).
 
 ## 1. Decisions of the owner (2026-12-12)
 
@@ -66,9 +60,9 @@ The text form of a capability is the `details.capability` of `err:script.permiss
 
 ### 1.4 The public names and the API version
 
-1. The names are the reference editor's, exactly: `sprite:newLayer()`, `app.command.NewLayer`, the members of every table of §5. The deprecated aliases `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are not provided (they are `nil`).
+1. The names are exactly these: `sprite:newLayer()`, `app.command.NewLayer`, the members of every table of §5. The deprecated aliases `app.activeSprite`, `app.activeLayer`, `app.activeFrame`, `app.activeCel`, `app.activeImage`, `app.activeTag`, `app.activeTool` and `app.activeBrush` are not provided (they are `nil`).
 2. `app.apiVersion` is **41**, the API level of a later point release of the baseline (release notes of 2026-08-11, "Update API version to 41"; the reference API change page lists up to 39 at the time of reading, so the release notes are the source of the number). The value is a constant of the build; it changes only by an ADR, and only by adding members.
-3. Stability promise: a name of §5 present in version 1 is never removed or changed in meaning, and the numeric values of the constants of §5.2 are those of the reference editor at that API level.
+3. Stability promise: a name of §5 present in version 1 is never removed or changed in meaning, and the numeric values of the constants of §5.2 are fixed at that API level.
 
 ### 1.5 Exposure by actor
 
@@ -375,7 +369,7 @@ The codes marked "the API call" are raised as script errors inside the engine; t
 
 ## 5. The API surface
 
-The tables list what the product must provide. A row is binding code that translates one API call to one command or query and a result back; it holds no behaviour of its own (REQ-PXL-1000). The reference names are the vocabulary; the product exposes exactly these names (§1.4). Indexes are 1-based as in the reference editor.
+The tables list what the product must provide. A row is binding code that translates one API call to one command or query and a result back; it holds no behaviour of its own (REQ-PXL-1000). The names in the tables are the vocabulary; the product exposes exactly these names (§1.4). Indexes are 1-based.
 "read" means the host answers from the draft; no row reads outside the draft except where the table says so.
 
 ### 5.1 The `app` object
@@ -413,7 +407,7 @@ The tables list what the product must provide. A row is binding code that transl
 
 `Align`, `AniDir`, `BlendMode`, `BrushPattern`, `BrushType`, `ColorMode`, `FilterChannels`, `FlipType`, `Ink`, `MouseButton`, `MouseCursor`, `RangeType`, `SelectionMode`, `SpriteSheetDataFormat`, `SpriteSheetType`, `TilemapMode`, `TilesetMode` and `WebSocketMessageType` are enumerations whose members map one to one to the enums of the spec they name:
 `AniDir` to `AniDir`, `BlendMode` to the 19 `BlendMode` values, `ColorMode` to `ColourMode`, `Ink` to the inks of `tools/`, `RangeType` to the timeline selection kinds, `SelectionMode` to `MaskCombine`, `SpriteSheetType` and `SpriteSheetDataFormat` to the `sheet.export` options, `TilemapMode` and `TilesetMode` to `cmd:tilemap.set_edit_mode`.
-The numeric values are a public interface and are those of the reference editor at API level 41 (§1.4); the member names are those of the reference pages.
+The numeric values are a public interface fixed at API level 41 (§1.4); the member names are those of the tables of §5.
 
 ### 5.3 `app.command` — the table of reference command names
 
@@ -464,7 +458,7 @@ that the reference spells with a hyphen use the bracket form. The set is closed:
 | `SetInkType` | `type` | `cmd:tool.set_settings` (`ink`) | `SymmetryMode` | `orientation` | `cmd:tool.set_symmetry` |
 | `TiledMode` | `axis` | `cmd:tool.set_tiled_mode` | `Zoom` | `action, focus, percentage` | `cmd:viewport.set_zoom` |
 | `Scroll` | `x, y, direction, units` | viewport scroll state of the viewport (`frontend/viewport/`); no command | `FitScreen` | none | `cmd:viewport.fit` |
-| `SetColorSelector`, `SetPaletteEntrySize`, `Timeline`, `Options`, `KeyboardShortcuts`, `About`, `Launch`, `OpenBrowser` | per the reference page | interface-only: the `ui:` row of the same menu entry; `err:script.ui_unavailable` with no UI | `RunScript` | `filename` and any parameters | `cmd:script.run` nested (§3.1); the extra parameters become `app.params` of the nested run |
+| `SetColorSelector`, `SetPaletteEntrySize`, `Timeline`, `Options`, `KeyboardShortcuts`, `About`, `Launch`, `OpenBrowser` | | interface-only: the `ui:` row of the same menu entry; `err:script.ui_unavailable` with no UI | `RunScript` | `filename` and any parameters | `cmd:script.run` nested (§3.1); the extra parameters become `app.params` of the nested run |
 
 A row that names a command parameter list, such as the options of `cmd:sheet.export`, takes exactly the fields of that command's payload, spelled in the reference camel case. `SavePalette` bytes come from `qry:palette.export` (`raster/palette.md`); the file write goes through the Files adapter like every script write (§5.10).
 
@@ -503,7 +497,7 @@ A dialog is described by the script and drawn by the application as the modal or
 | Reference function | Widget or action | Notes |
 |---|---|---|
 | `Dialog()`, `Dialog(title)`, `Dialog{title, autofit, notitlebar, resizeable, parent, onclose}` | Create a hidden dialog; `nil` when `app.isUIAvailable` is false | |
-| `:button`, `:check`, `:radio`, `:entry`, `:number`, `:label`, `:separator`, `:combobox`, `:slider`, `:color`, `:shades`, `:file`, `:tab`, `:endtabs`, `:canvas`, `:newrow` | Add a widget; the options of the reference page (`id`, `label`, `text`, `selected`, `focus`, `onclick`, `onchange`, `option`, `options`, `min`, `max`, `value`, `decimals`, `mode`, `colors`, `filetypes`, `open`, `save`, `width`, `height`, `autoscaling`, `onpaint` and the mouse, key, wheel and touch handlers) | `:file` opens the platform file picker through the Files adapter; it returns a token-backed path text, so a script can read the picked file whatever the sandbox policy says (the closed list of section 1.3) |
+| `:button`, `:check`, `:radio`, `:entry`, `:number`, `:label`, `:separator`, `:combobox`, `:slider`, `:color`, `:shades`, `:file`, `:tab`, `:endtabs`, `:canvas`, `:newrow` | Add a widget; the options (`id`, `label`, `text`, `selected`, `focus`, `onclick`, `onchange`, `option`, `options`, `min`, `max`, `value`, `decimals`, `mode`, `colors`, `filetypes`, `open`, `save`, `width`, `height`, `autoscaling`, `onpaint` and the mouse, key, wheel and touch handlers) | `:file` opens the platform file picker through the Files adapter; it returns a token-backed path text, so a script can read the picked file whatever the sandbox policy says (the closed list of section 1.3) |
 | `:show{wait, bounds, autoscrollbars, hand}`, `:close()`, `:modify{...}`, `:repaint()` | Display, close, change a widget (`visible`, `enabled`, `text`) or the title, redraw canvases | `wait = true` (default) suspends the activation until the dialog closes; the callbacks run as activations of the same session (§3.1), so each callback is one history entry per changed document |
 | `dialog.data`, `dialog.bounds`, `dialog.sizeHint`, `dialog.autofit` | The widget values keyed by `id`; the position and size | read and write the dialog state |
 
@@ -560,7 +554,7 @@ The scripts folder is the `scripts` directory of the user content store (the sam
 | `ui:menu.file.scripts` | Scripts | submenu | none | `always` | The submenu of the File menu, after Import palette and before Save. Its rows are below |
 | `ui:menu.file.scripts_entries` | the script names | `cmd:script.run { source: File { path }, params: [], document: None }` | none | `always` | One row per script of `qry:script.list`, a submenu per folder, labels without the `.lua` suffix, in the order of the listing. Disabled while `script.busy` |
 | `ui:menu.file.scripts_run_last` | Run Last Script | `cmd:script.run` with the source and parameters of the previous run of the session | none | `last_script_exists` | |
-| `ui:menu.file.scripts_open_folder` | Open Scripts Folder | `cmd:script.open_folder` | none | `native_host` | The reference editor's File > Scripts > Open Scripts Folder |
+| `ui:menu.file.scripts_open_folder` | Open Scripts Folder | `cmd:script.open_folder` | none | `native_host` | |
 | `ui:menu.file.scripts_rescan` | Rescan Scripts Folder | `cmd:script.rescan` | none | `always` | An Eidovra decision (the Scripting page does not describe it) |
 | `ui:menu.file.scripts_import` | Import Script… | picks a `.lua` file, stores it in the scripts folder, then `cmd:script.rescan` | none | `browser_host` | The browser has no folder to open (§3.3) |
 
@@ -1098,7 +1092,7 @@ expect := [definitions_persist == true, history_entries_per_changing_chunk == 1,
 
 ### REQ-PXL-1017 — Engine availability, API version and the conformance corpus
 
-- **Statement:** Every build runs scripts in the Lua module of §1.1, whose bytes are the same on the native and the browser host and whose import list is exactly `eidovra.host_call` and `eidovra.tick`; the build passes a conformance corpus of scripts, one per row of §5, whose results are the results stated by the rows; `app.apiVersion` is 41 and the names are the reference editor's with the deprecated aliases omitted (§1.4).
+- **Statement:** Every build runs scripts in the Lua module of §1.1, whose bytes are the same on the native and the browser host and whose import list is exactly `eidovra.host_call` and `eidovra.tick`; the build passes a conformance corpus of scripts, one per row of §5, whose results are the results stated by the rows; `app.apiVersion` is 41 and the names are those of §5 with the deprecated aliases omitted (§1.4).
 - **Priority:** must
 
 #### AC-PXL-1017.1 — Corpus
