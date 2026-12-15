@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 
 
@@ -129,10 +130,14 @@ def regression_queries_and_rollback(tmp, api, config):
 
 
 def regression_frozen_trial(tmp, api, source):
+    start = time.perf_counter()
     api.project("ingest", "--root", source)
+    ingested = time.perf_counter()
     pristine = tmp / "detached-quarry"
     source.rename(pristine)
+    query_start = time.perf_counter()
     response = json.loads(api.calls(OLD, SETTINGS, "--also-prefix", "weekendDay"))
+    queried = time.perf_counter()
     calls = []
     for row in response["calls"]:
         item = {k: row[k] for k in ("file", "line", "column", "callee")}
@@ -146,7 +151,9 @@ def regression_frozen_trial(tmp, api, source):
          "expression": "(/^[0-6]$/.test(s.trim()) ? Number(s.trim()) : NaN)"},
     ]
     checkout = tmp / "checkout"
+    edit_start = time.perf_counter()
     api.project("edit", "--plan", "-", "--out", checkout, stdin=json.dumps(steps))
+    edited = time.perf_counter()
     submitted = tmp / "separate-native-write"
     api.project("write", "--out", submitted)
     if contents(checkout) != contents(submitted):
@@ -157,6 +164,9 @@ def regression_frozen_trial(tmp, api, source):
     if not grade["pass"]:
         raise ValueError(grade)
     print(json.dumps(grade, indent=2))
+    print(json.dumps({"wallSeconds": {"ingest": round(ingested - start, 3),
+                                      "callSites": round(queried - query_start, 3),
+                                      "checkedEditAndWrite": round(edited - edit_start, 3)}}))
 
 
 def main():
