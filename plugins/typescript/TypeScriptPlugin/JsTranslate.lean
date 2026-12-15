@@ -221,7 +221,7 @@ structure Ctx where
   heap : Bool := false
   /-- The classes of the program (empty when it has none). -/
   cls : JsClasses.Table := {}
-  /-- The variables that live in heap cells: captured by a closure and assigned somewhere. -/
+  /-- Captured variables held in cells, including a local const arrow's self binding. -/
   boxed : Std.HashSet Nat := {}
   /-- Inside an inline callback of a function that threads the heap: property reads go through the heap variable of the
   environment (the heap when the callback was made; a pure callback does not change it). -/
@@ -991,12 +991,47 @@ def reboundAt (t : Tree) (n : NodeRec) : List Nat :=
     else []
   | _ => []
 
-/-- The variables that live in heap cells: captured by a closure and rebound somewhere (a closure that only reads a
-variable never rebound captures its value). -/
+/-- The binding initialized by this arrow itself. An arrow nested inside a call or other expression
+is excluded because evaluating that expression may already invoke the arrow. -/
+def directConstArrowBinding? (t : Tree) (arrow : NodeRec) : Option Nat := do
+  guard (arrow.kind == "ArrowFunction")
+  let decl ← t.node? arrow.parent
+  guard (decl.kind == "VariableDeclaration")
+  let ds ← t.node? decl.parent
+  guard (ds.kind == "VariableDeclarationList" && ds.flags % 4 == 2)
+  let [nm, init] := valueKids t decl.id | none
+  guard (nm.kind == "Identifier" && nm.sym != 0 && init.id == arrow.id)
+  return nm.sym
+
+/-- Unchecked JavaScript may try to overwrite the const. Refuse such a binding, including
+destructuring and iteration targets, rather than treating its internal cell as writable JS state. -/
+def mayWriteBinding (t : Tree) (owner sym : Nat) : Bool :=
+  (descendants t owner).any fun n =>
+    let target : Option NodeRec :=
+      match n.kind, t.children n.id with
+      | "BinaryExpression", [lhs, op, _] =>
+        if assignOps.contains op.kind ||
+            ["AsteriskAsteriskEqualsToken", "LessThanLessThanEqualsToken", "GreaterThanGreaterThanEqualsToken",
+             "GreaterThanGreaterThanGreaterThanEqualsToken", "AmpersandEqualsToken", "CaretEqualsToken", "BarEqualsToken"].contains op.kind
+        then some lhs else none
+      | "ForInStatement", lhs :: _ | "ForOfStatement", lhs :: _ =>
+        if lhs.kind == "VariableDeclarationList" then none else some lhs
+      | "PostfixUnaryExpression", [lhs] => some lhs
+      | "PrefixUnaryExpression", [lhs] =>
+        if unitAt t n 0 == unitAt t n 1 && [some (UInt16.ofNat 43), some (UInt16.ofNat 45)].contains (unitAt t n 0)
+        then some lhs else none
+      | _, _ => none
+    target.any fun lhs => (lhs :: descendants t lhs.id).any (fun use => use.kind == "Identifier" && use.sym == sym)
+
+/-- Captures share cells when their binding is rebound or when the arrow being created is
+the binding's initial value. The latter must capture a location before it has a value. -/
 def boxedSyms (t : Tree) : Std.HashSet Nat :=
   let reb : Std.HashSet Nat := t.nodes.foldl (fun s n => (reboundAt t n).foldl (fun s x => s.insert x) s) {}
   t.nodes.foldl (fun s n =>
-    if isClosureT t n then (freeVarsOf t n).foldl (fun s x => if reb.contains x then s.insert x else s) s else s) {}
+    if isClosureT t n then
+      let self := directConstArrowBinding? t n
+      (freeVarsOf t n).foldl (fun s x => if reb.contains x || self == some x then s.insert x else s) s
+    else s) {}
 
 /-- Whether the checker types a node as an instance of a class of the program. -/
 def recvClassObj (c : Ctx) (o : NodeRec) : Bool :=
@@ -2430,6 +2465,19 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   checkThenRes c env raw n.id fun envB => do
     let body ← k ((dest, Sh.val) :: envB)
     return .letE (.var 0) body
+
+/-- Creating a direct arrow evaluates none of its body or parameter defaults. Its fresh cell is
+private until the single closure has captured it and has been stored into it. -/
+def initSelfArrow (c : Ctx) (env : Env) (decl arrow : NodeRec) (sym : Nat) (k : Cont) : TM Expr := do
+  let t := c.t
+  if t.identBefore sym decl.file decl.start then refuse "js.refused.lexical-use-before-declaration" decl.id
+  let some owner := (enclosingFnsF 256 t arrow.parent).head? | refuse "js.refused.closure-capture" arrow.id
+  if mayWriteBinding t owner.id sym then refuse "js.refused.const-assignment" arrow.id
+  let dest := preSlot arrow.id
+  let body ← cellAlloc c ((sym, Sh.val) :: env) sym arrow.id fun envCell =>
+    closureEff c envCell arrow dest fun envArrow => do
+      cellWrite c envArrow sym (← slotE envArrow dest arrow.id) arrow.id k
+  return .letE undefV body
 
 /-- The iterators `syms` of the enclosing protocol loops closed in order (`IteratorClose` of a normal completion), then `k`. -/
 def closeAll (c : Ctx) (env : Env) (syms : List Nat) (node : Nat) (k : Env → TM Expr) : TM Expr :=
@@ -4515,7 +4563,9 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
             else refuse "js.refused.uninitialized" d.id
           | [nm, ini] =>
             if nm.kind == "Identifier" then
-              if c.boxed.contains nm.sym then do
+              if c.boxed.contains nm.sym && directConstArrowBinding? t ini == some nm.sym && (freeVarsOf t ini).contains nm.sym then
+                initSelfArrow c env d ini nm.sym (fun env' => declChain fuel c env' rest k)
+              else if c.boxed.contains nm.sym then do
                 bindValue fuel c env ini.id nm.sym (some .val) d.id (fun env' =>
                   cellAlloc c env' nm.sym d.id (fun env'' => declChain fuel c env'' rest k))
               else
