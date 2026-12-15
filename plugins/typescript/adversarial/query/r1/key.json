@@ -1,0 +1,12 @@
+[
+  {"id":"r1-01","answer":["badge","charge","preview","summarize"]},
+  {"id":"r1-02","answer":{"file":"src/rules.ts","name":"baseRate","kind":"FunctionDeclaration"}},
+  {"id":"r1-03","answer":{"file":"src/checkout.ts","name":"unitRate","kind":"VariableDeclaration"}},
+  {"id":"r1-04","answer":"Reservation"},
+  {"id":"r1-05","answer":["number","undefined"]},
+  {"id":"r1-06","answer":[{"file":"src/checkout.ts","name":"estimate"},{"file":"src/rules.ts","name":"formatCents"}]},
+  {"id":"r1-07","answer":[{"file":"src/checkout.ts","function":"estimate"},{"file":"src/checkout.ts","function":"preview"}]},
+  {"id":"r1-08","answer":{"edition":"winter","unit":"cents"}},
+  {"id":"r1-09","answer":[22,31,0,12,18]},
+  {"id":"r1-10","answer":["21c","14c"]}
+]
