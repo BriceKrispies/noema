@@ -130,6 +130,11 @@ def main():
         callers = run(query, "--db", db, "callers", "allSlots")
         if "slotGrid" not in callers:
             raise ValueError(("missing direct caller", callers))
+        shorthand = run(query, "--db", db, "datalog", "-e",
+                        'uses(D) :- fact("reads",_,D,_,"src/pages/index-page.ts",_), '
+                        'contains(D,"minutesViaWorker/Parameter"), ends_with(D,":startsAt"). ? uses(D).')
+        if ":startsAt" not in shorthand:
+            raise ValueError(("missing lexical read in the worker request shorthand", shorthand))
         # From this point every edit and write uses the database by itself.
         original.rename(tmp / "detached-input")
         flags_path = "src/fees/flags.ts"
