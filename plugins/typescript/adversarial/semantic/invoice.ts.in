@@ -1,0 +1,13 @@
+import { breakdown } from "./plan.js";
+import { overage } from "./tariff.js";
+
+export function invoice(units: number) {
+  const meter = { channel: "retail" };
+  const draft = breakdown({ billed: overage(units), units, meter });
+  return draft;
+}
+
+export function net(overage: number, credit: number): number {
+  const available = credit;
+  return overage > available ? overage - available : 0;
+}
