@@ -170,6 +170,62 @@ A framework file that contains matching, ordering or chain logic is a review fai
 `common/`, where every library and language gets it. A second library of the same kind is supported by a binding
 file alone.
 
+### As built (NM-22)
+
+Where the contract above left a choice open, NM-22 took the following; each is open to the owner.
+
+* **Row storage.** The type is `q.Rows` (`q.rows:<relation>:<path>`), not `q.Row`: `q.Row` is already the stored report
+  row (`Noema/Query/Report.lean`). A file's row set is replaced whole when the file is committed again.
+* **Node columns** of a `row` line are written as sites (`bLO-HI` or `SL:SC-EL:EC`) in the row's file. When several
+  nodes have the range exactly, the deepest is taken (an `argument` and the expression it wraps share a range; the
+  expression is what `arg` and `value_type` mean).
+* **`resolves` and `manifest`** are schema relations like the others: an exporter writes its name references as
+  `row resolves`, and `resolves` also holds every `call` site and target. Configuration readers (NM-26) write
+  `row manifest`.
+* **Exported heads** have two or three columns, `(Src, [Dst,] Site)`; `unknown_x(Src, [Hint,] Site)` gives
+  `derived_unknown(x, Src, Hint, <file stem>.x, File, Line)`. A head of another arity is refused
+  (`derive.head_arity`): `route(Handler, Verb, Path, Site)` and the other wide heads of the capability table need a
+  decision on how their middle columns are stored before NM-25 to NM-31.
+* **Region trees.** A region's embedded tree has node ids `<host node id>/<j>`, its `File` is the host node id and
+  its offsets are those of the decoded text. A rule places such a node at its region.
+* **Literals** are cooked from the grammar's `LiteralForm` (`Noema/Layer1/Plugin.lean`, filled by each syntax plugin);
+  C# takes `const_value` for its literal kinds (`fromResolver`).
+* **`eval_string`** follows constants, literals, `+`, parentheses, template texts (`{}` per hole) and single
+  assignments. `string.Concat`/`Format` of constants is not built: recognising those members is library knowledge,
+  and the contract puts it in the built-in, which is language-neutral code. Options: a rule-file relation naming the
+  concatenating members that `eval_string` reads, or per-language data beside `LiteralForm`.
+* **`sql_touch`** is refused by name (`datalog.builtin_unavailable`). It parses SQL with the SQL plugin's tree-sitter
+  grammar, which the pure evaluator cannot run. Options for NM-30: the shell parses every distinct candidate text
+  before evaluation (texts from `literal` and `eval_string` of the sink arguments, a two-pass run), or an SQL parser
+  in Lean.
+* **Recursion check.** A rule naming a string-building built-in is refused when its head is in a recursive component
+  (`datalog.constructs_in_recursion`; `Noema.Query.Datalog.evaluate_no_constructs_in_recursion`). This is the
+  component reading of decision 4; the evaluator's strata merge unrelated relations, so "recursive stratum" has no
+  sharper meaning.
+* **Replacement.** `derive` removes the last run's objects (`q.derived:`, `q.rule:`, `q.row:derive:`, `q.derivation`)
+  that the new run does not give, as authorized changes of the transaction.
+
+### Measurements (NM-22)
+
+On the Quarry layer-1 store (`scripts/quarry-layer1.sh`, 1,023 files, 41 MB database), `noema-query datalog --stats`
+under the sandbox. The rest of `scripts/quarry-store.sh` (constructs and facts) changes only `encloses`'s sources.
+
+| Relation | Rows | Text bytes | Build alone |
+|---|---|---|---|
+| `node` | 1,080,633 | 134 MB | 1.8 s |
+| `node` of one kind (`call_expression`) | 24,518 | 3.3 MB | 1.8 s |
+| `child` | 1,079,606 | 121 MB | 1.9 s |
+| `text` | 762,882 | 44 MB | 1.5 s |
+| `literal` | 13,686 | 1.1 MB | 2.8 s |
+| `region` | 29 | 2 KB | 2.1 s |
+| `encloses` | 1,080,633 | 113 MB | 1.8 s |
+| all six | 4.0 M | 413 MB | 3.4 s |
+
+The store opens in 2.7 to 3.4 s. Walking every tree costs about 1.8 s of each build; the rest is making the rows.
+Peak memory is 585 MB with no syntax relation, 0.9 to 1.0 GB with one, 1.8 GB with all six. `derive` of
+`rules/common/api-paths.dl` (42 rows) runs in 12.6 s wall: open 3 s, base 2.3 s, evaluation 3.7 s, peak 1.9 GB. Two
+runs give the same digest.
+
 ## The capabilities
 
 Each catalogue line gives the base relations it reads, its rule file, its derived relations and its near-miss

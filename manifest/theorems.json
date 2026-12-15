@@ -13969,6 +13969,26 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ (rules : List Noema.Query.Datalog.Rule), Noema.Query.Datalog.checkConstructs rules = Except.ok () → ∀ (r : Noema.Query.Datalog.Rule), r ∈ rules → r.constructs = true → Noema.Query.Datalog.recursive rules r.head.pred = false",
+  "module": "Noema.Query.Datalog.Eval",
+  "intent":
+  "A program that passes the check has no rule naming a string-building built-in (eval_string, route_join, route_fill, display) whose head is in a recursive component.",
+  "id": "Noema.Query.Datalog.checkConstructs_sound",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (base : List (String × Noema.Query.Datalog.Rel)) (prog : Noema.Query.Datalog.Program) (fuel : Nat) (d : Noema.Query.Datalog.Db), Noema.Query.Datalog.evaluate base prog fuel = Except.ok d → ∀ (r : Noema.Query.Datalog.Rule), r ∈ prog.rules → r.constructs = true → Noema.Query.Datalog.recursive prog.rules r.head.pred = false",
+  "module": "Noema.Query.Datalog.Eval",
+  "intent":
+  "Decision 4 of the C# parity design: every program the evaluator accepts builds strings only outside recursion, so the set of strings it can make stays finite.",
+  "id": "Noema.Query.Datalog.evaluate_no_constructs_in_recursion",
+  "depends_on": ["Noema.Query.Datalog.checkConstructs_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ (R : Noema.RTree) (d k : String), (R.setAt d)[k]?.isSome = R.memB d k",
   "module": "Noema.Graph.DepMap",
   "intent":

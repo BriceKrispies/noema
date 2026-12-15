@@ -167,3 +167,7 @@ import Noema.Query.Report
 import Noema.Query.Datalog.Syntax
 import Noema.Query.Datalog.Eval
 import Noema.Query.Datalog.Base
+import Noema.Query.Relations
+import Noema.Query.SynRel
+import Noema.Query.Derived
+import Noema.Query.Derive

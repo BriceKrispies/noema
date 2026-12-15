@@ -1,6 +1,8 @@
 # Extractors as rules
 
-Status: proposal. Nothing here is built beyond what "Today" says.
+Status: steps 1 and 2 of the build order are built for every language (NM-22): the syntax and resolver relations,
+`noema-query derive` with provenance, `fired`, the zero-rows report and fixtures. The rule files themselves (events,
+auth, SQL, the TypeScript migration) are later tasks; `rules/common/api-paths.dl` shows the loop.
 
 ## Goal
 
@@ -34,7 +36,8 @@ same split.
 | TypeScript facts | `plugins/typescript/TypeScriptPlugin/Query.lean` | reads the stored trees plus the checker's export (`TSX1`); hard-codes route registrations, test registrars, HTTP client calls, fetch wrappers (and functions that pass their first parameter on to one), local path helpers, the URL expander (fuel 12), locators, `shows` from JSX text and attributes, interface-member calls and JSX elements as `calls` |
 | other facts | `plugins/sql/facts.sh`, `plugins/settings/facts.sh`, the Rust and C# exporters | shell or Lean per plugin, each printing a fact file |
 | committing | `noema-query commit-facts`, `Noema/Query/Facts.lean` | fact files of `edge`/`unknown` rows: `rel src dst how path site` (or `rel src hint reason path site`); the site is checked against layer 1 and `@enclosing` becomes the innermost construct holding it |
-| querying | `Noema/Query/Datalog/` | base relations `construct`, `fact`, `unknown`, `body`, `file`; prelude `calls`, `effect`, `consumes`, `provides`, `reads`, `writes`, `lines`; built-ins `starts_with`, `ends_with`, `contains`, `segments`, `route_match`, `route_tail`; aggregates `count`, `sum`, `min`, `max` |
+| querying | `Noema/Query/Datalog/` | base relations `construct`, `fact`, `unknown`, `body`, `file`, the syntax relations below, the resolver relations (`Noema/Query/Relations.lean`), `derived`, `derived_unknown`, `fired`; prelude `calls`, `effect`, `consumes`, `provides`, `reads`, `writes` (each over `fact` and `derived`), `lines`; built-ins `starts_with`, `ends_with`, `contains`, `segments`, `route_match`, `route_tail`, `inside`, `eval_string`, `route_join`, `route_fill`, `display`; aggregates `count`, `sum`, `min`, `max` |
+| deriving | `Noema/Query/Derive.lean`, `noema-query derive` | every rule file under `rules/` as one program; exported heads committed as `q.Derived` with provenance and the rule set's id |
 | rewriting | `Noema/Rewrite/Rules.lean` | first-order rewrite rules on kernel terms only, each with a soundness theorem |
 
 So the query side already reads facts as relations; only their production is code.
@@ -248,14 +251,12 @@ code and the rule. Full derivations (`why`) are listed as not yet built in `quer
 
 ## Open questions
 
-* **Pinning rule versions to snapshot ids.** A snapshot names the rule files it was derived with, and the
-  fingerprint pins rules per transaction (`multi-level-ir.md`). Whether the rule set's id is part of the snapshot id
-  (so a rule edit gives a new snapshot of unchanged code) or kept beside it is not decided.
-* **Determinism of derived rows.** The same snapshot and rules must give byte-identical derived rows, so that their
-  object ids are stable. Aggregates work on distinct sets, so their values should not depend on evaluation order, but
-  the order rows reach the commit path does; sorting on every column before commit is the likely answer, to be pinned
-  by a fixture that derives twice and compares bytes.
-* **Scale.** The sizes under "Scale" are estimates; step 1 measures them.
+* **Pinning rule versions to snapshot ids.** Decided (NM-19, decision 2): the rule set's id is kept beside the
+  snapshot id. Every derived row carries it, and `q.derivation` records it with the id of the inputs the run read.
+* **Determinism of derived rows.** Built (NM-22): rows are sorted on their text and their ids made unique before
+  commit, and `derive` prints the SHA-256 of that text. Two runs over the Quarry store give the same digest; the
+  `Derive.lean` guard derives over base rows in two orders and compares digests.
+* **Scale.** Measured on the Quarry store: `docs/design/csharp-parity.md`, "Measurements".
 
 ## Build order
 

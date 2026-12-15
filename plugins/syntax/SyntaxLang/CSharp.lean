@@ -11,6 +11,12 @@ namespace SyntaxLang.CSharp
 open Noema.Layer1
 
 def plugin : SyntaxPlugin :=
-  { name := "csharp", languages := [("c#", ["cs"])], pin := "tree-sitter-c-sharp 0.23.5" }
+  { name := "csharp", languages := [("c#", ["cs"])], pin := "tree-sitter-c-sharp 0.23.5",
+    -- the compiler cooks C# literals (verbatim, raw, UTF-8, char): their value is the resolver's constant; the tree
+    -- forms below give only a template's text
+    literals := {
+      strings := ["string_literal", "verbatim_string_literal", "raw_string_literal", "character_literal",
+        "interpolated_string_expression"],
+      content := ["string_content"], escapes := ["escape_sequence"], holes := ["interpolation"], fromResolver := true } }
 
 end SyntaxLang.CSharp

@@ -19,11 +19,27 @@ A claimed file whose tree cannot be trusted is not dropped: it stays exact bytes
 -/
 namespace Noema.Layer1
 
+/-- How a grammar's string literals are cooked into values (the `literal` relation, `docs/design/extractors-as-rules.md`).
+Data only: the node kinds are the grammar's own names, and one escape cooker serves every grammar. -/
+structure LiteralForm where
+  /-- branch kinds that are string literals -/
+  strings : List String := []
+  /-- kinds (token or branch) whose bytes are the literal's text as written -/
+  content : List String := []
+  /-- token kinds that are escape sequences (`\n`, `\u{41}`, `{{`) -/
+  escapes : List String := []
+  /-- kinds that make a literal a template with holes: such a literal has no value -/
+  holes : List String := []
+  /-- the value is the resolver's constant (`const_value`), not cooked from the tree -/
+  fromResolver : Bool := false
+  deriving Repr, Inhabited
+
 structure SyntaxPlugin where
   name : String
   /-- Each language the grammar parses, with its file extensions (lower case, no dot). -/
   languages : List (String × List String)
   pin : String
+  literals : LiteralForm := {}
   deriving Repr, Inhabited
 
 /-- The extension of a path: the text after the last `.` of its last component, lower-cased. -/

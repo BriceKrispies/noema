@@ -1,0 +1,9 @@
+% exports: api_path, unknown_api_path
+% languages: typescript tsx javascript python rust go csharp
+% task: NM-22
+% A string literal naming a path under /api/, in any language: the shape of an HTTP endpoint a client calls or a
+% router registers. Its source is the construct around it (or the file).
+api_path(F, P, S) :- literal(S, P), starts_with(P, "/api/"), encloses(F, S).
+
+% Near miss: a template whose text starts with /api/ but has holes, so it has no literal value.
+unknown_api_path(F, T, S) :- text(Frag, T), starts_with(T, "/api/"), child(S, _, Frag), !literal(S, _), encloses(F, S).
