@@ -14,21 +14,21 @@ Primary panel: `ui:panel.viewport`. Performance is the Performance view of `ui:p
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(physics_experimentation)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(physics_experimentation)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Bodies and document hierarchy | 40, 56, 280, 560 | 40, 56, 280, 560 | 64, 56, 200, 560 |
-| Force fields and asset browser | 40, 621, 280, 435 | 40, 621, 280, 123 | rail: 40, 56, 24, 560 |
-| DOC group | 325, 56, 1250, 755 | 325, 56, 696, 443 | 269, 56, 526, 435 |
-| Viewport | 325, 80, 1250, 731 | 325, 80, 696, 419 | 269, 80, 526, 411 |
-| Sim timeline and log | 325, 816, 1250, 240 | 325, 504, 696, 240 | 269, 496, 526, 120 |
+| Bodies and document hierarchy | 48, 56, 280, 560 | 48, 56, 280, 560 | 72, 56, 200, 560 |
+| Force fields and asset browser | 48, 621, 280, 435 | 48, 621, 280, 123 | rail: 48, 56, 24, 560 |
+| DOC group | 333, 56, 1242, 755 | 333, 56, 688, 443 | 277, 56, 518, 435 |
+| Viewport | 333, 80, 1242, 731 | 333, 80, 688, 419 | 277, 80, 518, 411 |
+| Sim timeline and log | 333, 816, 1242, 240 | 333, 504, 688, 240 | 277, 496, 518, 120 |
 | Physics parameters and properties | 1580, 56, 340, 480 | 1026, 56, 340, 480 | 800, 56, 200, 560 |
 | Sim controls and performance | 1580, 541, 340, 515 | 1026, 541, 340, 203 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 280 − 340 = 1250`; DOC height `995 − 240 = 755`; left groups 560 and `995 − 560 = 435`; right groups 480 and `995 − 480 = 515`.
-- 1366×768: no collapse step. Centre width `1316 − 620 = 696`; DOC height `683 − 240 = 443`; left groups 560 and `683 − 560 = 123`; right groups 480 and `683 − 480 = 203`. No clamp applies.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`. Splitters: x 264 to 269, x 795 to 800, y 491 to 496. The viewport is 526 × 411, above the floor.
+- 1920×1080: centre width `1862 − 280 − 340 = 1242`; DOC height `995 − 240 = 755`; left groups 560 and `995 − 560 = 435`; right groups 480 and `995 − 480 = 515`.
+- 1366×768: no collapse step. Centre width `1308 − 620 = 688`; DOC height `683 − 240 = 443`; left groups 560 and `683 − 560 = 123`; right groups 480 and `683 − 480 = 203`. No clamp applies.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The second group of each dock becomes a 24-point rail outside its 200-point dock. Centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`. Splitters: x 272 to 277, x 795 to 800, y 491 to 496. The viewport is 518 × 411, above the floor.
 
 ## 3. Toolbar contents
 
@@ -181,7 +181,7 @@ The collapse rules are those of index section 10. The rectangles of section 2 ap
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("physics_experimentation")].
 do := [open_workspace("ws.physics_experimentation")].
-expect := [region_rect("bodies_and_document_hierarchy", 1920, 1080) == rect(40, 56, 280, 560), region_rect("bodies_and_document_hierarchy", 1366, 768) == rect(40, 56, 280, 560), region_rect("bodies_and_document_hierarchy", 1024, 640) == rect(64, 56, 200, 560), region_rect("force_fields_and_asset_browser", 1920, 1080) == rect(40, 621, 280, 435), region_rect("force_fields_and_asset_browser", 1366, 768) == rect(40, 621, 280, 123), region_rect("force_fields_and_asset_browser", 1024, 640) == rect(40, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(325, 56, 1250, 755), region_rect("doc_group", 1366, 768) == rect(325, 56, 696, 443), region_rect("doc_group", 1024, 640) == rect(269, 56, 526, 435), region_rect("viewport", 1920, 1080) == rect(325, 80, 1250, 731), region_rect("viewport", 1366, 768) == rect(325, 80, 696, 419), region_rect("viewport", 1024, 640) == rect(269, 80, 526, 411), region_rect("sim_timeline_and_log", 1920, 1080) == rect(325, 816, 1250, 240), region_rect("sim_timeline_and_log", 1366, 768) == rect(325, 504, 696, 240), region_rect("sim_timeline_and_log", 1024, 640) == rect(269, 496, 526, 120), region_rect("physics_parameters_and_properties", 1920, 1080) == rect(1580, 56, 340, 480), region_rect("physics_parameters_and_properties", 1366, 768) == rect(1026, 56, 340, 480), region_rect("physics_parameters_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("sim_controls_and_performance", 1920, 1080) == rect(1580, 541, 340, 515), region_rect("sim_controls_and_performance", 1366, 768) == rect(1026, 541, 340, 203), region_rect("sim_controls_and_performance", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("bodies_and_document_hierarchy", 1920, 1080) == rect(48, 56, 280, 560), region_rect("bodies_and_document_hierarchy", 1366, 768) == rect(48, 56, 280, 560), region_rect("bodies_and_document_hierarchy", 1024, 640) == rect(72, 56, 200, 560), region_rect("force_fields_and_asset_browser", 1920, 1080) == rect(48, 621, 280, 435), region_rect("force_fields_and_asset_browser", 1366, 768) == rect(48, 621, 280, 123), region_rect("force_fields_and_asset_browser", 1024, 640) == rect(48, 56, 24, 560), region_rect("doc_group", 1920, 1080) == rect(333, 56, 1242, 755), region_rect("doc_group", 1366, 768) == rect(333, 56, 688, 443), region_rect("doc_group", 1024, 640) == rect(277, 56, 518, 435), region_rect("viewport", 1920, 1080) == rect(333, 80, 1242, 731), region_rect("viewport", 1366, 768) == rect(333, 80, 688, 419), region_rect("viewport", 1024, 640) == rect(277, 80, 518, 411), region_rect("sim_timeline_and_log", 1920, 1080) == rect(333, 816, 1242, 240), region_rect("sim_timeline_and_log", 1366, 768) == rect(333, 504, 688, 240), region_rect("sim_timeline_and_log", 1024, 640) == rect(277, 496, 518, 120), region_rect("physics_parameters_and_properties", 1920, 1080) == rect(1580, 56, 340, 480), region_rect("physics_parameters_and_properties", 1366, 768) == rect(1026, 56, 340, 480), region_rect("physics_parameters_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("sim_controls_and_performance", 1920, 1080) == rect(1580, 541, 340, 515), region_rect("sim_controls_and_performance", 1366, 768) == rect(1026, 541, 340, 203), region_rect("sim_controls_and_performance", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-720.2 — Golden

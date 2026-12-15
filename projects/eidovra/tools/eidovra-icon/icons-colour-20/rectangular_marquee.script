@@ -1,0 +1,96 @@
+size 20 20            # rectangular_marquee, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+pencil 6 4
+pencil 12 4
+pencil 16 4
+line 3 5 6 5
+line 9 5 12 5
+pencil 16 5
+line 15 6 16 6
+pencil 4 7
+pencil 4 8
+pencil 4 9
+pencil 16 9
+line 3 10 4 10
+pencil 16 10
+pencil 16 11
+line 15 12 16 12
+pencil 4 13
+pencil 4 14
+pencil 10 14
+pencil 14 14
+line 3 15 4 15
+line 7 15 10 15
+line 13 15 16 15
+swatch 6
+line 3 4 5 4
+line 9 4 11 4
+pencil 15 4
+pencil 15 5
+pencil 3 7
+pencil 3 8
+pencil 3 9
+pencil 15 9
+pencil 15 10
+pencil 15 11
+pencil 3 13
+pencil 3 14
+line 7 14 9 14
+pencil 13 14
+swatch 1
+line 3 3 6 3
+line 9 3 12 3
+line 15 3 16 3
+pencil 2 4
+line 7 4 8 4
+line 13 4 14 4
+pencil 17 4
+pencil 2 5
+line 7 5 8 5
+line 13 5 14 5
+pencil 17 5
+line 3 6 6 6
+line 9 6 12 6
+pencil 14 6
+pencil 17 6
+pencil 2 7
+pencil 5 7
+line 15 7 16 7
+pencil 2 8
+pencil 5 8
+line 15 8 16 8
+pencil 2 9
+pencil 5 9
+pencil 14 9
+pencil 17 9
+pencil 2 10
+pencil 5 10
+pencil 14 10
+pencil 17 10
+line 3 11 4 11
+pencil 14 11
+pencil 17 11
+line 3 12 4 12
+pencil 14 12
+pencil 17 12
+pencil 2 13
+pencil 5 13
+line 7 13 10 13
+line 13 13 16 13
+pencil 2 14
+line 5 14 6 14
+line 11 14 12 14
+line 15 14 16 14
+pencil 2 15
+line 5 15 6 15
+line 11 15 12 15
+pencil 17 15
+line 3 16 4 16
+line 7 16 10 16
+line 13 16 16 16

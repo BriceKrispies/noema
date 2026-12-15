@@ -1,0 +1,88 @@
+size 20 20            # ellipse, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+line 9 5 10 5
+line 6 6 13 6
+line 5 7 6 7
+line 14 7 15 7
+line 4 8 5 8
+pencil 15 8
+pencil 4 9
+pencil 16 9
+pencil 4 10
+pencil 16 10
+pencil 4 11
+line 15 11 16 11
+pencil 5 12
+line 14 12 15 12
+line 5 13 6 13
+line 13 13 15 13
+line 7 14 13 14
+pencil 10 15
+swatch 6
+line 9 4 10 4
+line 6 5 8 5
+line 11 5 13 5
+line 4 6 5 6
+line 14 6 15 6
+pencil 4 7
+pencil 13 7
+pencil 3 8
+pencil 14 8
+pencil 16 8
+pencil 3 9
+pencil 15 9
+pencil 3 10
+pencil 15 10
+pencil 3 11
+pencil 5 11
+pencil 14 11
+pencil 4 12
+pencil 6 12
+pencil 13 12
+pencil 4 13
+line 7 13 12 13
+pencil 6 14
+pencil 9 15
+swatch 1
+line 9 3 10 3
+line 6 4 8 4
+line 11 4 13 4
+line 4 5 5 5
+line 14 5 15 5
+pencil 3 6
+pencil 16 6
+pencil 3 7
+line 7 7 12 7
+pencil 16 7
+pencil 2 8
+pencil 6 8
+pencil 13 8
+pencil 17 8
+pencil 2 9
+pencil 5 9
+pencil 14 9
+pencil 17 9
+pencil 2 10
+pencil 5 10
+pencil 14 10
+pencil 17 10
+pencil 2 11
+pencil 6 11
+pencil 13 11
+pencil 17 11
+pencil 3 12
+line 7 12 12 12
+pencil 16 12
+pencil 3 13
+pencil 16 13
+line 4 14 5 14
+line 14 14 15 14
+line 6 15 8 15
+line 11 15 13 15
+line 9 16 10 16

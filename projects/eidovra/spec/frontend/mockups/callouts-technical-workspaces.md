@@ -64,14 +64,14 @@ The node library is a drawer of the graph panel (the Library button). Two sizes 
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Left group | 40, 56, 300, 1000 | 40, 56, 300, 688 | 40, 56, 200, 560 |
-| DOC group | 345, 56, 1230, 695 | 345, 56, 676, 383 | 245, 56, 550, 435 |
-| Viewport | 345, 80, 1230, 671 | 345, 80, 676, 359 | 245, 80, 550, 411 |
-| Generator graph, source and shader | 345, 756, 1230, 300 | 345, 444, 676, 300 | 245, 496, 550, 120 |
+| Left group | 48, 56, 300, 1000 | 48, 56, 300, 688 | 48, 56, 200, 560 |
+| DOC group | 353, 56, 1222, 695 | 353, 56, 668, 383 | 253, 56, 542, 435 |
+| Viewport | 353, 80, 1222, 671 | 353, 80, 668, 359 | 253, 80, 542, 411 |
+| Generator graph, source and shader | 353, 756, 1222, 300 | 353, 444, 668, 300 | 253, 496, 542, 120 |
 | Parameters, properties, bake | 1580, 56, 340, 520 | 1026, 56, 340, 520 | 800, 56, 200, 560 |
 | Inspector and debugger, performance, jobs, log | 1580, 581, 340, 475 | 1026, 581, 340, 163 | rail: 1000, 56, 24, 560 |
 
-Arithmetic: 1920×1080 centre width `1870 − 300 − 340 = 1230`; DOC height `995 − 300 = 695`; right groups 520 and `995 − 520 = 475`. 1366×768 centre width `1316 − 640 = 676`; DOC height `683 − 300 = 383` and the viewport 359 is above the 320 floor, so no step applies; the right first group is `clamp(520, 120, 563) = 520` and the second is `683 − 520 = 163`. 1024×640 equals the shipped arrangement of `workspaces/procedural-synthesis.md` section 2.
+Arithmetic: 1920×1080 centre width `1862 − 300 − 340 = 1222`; DOC height `995 − 300 = 695`; right groups 520 and `995 − 520 = 475`. 1366×768 centre width `1308 − 640 = 668`; DOC height `683 − 300 = 383` and the viewport 359 is above the 320 floor, so no step applies; the right first group is `clamp(520, 120, 563) = 520` and the second is `683 − 520 = 163`. 1024×640 equals the shipped arrangement of `workspaces/procedural-synthesis.md` section 2.
 
 Differences in content: the graph shows live node previews, an exposed-parameter pin, a probe on a wire and a node group frame; the tool-options bar adds Time, Loop: seamless and Live preview; the viewport has a frame scrubber over the output; Generation parameters shows the exposed parameters, Variations and the Conflicts with manual edits section; the Graph inspector and debugger lists intermediate outputs per node with cost and cache state, Step, Run to node and a breakpoint.
 
@@ -93,14 +93,14 @@ The Document viewport shows two viewports side by side (Layout: 2-up): the 3D vi
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Hierarchy and assets | 40, 56, 300, 460 | 40, 56, 300, 460 | 64, 56, 200, 560 |
-| Materials and modifiers | 40, 521, 300, 535 | 40, 521, 300, 223 | rail: 40, 56, 24, 560 |
-| DOC group | 345, 56, 1230, 695 | 345, 56, 676, 383 | 269, 56, 526, 435 |
-| Viewport | 345, 80, 1230, 671 | 345, 80, 676, 359 | 269, 80, 526, 411 |
-| Directional sprites, timeline, log | 345, 756, 1230, 300 | 345, 444, 676, 300 | 269, 496, 526, 120 |
+| Hierarchy and assets | 48, 56, 300, 460 | 48, 56, 300, 460 | 72, 56, 200, 560 |
+| Materials and modifiers | 48, 521, 300, 535 | 48, 521, 300, 223 | rail: 48, 56, 24, 560 |
+| DOC group | 353, 56, 1222, 695 | 353, 56, 668, 383 | 277, 56, 518, 435 |
+| Viewport | 353, 80, 1222, 671 | 353, 80, 668, 359 | 277, 80, 518, 411 |
+| Directional sprites, timeline, log | 353, 756, 1222, 300 | 353, 444, 668, 300 | 277, 496, 518, 120 |
 | Properties, transform, camera presets | 1580, 56, 340, 480 | 1026, 56, 340, 480 | 800, 56, 200, 560 |
 | Render bindings, lights, preview | 1580, 541, 340, 515 | 1026, 541, 340, 203 | rail: 1000, 56, 24, 560 |
 
-Arithmetic: 1920×1080 centre width `1870 − 300 − 340 = 1230`; DOC height `995 − 300 = 695`; left groups 460 and `995 − 460 = 535`; right groups 480 and `995 − 480 = 515`. 1366×768 centre width `1316 − 640 = 676`; DOC height `683 − 300 = 383` and viewport 359 (above the floor); left first group `clamp(460, 120, 563) = 460`, second `683 − 460 = 223`; right first group 480, second `683 − 480 = 203`. 1024×640: both docks hold two groups, so `RL = RR = 24`; centre width `984 − 24 − 200 − 5 − 5 − 200 − 24 = 526`; DOC height `560 − 120 − 5 = 435`; splitters x 264 to 269, x 795 to 800, y 491 to 496.
+Arithmetic: 1920×1080 centre width `1862 − 300 − 340 = 1222`; DOC height `995 − 300 = 695`; left groups 460 and `995 − 460 = 535`; right groups 480 and `995 − 480 = 515`. 1366×768 centre width `1308 − 640 = 668`; DOC height `683 − 300 = 383` and viewport 359 (above the floor); left first group `clamp(460, 120, 563) = 460`, second `683 − 460 = 223`; right first group 480, second `683 − 480 = 203`. 1024×640: both docks hold two groups, so `RL = RR = 24`; centre width `976 − 24 − 200 − 5 − 5 − 200 − 24 = 518`; DOC height `560 − 120 − 5 = 435`; splitters x 272 to 277, x 795 to 800, y 491 to 496.
 
 Callouts: 1 Pixel preview toggle and bake. 2 Tool strip (select, transform gizmos, camera, measure). 3 Scene hierarchy with source link and version. 4 Material channel list. 5 Viewport layout and view presets (Iso 2:1). 6 Directional sprites set presets (4, 8, custom). 7 Direction cells with the selected direction. 8 Camera properties and presets. 9 Render bindings settings (resolution, palette lock, shading bands, dither, outline, bake target). 10 Status bar.

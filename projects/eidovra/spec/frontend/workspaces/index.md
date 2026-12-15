@@ -150,11 +150,11 @@ Each step below has its own condition. A step applies whenever its condition hol
 | 1. Side docks narrow | `W` compact | Every side dock is 200 points wide (its minimum), regardless of its template width |
 | 2. Secondary groups become rails | `W` compact | In each side dock, every tab group that is not the first group becomes a 24-point icon rail at the dock's outer edge, outside the 200-point dock width (the window edge for the left dock, the right edge for the right dock); the first group takes the full height of the dock. The rail's panel opens as an overlay of the dock width (section 18) |
 | 3. Bottom docks shrink | `H` minimal, or the viewport would be below 320 points high with the bottom docks at their template heights | Every bottom dock of a fixed size (the group below the Document group in the centre column) is 120 points high (`BOTTOM_DOCK_MIN_H`); a fitted bottom dock (`SecondFit`, ADR-1648) is already its content's height and shrinks to 120 only when the viewport would otherwise be below 320 points |
-| 4. Tool labels hide | `W` compact | The left tool strip (40 points) keeps its icons; the chord shows as a tooltip only |
+| 4. Tool labels hide | `W` compact | The left tool strip (48 points) keeps its icons; the chord shows as a tooltip only |
 
 Consequences, which every workspace document follows:
 
-- `W` standard or wide and `H` short or tall: **no step applies**, except the floor rule of step 3 when it triggers. The arrangement is the default tree evaluated on the work area of that window size. 1366×768 is in this class: its arrangement is `preset(id)` allocated by `docking.md` section 5.2 on the 1326×688 work area, with no override (and with step 3 only where the floor rule fires).
+- `W` standard or wide and `H` short or tall: **no step applies**, except the floor rule of step 3 when it triggers. The arrangement is the default tree evaluated on the work area of that window size. 1366×768 is in this class: its arrangement is `preset(id)` allocated by `docking.md` section 5.2 on the 1318×688 work area, with no override (and with step 3 only where the floor rule fires).
 - The **viewport** is the body of the Document group, that is the group rectangle minus its `tab_strip_h` (24-point) tab strip (`workspaces-presets.md` section 2.0). The floor rule of step 3 is evaluated on `preset(id)` at its template heights: if the viewport would be shorter than 320 points, step 3 applies even at a short or tall height. The animation workspace at 1366×768 is the only case (section 2 of `animation.md`).
 - `H` minimal applies step 3 only. `W` compact applies steps 1, 2 and 4. At 1024×640 (both compact and minimal), steps 1 to 4 all apply.
 - Rectangle derivation for a collapsed workspace: first the side docks take 200 points and any rail takes 24 points outside its dock, then the middle column takes the remaining width minus the splitters, then bottom docks take 120 points. Each workspace document shows the result as a table.
@@ -167,22 +167,22 @@ Split geometry is the allocation of `application-shell/docking.md` section 5.2, 
 
 The fixed sizes of the notation are exact points: `FirstFixed` and `SecondFixed` of `docking.md` section 1 (decision D-2, section 21; ADR-0998).
 
-Work area (the reference metric set `REF_MENU_BAR_H` 24, `REF_CONTEXT_BAR_H` 32, `REF_STATUS_BAR_H` 24 and `REF_TAB_STRIP_H` 24 of `application-shell/types.md` section 9.1a, the single source): the window minus the left tool strip (`TOOL_STRIP_W` 40), the menu bar (`REF_MENU_BAR_H` 24), the tool-options bar (`REF_CONTEXT_BAR_H` 32) and the status bar (`REF_STATUS_BAR_H` 24), so the work area of a window `W × H` is `(W − 40) × (H − 80)` (`work_area_ref` of types.md section 9.1a) and its origin is `(40, 56)`:
+Work area (the reference metric set `REF_MENU_BAR_H` 24, `REF_CONTEXT_BAR_H` 32, `REF_STATUS_BAR_H` 24 and `REF_TAB_STRIP_H` 24 of `application-shell/types.md` section 9.1a, the single source): the window minus the left tool strip (`TOOL_STRIP_W` 48), the menu bar (`REF_MENU_BAR_H` 24), the tool-options bar (`REF_CONTEXT_BAR_H` 32) and the status bar (`REF_STATUS_BAR_H` 24), so the work area of a window `W × H` is `(W − 48) × (H − 80)` (`work_area_ref` of types.md section 9.1a) and its origin is `(48, 56)`:
 
 | Window | Work area `x`, `y` ranges | Width × height |
 |---|---|---|
-| 1920×1080 | `x ∈ [40, 1920)`, `y ∈ [56, 1056)` | 1880 × 1000 |
-| 1366×768 | `x ∈ [40, 1366)`, `y ∈ [56, 744)` | 1326 × 688 |
-| 1024×640 (minimum) | `x ∈ [40, 1024)`, `y ∈ [56, 616)` | 984 × 560 |
+| 1920×1080 | `x ∈ [48, 1920)`, `y ∈ [56, 1056)` | 1872 × 1000 |
+| 1366×768 | `x ∈ [48, 1366)`, `y ∈ [56, 744)` | 1318 × 688 |
+| 1024×640 (minimum) | `x ∈ [48, 1024)`, `y ∈ [56, 616)` | 976 × 560 |
 Dock sizes are fixed points, so no tree changes with density. At any density other than the reference set the bars differ by at most 2, 4 and 2 points and the work area by at most 8 points of height (types.md section 9.1a); the tables of this area use the reference set only, as `AC-UI-050.4` of the shell does.
 Dock sizes are fixed points, so no tree changes with density; at Standard density the bars are 26, 32 and 24 points and the work area is 8 points shorter (types.md section 9.1a).
 
 **Common derivation of every rectangle table.** Every `preset(id)` has the form `H[a=A, b=*](Left, H[a=*, b=B](Centre, Right))`, where `Centre` is `V[a=*, b=b](DOC, Bottom)` and the Left and Right docks are one tab group or `V[a=N, b=*]` of two groups. With `W` the window width, `Hh` the work-area height (1000 or 688) and `L1` the first group of a stacked dock:
 
-- Left dock: `x = 40`, `width = A`. Right dock: `x = W − B`, `width = B`. Centre: `x = A + 45`, `width = W − 50 − A − B` (that is `1870 − A − B` at 1920 and `1316 − A − B` at 1366).
+- Left dock: `x = 48`, `width = A`. Right dock: `x = W − B`, `width = B`. Centre: `x = A + 53`, `width = W − 58 − A − B` (that is `1862 − A − B` at 1920 and `1308 − A − B` at 1366).
 - Centre column: the DOC group is `y = 56`, `height = Hh − 5 − b`; the Bottom group is `y = 56 + (Hh − 5 − b) + 5`, `height = b`. The viewport is the DOC group below its 24-point tab strip: `y + 24`, `height − 24`.
 - A stacked dock: its first group is `y = 56`, `height = min(N, Hh − 5 − 120)`; its second group is `y = 56 + first + 5`, `height = Hh − 5 − first`.
-- At 1024×640 the steps of section 10 replace these formulas. `RL` is 24 when the Left dock holds two groups and 0 otherwise, and `RR` likewise for the Right dock. The left rail is `x = 40`, `width = 24`; the Left dock is `x = 40 + RL`, `width = 200`; the Centre is `x = 245 + RL`, `width = 574 − RL − RR`; the Right dock is `x = 824 − RR`, `width = 200`; the right rail is `x = 1024 − RR`, `width = 24`. Rails and first groups are 560 high. The DOC group is 435 high (`560 − 120 − 5`), the viewport 411 high, and the Bottom group is `y = 496`, 120 high. The 480×320 floor holds in every case (the narrowest viewport is 526 × 411).
+- At 1024×640 the steps of section 10 replace these formulas. `RL` is 24 when the Left dock holds two groups and 0 otherwise, and `RR` likewise for the Right dock. The left rail is `x = 48`, `width = 24`; the Left dock is `x = 48 + RL`, `width = 200`; the Centre is `x = 253 + RL`, `width = 566 − RL − RR`; the Right dock is `x = 824 − RR`, `width = 200`; the right rail is `x = 1024 − RR`, `width = 24`. Rails and first groups are 560 high. The DOC group is 435 high (`560 − 120 − 5`), the viewport 411 high, and the Bottom group is `y = 496`, 120 high. The 480×320 floor holds in every case (the narrowest viewport is 518 × 411).
 
 A rectangle spans from its `x` to `x + width` exclusive, and the 5-point splitter lies between two rectangles and belongs to neither. Every rectangle in every workspace document is an integer rectangle and is compared with tolerance 0 (section 20 and [criteria.md](criteria.md), AC-UI-651.2).
 
@@ -241,7 +241,7 @@ Shell metrics used by every workspace. Each value is read by name from the shell
 | Menu bar height | 24 | `REF_MENU_BAR_H` (`ShellMetrics::menu_bar_h` at Compact) |
 | Tool-options bar height | 32 | `REF_CONTEXT_BAR_H` (`ShellMetrics::context_bar_h` at Standard) |
 | Status bar height | 24 | `REF_STATUS_BAR_H` (`ShellMetrics::status_bar_h` at Standard) |
-| Left tool strip width | 40 | `TOOL_STRIP_W` |
+| Left tool strip width | 48 | `TOOL_STRIP_W` |
 | Tab strip height | 24 | `REF_TAB_STRIP_H` (`ShellMetrics::tab_strip_h`) |
 | Icon rail width (collapsed secondary group) | 24 | `COLLAPSED_STRIP_W` |
 | Side dock minimum width | 200 | `SIDE_DOCK_MIN_W` |

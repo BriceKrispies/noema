@@ -16,20 +16,20 @@ The concepts of brief section 9 map to panels as follows, one panel per concept:
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(export_compilation)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(export_compilation)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Document hierarchy and asset browser | 40, 56, 300, 1000 | 40, 56, 300, 688 | 40, 56, 200, 560 |
-| DOC group | 345, 56, 1210, 715 | 345, 56, 656, 403 | 245, 56, 550, 435 |
-| Viewport | 345, 80, 1210, 691 | 345, 80, 656, 379 | 245, 80, 550, 411 |
-| Loss report, jobs and performance | 345, 776, 1210, 280 | 345, 464, 656, 280 | 245, 496, 550, 120 |
+| Document hierarchy and asset browser | 48, 56, 300, 1000 | 48, 56, 300, 688 | 48, 56, 200, 560 |
+| DOC group | 353, 56, 1202, 715 | 353, 56, 648, 403 | 253, 56, 542, 435 |
+| Viewport | 353, 80, 1202, 691 | 353, 80, 648, 379 | 253, 80, 542, 411 |
+| Loss report, jobs and performance | 353, 776, 1202, 280 | 353, 464, 648, 280 | 253, 496, 542, 120 |
 | Export panel (profiles, sources, targets, settings, package, validate) | 1560, 56, 360, 520 | 1006, 56, 360, 520 | 800, 56, 200, 560 |
 | Pipelines and log | 1560, 581, 360, 475 | 1006, 581, 360, 163 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 300 − 360 = 1210`; DOC height `995 − 280 = 715`; right groups 520 and `995 − 520 = 475`.
-- 1366×768: no collapse step. Centre width `1316 − 660 = 656`; DOC height `683 − 280 = 403`; right groups 520 and `683 − 520 = 163`. No clamp applies (`520 ≤ 683 − 120 = 563`).
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the pipelines group becomes the 24-point rail outside the 200-point right dock. Centre width `984 − 200 − 5 − 5 − 200 − 24 = 550`; DOC height `560 − 120 − 5 = 435`. Splitters: x 240 to 245, x 795 to 800, y 491 to 496. The viewport is 550 × 411, above the floor.
+- 1920×1080: centre width `1862 − 300 − 360 = 1202`; DOC height `995 − 280 = 715`; right groups 520 and `995 − 520 = 475`.
+- 1366×768: no collapse step. Centre width `1308 − 660 = 648`; DOC height `683 − 280 = 403`; right groups 520 and `683 − 520 = 163`. No clamp applies (`520 ≤ 683 − 120 = 563`).
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the pipelines group becomes the 24-point rail outside the 200-point right dock. Centre width `976 − 200 − 5 − 5 − 200 − 24 = 542`; DOC height `560 − 120 − 5 = 435`. Splitters: x 248 to 253, x 795 to 800, y 491 to 496. The viewport is 542 × 411, above the floor.
 
 ## 3. Toolbar contents
 
@@ -177,7 +177,7 @@ The collapse rules are those of index section 10. The rectangles of section 2 ap
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("export_compilation")].
 do := [open_workspace("ws.export_compilation")].
-expect := [region_rect("left_dock", 1920, 1080) == rect(40, 56, 300, 1000), region_rect("left_dock", 1366, 768) == rect(40, 56, 300, 688), region_rect("left_dock", 1024, 640) == rect(40, 56, 200, 560), region_rect("doc_group", 1920, 1080) == rect(345, 56, 1210, 715), region_rect("doc_group", 1366, 768) == rect(345, 56, 656, 403), region_rect("doc_group", 1024, 640) == rect(245, 56, 550, 435), region_rect("viewport", 1920, 1080) == rect(345, 80, 1210, 691), region_rect("viewport", 1366, 768) == rect(345, 80, 656, 379), region_rect("viewport", 1024, 640) == rect(245, 80, 550, 411), region_rect("loss_jobs_performance", 1920, 1080) == rect(345, 776, 1210, 280), region_rect("loss_jobs_performance", 1366, 768) == rect(345, 464, 656, 280), region_rect("loss_jobs_performance", 1024, 640) == rect(245, 496, 550, 120), region_rect("export_panel", 1920, 1080) == rect(1560, 56, 360, 520), region_rect("export_panel", 1366, 768) == rect(1006, 56, 360, 520), region_rect("export_panel", 1024, 640) == rect(800, 56, 200, 560), region_rect("pipelines_log", 1920, 1080) == rect(1560, 581, 360, 475), region_rect("pipelines_log", 1366, 768) == rect(1006, 581, 360, 163), region_rect("pipelines_log", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("left_dock", 1920, 1080) == rect(48, 56, 300, 1000), region_rect("left_dock", 1366, 768) == rect(48, 56, 300, 688), region_rect("left_dock", 1024, 640) == rect(48, 56, 200, 560), region_rect("doc_group", 1920, 1080) == rect(353, 56, 1202, 715), region_rect("doc_group", 1366, 768) == rect(353, 56, 648, 403), region_rect("doc_group", 1024, 640) == rect(253, 56, 542, 435), region_rect("viewport", 1920, 1080) == rect(353, 80, 1202, 691), region_rect("viewport", 1366, 768) == rect(353, 80, 648, 379), region_rect("viewport", 1024, 640) == rect(253, 80, 542, 411), region_rect("loss_jobs_performance", 1920, 1080) == rect(353, 776, 1202, 280), region_rect("loss_jobs_performance", 1366, 768) == rect(353, 464, 648, 280), region_rect("loss_jobs_performance", 1024, 640) == rect(253, 496, 542, 120), region_rect("export_panel", 1920, 1080) == rect(1560, 56, 360, 520), region_rect("export_panel", 1366, 768) == rect(1006, 56, 360, 520), region_rect("export_panel", 1024, 640) == rect(800, 56, 200, 560), region_rect("pipelines_log", 1920, 1080) == rect(1560, 581, 360, 475), region_rect("pipelines_log", 1366, 768) == rect(1006, 581, 360, 163), region_rect("pipelines_log", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-760.2 — Golden

@@ -16,20 +16,20 @@ The job state and progress are always in the status bar (section 3); `ui:panel.j
 
 ### Rectangles (points; x, y, width, height)
 
-Derived by `index.md` section 11 from `preset(procedural_synthesis)` and the reference work areas 1880×1000, 1326×688 and 984×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
+Derived by `index.md` section 11 from `preset(procedural_synthesis)` and the reference work areas 1872×1000, 1318×688 and 976×560 (`application-shell/types.md` section 9.1a). The DOC group includes its 24-point document tab strip; the viewport is its body.
 
 | Region | 1920×1080 | 1366×768 | 1024×640 (steps 1 to 4) |
 |---|---|---|---|
-| Project explorer and asset browser | 40, 56, 300, 1000 | 40, 56, 300, 688 | 40, 56, 200, 560 |
-| DOC group | 345, 56, 1230, 695 | 345, 56, 676, 383 | 245, 56, 550, 435 |
-| Viewport | 345, 80, 1230, 671 | 345, 80, 676, 359 | 245, 80, 550, 411 |
-| Generator graph, source and shader | 345, 756, 1230, 300 | 345, 444, 676, 300 | 245, 496, 550, 120 |
+| Project explorer and asset browser | 48, 56, 300, 1000 | 48, 56, 300, 688 | 48, 56, 200, 560 |
+| DOC group | 353, 56, 1222, 695 | 353, 56, 668, 383 | 253, 56, 542, 435 |
+| Viewport | 353, 80, 1222, 671 | 353, 80, 668, 359 | 253, 80, 542, 411 |
+| Generator graph, source and shader | 353, 756, 1222, 300 | 353, 444, 668, 300 | 253, 496, 542, 120 |
 | Generation parameters, properties and bake | 1580, 56, 340, 520 | 1026, 56, 340, 520 | 800, 56, 200, 560 |
 | Graph inspector, performance, jobs and log | 1580, 581, 340, 475 | 1026, 581, 340, 163 | rail: 1000, 56, 24, 560 |
 
-- 1920×1080: centre width `1870 − 300 − 340 = 1230`; DOC height `995 − 300 = 695`; right groups 520 and `995 − 520 = 475`.
-- 1366×768: no collapse step. Centre width `1316 − 640 = 676`; DOC height `683 − 300 = 383`, so the viewport is 359 high, above the 320-point floor and the floor rule of `index.md` section 10 does not fire. The right dock's first group is `clamp(520, 120, 563) = 520` (`docking.md` section 5.2) and the lower group is `683 − 520 = 163` high.
-- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `984 − 200 − 5 − 5 − 200 − 24 = 550`; DOC height `560 − 120 − 5 = 435`. Splitters: x 240 to 245, x 795 to 800, y 491 to 496. The viewport is 550 × 411, above the floor.
+- 1920×1080: centre width `1862 − 300 − 340 = 1222`; DOC height `995 − 300 = 695`; right groups 520 and `995 − 520 = 475`.
+- 1366×768: no collapse step. Centre width `1308 − 640 = 668`; DOC height `683 − 300 = 383`, so the viewport is 359 high, above the 320-point floor and the floor rule of `index.md` section 10 does not fire. The right dock's first group is `clamp(520, 120, 563) = 520` (`docking.md` section 5.2) and the lower group is `683 − 520 = 163` high.
+- 1024×640: `W` compact applies steps 1, 2 and 4 and `H` minimal applies step 3. The left dock has one group and no rail; the lower right group becomes the 24-point rail outside the 200-point right dock. Centre width `976 − 200 − 5 − 5 − 200 − 24 = 542`; DOC height `560 − 120 − 5 = 435`. Splitters: x 248 to 253, x 795 to 800, y 491 to 496. The viewport is 542 × 411, above the floor.
 
 ## 3. Toolbar contents
 
@@ -166,7 +166,7 @@ The collapse rules are those of index section 10. The rectangles of section 2 ap
 kind := ui_interaction.
 given := [window(1920, 1080), window(1366, 768), window(1024, 640), preset("procedural_synthesis")].
 do := [open_workspace("ws.procedural_synthesis")].
-expect := [region_rect("project_explorer_and_asset_browser", 1920, 1080) == rect(40, 56, 300, 1000), region_rect("project_explorer_and_asset_browser", 1366, 768) == rect(40, 56, 300, 688), region_rect("project_explorer_and_asset_browser", 1024, 640) == rect(40, 56, 200, 560), region_rect("doc_group", 1920, 1080) == rect(345, 56, 1230, 695), region_rect("doc_group", 1366, 768) == rect(345, 56, 676, 383), region_rect("doc_group", 1024, 640) == rect(245, 56, 550, 435), region_rect("viewport", 1920, 1080) == rect(345, 80, 1230, 671), region_rect("viewport", 1366, 768) == rect(345, 80, 676, 359), region_rect("viewport", 1024, 640) == rect(245, 80, 550, 411), region_rect("generator_graph_and_source", 1920, 1080) == rect(345, 756, 1230, 300), region_rect("generator_graph_and_source", 1366, 768) == rect(345, 444, 676, 300), region_rect("generator_graph_and_source", 1024, 640) == rect(245, 496, 550, 120), region_rect("generation_parameters_and_properties", 1920, 1080) == rect(1580, 56, 340, 520), region_rect("generation_parameters_and_properties", 1366, 768) == rect(1026, 56, 340, 520), region_rect("generation_parameters_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("performance_and_diagnostics", 1920, 1080) == rect(1580, 581, 340, 475), region_rect("performance_and_diagnostics", 1366, 768) == rect(1026, 581, 340, 163), region_rect("performance_and_diagnostics", 1024, 640) == rect(1000, 56, 24, 560)].
+expect := [region_rect("project_explorer_and_asset_browser", 1920, 1080) == rect(48, 56, 300, 1000), region_rect("project_explorer_and_asset_browser", 1366, 768) == rect(48, 56, 300, 688), region_rect("project_explorer_and_asset_browser", 1024, 640) == rect(48, 56, 200, 560), region_rect("doc_group", 1920, 1080) == rect(353, 56, 1222, 695), region_rect("doc_group", 1366, 768) == rect(353, 56, 668, 383), region_rect("doc_group", 1024, 640) == rect(253, 56, 542, 435), region_rect("viewport", 1920, 1080) == rect(353, 80, 1222, 671), region_rect("viewport", 1366, 768) == rect(353, 80, 668, 359), region_rect("viewport", 1024, 640) == rect(253, 80, 542, 411), region_rect("generator_graph_and_source", 1920, 1080) == rect(353, 756, 1222, 300), region_rect("generator_graph_and_source", 1366, 768) == rect(353, 444, 668, 300), region_rect("generator_graph_and_source", 1024, 640) == rect(253, 496, 542, 120), region_rect("generation_parameters_and_properties", 1920, 1080) == rect(1580, 56, 340, 520), region_rect("generation_parameters_and_properties", 1366, 768) == rect(1026, 56, 340, 520), region_rect("generation_parameters_and_properties", 1024, 640) == rect(800, 56, 200, 560), region_rect("performance_and_diagnostics", 1920, 1080) == rect(1580, 581, 340, 475), region_rect("performance_and_diagnostics", 1366, 768) == rect(1026, 581, 340, 163), region_rect("performance_and_diagnostics", 1024, 640) == rect(1000, 56, 24, 560)].
 ```
 
 #### AC-UI-670.2 — Golden

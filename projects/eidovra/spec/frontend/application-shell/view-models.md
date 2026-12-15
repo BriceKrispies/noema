@@ -163,11 +163,11 @@ view.dock(State, W, H) :=
                       view.group(State, W, H, 3)), view.group(State, W, H, 4)).
 ```
 
-**`view_tool_strip` (WG-6729, WG-6851).** `view.tool_strip(State)` is the strip surface (`sunken`, 40 points wide, from the top of the work area to the status bar) and, for each of the 24 slots of
-`workspaces/pixel-edit.md` section 3 in order, a fill and a `GlyphButton` of `ds.control_slot_h` (24) points at `x = (40 - 24) / 2`, then one more node, a 1-point `divider` border, for slot 20 (Tile
+**`view_tool_strip` (WG-6729, WG-6851).** `view.tool_strip(State)` is the strip surface (`sunken`, 48 points wide, from the top of the work area to the status bar) and, for each of the 24 slots of
+`workspaces/pixel-edit.md` section 3 in order, a fill and a `FaceButton` of `ws.pixel_edit.tool_button` (32) points wide and `ws.pixel_edit.tool_h(H)` high (32 when the strip fits, ADR-1650) at `x = (48 - 32) / 2 = 8`, then one more node, a 1-point `divider` border, for slot 20 (Tile
 draw) when it is disabled (every other slot has its own tool, ADR-1552). The fill of a slot is `selection_bg` for the selected slot, `disabled_bg` for a disabled slot and `control_fill` otherwise (`color.md` section 3);
-the `GlyphButton` is enabled as `ws.pixel_edit.slot_enabled` says and selected as the slot is the active slot, its id is `100 + slot`, its accessible label the tool name (`pixel-edit.md` section 15) and its glyph the icon of the slot
-(`ws.pixel_edit.slot_glyph`, `design-system/icons.md` section 7.2) centred in the 24 point button by `ds.glyph.padded`, so that each cell is one point and the host draws it in the palette of the theme and the state of the button (ADR-1180, ADR-1551).
+the button is enabled as `ws.pixel_edit.slot_enabled` says and selected as the slot is the active slot, its id is `100 + slot`, its accessible label the tool name (`pixel-edit.md` section 15) and its glyph the 20 x 20 icon of the slot
+(`ws.pixel_edit.slot_glyph20`, `design-system/icons.md` section 7.5, drawn for the strip and not scaled from the 16 x 16 glyph) centred in the button by the host, so that each cell is one point and the host draws it in the palette of the theme and the state of the button (ADR-1180, ADR-1551, ADR-1650).
 `view.tool_selected(State, K)` is the one definition of "slot `K` is shown selected" and `view.tool_button_selected(State, H, K)` reads it back from the button node, which is what AC-UI-661.2 checks. The slot positions are `ws.pixel_edit.tool_slot_y` (`pixel-edit.md` section 3).
 
 The 24 padded glyphs are the constant `view.tool_glyphs`, one per slot: a definition with no parameters is evaluated once by the host that runs it (Noema, `docs/design/emitted-constants-and-small-ints.md`), so a frame does not pad a glyph again (WG-6865: padding 23 glyphs per frame was most of a 120 ms `app.view`).
@@ -180,7 +180,7 @@ view.tool_serial(K) :=
 
 def view.tool_faces :: array(ui.face).
 view.tool_faces :=
-    array.tabulate(24, K, view.face_icon(view.pic(str.concat("ui:tool.", view.tool_serial(K)), ds.glyph.of(ws.pixel_edit.slot_glyph(K))),
+    array.tabulate(24, K, view.face_icon(view.pic(str.concat("ui:tool.", view.tool_serial(K)), ds.glyph.of20(ws.pixel_edit.slot_glyph20(K))),
                                          theme.dark.text_primary, NoTrail())).
 
 def view.tool_selected :: app_state -> int -> bool.
@@ -191,9 +191,9 @@ view.tool_node(State, H, I) :=
     T is ds.theme_id(State),
     P is I - 1,
     K is array.at(ws.pixel_edit.strip_order, max(0, P)),
-    X is (shell.tool_strip_w - ds.control_slot_h) / 2,
+    X is (shell.tool_strip_w - ws.pixel_edit.tool_button) / 2,
     ( I == 0 -> Panel(Rect(0, shell.work_y, shell.tool_strip_w, shell.work_h(H)), theme.sunken(T), theme.sunken(T), 0.0, 0)
-    ; FaceButton(At(Name("tool"), KeyText(view.tool_serial(K)), Radio(), 100 + K), Rect(X, ws.pixel_edit.tool_slot_y(H, P), ds.control_slot_h, ds.control_slot_h), ws.pixel_edit.tool_label(K),
+    ; FaceButton(At(Name("tool"), KeyText(view.tool_serial(K)), Radio(), 100 + K), Rect(X, ws.pixel_edit.tool_slot_y(H, P), ws.pixel_edit.tool_button, ws.pixel_edit.tool_h(H)), ws.pixel_edit.tool_label(K),
                  array.at(view.tool_faces, K), ws.pixel_edit.slot_enabled(State, K), view.tool_selected(State, K),
                  help.tip(100 + K), help.text(100 + K)) ).
 

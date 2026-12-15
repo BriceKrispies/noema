@@ -1,0 +1,95 @@
+size 20 20            # select_by_color, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 3
+line 6 5 8 5
+pencil 13 5
+line 4 6 5 6
+pencil 8 6
+line 13 6 15 6
+pencil 4 7
+pencil 16 7
+line 3 8 4 8
+line 9 8 11 8
+pencil 16 8
+line 3 9 5 9
+line 8 9 11 9
+line 16 9 17 9
+line 3 10 17 10
+line 3 11 4 11
+line 8 11 17 11
+pencil 4 12
+line 8 12 16 12
+line 4 13 10 13
+line 15 13 16 13
+line 5 14 9 14
+pencil 15 14
+line 7 15 9 15
+swatch 5
+line 6 6 7 6
+line 5 7 8 7
+line 5 8 8 8
+line 6 9 7 9
+swatch 4
+line 9 5 12 5
+line 9 6 12 6
+line 9 7 11 7
+line 5 11 7 11
+line 5 12 7 12
+swatch 6
+line 6 4 13 4
+line 4 5 5 5
+line 14 5 15 5
+pencil 3 6
+pencil 16 6
+pencil 3 7
+line 12 7 15 7
+pencil 2 8
+line 12 8 15 8
+pencil 17 8
+pencil 2 9
+line 12 9 15 9
+pencil 2 10
+pencil 2 11
+pencil 3 12
+pencil 3 13
+pencil 14 13
+pencil 4 14
+pencil 14 14
+pencil 6 15
+pencil 10 15
+swatch 1
+line 6 3 13 3
+line 4 4 5 4
+line 14 4 15 4
+pencil 3 5
+pencil 16 5
+pencil 2 6
+pencil 17 6
+pencil 2 7
+pencil 17 7
+pencil 1 8
+pencil 18 8
+pencil 1 9
+pencil 18 9
+pencil 1 10
+pencil 18 10
+pencil 1 11
+pencil 18 11
+pencil 2 12
+pencil 17 12
+pencil 2 13
+line 11 13 13 13
+pencil 17 13
+pencil 3 14
+pencil 10 14
+pencil 13 14
+pencil 16 14
+line 4 15 5 15
+pencil 11 15
+line 14 15 15 15
+line 6 16 10 16

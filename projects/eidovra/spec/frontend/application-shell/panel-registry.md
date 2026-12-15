@@ -390,7 +390,7 @@ ui.statusbar.mcp_text(State) :=
 ### 3.1 Tool strip
 
 One button per tool of `qry:tool.list` (PXL), in the order the list returns. Activating a button issues `cmd:tool.select`. Tooltip: tool name and
-its chord (ADR-0497 tool keys). The strip is `TOOL_STRIP_W = 40` points wide (window-and-chrome.md §7).
+its chord (ADR-0497 tool keys). The strip is `TOOL_STRIP_W = 48` points wide (window-and-chrome.md §7).
 
 ### 3.2 Context bar (`ui:toolbar.context`)
 

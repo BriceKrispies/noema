@@ -9,46 +9,46 @@
 <rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
 <g fill="#2F343C" stroke="#3A404A"><rect x="84" y="30" width="240" height="20"/><rect x="1100" y="30" width="170" height="20"/></g>
 <g fill="#E6E8EB"><text x="92" y="44">Agent: all sessions</text><text x="1110" y="44">Browser: paired</text></g>
-<!-- Tool strip 0 to 40, y 56 to 1056 -->
-<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
-<g fill="#2F343C"><rect x="8" y="64" width="24" height="24"/><rect x="8" y="96" width="24" height="24"/><rect x="8" y="128" width="24" height="24"/><rect x="8" y="160" width="24" height="24"/><rect x="8" y="192" width="24" height="24"/><rect x="8" y="224" width="24" height="24"/><rect x="8" y="256" width="24" height="24"/><rect x="8" y="296" width="24" height="24"/><rect x="8" y="328" width="24" height="24"/><rect x="8" y="360" width="24" height="24"/><rect x="8" y="392" width="24" height="24"/><rect x="8" y="424" width="24" height="24"/><rect x="8" y="456" width="24" height="24"/><rect x="8" y="488" width="24" height="24"/><rect x="8" y="520" width="24" height="24"/><rect x="8" y="552" width="24" height="24"/><rect x="8" y="584" width="24" height="24"/><rect x="8" y="616" width="24" height="24"/><rect x="8" y="648" width="24" height="24"/><rect x="8" y="688" width="24" height="24"/><rect x="8" y="720" width="24" height="24"/><rect x="8" y="752" width="24" height="24"/><rect x="8" y="784" width="24" height="24"/></g>
-<!-- Left group 40, 56, 340, 480: Agent sessions and MCP operations (MCP operations active) -->
-<rect x="40" y="56" width="340" height="480" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="57" width="338" height="23" fill="#2A2E35"/>
-<text x="52" y="73" fill="#A3A9B3">Agent sessions</text>
-<rect x="165" y="57" width="122" height="22" fill="#22252A"/><rect x="165" y="77" width="122" height="2" fill="#3D8BD9"/>
-<text x="177" y="73" fill="#E6E8EB">MCP operations</text>
-<text x="52" y="104" fill="#A3A9B3">session all  tool prefix  outcome  dry run</text>
-<text x="52" y="128" fill="#A3A9B3">redaction: secret fields shown as ***, no reveal</text>
-<text x="52" y="150" fill="#E6E8EB">ok   layer_create   12 ms</text>
-<text x="52" y="180" fill="#F2766B">refused   branch_promote   err:branch.not_fast_forward</text>
-<text x="52" y="210" fill="#F2766B">failed   export_write   err:export.destination_exists</text>
-<text x="52" y="240" fill="#A3A9B3">ok   sheet_arrange   41 ms</text>
-<!-- Left group 40, 541, 340, 515: Jobs and Log -->
-<rect x="40" y="541" width="340" height="515" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="542" width="338" height="23" fill="#2A2E35"/>
-<rect x="41" y="542" width="52" height="22" fill="#22252A"/><rect x="41" y="562" width="52" height="2" fill="#3D8BD9"/>
-<text x="52" y="558" fill="#E6E8EB">Jobs</text><text x="100" y="558" fill="#A3A9B3">Log</text>
-<text x="52" y="590" fill="#A3A9B3">no running jobs</text>
-<!-- DOC group 385, 56, 1170, 675: Viewport (comparison) -->
-<rect x="385" y="56" width="1170" height="675" fill="#16181C" stroke="#3A404A"/>
-<rect x="386" y="57" width="1168" height="23" fill="#2A2E35"/>
-<rect x="386" y="57" width="90" height="22" fill="#22252A"/><rect x="386" y="77" width="90" height="2" fill="#3D8BD9"/>
-<text x="398" y="73" fill="#E6E8EB">Viewport</text>
-<rect x="500" y="200" width="300" height="300" fill="#2F343C"/>
-<rect x="960" y="200" width="300" height="300" fill="#2F343C"/>
-<g fill="#6FA66B"><rect x="540" y="260" width="120" height="120"/></g>
-<g fill="#3E7B5C"><rect x="1000" y="260" width="120" height="120"/></g>
-<text x="500" y="530" fill="#A3A9B3">Before (expected head)</text><text x="960" y="530" fill="#A3A9B3">After (agent head)</text>
-<!-- Agent changes group 385, 736, 1170, 320 -->
-<rect x="385" y="736" width="1170" height="320" fill="#22252A" stroke="#3A404A"/>
-<rect x="386" y="737" width="1168" height="23" fill="#2A2E35"/>
-<rect x="386" y="737" width="185" height="22" fill="#22252A"/><rect x="386" y="757" width="185" height="2" fill="#3D8BD9"/>
-<text x="398" y="753" fill="#E6E8EB">Agent-generated changes</text>
-<text x="398" y="790" fill="#A3A9B3">expected head 7f3a   current head 7f3a   ancestor: yes</text>
-<rect x="400" y="980" width="120" height="24" fill="#2F343C" stroke="#3A404A"/>
-<text x="412" y="997" fill="#7A8190">Promote</text>
-<text x="540" y="997" fill="#A3A9B3">enabled only when the heads match</text>
+<!-- Tool strip 0 to 48, y 56 to 1056 -->
+<rect x="0" y="56" width="48" height="1000" fill="#16181C"/>
+<g fill="#2F343C"><rect x="8" y="64" width="32" height="32"/><rect x="8" y="104" width="32" height="32"/><rect x="8" y="144" width="32" height="32"/><rect x="8" y="184" width="32" height="32"/><rect x="8" y="224" width="32" height="32"/><rect x="8" y="264" width="32" height="32"/><rect x="8" y="304" width="32" height="32"/><rect x="8" y="344" width="32" height="32"/><rect x="8" y="384" width="32" height="32"/><rect x="8" y="424" width="32" height="32"/><rect x="8" y="464" width="32" height="32"/><rect x="8" y="504" width="32" height="32"/><rect x="8" y="544" width="32" height="32"/><rect x="8" y="584" width="32" height="32"/><rect x="8" y="624" width="32" height="32"/><rect x="8" y="664" width="32" height="32"/><rect x="8" y="704" width="32" height="32"/><rect x="8" y="744" width="32" height="32"/><rect x="8" y="784" width="32" height="32"/><rect x="8" y="864" width="32" height="32"/><rect x="8" y="864" width="32" height="32"/><rect x="8" y="944" width="32" height="32"/><rect x="8" y="944" width="32" height="32"/></g>
+<!-- Left group 48, 56, 340, 480: Agent sessions and MCP operations (MCP operations active) -->
+<rect x="48" y="56" width="340" height="480" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="57" width="338" height="23" fill="#2A2E35"/>
+<text x="60" y="73" fill="#A3A9B3">Agent sessions</text>
+<rect x="173" y="57" width="122" height="22" fill="#22252A"/><rect x="173" y="77" width="122" height="2" fill="#3D8BD9"/>
+<text x="185" y="73" fill="#E6E8EB">MCP operations</text>
+<text x="60" y="104" fill="#A3A9B3">session all  tool prefix  outcome  dry run</text>
+<text x="60" y="128" fill="#A3A9B3">redaction: secret fields shown as ***, no reveal</text>
+<text x="60" y="150" fill="#E6E8EB">ok   layer_create   12 ms</text>
+<text x="60" y="180" fill="#F2766B">refused   branch_promote   err:branch.not_fast_forward</text>
+<text x="60" y="210" fill="#F2766B">failed   export_write   err:export.destination_exists</text>
+<text x="60" y="240" fill="#A3A9B3">ok   sheet_arrange   41 ms</text>
+<!-- Left group 48, 541, 340, 515: Jobs and Log -->
+<rect x="48" y="541" width="340" height="515" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="542" width="338" height="23" fill="#2A2E35"/>
+<rect x="49" y="542" width="52" height="22" fill="#22252A"/><rect x="49" y="562" width="52" height="2" fill="#3D8BD9"/>
+<text x="60" y="558" fill="#E6E8EB">Jobs</text><text x="108" y="558" fill="#A3A9B3">Log</text>
+<text x="60" y="590" fill="#A3A9B3">no running jobs</text>
+<!-- DOC group 393, 56, 1162, 675: Viewport (comparison) -->
+<rect x="393" y="56" width="1162" height="675" fill="#16181C" stroke="#3A404A"/>
+<rect x="394" y="57" width="1160" height="23" fill="#2A2E35"/>
+<rect x="394" y="57" width="89.4" height="22" fill="#22252A"/><rect x="394" y="77" width="89.4" height="2" fill="#3D8BD9"/>
+<text x="405.9" y="73" fill="#E6E8EB">Viewport</text>
+<rect x="507.2" y="200" width="297.9" height="300" fill="#2F343C"/>
+<rect x="964.1" y="200" width="297.9" height="300" fill="#2F343C"/>
+<g fill="#6FA66B"><rect x="546.9" y="260" width="119.2" height="120"/></g>
+<g fill="#3E7B5C"><rect x="1003.8" y="260" width="119.2" height="120"/></g>
+<text x="507.2" y="530" fill="#A3A9B3">Before (expected head)</text><text x="964.1" y="530" fill="#A3A9B3">After (agent head)</text>
+<!-- Agent changes group 393, 736, 1162, 320 -->
+<rect x="393" y="736" width="1162" height="320" fill="#22252A" stroke="#3A404A"/>
+<rect x="394" y="737" width="1160" height="23" fill="#2A2E35"/>
+<rect x="394" y="737" width="183.7" height="22" fill="#22252A"/><rect x="394" y="757" width="183.7" height="2" fill="#3D8BD9"/>
+<text x="405.9" y="753" fill="#E6E8EB">Agent-generated changes</text>
+<text x="405.9" y="790" fill="#A3A9B3">expected head 7f3a   current head 7f3a   ancestor: yes</text>
+<rect x="407.9" y="980" width="119.2" height="24" fill="#2F343C" stroke="#3A404A"/>
+<text x="419.8" y="997" fill="#7A8190">Promote</text>
+<text x="546.9" y="997" fill="#A3A9B3">enabled only when the heads match</text>
 <!-- Right group 1560, 56, 360, 500: Revision history and Properties (Properties active) -->
 <rect x="1560" y="56" width="360" height="500" fill="#22252A" stroke="#3A404A"/>
 <rect x="1561" y="57" width="358" height="23" fill="#2A2E35"/>
@@ -68,13 +68,13 @@
 <!-- Callouts -->
 <g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
 <circle cx="340" cy="44" r="10" fill="#E0A23B"/><text x="340" y="48">1</text>
-<circle cx="372" cy="104" r="10" fill="#E0A23B"/><text x="372" y="108">2</text>
-<circle cx="300" cy="68" r="10" fill="#E0A23B"/><text x="300" y="72">3</text>
-<circle cx="372" cy="150" r="10" fill="#E0A23B"/><text x="372" y="154">4</text>
-<circle cx="372" cy="180" r="10" fill="#E0A23B"/><text x="372" y="184">5</text>
-<circle cx="372" cy="210" r="10" fill="#E0A23B"/><text x="372" y="214">6</text>
-<circle cx="560" cy="748" r="10" fill="#E0A23B"/><text x="560" y="752">7</text>
-<circle cx="540" cy="1001" r="10" fill="#E0A23B"/><text x="540" y="1005">8</text>
+<circle cx="380" cy="104" r="10" fill="#E0A23B"/><text x="380" y="108">2</text>
+<circle cx="308" cy="68" r="10" fill="#E0A23B"/><text x="308" y="72">3</text>
+<circle cx="380" cy="150" r="10" fill="#E0A23B"/><text x="380" y="154">4</text>
+<circle cx="380" cy="180" r="10" fill="#E0A23B"/><text x="380" y="184">5</text>
+<circle cx="380" cy="210" r="10" fill="#E0A23B"/><text x="380" y="214">6</text>
+<circle cx="566.8" cy="748" r="10" fill="#E0A23B"/><text x="566.8" y="752">7</text>
+<circle cx="546.9" cy="1001" r="10" fill="#E0A23B"/><text x="546.9" y="1005">8</text>
 <circle cx="1760" cy="68" r="10" fill="#E0A23B"/><text x="1760" y="72">9</text>
 <circle cx="1100" cy="1068" r="10" fill="#E0A23B"/><text x="1100" y="1072">10</text>
 </g>

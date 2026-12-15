@@ -522,7 +522,7 @@ includes a floating window (§2.1). Opening them is a change of the live tree on
 
 **The geometry of `preset(pixel_edit)` as definitions (WG-6729).** The five tab groups of the tree above are numbered `K` in tree order: 0 the palettes group
 (`ui:panel.palettes`, `ui:panel.tilesets`), 1 the brushes group (`ui:panel.brushes`), 2 the Document group (DOC), 3 the timeline group, 4 the
-right group (`ui:panel.properties`, `ui:panel.selection_properties`). For a window of `W x H` points the work area is `shell.work_w(W) x shell.work_h(H)` at `(40, 56)`, and the
+right group (`ui:panel.properties`, `ui:panel.selection_properties`). For a window of `W x H` points the work area is `shell.work_w(W) x shell.work_h(H)` at `(48, 56)`, and the
 allocation of `docking.md` section 5.2 (the definitions `dock.*`, `docking-layout.md` section 5.2a) gives, in this order:
 
 1. The root `H[a=320, b=*]` has extent `shell.work_w(W)`, minima `M1 = SIDE_DOCK_MIN_W` (the left dock is a `V` split of two groups: the larger minimum of the two along the other axis, section 5.1) and
@@ -777,12 +777,12 @@ evidence := exhaustive.
 
 #### AC-UI-050.4 — Trees reproduce the workspace rectangles
 
-- **Criterion:** For each of the <!--n:defs:ui:ws.!ui:ws.user-->15 presets, allocating `preset(id)` with the reference metrics of types.md §9.1a (the layout function of docking.md §5.5, which applies the collapse of `frontend/workspaces/index.md` section 10 and then §5.2) in the work areas 1880 x 1000, 1326 x 688 and 984 x 560 yields the rectangles of the table of `frontend/workspaces/<id>.md` for each region, with 0 rectangle differences over the 12 presets, and every panel of a tree is a registry row and no tree holds a sub-element id, with 0 violations.
+- **Criterion:** For each of the <!--n:defs:ui:ws.!ui:ws.user-->15 presets, allocating `preset(id)` with the reference metrics of types.md §9.1a (the layout function of docking.md §5.5, which applies the collapse of `frontend/workspaces/index.md` section 10 and then §5.2) in the work areas 1872 x 1000, 1318 x 688 and 976 x 560 yields the rectangles of the table of `frontend/workspaces/<id>.md` for each region, with 0 rectangle differences over the 12 presets, and every panel of a tree is a registry row and no tree holds a sub-element id, with 0 violations.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, preset_id, holds(ui.allocation_rects(ui.preset(K), 1880, 1000) == ui.table_rects(K, 1880, 1000)) & holds(ui.allocation_rects(ui.preset(K), 1326, 688) == ui.table_rects(K, 1326, 688)) & holds(ui.allocation_rects(ui.preset(K), 984, 560) == ui.table_rects(K, 984, 560)) & holds(ui.panels_all_registry_rows(ui.preset(K))) & holds(ui.no_sub_element_id(ui.preset(K)))).
+statement := all(K, preset_id, holds(ui.allocation_rects(ui.preset(K), 1872, 1000) == ui.table_rects(K, 1872, 1000)) & holds(ui.allocation_rects(ui.preset(K), 1318, 688) == ui.table_rects(K, 1318, 688)) & holds(ui.allocation_rects(ui.preset(K), 976, 560) == ui.table_rects(K, 976, 560)) & holds(ui.panels_all_registry_rows(ui.preset(K))) & holds(ui.no_sub_element_id(ui.preset(K)))).
 evidence := exhaustive.
 ```
 

@@ -10235,7 +10235,7 @@
   "id": "AC-DS-016.1",
   "kind": "AC",
   "file": "frontend/design-system/icons.md",
-  "line": 752,
+  "line": 886,
   "title": "No antialiasing",
   "fields": {
    "Criterion": "Every icon texel of the atlas has alpha exactly 0 or exactly 255. A test iterates the atlas texels of all keys and asserts this for every texel.",
@@ -10250,7 +10250,7 @@
   "id": "AC-DS-016.2",
   "kind": "AC",
   "file": "frontend/design-system/icons.md",
-  "line": 763,
+  "line": 897,
   "title": "Integer origin and device size",
   "fields": {
    "Criterion": "At scale factors 1.0, 1.25, 1.5, 2.0, 3.0 and 4.0, the device size of a drawn 16 px icon is `16 k` device pixels square and of a 12 px icon is `12 k`, with `k = round_half_even(s)` (section 3.1); the device top-left corner is an integer.",
@@ -10266,10 +10266,10 @@
   "id": "AC-DS-016.3",
   "kind": "AC",
   "file": "frontend/design-system/icons.md",
-  "line": 777,
+  "line": 911,
   "title": "Point size rule",
   "fields": {
-   "Criterion": "The on-screen size in points of a 16 px icon equals `16 k / s` within 0.05 pt, at the scales of AC-DS-016.2 (16.0 at 1.0, 2.0, 3.0, 4.0; 12.8 at 1.25; 21.33 at 1.5).",
+   "Criterion": "The on-screen size in points of a 16 px icon equals `16 k / s` within 0.05 pt, at the scales of AC-DS-016.2 (16.0 at 1.0, 2.0, 3.0, 4.0; 12.8 at 1.25; 21.33 at 1.5), and that of a 20 px icon equals `20 k / s` within 0.05 pt (20.0 at 1.0, 2.0, 3.0, 4.0; 16.0 at 1.25; 26.67 at 1.5).",
    "Verification": "golden-image",
    "Class": "approximate",
    "Tolerance": "0.05 pt."
@@ -10279,10 +10279,26 @@
   ]
  },
  {
+  "id": "AC-DS-016.5",
+  "kind": "AC",
+  "file": "frontend/design-system/icons.md",
+  "line": 926,
+  "title": "A 20 px tool icon is drawn, not scaled (ADR-1650)",
+  "fields": {
+   "Criterion": "For each of the 24 tools of the strip, the 20 x 20 grid of `ds.glyph20.<serial name>` has exactly 400 cells, a transparent outer ring (no non-zero cell with `x` or `y` in 0 or 19), and is not the nearest-neighbour image of the 16 x 16 grid of `ds.glyph.<serial name>` under `(x, y) -> (x * 16 / 20, y * 16 / 20)` (integer division), and its set pixels are not the 16 px mask with every row and column in 4 of 16 duplicated: 0 of the 24 glyphs are such a scaling.",
+   "Verification": "unit",
+   "Class": "exact"
+  },
+  "referenced_from": [
+   "decisions/ADR-1650.md",
+   "frontend/design-system/icons.md"
+  ]
+ },
+ {
   "id": "AC-DS-017.1",
   "kind": "AC",
   "file": "frontend/design-system/icons.md",
-  "line": 797,
+  "line": 942,
   "title": "Keys resolve",
   "fields": {
    "Criterion": "A static search of `eidovra-ui` for `ui:icon.` keys finds only keys in section 5, and `icon_texture` returns a non-missing glyph for every key of section 5.",
@@ -10297,10 +10313,10 @@
   "id": "AC-DS-017.2",
   "kind": "AC",
   "file": "frontend/design-system/icons.md",
-  "line": 809,
+  "line": 954,
   "title": "Strokes and live area",
   "fields": {
-   "Criterion": "For every mask of section 5, the generator of section 1.1 produces the mask; the mask has zero set pixels outside the live area of section 1; and every orthogonal stroke is 1 px wide (zero pixels violate a run length of 1 measured perpendicular to the stroke). The generator output is compared with the golden set of TEST-DS-023 with zero differing pixels.",
+   "Criterion": "For every mask of section 5, the generator of section 1.1 produces the mask (for a `Px20` row, `GM(name)` of the drawn glyph); the mask has zero set pixels outside the live area of section 1; and every orthogonal stroke is 1 px wide (zero pixels violate a run length of 1 measured perpendicular to the stroke). The generator output is compared with the golden set of TEST-DS-023 with zero differing pixels.",
    "Verification": "golden-image",
    "Class": "exact"
   },
@@ -10312,10 +10328,10 @@
   "id": "AC-DS-017.3",
   "kind": "AC",
   "file": "frontend/design-system/icons.md",
-  "line": 824,
+  "line": 969,
   "title": "Every ToolId variant has one icon",
   "fields": {
-   "Criterion": "For each of the 29 serial names of `ToolId` in `editor/pixel/tools/stroke-model.md` section 2 (`pencil`, `eraser`, `spray`, `line`, `curve`, `rectangle`, `filled_rectangle`, `ellipse`, `filled_ellipse`, `contour`, `polygon`, `paint_bucket`, `gradient`, `blur`, `jumble`, `eyedropper`, `hand`, `zoom`, `move`, `rectangular_marquee`, `lasso`, `magic_wand`, `slice`, `tile_draw`, `elliptical_marquee`, `polygonal_lasso`, `text`, `brush`, `select_by_color`), exactly one non-withdrawn row of section 5 has that name in its Maps-to column. No non-withdrawn tool row maps to any other name. The name list is the one of `stroke-model.md` section 2.",
+   "Criterion": "For each of the 29 serial names of `ToolId` in `editor/pixel/tools/stroke-model.md` section 2 (`pencil`, `eraser`, `spray`, `line`, `curve`, `rectangle`, `filled_rectangle`, `ellipse`, `filled_ellipse`, `contour`, `polygon`, `paint_bucket`, `gradient`, `blur`, `jumble`, `eyedropper`, `hand`, `zoom`, `move`, `rectangular_marquee`, `lasso`, `magic_wand`, `slice`, `tile_draw`, `elliptical_marquee`, `polygonal_lasso`, `text`, `brush`, `select_by_color`), exactly one non-withdrawn row of section 5 of size 16 has that name in its Maps-to column, and for each of the 24 tools of the strip (the names of the 29 but `curve`, `filled_rectangle`, `filled_ellipse`, `contour` and `polygon`, ADR-1650) exactly one non-withdrawn row of size 20 has that name. No non-withdrawn tool row maps to any other name. The name list is the one of `stroke-model.md` section 2.",
    "Verification": "unit",
    "Class": "exact"
   },
@@ -10327,7 +10343,7 @@
   "id": "AC-DS-018.1",
   "kind": "AC",
   "file": "frontend/design-system/icons.md",
-  "line": 841,
+  "line": 987,
   "title": "Status shapes",
   "fields": {
    "Criterion": "The four 16 px status masks and four 12 px status masks are the generator output of their section 5 rows, and the golden comparison of TEST-DS-023 finds zero differing pixels.",
@@ -10660,12 +10676,13 @@
   "line": 558,
   "title": "Exact pixels of a held tool strip button",
   "fields": {
-   "Criterion": "In the `pixel_edit` workspace at 1920 x 1080 and scale 1.0, dark theme, the Eraser button of the tool strip (slot 8, id 108, rectangle `x = 8`, `y = 320`, 24 x 24 points, `ws.pixel_edit.tool_slot_y(1080, 8)`) is held by a pointer press at its centre that is not released. In the window's capture: every pixel of the row `y = 320` for `x = 8..31` and of the column `x = 8` for `y = 320..343` is `#16181C`; every pixel of the row `y = 343` for `x = 9..31` and of the column `x = 31` for `y = 321..342` is `#4B525D`; every pixel of the interior `x = 9..30`, `y = 321..342` that is not covered by the button's content is `#343A43`; and the content pixels of the held capture equal the content pixels of the rest capture moved by `(+1, +1)`. The same capture in the light theme has `#7A808B`, `#FFFFFF` and `#D6DBE3` in the same places. After the release, the 24 x 24 region equals the rest (or hover) capture of the same button exactly. No pixel outside the button's rectangle differs between the held and the rest capture.",
+   "Criterion": "In the `pixel_edit` workspace at 1920 x 1080 and scale 1.0, dark theme, the Eraser button of the tool strip (slot 8, id 108, rectangle `x = 8`, `y = 384`, 32 x 32 points, `ws.pixel_edit.tool_slot_y(1080, 8)`) is held by a pointer press at its centre that is not released. In the window's capture: every pixel of the row `y = 384` for `x = 8..39` and of the column `x = 8` for `y = 384..415` is `#16181C`; every pixel of the row `y = 415` for `x = 9..39` and of the column `x = 39` for `y = 385..414` is `#4B525D`; every pixel of the interior `x = 9..38`, `y = 385..414` that is not covered by the button's content is `#343A43`; and the content pixels of the held capture equal the content pixels of the rest capture moved by `(+1, +1)`. The same capture in the light theme has `#7A808B`, `#FFFFFF` and `#D6DBE3` in the same places. After the release, the 32 x 32 region equals the rest (or hover) capture of the same button exactly. No pixel outside the button's rectangle differs between the held and the rest capture.",
    "Verification": "golden-image",
    "Class": "exact"
   },
   "referenced_from": [
    "decisions/ADR-1552.md",
+   "decisions/ADR-1650.md",
    "frontend/design-system/chrome.md"
   ]
  },
@@ -91298,7 +91315,7 @@
   "line": 778,
   "title": "Trees reproduce the workspace rectangles",
   "fields": {
-   "Criterion": "For each of the <!--n:defs:ui:ws.!ui:ws.user-->15 presets, allocating `preset(id)` with the reference metrics of types.md \u00a79.1a (the layout function of docking.md \u00a75.5, which applies the collapse of `frontend/workspaces/index.md` section 10 and then \u00a75.2) in the work areas 1880 x 1000, 1326 x 688 and 984 x 560 yields the rectangles of the table of `frontend/workspaces/<id>.md` for each region, with 0 rectangle differences over the 12 presets, and every panel of a tree is a registry row and no tree holds a sub-element id, with 0 violations.",
+   "Criterion": "For each of the <!--n:defs:ui:ws.!ui:ws.user-->15 presets, allocating `preset(id)` with the reference metrics of types.md \u00a79.1a (the layout function of docking.md \u00a75.5, which applies the collapse of `frontend/workspaces/index.md` section 10 and then \u00a75.2) in the work areas 1872 x 1000, 1318 x 688 and 976 x 560 yields the rectangles of the table of `frontend/workspaces/<id>.md` for each region, with 0 rectangle differences over the 12 presets, and every panel of a tree is a registry row and no tree holds a sub-element id, with 0 violations.",
    "Verification": "unit",
    "Class": "exact"
   },
@@ -92108,7 +92125,7 @@
   "line": 243,
   "title": "Floor",
   "fields": {
-   "Criterion": "At 1024\u00d7640, 1366\u00d7768 and 1920\u00d71080 the viewport is at least 480\u00d7320 (526 \u00d7 411, 676 \u00d7 419 and 1230 \u00d7 731).",
+   "Criterion": "At 1024\u00d7640, 1366\u00d7768 and 1920\u00d71080 the viewport is at least 480\u00d7320 (518 \u00d7 411, 668 \u00d7 419 and 1222 \u00d7 731).",
    "Verification": "ui-interaction",
    "Class": "exact"
   },
@@ -92273,7 +92290,7 @@
   "line": 281,
   "title": "Floor",
   "fields": {
-   "Criterion": "At 1024\u00d7640, 1366\u00d7768 and 1920\u00d71080 the viewport is at least 480\u00d7320 (526 \u00d7 411, 596 \u00d7 359 and 1150 \u00d7 671).",
+   "Criterion": "At 1024\u00d7640, 1366\u00d7768 and 1920\u00d71080 the viewport is at least 480\u00d7320 (518 \u00d7 411, 588 \u00d7 359 and 1142 \u00d7 671).",
    "Verification": "ui-interaction",
    "Class": "exact"
   },
@@ -97521,7 +97538,7 @@
   "id": "AC-UI-2438.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 949,
+  "line": 987,
   "title": "Native GPU backend order",
   "fields": {
    "Criterion": "On the native host the viewport tries the GPU backends in the order of ADR-0906, for each of the backend availability states generated in 100 runs. Fails when the order tried differs from ADR-0906.",
@@ -97536,7 +97553,7 @@
   "id": "AC-UI-2438.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 974,
+  "line": 1012,
   "title": "Browser pen fields come from PointerEvent",
   "fields": {
    "Criterion": "In the browser host, for a pointer event with `pointerType == \"pen\"`, pressure, tilt and eraser of the stroke point are `PointerEvent.pressure`, `tiltX` and `tiltY`, and `button == 5` for eraser, in 100 generated pen events. Fails when any of the four values comes from another field.",
@@ -97551,7 +97568,7 @@
   "id": "AC-UI-2438.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 986,
+  "line": 1024,
   "title": "Browser GPU path is WebGPU only",
   "fields": {
    "Criterion": "In the browser host the viewport uses WebGPU as its only GPU path, and never another GPU backend, in every start of the viewport. Fails when the browser host selects any GPU path other than WebGPU.",
@@ -97566,7 +97583,7 @@
   "id": "AC-UI-2438.4",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 998,
+  "line": 1036,
   "title": "GPU and CPU paths give the same canvas output",
   "fields": {
    "Criterion": "For the fixture scene rendered by the GPU path and by the CPU path, the canvas output is identical, pixel for pixel. Fails when any pixel differs between the two paths.",
@@ -97581,7 +97598,7 @@
   "id": "AC-UI-2438.5",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 961,
+  "line": 999,
   "title": "A recorded pen trace draws the pen's pressure, tilt and eraser end",
   "fields": {
    "Criterion": "Replaying the recorded `PointerSample` trace `pen-trace-A` (a stroke whose pressure rises from 0.1 to 1.0, whose tilt is (30, -15) degrees, with the barrel button held in its second half, followed by a stroke made with the eraser end) onto a sprite that has a filled 40 x 40 area with the Pencil tool and a pressure-sized brush draws a first stroke that is thinner at its start than at its end, and the eraser-end stroke removes pixels of the filled area; the result is the same for the native host and the browser host (ADR-1643 item 22). Fails when the stroke has constant width, the eraser-end stroke draws instead of erasing, or the two hosts differ.",
@@ -97597,7 +97614,7 @@
   "id": "AC-UI-2439.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1016,
+  "line": 1054,
   "title": "Pressure only when the dynamics setting enables it",
   "fields": {
    "Criterion": "For each stylus stroke in 100 generated sessions, the stroke points use the stylus pressure only when the active tool's dynamics setting enables pressure; with a mouse or touch, pressure is 1.0 whatever the setting. Fails when a stylus stroke ignores an enabling setting or a mouse or touch stroke uses a pressure other than 1.0.",
@@ -97612,7 +97629,7 @@
   "id": "AC-UI-2439.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1028,
+  "line": 1066,
   "title": "Mouse and touch ignore the pressure setting",
   "fields": {
    "Criterion": "With a mouse or a touch, in 100 generated sessions with the pressure setting on and off, the stroke pressure is 1.0 and the setting has no effect on the stroke. Fails when the stroke pressure is not 1.0 or differs between the two settings.",
@@ -97627,7 +97644,7 @@
   "id": "AC-UI-2439.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1040,
+  "line": 1078,
   "title": "Eraser end uses the Eraser tool while in contact",
   "fields": {
    "Criterion": "While the eraser end of a pen is in contact during a stroke, in 100 generated strokes, the stroke uses the Eraser tool. Fails when a stroke with the eraser end in contact uses any other tool.",
@@ -97642,7 +97659,7 @@
   "id": "AC-UI-2439.4",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1052,
+  "line": 1090,
   "title": "Active tool is restored when the eraser stroke ends",
   "fields": {
    "Criterion": "When the eraser end of a pen stroke ends, in 100 generated strokes, the active tool is the tool that was active before the stroke. Fails when the active tool after the stroke differs from the tool before it.",
@@ -97657,7 +97674,7 @@
   "id": "AC-UI-2439.5",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1064,
+  "line": 1102,
   "title": "Eraser end makes one stroke like the mouse Eraser",
   "fields": {
    "Criterion": "For 100 generated strokes, the eraser end produces exactly one `cmd:draw.stroke`, and the command equals the one that the Eraser tool with the mouse produces for the same points. Fails when the eraser end produces another number of commands or a different command.",
@@ -97672,7 +97689,7 @@
   "id": "AC-UI-2439.6",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1076,
+  "line": 1114,
   "title": "Eraser end never changes the tool setting",
   "fields": {
    "Criterion": "In 100 generated strokes with the eraser end, the active tool setting after each stroke equals the setting before it. Fails when the eraser end changes the active tool setting.",
@@ -97687,7 +97704,7 @@
   "id": "AC-UI-2439.7",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1088,
+  "line": 1126,
   "title": "Tilt is passed unchanged and used only where enabled",
   "fields": {
    "Criterion": "For each stroke point of 100 generated pen strokes, `tiltX` and `tiltY` equal the values of the platform sample, and the stroke uses them only where the active tool's dynamics setting enables tilt. Fails when a stroke point tilt differs from the sample or tilt is used without the setting.",
@@ -97702,7 +97719,7 @@
   "id": "AC-UI-2439.8",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1100,
+  "line": 1138,
   "title": "Tilt has no effect where the setting is off",
   "fields": {
    "Criterion": "For 100 generated pen strokes with the tilt setting off, the output canvas is identical whatever the tilt values of the strokes, pixel for pixel. Fails when two such strokes that differ only in tilt produce different pixels.",
@@ -97717,7 +97734,7 @@
   "id": "AC-UI-2439.9",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1114,
+  "line": 1152,
   "title": "Degraded pen paints as the pen tip",
   "fields": {
    "Criterion": "On a host without the pen binding, the capability is `Degraded` with pressure 1.0, tilt `(0.0, 0.0)` and `eraser` `false`, and the eraser end of the pen paints as the pen tip, in 100 generated strokes. Fails when a value differs or the eraser end paints with the Eraser tool.",
@@ -98515,7 +98532,7 @@
   "id": "AC-UI-2668.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1131,
+  "line": 1169,
   "title": "Idle to Hover",
   "fields": {
    "Criterion": "With the tool armed and the gesture state `Idle`, moving the pointer over the canvas changes the gesture state to `Hover`. Fails when the gesture state after the move is any other state.",
@@ -98530,7 +98547,7 @@
   "id": "AC-UI-2668.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1144,
+  "line": 1182,
   "title": "Hover to Pressing",
   "fields": {
    "Criterion": "In `Hover`, pressing the button down over the canvas changes the gesture state to `Pressing` and buffers the press point in `UiState.interaction`. Fails when the state after the press is not `Pressing` or no point is buffered.",
@@ -98545,7 +98562,7 @@
   "id": "AC-UI-2668.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1157,
+  "line": 1195,
   "title": "Pressing to Stroking",
   "fields": {
    "Criterion": "In `Pressing`, moving the pointer with the button held changes the gesture state to `Stroking` and buffers the points in `StrokeInput.points`. Fails when the state after the move is not `Stroking` or the points are not buffered in `StrokeInput.points`.",
@@ -98560,7 +98577,7 @@
   "id": "AC-UI-2669.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1175,
+  "line": 1213,
   "title": "A right button press during Stroking is ignored",
   "fields": {
    "Criterion": "During a stroke begun with the left button, a right button press is ignored: the gesture state stays `Stroking` and the stroke keeps the left button. Fails when the right button press changes the gesture state or the stroke's button.",
@@ -98575,7 +98592,7 @@
   "id": "AC-UI-2669.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1188,
+  "line": 1226,
   "title": "Points after the pointer leaves the canvas are clamped to the edge pixel",
   "fields": {
    "Criterion": "During `Stroking` with the button held, when the pointer leaves the canvas the stroke continues, and its points are clamped to the canvas edge pixel until release. Fails when the gesture state leaves `Stroking` before release, a point after the leave lies outside the canvas, or a point after the leave is not the canvas edge pixel.",
@@ -98590,7 +98607,7 @@
   "id": "AC-UI-2670.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1206,
+  "line": 1244,
   "title": "Open focuses the viewport and F6 reaches the strip and the options panel",
   "fields": {
    "Criterion": "After the pixel-edit workspace is opened, `ui:panel.viewport` has focus, and a full cycle of F6 presses passes focus through the tool strip and through `ui:panel.tool_options`. Fails when another region has focus after the open or a full cycle of F6 presses does not reach either region.",
@@ -98605,7 +98622,7 @@
   "id": "AC-UI-2670.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1219,
+  "line": 1257,
   "title": "B selects Pencil with the viewport or strip focused and types inside a text field",
   "fields": {
    "Criterion": "With the viewport or the tool strip focused, pressing `B` selects the Pencil tool. With a text field focused, pressing `B` types `B` into the field and selects no tool. Fails when `B` selects no tool with the viewport or the tool strip focused, or with a text field focused selects a tool or types no text.",
@@ -98620,7 +98637,7 @@
   "id": "AC-UI-2671.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1237,
+  "line": 1275,
   "title": "One arrow press moves the selection one pixel",
   "fields": {
    "Criterion": "With a selection, one press of each arrow key moves the selection by one pixel in that arrow's direction. Fails when a press moves the selection by any other amount or in another direction.",
@@ -98635,7 +98652,7 @@
   "id": "AC-UI-2671.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1250,
+  "line": 1288,
   "title": "A burst ended by a non-arrow input or by the tick commits one move",
   "fields": {
    "Criterion": "An arrow burst with a selection is committed as exactly one `cmd:mask.move` when a non-arrow input ends it, and likewise when the 500 ms tick ends it. Fails when the burst commits zero or more than one `cmd:mask.move`.",
@@ -98650,7 +98667,7 @@
   "id": "AC-UI-2672.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1268,
+  "line": 1306,
   "title": "Bracket keys change the brush size",
   "fields": {
    "Criterion": "With the Pencil active and the round brush at diameter 8, pressing `]` makes the size field of the tool-options bar read 9, `Shift+]` then 19, `[` then 18 and `Shift+[` then 8; at diameter 256 `]` and `Shift+]` leave it at 256, and at diameter 3 `Shift+[` makes it 1 (one pixel per plain press, ten pixels with Shift, clamped to 1 to 256; ADR-1643 item 20). Fails when a size field reading differs.",
@@ -98666,7 +98683,7 @@
   "id": "AC-UI-2672.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1281,
+  "line": 1319,
   "title": "F3 toggles onion skin for the session",
   "fields": {
    "Criterion": "Pressing `F3` toggles onion skin through `cmd:onion.set` for the session and adds no history entry. Fails when `F3` sends another command, the onion skin state does not toggle, or a history entry is added.",
@@ -98681,7 +98698,7 @@
   "id": "AC-UI-2673.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1299,
+  "line": 1337,
   "title": "Space held from Hover or Idle pans and restores the tool",
   "fields": {
    "Criterion": "With a paint tool armed and the gesture state `Hover` or `Idle`, holding Space pans the view, and releasing Space restores the paint tool with no command. Fails when the view does not pan, the tool after the release differs from the paint tool, or any command is emitted.",
@@ -98696,7 +98713,7 @@
   "id": "AC-UI-2673.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1312,
+  "line": 1350,
   "title": "Space during Pressing or Stroking is ignored",
   "fields": {
    "Criterion": "Space pressed during `Pressing` or `Stroking` is ignored: the view does not pan and the gesture state is unchanged. Fails when the view pans or the gesture state changes.",
@@ -98711,7 +98728,7 @@
   "id": "AC-UI-2674.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1330,
+  "line": 1368,
   "title": "Open and Save use the browser file APIs",
   "fields": {
    "Criterion": "In the browser host, `ui:menu.file.open` and `ui:menu.file.save` each use the File System Access API or upload and download. Fails when either uses another file mechanism.",
@@ -98726,7 +98743,7 @@
   "id": "AC-UI-2674.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1343,
+  "line": 1381,
   "title": "A browser alternative chord runs its row's command",
   "fields": {
    "Criterion": "In the browser host, pressing the browser alternative of each menu row that names one (for example `Mod+Alt+N`, the alternative of `Mod+N` for `ui:menu.file.new_sprite`) runs that row's command, and the workspace's shortcut hints show the chord of the running platform. Fails when a browser alternative runs another command or nothing, or a hint shows another platform's chord.",
@@ -98741,7 +98758,7 @@
   "id": "AC-UI-2674.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1356,
+  "line": 1394,
   "title": "A browser window smaller than 1024\u00d7640 scrolls with the layout unchanged",
   "fields": {
    "Criterion": "In the browser host, when the browser window is smaller than 1024\u00d7640 (in width or in height), the page scrolls and every region rectangle of section 2 equals its rectangle before the resize. Fails when the page does not scroll or any region rectangle changes.",
@@ -98756,7 +98773,7 @@
   "id": "AC-UI-2675.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1374,
+  "line": 1412,
   "title": "Tool button names are the menu entry names",
   "fields": {
    "Criterion": "Each of the 23 tool buttons of the left tool strip has as its accessible name the name of its menu entry, the label of its tool in section 3, in both states of the Tile draw button. Fails when any button's accessible name differs from that label.",
@@ -98771,7 +98788,7 @@
   "id": "AC-UI-2675.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1387,
+  "line": 1425,
   "title": "Tool strip is a radio group of named buttons",
   "fields": {
    "Criterion": "With the Pencil active, the accessibility tree lists the tool strip as a group named \"Tools\" of role `RadioGroup` whose buttons have role `RadioButton` and the menu entry names; exactly one is selected, the Pencil. Pressing Down with focus on the Pencil selects the next tool in the strip and moves focus to it, and the Pencil is no longer selected (ADR-1643 item 23). Fails when the group or a role differs, more than one button is selected, or the arrow key does not move the selection.",
@@ -98787,7 +98804,7 @@
   "id": "AC-UI-2676.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1405,
+  "line": 1443,
   "title": "The status bar shows the capability message of the workspace row",
   "fields": {
    "Criterion": "When the active host reports some of CAP-PLAT-PEN, CAP-PLAT-PEN-TILT and CAP-PLAT-PEN-ERASER as `Degraded`, the status bar of the workspace shows the message of each Degraded pen row of `platforms/capability-matrix.md`, one line each, in matrix order (pressure, tilt, eraser end), and no message for a row that is `Available` (ADR-1643 item 24). Fails when a Degraded row's message is missing, an Available row's message is shown, or the order differs.",
@@ -98803,7 +98820,7 @@
   "id": "AC-UI-2677.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1423,
+  "line": 1461,
   "title": "Reduced motion removes the fade, the transitions and the strip animation",
   "fields": {
    "Criterion": "With reduced motion enabled, toggling onion skin with `F3` and playing and then stopping the animation show no onion-skin fade and no playback transition, and the frame strip does not animate. Fails when a fade or a playback transition is shown, or the frame strip animates.",
@@ -105551,7 +105568,7 @@
   "line": 123,
   "title": "No step at 1366\u00d7768",
   "fields": {
-   "Criterion": "At window size 1366\u00d7768 every workspace's rectangles equal those of `preset(id)` allocated by `docking.md` section 5.2 on the 1326\u00d7688 work area (section 11), with no step of section 10 applied except step 3 where its floor rule fires (the animation workspace only, section 10).",
+   "Criterion": "At window size 1366\u00d7768 every workspace's rectangles equal those of `preset(id)` allocated by `docking.md` section 5.2 on the 1318\u00d7688 work area (section 11), with no step of section 10 applied except step 3 where its floor rule fires (the animation workspace only, section 10).",
    "Verification": "golden-image",
    "Class": "exact"
   },
@@ -105672,7 +105689,7 @@
   "id": "AC-UI-660.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 475,
+  "line": 513,
   "title": "Rectangles",
   "fields": {
    "Criterion": "Each region's rectangle equals the table of section 2 with tolerance 0 points on every edge at all three sizes.",
@@ -105687,7 +105704,7 @@
   "id": "AC-UI-660.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 488,
+  "line": 526,
   "title": "Golden",
   "fields": {
    "Criterion": "The screenshot at each size matches the stored golden image of this workspace at that size (TEST-UI-651), with at most 0.5 % of pixels differing in colour by more than 2 per channel; the golden's region rectangles equal the tables of section 2. `../mockups/pixel-edit.svg` is the design reference for the content and callouts of the 1920\u00d71080 golden (`../mockups/index.md` section 1a).",
@@ -105702,7 +105719,7 @@
   "id": "AC-UI-661.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 508,
+  "line": 546,
   "title": "Strip content",
   "fields": {
    "Criterion": "With a non-tilemap active layer the strip has 24 buttons and Tile draw is disabled in the slot after Slice; with a tilemap active layer the same 24 buttons are present and Tile draw is enabled. The button order equals section 3 (separators excluded). The set of tool ids in the strip union the overflow menu equals `qry:tool.list` with zero duplicates, in both states.",
@@ -105717,7 +105734,7 @@
   "id": "AC-UI-661.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 524,
+  "line": 562,
   "title": "A tool button is selected exactly when its tool is active (WG-6851)",
   "fields": {
    "Criterion": "In every state, the strip shows slot `K` selected if and only if `K` is `ws.pixel_edit.tool_slot` of the active tool, so that after `cmd:tool.select` of any of the 29 `ToolId` variants the selected buttons are exactly the slot of that tool (none for `Contour`, `Polygon` and `Text`, which have no slot). A click on an enabled slot selects the tool of that slot and then shows that slot selected and no other. Every slot but Tile draw has its own tool (Select by colour is `SelectByColor`, Brush is `Brush`); a slot with no tool to select (Tile draw while it is disabled) is shown disabled, so no button accepts a click that selects nothing. The tool table (`tool_slot`), the click table (`slot_tool`) and the drawn node (`GlyphButton` `selected`) are three readings of one fact, and the criterion fails when any two disagree.",
@@ -105735,10 +105752,10 @@
   "id": "AC-UI-661.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 542,
+  "line": 580,
   "title": "Every button of the strip has the same pitch (WG-6856)",
   "fields": {
-   "Criterion": "The tops of the 24 positions of the strip are `ws.pixel_edit.tool_slot_y(H, P)` and the distance between the tops of every two consecutive slots is `ws.pixel_edit.tool_pitch(H)` (`ds.control_slot_h + ds.space.m`, 32 points, whenever the 24 slots fit the strip, as at 1920 x 1080; the largest pitch that fits otherwise), with no exception for a group, a separator or a disabled slot; so the gap between two buttons is the same everywhere, and the strip never reaches the status bar or the window edge at 1920 x 1080, 1366 x 768 and 1024 x 640 (REQ-UI-112). The strip node list holds the 24 `FaceButton` rectangles of the same size at those tops (`view.tool_strip`).",
+   "Criterion": "The tops of the 24 positions of the strip are `ws.pixel_edit.tool_slot_y(H, P)` and the distance between the tops of every two consecutive slots is `ws.pixel_edit.tool_pitch(H)` (`ws.pixel_edit.tool_button + ds.space.m`, 40 points, whenever the 24 slots fit the strip, as at 1920 x 1080; the largest pitch that fits otherwise, `ws.pixel_edit.tool_h(H)` with no gap), with no exception for a group, a separator or a disabled slot; so the gap between two buttons is the same everywhere, and the strip never reaches the status bar or the window edge at 1920 x 1080, 1366 x 768 and 1024 x 640 (REQ-UI-112). The strip node list holds the 24 `FaceButton` rectangles of the same size at those tops (`view.tool_strip`).",
    "Verification": "unit",
    "Class": "exact"
   },
@@ -105751,7 +105768,7 @@
   "id": "AC-UI-662.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 565,
+  "line": 603,
   "title": "Command count",
   "fields": {
    "Criterion": "For a scripted stroke of 500 moves, the number of commands emitted between press and release is 0 and the number after release is exactly 1.",
@@ -105766,7 +105783,7 @@
   "id": "AC-UI-662.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 578,
+  "line": 616,
   "title": "Escape cancels",
   "fields": {
    "Criterion": "Pressing Escape between press and release emits no command and leaves the document revision unchanged.",
@@ -105781,7 +105798,7 @@
   "id": "AC-UI-662.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 591,
+  "line": 629,
   "title": "Single point",
   "fields": {
    "Criterion": "A press and release at one pixel with no movement emits exactly one `cmd:draw.stroke` whose point list has one point.",
@@ -105796,7 +105813,7 @@
   "id": "AC-UI-662.4",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 604,
+  "line": 642,
   "title": "The gesture state is held in UiState.interaction and never persisted",
   "fields": {
    "Criterion": "In 100 generated stroke gestures, the gesture state machine is held in `UiState.interaction`, its default value is `Idle`, and the value is absent from the saved workspace layout. Fails when the state lives elsewhere, its default is not `Idle`, or it is written to the saved layout.",
@@ -105811,7 +105828,7 @@
   "id": "AC-UI-662.5",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 616,
+  "line": 654,
   "title": "The boundary keeps only raw platform handles",
   "fields": {
    "Criterion": "For 100 generated platform input events reaching the boundary during a stroke, the boundary keeps only raw platform handles and no gesture state. Fails when the boundary holds any value derived from the gesture state.",
@@ -105826,7 +105843,7 @@
   "id": "AC-UI-662.6",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 628,
+  "line": 666,
   "title": "Escape discards the stroke in Pressing and in Stroking",
   "fields": {
    "Criterion": "During a stroke, Escape pressed in the Pressing state and Escape pressed in the Stroking state each discards the buffered points, emits no command and leaves the document revision unchanged. Fails when either Escape emits a command, keeps the buffered points, or changes the document revision.",
@@ -105841,7 +105858,7 @@
   "id": "AC-UI-663.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 646,
+  "line": 684,
   "title": "Mask only",
   "fields": {
    "Criterion": "For each of the mask tools in section 8, the emitted command's namespace is `mask`, and the cel buffers of the document are byte-equal before and after the selection.",
@@ -105856,7 +105873,7 @@
   "id": "AC-UI-663.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 659,
+  "line": 697,
   "title": "The Rectangular marquee commits cmd:mask.select_rect through the stroke states",
   "fields": {
    "Criterion": "A selection marquee drawn with the Rectangular marquee tool passes through Hover, Pressing, Stroking and Committing, and on Committing emits `cmd:mask.select_rect`. Fails when a state is skipped or the command emitted on Committing is not `cmd:mask.select_rect`.",
@@ -105871,7 +105888,7 @@
   "id": "AC-UI-664.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 677,
+  "line": 715,
   "title": "One move",
   "fields": {
    "Criterion": "Dragging a layer through 10 rows emits zero commands before release and exactly one `cmd:layer.move` on release, with the index equal to the release row.",
@@ -105886,7 +105903,7 @@
   "id": "AC-UI-665.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 695,
+  "line": 733,
   "title": "No history",
   "fields": {
    "Criterion": "After 20 of these controls are used in sequence, `qry:history.*` (PER) reports the same entry count and head as before.",
@@ -105901,7 +105918,7 @@
   "id": "AC-UI-666.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 713,
+  "line": 751,
   "title": "Undo one stroke",
   "fields": {
    "Criterion": "After 3 strokes and one undo, the cel buffer equals the buffer after stroke 2 by canonical encoding.",
@@ -105916,7 +105933,7 @@
   "id": "AC-UI-666.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 726,
+  "line": 764,
   "title": "Undo during a stroke",
   "fields": {
    "Criterion": "Ctrl+Z pressed between press and release emits no command, and the stroke is committed unchanged on release.",
@@ -105931,7 +105948,7 @@
   "id": "AC-UI-666.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 739,
+  "line": 777,
   "title": "Ctrl+Z and Ctrl+Shift+Z from Idle run undo and redo on the current document",
   "fields": {
    "Criterion": "From Idle, Ctrl+Z runs `cmd:history.undo` and Ctrl+Shift+Z runs `cmd:history.redo`, both on the current document. Fails when either chord runs another command or runs on another document.",
@@ -105946,7 +105963,7 @@
   "id": "AC-UI-667.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 757,
+  "line": 795,
   "title": "Zoom steps",
   "fields": {
    "Criterion": "Repeated Zoom In from 1 reaches 2, 3, 4, 5, 6, 7, 8 and continues to 64, then stops at 64; repeated Zoom Out from 1 reaches 0.5, 0.25, 0.125 and 0.0625 and stops at 0.0625; repeated Zoom In from 0.0625 reaches 0.125, 0.25, 0.5 and 1, and Zoom In at 64 stays at 64 with no refusal; from 2.25, Zoom In gives 3 and Zoom Out gives 2; the zoom field commits 3.0 and 2.25, refuses 0.03, 0.3, 2.1 and 65 inline with no change of zoom, and accepts 0.0625 and 64.0. The document's canonical buffers are unchanged by zoom.",
@@ -105961,7 +105978,7 @@
   "id": "AC-UI-668.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 775,
+  "line": 813,
   "title": "Keyboard reach",
   "fields": {
    "Criterion": "An automated pass with keyboard only selects each of the 22 tool buttons other than Tile draw, and Tile draw with a tilemap layer and runs each command of section 8 that has a button, with zero pointer events.",
@@ -105976,7 +105993,7 @@
   "id": "AC-UI-668.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 788,
+  "line": 826,
   "title": "Arrow burst",
   "fields": {
    "Criterion": "Ten arrow presses in a burst with a selection emit exactly one `cmd:mask.move` after the burst ends; an arrow burst with no selection emits none.",
@@ -105991,7 +106008,7 @@
   "id": "AC-UI-668.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 801,
+  "line": 839,
   "title": "The B key selects Pencil",
   "fields": {
    "Criterion": "With the viewport or the tool strip focused, pressing `B` selects the Pencil tool, and no other tool key of the strip is bound to `B`. Fails when `B` selects another tool or a second key binding of `B` exists in the strip.",
@@ -106006,7 +106023,7 @@
   "id": "AC-UI-668.4",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 813,
+  "line": 851,
   "title": "Mask actions and frame actions run by keyboard",
   "fields": {
    "Criterion": "With keyboard only and zero pointer events, every mask action of section 8 (`cmd:mask.select_rect`, `cmd:mask.select_ellipse`, `cmd:mask.select_lasso`, `cmd:mask.select_polygon`, `cmd:mask.magic_wand`, `cmd:mask.select_by_color`, `cmd:mask.deselect` and `cmd:mask.move`) and every frame action of section 8 (`cmd:frame.seek`, `cmd:frame.set_duration`, `cmd:frame.create`, `cmd:frame.play` and `cmd:frame.stop`) runs. Fails when any listed command cannot be run by keyboard or any pointer event occurs.",
@@ -106021,7 +106038,7 @@
   "id": "AC-UI-668.5",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 826,
+  "line": 864,
   "title": "Choosing and configuring a tool changes nothing in the document",
   "fields": {
    "Criterion": "In a sprite with a drawn pixel at (3, 3), pressing `B`, clicking the Eraser button in the tool strip, and changing the brush size field, with no pointer press on the canvas, leave the pixel at (3, 3) drawn, add no history entry and leave Undo disabled; the first drag on the canvas afterwards adds one history entry (ADR-1643 item 21). Fails when choosing or configuring a tool changes a pixel or adds a history entry, or the drag adds none.",
@@ -106037,10 +106054,10 @@
   "id": "AC-UI-669.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 844,
+  "line": 882,
   "title": "Viewport floor at breakpoints",
   "fields": {
-   "Criterion": "At 1024\u00d7640, 1280\u00d7720, 1366\u00d7768, 1600\u00d7900 and 1920\u00d71080 the viewport is at least 480\u00d7320 and the tool strip is 40 points wide and shows all its 23 buttons in every state (Tile draw is disabled, not removed, on a layer that is not a tilemap).",
+   "Criterion": "At 1024\u00d7640, 1280\u00d7720, 1366\u00d7768, 1600\u00d7900 and 1920\u00d71080 the viewport is at least 480\u00d7320 and the tool strip is 48 points wide and shows all its 23 buttons in every state (Tile draw is disabled, not removed, on a layer that is not a tilemap).",
    "Verification": "ui-interaction",
    "Class": "exact"
   },
@@ -109672,7 +109689,7 @@
   "id": "AC-UI-900.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 862,
+  "line": 900,
   "title": "Rectangles after opening",
   "fields": {
    "Criterion": "After opening each of the 7 panels in turn at 1920\u00d71080, 1366\u00d7768 and 1024\u00d7640, the 7 regions of section 2 equal the table with tolerance 0 points, and the viewport is at least 480\u00d7320.",
@@ -109687,7 +109704,7 @@
   "id": "AC-UI-900.2",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 875,
+  "line": 913,
   "title": "The drawing preset tree and the 23-tool strip are unchanged",
   "fields": {
    "Criterion": "The tree of `preset(pixel_edit)` and its tool strip hold their fixed values of REQ-UI-2203 and REQ-UI-900, which are the tree of section 2 and 23 strip buttons. Fails when the tree differs from section 2 or the strip holds a count other than 23.",
@@ -109702,7 +109719,7 @@
   "id": "AC-UI-900.3",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 887,
+  "line": 925,
   "title": "Every expansion capability enters through one of five entries",
   "fields": {
    "Criterion": "Each capability of the expanded product has exactly one entry in the five-row table of section 4.1, and none is listed twice. Fails when a capability has zero or more than one entry in that table.",
@@ -109717,7 +109734,7 @@
   "id": "AC-UI-900.4",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 899,
+  "line": 937,
   "title": "Expansion capabilities add no docked group, strip button or tool-options item",
   "fields": {
    "Criterion": "After each expansion capability of section 4.1 is opened in the pixel-edit workspace, the number of docked groups is unchanged, the strip still has 23 buttons, and the tool-options bar shows no permanent item for it. Fails when any of the three counts changes.",
@@ -109732,7 +109749,7 @@
   "id": "AC-UI-901.1",
   "kind": "AC",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 916,
+  "line": 954,
   "title": "Bar contents",
   "fields": {
    "Criterion": "For the Move tool and the Eyedropper tool the tool-options bar holds none of the 3 expansion items; for the Pencil tool it holds the dither item.",
@@ -114939,6 +114956,7 @@
    "decisions/ADR-0996.md",
    "decisions/ADR-0997.md",
    "decisions/ADR-0998.md",
+   "decisions/ADR-1650.md",
    "frontend/accessibility/colour-blind.md",
    "frontend/application-shell/_interfaces.md",
    "frontend/application-shell/index.md",
@@ -124436,6 +124454,7 @@
    "decisions/ADR-0146.md",
    "decisions/ADR-0994.md",
    "decisions/ADR-1647.md",
+   "decisions/ADR-1650.md",
    "frontend/application-shell/docking.md",
    "frontend/application-shell/index.md",
    "frontend/application-shell/types-constants.md",
@@ -129792,6 +129811,7 @@
   },
   "referenced_from": [
    "decisions/ADR-1553.md",
+   "decisions/ADR-1650.md",
    "editor/pixel/selection/commands.md",
    "editor/pixel/selection/shapes-and-wand.md",
    "editor/pixel/shortcuts/index.md",
@@ -130479,6 +130499,25 @@
    "frontend/design-system/tokens.md",
    "frontend/mockups/reference/pixel-edit-top-left.md",
    "frontend/panels/animation-timeline.md"
+  ]
+ },
+ {
+  "id": "ADR-1650",
+  "kind": "ADR",
+  "file": "decisions/ADR-1650.md",
+  "line": 1,
+  "title": "The tool strip's icons are 25 percent larger: 20 x 20 drawings, 32 point buttons, a 48 point strip",
+  "fields": {
+   "Status": "accepted (owner decision of 2026-12-15, WG-7058)",
+   "Context": "The owner asked for the tool icons on the left to be 25 percent bigger. The strip was 40 points wide with 24 x 24 point buttons at a 32 point pitch (8 points of margin each side, ADR-1552) and drew the 16 x 16 colour glyphs at one cell per point. A larger icon cannot be the 16 px drawing scaled: a 1.25 factor breaks the pixel grid (AC-DS-016.5).",
+   "Decision": " 1. **A third icon grid, 20 px (`design-system/icons.md` sections 1.2, 7.5).** The 24 tools of the strip each have a drawing on a 20 x 20 grid (live area 1..18, art box at most 16 x 16 centred within half a cell of (9.5, 9.5), the workshop palette and the one-pixel outline of `tools/eidovra-icon/style.md`), drawn through Eidovra from `tools/eidovra-icon/icons-colour-20/<serial name>.script` after one blind critic round, written as `ds.glyph20.<serial name>` by `glyph_table.py write --drawn20`. The atlas gains a 20 x 20 cell size and 24 inventory rows named `tool20.<serial name>` (`GM`, the drawn glyph mask). The 16 px and 12 px sets are unchanged: menus, panels, the timeline and the tool-options bar's preset chip keep them. 2. **Buttons and strip.** `TOOL_STRIP_W` is 48. The buttons are 32 points wide (`ws.pixel_edit.tool_button`, at `x = 8`, the band content line) and 32 high when the strip fits, with the 8 point gap of the spacing scale: a 40 point tool cell, the owner's 32 to 40 points (the buttons were 24 x 24 inside a 32 point pitch). When 24 buttons do not fit the strip even with no gap (1366 x 768 and below) the gap is none and the buttons shrink in height only, to `(work height - 16) / 24`, never below the 20 point glyph (28 at 1366 x 768, 22 at 1024 x 640), so the strip stays inside the work area at every size, which at 1024 x 640 it did not before. 3. **Work area.** `work_area_ref(W, H) = (W - 48, H - 80)`: 1872 x 1000, 1318 x 688 and 976 x 560, with origin (48, 56). Every dock tree is unchanged; left docks and rails move 8 points right, the centre column loses 8 points of width, right docks do not move. The rectangle tables, worked arithmetic and criteria of the workspace documents, the callout tables and the mockups follow.",
+   "Consequences": "Every table that states the strip width or the work area is regenerated from the same rule (left x + 8, centre x + 8 and width - 8, right unchanged). The viewport floor of 480 x 320 holds in every workspace (narrowest viewport 518 x 411 at 1024 x 640). ADR-0992 and ADR-0146 item 4 name the old strip width as history; this ADR is the current value. The strip's golden images and the held-button capture of AC-DS-028.1 are restated at `y = 384`, 32 x 32 points."
+  },
+  "referenced_from": [
+   "frontend/application-shell/view-models.md",
+   "frontend/application-shell/window-and-chrome.md",
+   "frontend/design-system/icons.md",
+   "frontend/workspaces/pixel-edit.md"
   ]
  },
  {
@@ -132069,7 +132108,7 @@
   "id": "INV-DS-004",
   "kind": "INV",
   "file": "frontend/design-system/icons.md",
-  "line": 858,
+  "line": 1004,
   "title": "Masks are binary",
   "fields": {
    "Statement": "Every icon mask texel is either fully opaque or fully transparent.",
@@ -142265,7 +142304,7 @@
   "id": "REQ-DS-016",
   "kind": "REQ",
   "file": "frontend/design-system/icons.md",
-  "line": 747,
+  "line": 881,
   "title": "Pixel-aligned icon grid",
   "fields": {
    "Statement": "Every icon is drawn from a 16 px or 12 px binary mask with 1 px strokes, no anti-aliasing, and an integer device origin.",
@@ -142280,7 +142319,7 @@
   "id": "REQ-DS-017",
   "kind": "REQ",
   "file": "frontend/design-system/icons.md",
-  "line": 792,
+  "line": 937,
   "title": "Icon inventory complete",
   "fields": {
    "Statement": "Every icon key used by any component or toolbar resolves to a row of section 5, and every row is generated from its primitive list.",
@@ -142295,7 +142334,7 @@
   "id": "REQ-DS-018",
   "kind": "REQ",
   "file": "frontend/design-system/icons.md",
-  "line": 836,
+  "line": 982,
   "title": "Icons carry status with text",
   "fields": {
    "Statement": "Status glyphs have fixed shapes and always appear with text.",
@@ -179777,7 +179816,7 @@
   "id": "REQ-UI-2438",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 945,
+  "line": 983,
   "title": "Pixel edit input and rendering on native and browser hosts",
   "fields": {
    "Statement": "On the native host the viewport uses the GPU backend order of ADR-0906, and in the browser the pen fields come from `PointerEvent` and the GPU path is WebGPU only, with the canvas output the same on the GPU and the CPU path.",
@@ -179791,7 +179830,7 @@
   "id": "REQ-UI-2439",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1012,
+  "line": 1050,
   "title": "Pen pressure, tilt and eraser end",
   "fields": {
    "Statement": "Stroke input uses the stylus pressure only when the active tool's dynamics setting enables it, uses tilt only where that setting enables tilt, paints with the Eraser tool while the eraser end is in contact, and falls back to pressure 1.0, tilt `(0.0, 0.0)` and no eraser on a host without the pen binding.",
@@ -180057,7 +180096,7 @@
   "id": "REQ-UI-2668",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1126,
+  "line": 1164,
   "title": "The stroke gesture moves Idle, Hover, Pressing and Stroking",
   "fields": {
    "Statement": "With the tool armed, the gesture state moves from Idle to Hover when the pointer moves over the canvas, to Pressing when the button goes down, and to Stroking when the pointer moves with the button held, and the points are buffered in `UiState.interaction` (`StrokeInput.points` for the stroke).",
@@ -180071,7 +180110,7 @@
   "id": "REQ-UI-2669",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1170,
+  "line": 1208,
   "title": "Stroke input during a stroke: first button decides, leaving the canvas clamps",
   "fields": {
    "Statement": "While a stroke is in progress the first button decides the stroke's button, and when the pointer leaves the canvas with the button held the stroke continues with its points clamped to the canvas edge pixel until release.",
@@ -180085,7 +180124,7 @@
   "id": "REQ-UI-2670",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1201,
+  "line": 1239,
   "title": "Focus on open, F6 reach and tool keys",
   "fields": {
    "Statement": "Opening the workspace focuses `ui:panel.viewport`, F6 reaches the tool strip and the tool options panel, and tool keys act only while the viewport or the tool strip has focus.",
@@ -180099,7 +180138,7 @@
   "id": "REQ-UI-2671",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1232,
+  "line": 1270,
   "title": "Arrow nudges move the selection by one pixel and commit one move per burst",
   "fields": {
    "Statement": "With a selection, each arrow press moves the selection by one pixel in the arrow's direction, and a burst of arrow presses is committed as one `cmd:mask.move` when a non-arrow input or the 500 ms tick ends it.",
@@ -180113,7 +180152,7 @@
   "id": "REQ-UI-2672",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1263,
+  "line": 1301,
   "title": "Bracket keys change the brush size and F3 toggles onion skin",
   "fields": {
    "Statement": "The bracket keys change the brush diameter of a brush tool by one pixel, Shift with them by ten pixels, and F3 toggles onion skin for the session with no history entry.",
@@ -180127,7 +180166,7 @@
   "id": "REQ-UI-2673",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1294,
+  "line": 1332,
   "title": "Space pans from Hover or Idle and is ignored during a stroke",
   "fields": {
    "Statement": "Space held with a paint tool pans the view from Hover or Idle, releasing it restores the paint tool with no command, and Space pressed during Pressing or Stroking is ignored.",
@@ -180141,7 +180180,7 @@
   "id": "REQ-UI-2674",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1325,
+  "line": 1363,
   "title": "Browser host: file access, browser chords and window size",
   "fields": {
    "Statement": "In the browser host, Open and Save use the File System Access API or upload and download, a browser alternative chord runs its row's command, and a browser window smaller than 1024\u00d7640 scrolls the page with the layout unchanged.",
@@ -180155,7 +180194,7 @@
   "id": "REQ-UI-2675",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1369,
+  "line": 1407,
   "title": "Tool buttons carry their menu entry names",
   "fields": {
    "Statement": "Every tool button of the left tool strip has the accessible name of its menu entry, and the name and role follow the accessibility rules of the workspaces.",
@@ -180169,7 +180208,7 @@
   "id": "REQ-UI-2676",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1400,
+  "line": 1438,
   "title": "The Degraded pen capability shows its message in the status bar",
   "fields": {
    "Statement": "When the active host reports the pen capability as Degraded, the workspace shows that capability's message from `platforms/capability-matrix.md` in the status bar.",
@@ -180183,7 +180222,7 @@
   "id": "REQ-UI-2677",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1418,
+  "line": 1456,
   "title": "Reduced motion removes the onion fade and playback transitions",
   "fields": {
    "Statement": "With reduced motion enabled, the onion-skin fade and the playback transitions are removed and the frame strip does not animate.",
@@ -183798,7 +183837,7 @@
   "id": "REQ-UI-660",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 470,
+  "line": 508,
   "title": "Default arrangement at both reference sizes",
   "fields": {
    "Statement": "The workspace opens with the tree of section 2 and the rectangles of its tables at 1920\u00d71080 and 1366\u00d7768, and the rectangles of the 1024\u00d7640 table at the minimum window.",
@@ -183815,7 +183854,7 @@
   "id": "REQ-UI-661",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 503,
+  "line": 541,
   "title": "Tool strip lists the classic tool set in fixed order",
   "fields": {
    "Statement": "The left tool strip shows the 24 buttons of section 3 in that order, Tile draw included, and every PXL tool that the editor owner defines appears exactly once in the strip or in the tool-options overflow menu.",
@@ -183830,7 +183869,7 @@
   "id": "REQ-UI-662",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 560,
+  "line": 598,
   "title": "One stroke, one command",
   "fields": {
    "Statement": "A press, any number of moves and a release of one paint tool produce exactly one `cmd:draw.stroke` (or one `cmd:draw.fill` or `cmd:draw.gradient`) and no intermediate command.",
@@ -183845,7 +183884,7 @@
   "id": "REQ-UI-663",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 641,
+  "line": 679,
   "title": "Selection tools produce mask commands only",
   "fields": {
    "Statement": "Every selection action of this workspace is a `cmd:mask.*` command, and the workspace never writes pixels to select.",
@@ -183859,7 +183898,7 @@
   "id": "REQ-UI-664",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 672,
+  "line": 710,
   "title": "Layer and frame edits commit once per gesture",
   "fields": {
    "Statement": "A layer or frame drag commits one command on release; a drag in progress shows a preview with no command.",
@@ -183873,7 +183912,7 @@
   "id": "REQ-UI-665",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 690,
+  "line": 728,
   "title": "Session-only controls leave history unchanged",
   "fields": {
    "Statement": "Onion skin, playback, frame seek, colour selection, brush selection and zoom change session state only and create no history entry.",
@@ -183887,7 +183926,7 @@
   "id": "REQ-UI-666",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 708,
+  "line": 746,
   "title": "Undo granularity",
   "fields": {
    "Statement": "Ctrl+Z reverts exactly the last history entry of this workspace's document commands.",
@@ -183901,7 +183940,7 @@
   "id": "REQ-UI-667",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 752,
+  "line": 790,
   "title": "Zoom is integer for pixel-perfect output",
   "fields": {
    "Statement": "The display zoom is any value in `[0.0625, 64.0]` (6.25% to 6400%, rulings-r1 R5.3). The pixel-perfect integer levels are `1..=64`: at an integer level every canvas pixel is drawn as a whole number of screen pixels. Zoom In is `cmd:viewport.set_zoom` with `ZoomStep::In` and moves to `next_step(z)`, the smallest `DISPLAY_ZOOM_STEPS` entry strictly above the current zoom; Zoom Out is `ZoomStep::Out` and moves to `prev_step(z)`, the largest entry strictly below it (`frontend/viewport/state.md` \u00a73.2). Each press therefore moves one table entry, in the direction of its name at every zoom: below 1 Zoom In doubles (0.0625 to 0.125 to 0.25 to 0.5 to 1) and Zoom Out halves, and from 1 upward Zoom In adds one integer level and Zoom Out subtracts one. Each stops at its end of the table (Zoom In at 64, Zoom Out at 0.0625) with no wrap and no refusal. A zoom that is a multiple of 0.25 outside the table, such as 2.25, steps to the neighbouring entry (Zoom In to 3, Zoom Out to 2). The zoom field commits exactly the values that `cmd:viewport.set_zoom` (`Set(f64)`, `frontend/viewport/commands.md`, and `frontend/viewport/state.md` \u00a73.2) commits: an entry of `DISPLAY_ZOOM_STEPS` (0.0625, 0.125, 0.25, 0.5, then every integer from 1 to 64) or an exact multiple of 0.25 in `[0.25, 64.0]`. Any other value, including a finite value inside `[0.0625, 64.0]` such as 0.3 or 2.1, is refused inline with `ZoomRefusal::NotCommittable` (out of range values with `ZoomRefusal::OutOfRange`, as `frontend/viewport/commands.md` defines them), and the zoom does not change. The export zoom `ZoomLevel` of ADR-0414 (1 to 8) is an export setting of REN and is not the display zoom.",
@@ -183917,7 +183956,7 @@
   "id": "REQ-UI-668",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 770,
+  "line": 808,
   "title": "Keyboard reach",
   "fields": {
    "Statement": "Every tool, mask action and frame action of this workspace is reachable by keyboard without a pointer.",
@@ -183932,7 +183971,7 @@
   "id": "REQ-UI-669",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 839,
+  "line": 877,
   "title": "Pixel-edit layout survives every breakpoint",
   "fields": {
    "Statement": "At each breakpoint of section 10, the viewport keeps at least 480\u00d7320 and the tool strip stays fully visible.",
@@ -186677,7 +186716,7 @@
   "id": "REQ-UI-900",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 857,
+  "line": 895,
   "title": "Opening an expansion panel never moves the drawing layout",
   "fields": {
    "Statement": "Opening `ui:panel.fx_stack`, `ui:panel.dither_tiles`, `ui:panel.reference_board`, `ui:panel.palette_tools`, `ui:panel.vector_inspector`, `ui:panel.hardware_profile` or `ui:panel.input_settings` adds a tab to an existing group or a floating panel; it changes no fixed size of `preset(pixel_edit)`, and the rectangles of section 2 hold afterwards.",
@@ -186692,7 +186731,7 @@
   "id": "REQ-UI-901",
   "kind": "REQ",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 911,
+  "line": 949,
   "title": "Tool-options items for expansion settings appear only when the tool uses them",
   "fields": {
    "Statement": "The dither pattern, auto-advance and pressure curve items are shown in the tool-options bar only while the active tool's settings include them; for a tool that does not use them the bar is identical to the bar of the classic-editing layout.",
@@ -192605,7 +192644,7 @@
   "id": "TEST-DS-021",
   "kind": "TEST",
   "file": "frontend/design-system/icons.md",
-  "line": 875,
+  "line": 1021,
   "title": "Binary masks",
   "fields": {
    "Verifies": "AC-DS-016.1, INV-DS-004",
@@ -192620,7 +192659,7 @@
   "id": "TEST-DS-022",
   "kind": "TEST",
   "file": "frontend/design-system/icons.md",
-  "line": 880,
+  "line": 1026,
   "title": "Device size at scales",
   "fields": {
    "Verifies": "AC-DS-016.2, AC-DS-016.3",
@@ -192635,11 +192674,11 @@
   "id": "TEST-DS-023",
   "kind": "TEST",
   "file": "frontend/design-system/icons.md",
-  "line": 885,
+  "line": 1031,
   "title": "Stroke and status golden",
   "fields": {
-   "Verifies": "AC-DS-017.2, AC-DS-018.1",
-   "Method": "golden-image of every mask against the generator output."
+   "Verifies": "AC-DS-017.2, AC-DS-018.1, AC-DS-016.5",
+   "Method": "golden-image of every mask against the generator output; for the 20 px rows, the unit check of AC-DS-016.5 on the drawn glyphs."
   },
   "referenced_from": [
    "frontend/design-system/icons.md",
@@ -192650,7 +192689,7 @@
   "id": "TEST-DS-024",
   "kind": "TEST",
   "file": "frontend/design-system/icons.md",
-  "line": 890,
+  "line": 1036,
   "title": "Inventory resolves",
   "fields": {
    "Verifies": "AC-DS-017.1, AC-DS-017.3",
@@ -228170,7 +228209,7 @@
   "fields": {
    "Verifies": "AC-UI-013.1, AC-UI-015.1",
    "Method": "golden-image",
-   "Procedure": "Render the chrome with the reference metrics of types.md \u00a79.1a at 1920 x 1080, 1366 x 768 and 1024 x 640 and check the menu bar, context bar and status bar heights and the work areas 1880 x 1000, 1326 x 688 and 984 x 560."
+   "Procedure": "Render the chrome with the reference metrics of types.md \u00a79.1a at 1920 x 1080, 1366 x 768 and 1024 x 640 and check the menu bar, context bar and status bar heights and the work areas 1872 x 1000, 1318 x 688 and 976 x 560."
   },
   "referenced_from": [
    "implementation/work-packages-2.md"
@@ -230247,7 +230286,7 @@
   "id": "TEST-UI-2438",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1436,
+  "line": 1474,
   "title": "Native and browser pixel edit",
   "fields": {
    "Verifies": "AC-UI-2438.1, AC-UI-2438.2, AC-UI-2438.3, AC-UI-2438.4, AC-UI-2438.5",
@@ -230261,7 +230300,7 @@
   "id": "TEST-UI-2439",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1440,
+  "line": 1478,
   "title": "Pen pressure, tilt and eraser",
   "fields": {
    "Verifies": "AC-UI-2439.1, AC-UI-2439.2, AC-UI-2439.3, AC-UI-2439.4, AC-UI-2439.5, AC-UI-2439.6, AC-UI-2439.7, AC-UI-2439.8, AC-UI-2439.9",
@@ -230527,7 +230566,7 @@
   "id": "TEST-UI-2668",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1477,
+  "line": 1515,
   "title": "Stroke gesture states",
   "fields": {
    "Verifies": "AC-UI-2668.1, AC-UI-2668.2, AC-UI-2668.3",
@@ -230541,7 +230580,7 @@
   "id": "TEST-UI-2669",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1482,
+  "line": 1520,
   "title": "Stroke input during a stroke",
   "fields": {
    "Verifies": "AC-UI-2669.1, AC-UI-2669.2",
@@ -230555,7 +230594,7 @@
   "id": "TEST-UI-2670",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1487,
+  "line": 1525,
   "title": "Focus on open, F6 reach and tool keys",
   "fields": {
    "Verifies": "AC-UI-2670.1, AC-UI-2670.2",
@@ -230569,7 +230608,7 @@
   "id": "TEST-UI-2671",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1492,
+  "line": 1530,
   "title": "Arrow nudges",
   "fields": {
    "Verifies": "AC-UI-2671.1, AC-UI-2671.2",
@@ -230583,7 +230622,7 @@
   "id": "TEST-UI-2672",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1497,
+  "line": 1535,
   "title": "Bracket keys and F3",
   "fields": {
    "Verifies": "AC-UI-2672.1, AC-UI-2672.2",
@@ -230597,7 +230636,7 @@
   "id": "TEST-UI-2673",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1502,
+  "line": 1540,
   "title": "Space pan and Space during a stroke",
   "fields": {
    "Verifies": "AC-UI-2673.1, AC-UI-2673.2",
@@ -230611,7 +230650,7 @@
   "id": "TEST-UI-2674",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1507,
+  "line": 1545,
   "title": "Browser host file access, chords and window size",
   "fields": {
    "Verifies": "AC-UI-2674.1, AC-UI-2674.2, AC-UI-2674.3",
@@ -230625,7 +230664,7 @@
   "id": "TEST-UI-2675",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1512,
+  "line": 1550,
   "title": "Tool button names",
   "fields": {
    "Verifies": "AC-UI-2675.1, AC-UI-2675.2",
@@ -230639,7 +230678,7 @@
   "id": "TEST-UI-2676",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1517,
+  "line": 1555,
   "title": "Degraded pen status message",
   "fields": {
    "Verifies": "AC-UI-2676.1",
@@ -230653,7 +230692,7 @@
   "id": "TEST-UI-2677",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1522,
+  "line": 1560,
   "title": "Reduced motion",
   "fields": {
    "Verifies": "AC-UI-2677.1",
@@ -235431,7 +235470,7 @@
   "id": "TEST-UI-660",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1452,
+  "line": 1490,
   "title": "Pixel edit layout, tool strip and breakpoints",
   "fields": {
    "Verifies": "AC-UI-660.1, AC-UI-661.1, AC-UI-661.2, AC-UI-661.3, AC-UI-669.1",
@@ -235445,7 +235484,7 @@
   "id": "TEST-UI-661",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1457,
+  "line": 1495,
   "title": "Stroke, drag and commit granularity",
   "fields": {
    "Verifies": "AC-UI-662.1, AC-UI-662.2, AC-UI-662.3, AC-UI-664.1, AC-UI-666.2, AC-UI-662.4, AC-UI-662.5, AC-UI-662.6",
@@ -235459,7 +235498,7 @@
   "id": "TEST-UI-662",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1462,
+  "line": 1500,
   "title": "Mask, session and undo behaviour",
   "fields": {
    "Verifies": "AC-UI-663.1, AC-UI-663.2, AC-UI-665.1, AC-UI-666.1, AC-UI-666.3",
@@ -235473,7 +235512,7 @@
   "id": "TEST-UI-663",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1467,
+  "line": 1505,
   "title": "Zoom and keyboard reach",
   "fields": {
    "Verifies": "AC-UI-667.1, AC-UI-668.1, AC-UI-668.2, AC-UI-668.3, AC-UI-668.4, AC-UI-668.5",
@@ -236118,7 +236157,7 @@
   "id": "TEST-UI-735",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1472,
+  "line": 1510,
   "title": "Golden screenshots at three sizes",
   "fields": {
    "Verifies": "AC-UI-660.2",
@@ -237449,7 +237488,7 @@
   "id": "TEST-UI-900",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1444,
+  "line": 1482,
   "title": "Expansion panels keep the layout",
   "fields": {
    "Verifies": "AC-UI-900.1, AC-UI-900.2, AC-UI-900.3, AC-UI-900.4",
@@ -237463,7 +237502,7 @@
   "id": "TEST-UI-901",
   "kind": "TEST",
   "file": "frontend/workspaces/pixel-edit.md",
-  "line": 1448,
+  "line": 1486,
   "title": "Expansion tool options are contextual",
   "fields": {
    "Verifies": "AC-UI-901.1",
@@ -302850,7 +302889,7 @@
   "id": "type:IconId",
   "kind": "type",
   "file": "frontend/design-system/icons.md",
-  "line": 40,
+  "line": 53,
   "title": "",
   "fields": {
    "Owner": "DS",
@@ -302867,7 +302906,7 @@
   "id": "type:IconRasterRef",
   "kind": "type",
   "file": "frontend/design-system/icons.md",
-  "line": 59,
+  "line": 72,
   "title": "",
   "fields": {
    "Owner": "DS",
@@ -321377,7 +321416,7 @@
   "id": "ui:glyph.app",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 548,
+  "line": 588,
   "title": "`tools/eidovra-icon/icons-colour/ui_app.script` | the application mark of the info row",
   "fields": {},
   "referenced_from": []
@@ -321386,7 +321425,7 @@
   "id": "ui:glyph.drop",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 559,
+  "line": 599,
   "title": "`tools/eidovra-icon/icons-colour/ui_drop.script` | Ink dropdown; a drop (the Palettes tab draws `ui:icon.tab.drop`, section 7.4)",
   "fields": {},
   "referenced_from": [
@@ -321397,7 +321436,7 @@
   "id": "ui:glyph.duplicate",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 553,
+  "line": 593,
   "title": "`tools/eidovra-icon/icons-colour/ui_duplicate.script` | Duplicate layer; two overlapping squares",
   "fields": {},
   "referenced_from": [
@@ -321408,7 +321447,7 @@
   "id": "ui:glyph.eye",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 555,
+  "line": 595,
   "title": "`tools/eidovra-icon/icons-colour/ui_eye.script` | layer visibility; an eye",
   "fields": {},
   "referenced_from": [
@@ -321420,7 +321459,7 @@
   "id": "ui:glyph.eye_closed",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 577,
+  "line": 617,
   "title": "`tools/eidovra-icon/icons-colour/ui_eye_closed.script` | a hidden layer; a closed eye (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321432,7 +321471,7 @@
   "id": "ui:glyph.film_strip",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 564,
+  "line": 604,
   "title": "`tools/eidovra-icon/icons-colour/ui_film_strip.script` | a film strip with sprocket holes (WG-7007; the Timeline tab draws `ui:icon.tab.film_strip`, section 7.4)",
   "fields": {},
   "referenced_from": []
@@ -321441,7 +321480,7 @@
   "id": "ui:glyph.first_frame",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 565,
+  "line": 605,
   "title": "`tools/eidovra-icon/icons-colour/ui_first_frame.script` | First frame; a bar and a left-pointing triangle (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321452,7 +321491,7 @@
   "id": "ui:glyph.folder_plus",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 552,
+  "line": 592,
   "title": "`tools/eidovra-icon/icons-colour/ui_folder_plus.script` | New group; a folder with a plus",
   "fields": {},
   "referenced_from": [
@@ -321463,7 +321502,7 @@
   "id": "ui:glyph.frame_plus",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 571,
+  "line": 611,
   "title": "`tools/eidovra-icon/icons-colour/ui_frame_plus.script` | New frame; a film cell with a plus (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321474,7 +321513,7 @@
   "id": "ui:glyph.gear",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 575,
+  "line": 615,
   "title": "`tools/eidovra-icon/icons-colour/ui_gear.script` | Configure timeline; a gear (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321485,7 +321524,7 @@
   "id": "ui:glyph.grid",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 550,
+  "line": 590,
   "title": "`tools/eidovra-icon/icons-colour/ui_grid.script` | a 2 x 2 grid (the Tilesets tab draws `ui:icon.tab.grid`, section 7.4)",
   "fields": {},
   "referenced_from": []
@@ -321494,7 +321533,7 @@
   "id": "ui:glyph.groups_toggle",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 582,
+  "line": 622,
   "title": "`tools/eidovra-icon/icons-colour/ui_groups_toggle.script` | Expand or collapse every group, in the timeline toolbar's editing group; a folder with a chevron (WG-7007, ADR-1648)",
   "fields": {},
   "referenced_from": [
@@ -321506,7 +321545,7 @@
   "id": "ui:glyph.house",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 558,
+  "line": 598,
   "title": "`tools/eidovra-icon/icons-colour/ui_house.script` | centre the view; a house",
   "fields": {},
   "referenced_from": [
@@ -321517,7 +321556,7 @@
   "id": "ui:glyph.image",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 551,
+  "line": 591,
   "title": "`tools/eidovra-icon/icons-colour/ui_image.script` | sprite selector; a picture frame with a hill and a sun",
   "fields": {},
   "referenced_from": []
@@ -321526,7 +321565,7 @@
   "id": "ui:glyph.last_frame",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 570,
+  "line": 610,
   "title": "`tools/eidovra-icon/icons-colour/ui_last_frame.script` | Last frame; a right-pointing triangle and a bar (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321537,7 +321576,7 @@
   "id": "ui:glyph.layer_options",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 581,
+  "line": 621,
   "title": "`tools/eidovra-icon/icons-colour/ui_layer_options.script` | Layer properties of the timeline toolbar's editing group; three sliders (WG-7007, ADR-1648)",
   "fields": {},
   "referenced_from": [
@@ -321549,7 +321588,7 @@
   "id": "ui:glyph.layer_plus",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 572,
+  "line": 612,
   "title": "`tools/eidovra-icon/icons-colour/ui_layer_plus.script` | New layer; a layer sheet with a plus (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321560,7 +321599,7 @@
   "id": "ui:glyph.layers",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 549,
+  "line": 589,
   "title": "`tools/eidovra-icon/icons-colour/ui_layers.script` | layers tab; the stacked diamonds",
   "fields": {},
   "referenced_from": []
@@ -321569,7 +321608,7 @@
   "id": "ui:glyph.list",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 563,
+  "line": 603,
   "title": "`tools/eidovra-icon/icons-colour/ui_list.script` | three lines with bullets (the Properties tab draws `ui:icon.tab.list`, section 7.4)",
   "fields": {},
   "referenced_from": []
@@ -321578,7 +321617,7 @@
   "id": "ui:glyph.lock",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 556,
+  "line": 596,
   "title": "`tools/eidovra-icon/icons-colour/ui_lock.script` | layer lock; a closed lock",
   "fields": {},
   "referenced_from": [
@@ -321590,7 +321629,7 @@
   "id": "ui:glyph.loop",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 574,
+  "line": 614,
   "title": "`tools/eidovra-icon/icons-colour/ui_loop.script` | Loop; a closed loop arrow (WG-7007)",
   "fields": {},
   "referenced_from": []
@@ -321599,7 +321638,7 @@
   "id": "ui:glyph.minus",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 562,
+  "line": 602,
   "title": "`tools/eidovra-icon/icons-colour/ui_minus.script` | zoom out; a minus",
   "fields": {},
   "referenced_from": [
@@ -321610,7 +321649,7 @@
   "id": "ui:glyph.mode_continuous",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 579,
+  "line": 619,
   "title": "`tools/eidovra-icon/icons-colour/ui_mode_continuous.script` | Continuous layer mode; the dot with a line running through it to both sides, the cels joined (WG-7007, ADR-1648)",
   "fields": {},
   "referenced_from": [
@@ -321621,7 +321660,7 @@
   "id": "ui:glyph.mode_linked",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 580,
+  "line": 620,
   "title": "`tools/eidovra-icon/icons-colour/ui_mode_linked.script` | Linked layer mode; two joined rings, a chain link (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321632,7 +321671,7 @@
   "id": "ui:glyph.mode_normal",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 578,
+  "line": 618,
   "title": "`tools/eidovra-icon/icons-colour/ui_mode_normal.script` | Normal (discontinuous) layer mode; one thin 1-pixel ring of 6 points, alone, as classic editing's discontinuous mark (WG-7007, ADR-1648 item 12d)",
   "fields": {},
   "referenced_from": [
@@ -321644,7 +321683,7 @@
   "id": "ui:glyph.monitor",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 557,
+  "line": 597,
   "title": "`tools/eidovra-icon/icons-colour/ui_monitor.script` | a screen on a stand (the Viewport tab draws `ui:icon.tab.monitor`, section 7.4)",
   "fields": {},
   "referenced_from": []
@@ -321653,7 +321692,7 @@
   "id": "ui:glyph.next_frame",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 569,
+  "line": 609,
   "title": "`tools/eidovra-icon/icons-colour/ui_next_frame.script` | Next frame; a bar and a right-pointing triangle (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321664,7 +321703,7 @@
   "id": "ui:glyph.onion",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 573,
+  "line": 613,
   "title": "`tools/eidovra-icon/icons-colour/ui_onion.script` | Onion skin; overlapping frames, the back ones faint (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321675,7 +321714,7 @@
   "id": "ui:glyph.play",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 567,
+  "line": 607,
   "title": "`tools/eidovra-icon/icons-colour/ui_play.script` | Play; a right-pointing triangle (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321686,7 +321725,7 @@
   "id": "ui:glyph.plus",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 561,
+  "line": 601,
   "title": "`tools/eidovra-icon/icons-colour/ui_plus.script` | New layer, zoom in; a plus",
   "fields": {},
   "referenced_from": [
@@ -321697,7 +321736,7 @@
   "id": "ui:glyph.prev_frame",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 566,
+  "line": 606,
   "title": "`tools/eidovra-icon/icons-colour/ui_prev_frame.script` | Previous frame; a left-pointing triangle and a bar (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321708,7 +321747,7 @@
   "id": "ui:glyph.stop",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 568,
+  "line": 608,
   "title": "`tools/eidovra-icon/icons-colour/ui_stop.script` | Stop, shown on Play while playing; a square (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321719,7 +321758,7 @@
   "id": "ui:glyph.symmetry",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 560,
+  "line": 600,
   "title": "`tools/eidovra-icon/icons-colour/ui_symmetry.script` | Symmetry dropdown; two triangles around an axis",
   "fields": {},
   "referenced_from": [
@@ -321730,7 +321769,7 @@
   "id": "ui:glyph.toolbar_more",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 583,
+  "line": 623,
   "title": "`tools/eidovra-icon/icons-colour/ui_toolbar_more.script` | The overflow button of every toolbar (rule \"Toolbar overflow\", `tokens.md` section 4.1); a double chevron pointing right, 1-pixel strokes (WG-7007, ADR-1648 items 11d and 12d)",
   "fields": {},
   "referenced_from": [
@@ -321744,7 +321783,7 @@
   "id": "ui:glyph.trash",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 554,
+  "line": 594,
   "title": "`tools/eidovra-icon/icons-colour/ui_trash.script` | Delete layer; a bin",
   "fields": {},
   "referenced_from": [
@@ -321755,7 +321794,7 @@
   "id": "ui:glyph.unlock",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 576,
+  "line": 616,
   "title": "`tools/eidovra-icon/icons-colour/ui_unlock.script` | an unlocked layer; a lock with an open shackle (WG-7007)",
   "fields": {},
   "referenced_from": [
@@ -321767,7 +321806,7 @@
   "id": "ui:icon.close",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 181,
+  "line": 221,
   "title": "12 | `L(3,3,8,8)`; `L(8,3,3,8)` | close of tabs, panels, dialogs",
   "fields": {},
   "referenced_from": [
@@ -321780,7 +321819,7 @@
   "id": "ui:icon.cmd.edit_copy",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 151,
+  "line": 191,
   "title": "16 | `R(2,2,9,10)`; `R(6,5,13,13)` | `clipboard.copy`",
   "fields": {},
   "referenced_from": []
@@ -321789,7 +321828,7 @@
   "id": "ui:icon.cmd.edit_cut",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 150,
+  "line": 190,
   "title": "16 | `D(4,12,2)`; `D(11,12,2)`; `L(5,11,11,3)`; `L(10,11,4,3)` | `clipboard.cut`",
   "fields": {},
   "referenced_from": []
@@ -321798,7 +321837,7 @@
   "id": "ui:icon.cmd.edit_delete",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 153,
+  "line": 193,
   "title": "16 | lid `L(2,4,13,4)`; handle `L(6,2,9,2)`; body `R(4,5,11,14)`; `L(6,6,6,13)`; `L(9,6,9,13)` | `cel.clear`",
   "fields": {},
   "referenced_from": []
@@ -321807,7 +321846,7 @@
   "id": "ui:icon.cmd.edit_paste",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 152,
+  "line": 192,
   "title": "16 | `R(3,3,12,14)`; clip `F(6,1,9,2)` | `clipboard.paste`",
   "fields": {},
   "referenced_from": []
@@ -321816,7 +321855,7 @@
   "id": "ui:icon.cmd.edit_redo",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 149,
+  "line": 189,
   "title": "16 | `A(3,11, 5,7, 8,5, 11,6, 13,8)`; head `L(13,8,11,6) L(13,8,11,10)` | `history.redo`",
   "fields": {},
   "referenced_from": []
@@ -321825,7 +321864,7 @@
   "id": "ui:icon.cmd.edit_undo",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 148,
+  "line": 188,
   "title": "16 | `A(13,11, 11,7, 8,5, 5,6, 3,8)`; head `L(3,8,5,6) L(3,8,5,10)` | `history.undo`",
   "fields": {},
   "referenced_from": []
@@ -321834,7 +321873,7 @@
   "id": "ui:icon.cmd.file_export",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 147,
+  "line": 187,
   "title": "16 | `L(8,2,8,10)`; `L(5,5,8,2)`; `L(11,5,8,2)`; `L(2,13,13,13)` | `export.run`",
   "fields": {},
   "referenced_from": []
@@ -321843,7 +321882,7 @@
   "id": "ui:icon.cmd.file_new",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 144,
+  "line": 184,
   "title": "16 | `R(3,1,12,14)`; fold `L(9,1,9,4) L(9,4,12,4)` | `document.create`",
   "fields": {},
   "referenced_from": []
@@ -321852,7 +321891,7 @@
   "id": "ui:icon.cmd.file_open",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 145,
+  "line": 185,
   "title": "16 | `A*(2,4, 6,4, 7,6, 13,6, 13,13, 2,13)` | `project.open`",
   "fields": {},
   "referenced_from": []
@@ -321861,7 +321900,7 @@
   "id": "ui:icon.cmd.file_save",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 146,
+  "line": 186,
   "title": "16 | `R(2,2,13,13)`; `R(5,2,10,6)`; `F(5,10,10,13)` | `project.save`",
   "fields": {},
   "referenced_from": []
@@ -321870,7 +321909,7 @@
   "id": "ui:icon.cmd.pause",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 159,
+  "line": 199,
   "title": "16 | `F(4,3,6,12)`; `F(9,3,11,12)` | `anim.pause`",
   "fields": {},
   "referenced_from": []
@@ -321879,7 +321918,7 @@
   "id": "ui:icon.cmd.play",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 158,
+  "line": 198,
   "title": "16 | `FP((5,3), (5,12), (12,8))` | `anim.play`",
   "fields": {},
   "referenced_from": []
@@ -321888,7 +321927,7 @@
   "id": "ui:icon.cmd.stop",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 160,
+  "line": 200,
   "title": "16 | `F(4,4,11,11)` | `anim.stop`",
   "fields": {},
   "referenced_from": []
@@ -321897,7 +321936,7 @@
   "id": "ui:icon.cmd.view_fit",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 157,
+  "line": 197,
   "title": "16 | corners `L(2,2,4,2) L(2,2,2,4) L(11,2,13,2) L(13,2,13,4) L(2,11,2,13) L(2,13,4,13) L(11,13,13,13) L(13,11,13,13)` | `viewport.fit`",
   "fields": {},
   "referenced_from": []
@@ -321906,7 +321945,7 @@
   "id": "ui:icon.cmd.view_grid",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 154,
+  "line": 194,
   "title": "16 | `R(2,2,13,13)`; `L(5,2,5,13) L(10,2,10,13) L(2,5,13,5) L(2,10,13,10)` | `viewport.set_grid`",
   "fields": {},
   "referenced_from": []
@@ -321915,7 +321954,7 @@
   "id": "ui:icon.cmd.view_guides",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 155,
+  "line": 195,
   "title": "16 | `L(2,8,13,8)`; `L(8,2,8,13)`; `DASH(2,2,13,13)` | `guide.set_visible`",
   "fields": {},
   "referenced_from": []
@@ -321924,7 +321963,7 @@
   "id": "ui:icon.cmd.view_onion",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 156,
+  "line": 196,
   "title": "16 | `DASH(2,6,9,13)`; `R(6,2,13,9)` | `onion.set_enabled`",
   "fields": {},
   "referenced_from": []
@@ -321933,7 +321972,7 @@
   "id": "ui:icon.disclosure_closed",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 183,
+  "line": 223,
   "title": "12 | `L(4,2,4,9) L(5,3,5,8) L(6,4,6,7) L(7,5,7,6)` | tree and property group collapsed",
   "fields": {},
   "referenced_from": [
@@ -321946,7 +321985,7 @@
   "id": "ui:icon.disclosure_open",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 182,
+  "line": 222,
   "title": "12 | `F(2,4,9,4) F(3,5,8,5) F(4,6,7,6) F(5,7,6,7)` | tree and property group expanded; sort descending",
   "fields": {},
   "referenced_from": [
@@ -321960,7 +321999,7 @@
   "id": "ui:icon.drag_grip",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 180,
+  "line": 220,
   "title": "16 | `P(6,4) P(6,7) P(6,10) P(10,4) P(10,7) P(10,10)` | drag handle of toolbars and tabs",
   "fields": {},
   "referenced_from": [
@@ -321972,7 +322011,7 @@
   "id": "ui:icon.float",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 177,
+  "line": 217,
   "title": "16 | `R(2,5,10,13)`; `R(5,2,13,10)` | `panel.float`",
   "fields": {},
   "referenced_from": []
@@ -321981,7 +322020,7 @@
   "id": "ui:icon.frame.add",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 167,
+  "line": 207,
   "title": "16 | `R(2,4,10,12)`; plus `L(10,3,14,3) L(12,1,12,5)` | `frame.create`",
   "fields": {},
   "referenced_from": []
@@ -321990,7 +322029,7 @@
   "id": "ui:icon.frame.delete",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 168,
+  "line": 208,
   "title": "16 | `R(2,4,10,12)`; cross `L(10,1,14,5) L(14,1,10,5)` | `frame.remove`",
   "fields": {},
   "referenced_from": []
@@ -321999,7 +322038,7 @@
   "id": "ui:icon.frame.duplicate",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 169,
+  "line": 209,
   "title": "16 | `R(2,4,9,11)`; `R(6,6,13,13)` | `frame.duplicate`",
   "fields": {},
   "referenced_from": []
@@ -322008,7 +322047,7 @@
   "id": "ui:icon.frame.key",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 170,
+  "line": 210,
   "title": "16 | `FP((8,4), (12,8), (8,12), (4,8))` | `key.set`",
   "fields": {},
   "referenced_from": []
@@ -322017,7 +322056,7 @@
   "id": "ui:icon.frame.link",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 171,
+  "line": 211,
   "title": "16 | `R(2,6,8,10)`; `R(7,6,13,10)`; `F(7,7,8,9)` | `cel.link`",
   "fields": {},
   "referenced_from": []
@@ -322026,7 +322065,7 @@
   "id": "ui:icon.help",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 174,
+  "line": 214,
   "title": "16 | ring `D(8,8,6)`; glyph `P(7,5) P(8,5) P(9,5) P(9,6) P(8,7) P(8,8) P(8,10)` | `ui.open_help`",
   "fields": {},
   "referenced_from": []
@@ -322035,7 +322074,7 @@
   "id": "ui:icon.layer.add",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 161,
+  "line": 201,
   "title": "16 | `R(2,8,10,13)`; plus `L(8,4,14,4) L(11,1,11,7)` | `layer.create`",
   "fields": {},
   "referenced_from": []
@@ -322044,7 +322083,7 @@
   "id": "ui:icon.layer.delete",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 162,
+  "line": 202,
   "title": "16 | `R(2,8,10,13)`; cross `L(9,3,13,7) L(13,3,9,7)` | `layer.delete`",
   "fields": {},
   "referenced_from": []
@@ -322053,7 +322092,7 @@
   "id": "ui:icon.layer.duplicate",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 163,
+  "line": 203,
   "title": "16 | `R(2,2,9,9)`; `R(6,6,13,13)` | `layer.duplicate`",
   "fields": {},
   "referenced_from": []
@@ -322062,7 +322101,7 @@
   "id": "ui:icon.layer.hidden",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 165,
+  "line": 205,
   "title": "16 | `A*(1,8, 4,4, 12,4, 14,8, 12,12, 4,12)`; `L(2,13,14,3)` | `layer.set_visible`",
   "fields": {},
   "referenced_from": []
@@ -322071,7 +322110,7 @@
   "id": "ui:icon.layer.locked",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 166,
+  "line": 206,
   "title": "16 | shackle `L(5,7,5,4) L(5,4,10,4) L(10,4,10,7)`; body `R(3,7,12,13)`; key `L(7,10,8,11)` | `layer.set_locked`",
   "fields": {},
   "referenced_from": []
@@ -322080,7 +322119,7 @@
   "id": "ui:icon.layer.visible",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 164,
+  "line": 204,
   "title": "16 | `A*(1,8, 4,4, 12,4, 14,8, 12,12, 4,12)`; `F(7,7,9,9)` | `layer.set_visible`",
   "fields": {},
   "referenced_from": [
@@ -322091,7 +322130,7 @@
   "id": "ui:icon.maximize",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 178,
+  "line": 218,
   "title": "16 | `R(2,2,13,13)`; top edge `F(2,2,13,3)` | `panel.maximize`",
   "fields": {},
   "referenced_from": []
@@ -322100,7 +322139,7 @@
   "id": "ui:icon.menu_check",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 184,
+  "line": 224,
   "title": "12 | `P(2,6) P(3,7) P(4,8) P(5,7) P(6,6) P(7,5) P(8,4) P(9,3)` | checked menu item",
   "fields": {},
   "referenced_from": [
@@ -322113,7 +322152,7 @@
   "id": "ui:icon.menu_submenu",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 185,
+  "line": 225,
   "title": "12 | identical to `ui:icon.disclosure_closed` (same mask, section 5.1) | submenu indicator",
   "fields": {},
   "referenced_from": [
@@ -322125,7 +322164,7 @@
   "id": "ui:icon.missing",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 195,
+  "line": 235,
   "title": "16 | `R(2,2,13,13)`; `P(8,8)` | fallback, section 2",
   "fields": {},
   "referenced_from": [
@@ -322137,7 +322176,7 @@
   "id": "ui:icon.overflow",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 179,
+  "line": 219,
   "title": "16 | squares `F(2,7,3,8) F(6,7,7,8) F(10,7,11,8)` | `ui.overflow`",
   "fields": {},
   "referenced_from": []
@@ -322146,7 +322185,7 @@
   "id": "ui:icon.pin",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 176,
+  "line": 216,
   "title": "16 | head `F(7,2,9,4)`; shaft `L(8,5,8,10)`; base `L(6,11,10,11)`; needle `L(8,12,8,14)` | `panel.pin`",
   "fields": {},
   "referenced_from": []
@@ -322155,7 +322194,7 @@
   "id": "ui:icon.radio_dot",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 186,
+  "line": 226,
   "title": "12 | `F(4,4,7,7)` | selected radio item",
   "fields": {},
   "referenced_from": [
@@ -322166,7 +322205,7 @@
   "id": "ui:icon.reset",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 172,
+  "line": 212,
   "title": "16 | `A(13,8, 12,5, 9,3, 5,4, 3,7)`; head `L(3,6,3,3) L(3,6,6,6)` | the bound property's reset command (section 6)",
   "fields": {},
   "referenced_from": []
@@ -322175,7 +322214,7 @@
   "id": "ui:icon.search",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 175,
+  "line": 215,
   "title": "16 | `D(6,6,4)`; `L(9,9,13,13)` | `ui.search`",
   "fields": {},
   "referenced_from": []
@@ -322184,7 +322223,7 @@
   "id": "ui:icon.settings",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 173,
+  "line": 213,
   "title": "16 | ring `D(8,8,5)`; teeth `F(7,1,8,2) F(13,7,14,8) F(7,13,8,14) F(1,7,2,8)`; inner `D(8,8,2)` | `prefs.open`",
   "fields": {},
   "referenced_from": []
@@ -322193,7 +322232,7 @@
   "id": "ui:icon.status.error",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 187,
+  "line": 227,
   "title": "16 | `D(8,8,6)`; X `L(6,6,10,10) L(10,6,6,10)` | error messages",
   "fields": {},
   "referenced_from": [
@@ -322205,7 +322244,7 @@
   "id": "ui:icon.status.error_12",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 191,
+  "line": 231,
   "title": "12 | `D(6,6,4)`; X `L(5,5,7,7) L(7,5,5,7)` | inline error",
   "fields": {},
   "referenced_from": [
@@ -322218,7 +322257,7 @@
   "id": "ui:icon.status.info",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 190,
+  "line": 230,
   "title": "16 | `D(8,8,6)`; dot `P(8,5)`; stem `L(8,7,8,11)` | info messages",
   "fields": {},
   "referenced_from": [
@@ -322230,7 +322269,7 @@
   "id": "ui:icon.status.info_12",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 194,
+  "line": 234,
   "title": "12 | `D(6,6,4)`; dot `P(6,3)`; stem `L(6,5,6,8)` | inline info",
   "fields": {},
   "referenced_from": [
@@ -322241,7 +322280,7 @@
   "id": "ui:icon.status.success",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 189,
+  "line": 229,
   "title": "16 | `D(8,8,6)`; check `A(5,8, 7,10, 11,6)` | success messages",
   "fields": {},
   "referenced_from": [
@@ -322253,7 +322292,7 @@
   "id": "ui:icon.status.success_12",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 193,
+  "line": 233,
   "title": "12 | `D(6,6,4)`; check `A(4,6, 5,7, 8,4)` | inline success",
   "fields": {},
   "referenced_from": [
@@ -322264,7 +322303,7 @@
   "id": "ui:icon.status.warning",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 188,
+  "line": 228,
   "title": "16 | triangle `A*(8,2, 14,13, 2,13)`; mark `L(8,6,8,10)`; `P(8,12)` | warning messages",
   "fields": {},
   "referenced_from": [
@@ -322277,7 +322316,7 @@
   "id": "ui:icon.status.warning_12",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 192,
+  "line": 232,
   "title": "12 | triangle `A*(6,2, 10,9, 2,9)`; mark `L(6,5,6,7)`; `P(6,8)` | inline warning",
   "fields": {},
   "referenced_from": [
@@ -322288,7 +322327,7 @@
   "id": "ui:icon.tab.brush",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 708,
+  "line": 748,
   "title": "`tools/eidovra-icon/icons/tab_brush.script` | Brushes; a brush with its tip at the bottom left",
   "fields": {},
   "referenced_from": [
@@ -322299,7 +322338,7 @@
   "id": "ui:icon.tab.drop",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 706,
+  "line": 746,
   "title": "`tools/eidovra-icon/icons/tab_drop.script` | Palettes; a drop",
   "fields": {},
   "referenced_from": [
@@ -322311,7 +322350,7 @@
   "id": "ui:icon.tab.film_strip",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 710,
+  "line": 750,
   "title": "`tools/eidovra-icon/icons/tab_film_strip.script` | Timeline; a film strip",
   "fields": {},
   "referenced_from": [
@@ -322323,7 +322362,7 @@
   "id": "ui:icon.tab.grid",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 707,
+  "line": 747,
   "title": "`tools/eidovra-icon/icons/tab_grid.script` | Tilesets; a 2 x 2 grid",
   "fields": {},
   "referenced_from": [
@@ -322335,7 +322374,7 @@
   "id": "ui:icon.tab.list",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 711,
+  "line": 751,
   "title": "`tools/eidovra-icon/icons/tab_list.script` | Properties; four lines with bullets",
   "fields": {},
   "referenced_from": [
@@ -322347,7 +322386,7 @@
   "id": "ui:icon.tab.marquee",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 712,
+  "line": 752,
   "title": "`tools/eidovra-icon/icons/tab_marquee.script` | Selection properties; a dashed rectangle",
   "fields": {},
   "referenced_from": [
@@ -322358,7 +322397,7 @@
   "id": "ui:icon.tab.monitor",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 709,
+  "line": 749,
   "title": "`tools/eidovra-icon/icons/tab_monitor.script` | Viewport; a screen on a stand",
   "fields": {},
   "referenced_from": [
@@ -322370,7 +322409,7 @@
   "id": "ui:icon.tool.blur",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 135,
+  "line": 151,
   "title": "16 | `A*(8,2, 12,8, 8,13, 4,8)` | ToolId `blur`",
   "fields": {},
   "referenced_from": []
@@ -322379,7 +322418,7 @@
   "id": "ui:icon.tool.brush",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 142,
+  "line": 158,
   "title": "16 | reserved slot: the geometry of `ui:icon.missing` (ADR-1552); the strip draws the colour glyph `ds.glyph.brush` of section 7.2 | ToolId `brush`",
   "fields": {},
   "referenced_from": [
@@ -322391,7 +322430,7 @@
   "id": "ui:icon.tool.contour",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 132,
+  "line": 148,
   "title": "16 | dashes `L(2,8,4,4)`, `L(6,3,9,3)`, `L(11,4,13,8)`, `L(12,11,9,13)`, `L(6,13,3,11)` | ToolId `contour`",
   "fields": {},
   "referenced_from": []
@@ -322400,7 +322439,7 @@
   "id": "ui:icon.tool.curve",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 129,
+  "line": 145,
   "title": "16 | `A(2,12, 5,4, 10,11, 13,3)` | ToolId `curve`",
   "fields": {},
   "referenced_from": []
@@ -322409,7 +322448,7 @@
   "id": "ui:icon.tool.ellipse",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 125,
+  "line": 141,
   "title": "16 | `E(2,3,13,12)` | ToolId `ellipse`",
   "fields": {},
   "referenced_from": []
@@ -322418,7 +322457,7 @@
   "id": "ui:icon.tool.eraser",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 120,
+  "line": 136,
   "title": "16 | `A*(3,9, 8,4, 13,9, 8,14)`; `L(5,8,10,13)` | ToolId `eraser`",
   "fields": {},
   "referenced_from": []
@@ -322427,7 +322466,7 @@
   "id": "ui:icon.tool.eyedropper",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 122,
+  "line": 138,
   "title": "16 | shaft `L(10,3,13,6)`, `L(9,4,12,7)`; bulb `F(12,2,13,3)`; `P(3,13)`; `L(4,12,9,7)` | ToolId `eyedropper`",
   "fields": {},
   "referenced_from": [
@@ -322438,7 +322477,7 @@
   "id": "ui:icon.tool.fill",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 121,
+  "line": 137,
   "title": "16 | `A*(4,5, 10,5, 11,11, 3,11)`; `F(13,12,14,13)` | ToolId `paint_bucket`",
   "fields": {},
   "referenced_from": []
@@ -322447,7 +322486,7 @@
   "id": "ui:icon.tool.filled_ellipse",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 131,
+  "line": 147,
   "title": "16 | `FE(2,3,13,12)` | ToolId `filled_ellipse`",
   "fields": {},
   "referenced_from": []
@@ -322456,7 +322495,7 @@
   "id": "ui:icon.tool.filled_rectangle",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 130,
+  "line": 146,
   "title": "16 | `F(2,4,13,11)` | ToolId `filled_rectangle`",
   "fields": {},
   "referenced_from": []
@@ -322465,7 +322504,7 @@
   "id": "ui:icon.tool.gradient",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 134,
+  "line": 150,
   "title": "16 | `R(2,3,13,12)`; dither `P(4,5) P(7,5) P(10,5) P(5,7) P(8,7) P(11,7) P(4,9) P(7,9) P(10,9) P(5,11) P(8,11) P(11,11)` | ToolId `gradient`",
   "fields": {},
   "referenced_from": []
@@ -322474,7 +322513,7 @@
   "id": "ui:icon.tool.hand",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 127,
+  "line": 143,
   "title": "16 | fingers `L(4,3,4,8) L(6,3,6,8) L(8,3,8,8) L(10,3,10,8)`; thumb `L(3,8,2,10)`; wrist `R(4,9,11,13)` | ToolId `hand`",
   "fields": {},
   "referenced_from": []
@@ -322483,7 +322522,7 @@
   "id": "ui:icon.tool.jumble",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 136,
+  "line": 152,
   "title": "16 | `F(2,2,4,3) F(8,2,9,4) F(12,6,13,7) F(3,8,5,9) F(9,9,11,11) F(2,12,4,13) F(7,13,9,13)` | ToolId `jumble`",
   "fields": {},
   "referenced_from": []
@@ -322492,7 +322531,7 @@
   "id": "ui:icon.tool.line",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 123,
+  "line": 139,
   "title": "16 | `L(2,13,13,2)` | ToolId `line`",
   "fields": {},
   "referenced_from": []
@@ -322501,7 +322540,7 @@
   "id": "ui:icon.tool.move",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 118,
+  "line": 134,
   "title": "16 | `L(8,1,8,14)`; `L(1,8,14,8)`; arrowheads `L(6,3,8,1) L(10,3,8,1) L(6,12,8,14) L(10,12,8,14) L(3,6,1,8) L(3,10,1,8) L(12,6,14,8) L(12,10,14,8)` | ToolId `move`",
   "fields": {},
   "referenced_from": []
@@ -322510,7 +322549,7 @@
   "id": "ui:icon.tool.pencil",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 119,
+  "line": 135,
   "title": "16 | `L(4,12,12,4)`; `L(5,12,12,5)`; tip `P(3,13) P(4,13) P(3,14)` | ToolId `pencil`",
   "fields": {},
   "referenced_from": []
@@ -322519,7 +322558,7 @@
   "id": "ui:icon.tool.polygon",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 133,
+  "line": 149,
   "title": "16 | `A*(8,2, 13,6, 11,13, 4,12, 2,6)` | ToolId `polygon`",
   "fields": {},
   "referenced_from": []
@@ -322528,7 +322567,7 @@
   "id": "ui:icon.tool.rect",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 124,
+  "line": 140,
   "title": "16 | `R(2,3,13,12)` | ToolId `rectangle`",
   "fields": {},
   "referenced_from": []
@@ -322537,7 +322576,7 @@
   "id": "ui:icon.tool.select_by_color",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 143,
+  "line": 159,
   "title": "16 | reserved slot: the geometry of `ui:icon.missing` (ADR-1552); the strip draws the colour glyph `ds.glyph.select_by_color` of section 7.2 | ToolId `select_by_color`",
   "fields": {},
   "referenced_from": [
@@ -322549,7 +322588,7 @@
   "id": "ui:icon.tool.select_ellipse",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 139,
+  "line": 155,
   "title": "16 | reserved slot: the geometry of `ui:icon.missing` until the artwork `tools/eidovra-icon/icons/elliptical_marquee.script` is drawn (ADR-1181) | ToolId `elliptical_marquee`",
   "fields": {},
   "referenced_from": [
@@ -322560,7 +322599,7 @@
   "id": "ui:icon.tool.select_lasso",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 116,
+  "line": 132,
   "title": "16 | `A*(3,11, 2,7, 5,3, 10,3, 13,6, 10,10, 6,12)`; `L(6,12,9,14)` | ToolId `lasso`",
   "fields": {},
   "referenced_from": []
@@ -322569,7 +322608,7 @@
   "id": "ui:icon.tool.select_polygon",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 140,
+  "line": 156,
   "title": "16 | reserved slot: the geometry of `ui:icon.missing` until the artwork `tools/eidovra-icon/icons/polygonal_lasso.script` is drawn (ADR-1181) | ToolId `polygonal_lasso`",
   "fields": {},
   "referenced_from": [
@@ -322580,7 +322619,7 @@
   "id": "ui:icon.tool.select_rect",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 115,
+  "line": 131,
   "title": "16 | `DASH(2,3,13,12)` | ToolId `rectangular_marquee`",
   "fields": {},
   "referenced_from": []
@@ -322589,7 +322628,7 @@
   "id": "ui:icon.tool.select_wand",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 117,
+  "line": 133,
   "title": "16 | `L(3,13,10,6)`; `P(12,1) P(12,2) P(12,4) P(12,6) P(12,7) P(10,4) P(11,4) P(13,4) P(14,4)` | ToolId `magic_wand`",
   "fields": {},
   "referenced_from": []
@@ -322598,7 +322637,7 @@
   "id": "ui:icon.tool.slice",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 137,
+  "line": 153,
   "title": "16 | `R(2,2,13,13)`; ticks `L(8,2,8,4) L(8,11,8,13) L(2,8,4,8) L(11,8,13,8)` | ToolId `slice`",
   "fields": {},
   "referenced_from": []
@@ -322607,7 +322646,7 @@
   "id": "ui:icon.tool.spray",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 128,
+  "line": 144,
   "title": "16 | `P(4,3) P(7,2) P(11,4) P(6,6) P(12,7) P(3,9) P(9,10) P(13,12) P(6,13)` | ToolId `spray`",
   "fields": {},
   "referenced_from": []
@@ -322616,7 +322655,7 @@
   "id": "ui:icon.tool.text",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 141,
+  "line": 157,
   "title": "16 | reserved slot: the geometry of `ui:icon.missing` until the artwork `tools/eidovra-icon/icons/text.script` is drawn (ADR-1181) | ToolId `text`",
   "fields": {},
   "referenced_from": [
@@ -322627,7 +322666,7 @@
   "id": "ui:icon.tool.tile_draw",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 138,
+  "line": 154,
   "title": "16 | `R(2,2,13,13)`; `L(8,2,8,13)`; `L(2,8,13,8)`; `F(3,3,7,7)` | ToolId `tile_draw`",
   "fields": {},
   "referenced_from": []
@@ -322636,8 +322675,224 @@
   "id": "ui:icon.tool.zoom",
   "kind": "ui",
   "file": "frontend/design-system/icons.md",
-  "line": 126,
+  "line": 142,
   "title": "16 | `D(6,6,4)`; `L(9,9,13,13)`; plus `P(5,6) P(6,6) P(7,6) P(6,5) P(6,7)` | ToolId `zoom`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.blur",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 176,
+  "title": "20 | `GM(blur)` | ToolId `blur`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.brush",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 169,
+  "title": "20 | `GM(brush)` | ToolId `brush`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.ellipse",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 175,
+  "title": "20 | `GM(ellipse)` | ToolId `ellipse`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.elliptical_marquee",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 162,
+  "title": "20 | `GM(elliptical_marquee)` | ToolId `elliptical_marquee`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.eraser",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 168,
+  "title": "20 | `GM(eraser)` | ToolId `eraser`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.eyedropper",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 178,
+  "title": "20 | `GM(eyedropper)` | ToolId `eyedropper`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.gradient",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 172,
+  "title": "20 | `GM(gradient)` | ToolId `gradient`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.hand",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 181,
+  "title": "20 | `GM(hand)` | ToolId `hand`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.jumble",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 177,
+  "title": "20 | `GM(jumble)` | ToolId `jumble`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.lasso",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 163,
+  "title": "20 | `GM(lasso)` | ToolId `lasso`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.line",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 173,
+  "title": "20 | `GM(line)` | ToolId `line`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.magic_wand",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 165,
+  "title": "20 | `GM(magic_wand)` | ToolId `magic_wand`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.move",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 160,
+  "title": "20 | `GM(move)` | ToolId `move`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.paint_bucket",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 171,
+  "title": "20 | `GM(paint_bucket)` | ToolId `paint_bucket`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.pencil",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 167,
+  "title": "20 | `GM(pencil)` | ToolId `pencil`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.polygonal_lasso",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 164,
+  "title": "20 | `GM(polygonal_lasso)` | ToolId `polygonal_lasso`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.rectangle",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 174,
+  "title": "20 | `GM(rectangle)` | ToolId `rectangle`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.rectangular_marquee",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 161,
+  "title": "20 | `GM(rectangular_marquee)` | ToolId `rectangular_marquee`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.select_by_color",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 166,
+  "title": "20 | `GM(select_by_color)` | ToolId `select_by_color`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.slice",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 179,
+  "title": "20 | `GM(slice)` | ToolId `slice`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.spray",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 170,
+  "title": "20 | `GM(spray)` | ToolId `spray`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.text",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 183,
+  "title": "20 | `GM(text)` | ToolId `text`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.tile_draw",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 180,
+  "title": "20 | `GM(tile_draw)` | ToolId `tile_draw`",
+  "fields": {},
+  "referenced_from": []
+ },
+ {
+  "id": "ui:icon.tool20.zoom",
+  "kind": "ui",
+  "file": "frontend/design-system/icons.md",
+  "line": 182,
+  "title": "20 | `GM(zoom)` | ToolId `zoom`",
   "fields": {},
   "referenced_from": []
  },

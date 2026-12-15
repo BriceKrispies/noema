@@ -286,7 +286,7 @@ evidence := static("static scan of the TEST records of section 3 of testing.md f
 
 - **Verifies:** AC-UI-013.1, AC-UI-015.1
 - **Method:** golden-image
-- **Procedure:** Render the chrome with the reference metrics of types.md §9.1a at 1920 x 1080, 1366 x 768 and 1024 x 640 and check the menu bar, context bar and status bar heights and the work areas 1880 x 1000, 1326 x 688 and 984 x 560.
+- **Procedure:** Render the chrome with the reference metrics of types.md §9.1a at 1920 x 1080, 1366 x 768 and 1024 x 640 and check the menu bar, context bar and status bar heights and the work areas 1872 x 1000, 1318 x 688 and 976 x 560.
 
 ### TEST-UI-134 — File menu reaches project import and export
 

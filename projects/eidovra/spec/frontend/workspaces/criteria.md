@@ -122,17 +122,17 @@ expect := [array.all(["ui:ws.pixel_edit", "ui:ws.procedural_synthesis", "ui:ws.a
 
 #### AC-UI-654.3 — No step at 1366×768
 
-- **Criterion:** At window size 1366×768 every workspace's rectangles equal those of `preset(id)` allocated by `docking.md` section 5.2 on the 1326×688 work area (section 11), with no step of section 10 applied except step 3 where its floor rule fires (the animation workspace only, section 10).
+- **Criterion:** At window size 1366×768 every workspace's rectangles equal those of `preset(id)` allocated by `docking.md` section 5.2 on the 1318×688 work area (section 11), with no step of section 10 applied except step 3 where its floor rule fires (the animation workspace only, section 10).
 - **Verification:** golden-image
 - **Class:** exact
 
 ```test
 kind := golden_image.
-given := [workspaces(["ui:ws.pixel_edit", "ui:ws.procedural_synthesis", "ui:ws.asset_variations", "ui:ws.geometry_editing", "ui:ws.skeletal_rigging", "ui:ws.animation", "ui:ws.physics_experimentation", "ui:ws.material_palette", "ui:ws.scene_composition", "ui:ws.art_direction", "ui:ws.export_compilation", "ui:ws.mcp_activity", "ui:ws.three_d", "ui:ws.material_lighting", "ui:ws.asset_management"]), size(1366, 768), work_area(1326, 688)].
+given := [workspaces(["ui:ws.pixel_edit", "ui:ws.procedural_synthesis", "ui:ws.asset_variations", "ui:ws.geometry_editing", "ui:ws.skeletal_rigging", "ui:ws.animation", "ui:ws.physics_experimentation", "ui:ws.material_palette", "ui:ws.scene_composition", "ui:ws.art_direction", "ui:ws.export_compilation", "ui:ws.mcp_activity", "ui:ws.three_d", "ui:ws.material_lighting", "ui:ws.asset_management"]), size(1366, 768), work_area(1318, 688)].
 do := [screenshot_workspace(Workspace, size(1366, 768))].
-golden := ui.allocation_rects(ui.preset(Workspace), 1326, 688).
+golden := ui.allocation_rects(ui.preset(Workspace), 1318, 688).
 tolerance := exact.
-expect := [array.all(["ui:ws.pixel_edit", "ui:ws.procedural_synthesis", "ui:ws.asset_variations", "ui:ws.geometry_editing", "ui:ws.skeletal_rigging", "ui:ws.animation", "ui:ws.physics_experimentation", "ui:ws.material_palette", "ui:ws.scene_composition", "ui:ws.art_direction", "ui:ws.export_compilation", "ui:ws.mcp_activity", "ui:ws.three_d", "ui:ws.material_lighting", "ui:ws.asset_management"], W => region_rects(W, size(1366, 768)) == ui.allocation_rects(ui.preset(W), 1326, 688) and steps_applied(W, size(1366, 768)) == ( W == "ui:ws.animation" -> [step(3)] ; []))].
+expect := [array.all(["ui:ws.pixel_edit", "ui:ws.procedural_synthesis", "ui:ws.asset_variations", "ui:ws.geometry_editing", "ui:ws.skeletal_rigging", "ui:ws.animation", "ui:ws.physics_experimentation", "ui:ws.material_palette", "ui:ws.scene_composition", "ui:ws.art_direction", "ui:ws.export_compilation", "ui:ws.mcp_activity", "ui:ws.three_d", "ui:ws.material_lighting", "ui:ws.asset_management"], W => region_rects(W, size(1366, 768)) == ui.allocation_rects(ui.preset(W), 1318, 688) and steps_applied(W, size(1366, 768)) == ( W == "ui:ws.animation" -> [step(3)] ; []))].
 ```
 
 ### REQ-UI-655 — Focus order is fixed

@@ -9,35 +9,35 @@
 <rect x="0" y="55" width="1920" height="1" fill="#3A404A"/>
 <g fill="#2F343C" stroke="#3A404A"><rect x="84" y="30" width="170" height="20"/><rect x="1100" y="30" width="160" height="20"/></g>
 <g fill="#E6E8EB"><text x="92" y="44">Snap: grid 1 m</text><text x="1110" y="44">Place: Oak (biome Forest)</text></g>
-<!-- Tool strip 0 to 40, y 56 to 1056 -->
-<rect x="0" y="56" width="40" height="1000" fill="#16181C"/>
-<g fill="#2F343C"><rect x="8" y="64" width="24" height="24"/><rect x="8" y="96" width="24" height="24"/><rect x="8" y="128" width="24" height="24"/><rect x="8" y="160" width="24" height="24"/><rect x="8" y="192" width="24" height="24"/><rect x="8" y="224" width="24" height="24"/><rect x="8" y="256" width="24" height="24"/><rect x="8" y="296" width="24" height="24"/><rect x="8" y="328" width="24" height="24"/><rect x="8" y="360" width="24" height="24"/><rect x="8" y="392" width="24" height="24"/><rect x="8" y="424" width="24" height="24"/><rect x="8" y="456" width="24" height="24"/><rect x="8" y="488" width="24" height="24"/><rect x="8" y="520" width="24" height="24"/><rect x="8" y="552" width="24" height="24"/><rect x="8" y="584" width="24" height="24"/><rect x="8" y="616" width="24" height="24"/><rect x="8" y="648" width="24" height="24"/><rect x="8" y="688" width="24" height="24"/><rect x="8" y="720" width="24" height="24"/><rect x="8" y="752" width="24" height="24"/><rect x="8" y="784" width="24" height="24"/></g>
-<!-- Left group 40, 56, 300, 460: Scene hierarchy and Document hierarchy -->
-<rect x="40" y="56" width="300" height="460" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="57" width="298" height="23" fill="#2A2E35"/>
-<rect x="41" y="57" width="120" height="22" fill="#22252A"/><rect x="41" y="77" width="120" height="2" fill="#3D8BD9"/>
-<text x="52" y="73" fill="#E6E8EB">Scene hierarchy</text><text x="170" y="73" fill="#A3A9B3">Document hierarchy</text>
-<g fill="#A3A9B3"><text x="56" y="102">Forest</text><text x="68" y="124">Oak 14</text><text x="68" y="146">Rock 3</text><text x="68" y="168">Scatter: Undergrowth (derived 220)</text></g>
-<!-- Left group 40, 521, 300, 535: Asset browser and Biomes -->
-<rect x="40" y="521" width="300" height="535" fill="#22252A" stroke="#3A404A"/>
-<rect x="41" y="522" width="298" height="23" fill="#2A2E35"/>
-<rect x="41" y="522" width="115" height="22" fill="#22252A"/><rect x="41" y="542" width="115" height="2" fill="#3D8BD9"/>
-<text x="52" y="538" fill="#E6E8EB">Asset browser</text><text x="160" y="538" fill="#A3A9B3">Biomes</text>
-<text x="56" y="580" fill="#A3A9B3">Oak  Pine  Rock</text>
-<!-- DOC group 345, 56, 1230, 755 -->
-<rect x="345" y="56" width="1230" height="755" fill="#16181C" stroke="#3A404A"/>
-<rect x="346" y="57" width="1228" height="23" fill="#2A2E35"/>
-<rect x="346" y="57" width="90" height="22" fill="#22252A"/><rect x="346" y="77" width="90" height="2" fill="#3D8BD9"/>
-<text x="358" y="73" fill="#E6E8EB">Viewport</text>
-<g fill="#3E7B5C"><ellipse cx="620" cy="300" rx="40" ry="40"/><ellipse cx="900" cy="420" rx="40" ry="40"/></g>
-<rect x="760" y="360" width="80" height="80" fill="none" stroke="#3D8BD9" stroke-dasharray="6 4"/>
-<rect x="1040" y="240" width="80" height="80" fill="#2F343C" opacity="0.6"/>
-<!-- Scatter group 345, 816, 1230, 240 -->
-<rect x="345" y="816" width="1230" height="240" fill="#22252A" stroke="#3A404A"/>
-<rect x="346" y="817" width="1228" height="23" fill="#2A2E35"/>
-<rect x="346" y="817" width="115" height="22" fill="#22252A"/><rect x="346" y="837" width="115" height="2" fill="#3D8BD9"/>
-<text x="358" y="833" fill="#E6E8EB">Scatter rules</text><text x="466" y="833" fill="#A3A9B3">Log</text>
-<text x="358" y="880" fill="#A3A9B3">Undergrowth  density 0.6  seed 4821  derived 220</text>
+<!-- Tool strip 0 to 48, y 56 to 1056 -->
+<rect x="0" y="56" width="48" height="1000" fill="#16181C"/>
+<g fill="#2F343C"><rect x="8" y="64" width="32" height="32"/><rect x="8" y="104" width="32" height="32"/><rect x="8" y="144" width="32" height="32"/><rect x="8" y="184" width="32" height="32"/><rect x="8" y="224" width="32" height="32"/><rect x="8" y="264" width="32" height="32"/><rect x="8" y="304" width="32" height="32"/><rect x="8" y="344" width="32" height="32"/><rect x="8" y="384" width="32" height="32"/><rect x="8" y="424" width="32" height="32"/><rect x="8" y="464" width="32" height="32"/><rect x="8" y="504" width="32" height="32"/><rect x="8" y="544" width="32" height="32"/><rect x="8" y="584" width="32" height="32"/><rect x="8" y="624" width="32" height="32"/><rect x="8" y="664" width="32" height="32"/><rect x="8" y="704" width="32" height="32"/><rect x="8" y="744" width="32" height="32"/><rect x="8" y="784" width="32" height="32"/><rect x="8" y="864" width="32" height="32"/><rect x="8" y="864" width="32" height="32"/><rect x="8" y="944" width="32" height="32"/><rect x="8" y="944" width="32" height="32"/></g>
+<!-- Left group 48, 56, 300, 460: Scene hierarchy and Document hierarchy -->
+<rect x="48" y="56" width="300" height="460" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="57" width="298" height="23" fill="#2A2E35"/>
+<rect x="49" y="57" width="120" height="22" fill="#22252A"/><rect x="49" y="77" width="120" height="2" fill="#3D8BD9"/>
+<text x="60" y="73" fill="#E6E8EB">Scene hierarchy</text><text x="178" y="73" fill="#A3A9B3">Document hierarchy</text>
+<g fill="#A3A9B3"><text x="64" y="102">Forest</text><text x="76" y="124">Oak 14</text><text x="76" y="146">Rock 3</text><text x="76" y="168">Scatter: Undergrowth (derived 220)</text></g>
+<!-- Left group 48, 521, 300, 535: Asset browser and Biomes -->
+<rect x="48" y="521" width="300" height="535" fill="#22252A" stroke="#3A404A"/>
+<rect x="49" y="522" width="298" height="23" fill="#2A2E35"/>
+<rect x="49" y="522" width="115" height="22" fill="#22252A"/><rect x="49" y="542" width="115" height="2" fill="#3D8BD9"/>
+<text x="60" y="538" fill="#E6E8EB">Asset browser</text><text x="168" y="538" fill="#A3A9B3">Biomes</text>
+<text x="64" y="580" fill="#A3A9B3">Oak  Pine  Rock</text>
+<!-- DOC group 353, 56, 1222, 755 -->
+<rect x="353" y="56" width="1222" height="755" fill="#16181C" stroke="#3A404A"/>
+<rect x="354" y="57" width="1220" height="23" fill="#2A2E35"/>
+<rect x="354" y="57" width="89.4" height="22" fill="#22252A"/><rect x="354" y="77" width="89.4" height="2" fill="#3D8BD9"/>
+<text x="365.9" y="73" fill="#E6E8EB">Viewport</text>
+<g fill="#3E7B5C"><ellipse cx="626.2" cy="300" rx="40" ry="40"/><ellipse cx="904.4" cy="420" rx="40" ry="40"/></g>
+<rect x="765.3" y="360" width="79.5" height="80" fill="none" stroke="#3D8BD9" stroke-dasharray="6 4"/>
+<rect x="1043.5" y="240" width="79.5" height="80" fill="#2F343C" opacity="0.6"/>
+<!-- Scatter group 353, 816, 1222, 240 -->
+<rect x="353" y="816" width="1222" height="240" fill="#22252A" stroke="#3A404A"/>
+<rect x="354" y="817" width="1220" height="23" fill="#2A2E35"/>
+<rect x="354" y="817" width="114.3" height="22" fill="#22252A"/><rect x="354" y="837" width="114.3" height="2" fill="#3D8BD9"/>
+<text x="365.9" y="833" fill="#E6E8EB">Scatter rules</text><text x="473.2" y="833" fill="#A3A9B3">Log</text>
+<text x="365.9" y="880" fill="#A3A9B3">Undergrowth  density 0.6  seed 4821  derived 220</text>
 <!-- Right group 1580, 56, 340, 480: Transform, Properties, Scene settings -->
 <rect x="1580" y="56" width="340" height="480" fill="#22252A" stroke="#3A404A"/>
 <rect x="1581" y="57" width="338" height="23" fill="#2A2E35"/>
@@ -57,11 +57,11 @@
 <!-- Callouts -->
 <g font-size="11" font-weight="700" fill="#16181C" text-anchor="middle">
 <circle cx="276" cy="44" r="10" fill="#E0A23B"/><text x="276" y="48">1</text>
-<circle cx="320" cy="140" r="10" fill="#E0A23B"/><text x="320" y="144">2</text>
-<circle cx="150" cy="533" r="10" fill="#E0A23B"/><text x="150" y="537">3</text>
-<circle cx="820" cy="420" r="10" fill="#E0A23B"/><text x="820" y="424">4</text>
+<circle cx="328" cy="140" r="10" fill="#E0A23B"/><text x="328" y="144">2</text>
+<circle cx="158" cy="533" r="10" fill="#E0A23B"/><text x="158" y="537">3</text>
+<circle cx="824.9" cy="420" r="10" fill="#E0A23B"/><text x="824.9" y="424">4</text>
 <circle cx="1620" cy="68" r="10" fill="#E0A23B"/><text x="1620" y="72">5</text>
-<circle cx="420" cy="828" r="10" fill="#E0A23B"/><text x="420" y="832">6</text>
+<circle cx="427.5" cy="828" r="10" fill="#E0A23B"/><text x="427.5" y="832">6</text>
 <circle cx="1614" cy="553" r="10" fill="#E0A23B"/><text x="1614" y="557">7</text>
 <circle cx="1800" cy="553" r="10" fill="#E0A23B"/><text x="1800" y="557">8</text>
 <circle cx="1880" cy="200" r="10" fill="#E0A23B"/><text x="1880" y="204">9</text>

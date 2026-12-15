@@ -1,0 +1,98 @@
+size 20 20            # gradient, tool-strip icon drawn on the 20 x 20 grid (WG-7058)
+palette 1 #0F1115
+palette 2 #9AA5B1
+palette 3 #B9824A
+palette 4 #3C8DDE
+palette 5 #E57B9A
+palette 6 #F4F1E8
+swatch 4
+line 4 5 9 5
+pencil 11 5
+line 4 6 7 6
+line 9 6 10 6
+pencil 12 6
+line 4 7 9 7
+pencil 11 7
+line 4 8 7 8
+line 9 8 10 8
+pencil 12 8
+line 4 9 9 9
+pencil 11 9
+line 4 10 7 10
+line 9 10 10 10
+pencil 12 10
+line 4 11 9 11
+pencil 11 11
+line 4 12 7 12
+line 9 12 10 12
+pencil 12 12
+line 4 13 9 13
+pencil 11 13
+line 4 14 7 14
+line 9 14 10 14
+pencil 12 14
+swatch 6
+line 3 4 16 4
+pencil 3 5
+pencil 10 5
+line 12 5 16 5
+pencil 3 6
+pencil 8 6
+pencil 11 6
+line 13 6 16 6
+pencil 3 7
+pencil 10 7
+line 12 7 16 7
+pencil 3 8
+pencil 8 8
+pencil 11 8
+line 13 8 16 8
+pencil 3 9
+pencil 10 9
+line 12 9 16 9
+pencil 3 10
+pencil 8 10
+pencil 11 10
+line 13 10 16 10
+pencil 3 11
+pencil 10 11
+line 12 11 16 11
+pencil 3 12
+pencil 8 12
+pencil 11 12
+line 13 12 16 12
+pencil 3 13
+pencil 10 13
+line 12 13 16 13
+pencil 3 14
+pencil 8 14
+pencil 11 14
+line 13 14 16 14
+line 3 15 16 15
+swatch 1
+line 3 3 16 3
+pencil 2 4
+pencil 17 4
+pencil 2 5
+pencil 17 5
+pencil 2 6
+pencil 17 6
+pencil 2 7
+pencil 17 7
+pencil 2 8
+pencil 17 8
+pencil 2 9
+pencil 17 9
+pencil 2 10
+pencil 17 10
+pencil 2 11
+pencil 17 11
+pencil 2 12
+pencil 17 12
+pencil 2 13
+pencil 17 13
+pencil 2 14
+pencil 17 14
+pencil 2 15
+pencil 17 15
+line 3 16 16 16
