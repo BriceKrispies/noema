@@ -212,7 +212,7 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-30 | Components, interactions and accessibility | L5 interface | 44 | WP-28, WP-29, WP-50 | none | 85 |
 | WP-31 | Viewport | L5 interface | 25 | WP-09, WP-10, WP-29, WP-30, WP-50 | WG-6583 | 79 |
 | WP-32 | Inspector and scene panels | L5 interface | 144 | WP-05, WP-09, WP-11, WP-14, WP-15, WP-17, WP-18, WP-19, WP-29, WP-30, WP-50 | none | 145 |
-| WP-33 | Pixel, output and agent panels | L5 interface | 139 | WP-03, WP-07, WP-08, WP-09, WP-16, WP-20, WP-22, WP-24, WP-29, WP-30, WP-37, WP-41, WP-44, WP-50 | none | 139 |
+| WP-33 | Pixel, output and agent panels | L5 interface | 140 | WP-03, WP-07, WP-08, WP-09, WP-16, WP-20, WP-22, WP-24, WP-29, WP-30, WP-37, WP-41, WP-44, WP-50 | none | 140 |
 | WP-34 | Pixel, animation, rigging, physics and procedural workspaces | L5 interface | 61 | WP-11, WP-14, WP-15, WP-16, WP-21, WP-31, WP-32, WP-33, WP-50 | none | 35 |
 | WP-35 | Asset, scene, output, agent and art-direction workspaces, and mockups | L5 interface | 86 | WP-08, WP-17, WP-31, WP-32, WP-33, WP-34, WP-42, WP-44, WP-50 | none | 49 |
 | WP-36 | Object store and pack format | L6 persistence | 60 | WP-02, WP-03, WP-04, WP-05, WP-50 | WG-6581 | 74 |
@@ -245,7 +245,7 @@ requirements that no package owned before; each is listed in its package's Requi
 | WP-63 | Live editing: rooms, ordered relay, presence and per-actor undo | L7 integration | 18 | WP-02, WP-03, WP-36, WP-37, WP-38, WP-39, WP-41, WP-60, WP-50 | none | 4 |
 | WP-64 | Hosted service: accounts, storage, sync, sharing, hosted agents and abuse controls | L7 integration | 21 | WP-36, WP-37, WP-39, WP-41, WP-42, WP-60, WP-63, WP-50 | none | 3 |
 
-Requirement total: 2939 (the 2565 requirements defined by the area files other than REQ-PRD and REQ-SCN, plus REQ-IMPL-001; section 12). Gate tests are distinct within a package; one test may appear in more than one gate
+Requirement total: 2940 (the 2566 requirements defined by the area files other than REQ-PRD and REQ-SCN, plus REQ-IMPL-001; section 12). Gate tests are distinct within a package; one test may appear in more than one gate
 when it verifies acceptance criteria owned by two packages.
 
 ## 6. Subsystem dependencies

@@ -7,7 +7,7 @@ head and onion range, in points (ADR-0965). The clip editor (ANI keys and channe
 ## ui:panel.timeline — Animation timeline
 
 The frame grid of the active sprite and the layer list of the pixel editor (ADR-1648): frames as columns, layers as
-rows in the display order of `qry:layer.tree`, each row carrying the layer's eye, lock, mode and name beside its cels,
+rows in the display order of `qry:layer.tree`, each row carrying the layer's eye, lock, mode and name as the first cells of the row, beside its cels (ADR-1648 item 13),
 image cels at their (layer, frame) crossings, tags as a band above the frames, the onion range as a tinted band, and
 the playback head as a vertical line. The timeline is where layers are listed, shown, hidden, locked, created, grouped,
 duplicated and deleted in the pixel editor, as in classic editing; opacity and blend are edited in the Layer sheet of
@@ -21,21 +21,23 @@ The body has no title row: the tab names the panel (`Timeline`, a film-strip ico
 
 ```
  body y
-  0  +-[|<][<|][ > ][|>][>|] | [+fr][+ly][+grp][dup][del][props][groups] | [onion][Loop: off v][24 px v][gear]  Frame 3 of 8 · 100 ms  +
+  0  +-[|<][<|][ > ][|>][>|] | [+fr][+ly][+grp][dup][del] | [Loop: off v][24 px v][gear]  Frame 3 of 8 · 100 ms  +
  32  |                       (tag band, 20, only when the sprite has tags)   |walk ............|                              |
-     | [eye][lk][md]         | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |    <- header row, 24, rows' tone; current frame's cell slate + accent bar|
- 56  +-----------------------+---+---+---+---+---+---+---+---+                                                               |
-     | [eye][lk][md] Outline | o | o |[o]|   | o | o | o | o |    <- layer row, 24; [o] the active cel, a lighter fill       |
-     | [eye][lk][md] Shading |   | o | o | o |   |   |   |   |                                                               |
-     | [eye][lk]  v Body     |   |   |   |   |   |   |   |   |    <- a group row: disclosure, no mode button                 |
-     +-----------------------+---+---+---+---+---+---+---+---+                                                               |
-     |  x 8  36  64  92      208                                                                                             |
+     +----+----+----+------------------+---+---+---+---+---+---+---+---+                                                    |
+     |[eye]|[lk]|[md]|[onion][prop][grp]| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |  <- header row, 24: the same cells as the rows, rows' tone |
+ 56  +----+----+----+------------------+---+---+---+---+---+---+---+---+                                                    |
+     |[eye]|[lk]|[md]| Outline          | o | o |[o]|   | o | o | o | o |  <- layer row, 24; [o] the active cel, a lighter fill     |
+     +----+----+----+------------------+---+---+---+---+---+---+---+---+                                                    |
+     |[eye]|[lk]|[md]| Shading          |   | o | o | o |   |   |   |   |                                                           |
+     +----+----+----+------------------+---+---+---+---+---+---+---+---+                                                    |
+     |[eye]|[lk]|    | v Body           |   |   |   |   |   |   |   |   |  <- a group row: disclosure, an empty mode cell           |
+     +----+----+----+------------------+---+---+---+---+---+---+---+---+                                                    |
+     |  x 2   26   50   74              208                                                                                    |
      +---------------------------------------------------------------------------------------------------------------------+
 ```
 
-`o` is a cel (a filled dot); an empty crossing is a faint hollow ring, as in classic editing (ADR-1648 item 11a). The grid ends at the last frame, as classic editing's does
-(ADR-1648 item 9a): there are no empty frame columns, and the body right of the last frame and below the last row is one flat `raised`
-field with the grid, so the grid does not stand as a dark island (rule "Cell grid width", `design-system/tokens.md` section 4.1; ADR-1648 item 11b). There is no footer: the frame readout and the selection counts
+`o` is a cel (a filled dot); an empty crossing shows nothing, and only the active empty cell shows its ring (ADR-1648 item 13h). The eye, lock and mode columns are cells of the grid like the frame cells: one set of 1-point lines through every cell, no box round a control (rule "Cell controls", `design-system/tokens.md` section 4.1; `chrome.md` section 2.2). The grid ends at the last frame, as classic editing's does
+(ADR-1648 item 9a): there are no empty frame columns, and the body right of the last frame and below the last row is the `grid_field`, a grey set apart from the cells' `raised` (rule "Cell grid width", `design-system/tokens.md` section 4.1; ADR-1648 item 13g). There is no footer: the frame readout and the selection counts
 stand in the toolbar, after its last group.
 
 ### Metrics (points, from the body's top-left corner)
@@ -46,32 +48,32 @@ token, and the view definitions of section 7 read the tokens, not these numbers.
 | Element | Value |
 |---|---|
 | Toolbar | y 0 to 32 (`view.toolbar_h` = `ds.control_slot_h + 2 ds.bar_pad_y`), its controls 24 points high at y 4; no fill and no edge line: the toolbar stands on the body's `panel`, told from the tab strip (`sunken`) above and the grid table (`raised`) below by surface colour, not by a line (rule "Bands by surface", `design-system/tokens.md` section 4.1; ADR-1648 item 9d) |
-| Toolbar groups | three groups, left-aligned and tight: playback (First, Previous, Play, Next, Last) from x 8; frame and layer editing (New frame, New layer, New group, Duplicate, Delete, Layer properties, Expand or collapse all groups) from x 160; view options (Onion skin toggle, Loop drop-down 80 wide, Zoom drop-down 72 wide, Configure) from x 368; controls `ds.space.xs` apart (`view.timeline_pitch` 28 per button); groups `ds.group_gap` apart with `view.bar_rule` at the centre of each gap (x 152 and 360); the view group is 212 wide (`view.timeline_view_w`) and ends at x 580 (ADR-1648 item 9c) |
-| Toolbar readout | the frame readout, left-aligned `ds.group_gap` after the view group (x 596) and clipped at the right content line (`body width − 8`); drawn only while all three groups are drawn and 64 points are free for it. Nothing is aligned to the right edge but the overflow menu |
-| Toolbar, narrow | the toolbar overflow rule (`design-system/tokens.md` section 4.1): New frame and New layer are essential and always drawn; the other controls leave one at a time from the end of the toolbar's order (Configure, Zoom, Loop, Onion skin, then Expand or collapse all groups, Layer properties, Delete, Duplicate, New group, then the playback buttons from Last), the rest close up, and the overflow button (a 24 x 24 button face with the double chevron `ui:glyph.toolbar_more`, ADR-1648 item 11d) stands `ds.space.xs` after the last drawn control; its drop-down lists the controls that left, in order, each with its icon, name and enabled state, and a choice presses that control; it is enabled only while one of those controls is, so it is drawn like the disabled controls it stands for and is never the one bright control of a dim row (ADR-1648 item 12d); at 1024 x 640 the toolbar shows playback, New frame, New layer, New group, Duplicate and Delete, then the overflow button |
+| Toolbar groups | three groups, left-aligned and tight: playback (First, Previous, Play, Next, Last) from x 8; frame and layer editing (New frame, New layer, New group, Duplicate, Delete) from x 160; view options (Loop drop-down 80 wide, Zoom drop-down 72 wide, Configure) from x 312; controls `ds.space.xs` apart (28 per button); groups `ds.group_gap` apart with `view.bar_rule` at the centre of each gap (x 152 and 304); the view group is 184 wide and ends at x 496. Onion skin, Layer properties and Expand or collapse all groups are not toolbar controls: they are cell controls of the header's name cell (row "Header name cell"; ADR-1648 items 9c and 13c) |
+| Toolbar readout | the frame readout, left-aligned `ds.group_gap` after the view group (x 512) and clipped at the right content line (`body width − 8`); drawn only while all three groups are drawn and 64 points are free for it. Nothing is aligned to the right edge but the overflow menu |
+| Toolbar, narrow | the toolbar overflow rule (`design-system/tokens.md` section 4.1): New frame and New layer are essential and always drawn; the other controls leave one at a time from the end of the toolbar's order (Configure, Zoom, Loop, then Delete, Duplicate, New group, then the playback buttons from Last), the rest close up, and the overflow button (a 24 x 24 button face with the double chevron `ui:glyph.toolbar_more`, ADR-1648 item 11d) stands `ds.space.xs` after the last drawn control; its drop-down lists the controls that left, in order, each with its icon, name and enabled state, and a choice presses that control; it is enabled only while one of those controls is, so it is drawn like the disabled controls it stands for and is never the one bright control of a dim row (ADR-1648 item 12d); the cut is `view.timeline_bar_cut` of the body's width |
 | Tag band | `TAG_H` = 20 at y 32 when the sprite has at least one tag; 0 (not drawn) when it has none |
 | Header row | `ROW_H` high at `HEADER_Y` = `32 + TAG_H` |
 | `GRID_TOP_Y` | `HEADER_Y + ROW_H` (56 with no tags): the top of the first layer row |
 | `ROW_H` | `timeline_row_h`: 24 at Standard density, 20 at Compact (`design-system/tokens.md` section 5); the view reads `ds.control_slot_h`, which has those values |
-| Row controls | eye at x 8, lock at x 36, layer mode at x 64 (`ds.content_inset + k (ds.control_slot_h + ds.space.xs)`), each a 24 x `ROW_H` icon button |
-| `NAME_X` | 92 (`ds.content_inset + 3 (ds.control_slot_h + ds.space.xs)`): the name starts here, indented `INDENT_W` per level |
-| `NAME_COL_W` | 208 (`view.timeline_head_w`): the name column, x 0 to 208; the name ends `ds.space.xs` before it (112 points at depth 0); resizable 160 to 320, the name area takes the change |
+| Row cells | the grid's first three columns, the layer's eye, lock and mode: column lines at `GX0` = `ds.row_inset` (x 2) and then `ROW_H` apart (x 26, 50, 74; Compact 2, 22, 42, 62; `view.timeline_ctl_x(k)`), cells square (`ROW_H` wide), each holding one `CellButton` over the cell's interior: x 3, 27 and 51, width and height `ROW_H − 1` (23 x 23 at Standard, 19 x 19 at Compact), at the row's `y + 1`; no frame, no gap, no inset (`chrome.md` section 2.2). A row with no mode (a group or tilemap row) has an empty cell: lines, no glyph, no hover |
+| `NAME_X` | 82 (`ds.row_inset + 3 ds.control_slot_h + ds.content_inset`; Compact 70): the name starts here, `ds.content_inset` after the name cell's left line (x 74), indented `INDENT_W` per level |
+| `NAME_COL_W` | 208 (`view.timeline_head_w`): the name column, x 0 to 208, the name cell from x 74 (`GX0 + 3 ROW_H`) to 208 (134 wide); the name ends `ds.space.xs` before it (122 points at depth 0); resizable 160 to 320, the name cell takes the change |
 | `GRID_ORIGIN_X` | 0: x of the first frame column, relative to `NAME_COL_W` |
 | Frame column width `column_w` | zoom steps 8, 12, 16, 24 (default), 36, 48 |
 | Grid columns | `view.timeline_cols`: the frames, as many as end on or before the right content line (`body width − 8`); the grid ends at the last of them, and no empty frame column is drawn after it (ADR-1648 item 9a, reversing item 8a) |
 | Layer row | row `r` spans y `GRID_TOP_Y + ROW_H r` to `GRID_TOP_Y + ROW_H (r + 1)`; the row's fill spans x `ds.row_inset` to the grid's right end |
 | Cell | column `c` spans x `NAME_COL_W + column_w c` to `NAME_COL_W + column_w (c + 1)`, `column_w` by `ROW_H`; a cel's region is the whole cell, and its fills start 1 point in (inside the grid line), `column_w − 1` by `ROW_H − 1` |
-| Grid field | one flat `raised` fill over the whole body below the toolbar (x 0 to the body's width, from y 32 to the body's bottom): the header row, the layer rows and the space beside and below the grid share it, so the grid is not a dark island (ADR-1648 item 11b); the toolbar stands on `panel` above it (1.13:1 dark, 1.08:1 light, a change of surface, rule "Bands by surface"); the header is in the rows' tone, set apart by the grid line under it and by its frame numbers (ADR-1648 item 10b) |
-| Grid lines | 1 point of `grid_line` (`color.md` section 2: at least 4.5:1 on `raised`, 3:1 on `hover` and `selection_bg`) on every edge of every frame cell, header cells included: the vertical lines at each column edge from `HEADER_Y` to the bottom of the last row, the horizontal lines at each row edge, the header's top edge included, from `NAME_COL_W` to the grid's right end; and the line under the header row also across the name column (from `ds.row_inset`), the one line of the name column (ADR-1648 items 9d and 10b) |
+| Grid field | two surfaces under the lines: the cells (the header row and the layer rows, x 2 to the grid's right end, from `HEADER_Y` to the last row's bottom, `view.timeline_cells`) are `raised`, and the rest of the body below the toolbar (x 0 to the body's width, from y 32 to the body's bottom: the space right of the last frame, below the last row and the header row's right part) is the token `grid_field` (dark `#373D47`, 1.25:1 lighter than `raised`; light `#EDEFF3`, darker than the white cells, 1.15:1), so the cells read as a table on a field and the grid is not a dark island; the toolbar stands on `panel` above it (a change of surface, rule "Bands by surface"); the header is in the rows' tone, set apart by the grid line under it and by its frame numbers (ADR-1648 item 13g, reversing item 11b) |
+| Grid lines | 1 point of `grid_line` (`color.md` section 2: at least 4.5:1 on `raised`, 3:1 on `hover`, `selection_bg` and `grid_field`), one line per cell edge, shared by the two cells it separates (`view.timeline_lines`): the vertical lines at x 2, 26, 50 and 74 (`view.timeline_ctl_x(0)` to `(3)`) and at each frame column edge from `NAME_COL_W`, from `HEADER_Y` to the bottom of the last row; the horizontal lines at each row edge, the header's top edge and the last row's bottom edge included, from x 2 across every cell, the three icon cells and the name cell included, to the grid's right end. The outline of the grid is these lines (section 7 item 5): its left and top edges are the first column line and the header's top line, not a second line beside them; no control paints a pixel on a line (ADR-1648 item 13a, reversing the clause of item 10b that the name column has none) |
 | Cel | a filled dot of 12 points (`view.timeline_dot_d`, `text_primary`, radius 6) centred in the cell: `(column_w − 12) / 2` across, `(ROW_H − 12) / 2` down (6 and 6 in a 24-point cell) |
-| Empty crossing | a faint hollow ring of 12 points, the dot's size (`view.timeline_ring_d`, radius 6, a 1-point edge in `text_disabled`, no fill) centred in the cell: 2.35:1 dark (2.61:1 light) on `raised`, faint on purpose, so a cel's filled dot (`text_primary`, 11.1:1) stands out from it (classic editing; ADR-1648 item 11a, reversing items 7a and 9b's "nothing") |
-| Active cel | the cell of the active layer at the current frame, or the cel that is the primary selected item: the whole cell inside its grid lines filled `cel_active` (`view.timeline_active_fill`), lighter than the cross-hair it stands in (1.64:1 dark, 1.57:1 light, on `grid_cross`; 2.62:1 and 2.43:1 on `raised`), with its dot over it, or, where it has no cel, its ring drawn in `text_primary` instead of `text_disabled` (4.23:1 dark, 6.94:1 light); no outline. The states of a crossing are distinct: empty (a faint ring on the field), a cel (a filled dot), the active cell (a lighter fill, with its dot or a bright ring), so the active cell is never read as an empty one (classic editing; ADR-1648 item 12a, replacing the outline of items 9b and 11a) |
+| Empty crossing | nothing: an inactive crossing without a cel shows the cell and its lines only, so only cels carry a mark; the active empty cell keeps its `cel_active` fill and its `text_primary` ring (`view.timeline_ring_d` 12 points, radius 6, a 1-point edge, 4.23:1 dark and 6.94:1 light), so it is never read as unselectable (ADR-1648 item 13h, reversing item 11a) |
+| Active cel | the cell of the active layer at the current frame, or the cel that is the primary selected item: the whole cell inside its grid lines filled `cel_active` (`view.timeline_active_fill`), lighter than the cross-hair it stands in (1.64:1 dark, 1.57:1 light, on `grid_cross`; 2.62:1 and 2.43:1 on `raised`), with its dot over it, or, where it has no cel, its ring in `text_primary` (4.23:1 dark, 6.94:1 light); no outline. The states of a crossing are distinct: empty (bare cell), a cel (a filled dot), the active cell (a lighter fill, with its dot or a bright ring), so the active cell is never read as an empty one (classic editing; ADR-1648 item 12a, replacing the outline of items 9b and 11a) |
 | Current frame | its header cell filled `grid_cross` with a 2-point `accent` bar along its top (`view.timeline_bar_w_accent`) and its number `Strong` in `text_primary` (6.94:1 dark, 10.88:1 light; the others `text_secondary`); its column tinted `grid_cross` across the rows (the cross-hair, ADR-1648 item 12b) |
-| Header name cell | empty: no text and no control (a label there reads as a layer of that name; Layer properties and Expand or collapse all groups are toolbar buttons, ADR-1648 item 9c) |
-| Selection colour | one family, the tab rule's (ADR-1649): surfaces stay neutral and the accent is a bar or an edge. The current frame's header cell and the active layer's name cell are the muted slate `grid_cross` with a 2-point `accent` bar (along the header cell's top, the name cell's left edge); the playback head is 2 points of `accent`; the active cell is the lighter neutral `cel_active`. No saturated fill marks selection in the grid (`accent_fill` and `selection_bg` are not used in the timeline; ADR-1648 item 12b, replacing item 9e) |
-| Timeline icons | drawn in the icon palette (`icons.md` section 7.1): enabled at `text_primary` (11.1:1 dark on `raised`), disabled at `icon_disabled` (at least 3:1 on `raised` and `panel`); the header's column icons are `text_primary`, not `text_secondary` |
-| Cross-hair | the current frame's whole column and the active layer's whole row, name cell included, tinted `grid_cross`, a muted slate (`#434D5F` dark, `#C8D0DD` light), the crossing of the two filled `cel_active` (`Active cel`); `grid_cross` is told from `raised` (1.60:1 dark, 1.55:1 light) and from `hover` (1.47:1 dark, 1.24:1 light), with `grid_line` 3.09:1 (dark) and 3.51:1 (light) and text 6.94:1 (dark) and 10.88:1 (light) on it (`color.md` section 4.2; ADR-1648 item 12b, strengthening item 11c) |
-| Active layer row | the row of `view.active_layer` (and any picked row), filled `grid_cross` in the name column from `NAME_X − ds.space.xs` (x 88) to `NAME_COL_W`, so no fill shows under or between the eye, lock and mode buttons, with a 2-point `accent` bar at its left edge (x 88 to 90) and its name in `Strong` `text_primary`, and tinted `grid_cross` across the grid; a new sprite's Layer 1 and a layer made by New layer are active |
+| Header name cell | one cell, x 74 to 208 with no inner line, holding the timeline's option cells left-aligned from its left interior edge (x 75), each a `CellButton` of `ROW_H − 1` square at pitch `ROW_H`: Onion skin (42020, x 75), Layer properties (42043, x 99) and Expand or collapse all groups (42044, x 123), three cells that take 72 of its 134 points (86 at the narrowest `NAME_COL_W` of 160); no label (a label there reads as a layer of that name) (ADR-1648 item 13c) |
+| Selection colour | one family, the tab rule's (ADR-1649): surfaces stay neutral and the accent is a bar or an edge. The current frame's header cell and the active layer's row are the muted slate `grid_cross` with a 2-point `accent` bar (along the header cell's top, the row's left edge); the playback head is 2 points of `accent`; the active cell is the lighter neutral `cel_active`. No saturated fill marks selection in the grid (`accent_fill` and `selection_bg` are not used in the timeline; ADR-1648 items 12b and 13b) |
+| Timeline icons | drawn in the icon palette (`icons.md` section 7.1): enabled at `text_primary` (11.1:1 dark on `raised`), disabled at `icon_disabled` (at least 3:1 on `raised` and `panel`); a header icon is in the palette state of a row icon in the same enabled state (all are disabled in this version, WG-7010), so the glyphs of header and rows do not differ; a glyph is at most 13 points wide and is centred in its cell's interior (the host floors the offset) |
+| Cross-hair | the current frame's whole column and the active layer's whole row, every cell of it (the three icon cells and the name cell) included, tinted `grid_cross`, a muted slate (`#434D5F` dark, `#C8D0DD` light), the crossing of the two filled `cel_active` (`Active cel`); `grid_cross` is told from `raised` (1.60:1 dark, 1.55:1 light) and from `hover` (1.47:1 dark, 1.24:1 light), with `grid_line` 3.09:1 (dark) and 3.51:1 (light) and text 6.94:1 (dark) and 10.88:1 (light) on it (`color.md` section 4.2; ADR-1648 item 12b, strengthening item 11c) |
+| Active layer row | the row of `view.active_layer` (and any picked row) is one band: every cell of it, from x 3 across the icon cells, the name cell and the frame cells to the grid's right end, is filled `grid_cross` (so no fill shows between the cells' lines), with a 2-point `accent` bar at the row's left edge (x 3 to 4, the first cell's interior, over the row's full interior height), painted after the cells' hover fill so a hovered first cell shows its fill from x 5; the name is `Strong` `text_primary` in a plain name cell (no fill or bar of its own); a new sprite's Layer 1 and a layer made by New layer are active (ADR-1648 item 13b) |
 | Linked cel mark | 2-point stripe at the cel's left edge, in the token `accent` (section 8) |
 | Tag handle | the 4 points inside each end of a tag rectangle in the tag band (section 8) |
 | Playback head | 2 points of `accent` (3.83:1 dark, 4.94:1 light on `raised`) at the left edge of the current frame's column, from `HEADER_Y` to the bottom of the last row; always drawn while a sprite is active |
@@ -117,15 +119,15 @@ action, then a tab and the key (`application-shell/help.md` section 1).
 | New group | 42012 | `ui:glyph.folder_plus` | Click: `cmd:layer.group` of the selected layers [route: T11] |
 | Duplicate layer | 42013 | `ui:glyph.duplicate` | Click: `cmd:layer.duplicate` [route: T11] |
 | Delete layer (Delete) | 42014 | `ui:glyph.trash` | Click: `cmd:layer.delete` [route: T11] |
-| Onion skin (F3) | 42020 | `ui:glyph.onion` | Click: `cmd:onion.set` (session), a toggle selected while onion skin is on [route: T12] |
+| Onion skin (F3) | 42020 | `ui:glyph.onion`, a `CellButton` in the header's name cell (x 75), latched (`selected`) while onion skin is on | Click: `cmd:onion.set` (session) [route: T12] |
 | Loop | 42021 | drop-down `Loop: off`, `Loop: active tag`, `Loop: tag range` | Click: the loop-tag scope of the Configure dialog (`cmd:onion.set`, session) [route: T12] |
 | Zoom | 42030 | drop-down of the six steps (`24 px`) | Click: View state: `PanelLocalState::zoom_step` (no command) [route: T12] |
 | Configure | 42031 | `ui:glyph.gear` | Click: opens `ui:control.timeline.configure`, below [route: T12] |
-| Header eye, lock, mode | 42040, 42041, 42042 | `ui:glyph.eye`, `ui:glyph.lock`, `ui:glyph.mode_continuous` in `text_primary` | Click: the column's toggle for all layers: one `cmd:txn.apply` of one `cmd:layer.set_properties` per layer [route: T13] |
-| Layer properties (Shift+P) | 42043 | `ui:glyph.layer_options`, in the editing group | Click: the Layer Properties dialog of the active layer, as Shift+P [route: T13] |
-| Expand or collapse all groups | 42044 | `ui:glyph.groups_toggle`, in the editing group | Click: one `cmd:txn.apply` of one `cmd:layer.set_properties` with `collapsed` per group layer [route: T13] |
-| Row eye, lock | `40000 + 2 r`, `40001 + 2 r` | `ui:glyph.eye` or `ui:glyph.eye_closed`; `ui:glyph.lock` or `ui:glyph.unlock` | Click: `cmd:layer.set_properties` with `visible` or `locked` [route: T13] |
-| Row layer mode (`ui:control.timeline.layer_mode`) | `41000 + r` | `ui:glyph.mode_normal`, `mode_continuous`, `mode_linked` | Click: `cmd:layer.set_properties` with `prefer_linked_cels` and `continuous` (section 8) [route: T13] |
+| Header eye, lock, mode | 42040, 42041, 42042 | `CellButton`s of the header's first three cells (x 3, 27, 51): `ui:glyph.eye`, `ui:glyph.lock`, `ui:glyph.mode_continuous` in `text_primary` | Click: the column's toggle for all layers: one `cmd:txn.apply` of one `cmd:layer.set_properties` per layer [route: T13] |
+| Layer properties (Shift+P) | 42043 | `ui:glyph.layer_options`, a `CellButton` in the header's name cell (x 99) | Click: the Layer Properties dialog of the active layer, as Shift+P [route: T13] |
+| Expand or collapse all groups | 42044 | `ui:glyph.groups_toggle`, a `CellButton` in the header's name cell (x 123) | Click: one `cmd:txn.apply` of one `cmd:layer.set_properties` with `collapsed` per group layer [route: T13] |
+| Row eye, lock | `40000 + 2 r`, `40001 + 2 r` | `CellButton`s of the row's first two cells (x 3, 27), never `selected` (the state is the glyph): `ui:glyph.eye` or `ui:glyph.eye_closed`; `ui:glyph.lock` or `ui:glyph.unlock` | Click: `cmd:layer.set_properties` with `visible` or `locked` [route: T13] |
+| Row layer mode (`ui:control.timeline.layer_mode`) | `41000 + r` | a `CellButton` of the row's third cell (x 51): `ui:glyph.mode_normal`, `mode_continuous`, `mode_linked` | Click: `cmd:layer.set_properties` with `prefer_linked_cels` and `continuous` (section 8) [route: T13] |
 | Drag frame header | - | - | `cmd:frame.move`; Ctrl-drag `cmd:frame.duplicate` [route: T4] |
 | Drag cell | - | - | `cmd:cel.move`; Ctrl-drag `cmd:cel.move` with `Copy` [route: T5] |
 | Duration field (frame properties) | - | - | `cmd:frame.set_duration` |
@@ -137,8 +139,8 @@ action, then a tab and the key (`application-shell/help.md` section 1).
 Enable rules: with no active sprite every control is disabled. The transport buttons are disabled with the reason
 "One frame" while the sprite has one frame. New group needs at least two selected layers that are not the background,
 Duplicate and Delete one selected layer, and Delete refuses the last layer (`err:layer.last_layer`, REQ-PXL-413).
-The eye and lock are enabled for every layer; the layer mode button exists on image layer rows only (not group or
-tilemap rows). A control whose command the specification has not yet formalised is drawn disabled, and the route
+The eye and lock are enabled for every layer; the layer mode cell holds a button on image layer rows only (a group or
+tilemap row's mode cell is empty). A press exactly on a grid line is not on a cell control (its rectangle is the interior) and reaches the row's own select action (T2). A control whose command the specification has not yet formalised is drawn disabled, and the route
 table of `architecture/runtime.md` section 2.2a gives the reason (a defect to close, not a design).
 
 ### ui:control.timeline.configure — Configure Timeline dialog
@@ -257,11 +259,11 @@ The grid is a `grid`; each cell is a `gridcell` named "Frame 3, layer Shading, i
 Identical. Tab moves focus on both hosts, in the timeline as everywhere. [checks: AC-UI-2425.4]
 
 ### REQ-UI-400 — Grid geometry
-- **Statement:** The grid uses the metrics of this file: name column `NAME_COL_W` (208 points), toolbar 32 points, header row and layer rows `timeline_row_h` (24 Standard, 20 Compact), tag band 20 points only when the sprite has tags, cells at the column width with a 1-point grid line on every edge, and a cel drawn as a 12-point dot centred in its cell.
+- **Statement:** The grid uses the metrics of this file: name column `NAME_COL_W` (208 points), toolbar 32 points, header row and layer rows `timeline_row_h` (24 Standard, 20 Compact), tag band 20 points only when the sprite has tags, cells at the column width with a 1-point grid line on every edge, the three icon columns and the name column included (columns at x 2, 26, 50 and 74), and a cel drawn as a 12-point dot centred in its cell.
 - **Priority:** must
 
 #### AC-UI-400.1 — Metric golden
-- **Criterion:** At the default zoom step 24 and Standard density, a 3-layer, 4-frame golden render with no tags places the first cell's interior (layer 0, frame 0) at x = 209, y = 57 with size 23 × 23 points and its cel dot at x = 214, y = 62 with size 12 × 12, with zero pixel differences. The second frame's cell interior starts at x = 233.
+- **Criterion:** At the default zoom step 24 and Standard density, a 3-layer, 4-frame golden render with no tags places the first cell's interior (layer 0, frame 0) at x = 209, y = 57 with size 23 × 23 points and its cel dot at x = 214, y = 62 with size 12 × 12, with zero pixel differences. The second frame's cell interior starts at x = 233. The layer columns are cells of the same grid: the first row's eye, lock and mode cell interiors are 23 × 23 at x = 3, 27 and 51, y = 57, and its name cell's interior starts at x = 75 and ends at x = 207 (its right line is x = 208).
 - **Verification:** golden-image
 - **Class:** exact
 
@@ -270,7 +272,7 @@ kind := golden_image.
 given := [panel("ui:panel.timeline"), timeline_fixture(layers(3), frames(4), zoom_step_px(24))].
 golden := stored_golden_image(criterion("AC-UI-400.1")).
 tolerance := exact.
-expect := [cell_rect(0, 0) == rect(209, 57, 23, 23), cel_dot_rect(0, 0) == rect(216, 64, 8, 8), cell_x(0, 1) == 233].
+expect := [cell_rect(0, 0) == rect(209, 57, 23, 23), cel_dot_rect(0, 0) == rect(216, 64, 8, 8), cell_x(0, 1) == 233, layer_cell_rects(0) == [rect(3, 57, 23, 23), rect(27, 57, 23, 23), rect(51, 57, 23, 23)], name_cell_x(0) == 75].
 ```
 
 #### AC-UI-400.2 — Hit-test
@@ -533,11 +535,11 @@ expect := [announcements_at_most_once_per_second == true, announcement_count =< 
 ```
 
 ### REQ-UI-2427 — Layer mode indicator
-- **Statement:** Each image layer row shows a layer mode indicator as its third row control, after the eye and the lock (x 64), drawn with the mode icon of its code and the `text_primary` token, and the name starts after it, reduced by the indent.
+- **Statement:** Each image layer row shows a layer mode indicator as its third row cell, after the eye and the lock (cell interior x 51), a `CellButton` drawn with the mode icon of its code and the `text_primary` token, and the name starts after it, reduced by the indent; a group or tilemap row's mode cell is empty.
 - **Priority:** must
 
 #### AC-UI-2427.1 — Indicator at the right end
-- **Criterion:** In a golden render of a timeline with 3 image layers, each image layer row has one 24 × `ROW_H` icon button at x 64 of the row (`ds.content_inset + 2 (ds.control_slot_h + ds.space.xs)`), with zero pixel differences; group and tilemap rows have none. Fails when an image layer row lacks the button, the button is not at that place, or a group or tilemap row has one.
+- **Criterion:** In a golden render of a timeline with 3 image layers, each image layer row has one `CellButton` whose rectangle in the view dump is the third cell's interior: x 51 to 73 inclusive (x 51, width 23, `ROW_H − 1`) by `ROW_H − 1` at the row's `y + 1`, the cell between the column lines at x 50 and 74, with zero pixel differences; group and tilemap rows have an empty cell (the lines, no button). Fails when an image layer row lacks the button, the button is not at that place, or a group or tilemap row has one.
 - **Verification:** golden-image
 - **Class:** exact
 
@@ -563,7 +565,7 @@ expect := [icon_for_code(0) == broken_line_dot(), icon_for_code(1) == through_li
 ```
 
 #### AC-UI-2427.3 — Icon colour token
-- **Criterion:** In a golden render of an image layer row, the indicator icon is drawn with the `text_primary` token, with zero pixel differences from the token colour. Fails when any icon pixel uses another colour.
+- **Criterion:** In a golden render of an image layer row, the indicator icon of an enabled mode cell is drawn with the `text_primary` token, with zero pixel differences from the token colour (while the cell is disabled by WG-7010 its glyph is the `icon_disabled` slot, and the golden is taken with the cell enabled by the host test fixture). Fails when any icon pixel uses another colour.
 - **Verification:** golden-image
 - **Class:** exact
 
@@ -576,14 +578,14 @@ expect := [icon_colour_token == "text_primary"].
 ```
 
 #### AC-UI-2427.4 — Name width
-- **Criterion:** For every nesting depth `D` of 0 to 100, the layer name width of a row is `max(0, NAME_COL_W − NAME_X − ds.space.xs − panel.indent_w * D)` points, that is `max(0, 208 − 92 − 4 − panel.indent_w * D)`. Fails when the width differs from that value at any depth.
+- **Criterion:** For every nesting depth `D` of 0 to 100, the layer name width of a row is `max(0, NAME_COL_W − NAME_X − ds.space.xs − panel.indent_w * D)` points, that is `max(0, 208 − 82 − 4 − panel.indent_w * D)`. Fails when the width differs from that value at any depth.
 
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
 statement := all(D, u64,
-        holds(ui.layer_name_width(D) == ((208 - 92 - 4 - panel.indent_w * D) < 0 -> 0 ; 208 - 92 - 4 - panel.indent_w * D))).
+        holds(ui.layer_name_width(D) == ((208 - 82 - 4 - panel.indent_w * D) < 0 -> 0 ; 208 - 82 - 4 - panel.indent_w * D))).
 evidence := sampled(gen.LayerDepth, 100).
 ```
 
@@ -992,11 +994,11 @@ expect := [tab_text == "Timeline", title_row_count == 0, toolbar_control_count =
 ```
 
 ### REQ-UI-2697 — The start-up timeline is a visible frames x layers grid
-- **Statement:** With a sprite active the timeline draws, below its 32-point toolbar of three left-aligned groups (playback; frame and layer editing, with Layer properties and Expand or collapse all groups; view options), a header row in the rows' tone, set apart by the grid line under it, with the eye, lock and mode column icons, an empty name cell and one numbered cell per drawn frame, then one `raised` row per layer whose eye, lock and mode are icon buttons with their glyphs; the grid ends at the last frame and the body beside and below it is the grid's flat `raised` field; a 1-point `grid_line` line on every frame cell edge and, in the name column, only the line under the header; no line around the toolbar; New frame and New layer drawn at every width, other controls overflowing one at a time from the end into an overflow button with the chevron glyph right after the last drawn control; a 12-point dot for each cel and a faint 12-point ring on each empty crossing; the active layer's name cell (from `NAME_X − ds.space.xs`) and the current frame's header cell in the muted slate `grid_cross` with a 2-point `accent` bar, the current frame's column and the active layer's row tinted `grid_cross`, the active cell filled the lighter `cel_active` with its dot or a bright ring, one 1-point `grid_line` outline enclosing the grid and its empty area, and the playback head drawn at the current frame; while the sprite has one frame one hint line stands below the grid; there is no title row, no footer, and no tag band while the sprite has no tags.
+- **Statement:** With a sprite active the timeline draws, below its 32-point toolbar of three left-aligned groups (playback; frame and layer editing; view options), a header row in the rows' tone, set apart by the grid line under it, with the eye, lock and mode column icons as its first three cells, a name cell holding the Onion skin, Layer properties and Expand or collapse all groups option cells, and one numbered cell per drawn frame, then one `raised` row per layer whose eye, lock and mode are frameless cell controls with their glyphs, in cells of the same grid; the grid ends at the last frame and the body beside and below it is the `grid_field`; a 1-point `grid_line` line on every cell edge, the layer columns and the name column included, one line per edge; no line around the toolbar; New frame and New layer drawn at every width, other controls overflowing one at a time from the end into an overflow button with the chevron glyph right after the last drawn control; a 12-point dot for each cel and nothing on an inactive empty crossing; the active layer's row (every cell of it) and the current frame's header cell in the muted slate `grid_cross` with a 2-point `accent` bar (at the row's left edge, along the header cell's top), the current frame's column tinted `grid_cross`, the active cell filled the lighter `cel_active` with its dot or a bright ring, one 1-point `grid_line` outline enclosing the grid and its field, and the playback head drawn at the current frame; while the sprite has one frame one hint line stands below the grid; there is no title row, no footer, and no tag band while the sprite has no tags.
 - **Priority:** must
 
 #### AC-UI-2697.1 — A new sprite's timeline
-- **Criterion:** In the view of the start-up window at 1920 x 1080 with a new 64 x 64 transparent sprite (one layer, one frame), the timeline body holds: 16 toolbar controls, each with a non-empty accessible name and a picture or a text face, the editing group from x 160 with 42043 and 42044 at x 300 and 328, the view group from x 368, and no node of the toolbar band other than its controls, its two group rules and the readout (no band fill, no edge line); one `raised` field over the body below y 32 (beside and below the grid included); the header row at body y 32 in that field with the grid line under it across the name column, with the text `1` in `text_primary` in a 24 x 24 cell filled `grid_cross` with a 2-point `accent` bar along its top, and no node in its name cell other than the three column icons; the row of `Layer 1` at body y 56, its name cell filled `grid_cross` from x 88 with a 2-point `accent` bar at x 88 and no fill under its buttons (x 8 to 88), with three icon buttons at x 8, 36 and 64 whose pictures are `ui:glyph.eye`, `ui:glyph.unlock` and `ui:glyph.mode_normal`; one cel region (id 1000000) with a 12 x 12 dot over the cell's `cel_active` fill, and no outline; grid lines up to body x 232 (one column of 24 from x 208) and no grid line, dot or ring right of x 233; a 2-point `accent` playback head at x 208; one 1-point `grid_line` outline enclosing the field below the toolbar; the hint "One frame. Alt+N adds a frame, Shift+N adds a layer. Each dot is a cel." on the body's content line; and no text "Timeline: " and no node in body y 24 to 32 other than the toolbar's. Fails when any of these is missing or differs, or a title row, tag band or empty frame column is drawn.
+- **Criterion:** In the view of the start-up window at 1920 x 1080 with a new 64 x 64 transparent sprite (one layer, one frame), the timeline body holds: 13 toolbar controls, each with a non-empty accessible name and a picture or a text face, the editing group from x 160 (New frame at x 160, Delete at x 272), the view group from x 312, and no node of the toolbar band other than its controls, its two group rules and the readout (no band fill, no edge line); one `grid_field` fill over the body below y 32 (beside and below the grid included) and one `raised` fill of the cells over the header row and the layer rows; the header row at body y 32 in the rows' tone with the grid line under it across every cell, with the text `1` in `text_primary` in a 24 x 24 cell filled `grid_cross` with a 2-point `accent` bar along its top, and in its name cell exactly the three option `CellButton`s 42020, 42043 and 42044 at x 75, 99 and 123; the row of `Layer 1` at body y 56, filled `grid_cross` in every cell from x 3 with a 2-point `accent` bar at x 3 to 4, its name cell plain with no fill or bar of its own, with three `CellButton`s at x 3, 27 and 51 (23 x 23) whose pictures are `ui:glyph.eye`, `ui:glyph.unlock` and `ui:glyph.mode_normal`; one cel region (id 1000000) with a 12 x 12 dot over the cell's `cel_active` fill, and no outline; grid lines at x 2, 26, 50, 74, 208 and up to body x 232 (one column of 24 from x 208) and no grid line, dot or ring right of x 233; a 2-point `accent` playback head at x 208; one 1-point `grid_line` outline enclosing the field below the toolbar; the hint "One frame. Alt+N adds a frame, Shift+N adds a layer. Each dot is a cel." on the body's content line; and no text "Timeline: " and no node in body y 24 to 32 other than the toolbar's. Fails when any of these is missing or differs, or a title row, tag band or empty frame column is drawn.
 - **Verification:** ui-interaction
 - **Class:** exact
 
@@ -1004,11 +1006,11 @@ expect := [tab_text == "Timeline", title_row_count == 0, toolbar_control_count =
 kind := ui_interaction.
 given := [workspace("ws.pixel_edit"), window(1920, 1080), new_sprite(64, 64, transparent)].
 do := [read_view_dump()].
-expect := [toolbar_control_count == 16, toolbar_controls_unnamed == 0, toolbar_button_x(42043) == 300, toolbar_button_x(42044) == 328, toolbar_button_x(42020) == 368, toolbar_band_fills == 0, toolbar_edge_lines == 0, body_field == "raised", body_field_covers_body == true, header_fill == "raised", header_rule_full_width == true, header_cell_text(0) == "1", header_cell_fill(0) == "grid_cross", header_cell_bar(0) == "accent", header_name_cell_controls == 3, row_name_fill("Layer 1") == "grid_cross", row_name_bar("Layer 1") == "accent", row_name_fill_x("Layer 1") == 88, fills_under_row_buttons("Layer 1") == 0, row_icon_buttons("Layer 1") == ["ui:glyph.eye", "ui:glyph.unlock", "ui:glyph.mode_normal"], row_icon_x("Layer 1") == [8, 36, 64], cel_region_exists(1000000) == true, cel_dot_size(1000000) == 12, active_cel_fill == "cel_active", active_cel_outlines == 0, grid_right_body_x == 232, marks_right_of_grid == 0, playback_head_x == 208, playback_head_token == "accent", field_outline_token == "grid_line", hint_text == "One frame. Alt+N adds a frame, Shift+N adds a layer. Each dot is a cel.", title_row_count == 0, tag_band_drawn == false].
+expect := [toolbar_control_count == 13, toolbar_controls_unnamed == 0, toolbar_button_x(42010) == 160, toolbar_button_x(42014) == 272, toolbar_button_x(42021) == 312, toolbar_band_fills == 0, toolbar_edge_lines == 0, body_field == "grid_field", body_field_covers_body == true, cells_fill == "raised", header_fill == "raised", header_rule_full_width == true, header_cell_text(0) == "1", header_cell_fill(0) == "grid_cross", header_cell_bar(0) == "accent", header_name_cell_controls == [42020, 42043, 42044], header_name_cell_control_x == [75, 99, 123], row_cells_fill("Layer 1") == "grid_cross", row_bar("Layer 1") == "accent", row_bar_x("Layer 1") == 3, row_name_cell_fills("Layer 1") == 0, row_icon_buttons("Layer 1") == ["ui:glyph.eye", "ui:glyph.unlock", "ui:glyph.mode_normal"], row_icon_x("Layer 1") == [3, 27, 51], row_icon_w("Layer 1") == [23, 23, 23], header_icon_x == [3, 27, 51], cel_region_exists(1000000) == true, cel_dot_size(1000000) == 12, active_cel_fill == "cel_active", active_cel_outlines == 0, grid_right_body_x == 232, marks_right_of_grid == 0, playback_head_x == 208, playback_head_token == "accent", field_outline_token == "grid_line", hint_text == "One frame. Alt+N adds a frame, Shift+N adds a layer. Each dot is a cel.", title_row_count == 0, tag_band_drawn == false].
 ```
 
 #### AC-UI-2697.2 — Grid lines, cels, rings and the cross-hair
-- **Criterion:** For 100 generated sprites of 1 to 8 layers and 1 to 12 frames with random cels, the drawn grid has exactly `cols + 1` vertical `grid_line` lines (`cols` the frames shown) from the header's top to the last row's bottom and `rows + 2` horizontal lines from `NAME_COL_W` to the grid's right end (the header's top and bottom and every row's bottom), no line in the name column, every crossing with a cel has one 12-point dot and every crossing without one has one 12-point `text_disabled` ring and no dot, the current frame's column and the active layer's row are tinted `grid_cross` (not `hover`) at every other crossing, exactly one crossing (the active layer at the current frame) is filled `cel_active`, with its dot or a `text_primary` ring, and no crossing carries an outline, and no grid line, fill or mark lies right of the last frame's column or below the last drawn row. Fails when any count differs or any mark lies outside the grid.
+- **Criterion:** For 100 generated sprites of 1 to 8 layers and 1 to 12 frames with random cels, the drawn grid has exactly `cols + 1 + 4` vertical `grid_line` lines (`cols + 1` frame column edges, the first at `NAME_COL_W`, plus the four lines at x 2, 26, 50 and 74) from the header's top to the last row's bottom and `rows + 2` horizontal lines from x 2 to the grid's right end across every cell, the name column included (the header's top and bottom and every row's bottom), each edge drawn once, every crossing with a cel has one 12-point dot and every crossing without one has no dot and no ring except the active empty crossing's `text_primary` ring, the current frame's column and the active layer's row are tinted `grid_cross` (not `hover`) at every other crossing, exactly one crossing (the active layer at the current frame) is filled `cel_active`, with its dot or a `text_primary` ring, and no crossing carries an outline, and no grid line, fill or mark lies right of the last frame's column or below the last drawn row. Fails when any count differs or any mark lies outside the grid.
 - **Verification:** ui-interaction
 - **Class:** exact
 
@@ -1016,7 +1018,7 @@ expect := [toolbar_control_count == 16, toolbar_controls_unnamed == 0, toolbar_b
 kind := ui_interaction.
 given := [panel("ui:panel.timeline"), generated(100, "sprites of 1 to 8 layers and 1 to 12 frames with random cels")].
 do := [read_view_dump_each()].
-expect := [vertical_grid_lines == cols + 1, horizontal_grid_lines == rows + 2, name_column_lines == 1, dots == cel_crossings, rings == empty_crossings, inactive_ring_token == "text_disabled", active_ring_token == "text_primary", cross_tint_token == "grid_cross", cross_tinted_crossings == rows + cols - 2, active_filled_crossings == 1, outlined_crossings == 0, filled_crossings == 0, marks_outside_grid == 0].
+expect := [vertical_grid_lines == cols + 1 + 4, horizontal_grid_lines == rows + 2, horizontal_line_x0 == 2, doubled_line_pixels == 0, dots == cel_crossings, rings == active_empty_crossings, inactive_rings == 0, active_ring_token == "text_primary", cross_tint_token == "grid_cross", cross_tinted_crossings == rows + cols - 2, active_filled_crossings == 1, outlined_crossings == 0, filled_crossings == 0, marks_outside_grid == 0].
 ```
 
 #### AC-UI-2697.3 — The hint disappears with the second frame
@@ -1056,7 +1058,7 @@ expect := [timeline_body_h == 128, timeline_body_h_after(new_layer(2)) == 152, t
 ```
 
 ### REQ-UI-2698 — Layers are listed in the timeline
-- **Statement:** In the pixel_edit workspace the timeline is the one list of layers: each row carries the layer's eye, lock, mode and name beside its cels, the toolbar holds New layer, New group, Duplicate and Delete, and no panel of `preset(pixel_edit)` lists the layers a second time (ADR-1648).
+- **Statement:** In the pixel_edit workspace the timeline is the one list of layers: each row carries the layer's eye, lock, mode and name as the first cells of the row, beside its cels, the toolbar holds New layer, New group, Duplicate and Delete, and no panel of `preset(pixel_edit)` lists the layers a second time (ADR-1648).
 - **Priority:** must
 
 #### AC-UI-2698.1 — One layer list in the pixel editor
@@ -1097,6 +1099,127 @@ kind := ui_interaction.
 given := [workspace("ws.pixel_edit"), active_layer("Shading")].
 do := [key("Shift+P"), set_field("Opacity", 128), choose("Mode", "Multiply"), press("OK"), key("Shift+P"), press("Cancel")].
 expect := [dialog_opened == true, dialog_name_field == "Shading", envelopes_after_ok == 1, payload_field_set == ["blend", "opacity"], envelopes_after_cancel == 0].
+```
+
+### REQ-UI-2700 — Row icon cells
+- **Statement:** The eye, lock and layer mode of every layer row, and the header's column and option icons, are frameless cell controls (`CellButton`) in cells of the grid: nothing is drawn round a control at rest, every cell edge is one shared 1-point `grid_line` line through the layer columns and the name column, a header cell has the x and width of the row cell below it, the active row is one `grid_cross` band with the 2-point `accent` bar at its left edge, the field beside and below the cells is the `grid_field`, and an enabled cell control fills the whole cell interior on hover, held and latched, to its edges (ADR-1648 item 13).
+- **Priority:** must
+
+All checks of REQ-UI-2700 but the last run on one golden render of **three layers**, at 1920 x 1080, Standard density, dark and light: one active, visible and unlocked; one inactive, hidden and locked; one group row (its mode cell empty). In the golden render the cells are drawn disabled (WG-7010).
+
+#### AC-UI-2700.1 — No box round a control at rest
+- **Criterion:** No pixel inside the interiors of the eye, lock and mode cells of the inactive layer's row differs from `raised` except glyph pixels, and the same holds for the six header cells' interiors; no pixel of `selected_fill` or `selected_edge` appears in the eye or lock cell of any row in either visible or locked state. Fails when a frame, fill or accent pixel is found in an interior.
+- **Verification:** golden-image
+- **Class:** exact
+
+```test
+kind := golden_image.
+given := [panel("ui:panel.timeline"), timeline_fixture(layers(3), active_layer(0), hidden_layer(1), locked_layer(1), group_layer(2)), themes([Dark(), Light()])].
+golden := stored_golden_image(criterion("AC-UI-2700.1")).
+tolerance := exact.
+expect := [non_glyph_pixels_differing_from("raised", inactive_row_icon_cells) == 0, non_glyph_pixels_differing_from("raised", header_icon_cells) == 0, selected_fill_pixels_in_eye_and_lock_cells == 0].
+```
+
+#### AC-UI-2700.2 — One shared line per edge
+- **Criterion:** Vertical `grid_line` runs exist at exactly x 2, 26, 50, 74 and 208 from `HEADER_Y` to the last row's bottom, each exactly 1 point wide, and horizontal runs at the header's top and at each row edge from x 2 across every cell, each 1 point high, except the playback head's 2 points at the current frame's column (x 208 and 209, and the top line there); no `grid_line` pixel has a `grid_line` neighbour across the line's width; no vertical `grid_line` run exists between x 3 and x 25 (the doubled outline) and none between x 27 and 49 other than glyph pixels; the pixel row at the outline's top above each header icon cell is `grid_line`, and the row below the last row is `grid_line` across x 2 to 74. Fails when a line is missing, doubled, wider than 1 point, interrupted by a control or absent under the last row.
+- **Verification:** golden-image
+- **Class:** exact
+
+```test
+kind := golden_image.
+given := [panel("ui:panel.timeline"), timeline_fixture(layers(3), frames(4), group_layer(2)), themes([Dark(), Light()])].
+golden := stored_golden_image(criterion("AC-UI-2700.2")).
+tolerance := exact.
+expect := [vertical_line_x == [2, 26, 50, 74, 208], vertical_line_width == 1, horizontal_lines_from_x == 2, horizontal_line_height == 1, adjacent_grid_line_pixels == 0, outline_top_above_header_icons == "grid_line", bottom_line_x_range == [2, 74]].
+```
+
+#### AC-UI-2700.3 — Header x equals row x
+- **Criterion:** In the view dump the three header icon cell controls (42040, 42041, 42042) have the same x and width as the first row's eye, lock and mode (x 3, 27 and 51, width 23), the height `ROW_H − 1` at their own `y + 1`, the option cell controls 42020, 42043 and 42044 are at x 75, 99 and 123 with width 23, and no rectangle of an icon cell overlaps another; `expect layout` reports no finding at 1920 x 1080, at 1024 x 640 and at Compact density. Fails when an x differs or two rectangles overlap.
+- **Verification:** ui-interaction
+- **Class:** exact
+
+```test
+kind := ui_interaction.
+given := [workspace("ws.pixel_edit"), window(1920, 1080), window(1024, 640), new_sprite(64, 64, transparent), density(Compact())].
+do := [read_view_dump(), expect_layout()].
+expect := [header_icon_x == row_icon_x("Layer 1"), header_icon_w == [23, 23, 23], header_option_x == [75, 99, 123], icon_cell_overlaps == 0, layout_findings == 0].
+```
+
+#### AC-UI-2700.4 — Glyphs are centred
+- **Criterion:** The bounding box centre of each glyph in the header and the rows is within 1 point of its cell interior's centre, and the header and the row glyph of the same icon have the same offset from their cell's interior origin. Fails when a glyph is off centre or header and row differ.
+- **Verification:** golden-image
+- **Class:** exact
+
+```test
+kind := golden_image.
+given := [panel("ui:panel.timeline"), timeline_fixture(layers(3), group_layer(2))].
+golden := stored_golden_image(criterion("AC-UI-2700.4")).
+tolerance := exact.
+expect := [glyph_centre_within_1pt == true, header_row_glyph_offset_difference_pt == 0].
+```
+
+#### AC-UI-2700.5 — The active row is one band
+- **Criterion:** In the active row, every interior pixel of every cell (the three icon cells, the name cell, the frame cells) that is not a glyph, name text, dot, ring, bar or the active cel is `grid_cross`; a 2-point `accent` bar spans x 3 to 4 over the row's interior height; the name cell has no pixel of `accent` and no fill of its own. Fails when a cell shows another fill, the bar is elsewhere or the name cell carries a bar.
+- **Verification:** golden-image
+- **Class:** exact
+
+```test
+kind := golden_image.
+given := [panel("ui:panel.timeline"), timeline_fixture(layers(3), active_layer(0), frames(4))].
+golden := stored_golden_image(criterion("AC-UI-2700.5")).
+tolerance := exact.
+expect := [active_row_other_pixels == "grid_cross", accent_bar_x == [3, 4], accent_bar_h == "row_interior", name_cell_accent_pixels == 0].
+```
+
+#### AC-UI-2700.6 — The state of eye and lock is the glyph only
+- **Criterion:** The eye cells of a visible and a hidden layer, and the lock cells of an unlocked and a locked layer, have the same pixels at rest apart from the glyph. Fails when any non-glyph pixel differs.
+- **Verification:** golden-image
+- **Class:** exact
+
+```test
+kind := golden_image.
+given := [panel("ui:panel.timeline"), timeline_fixture(layers(2), hidden_layer(1), locked_layer(1))].
+golden := stored_golden_image(criterion("AC-UI-2700.6")).
+tolerance := exact.
+expect := [eye_cells_differ_outside_glyph == 0, lock_cells_differ_outside_glyph == 0].
+```
+
+#### AC-UI-2700.7 — The field beside and below the cells
+- **Criterion:** Inside the outline, right of the grid (x 607 and right, at 1920 x 1080) and below the last row, every pixel that is not text or a line is `grid_field`, the cells are `raised`, and `grid_field` differs from `raised` by 1.25:1 in the dark theme and 1.15:1 in the light theme. Fails when the area is `raised` or any other colour.
+- **Verification:** golden-image
+- **Class:** exact
+
+```test
+kind := golden_image.
+given := [panel("ui:panel.timeline"), timeline_fixture(layers(3), frames(4)), themes([Dark(), Light()])].
+golden := stored_golden_image(criterion("AC-UI-2700.7")).
+tolerance := exact.
+expect := [field_pixels == "grid_field", cell_pixels == "raised", field_to_cell_contrast_dark == 1.25, field_to_cell_contrast_light == 1.15].
+```
+
+#### AC-UI-2700.8 — Compact, light and the narrow window
+- **Criterion:** At Compact density (`ROW_H` 20) the icon cells are 20 wide and 20 high and the checks AC-UI-2700.1 to AC-UI-2700.7 hold with 20 for 24 and the Compact column lines (x 2, 22, 42, 62); the same checks hold with the light theme tokens; at 1024 x 640 the header's name cell holds its three option cells, none clipped, and the toolbar holds no node with the id of a moved option (42020, 42043, 42044). Fails when any check fails at one of these settings.
+- **Verification:** golden-image
+- **Class:** exact
+
+```test
+kind := golden_image.
+given := [panel("ui:panel.timeline"), timeline_fixture(layers(3), frames(4), group_layer(2)), density(Compact()), themes([Dark(), Light()]), window(1024, 640)].
+golden := stored_golden_image(criterion("AC-UI-2700.8")).
+tolerance := exact.
+expect := [icon_cell_size_compact == [20, 20], compact_column_lines == [2, 22, 42, 62], header_option_cells_clipped == 0, toolbar_nodes_with_moved_ids == 0].
+```
+
+#### AC-UI-2700.9 — An enabled cell control fills its whole interior
+- **Criterion:** In the Noema host test of one `CellButton` in a 24 x 24 tile (`hover <id>` and `hold <id>` verbs): hovering fills exactly x 1 to 23, y 1 to 23 of the tile, every pixel of the rectangle to its edges, with the hover fill and changes no pixel outside it or inside the glyph; holding fills the same rectangle with the pressed fill and the glyph is at the same pixel position as at rest; `selected` fills it with the pressed fill at rest, and a hovered selected cell keeps the pressed fill; disabled: no fill on hover or hold and the glyph in the disabled palette, and at rest no pixel inside the rectangle differs from the surface behind it except glyph pixels; keyboard focus draws a 1-point ring inset 2 inside the rectangle on all four sides and nothing outside it. Fails when a state fills less than the whole interior, paints outside it, moves the glyph, or the focus ring lands on a line or a neighbour.
+- **Verification:** integration
+- **Class:** exact
+
+```test
+kind := integration.
+given := [noema_host_test("cell_button_fills_its_whole_rectangle_and_paints_nothing_at_rest")].
+do := [hover(), hold(), select(), disable(), focus()].
+expect := [hover_fill_rect == rect(1, 1, 23, 23), hold_fill_rect == rect(1, 1, 23, 23), glyph_moves_when_held == false, selected_hover_fill == "pressed", disabled_fill_pixels == 0, rest_non_glyph_pixels == 0, focus_ring_inset == 2, focus_pixels_outside_rect == 0].
 ```
 
 ### TEST-UI-2423 — Zoom is view state
@@ -1175,6 +1298,10 @@ expect := [dialog_opened == true, dialog_name_field == "Shading", envelopes_afte
 - **Verifies:** AC-UI-2699.1
 - **Method:** ui-interaction
 
+### TEST-UI-2700 — Row icon cells
+- **Verifies:** AC-UI-2700.1, AC-UI-2700.2, AC-UI-2700.3, AC-UI-2700.4, AC-UI-2700.5, AC-UI-2700.6, AC-UI-2700.7, AC-UI-2700.8, AC-UI-2700.9
+- **Method:** golden-image, ui-interaction and integration (the host test of the `CellButton` in Noema's `ui.rs`)
+
 ## 7. The body as definitions (WG-6736, WG-7007)
 
 `view.timeline(State, W, H)` is the body of `ui:panel.timeline` (group 3 of `preset(pixel_edit)`), at the body rectangle `view.body_x(W, 3)`, `view.body_y(H, view.timeline_fit(S), 3)`, `view.body_w(W, 3)`, `view.body_h(H, view.timeline_fit(S), 3)`,
@@ -1183,8 +1310,8 @@ the rule where the prose of this file is shorter. `column_w` is 24, the default 
 holds `PanelUiState`, ledger of WG-6736). The body draws, in this order:
 
 1. **The toolbar** (`view.timeline_toolbar`), with no band fill and no edge line (it stands on the body's `panel`; rule "Bands by surface" of `design-system/tokens.md` section 4.1), and a `Group` named
-   "Timeline toolbar" holding the 16 controls of the Controls table in three tight left-aligned groups: playback from `ds.content_inset`; frame and layer editing (New frame, New layer, New group,
-   Duplicate, Delete, Layer properties, Expand or collapse all groups) and view options (Onion skin, Loop, Zoom, Configure) each `ds.group_gap` after the previous group with `view.bar_rule` at the
+   "Timeline toolbar" holding the 13 toolbar controls of the Controls table in three tight left-aligned groups: playback from `ds.content_inset`; frame and layer editing (New frame, New layer, New group,
+   Duplicate, Delete) and view options (Loop, Zoom, Configure) each `ds.group_gap` after the previous group with `view.bar_rule` at the
    centre of the gap; then the readout (`Frame <n> of <count> · <duration> ms`, with "· <k> frames, <j> cels selected" while `selection.items` holds frames or cels), left-aligned `ds.group_gap`
    after the view group and clipped at the right content line (`view.timeline_readout_node`). The toolbar's order is `view.timeline_bar_codes`; its essential controls are New frame
    and New layer (`view.timeline_bar_essential`), always drawn. When the controls do not fit, the other controls leave one at a time from the end of that order (`view.timeline_bar_cut`,
@@ -1197,22 +1324,20 @@ holds `PanelUiState`, ledger of WG-6736). The body draws, in this order:
    every control is disabled and the readout is empty.
 2. **The tag band** (`view.timeline_tag_node`), only when the sprite has tags: for each tag in id order, a rectangle in the tag's `colour` over the columns from its `from` frame to its
    `to` frame (clipped to the drawn columns) and its name, `TAG_H` high at `By + view.toolbar_h`.
-3. **The grid field** (one `raised` fill over the body below the toolbar, `view.timeline_body`), **the current frame's column tint** (`grid_cross`, across the rows) and **the header row** (`view.timeline_header`) at `view.timeline_head_y`, on the field (the rows' tone), set apart by the grid line under it and its frame numbers:
-   the eye, lock and mode column icons at the row-control positions (disabled `FaceButton`s 42040 to 42042 in `text_primary`, the mode column's glyph `mode_continuous`), the name cell
-   empty (a header label reads as a layer of that name), and for each drawn frame column `c` its number `c + 1` centred in the cell, the current frame's cell filled `grid_cross` with a 2-point `accent` bar along its top
+3. **The grid field** (one `grid_field` fill over the body below the toolbar, then the `raised` fill of the cells, `view.timeline_cells`, over the header row and the layer rows, `view.timeline_body`), **the current frame's column tint** (`grid_cross`, across the rows) and **the header row** (`view.timeline_header`) at `view.timeline_head_y`, in the rows' tone, set apart by the grid line under it and its frame numbers:
+   the eye, lock and mode column icons as the first three cells of the header, at the same x and width as the rows' cells (disabled `CellButton`s 42040 to 42042 in `text_primary` over each cell's interior, the mode column's glyph `mode_continuous`), the name cell
+   holding the three option cells Onion skin (42020), Layer properties (42043) and Expand or collapse all groups (42044) (disabled `CellButton`s from x 75, `ROW_H` apart; no label, a header label reads as a layer of that name), and for each drawn frame column `c` its number `c + 1` centred in the cell, the current frame's cell filled `grid_cross` with a 2-point `accent` bar along its top
    and its number `Strong` in `text_primary`, the others in `text_secondary`.
 4. **The layer rows** (`view.timeline_row`), one `Region` per layer row `r` (id `36000 + r`, the row's rectangle from `ds.row_inset` to the grid's right end, named "Select layer
-   <name>", selected when the layer is the active layer or picked) holding the row's controls and cels: the active row's fills (`grid_cross` over the name column from `NAME_X − ds.space.xs`, never under the row's buttons, with a 2-point `accent` bar at its left edge and its name `Strong` in `text_primary`; `grid_cross` over the grid), the eye
-   (`40000 + 2 r`, `ui:glyph.eye` or `ui:glyph.eye_closed`, selected when visible), the lock (`40001 + 2 r`, `ui:glyph.lock` or `ui:glyph.unlock`, selected when locked), the layer
-   mode on an image layer row (`41000 + r`, section 8), the name at `NAME_X` indented `INDENT_W` per level with the group's disclosure mark (`v` expanded, `>` collapsed), `Strong`
+   <name>", selected when the layer is the active layer or picked) holding the row's cells and cels: the active row's band (one `grid_cross` fill over every cell of the row from x 3, the icon cells, the name cell and the grid; the 2-point `accent` bar at x 3 to 4 is a node after the cells' controls, so a hovered first cell's fill shows from x 5; the name `Strong` in `text_primary`), the eye
+   (`40000 + 2 r`, a `CellButton`, `ui:glyph.eye` or `ui:glyph.eye_closed`, never `selected`: the state is the glyph), the lock (`40001 + 2 r`, `ui:glyph.lock` or `ui:glyph.unlock`, never `selected`), the layer
+   mode on an image layer row (`41000 + r`, a `CellButton`, section 8; the mode cell of a group or tilemap row holds no node), the name at `NAME_X` indented `INDENT_W` per level with the group's disclosure mark (`v` expanded, `>` collapsed), `Strong`
    when picked, and then for each drawn frame column the crossing (`view.timeline_crossing`): where a cel exists, a `Region` over the cell (id `1000000 + 1000 r + c`,
    named "Cel <layer>, frame <n>", selected when the cel is the primary selected item) holding the cel's 12-point dot and, for a linked cel, the 2-point
-   `accent` stripe of section 8; where none exists, the faint 12-point ring (`view.timeline_ring`); and at the crossing of the active cel, or of the primary selected cel, the
-   lighter `cel_active` fill inside the grid lines (`view.timeline_active_fill`), drawn under its dot, or under its ring drawn in `text_primary` where it has no cel. The eye, lock and mode buttons are drawn disabled in this version
+   `accent` stripe of section 8; where none exists, nothing; and at the crossing of the active cel, or of the primary selected cel, the
+   lighter `cel_active` fill inside the grid lines (`view.timeline_active_fill`), drawn under its dot, or under its ring drawn in `text_primary` where it has no cel. The eye, lock and mode cell controls are drawn disabled in this version
    (WG-7010: `cmd:layer.set_properties` is not formalised; route table of `architecture/runtime.md` section 2.2a).
-5. **The grid lines** (`view.timeline_lines`): the vertical lines at every frame column edge from the header's top to the last row's bottom and the horizontal lines at every row edge,
-   the header's top included, from `NAME_COL_W` to the last frame's right edge, all 1 point of `grid_line`, over the field, one more line under the
-   header row across the name column (from `ds.row_inset` to `NAME_COL_W`), so the header is set apart from the rows by a line, as in classic editing, and the field's outer outline (1 point of `grid_line`, `ds.row_inset` inside the body's left, right and bottom edges and along the toolbar's bottom), which encloses the grid and its empty area as one widget, as classic editing's does (ADR-1648 item 12c). The name column has no other lines.
+5. **The grid lines** (`view.timeline_lines`): one 1-point `grid_line` line per cell edge, shared by the two cells it separates: the vertical lines at x 2, 26, 50 and 74 (`view.timeline_ctl_x(0)` to `(3)`) and at every frame column edge from `NAME_COL_W`, from the header's top to the last row's bottom, and the horizontal lines at every row edge, the header's top and the last row's bottom included, from x 2 (`ds.row_inset`) across every cell, the name cell included, to the last frame's right edge, over the cells, so the header is set apart from the rows by a line, as in classic editing; and the field's outer outline (1 point of `grid_line`, `ds.row_inset` inside the body's left, right and bottom edges and along the toolbar's bottom), whose left edge is the first column line and, with no tags, whose top edge is the header's top line, so it encloses the grid and its field as one widget with no second line beside the first (ADR-1648 items 12c and 13a).
 6. **The playback head**: 2 points of `accent` at the left edge of the current frame's column, from the header's top to the last row's bottom. The current frame is `view.active_frame`
    (`view-models.md` section 1), or the first frame while it is `None`, so the head is always drawn while a sprite is active.
 7. **The hint**, while the sprite has one frame and its row slot fits in the body: the States text in `text_secondary` at `ds.size.small`, on the body's content line, one row slot below
@@ -1224,8 +1349,8 @@ marks are not drawn (ledger of WG-6736).
 
 **Names for semantic addressing (WG-7001).** Every interactive node has a stable name in the lowercase kebab-case of the addressing rule, so the view ports to the
 addressed form `At(std.ui.name(...), ...)` mechanically: the toolbar is the scope `timeline/toolbar` with `first-frame`, `prev-frame`, `play`, `next-frame`, `last-frame`,
-`new-frame`, `new-layer`, `new-group`, `duplicate-layer`, `delete-layer`, `layer-properties`, `groups-toggle`, `onion`, `loop`, `zoom`, `configure` and its overflow button `more`; the header is the scope
-`timeline/header` with `eye-all`, `lock-all` and `mode-all`; each layer row is the region `timeline/layer#<id>` keyed by the layer's id, holding `eye`, `lock`, `mode` and, per
+`new-frame`, `new-layer`, `new-group`, `duplicate-layer`, `delete-layer`, `loop`, `zoom`, `configure` and its overflow button `more`; the header is the scope
+`timeline/header` with `eye-all`, `lock-all`, `mode-all`, `onion`, `layer-properties` and `groups-toggle`; each layer row is the region `timeline/layer#<id>` keyed by the layer's id, holding `eye`, `lock`, `mode` and, per
 frame, `cel#<frame id>` (`timeline/layer#<id>/cel#<frame id>`). The numeric ids of this section are the current form of those names (`view.timeline_bar_ad` gives each toolbar button its literal name and id, since an addressed name is a string literal).
 
 ```noema view.timeline
@@ -1249,10 +1374,10 @@ view.timeline_name(Id) :=
     ( Id == 42000 -> "timeline/toolbar/first-frame" ; Id == 42001 -> "timeline/toolbar/prev-frame" ; Id == 42002 -> "timeline/toolbar/play"
     ; Id == 42003 -> "timeline/toolbar/next-frame" ; Id == 42004 -> "timeline/toolbar/last-frame" ; Id == 42010 -> "timeline/toolbar/new-frame"
     ; Id == 42011 -> "timeline/toolbar/new-layer" ; Id == 42012 -> "timeline/toolbar/new-group" ; Id == 42013 -> "timeline/toolbar/duplicate-layer"
-    ; Id == 42014 -> "timeline/toolbar/delete-layer" ; Id == 42020 -> "timeline/toolbar/onion" ; Id == 42021 -> "timeline/toolbar/loop"
+    ; Id == 42014 -> "timeline/toolbar/delete-layer" ; Id == 42020 -> "timeline/header/onion" ; Id == 42021 -> "timeline/toolbar/loop"
     ; Id == 42030 -> "timeline/toolbar/zoom" ; Id == 42031 -> "timeline/toolbar/configure" ; Id == 42040 -> "timeline/header/eye-all"
     ; Id == 42041 -> "timeline/header/lock-all" ; Id == 42042 -> "timeline/header/mode-all"
-    ; Id == 42043 -> "timeline/toolbar/layer-properties" ; Id == 42044 -> "timeline/toolbar/groups-toggle"
+    ; Id == 42043 -> "timeline/header/layer-properties" ; Id == 42044 -> "timeline/header/groups-toggle"
     ; Id >= 1000000 -> "timeline/layer#<id>/cel#<frame id>" ; Id >= 41000 and Id < 42000 -> "timeline/layer#<id>/mode"
     ; Id >= 40000 and Id < 41000 -> ( Id rem 2 == 0 -> "timeline/layer#<id>/eye" ; "timeline/layer#<id>/lock" )
     ; Id >= 36000 and Id < 37000 -> "timeline/layer#<id>" ; "" ).
@@ -1261,10 +1386,10 @@ def view.timeline_head_w :: int.
 view.timeline_head_w := 208.
 
 def view.timeline_name_x :: int.
-view.timeline_name_x := ds.content_inset + 3 * (ds.control_slot_h + ds.space.xs).
+view.timeline_name_x := ds.row_inset + 3 * ds.control_slot_h + ds.content_inset.
 
 def view.timeline_ctl_x :: int -> int.
-view.timeline_ctl_x(K) := ds.content_inset + K * (ds.control_slot_h + ds.space.xs).
+view.timeline_ctl_x(K) := ds.row_inset + K * ds.control_slot_h.
 
 def view.timeline_col_w :: int.
 view.timeline_col_w := 24.
@@ -1362,15 +1487,15 @@ view.timeline_bar_ad(Code) :=
     ; Code == 12 -> At(Name("new-group"), NoKey(), Auto(), 42012)
     ; Code == 13 -> At(Name("duplicate-layer"), NoKey(), Auto(), 42013)
     ; Code == 14 -> At(Name("delete-layer"), NoKey(), Auto(), 42014)
-    ; Code == 43 -> At(Name("layer-properties"), NoKey(), Auto(), 42043)
-    ; Code == 44 -> At(Name("groups-toggle"), NoKey(), Auto(), 42044)
-    ; Code == 20 -> At(Name("onion"), NoKey(), Auto(), 42020)
     ; At(Name("configure"), NoKey(), Auto(), 42031) ).
 
-def view.timeline_button :: int -> ui.at -> int -> int -> ui.color -> bool -> str -> ui.node.
-view.timeline_button(K, Ad, X, Y, C, Enabled, Reason) :=
-    FaceButton(Ad, Rect(X, Y, ds.control_slot_h, ds.control_slot_h), view.timeline_tool_label(K),
-               view.face_icon(view.timeline_tool_icon(K), C, NoTrail()), Enabled, false,
+def view.timeline_cell_rect :: int -> int -> int -> ui.rect.
+view.timeline_cell_rect(Bx, Col, Y) := Rect(Bx + view.timeline_ctl_x(Col) + 1, Y + 1, ds.control_slot_h - 1, ds.control_slot_h - 1).
+
+def view.timeline_cell_button :: int -> ui.at -> int -> int -> int -> ui.color -> bool -> bool -> str -> ui.node.
+view.timeline_cell_button(K, Ad, Col, Bx, Y, C, Enabled, Latched, Reason) :=
+    CellButton(Ad, view.timeline_cell_rect(Bx, Col, Y), view.timeline_tool_label(K),
+               view.face_icon(view.timeline_tool_icon(K), C, NoTrail()), Enabled, Latched,
                view.timeline_tool_tip(K, Reason), help.text(42000 + K)).
 
 def view.timeline_loop_options :: ui.color -> array(ui.choice_item).
@@ -1412,7 +1537,7 @@ def view.timeline_bar_rect :: int -> int -> int -> ui.rect.
 view.timeline_bar_rect(Bx, By, Bw) := Rect(Bx, By, Bw, view.toolbar_h).
 
 def view.timeline_bar_codes :: array(int).
-view.timeline_bar_codes := [ 0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 43, 44, 20, 21, 30, 31 ].
+view.timeline_bar_codes := [ 0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 21, 30, 31 ].
 
 def view.timeline_bar_n :: int.
 view.timeline_bar_n := array.len(view.timeline_bar_codes).
@@ -1597,13 +1722,13 @@ view.timeline_header(State, S, W, H) :=
         , view.fill(Gx + view.timeline_col_w * Cur + 1, Hy + 1, view.timeline_col_w - 1, view.timeline_bar_w_accent, theme.accent(T))
         , view.fill(Gx + view.timeline_col_w * Cur + 1, view.timeline_grid_y(H, S), view.timeline_col_w - 1,
                     view.timeline_row_h * view.timeline_rows(H, S), theme.grid_cross(T))
-        , Scoped(Rect(Bx + view.timeline_ctl_x(0), Hy, view.timeline_ctl_x(2) + ds.control_slot_h - view.timeline_ctl_x(0), view.timeline_row_h), At(Name("header"), NoKey(), Auto(), 0), GroupScope(), view.label("Timeline header"),
-               [ FaceButton(At(Name("eye-all"), NoKey(), Auto(), 42040), Rect(Bx + view.timeline_ctl_x(0), Hy, ds.control_slot_h, view.timeline_row_h), view.timeline_tool_label(40),
-                            view.face_icon(view.timeline_tool_icon(40), Ic, NoTrail()), false, false, view.timeline_tool_tip(40, ""), help.text(42040))
-               , FaceButton(At(Name("lock-all"), NoKey(), Auto(), 42041), Rect(Bx + view.timeline_ctl_x(1), Hy, ds.control_slot_h, view.timeline_row_h), view.timeline_tool_label(41),
-                            view.face_icon(view.timeline_tool_icon(41), Ic, NoTrail()), false, false, view.timeline_tool_tip(41, ""), help.text(42041))
-               , FaceButton(At(Name("mode-all"), NoKey(), Auto(), 42042), Rect(Bx + view.timeline_ctl_x(2), Hy, ds.control_slot_h, view.timeline_row_h), view.timeline_tool_label(42),
-                            view.face_icon(view.timeline_tool_icon(42), Ic, NoTrail()), false, false, view.timeline_tool_tip(42, ""), help.text(42042)) ]) ],
+        , Scoped(Rect(Bx + view.timeline_ctl_x(0), Hy, view.timeline_head_w - view.timeline_ctl_x(0), view.timeline_row_h), At(Name("header"), NoKey(), Auto(), 0), GroupScope(), view.label("Timeline header"),
+               [ view.timeline_cell_button(40, At(Name("eye-all"), NoKey(), Auto(), 42040), 0, Bx, Hy, Ic, false, false, "")
+               , view.timeline_cell_button(41, At(Name("lock-all"), NoKey(), Auto(), 42041), 1, Bx, Hy, Ic, false, false, "")
+               , view.timeline_cell_button(42, At(Name("mode-all"), NoKey(), Auto(), 42042), 2, Bx, Hy, Ic, false, false, "")
+               , view.timeline_cell_button(20, At(Name("onion"), NoKey(), Auto(), 42020), 3, Bx, Hy, Ic, false, false, view.timeline_not_yet)
+               , view.timeline_cell_button(43, At(Name("layer-properties"), NoKey(), Auto(), 42043), 4, Bx, Hy, Ic, false, false, view.timeline_not_yet)
+               , view.timeline_cell_button(44, At(Name("groups-toggle"), NoKey(), Auto(), 42044), 5, Bx, Hy, Ic, false, false, view.timeline_not_yet) ]) ],
         array.tabulate(Cols, I,
                        ( I == Cur -> view.text(Gx + view.timeline_col_w * I, Hy, view.timeline_col_w, view.timeline_row_h, view.int_text(I + 1),
                                                ds.size.small, Strong(), theme.text_primary(T), Center())
@@ -1613,9 +1738,14 @@ def view.timeline_lines :: int -> int -> int -> int -> int -> array(ui.node).
 view.timeline_lines(T, Bx, Hy, Cols, Rows) :=
     Gx is Bx + view.timeline_head_w,
     array.concat(
-        array.tabulate(Cols + 1, I, view.fill(Gx + view.timeline_col_w * I, Hy, 1, view.timeline_row_h * (Rows + 1), theme.grid_line(T))),
-        array.concat(array.tabulate(Rows + 2, J, view.fill(Gx, Hy + view.timeline_row_h * J, view.timeline_col_w * Cols + 1, 1, theme.grid_line(T))),
-                     [ view.fill(Bx + ds.row_inset, Hy + view.timeline_row_h, view.timeline_head_w - ds.row_inset, 1, theme.grid_line(T)) ])).
+        array.concat(array.tabulate(4, K, view.fill(Bx + view.timeline_ctl_x(K), Hy, 1, view.timeline_row_h * (Rows + 1), theme.grid_line(T))),
+                     array.tabulate(Cols + 1, I, view.fill(Gx + view.timeline_col_w * I, Hy, 1, view.timeline_row_h * (Rows + 1), theme.grid_line(T)))),
+        array.tabulate(Rows + 2, J, view.fill(Bx + ds.row_inset, Hy + view.timeline_row_h * J,
+                                              view.timeline_head_w - ds.row_inset + view.timeline_col_w * Cols + 1, 1, theme.grid_line(T)))).
+
+def view.timeline_cells :: int -> int -> int -> int -> int -> ui.node.
+view.timeline_cells(T, Bx, Hy, Cols, Rows) :=
+    view.fill(Bx + ds.row_inset, Hy, view.timeline_head_w - ds.row_inset + view.timeline_col_w * Cols + 1, view.timeline_row_h * (Rows + 1) + 1, theme.raised(T)).
 
 def view.timeline_mode_icon :: int -> ui.pic.
 view.timeline_mode_icon(Code) :=
@@ -1682,28 +1812,28 @@ view.timeline_crossing(State, S, Row, R, C, Gx, Ry, Cur) :=
     Active is ( view.active_layer(State) == Some(layer(Row)) and C == Cur -> true ; false ),
     Mark is ( Ci >= 0
               -> [ view.timeline_cel(T, Ly, R, C, Cx, Ry, In, Dot, Picked, view.cel_is_linked(array.at(Cs, Ci)), view.frame_key(Fr)) ]
-              ; [ view.timeline_ring(T, Cx, Ry, ( Active or Picked -> theme.text_primary(T) ; theme.text_disabled(T) )) ] ),
+              ; ( Active or Picked -> [ view.timeline_ring(T, Cx, Ry, theme.text_primary(T)) ] ; array.empty() ) ),
     array.concat(( Active or Picked -> view.timeline_active_fill(T, Cx, Ry) ; view.no_nodes ), Mark).
 
-def view.timeline_eye :: int -> layer -> int -> int -> int -> int -> ui.node.
-view.timeline_eye(T, Ly, R, Bx, Ry, Rh) :=
+def view.timeline_eye :: int -> layer -> int -> int -> int -> ui.node.
+view.timeline_eye(T, Ly, R, Bx, Ry) :=
     Vis is visible(flags(Ly)),
-    FaceButton(At(Name("eye"), NoKey(), Toggle(), 40000 + 2 * R), Rect(Bx + view.timeline_ctl_x(0), Ry, ds.control_slot_h, Rh),
+    CellButton(At(Name("eye"), NoKey(), Toggle(), 40000 + 2 * R), view.timeline_cell_rect(Bx, 0, Ry),
                ( Vis -> view.label(str.concat("H", str.concat("ide ", view.layer_name(Ly)))) ; view.label(str.concat("S", str.concat("how ", view.layer_name(Ly)))) ),
                view.face_icon(( Vis -> view.pic("ui:glyph.eye", ds.ui_glyph.eye) ; view.pic("ui:glyph.eye_closed", ds.ui_glyph.eye_closed) ), theme.text_primary(T), NoTrail()),
-               false, Vis, help.tip(40000 + 2 * R), help.text(40000 + 2 * R)).
+               false, false, help.tip(40000 + 2 * R), help.text(40000 + 2 * R)).
 
-def view.timeline_lock :: int -> layer -> int -> int -> int -> int -> ui.node.
-view.timeline_lock(T, Ly, R, Bx, Ry, Rh) :=
+def view.timeline_lock :: int -> layer -> int -> int -> int -> ui.node.
+view.timeline_lock(T, Ly, R, Bx, Ry) :=
     Lock is locked(flags(Ly)),
-    FaceButton(At(Name("lock"), NoKey(), Toggle(), 40001 + 2 * R), Rect(Bx + view.timeline_ctl_x(1), Ry, ds.control_slot_h, Rh),
+    CellButton(At(Name("lock"), NoKey(), Toggle(), 40001 + 2 * R), view.timeline_cell_rect(Bx, 1, Ry),
                ( Lock -> view.label(str.concat("U", str.concat("nlock ", view.layer_name(Ly)))) ; view.label(str.concat("L", str.concat("ock ", view.layer_name(Ly)))) ),
                view.face_icon(( Lock -> view.pic("ui:glyph.lock", ds.ui_glyph.lock) ; view.pic("ui:glyph.unlock", ds.ui_glyph.unlock) ), theme.text_primary(T), NoTrail()),
-               false, Lock, help.tip(40001 + 2 * R), help.text(40001 + 2 * R)).
+               false, false, help.tip(40001 + 2 * R), help.text(40001 + 2 * R)).
 
-def view.timeline_mode :: int -> int -> int -> int -> int -> int -> ui.node.
-view.timeline_mode(T, Code, R, Bx, Ry, Rh) :=
-    FaceButton(At(Name("mode"), NoKey(), Auto(), 41000 + R), Rect(Bx + view.timeline_ctl_x(2), Ry, ds.control_slot_h, Rh), view.label(view.timeline_mode_text(Code)),
+def view.timeline_mode :: int -> int -> int -> int -> int -> ui.node.
+view.timeline_mode(T, Code, R, Bx, Ry) :=
+    CellButton(At(Name("mode"), NoKey(), Auto(), 41000 + R), view.timeline_cell_rect(Bx, 2, Ry), view.label(view.timeline_mode_text(Code)),
                view.face_icon(view.timeline_mode_icon(Code), theme.text_primary(T), NoTrail()), false, false,
                view.timeline_mode_text(Code), help.text(41000 + R)).
 
@@ -1726,18 +1856,17 @@ view.timeline_row(State, S, W, H, R) :=
     Ind is panel.indent_w * depth(Row),
     Nw is max(0, view.timeline_head_w - view.timeline_name_x - ds.space.xs - Ind),
     Name is str.concat(( view.layer_is_group(Ly) -> ( collapsed(flags(Ly)) -> "> " ; "v " ) ; "" ), view.layer_name(Ly)),
-    Fills is ( Picked -> [ view.fill(Bx + view.timeline_name_x - ds.space.xs, Ry + 1, view.timeline_head_w - view.timeline_name_x + ds.space.xs, Rh - 1, theme.grid_cross(T))
-                         , view.fill(Bx + view.timeline_name_x - ds.space.xs, Ry + 1, view.timeline_bar_w_accent, Rh - 1, theme.accent(T))
-                         , view.fill(Gx + 1, Ry + 1, max(0, view.timeline_col_w * Cols - 1), Rh - 1, theme.grid_cross(T)) ]
+    Fills is ( Picked -> [ view.fill(Bx + view.timeline_ctl_x(0) + 1, Ry + 1, view.timeline_head_w - ds.row_inset - 1 + view.timeline_col_w * Cols, Rh - 1, theme.grid_cross(T)) ]
              ; array.empty() ),
-    Controls is [ view.timeline_eye(T, Ly, R, Bx, Ry, Rh), view.timeline_lock(T, Ly, R, Bx, Ry, Rh) ],
-    Mode is ( view.layer_is_image(Ly) -> [ view.timeline_mode(T, Code, R, Bx, Ry, Rh) ] ; array.empty() ),
+    Bar is ( Picked -> [ view.fill(Bx + view.timeline_ctl_x(0) + 1, Ry + 1, view.timeline_bar_w_accent, Rh - 1, theme.accent(T)) ] ; array.empty() ),
+    Controls is [ view.timeline_eye(T, Ly, R, Bx, Ry), view.timeline_lock(T, Ly, R, Bx, Ry) ],
+    Mode is ( view.layer_is_image(Ly) -> [ view.timeline_mode(T, Code, R, Bx, Ry) ] ; array.empty() ),
     Label is [ view.text(Bx + view.timeline_name_x + Ind, Ry, Nw, Rh, view.clip_text(Name, max(3, Nw / 7)), ds.size.body,
                          ( Picked -> Strong() ; Proportional() ), theme.text_primary(T), Start()) ],
     Cels is array.fold(view.timeline_cels_acc(State, S, Row, R, Gx, Ry, Cur), array.empty(), array.range(0, Cols)),
     Region(At(Name("layer"), view.id_key(layer(Row)), Auto(), 36000 + R), Rect(Bx + ds.row_inset, Ry, view.timeline_head_w - ds.row_inset + view.timeline_col_w * Cols, Rh),
            view.label(str.concat("Select layer ", view.layer_name(Ly))), Picked, true, help.tip(36000 + R), help.text(36000 + R),
-           array.concat(array.concat(array.concat(array.concat(Fills, Controls), Mode), Label), Cels)).
+           array.concat(array.concat(array.concat(array.concat(array.concat(Fills, Controls), Mode), Bar), Label), Cels)).
 
 def view.timeline_hint_text :: str.
 view.timeline_hint_text := "One frame. Alt+N adds a frame, Shift+N adds a layer. Each dot is a cel.".
@@ -1766,7 +1895,8 @@ view.timeline_body(State, S, W, H) :=
                                           ( Bw - 2 * ds.content_inset >= 480 -> view.timeline_hint_text ; view.timeline_hint_short ),
                                           ds.size.small, Proportional(), theme.text_secondary(T), Start()) ]
                            ; array.empty() )),
-    Table is [ view.fill(Bx, By + view.toolbar_h, Bw, max(0, Bh - view.toolbar_h), theme.raised(T))
+    Table is [ view.fill(Bx, By + view.toolbar_h, Bw, max(0, Bh - view.toolbar_h), theme.grid_field(T))
+             , view.timeline_cells(T, Bx, Hy, Cols, Rows)
              , Panel(Rect(Bx + ds.row_inset, By + view.toolbar_h, max(0, Bw - 2 * ds.row_inset), max(0, Bh - view.toolbar_h - ds.row_inset)),
                      view.timeline_clear, theme.grid_line(T), 1.0, 0) ],
     array.concat(array.concat(array.concat(array.concat(array.concat(array.concat(Bar, Tags), Table), view.timeline_header(State, S, W, H)), Rws),
@@ -1792,7 +1922,7 @@ The rules, criteria and tests are `editor/pixel/classic-gaps/timeline-marks.md` 
 
 ### ui:control.timeline.layer_mode — Layer mode indicator
 
-An icon button in each image layer row (not group and not tilemap rows), 24 x `ROW_H`, the third row control at x 64 (`ds.content_inset + 2 (ds.control_slot_h + ds.space.xs)`), after the eye and the lock, id `41000 + r` for row `r`. Its state is `ui.layer_mode_code(prefer_linked_cels, continuous)` of the layer: 0 Normal (`ui:glyph.mode_normal`, an empty ring), 1 Continuous (`ui:glyph.mode_continuous`, a ring with a right arrow), 2 Linked (`ui:glyph.mode_linked`, two joined rings), glyphs of the icon inventory (`design-system/icons.md` section 7.3) in the token `text_primary`, and the state is also its tooltip and accessible name: "Normal layer", "Continuous layer", "Linked layer", each with ", click to change". A press sends one `cmd:layer.set_properties` with the two fields of the next mode and no other field; it is enabled on a locked layer once that command is formalised (drawn disabled until then, WG-6872). The name starts at `NAME_X` after it; its width is `max(0, NAME_COL_W − NAME_X − ds.space.xs − panel.indent_w * depth)` points. [checks: AC-UI-2427.1, AC-UI-2427.2, AC-UI-2427.3, AC-UI-2427.4]
+A `CellButton` in each image layer row (not group and not tilemap rows, whose mode cell is empty), the third row cell: the interior between the column lines at x 50 and 74, x 51 to 73, `ROW_H − 1` square (`view.timeline_ctl_x(2) + 1`), after the eye and the lock, id `41000 + r` for row `r`. Its state is `ui.layer_mode_code(prefer_linked_cels, continuous)` of the layer: 0 Normal (`ui:glyph.mode_normal`, an empty ring), 1 Continuous (`ui:glyph.mode_continuous`, a ring with a right arrow), 2 Linked (`ui:glyph.mode_linked`, two joined rings), glyphs of the icon inventory (`design-system/icons.md` section 7.3) in the token `text_primary`, and the state is also its tooltip and accessible name: "Normal layer", "Continuous layer", "Linked layer", each with ", click to change". A press sends one `cmd:layer.set_properties` with the two fields of the next mode and no other field; it is enabled on a locked layer once that command is formalised (drawn disabled until then, WG-6872). The name starts at `NAME_X` (82) after it, `ds.content_inset` after the name cell's left line; its width is `max(0, NAME_COL_W − NAME_X − ds.space.xs − panel.indent_w * depth)` points. [checks: AC-UI-2427.1, AC-UI-2427.2, AC-UI-2427.3, AC-UI-2427.4]
 
 **Text table: ui:control.timeline.layer_mode.**
 

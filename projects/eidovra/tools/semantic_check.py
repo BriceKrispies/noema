@@ -33,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "spec" / "frontend" / "mockups" / "reference" / "pixel-edit-top-left.yaml"
-CTOR = {"text": "Text", "face_button": "FaceButton", "dropdown": "Dropdown", "spin": "Spin", "slider": "Slider", "checkbox": "Checkbox",
+CTOR = {"text": "Text", "face_button": "FaceButton", "cell_button": "CellButton", "dropdown": "Dropdown", "spin": "Spin", "slider": "Slider", "checkbox": "Checkbox",
         "tab": "TabItem", "image": "Image", "panel": "Panel", "glyph_icon": "GlyphIcon", "canvas": "Canvas", "surface": "Surface", "menubar": "MenuBar"}
 STORE_PREFIXES = ["view.", "ws.pixel_edit.", "preset.pixel_edit.", "ds.glyph.", "ds.ui_glyph.", "menu.title"]
 
@@ -151,7 +151,7 @@ def match(e: dict, r: dict) -> bool:
         return False
     if "label_re" in e and not re.fullmatch(e["label_re"], r["label"], re.I):
         return False
-    shown = r["text"] if e["role"] in ("face_button", "tab", "dropdown", "checkbox") else r["label"]
+    shown = r["text"] if e["role"] in ("face_button", "cell_button", "tab", "dropdown", "checkbox") else r["label"]
     if "text" in e and shown.lower() != e["text"].lower():
         return False
     if "text_re" in e and not re.fullmatch(e["text_re"], shown):

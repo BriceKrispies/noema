@@ -33,9 +33,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "spec"
 TABLE_FILE = SPEC / "architecture" / "runtime.md"
 KINDS = {"command", "ui-state", "disabled", "no-op", "menu"}
-NODE_CTORS = ("Button", "IconButton", "GlyphButton", "Field", "Number", "Canvas", "Entry", "FaceButton", "Dropdown", "Checkbox", "Spin", "Slider", "Tab", "TabItem", "Region", "Surface")
+NODE_CTORS = ("Button", "IconButton", "GlyphButton", "Field", "Number", "Canvas", "Entry", "FaceButton", "CellButton", "Dropdown", "Checkbox", "Spin", "Slider", "Tab", "TabItem", "Region", "Surface")
 # helper -> index of the id argument
-HELPERS = {"view.modal_button": 3, "view.timeline_button": 1, "view.timeline_more_entry": 1, "view.toolbar_more": 0}
+HELPERS = {"view.modal_button": 3, "view.timeline_button": 1, "view.timeline_cell_button": 1, "view.timeline_more_entry": 1, "view.toolbar_more": 0}
 DEF_PREFIXES = ("ws.", "app.", "menu.", "view.")
 
 
@@ -214,7 +214,7 @@ def check(spec_files, table_text) -> list[str]:
     return errs
 
 
-DUMP = re.compile(r"^\s*(button|glyph_button|icon_button|face_button|tab|dropdown|checkbox|spin|slider|region|field|number|canvas)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)")
+DUMP = re.compile(r"^\s*(button|glyph_button|icon_button|face_button|cell_button|tab|dropdown|checkbox|spin|slider|region|field|number|canvas)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)")
 
 
 def check_dump(path: Path, rows) -> list[str]:
