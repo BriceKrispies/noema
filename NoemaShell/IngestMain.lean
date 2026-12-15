@@ -6,7 +6,7 @@ import Noema.Core.Check
 import Noema.Core.Machine
 import Noema.Wasm.GenBase
 import NoemaShell.Ingest
-import LeanElab.Index
+import LeanElab.Export
 import Samples.IngestSample
 import Samples.MapSamples
 
