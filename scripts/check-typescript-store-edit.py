@@ -3,6 +3,7 @@
 Run with Python 3.9+, the built noema-ts and noema-query in NOEMA_BIN_DIR
 (default .lake/build/bin), and the pinned compiler's lib directory in TSLIB.
 """
+import argparse
 import hashlib
 import io
 import json
@@ -155,6 +156,7 @@ def regression_queries_and_rollback(tmp, api, config):
     valid_step = {"op": "replace-expression", "file": decl, "symbol": "measure",
                   "old": "value + 1", "expression": "value + 2"}
     api.edit([valid_step], "--out", failed_checkout, refusal="stored project differs from compiler output")
+    api.edit([rename], "--out", failed_checkout, refusal="stored project differs from compiler output")
     if failed_checkout.exists() or api.snapshot() != incomplete:
         raise ValueError("Edit published despite original graph mismatch")
 
@@ -206,7 +208,52 @@ def regression_frozen_trial(tmp, api, source):
                                       "checkedEditAndWrite": round(edited - edit_start, 3)}}))
 
 
+def regression_compiler_rename(tmp, api, source):
+    def compiler(mode, folder):
+        return json.loads(run("node", REPO / "scripts/typescript-rename-golden.cjs",
+                              mode, folder, api.lib / "typescript.js"))
+
+    api.project("ingest", "--root", source)
+    reference = tmp / "reference"
+    source.rename(reference)
+    result = compiler("rename", reference)
+    gold = result["snapshot"]
+    if (result["edit"] != {"locations": 7, "changedFiles": 5} or gold["diagnostics"]
+            or gold["emitSkipped"] or len(gold["emitted"]) != 34
+            or len(gold["calls"]) != 7 or sum(c[-1] == "target" for c in gold["calls"]) != 4):
+        raise ValueError(f"Unexpected compiler result on the frozen Quarry fixture: {result}")
+
+    checkout = tmp / "checkout"
+    receipt = api.edit([{"op": "rename", "file": SETTINGS, "symbol": OLD, "name": NEW}], "--out", checkout)
+    _, summary = map(json.loads, receipt.splitlines())
+    if summary["outputs"] != {"/project/" + path: digest for path, digest in gold["emitted"].items()}:
+        raise ValueError("Noema's reported emit hashes differ from TypeScript's reference emit")
+    if contents(checkout) != contents(reference):
+        raise ValueError("Rename checkout differs from TypeScript's reference source tree")
+    if compiler("snapshot", checkout) != gold:
+        raise ValueError("Post-rename compiler roots, diagnostics, bindings or emitted bytes differ")
+    calls = json.loads(api.calls(NEW, SETTINGS, "--also-prefix", "weekendDay"))["calls"]
+    fields = ["file", "line", "column", "callee", "kind"]
+    if sorted([r[k] for k in fields] for r in calls) != sorted(gold["calls"]):
+        raise ValueError("Stored post-rename calls differ from the TypeScript checker")
+
+    # Both functions accept a string. Type checking alone accepts this accidental capture.
+    calendar = reference / "src/test-clients/calendar.ts"
+    data = calendar.read_bytes()
+    old = b"return weekendDays(region)"
+    if data.count(old) != 1:
+        raise ValueError("Missing shadowed call for the negative control")
+    calendar.write_bytes(data.replace(old, b"return parseWeekendDays(region)"))
+    wrong = compiler("snapshot", reference)
+    if wrong["diagnostics"] or wrong["emitSkipped"] or wrong["calls"] == gold["calls"] or wrong["emitted"] == gold["emitted"]:
+        raise ValueError("Compiler reference failed to distinguish a type-correct wrong binding")
+    print("Compiler rename matches all source bytes, emitted files and stored call sites; wrong-binding control detected.")
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compiler-golden", action="store_true", help="Run the regular-suite compiler rename comparison")
+    args = parser.parse_args()
     check_commitment()
     binaries = Path(os.environ.get("NOEMA_BIN_DIR", REPO / ".lake/build/bin")).resolve()
     lib = Path(os.environ.get("TSLIB", Path(os.environ.get("APPDATA", "")) / "npm/node_modules/typescript/lib")).resolve()
@@ -214,6 +261,9 @@ def main():
         tmp = Path(temp)
         source = tmp / "quarry"
         materialize(source)
+        if args.compiler_golden:
+            regression_compiler_rename(tmp, NativeProject(tmp, "quarry", binaries, lib), source)
+            return
         regression_queries_and_rollback(tmp, NativeProject(tmp, "coordinates", binaries, lib),
                                         (source / "tsconfig.json").read_bytes())
         regression_frozen_trial(tmp, NativeProject(tmp, "quarry", binaries, lib), source)
