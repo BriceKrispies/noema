@@ -44,7 +44,8 @@ For a type alias or interface, `checker-property` enumerates named properties,
 including properties of instantiated mapped types. `checker-symbol-property`
 identifies a unique-symbol key by its declaration, with an explicit unknown
 if the checker supplies no declaration. `checker-property-count` counts both
-kinds of property. `index-key-type` records open index signatures.
+kinds of property. Follow `index-signature` to read the paired `index-key-type`
+and `index-value-type` of each open index signature on the instantiated type.
 When observation cannot call a definition because its translation was refused,
 the result includes the lowering rule's refusal name and source location.
 
