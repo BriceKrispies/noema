@@ -87,18 +87,29 @@ fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
 /// `tab_accent_w` points along its top, `tab_raise` points taller than the others and open at the bottom; an unselected
 /// tab is bare, with `tab_hover_fill` under the pointer.  Label and picture are in the label's state colour, on one centre
 /// line (`tab_raise` below the top to the bottom edge less the strip line).  `rr` is the tab's whole box, strip height.
-fn paint_tab(ui: &egui::Ui, layout: &mut Layout, rr: egui::Rect, face: &Face, c: &Controls, selected: bool, hovered: bool, enabled: bool, st: m::IconState) {
+/// The two rectangles of a selected tab: the outline shape (edge colour, accent bar clipped to its top) and the fill inside it.
+/// The fill is inset 1 pt from each side that has an edge; a tab that starts the strip (`flush`) draws no left edge, because
+/// the frame's border is already there, so its outline extends 1 pt beyond the strip (clipped to it) and its fill starts at
+/// the strip's left.
+pub fn selected_tab_rects(rr: egui::Rect, flush: bool, accent_w: i32) -> (egui::Rect, egui::Rect) {
+    let outer = if flush { egui::Rect::from_min_max(Pos2::new(rr.min.x - 1.0, rr.min.y), rr.max) } else { rr };
+    let inner = egui::Rect::from_min_max(Pos2::new(rr.min.x + if flush { 0.0 } else { 1.0 }, rr.min.y + accent_w.max(1) as f32), Pos2::new(rr.max.x - 1.0, rr.max.y));
+    (outer, inner)
+}
+
+fn paint_tab(ui: &egui::Ui, layout: &mut Layout, rr: egui::Rect, face: &Face, c: &Controls, selected: bool, hovered: bool, enabled: bool, st: m::IconState, flush: bool) {
     let raise = c.tab_raise as f32;
     let r = c.tab_radius;
     let top = |r: u8| egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 };
     if selected {
-        ui.painter().rect_filled(rr, top(r), dim(color(c.tab_edge), enabled));
+        let (outer, inner) = selected_tab_rects(rr, flush, c.tab_accent_w);
+        let pr = ui.painter().with_clip_rect(rr.intersect(ui.clip_rect()));
+        pr.rect_filled(outer, top(r), dim(color(c.tab_edge), enabled));
         if c.tab_accent_w > 0 {
             let bar = egui::Rect::from_min_max(rr.min, Pos2::new(rr.max.x, rr.min.y + c.tab_accent_w as f32));
-            ui.painter().with_clip_rect(bar.intersect(ui.clip_rect())).rect_filled(rr, top(r), dim(color(c.tab_accent), enabled));
+            pr.with_clip_rect(bar.intersect(rr.intersect(ui.clip_rect()))).rect_filled(outer, top(r), dim(color(c.tab_accent), enabled));
         }
-        let inner = egui::Rect::from_min_max(Pos2::new(rr.min.x + 1.0, rr.min.y + c.tab_accent_w.max(1) as f32), Pos2::new(rr.max.x - 1.0, rr.max.y));
-        ui.painter().rect_filled(inner, 0.0, dim(color(c.tab_active_fill), enabled));
+        pr.rect_filled(inner, 0.0, dim(color(c.tab_active_fill), enabled));
     } else if hovered {
         let low = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.min.y + raise), rr.max);
         ui.painter().rect_filled(low, top(r), color(c.tab_hover_fill));
@@ -229,7 +240,7 @@ fn tab_strip(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, _n: &Node, rr
             face.text = ellipsize(&meas, &face.text, avail.max(0.0));
         }
         let st = icon_state(t.enabled, *i == selected, resp);
-        paint_tab(ui, layout, tr, &face, c, *i == selected, hovered(k), t.enabled, st);
+        paint_tab(ui, layout, tr, &face, c, *i == selected, hovered(k), t.enabled, st, tr.min.x == rr.min.x);
         if let Some(mut ci) = click_info(ui, resp) { ci.key = t.at.key.clone(); events.push(Event::Click(t.id, ci)); }
     }
     // the overflow button and its menu
@@ -304,7 +315,7 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
             info(&resp, Role::Tab, label);
             layout.place(ui, *id, resp.rect, Some(resp.id));
             layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
-            paint_tab(ui, layout, rr, face, &c, *selected, *enabled && resp.hovered(), *enabled, icon_state(*enabled, *selected, &resp));
+            paint_tab(ui, layout, rr, face, &c, *selected, *enabled && resp.hovered(), *enabled, icon_state(*enabled, *selected, &resp), false);
             if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
         }
         Node::TabStrip { rect: r, label, tabs, selected, .. } => tab_strip(ui, layout, &c, n, rect(*r), label, tabs, *selected as usize, events),
@@ -585,6 +596,17 @@ fn popup(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, id: u32, base: Op
 
 #[cfg(test)]
 mod tab_tests {
+    #[test]
+    fn a_tab_that_starts_the_strip_draws_no_left_edge() {
+        let rr = egui::Rect::from_min_size(Pos2::new(10.0, 5.0), egui::vec2(80.0, 24.0));
+        let (o, i) = super::selected_tab_rects(rr, true, 2);
+        assert_eq!(i.min.x, rr.min.x, "the fill reaches the strip's left, so no edge column is left");
+        assert!(o.min.x < rr.min.x, "the outline starts beyond the strip, clipped to it");
+        assert_eq!(i.max.x, rr.max.x - 1.0, "the right edge stays");
+        let (o2, i2) = super::selected_tab_rects(rr, false, 2);
+        assert_eq!((o2, i2.min.x), (rr, rr.min.x + 1.0), "any other tab keeps both edges");
+    }
+
     use super::*;
     use crate::model::{At, Color, Font, TabItem, Tip};
 

@@ -161,7 +161,7 @@ A tab is drawn by one rule, in a strip or alone (`controls.tab_*`; all lengths i
 
 `TabStrip` draws its own fill (`tab_fill`), the 1 pt strip line (`tab_edge`) along its bottom, and lays the tabs out, because only
 the host can measure text. The first tab is flush with the left end (the strip's top corners are rounded by `tab_radius`, so a strip inside a rounded frame
-shares its corner) and the last ends at least `tab_inset` before the right end. Each tab is as wide as its face (`pad_x`, picture, `icon_gap`, text, `pad_x`; a selected tab at most 200). When the tabs do not
+shares its corner; a selected tab that starts the strip draws no left edge, the frame's border is already there) and the last ends at least `tab_inset` before the right end. Each tab is as wide as its face (`pad_x`, picture, `icon_gap`, text, `pad_x`; a selected tab at most 200). When the tabs do not
 fit: (1) the unselected tabs shrink, longest first, their labels ending in an ellipsis, to their picture and three characters;
 (2) then the unselected tabs that have a picture are the picture alone; (3) then the last unselected tabs leave the strip and are
 listed by an overflow button (a chevron, as wide as the strip is high) at the strip's right end, a popup of the hidden tabs; the
