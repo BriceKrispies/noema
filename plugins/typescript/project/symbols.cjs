@@ -89,9 +89,69 @@ function facts(ts,program,files) {
     if(kind==="string" && Buffer.from(encoded).toString("utf8")!==encoded) return;
     constants.set(symbol,{symbol,kind,value:encoded});
   }
+  // Index record members at the declaration that instantiates them. A reference
+  // to a generic's original property would give T instead of the substituted
+  // type. Paths are arrays of keys, so a key containing "." remains one key.
+  function recordFields(owner, rootType, anchor, relation) {
+    if (!(rootType.flags & ts.TypeFlags.Object)) return;
+    const sf = anchor.getSourceFile(), active = new Set();
+    let remaining = 512;
+    function expand(type, path) {
+      if (!(type.flags & ts.TypeFlags.Object) || checker.isArrayType(type) ||
+          checker.isTupleType(type) || type.getCallSignatures().length) return false;
+      const declaration = preferred(type.aliasSymbol || type.getSymbol());
+      if (declaration && !owned.has(declaration.getSourceFile())) return false;
+      const properties = checker.getPropertiesOfType(type);
+      if (!properties.length) return false;
+      if (active.has(type) || path.length >= 16 || properties.length > remaining) {
+        add(relation,owner,undefined,anchor,active.has(type) ? "recursive-record" : "record-limit",JSON.stringify(path));
+        return true;
+      }
+      remaining -= properties.length;
+      active.add(type);
+      for (const prop of properties) {
+        const keys = [...path,prop.getName()];
+        if (prop.escapedName.startsWith("__@")) {
+          add(relation,owner,undefined,anchor,"symbol-record-key",JSON.stringify(path));
+          continue;
+        }
+        const field = checker.getTypeOfSymbolAtLocation(prop,anchor);
+        if (expand(field,keys)) continue;
+        const name = JSON.stringify(keys);
+        const id = owner + "/@" + relation + "/" + encodeURIComponent(name);
+        symbols.set(id,{id,name,kind:"CheckerField",file:fileName(sf),span:span(sf,anchor)});
+        add(relation,owner,id,anchor);
+        add("field-path",id,name,anchor);
+        add("field-type",id,typeText(field,anchor),anchor);
+      }
+      active.delete(type);
+      return true;
+    }
+    expand(rootType,[]);
+  }
+
+  // The operator span, shared by all three facts, identifies a particular
+  // expression even when several uses of the same binding share a line.
+  function binaryBindings(n,scope) {
+    const operator = n.operatorToken;
+    add("binary-operator",scope,operator.getText(),operator);
+    for (const [rel,operand] of [["left-binding",n.left],["right-binding",n.right]]) {
+      const expr = ts.skipOuterExpressions(operand);
+      const name = ts.isPropertyAccessExpression(expr) ? expr.name : expr;
+      if (!ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) continue;
+      const sym = unalias(checker.getSymbolAtLocation(name));
+      add(rel,scope,subject(lexicalDecl(sym)),operator,sym ? "outside-project" : "no-checker-symbol",name.text);
+    }
+  }
+
   function walk(n,scope) {
     if (n.name) recordBinding(n);
     if (ts.isFunctionLike(n) || ts.isClassLike(n) || ts.isModuleDeclaration(n)) scope = subject(n);
+    if (ts.isBinaryExpression(n)) binaryBindings(n,scope);
+    if (ts.isFunctionLike(n) && n.name && n.body) {
+      const signature = checker.getSignatureFromDeclaration(n);
+      if (signature) recordFields(scope,checker.getReturnTypeOfSignature(signature),n.name,"return-field");
+    }
     if (ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) {
       const symbol = checker.getSymbolAtLocation(n.name);
       const declared = checker.getDeclaredTypeOfSymbol(symbol);
@@ -191,6 +251,7 @@ function facts(ts,program,files) {
     }
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) {
       const type = checker.getTypeAtLocation(n.name);
+      recordFields(subject(n),type,n.name,"value-field");
       const decl = preferred(type.aliasSymbol || type.getSymbol());
       if (decl && (ts.isTypeAliasDeclaration(decl) || ts.isInterfaceDeclaration(decl) || ts.isClassDeclaration(decl)))
         add("type-declaration",subject(n),subject(decl),n.name,"outside-project");
