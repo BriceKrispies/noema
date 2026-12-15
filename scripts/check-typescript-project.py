@@ -259,6 +259,16 @@ def main():
         if [(r["id"], r["outcome"]) for r in rows] != [
                 (case[0], "num:" + struct.pack(">d", value).hex()) for case, value in zip(calls, outcomes)]:
             raise ValueError(("stored dispatch differs from fresh Node", rows))
+        holdout = duel.with_name("holdout")
+        run("node", holdout / "oracle.cjs", lib)
+        expected_index = json.loads((holdout / "key.json").read_bytes())["Q03"]
+        run(prefix, "project", "ingest", "--root", holdout / "project", "--repo", "holdout", "--db", duel_db, "--tslib", lib)
+        index = run(query, "--db", duel_db, "--repo", "holdout", "datalog", "-e",
+                    'result(T) :- construct(V,"VariableDeclaration","forms.ts",_,_), ends_with(V,":packet"), '
+                    'fact("type-declaration",V,D,_,_,_), fact("index-signature",D,I,_,_,_), '
+                    'fact("index-key-type",I,"string",_,_,_), fact("index-value-type",I,T,_,_,_). ? result(T).')
+        if [v for v in index.splitlines() if v and not v.startswith(("###", "("))] != [expected_index]:
+            raise ValueError(("index signature value differs from the pinned checker", index))
         print(f"{len(files)} exact compiler inputs, {len(original_js)} identical compiler outputs. "
               "Caller lookup, two scalar edits, a cross-file rename, a function expression edit, dependent emission, "
               "six independently observed runtime outcomes, and rollback passed.")

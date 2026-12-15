@@ -90,8 +90,16 @@ function facts(ts,program,files) {
         const decl = keyType && preferred(unalias(keyType.symbol));
         add("checker-symbol-property",id,decl ? key(decl) : undefined,n.name,"unresolved-symbol-key");
       }
-      for (const index of checker.getIndexInfosOfType(declared))
-        add("index-key-type",id,typeText(index.keyType,n),n.name);
+      for (const index of checker.getIndexInfosOfType(declared)) {
+        const keyType = typeText(index.keyType,n);
+        const signature = id + "/@index/" + encodeURIComponent(keyType);
+        const sf = n.getSourceFile();
+        symbols.set(signature,{id:signature,name:keyType,kind:"CheckerIndexSignature",file:fileName(sf),span:span(sf,n.name)});
+        add("index-key-type",id,keyType,n.name);
+        add("index-signature",id,signature,n.name);
+        add("index-key-type",signature,keyType,n.name);
+        add("index-value-type",signature,typeText(index.type,n),n.name);
+      }
     }
     if ((ts.isImportClause(n) && n.name) || ts.isNamespaceImport(n) || ts.isImportSpecifier(n)) {
       const clause = ts.isImportClause(n) ? n : ts.isNamespaceImport(n) ? n.parent : n.parent.parent;
