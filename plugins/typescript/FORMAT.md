@@ -1114,10 +1114,16 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   `||` or `,`, under parentheses, `as` and `!`. The callee is evaluated first, then the arguments, and the value is called
   with `this` undefined (ECMA-262 13.3.6.1: the callee is not a Reference to a property; a module is strict code). A
   function written in place is exactly that closure; any other value is called through the host-capable invoker. A value
-  that is not callable is refused at run time (`js.refused.not-callable`), and a callee that is a member under parentheses,
-  `(o.f)()`, or an element access, `o[k]()`, is still refused (`js.refused.call-expression`). Ordinary lifted functions and object
-  methods bind the invocation receiver. An arrow retains its lexical `this`. Property calls read the function
-  before evaluating arguments, even when an argument changes the property. Fixtures `value-call` and `effect-order`.
+  that is not callable is refused at run time (`js.refused.not-callable`).
+* **Calls through a property reference** (WG-7059). A grouped method `(o.f)()` and a computed method
+  `o[k]()` preserve the base object. The translation evaluates the base, key and property once, before evaluating
+  the arguments. An optional link tests its operand at that point. A nullish base skips the key, and a nullish
+  optional callee skips the arguments. An ordinary lifted function or object method binds the receiver at the
+  call site. An arrow keeps its lexical `this`. The ambient `Function.prototype.call` takes the receiver from
+  its first argument. A user-defined method named `call` follows ordinary property dispatch.
+* **Receiver types.** TypeScript's explicit `this` declaration occupies no JavaScript argument position.
+  The function object accepts the receiver separately. A direct call in a module binds it to `undefined`.
+  Fixtures `value-call`, `effect-order` and `call-references` exercise these distinctions.
 * **A class that implements a host interface** (`class R extends Body implements Response`): only the `extends` clause
   makes a base class, so an `implements` clause, which names a type and is erased, no longer makes the class a host
   subclass (`js.refused.host-subclass` stays for an `extends` of a host class). Fixture `implements-host`.
@@ -1184,8 +1190,11 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   `PromiseLike`, unions and unrelated methods still follow their own dispatch rules. A callable `then` on an
   arbitrary object is `js.refused.promise-thenable`. `Promise.race`, `Promise.any` and other unsupported statics
   give `js.refused.promise-interleave`. Construction requires one executor (`js.refused.promise-executor` for
-  other arities). Handler closures remain subject to the closure and pure-callback rules, including refusals
-  for async closures and for effects in a pure callback. The value-only library helpers operate on already
+  other arities). Async arrows, function expressions and captured local functions use the same activation
+  and suspension rules as async declarations. Higher-order calls lift an async handler to a heap closure even
+  when it has no `await`. Each invocation owns a separate promise and shares captured mutable bindings
+  through cells. The `async-callbacks` fixture checks ordering, rejection, rebinding and reduction.
+  Pure inline callbacks still reject effects, and generators follow their own rules. The value-only library helpers operate on already
   settled `prom`/`rej` values with pure handlers. Those values carry no heap identity. The exact entry drain
   gives `js.refused.promise-pending` if it reaches an unresolved promise that requires a host turn.
 * **Interface methods.** A method call on a receiver the checker types as an interface the program declares, with

@@ -615,6 +615,8 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
                        (if j == 0 then arg else if rest && j == n - 1 then arrEmptyB vTy else undefB))
                  -- kind 0: a closure (its captured values first); 1: a function that threads the heap; 2: one that does not
                  if kind == 0 || kind == 3 || kind == 4 then callN d ([call2 "js.heap.closureEnv" id h, recv] ++ args ++ [h])
+                 -- A declared receiver is separate from positional arguments.
+                 else if kind == 5 then callN d ([recv] ++ args ++ [h])
                  else if kind == 1 then callN d (args ++ [h])
                  else resB (callN d args) h)
               acc)
