@@ -1,0 +1,17 @@
+{
+  "instructions": "Submit one JSON object keyed by question ID. Preserve the requested value types. All anchors refer to the supplied TypeScript project under its tsconfig.json. File names use basenames with extensions.",
+  "questions": [
+    { "id": "Q01", "type": "string", "question": "In calibrate, follow the callee tick through every import/export alias. Give the original function declaration as filename#function." },
+    { "id": "Q02", "type": "string", "question": "In nest, which declaration binds the callee tick? Give filename#enclosingFunction.parameterName for a parameter, or filename#function for a top-level function." },
+    { "id": "Q03", "type": "string[]", "question": "In counter.ts, list the top-level function declarations whose own bodies directly use an identifier resolving through aliases to ledger.ts's tally, including a use as an argument. Return each function name once, in alphabetical order." },
+    { "id": "Q04", "type": "string", "question": "For the member call in shiftOnce, which method declaration supplies the statically resolved call signature? Give Class.method." },
+    { "id": "Q05", "type": "number", "question": "What number does dialReading(3) return?" },
+    { "id": "Q06", "type": "string[]", "question": "Which property names does the checker expose on the declared type of columns? Return them in alphabetical order." },
+    { "id": "Q07", "type": "string[]", "question": "The paired initializers countSample and tagSample change only the literal argument's type from number to string while keeping its digit. For each initializer, return the selected overload's return string literal value, in that order." },
+    { "id": "Q08", "type": "string", "question": "Give the TypeScript checker's typeToString result for the declaration name drawerSlot." },
+    { "id": "Q09", "type": "number", "question": "How many public call signatures does the checker expose on the imported callable stamp at its use in countSample?" },
+    { "id": "Q10", "type": "number", "question": "What number does finish(4) return?" },
+    { "id": "Q11", "type": "string[]", "question": "List every exported name from ledger.ts whose ultimate value symbol is the function declaration tally, including its declaration name. Return the names in alphabetical order." },
+    { "id": "Q12", "type": "string[]", "question": "routeWest and routeEast consistently rename a local callable alias. Evaluate routeWest(-2) and routeEast(-2). Return their signed decimal outputs as strings in that order, omitting any leading plus sign." }
+  ]
+}

@@ -119,7 +119,12 @@ function facts(ts,program,files) {
       const ref = ts.isPropertyAccessExpression(expr) ? expr.name : expr;
       const sym = unalias(checker.getSymbolAtLocation(ref));
       const decl = preferred(sym);
-      const sig = checker.getResolvedSignature(n)?.declaration;
+      const selected = checker.getResolvedSignature(n);
+      const sig = selected?.declaration;
+      const kind = ts.isNewExpression(n) ? ts.SignatureKind.Construct : ts.SignatureKind.Call;
+      const signatures = checker.getSignaturesOfType(checker.getTypeAtLocation(expr),kind);
+      add("signature-count",scope,String(signatures.length),n);
+      if (selected) add("signature-return-type",scope,typeText(checker.getReturnTypeOfSignature(selected),n),n);
       const target = subject(decl);
       let exact = !!decl && (ts.isFunctionDeclaration(decl) || ts.isClassDeclaration(decl));
       if (decl && ts.isVariableDeclaration(decl) && (decl.parent.flags & ts.NodeFlags.Const) && decl.initializer)
@@ -127,6 +132,12 @@ function facts(ts,program,files) {
       add("calls",scope,exact ? target : undefined,n,exact ? "outside-project" : "dynamic-dispatch",expr.getText());
       const signature = subject(sig);
       if (signature) add("signature",scope,signature,n);
+    }
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) {
+      const type = checker.getTypeAtLocation(n.name);
+      const decl = preferred(type.aliasSymbol || type.getSymbol());
+      if (decl && (ts.isTypeAliasDeclaration(decl) || ts.isInterfaceDeclaration(decl) || ts.isClassDeclaration(decl)))
+        add("type-declaration",subject(n),subject(decl),n.name,"outside-project");
     }
     if (ts.isVariableDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && (n.parent.flags & ts.NodeFlags.Const)) {
       const v=n.initializer;
