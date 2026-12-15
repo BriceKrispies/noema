@@ -172,6 +172,8 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C16(r, fill, edge, w, radius) => m::Node::Panel { rect: rect(r), fill: color(fill), edge: color(edge), edge_width: *w, radius: *radius },
         N::C17(a, r, l, f, enabled, selected, tp, hp) => m::Node::FaceButton {
             id: a.f_3, at: at(a), rect: rect(r), label: label(l, "face button")?, face: face(f), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
+        N::C29(a, r, l, f, enabled, selected, tp, hp) => m::Node::CellButton {
+            id: a.f_3, at: at(a), rect: rect(r), label: label(l, "cell button")?, face: face(f), enabled: *enabled != 0, selected: *selected != 0, tip: tip(tp, hp) },
         N::C18(a, r, l, f, opts, sel, enabled, tp, hp) => m::Node::Dropdown {
             id: a.f_3, at: at(a), rect: rect(r), label: label(l, "dropdown")?, face: face(f), options: opts.iter().map(choice).collect::<Result<_, _>>()?,
             selected: *sel, enabled: *enabled != 0, tip: tip(tp, hp) },

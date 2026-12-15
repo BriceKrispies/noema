@@ -309,6 +309,30 @@ pub(super) fn draw(ui: &mut egui::Ui, n: &Node, events: &mut Vec<Event>, layout:
             }
             if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
         }
+        Node::CellButton { id, rect: r, label, face, enabled, selected, tip, .. } => {
+            // A cell of a grid: no frame, no expansion, no offset.  The whole rectangle is filled on hover (`widgets[hovered]`),
+            // held or `selected` (`widgets[active]`, which a hovered selected cell keeps); a disabled cell takes no fill.
+            let rr = rect(*r);
+            let resp = sense_only(ui, rr, *enabled, Sense::click());
+            info(&resp, Role::Button, label);
+            layout.place(ui, *id, resp.rect, Some(resp.id));
+            layout.hint(ui, layout.hkey(*id), resp.rect, label, tip, resp.has_focus(), Some(resp.id));
+            let w = &ui.style().visuals.widgets;
+            let (hov, act) = (w.hovered, w.active);
+            let held = *enabled && resp.is_pointer_button_down_on();
+            let fill = if !*enabled { None } else if held || *selected { Some(act.weak_bg_fill) } else if resp.hovered() { Some(hov.weak_bg_fill) } else { None };
+            if let Some(f) = fill { ui.painter().rect_filled(rr, 0.0, f); }
+            let st = icon_state(*enabled, *selected, &resp);
+            let fg = if *enabled { if held || *selected { act.text_color() } else if resp.hovered() { hov.text_color() } else { ui.style().visuals.widgets.inactive.text_color() } }
+                     else { ui.style().visuals.widgets.noninteractive.text_color() };
+            let txt = if *enabled { color(face.text.color) } else { fg };
+            paint_face(ui, layout, rr, face, &c, fg, txt, st, false, 0.0);
+            if *enabled && resp.has_focus() {
+                let ring = rr.shrink(2.0);
+                ui.painter().rect_stroke(ring, 0.0, egui::Stroke::new(1.0, act.text_color()), egui::StrokeKind::Inside);
+            }
+            if let Some(c) = click_info(ui, &resp) { events.push(Event::Click(*id, keyed(c, n))); }
+        }
         Node::Tab { id, rect: r, label, face, selected, enabled, tip, .. } => {
             let rr = rect(*r);
             let resp = sense_only(ui, rr, *enabled, Sense::click());
