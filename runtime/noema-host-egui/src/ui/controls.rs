@@ -117,13 +117,13 @@ pub struct TabLayout { pub slots: Vec<(usize, f32, f32, bool)>, pub hidden: Vec<
 const TAB_MAX_W: f32 = 200.0;
 
 /// Rule A's sizes.  Each tab is as wide as its face (`face_size`: `pad_x`, picture, `icon_gap`, text, `pad_x`).  When they do not fit
-/// the strip's `width` less `tab_inset` at each end: (1) the unselected tabs shrink, longest first, to their picture and
+/// the strip's `width` less `tab_inset` at its end (the first tab is flush with the strip's start): (1) the unselected tabs shrink, longest first, to their picture and
 /// three characters; (2) then they are their picture alone; (3) then the last unselected tabs are left to the overflow
 /// button (`overflow_w` wide).  The selected tab keeps its natural width and is never hidden.
 pub fn tab_layout(measure: &dyn Fn(&m::Text) -> (f32, f32), tabs: &[crate::model::TabItem], selected: usize, width: f32, overflow_w: f32, c: &Controls) -> TabLayout {
     let n = tabs.len();
     if n == 0 { return TabLayout { slots: vec![], hidden: vec![] }; }
-    let limit = (width - 2.0 * c.tab_inset as f32).max(0.0);
+    let limit = (width - c.tab_inset as f32).max(0.0);
     let nat: Vec<f32> = tabs.iter().enumerate().map(|(i, t)| { let w = face_size(measure, &t.face, c).w; if i == selected { w.min(TAB_MAX_W) } else { w } }).collect();
     let floor: Vec<f32> = tabs.iter().map(|t| {
         let fs = face_size(measure, &t.face, c);
@@ -160,7 +160,7 @@ pub fn tab_layout(measure: &dyn Fn(&m::Text) -> (f32, f32), tabs: &[crate::model
         let only = shown.len() == 1;
         if only { w[shown[0]] = w[shown[0]].min(avail); }
     }
-    let mut x = c.tab_inset as f32;
+    let mut x = 0.0f32;
     let mut slots = vec![];
     for i in 0..n { if hidden.contains(&i) { continue; } slots.push((i, x, w[i], icon_only[i])); x += w[i]; }
     let _ = avail;
@@ -184,7 +184,7 @@ fn ellipsize(measure: &dyn Fn(&m::Text) -> (f32, f32), t: &m::Text, avail: f32) 
 #[allow(clippy::too_many_arguments)]
 fn tab_strip(ui: &mut egui::Ui, layout: &mut Layout, c: &Controls, _n: &Node, rr: egui::Rect, _label: &Label, tabs: &[crate::model::TabItem], selected: usize, events: &mut Vec<Event>) {
     let h = rr.height();
-    ui.painter().rect_filled(rr, 0.0, color(c.tab_fill));
+    ui.painter().rect_filled(rr, egui::CornerRadius { nw: c.tab_radius, ne: c.tab_radius, sw: 0, se: 0 }, color(c.tab_fill));
     let line = egui::Rect::from_min_max(Pos2::new(rr.min.x, rr.max.y - 1.0), rr.max);
     ui.painter().rect_filled(line, 0.0, color(c.tab_edge));
     if tabs.is_empty() { return; }
@@ -601,20 +601,20 @@ mod tab_tests {
     const NAT: f32 = 8.0 + 16.0 + 6.0 + 63.0 + 8.0;
 
     #[test]
-    fn tabs_are_as_wide_as_their_face_and_start_at_the_inset() {
+    fn tabs_are_as_wide_as_their_face_and_start_flush() {
         let c = crate::ui::tests::controls_style();
         let l = tab_layout(&meas, &four(), 0, 600.0, 24.0, &c);
         assert!(l.hidden.is_empty());
         assert_eq!(l.slots.iter().map(|s| s.2).collect::<Vec<_>>(), vec![NAT; 4]);
-        assert_eq!(l.slots[0].1, c.tab_inset as f32);
-        assert_eq!(l.slots[1].1, c.tab_inset as f32 + NAT);
+        assert_eq!(l.slots[0].1, 0.0);
+        assert_eq!(l.slots[1].1, NAT);
     }
 
     #[test]
     fn unselected_tabs_shrink_first_and_the_selected_tab_keeps_its_width() {
         let c = crate::ui::tests::controls_style();
         let limit = 4.0 * NAT - 30.0;
-        let l = tab_layout(&meas, &four(), 1, limit + 2.0 * c.tab_inset as f32, 24.0, &c);
+        let l = tab_layout(&meas, &four(), 1, limit + c.tab_inset as f32, 24.0, &c);
         assert!(l.hidden.is_empty() && l.slots.iter().all(|s| !s.3));
         assert_eq!(l.slots[1].2, NAT);
         assert!(l.slots.iter().filter(|s| s.0 != 1).all(|s| s.2 < NAT));
@@ -625,7 +625,7 @@ mod tab_tests {
     fn then_they_are_their_picture_alone() {
         let c = crate::ui::tests::controls_style();
         let limit = NAT + 3.0 * 32.0 + 4.0;
-        let l = tab_layout(&meas, &four(), 1, limit + 2.0 * c.tab_inset as f32, 24.0, &c);
+        let l = tab_layout(&meas, &four(), 1, limit + c.tab_inset as f32, 24.0, &c);
         assert!(l.hidden.is_empty());
         assert_eq!(l.slots.iter().map(|s| (s.3, s.2)).collect::<Vec<_>>(), vec![(true, 32.0), (false, NAT), (true, 32.0), (true, 32.0)]);
     }
@@ -639,7 +639,7 @@ mod tab_tests {
         let small = tab_layout(&meas, &four(), 3, 100.0, 24.0, &c);
         assert_eq!(small.slots.iter().map(|s| s.0).collect::<Vec<_>>(), vec![3]);
         assert_eq!(small.hidden, vec![0, 1, 2]);
-        assert!(small.slots[0].2 <= 100.0 - 2.0 * c.tab_inset as f32 - 24.0);
+        assert!(small.slots[0].2 <= 100.0 - c.tab_inset as f32 - 24.0);
     }
 
     #[test]
