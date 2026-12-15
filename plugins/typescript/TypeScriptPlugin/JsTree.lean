@@ -141,8 +141,8 @@ def fnLikeKindsT : List String :=
 that uses a variable (or parameter) of a function around it, or such a function declaration, is a closure over those
 bindings, made when its declaration statement runs. That is exact only when nothing can call it before: every reference
 to its name comes after the declaration in the source, and every binding it captures is declared before it, so the
-hoisting of the declaration (ECMA-262 FunctionDeclarationInstantiation) is not observable. A generator or an async
-function is not one. Returns the declarations by node and their names' symbols. -/
+hoisting of the declaration (ECMA-262 FunctionDeclarationInstantiation) is not observable. This includes async
+functions and excludes generators. Returns the declarations by node and their names' symbols. -/
 def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array SymRec) :
     Std.HashSet Nat × Std.HashSet Nat := Id.run do
   let node? (id : Nat) : Option NodeRec := ns[id - 1]?
@@ -152,12 +152,12 @@ def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array
   for n in ns do
     if n.kind == "Identifier" && n.sym != 0 then refs := refs.insert n.sym ((refs.getD n.sym #[]).push n)
   let inside (n : NodeRec) (f p : Nat) : Bool := f == n.file && n.start ≤ p && p < n.stop
-  -- the candidates: a non-generator, non-async declaration with a body, directly in the body block of a function
+  -- the candidates: a non-generator declaration with a body, directly in the body block of a function
   let mut cands : Array (NodeRec × Nat × Array NodeRec × Array NodeRec) := #[]
   for n in ns do
     if n.kind == "FunctionDeclaration" then
       let ks := kidsOf n.id
-      let okShape := ks.any (·.kind == "Block") && !ks.any (fun k => k.kind == "AsyncKeyword" || k.kind == "AsteriskToken")
+      let okShape := ks.any (·.kind == "Block") && !ks.any (·.kind == "AsteriskToken")
       let inBody := match node? n.parent with
         | some b => b.kind == "Block" && (node? b.parent).any (fun f => fnLikeKindsT.contains f.kind)
         | none => false

@@ -168,7 +168,7 @@ def moduleConsts (t : Tree) : List (NodeRec × String) :=
 
 /-- A function as the translation sees it from a call: assumed pure until a round says otherwise. -/
 def calleeOf (t : Tree) (key : String) (f : NodeRec) (fl : Flags) : Callee :=
-  { defId := defId key, arity := arityOf t f, isAsync := (t.children f.id).any (·.kind == "AsyncKeyword"),
+  { defId := if declarationReceiver t f then unboundId key else defId key, arity := arityOf t f, isAsync := (t.children f.id).any (·.kind == "AsyncKeyword"),
     throws := fl.throws, host := fl.host, heap := fl.heap, restParam := hasRestParam t f }
 
 /-- The members of the classes of the table as constructs: each method, accessor and static method, each explicit
@@ -899,6 +899,15 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
     let hostDefs : Std.HashSet DefId := rs.foldl (fun (s : Std.HashSet DefId) (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => if JsHost.performsHost d.ty then s.insert (defId p.1.key) else s | .error _ => s) {}
     let isHostDef (d : DefId) : Bool := hostDefs.contains d
+    -- Direct calls and the entry driver use strict-mode undefined. Calls through
+    -- a function object bind the receiver carried by the callee reference.
+    let unbound : List (DefId × DefDecl) := rs.filterMap fun (cn, result) =>
+      if !declarationReceiver t cn.node then none else
+        match result with
+        | .ok d => match d.ty with
+          | .arrow _ _ cod => some (unboundId cn.key, { params := 0, ty := cod, body := .app (.ref (defId cn.key) []) JsLib.undefV })
+          | _ => none
+        | _ => none
     let outcomeOf (key : String) : Except String (DefId × Nat × Bool) :=
       match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key) with
       | some (cn, .ok _) => .ok (defId key, paramCount t cn.node, hasRestParam t cn.node)
@@ -922,7 +931,11 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
         else if p.1.node.kind == "FunctionDeclaration" then
           -- a function of the program used as a value: a function object holding its declaration's node
           match p.2 with
-          | .ok d => let (n, isHeap) := shapeOf d; some (p.1.node.id, .ok (defId p.1.key, n, if isHeap then 1 else 2, hasRestParam t p.1.node))
+          | .ok d =>
+            let (n, isHeap) := shapeOf d
+            let recv := declarationReceiver t p.1.node
+            some (p.1.node.id, .ok (defId p.1.key, if recv then n - 1 else n,
+              if recv then 5 else if isHeap then 1 else 2, hasRestParam t p.1.node))
           | .error e => some (p.1.node.id, .error e.name)
         else none
     -- every piece of module evaluation, with its definition when it was translated (WG-6642)
@@ -1001,7 +1014,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
       [("js.heap.start0", JsClasses.startWith tb), ("js.heap.start", JsClasses.startChain inits),
        ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
        ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
-       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals
+       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals ++ unbound
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=

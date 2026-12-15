@@ -581,7 +581,8 @@ def runCall (P : Program) (key0 : String) (args : List Value) (answers : List Ho
   -- a key `new:<class key>` runs the class's constructor definition (`new C(args)`, as `newEff` does), its result the
   -- instance; the constructor threads the heap like a method, so the arguments and the heap follow the usual path
   let key := if key0.startsWith "new:" then dropStr key0 4 else key0
-  let dId := if key.startsWith "lib:" then "js.lib." ++ dropStr key 4 else defId key
+  let dId := if key.startsWith "lib:" then "js.lib." ++ dropStr key 4
+    else if (P.def? (unboundId key)).isSome then unboundId key else defId key
   let threads : Bool :=
     match P.def? dId with
     | some d => match lastDom d.ty with | some x => Ty.beq x JsHeap.heapTy | none => false
