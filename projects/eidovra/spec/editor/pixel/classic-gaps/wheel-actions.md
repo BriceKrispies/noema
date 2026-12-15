@@ -1,9 +1,9 @@
-# Parity gaps: mouse wheel actions and Drag Value targets of the sprite editor
+# Classic-editing gaps: mouse wheel actions and Drag Value targets of the sprite editor
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-1121 to REQ-PXL-1123 and TEST-PXL-1121 to TEST-PXL-1123. Decision: ADR-1271.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-1121 to REQ-PXL-1123 and TEST-PXL-1121 to TEST-PXL-1123. Decision: ADR-1271.
 The commands that the actions issue are those of `colour.md`, `brushes.md`, `structure/layers.md`, `structure/cels.md`, `timeline/playback.md`, `frontend/viewport/commands.md` and `editor-options-gaps.md` §4; this file adds no command. The keymap record of `shortcuts/index.md` §2.3 is unchanged by this file (section 7).
 
-Sources, fetched 2026-12-12. The reference editor's Mouse Wheel documentation lists the default wheel actions for the two states of the preference "Zoom with scroll wheel" and says that Edit > Keyboard Shortcuts > Mouse Wheel sets the action of the wheel with an extra key held. The Drag Value documentation says that a key held while the mouse moves changes a value, with a direction and a pixel distance per unit, and that Ctrl+Alt changes Brush Size at 4 pixels per unit by default. The Preferences documentation has the Editor options "Zoom with scroll wheel" (on by default), "Zoom from center with scroll wheel" and, for macOS only, "Zoom sliding two fingers up or down". The Keyboard Shortcuts documentation only links the two pages above. The release notes say that the wheel can be simulated with a key shortcut and a mouse drag, that Alt+wheel scrolling through tiles was fixed, that wheel zoom with the quick Zoom tool was fixed and that mouse buttons, X1 and X2 included, can be assigned to drag values. The reference editor's source code (read 2026-12-12; descriptions here are in the spec's own words) has 24 wheel actions, the same list for the wheel and for Drag Value, a default mapping chosen by modifiers when the user has no customised wheel binding, and one default drag row (`BrushSize`, Ctrl+Alt, vector 4,0). The default configuration has no customised wheel row. Rows below marked "source" are read from the code and are not on the documentation pages; where the code and the pages disagree the page is followed. The documentation describes no drag gesture on numeric fields: the only drag that changes a value is Drag Value, and the numeric drag field of Eidovra is a different, UI-wide gesture (section 6.3). Where the pages and the code are silent, the behaviour below is an Eidovra decision (ADR-1271).
+Drag Value is the only drag that changes a value; the numeric drag field is a different, UI-wide gesture (section 6.3). The behaviour below is an Eidovra decision (ADR-1271).
 
 ## 1. Identifiers defined here
 
@@ -44,17 +44,17 @@ The variants are the 25 values of the action list (`None` and 24 actions). `None
 
 The context is the sprite canvas: the Document region of an active sprite with the pointer over it (the Canvas context of `shortcuts/index.md` §2.2). Wheel events elsewhere keep their own rules (the timeline's Ctrl+wheel zoom in `frontend/panels/animation-timeline.md`, the tile picker in `frontend/panels/tilesets.md`, the other viewports in `input-mapping.md` §2.2). The modifiers are matched in this order, the first row that matches wins, and a modifier a row does not name is ignored:
 
-| # | Modifiers held | `editor.zoom_with_wheel` on (default) | `editor.zoom_with_wheel` off | Source |
-|---|---|---|---|---|
-| 1 | the quick or selected Zoom tool is active | `Zoom` | `Zoom` | release note v1.3.15 and source |
-| 2 | Alt and Shift | `BgColor`, or `BgTile` when the active layer is a tilemap layer | same | source |
-| 3 | Alt | `FgColor`, or `FgTile` when the active layer is a tilemap layer | same | source |
-| 4 | Ctrl and Shift | `Frame` | `Zoom` | source |
-| 5 | Ctrl | `Zoom` | `Zoom` | owner decision 2026-12-13 (WG-6866) for the column on, which was `BrushSize` on the Mouse Wheel page; Mouse Wheel page for the column off |
-| 6 | Shift, or a horizontal wheel delta | `HScroll` | `HScroll` | Mouse Wheel page |
-| 7 | none | `Zoom` | `VScroll` | Mouse Wheel page |
+| # | Modifiers held | `editor.zoom_with_wheel` on (default) | `editor.zoom_with_wheel` off |
+|---|---|---|---|
+| 1 | the quick or selected Zoom tool is active | `Zoom` | `Zoom` |
+| 2 | Alt and Shift | `BgColor`, or `BgTile` when the active layer is a tilemap layer | same |
+| 3 | Alt | `FgColor`, or `FgTile` when the active layer is a tilemap layer | same |
+| 4 | Ctrl and Shift | `Frame` | `Zoom` |
+| 5 | Ctrl | `Zoom` | `Zoom` |
+| 6 | Shift, or a horizontal wheel delta | `HScroll` | `HScroll` |
+| 7 | none | `Zoom` | `VScroll` |
 
-Direction of the page rows: with the preference on, an Up notch zooms in, a Down notch zooms out, Shift and an Up notch scrolls left, Shift and a Down notch scrolls right, Ctrl and an Up notch zooms in and Ctrl and a Down notch zooms out (the owner's decision of 2026-12-13, WG-6866: hold Ctrl and turn the wheel to zoom at the pointer; the Mouse Wheel page has the brush size here, which stays an action a user can bind to Ctrl with the `wheel` keymap list of section 7); with the preference off, an Up notch scrolls up, a Down notch scrolls down, the Shift rows are the same, and Ctrl and an Up notch zooms in. The other rows follow the increase direction of section 4.
+Direction of the rows: with the preference on, an Up notch zooms in, a Down notch zooms out, Shift and an Up notch scrolls left, Shift and a Down notch scrolls right, Ctrl and an Up notch zooms in and Ctrl and a Down notch zooms out (hold Ctrl and turn the wheel to zoom at the pointer; the brush size stays an action a user can bind to Ctrl with the `wheel` keymap list of section 7); with the preference off, an Up notch scrolls up, a Down notch scrolls down, the Shift rows are the same, and Ctrl and an Up notch zooms in. The other rows follow the increase direction of section 4.
 
 Rules:
 

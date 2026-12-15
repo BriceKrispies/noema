@@ -1,12 +1,9 @@
-# Parity gaps: Solo Layer, New Empty Frame, Constant Frame Rate, tag groups, files dropped on the timeline
+# Classic-editing gaps: Solo Layer, New Empty Frame, Constant Frame Rate, tag groups, files dropped on the timeline
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-933 to REQ-PXL-937 and TEST-PXL-933 to TEST-PXL-937. Decisions: ADR-1215.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-933 to REQ-PXL-937 and TEST-PXL-933 to TEST-PXL-937. Decisions: ADR-1215.
 The commands are in the `layer`, `frame` and `sprite` namespaces (contracts §9.1), whose owner is PXL; the layer tree, frames, tags and transfer rules they use are in `structure/layers.md`, `structure/frames.md`, `structure/tags.md` and `classic-gaps/transfer-profile.md`.
 
-Sources, fetched 2026-12-12. The release notes (no address kept) say that a later point release added a Solo Layer command that can be bound to a key, that the baseline release separates timeline tags into groups, and that an early beta added dropping files on the timeline to import them as layers, frames or cels (fixed in a later beta and in a later point release).
-The issue behind Solo Layer (no address kept) says that it is the keyboard form of Alt+click on a layer's eye icon, that it works on several selected layers, and that no menu item or chord was planned. The reference focus-tag page (no address kept) describes a tag band as a timeline row in which several tags are grouped.
-The menu definition of the application (no address kept) gives New Frame its four contents, with New Empty Frame on Alt+B, and gives the entry Frame > Constant Frame Rate, which is Frame Properties applied to all frames; the source shows that an empty frame holds no cel in any layer.
-The pull request (no address kept) describes the drop zones of the timeline (its wording on which zone does what is not consistent, and it is the author's plan, not the merged code). The Layers, Animation and Timeline pages of the reference documentation (no addresses kept) are silent on all five features. Where the sources are silent the behaviour below is an Eidovra decision (ADR-1215).
+Where the behaviour is not specified below, it is an Eidovra decision (ADR-1215).
 
 ## 1. Identifiers defined here
 
@@ -47,7 +44,7 @@ pub struct SoloReceipt { pub shown: Vec<Id<Layer>>, pub hidden: Vec<Id<Layer>>, 
 - **Result:** `SoloReceipt { shown: Vec<Id<Layer>>, hidden: Vec<Id<Layer>>, restored: bool }`. `shown` and `hidden` are the layers whose `visible` flag the command changed to true and to false, each in the preorder of `structure/layers.md` §1. `restored` is true when the command took the second branch of the Semantics paragraph.
 - **Errors:** err:document.not_found, err:sprite.not_found, err:layer.not_found, err:layer.solo_selection_invalid
 - **Undo:** Undoable as one history entry labelled "Solo layer" (decision ADR-1215: the reference command is reported not to be undoable, and Eidovra's visibility is document state, which `cmd:layer.set_properties` makes undoable). Undo restores every changed `visible` flag.
-- **Surfaces:** UI: `ui:menu.layer.solo` and the eye icon of a layer header with Alt held (the gesture of the reference page, one `cmd:layer.solo` with that layer, or with the whole layer selection when the layer is part of it); no default chord (the sources name none); MCP tool `layer_solo`; CLI `eidovra layer solo`.
+- **Surfaces:** UI: `ui:menu.layer.solo` and the eye icon of a layer header with Alt held (one `cmd:layer.solo` with that layer, or with the whole layer selection when the layer is part of it); no default chord; MCP tool `layer_solo`; CLI `eidovra layer solo`.
 
 **Decision predicates of §2.** `layer.solo_selection_bad(Layers)` holds when `Layers` is empty, has a repeated entry, or has more than 256 entries. `layer.solo_keep(State, Document, Sprite, Layers)` is the set of layers that stay visible: each layer of `Layers`, each ancestor group of such a layer, and each descendant of such a layer that is a group. `layer.solo_holds(State, Document, Sprite, Layers)` holds when every layer of the keep set that is in `Layers` or is an ancestor of one is visible and every other layer of the sprite that is not in the keep set is hidden (the solo state).
 
@@ -63,7 +60,7 @@ pub struct SoloReceipt { pub shown: Vec<Id<Layer>>, pub hidden: Vec<Id<Layer>>, 
 
 The rows follow the `Errors` line with `err:document.not_found` first. `layer.solo_missing` holds when a layer of `Layers` is not in the sprite.
 
-**Semantics.** The reference pages do not say how the second use works; the rule is an Eidovra decision (ADR-1215).
+**Semantics.** The rule for the second use is an Eidovra decision (ADR-1215).
 
 1. When `layer.solo_holds` is false, the command sets `visible` true on every layer of `Layers` and on each of their ancestor groups, sets `visible` false on every layer that is not in the keep set, and leaves the descendants of a selected group as they are. `restored` is false.
 2. When `layer.solo_holds` is true, the command sets `visible` true on every layer of the sprite. `restored` is true.
@@ -72,7 +69,7 @@ The rows follow the `Errors` line with `err:document.not_found` first. `layer.so
 
 ## 3. New Empty Frame (REQ-PXL-934)
 
-In the reference editor the New Frame entry (Alt+N) copies the current frame's cels and New Empty Frame (Alt+B) adds a frame with no cel in any layer; the audit asked for "an empty frame with a background fill". The page of the Layers documentation does not describe a fill for new frames and the source adds no cel, so no fill is specified (ADR-1215): the background layer needs no cel to look opaque, because every flatten composites a missing or transparent background pixel as `Layer.background_colour` (REQ-PXL-423).
+New Frame (Alt+N) copies the current frame's cels and New Empty Frame (Alt+B) adds a frame with no cel in any layer; the audit asked for "an empty frame with a background fill". No fill is specified for new frames (ADR-1215): the background layer needs no cel to look opaque, because every flatten composites a missing or transparent background pixel as `Layer.background_colour` (REQ-PXL-423).
 Eidovra's `cmd:frame.create` creates the cels that the prefer-linked and continuous rules of `structure/cels.md` §4 give, and `cmd:frame.duplicate` copies cels, so New Empty Frame is the command that creates none.
 
 ### cmd:frame.create_empty — Insert frames that hold no cel

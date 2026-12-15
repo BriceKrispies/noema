@@ -1,12 +1,9 @@
-# Parity gaps: transfer between documents, new sprite from selection, colour profile assignment and conversion
+# Classic-editing gaps: transfer between documents, new sprite from selection, colour profile assignment and conversion
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-811 to REQ-PXL-816 and TEST-PXL-811 to TEST-PXL-816. Decisions: ADR-1153.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-811 to REQ-PXL-816 and TEST-PXL-811 to TEST-PXL-816. Decisions: ADR-1153.
 Commands are in the `sprite` and `clipboard` namespaces (contracts §9.1). Every command carries its document ids (rulings R3.6).
 
-Sources, fetched 2026-12-07: the reference editor's Animation documentation lists "Copy frames", "cels", "Move frames or cels" and "Copy
-layers/frames/cels between files" as separate operations and describes none of them. The reference editor's Selecting documentation does not mention
-New Sprite from Selection, so its behaviour and chord here come from the parity matrix entry (Ctrl+Alt+N) and are Eidovra decisions. The Color Profile page
-says only that the profile of the current sprite can be assigned or converted from Sprite Properties.
+The behaviour and chord (Ctrl+Alt+N) of New Sprite from Selection are Eidovra decisions.
 
 ## 1. Identifiers defined here
 
@@ -203,7 +200,7 @@ of the payload; the Float is its property-map form, and no other conversion exis
 - **Payload:** `AssignProfile { document: Id<Document>, sprite: Id<Sprite>, profile: ColourProfile }`.
 - **Result:** `SpriteReceipt`.
 - **Errors:** err:document.not_found, err:sprite.not_found, err:sprite.profile_invalid_gamma, err:sprite.profile_invalid, err:sprite.profile_too_large
-- **Undo:** Undoable as one entry, class Edit, label "Assign Color Profile" (part D §4.1; the reference editor's label, ADR-1248); no pixel changes.
+- **Undo:** Undoable as one entry, class Edit, label "Assign Color Profile" (part D §4.1; ADR-1248); no pixel changes.
 - **Surfaces:** UI: Sprite Properties dialog (`ui:menu.sprite.properties` (via the form, panel or submenu it opens)), Color Profile field; MCP tool `sprite_assign_profile`; CLI `eidovra sprite assign-profile`.
 
 **Decision table.**

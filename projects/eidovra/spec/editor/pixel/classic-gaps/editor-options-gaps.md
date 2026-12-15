@@ -1,13 +1,13 @@
-# Parity gaps: same ink in all tools, used and unused palette entries, other-layers opacity, layer stepping, scroll to centre and copy path
+# Classic-editing gaps: same ink in all tools, used and unused palette entries, other-layers opacity, layer stepping, scroll to centre and copy path
 
-Owner: PXL (area PXL, parity gap files); the rows and the view are rendered by UI. Identifiers: REQ-PXL-1076 to REQ-PXL-1079 and TEST-PXL-1076 to TEST-PXL-1079. Decision: ADR-1252.
-Found by the WG-6836 sweep of the command ids of the reference editor's menu definition against the spec.
+Owner: PXL (area PXL, classic-editing gap files); the rows and the view are rendered by UI. Identifiers: REQ-PXL-1076 to REQ-PXL-1079 and TEST-PXL-1076 to TEST-PXL-1079. Decision: ADR-1252.
 
-Sources, read 2026-12-12 from the reference editor's source repository (no address kept; its menu definition and command files). The official pages do not describe these commands; the behaviour is read from the source and written here in other words.
+
+
 
 ## 1. Same ink in all tools (REQ-PXL-1076)
 
-The reference editor's ink options popup has "Same in all Tools" (the command Set Same Ink). It is a shared preference `shared.share_ink` (default off). Rules:
+The ink options popup has "Same in all Tools" (the command Set Same Ink). It is a shared preference `shared.share_ink` (default off). Rules:
 
 - Turning it on copies the active tool's ink and opacity into the settings of every other tool; from then on the ink and the opacity are one shared value, so setting either on any tool sets it on every tool (`cmd:tool.set_settings` writes the ink and the opacity of all tools while the flag is on; the opacity is `ToolSettings.ink_opacity`, `tools/ink-modes.md` §2.6).
 - Turning it off keeps each tool's current values; they then diverge independently.
@@ -47,7 +47,7 @@ palette.cel_uses_entry(Sprite, Cel, I) :=
                                                  P => rgba.alpha(P) > 0 and P == palette.entry(Sprite, I)) ]).
 ```
 
-- **Scope:** the selected cels (the layers and frames of the timeline range) when a range is selected, otherwise every cel of the sprite. For a tilemap cel, the pixels read are those of the tiles that the cel references, found by tile content (the reference editor looks each tile up in the tileset), not the tile index image.
+- **Scope:** the selected cels (the layers and frames of the timeline range) when a range is selected, otherwise every cel of the sprite. For a tilemap cel, the pixels read are those of the tiles that the cel references, found by tile content, not the tile index image.
 - **Used colours:** an Indexed sprite: the indices that occur (the transparent index counts when it occurs). RGBA and Grayscale: the palette entries whose colour equals, exactly, the colour of some pixel with alpha above 0 (Grayscale pixels are compared as their gray colour). **Unused colours** is the complement over `0..size`.
 - **Used tiles:** the tile indices of the active tileset referenced by a tilemap cel of the scope, over the tilemap layers that use that tileset; with no active tileset nothing happens. **Unused tiles** is the complement.
 - The four rows of the palette panel's context menu call the query below and set the panel selection to its result:

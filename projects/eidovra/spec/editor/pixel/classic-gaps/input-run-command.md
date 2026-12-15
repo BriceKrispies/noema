@@ -1,11 +1,9 @@
-# Parity gaps: Run Command window, mouse back and forward buttons as bindings, a key that simulates a mouse button
+# Classic-editing gaps: Run Command window, mouse back and forward buttons as bindings, a key that simulates a mouse button
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-938 to REQ-PXL-941 and TEST-PXL-938 to TEST-PXL-941. Decisions: ADR-1216.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-938 to REQ-PXL-941 and TEST-PXL-938 to TEST-PXL-941. Decisions: ADR-1216.
 The keymap data and the chord grammar are PXL's (`shortcuts/index.md`); the command palette is UI's (`frontend/application-shell/command-palette.md`); the pointer events are PLAT's (`platforms/types.md` §5). This file adds to each and changes none of their existing rules.
 
-Sources, fetched 2026-12-12. The reference Run Command page (no address kept) says that the window opens with View > Run Command or Ctrl+Space, runs any menu command, script or keyboard-shortcut command by name, takes a math expression after a leading `=` and shows its result below the entry (invalid input such as an unclosed parenthesis shows `NaN`), and takes Lua after a leading `@`; the operators, constants and functions it lists are those of §3.2 of this file.
-The pull request that added it (no address kept) says that the window searches every command including the variants that carry parameters (each is a separate shortcut entry), that commands that need parameters are filtered out of the list, and that Ctrl+Space was chosen as the default chord; the page does not say what Enter does with a math result, what `log` means, or how Lua errors show.
-The release notes (no address kept) date the window to an early beta, say that a later beta lets mouse buttons, X1 and X2 included, be assigned to commands, tools and drag values, and that an early beta added simulating the mouse wheel with a key. The reference Keyboard Shortcuts page (no address kept) lists the action modifiers "Trigger Left Mouse Button" and "Trigger Right Mouse Button": a key that acts as that button inside the sprite editor; the default menu definition (no address kept) declares both actions with no key.
+Where the behaviour is not specified below, it is an Eidovra decision (ADR-1216).
 Where these sources are silent the behaviour is an Eidovra decision (ADR-1216).
 
 ## 1. Identifiers defined here
@@ -25,20 +23,20 @@ Where these sources are silent the behaviour is an Eidovra decision (ADR-1216).
 
 ## 2. The Run Command window (REQ-PXL-938)
 
-The Run Command window of the reference editor is the command palette of Eidovra (`frontend/application-shell/command-palette.md`, `ui:menu.window.palette`, `cmd:ui.palette_open`). Four things are added.
+The Run Command window is the command palette of Eidovra (`frontend/application-shell/command-palette.md`, `ui:menu.window.palette`, `cmd:ui.palette_open`). Four things are added.
 
 ### 2.1 Chord
 
-`cmd:ui.palette_open` gains a second default chord, `Mod+Space`, beside `Mod+Shift+A` (browser `Mod+Alt+Shift+A`). `Space` is a key of the grammar of `shortcuts/index.md` §1, so `Mod+Space` is a valid chord. It is Ctrl+Space on Windows, Linux and the web, as in the reference editor. On macOS the chord is Cmd+Space, which the system reserves for Spotlight, so the row is dropped there (`shortcuts/index.md` §4.3, which gains `Mod+Space` on macOS in its list of reserved chords) and the menu row remains the surface there. The chord is opened while a modal is open as `Mod+Shift+A` is: it returns `err:ui.palette_blocked_by_modal`.
+`cmd:ui.palette_open` gains a second default chord, `Mod+Space`, beside `Mod+Shift+A` (browser `Mod+Alt+Shift+A`). `Space` is a key of the grammar of `shortcuts/index.md` §1, so `Mod+Space` is a valid chord. It is Ctrl+Space on Windows, Linux and the web. On macOS the chord is Cmd+Space, which the system reserves for Spotlight, so the row is dropped there (`shortcuts/index.md` §4.3, which gains `Mod+Space` on macOS in its list of reserved chords) and the menu row remains the surface there. The chord is opened while a modal is open as `Mod+Shift+A` is: it returns `err:ui.palette_blocked_by_modal`.
 
 ### 2.2 Argument variants
 
-The reference editor lists a command with parameters once per keyboard shortcut that carries those parameters. The palette gains the same entries: for each row of the default table of `shortcuts/index.md` §5 that has non-empty `Arguments` (for example `cmd:tool.select` with a tool, `cmd:viewport.set_zoom` with a level), and for each user binding with arguments, the palette has one entry whose command is that command with those arguments. Its title is the title of the command followed by the arguments in parentheses, `<title> (<name>=<value>, ...)` with the names in the sorted order of `KeymapArgs`, its menu path is that of the command's menu row, and running it submits the command's envelope with the arguments filled and no parameter form. Two rows with equal command and equal arguments make one entry.
-The entries of commands that need arguments and have no such row are as `command-palette.md` §6 states (a parameter form): Eidovra keeps those entries, which the reference editor filters out.
+The palette lists a command with parameters once per keyboard shortcut that carries those parameters. The palette gains an entry per keyboard shortcut that carries parameters: for each row of the default table of `shortcuts/index.md` §5 that has non-empty `Arguments` (for example `cmd:tool.select` with a tool, `cmd:viewport.set_zoom` with a level), and for each user binding with arguments, the palette has one entry whose command is that command with those arguments. Its title is the title of the command followed by the arguments in parentheses, `<title> (<name>=<value>, ...)` with the names in the sorted order of `KeymapArgs`, its menu path is that of the command's menu row, and running it submits the command's envelope with the arguments filled and no parameter form. Two rows with equal command and equal arguments make one entry.
+The entries of commands that need arguments and have no such row are as `command-palette.md` §6 states (a parameter form): Eidovra keeps those entries.
 
 ### 2.3 Math rows
 
-A query whose first character is `=` is an expression, and the palette shows one extra row above the command results, the expression row, with the text of `qry:ui.palette_expression` on the text after the `=`. The command results for such a query are those of the whole query as `command-palette.md` §2 matches it. The expression row has no command: Enter on it does nothing and the palette stays open (decision ADR-1216: the reference page does not say what Enter does). The query is cut as `command-palette.md` states for every query, so an expression is at most `limit.ui_shell_palette_query_chars_max` characters.
+A query whose first character is `=` is an expression, and the palette shows one extra row above the command results, the expression row, with the text of `qry:ui.palette_expression` on the text after the `=`. The command results for such a query are those of the whole query as `command-palette.md` §2 matches it. The expression row has no command: Enter on it does nothing and the palette stays open (decision ADR-1216). The query is cut as `command-palette.md` states for every query, so an expression is at most `limit.ui_shell_palette_query_chars_max` characters.
 
 ### type:ExpressionResult
 
@@ -58,7 +56,7 @@ pub struct ExpressionResult {
 - **Limits:** none
 - **Parameters:** `{ text: String }`, the query without its leading `=`, at most `limit.ui_shell_palette_query_chars_max` characters as every palette query is.
 - **Result:** `ExpressionResult`.
-- **Errors:** none. A text that is not an expression has the value NaN, as the reference editor shows `NaN`.
+- **Errors:** none. A text that is not an expression has the value NaN.
 
 **Decision table.**
 
@@ -96,7 +94,7 @@ Variables, assignment, user functions and implicit multiplication are not part o
 
 ## 4. The script row (REQ-PXL-939)
 
-A query whose first character is `@` is a script line in the reference editor: inline Lua whose global variables and functions persist until the application closes. Eidovra has a sandboxed scripting host (`scripting.md`, ADR-0011 as revisited by the owner decision of 2026-12-12 on the scripting engine: Lua 5.4 compiled to WebAssembly and hosted by a wasm runtime), and the script row uses it (owner decision of 2026-12-12 as recommended).
+A query whose first character is `@` is a script line: inline Lua whose global variables and functions persist until the application closes. Eidovra has a sandboxed scripting host (`scripting.md`, ADR-0011 as revisited by the owner decision of 2026-12-12 on the scripting engine: Lua 5.4 compiled to WebAssembly and hosted by a wasm runtime), and the script row uses it (owner decision of 2026-12-12 as recommended).
 
 - A query that begins with `@` is never matched against commands (the `@` is the reserved prefix of the script row, as `=` is of the expression row); the palette shows exactly one row for it, the script row, whose text is the query after the `@`.
 - Enter on the enabled script row issues `cmd:script.run` (`scripting.md`) with `source` `ScriptSource::Text { name: "run-command", text }` where `text` is the query after the `@` (at most `limit.script_source_bytes_max` bytes, else the row is disabled with `err:script.too_large`), empty `params` and `document` `None`. The line runs as one activation with the grants of the actor that typed it (REQ-PXL-1003: never more than the starter's authority), in the sandbox of the host with its fuel and memory limits (REQ-PXL-1001); one history entry per changed document, as for any run. The palette closes after the command is accepted and stays open when the run is refused.
@@ -109,11 +107,11 @@ A query whose first character is `@` is a script line in the reference editor: i
 ### 5.1 Chord grammar
 
 The key names of `shortcuts/index.md` §1 gain two pointer keys: `MouseBack` (the X1 button, the one most mice use for Back) and `MouseForward` (the X2 button). A chord is `Mod`, `Shift` and `Alt` modifiers, if any, and one of these keys, in the canonical text `Mod+Shift+Alt+MouseBack`. They map to the `KeyCode` variants `MouseBack` and `MouseForward`, which `frontend/application-shell/types.md` §3 gains. Neither can take part in a `Space+..` combination (`Space` is not a modifier). These two spellings are the stored spelling: the keymap records of `shortcuts/index.md` §2.3 hold the canonical text, and `MouseBack` and `MouseForward` are the `KeyCode` names (decided by the owner 2026-12-12 as recommended; `Mouse4`, `Mouse5`, `MouseX1` and `MouseX2` are never written and are refused by parsing with `err:keymap.unsupported_key`).
-The reference editor's Mouse Wheel and middle-button bindings are not added by this requirement: the middle button is a navigation gesture of `frontend/interactions/input-mapping.md` §3.2.
+The Mouse Wheel and middle-button bindings are not added by this requirement: the middle button is a navigation gesture of `frontend/interactions/input-mapping.md` §3.2.
 
 ### 5.2 Binding and resolution
 
-- A pointer-key chord is bound with `cmd:prefs.keymap_bind` in any context of `shortcuts/index.md` §2.2, to any command, including `cmd:tool.select` (a tool) and, as `Hold:<chord>`, to a Drag Value (`REQ-PXL-808`) or to `cmd:tool.simulate_button` (§6). No default row uses one (the reference editor binds none), so §5 of `shortcuts/index.md` gains no row; the conflict rules (`err:prefs.chord_conflict`, one command per chord and context) apply unchanged.
+- A pointer-key chord is bound with `cmd:prefs.keymap_bind` in any context of `shortcuts/index.md` §2.2, to any command, including `cmd:tool.select` (a tool) and, as `Hold:<chord>`, to a Drag Value (`REQ-PXL-808`) or to `cmd:tool.simulate_button` (§6). No default row uses one, so §5 of `shortcuts/index.md` gains no row; the conflict rules (`err:prefs.chord_conflict`, one command per chord and context) apply unchanged.
 - A press (`PointerAuxEvent` with phase `Down`) over a surface resolves in the order of `shortcuts/index.md` §2.2, with the surface's context, and the first match runs and consumes the event. A focused text field does not consume a pointer-key chord (text keys do not apply). A modal dialog does: the chord resolves as for a key.
 - A release (`Up`) ends a `Hold:` binding and does nothing for any other binding. A chord with no binding does nothing, and the event is still consumed so that the host never navigates the browser history.
 - The modifiers of the chord are those held at the press, read as every pointer modifier is (`frontend/interactions/input-mapping.md` §1).
@@ -126,7 +124,7 @@ It is produced by the native host from the winit `MouseInput` buttons `Back` and
 
 ## 6. A key that simulates a mouse button (REQ-PXL-941)
 
-The reference editor's action modifiers "Trigger Left Mouse Button" and "Trigger Right Mouse Button" make a key act as that mouse button in the sprite editor. Eidovra binds them as hold chords of the Canvas context.
+The action modifiers "Trigger Left Mouse Button" and "Trigger Right Mouse Button" make a key act as that mouse button in the sprite editor. Eidovra binds them as hold chords of the Canvas context.
 
 #### type:SimulatedButton
 
@@ -146,7 +144,7 @@ pub enum SimulatedButton { Primary, Secondary }   // the left and the right mous
 - **Result:** `Option<SimulatedButton>`, the value of `SessionState.simulated_button` after the command.
 - **Errors:** err:tool.simulated_button_held, err:tool.simulated_button_not_held
 - **Undo:** NoEntry (session state, part D §4.1; the gesture it starts creates its own history entry as a real pointer gesture does).
-- **Surfaces:** a `Hold:<chord>` binding of the Canvas context in the keymap (press issues `down: true`, release issues `down: false`); no default chord (the reference editor declares the two actions with no key, `shortcuts/index.md` §5 gains the two unbound rows); MCP tool `tool_simulate_button`; CLI `eidovra tool simulate-button`.
+- **Surfaces:** a `Hold:<chord>` binding of the Canvas context in the keymap (press issues `down: true`, release issues `down: false`); no default chord (`shortcuts/index.md` §5 gains the two unbound rows); MCP tool `tool_simulate_button`; CLI `eidovra tool simulate-button`.
 
 **Decision table.**
 

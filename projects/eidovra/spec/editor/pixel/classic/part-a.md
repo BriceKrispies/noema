@@ -1,6 +1,6 @@
-# Parity matrix, part A: drawing and painting tools
+# Classic-editing matrix, part A: drawing and painting tools
 
-Owner: PXL (Part A). Baseline: the reference editor's documented behaviour (`../baseline.md`), including its latest point release (S15).
+Owner: PXL (Part A).
 
 ## 1. Format
 
@@ -9,7 +9,7 @@ lists and that must be decided. Columns:
 
 | Column | Meaning |
 |---|---|
-| Feature | The feature, as the reference editor's documentation names it |
+| Feature | The feature |
 | Source | The source id in `baseline.md` §2 (S2 to S8, S15, S16), or `silent` |
 | REQ | The Eidovra requirement(s) that specify it |
 | cmd / qry | The command or query that carries it, or `none` with the reason in the Status cell |
@@ -38,8 +38,8 @@ a `deliberate-difference`. Silent rows are not deliberate differences by default
 | Ellipse | S2 (Shift+U) | REQ-PXL-011 | cmd:draw.stroke | specified |
 | Filled Ellipse | silent | REQ-PXL-011 | cmd:draw.stroke | specified (silent: degenerate-axis rule of `tools/shapes.md` §4) |
 | Contour | S2 (D, spelled "Countour" on the page) | REQ-PXL-012, REQ-PXL-831 | cmd:draw.stroke | specified (closing rule of `tools/shapes.md` §3.5; filled interior `shapes.md` §4.2, `data/gui.xml` fill=always; silent in S2) |
-| Rounded rectangle (Corner Radius, key C) | Context Bar page; release 1.3.17-beta1 | REQ-PXL-832, REQ-PXL-833, REQ-PXL-837 | cmd:draw.stroke, cmd:mask.select_rounded_rect | specified (`tools/shapes.md` §4.3; ADR-1183) |
-| Text tool and Insert Text | Text Tool page; release 1.3.11-beta1 | REQ-PXL-834 to REQ-PXL-838 | cmd:draw.text, qry:draw.text_preview | specified (`tools/text-tool.md`; ADR-1184) |
+| Rounded rectangle (Corner Radius, key C) | Context Bar page | REQ-PXL-832, REQ-PXL-833, REQ-PXL-837 | cmd:draw.stroke, cmd:mask.select_rounded_rect | specified (`tools/shapes.md` §4.3; ADR-1183) |
+| Text tool and Insert Text | Text Tool page | REQ-PXL-834 to REQ-PXL-838 | cmd:draw.text, qry:draw.text_preview | specified (`tools/text-tool.md`; ADR-1184) |
 | Polygon | S2 (Shift+D) | REQ-PXL-013, REQ-PXL-041 | cmd:draw.stroke | specified (vertex gesture of `tools/navigation-picking.md` §4A.3; close option in payload) |
 | Paint Bucket | S2 (left: foreground, right: background) | REQ-PXL-014, REQ-PXL-040, REQ-PXL-052, REQ-PXL-854, REQ-PXL-855 | cmd:draw.fill | specified (tolerance metric and region rule of `tools/fill-gradient-effects.md` §1.3; 4 or 8 connectivity, stop at grid and refer to the visible layers in `classic-gaps/tool-options.md` §6) |
 | Gradient | silent (no Gradient page in S2) | REQ-PXL-015, REQ-PXL-041 | cmd:draw.gradient | specified (linear and radial; interpolation and gesture in `tools/fill-gradient-effects.md` §3 and `tools/navigation-picking.md` §4A.4) |
@@ -65,7 +65,7 @@ a `deliberate-difference`. Silent rows are not deliberate differences by default
 | Brush pattern alignment | S5 (source, destination, paint brush) | REQ-PXL-026 | cmd:brush.set_active | specified (`brushes.md` §3.7) |
 | Brush library undo, active brush separation | silent | REQ-PXL-045 | cmd:brush.create_custom, cmd:brush.delete, cmd:brush.set_active, qry:brush.list | specified |
 | Ink: Opacity field | the Context Bar page (field, 0 to 100 percent; the inks are not listed) | REQ-PXL-1100 | cmd:tool.set_settings | specified (`tools/ink-modes.md` §2.6, ADR-1263) |
-| Brush preview at the cursor and snap brush to grid | silent; 1.3-rc9 and 1.3.18.4 release notes | REQ-PXL-1103, REQ-PXL-1104 | qry:draw.preview, cmd:draw.stroke | specified (`classic-gaps/brush-cursor.md`, ADR-1261) |
+| Brush preview at the cursor and snap brush to grid | silent | REQ-PXL-1103, REQ-PXL-1104 | qry:draw.preview, cmd:draw.stroke | specified (`classic-gaps/brush-cursor.md`, ADR-1261) |
 | Pressure: size, shape, ink alpha | S6 | REQ-PXL-029 | cmd:draw.stroke | specified (`tools/symmetry-dynamics.md` §3) |
 | Velocity dynamics | S6 | REQ-PXL-029 | cmd:draw.stroke | specified |
 | Stylus and trackpad input | S6 (pen pressure); trackpad silent | REQ-PXL-030, REQ-PXL-031 | cmd:draw.stroke | specified (`tools/navigation-picking.md` §4) |
@@ -74,7 +74,7 @@ a `deliberate-difference`. Silent rows are not deliberate differences by default
 | Symmetry: axis position | S7 (drag handle) | REQ-PXL-028, REQ-PXL-1105 | cmd:tool.set_symmetry | specified (half-pixel storage, `tools/symmetry-dynamics.md` §2.1; the drag of the handle on the canvas, §2.7, ADR-1262) |
 | Symmetry: reset to centre | S7 | REQ-PXL-028 | cmd:tool.set_symmetry | specified |
 | Symmetry: per sprite or per session | S7 describes one setting; scope silent | REQ-PXL-028, REQ-PXL-037 | cmd:tool.set_symmetry, qry:tool.state | specified: one session value (ADR-0472) |
-| Symmetry: diagonal and combined | S7 lists horizontal and vertical only; the release notes (v1.3.11-beta1) add the diagonal modes | REQ-PXL-028, REQ-PXL-870 | cmd:tool.set_symmetry (`right_diagonal` and `left_diagonal` beside the axes) | specified: ADR-1197 (the geometry is an Eidovra decision, the page being silent); AC-PXL-870.1 fixes the copy set |
+| Symmetry: diagonal and combined | S7 lists horizontal and vertical only | REQ-PXL-028, REQ-PXL-870 | cmd:tool.set_symmetry (`right_diagonal` and `left_diagonal` beside the axes) | specified: ADR-1197 (the geometry is an Eidovra decision, the page being silent); AC-PXL-870.1 fixes the copy set |
 | Tiled Mode | S2 (the page says only that it is a quick way to draw patterns; the release notes show it acting on lines, the wand, selection moves and floating images) | REQ-PXL-053 | `cmd:tool.set_tiled_mode` of REQ-PXL-809 and REQ-PXL-810 (`classic-gaps/view.md`); the three draw payloads carry the mode (`classic-gaps/tiled-drawing.md`, REQ-PXL-874 to REQ-PXL-876) | specified: ADR-1201 (one wrapping rule; supersedes ADR-0489, ADR-1152 and ADR-1158 where they excluded drawing into the copies) |
 | Foreground and background colour | S2 (left and right click) | REQ-PXL-031, REQ-PXL-035 | cmd:color.set_foreground, cmd:color.set_background, cmd:color.swap, cmd:color.reset | specified |
 | Colour mode conversion of session colours | silent | REQ-PXL-051 | cmd:color.set_foreground, cmd:color.set_background, cmd:draw.stroke | specified (silent: boundary conversion, ADR-0453) |
@@ -92,7 +92,7 @@ gets `revised` or `superseded by ADR-NNNN`.
 
 ## 4. Requirements of this file
 
-### REQ-PXL-001 — Parity matrix is complete for part A
+### REQ-PXL-001 — Classic-editing matrix is complete for part A
 
 - **Statement:** Every feature of the reference editor's part-A documentation pages named in `../baseline.md` §2 has a row in §2 of this file, with a REQ, a cmd or qry (or `none` with its reason), and a status of `specified` or `deliberate-difference` with an ADR.
 - **Priority:** must

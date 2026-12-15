@@ -1,11 +1,9 @@
-# Parity gaps: Save Copy As, Repeat Last Export, Close All, Export Area (File menu)
+# Classic-editing gaps: Save Copy As, Repeat Last Export, Close All, Export Area (File menu)
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-930 to REQ-PXL-932 and REQ-PXL-1120, TEST-PXL-930 to TEST-PXL-932 and TEST-PXL-1120. Decisions: ADR-1215 and ADR-1270.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-930 to REQ-PXL-932 and REQ-PXL-1120, TEST-PXL-930 to TEST-PXL-932 and TEST-PXL-1120. Decisions: ADR-1215 and ADR-1270.
 The commands are in the `sprite` namespace (contracts §9.1), whose owner is PXL. `cmd:document.close` and `SessionState.closed_documents` are PER's and PXL's as `persistence/commands-project-document.md` and `classic-gaps/session-help.md` define them.
 
-Sources, fetched 2026-12-12. The reference editor's Exporting page (no address kept) describes File > Export > Export As (Ctrl+Alt+Shift+S) and says that the dialog remembers the latest options so that the copy can be saved again; it names neither Save Copy As nor Repeat Last Export.
-The menu definition of the application (no address kept) shows that the command identifier `SaveFileCopyAs` is the one behind the menu text Export As (Ctrl+Alt+Shift+S), so "Save Copy As" is the internal name of Export As and not a separate feature. The same file lists `RepeatLastExport` (File > Export > Repeat Last Export, Ctrl+Shift+X) and `CloseAllFiles` (File > Close All, Ctrl+Shift+W).
-The release notes (no address kept) do not mention any of the three. Where the pages are silent, the behaviour below is an Eidovra decision (ADR-1215).
+The behaviour below is an Eidovra decision (ADR-1215).
 
 ## 1. Identifiers defined here
 
@@ -58,7 +56,7 @@ Rules:
 
 1. A successful `cmd:sprite.export_file` or `cmd:sheet.export` replaces the record of its document. A refused export leaves it as it was.
 2. Closing the document (`cmd:document.close`, `cmd:sprite.close_all`) removes the record. A reopened document (`cmd:sprite.reopen_closed`) starts with none.
-3. The record is session state and is lost at the end of the session (the reference page says only that the dialog remembers the latest options).
+3. The record is session state and is lost at the end of the session.
 4. **Retention (decided by the owner 2026-12-12 as recommended).** The `FileToken` that answers the `PickFile` of a successful export is kept in `destination` when the host allows it: a native host keeps the grant it made for the picked path; the browser host keeps it only where the browser file handle still has write permission (`queryPermission` answers granted, without prompting). A host that cannot keep it, an export whose destination was not chosen by a dialog (the CLI and the SDK, which give a destination of their own), and a token the host reports as no longer usable (the permission lapsed, the file or folder is gone) leave `destination` `None`. The token is never saved, never shown to a document, never part of a command envelope except as the answer of the host to a pick request, and dies with the session or with the record.
 [checks: AC-PXL-931.5, AC-PXL-931.6, AC-PXL-931.7, AC-PXL-931.8, AC-PXL-931.9, AC-PXL-931.10, AC-PXL-931.3]
 
@@ -132,7 +130,7 @@ A successful repeat replaces the record with the same options and a new `serial`
 | 3 | `close_all.any_dirty(State) and Confirmed == false` | `err:document.unsaved_changes` | `REQ-PXL-932` |
 | 4 | `true` | `ok(close_all.closed_state(State), close_all.closed_ids(State), [Store(close_all.reset_recovery(State))])` | `REQ-PXL-932` |
 
-**Semantics.** The refusals are decided for the whole set before any document closes, so the command either closes every open document or none. This differs from the reference editor, which asks per document and stops at the first Cancel: Eidovra's modal of `frontend/application-shell/documents-and-fullscreen.md` §3.5 lists the dirty documents once, in tab order, and its `Discard and close all` button submits the command with `confirmed` true (ADR-1643 item 5). With `confirmed`, each dirty document is reset to its saved head first (`RefUpdate` reason `Recovery`), as `cmd:document.close` does.
+**Semantics.** The refusals are decided for the whole set before any document closes, so the command either closes every open document or none. Eidovra's modal of `frontend/application-shell/documents-and-fullscreen.md` §3.5 lists the dirty documents once, in tab order, and its `Discard and close all` button submits the command with `confirmed` true (ADR-1643 item 5). With `confirmed`, each dirty document is reset to its saved head first (`RefUpdate` reason `Recovery`), as `cmd:document.close` does.
 The documents close in tab order, and each closed document is retained for reopening by the rules of `classic-gaps/session-help.md` §2.1, so after the command the newest record is that of the last tab and Reopen Closed File reopens it first. `active_document` becomes `None`, and the `last_exports` records of the closed documents are removed (§3 rule 2). The project stays open (`cmd:project.close` is a separate command). [checks: AC-PXL-932.6, AC-PXL-932.7, AC-PXL-932.8, AC-PXL-932.9]
 
 ## 5. Requirements
@@ -565,7 +563,7 @@ expect := [modal_title == "Close all documents?", modal_dirty_names == ["D1", "D
 ```
 
 
-### REQ-PXL-1760 — The File menu rows of the parity commands submit their commands and enable as their rows state
+### REQ-PXL-1760 — The File menu rows of the classic-editing commands submit their commands and enable as their rows state
 
 - **Statement:** Each File menu row this file defines (`ui:menu.file.save_copy_as`, `ui:menu.file.repeat_last_export`, `ui:menu.file.close_all`) submits the command of its row, is enabled only when the predicate named by its row holds, and the browser host binds no chord to Close all.
 - **Priority:** must
@@ -640,7 +638,7 @@ expect := [close_all_commands_run == 0].
 - **Verifies:** AC-PXL-932.1, AC-PXL-932.2, AC-PXL-932.3, AC-PXL-932.4, AC-PXL-932.5, AC-PXL-932.6, AC-PXL-932.7, AC-PXL-932.8, AC-PXL-932.9
 - **Method:** unit test over generated sessions with a state-equality check after each refused command, and an integration test of the retained records.
 
-### TEST-PXL-1760 — Verification of the File menu rows of the parity commands
+### TEST-PXL-1760 — Verification of the File menu rows of the classic-editing commands
 
 - **Verifies:** AC-PXL-1760.1, AC-PXL-1760.2, AC-PXL-1760.3, AC-PXL-1760.4
 - **Method:** ui-interaction
@@ -668,7 +666,7 @@ The menu tables of `frontend/application-shell/menus-file-edit-view-image-layer-
 
 ## 9. Export Area (REQ-PXL-1120)
 
-Sources, fetched 2026-12-12. The reference editor's Exporting page (no address kept) describes File > Export > Export As with the fields Frames, Resize, Animation Direction, Apply pixel ratio and Export for Twitter, and does not name an area. The menu definition (no address kept) has under File > Export the entries Export As, Export Sprite Sheet, Export Tileset and Repeat Last Export, and no entry named Export Area. The dialog source has an Area field next to Resize, filled by `fill_area_combobox` from the sprite and the area saved with the document, and the issue that asked for it (no address kept, "Export selection", closed in August 2022) says the field offers exporting only the selection; the community pages and the CLI option `--slice` name the area of a slice as the third choice. The entry labels of `fill_area_combobox` were not read, so the labels are not claimed here. Result of the check: "File > Export Area" is not a menu item of the reference editor. The feature behind the name is the Area field of Export As, whose choices are the whole sprite, the selection when one exists, and a slice. Eidovra specifies the selection and rectangle choices as their own command and menu row (ADR-1270) and leaves the whole sprite to `cmd:sprite.export_file` and a slice to its `crop` (REQ-PXL-820). Where the pages are silent, the behaviour below is an Eidovra decision.
+Export Area is an Eidovra command and menu row (ADR-1270). It covers the selection and rectangle choices; the whole sprite is left to `cmd:sprite.export_file` and a slice to its `crop` (REQ-PXL-820). The behaviour below is an Eidovra decision.
 
 ### type:ExportArea
 
@@ -728,7 +726,7 @@ Placed in section 1 of `frontend/application-shell/menus-file-edit-view-image-la
 
 The row `ui:menu.file.export_area` (label "Export area…", action `cmd:sprite.export_area { document: <active document>, sprite: <active sprite>, area: Selection }` with an options form and a file pick, enabled by `mask_active`, description "Exports the bounds of the selection of the active sprite as an image") is defined in that file, section 1. [checks: PC-C1-64]
 
-The row has no default chord (the reference editor names none; the check presses every default chord of the keymap, ADR-1643 item 6), and is disabled while the sprite has no selection, so `err:sprite.export_area_no_selection` is reached only by MCP, CLI and SDK callers and by a selection cleared between the row's state and its submission. [checks: PC-C1-65, AC-PXL-1120.14]
+The row has no default chord (the check presses every default chord of the keymap, ADR-1643 item 6), and is disabled while the sprite has no selection, so `err:sprite.export_area_no_selection` is reached only by MCP, CLI and SDK callers and by a selection cleared between the row's state and its submission. [checks: PC-C1-65, AC-PXL-1120.14]
 
 ### 9.3 Requirement
 
