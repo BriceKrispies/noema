@@ -119,7 +119,7 @@ def objects (p : String) (files : Std.HashMap String String) (query : J) :
     positions := positions.insert path (← (convert text points).mapError (fun e => path ++ ": " ++ e))
   let mut names : Std.HashMap String String := {}
   let mut out := (Noema.Layer2.typeObjects ++ Noema.Query.typeObjects ++ [
-    (symbolTy,.type ⟨0,[⟨"Symbol",[.str,.str,.str,.str]⟩]⟩)]).toArray
+    (symbolTy,SemObject.type ⟨0,[⟨"Symbol",[.str,.str,.str,.str]⟩]⟩)]).toArray
   for s in symbols do
     let id ← nonempty s "id"
     let name ← nonempty s "name"
