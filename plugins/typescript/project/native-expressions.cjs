@@ -1,6 +1,7 @@
 "use strict";
 const {logical} = require("./compiler.cjs");
 const {replaceTerminals} = require("./syntax.cjs");
+const {reads} = require("./native-reads.cjs");
 
 // Invert families of expression rules by their image in the native tree.
 // Candidate locations are hypotheses. A unique complete forward translation
@@ -67,30 +68,39 @@ function candidates(ts,result,source) {
   locate(sf);
   if (owners.length!==1) return [];
   const owner=owners[0];
-  function add(n,kind,old) {
+  const inspectRead=reads(ts,result,owner);
+  function add(n,kind,old,read) {
     const start=n.getStart(sf), end=n.end, raw=n.getText(sf);
-    const native=kind==="operator" ? [] : source.leaves.filter(l=>l.kind===kind && l.old===old).map(l=>l.path);
+    const native=kind==="operator" ? [] : source.leaves.filter(l=>kind==="binding" ? l.kind==="var" :
+      l.kind===(kind==="member" ? "string" : kind) && l.old===old).map(l=>l.path);
     if (kind!=="operator" && !native.length) return;
     // An inverse followed by its reverse must recover the original terminal,
     // including radix, escape spelling and template line endings.
     if (kind==="number" && !Number.isFinite(Number(n.text))) return;
-    if (kind!=="operator" && spelling(token(ts,n,kind,scalar(kind,old),raw))!==raw) return;
+    if (!read && kind!=="operator" && spelling(token(ts,n,kind,scalar(kind,old),raw))!==raw) return;
     const {line,character}=sf.getLineAndCharacterOfPosition(start);
-    out.push({kind,old:raw,start,end,line:line+1,column:character+1,native,encoded:old,
+    out.push({kind,old:raw,start,end,line:line+1,column:character+1,native,encoded:old,...read,
       byteStart:Buffer.byteLength(sf.text.slice(0,start)),byteEnd:Buffer.byteLength(sf.text.slice(0,end)),
-      make:value=>token(ts,n,kind,value,raw)});
+      make:value=>read && ts.isIdentifier(n) ? [String(ts.SyntaxKind.Identifier),"word",value,""] :
+        token(ts,n,kind,value,raw)});
   }
   function visit(n) {
     if (n!==owner && (ts.isFunctionLike(n) || ts.isClassLike(n) || ts.isTypeNode(n))) return;
     const p=n.parent;
     if (ts.isTaggedTemplateExpression(n) || ts.isImportDeclaration(n) ||
         ts.isExportDeclaration(n) || ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) return;
+    if (p.name===n || ts.isComputedPropertyName(n) || ts.isComputedPropertyName(p) || ts.isLiteralTypeNode(p) ||
+        ts.isElementAccessExpression(p) && p.argumentExpression===n ||
+        ts.isExpressionStatement(p) && ts.isStringLiteral(n)) return;
     if (ts.isBinaryExpression(n)) {
       const op=n.operatorToken.getText(sf);
       if (operators.has(op)) add(n.operatorToken,"operator",op);
     }
-    if (p.name===n || ts.isComputedPropertyName(p) || ts.isLiteralTypeNode(p) ||
-        ts.isExpressionStatement(p) && ts.isStringLiteral(n)) return;
+    const selection=inspectRead(n);
+    if (selection) {
+      const {token:use,kind,...read}=selection;
+      add(use,kind,kind==="member" ? encoded(use.text) : undefined,read);
+    }
     if (ts.isNumericLiteral(n)) add(n,"number",bits(Number(n.text)));
     else if (n.kind===ts.SyntaxKind.TrueKeyword || n.kind===ts.SyntaxKind.FalseKeyword)
       add(n,"boolean",n.getText(sf));
@@ -125,8 +135,9 @@ function plans(sites,delta) {
     if (results.size>limit) fail("ambiguous inverse exceeds " + limit + " candidates");
   }
   function proposal(site,value) {
-    const {make,native,encoded,...location}=site, row=make(value);
-    return {...location,value:spelling(row),token:row};
+    const {make,native,encoded,choices,...location}=site, row=make(value);
+    return {...location,value:spelling(row),token:row,...(choices &&
+      {to:choices.find(c=>c.value===value).to,toName:value})};
   }
   if (delta?.length && delta.every(x=>["string","boolean","number"].includes(x.kind))) {
     // Duplicate lowerings may refer to one source occurrence. Partition
@@ -143,7 +154,8 @@ function plans(sites,delta) {
     function combine(i,chosen) {
       if (i===edits.length) return record(chosen);
       const d=edits[i], value=scalar(d.kind,d.value);
-      const options=sites.filter(s=>s.kind===d.kind && s.encoded===d.old &&
+      const options=sites.filter(s=>(s.kind===d.kind || d.kind==="string" && s.kind==="member" &&
+        s.choices.some(c=>c.value===value)) && s.encoded===d.old &&
         !chosen.some(c=>c.start===s.start));
       function select(from,left,batch) {
         if (--budget<0) fail("inverse search exhausted");
@@ -155,9 +167,20 @@ function plans(sites,delta) {
       select(0,d.count,[]);
     }
     combine(0,[]);
+  } else if (delta?.length && delta.every(d=>d.kind==="var")) {
+    // One source use can appear more than once after lowering. Try
+    // non-overlapping subsets, without assuming a binder numbering scheme.
+    const refs=sites.filter(s=>s.kind==="binding");
+    function substitute(start,chosen) {
+      if (chosen.length) record(chosen);
+      if (chosen.length===delta.length) return;
+      for (let i=start;i<refs.length;i++)
+        for (const c of refs[i].choices)
+          substitute(i+1,chosen.concat(proposal(refs[i],c.value)));
+    }
+    substitute(0,[]);
+    if (!results.size) fail("changed condition or unsupported binding");
   } else {
-    if (delta?.length===1 && delta[0].kind==="var")
-      fail("changed condition or unsupported binding");
     // Some operators change native tree shape, e.g. strict inequality
     // wraps strict equality in a negation. Only try same-precedence tokens.
     for (const s of sites.filter(s=>s.kind==="operator"))

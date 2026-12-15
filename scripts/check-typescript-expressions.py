@@ -154,7 +154,7 @@ def review():
           "writer.typescript.lower.unsupported")
 
 
-def quarry():
+def quarry(group="quarry"):
     import io
     import subprocess
     import zipfile
@@ -181,22 +181,72 @@ def quarry():
         calls = (agreement / "web.cases.tsv").read_text().splitlines()
         recordings = dict(s.split("\t", 1) for s in (agreement / "web.node.tsv").read_text().splitlines())
 
-        def change(file, key, entry, old, new, token, replacement, update):
+        if group == "controls":
+            # Both proposals predict a change on every completed observation.
+            # A missing control must never become a verified transaction.
+            for key, witness in [("src/availability.ts:allSlots", False),
+                                 ("src/pages/index-page.ts:minutesViaWorker", True)]:
+                selector = ("--file", key.split(":")[0], "--key", key)
+                start = json.loads(invoke(db, "native-read", *selector))
+                old, new = "f64(4620693217682128896)", "f64(4621256167635550208)"  # 8 to 9
+                if start["definition"].count(old) != 1:
+                    raise ValueError(("unexpected bound", key))
+                selected = [s for s in calls if s.split("\t")[1] == key
+                            and not recordings[s.split("\t")[0]].startswith("nohost\t")]
+                baseline = {s.split("\t")[0]: recordings[s.split("\t")[0]] for s in selected}
+                changes = {}
+                for i, observed in baseline.items():
+                    if witness:
+                        # Change the worker ID length in every recorded host request.
+                        predicted = observed.replace("num:4020000000000000]", "num:4022000000000000]")
+                    else:
+                        # Starting one hour later removes four quarter-hour slots.
+                        predicted = "arr:[" + observed.split(",", 4)[4]
+                    if predicted == observed:
+                        raise ValueError(("expected no unchanged observation", i))
+                    changes[i] = [observed, predicted]
+                cases = tmp / "controls.tsv"
+                cases.write_bytes(("\n".join(selected) + "\n").encode())
+                args = ["--cases", cases]
+                reason = "need a changed target and an unchanged target control"
+                if witness:
+                    reason = "each changed project entry requires an unchanged control"
+                    bundle = save(tmp / "controls.json", dict(cases=cases.read_text(),
+                                  importMap=(src / "index.html").read_text(encoding="utf8"),
+                                  baseline="".join(i + "\t" + s + "\n" for i, s in baseline.items())))
+                    args.extend(["--regression", bundle])
+                plan = save(tmp / "plan.json", dict(target=start["target"], witness=witness, changes=changes,
+                                                    definition=start["definition"].replace(old, new)))
+                invoke(db, "native-preview", "--plan", plan, *args, refusal=reason)
+                if json.loads(invoke(db, "native-read", *selector)) != start or invoke(db, "native-export") != runtime:
+                    raise ValueError("rejected edit changed the store")
+                invoke(db, "verify")
+                runpy.run_path(str(ROOT / "scripts/check-typescript-coverage.py"))["record_no_control"](start, cases, changes)
+                print(key, "refused without a control", len(selected), "completed cases")
+            return
+
+        def change(file, key, entry, old, new, token, replacement, update, replay=False):
             selector = ("--file", file, "--key", key)
             start = json.loads(invoke(db, "native-read", *selector))
             if not start["checked"] or start["definition"].count(old) != 1:
                 raise ValueError(("unexpected native edit", key))
             definition = start["definition"].replace(old, new)
-            witness = key != entry
+            witness = key != entry or replay
             linked = []
-            if witness:
+            if key != entry:
                 parent = json.loads(invoke(db, "native-read", "--file", file, "--key", entry))["definition"]
                 if parent.count(old) != 1:
                     raise ValueError("unexpected inlined equation")
                 linked = [dict(key=entry, definition=parent.replace(old, new))]
             selected = [s for s in calls if s.split("\t")[1] == entry]
             baseline = {s.split("\t")[0]: recordings[s.split("\t")[0]] for s in selected}
-            expected = {i: [s, update(s)] for i, s in baseline.items() if update(s) != s}
+            expected = {}
+            for line in selected:
+                i, _, *args = line.split("\t")
+                before = baseline[i]
+                after = update(before, args)
+                if after != before:
+                    expected[i] = [before, after]
             cases = tmp / "calls.tsv"
             cases.write_bytes(("\n".join(selected) + "\n").encode())
             args = ["--cases", cases]
@@ -216,7 +266,7 @@ def quarry():
                 want = start["definition"] if reverse else definition
                 outcomes = {i: pair[::-1] for i, pair in expected.items()} if reverse else expected
                 data = dict(target=current["target"], definition=want, changes=outcomes, witness=witness)
-                if witness:
+                if linked:
                     if not reverse:
                         invoke(db, "native-preview", "--plan", save(tmp / "incomplete.json", data), *args,
                                refusal="no exact inverse")
@@ -225,10 +275,15 @@ def quarry():
                 preview = json.loads(invoke(db, "native-preview", "--plan", plan, *args))
                 if preview["evidence"]["mode"] != ("witness" if witness else "direct"):
                     raise ValueError("wrong evidence class")
-                if preview["evidence"]["directEntries"] != [entry] or preview["evidence"]["direct"] != len(selected):
+                if not replay and (preview["evidence"]["directEntries"] != [entry] or
+                                   preview["evidence"]["direct"] != len(selected)):
                     raise ValueError("missing independent direct calls")
+                if replay and (preview["evidence"]["direct"] or not preview["evidence"]["witnesses"]):
+                    raise ValueError("missing independent recorded replay")
                 receipt = save(tmp / "preview.json", preview)
                 result = json.loads(invoke(db, "native-apply", "--plan", plan, *args, "--receipt", receipt))
+                if not reverse:
+                    forward = result
                 out = tmp / ("write-" + str(result["rev"]))
                 invoke(db, "write", "--base", str(result["rev"]), "--out", out)
                 golden = original if reverse else {**original, file: original[file].replace(token, replacement)}
@@ -238,19 +293,43 @@ def quarry():
             invoke(db, "verify")
             if invoke(db, "native-export") != runtime:
                 raise ValueError("reverse did not recover the native runtime")
+            record = runpy.run_path(str(ROOT / "scripts/check-typescript-coverage.py"))["record"]
+            record(forward, result, cases, expected)
 
         def text_change(key, a, b, token, replacement):
             prefix = "str:" + a.encode("utf-16be").hex()
             target = "str:" + b.encode("utf-16be").hex()
             change(key.split(":")[0], key, key, '"' + a.encode("utf-16le").hex() + '"',
                    '"' + b.encode("utf-16le").hex() + '"', token, replacement,
-                   lambda s: target + s[len(prefix):] if s.startswith(prefix) else s)
+                   lambda s, _: target + s[len(prefix):] if s.startswith(prefix) else s)
 
-        def exclude_saturday(s):
+        def exclude_saturday(s, _):
             if not s.startswith("set:[") or not s.endswith("]"):
                 raise ValueError("unexpected weekend outcome")
             return "set:[" + ",".join(x for x in s[5:-1].split(",") if x != "num:4018000000000000") + "]"
 
+        if group == "outputs":
+            # A CSV day list becomes one invalid number under the new separator.
+            # Single-number inputs still take the same path.
+            key = "src/settings.ts:weekendDays"
+            change("src/settings.ts", key, key, '"2c00"', '"3b00"', b'.split(",")', b'.split(";")',
+                   lambda s, args: "set:[]" if "," in bytes.fromhex(args[0][4:]).decode("utf-16be") else s)
+            key = "src/refusals.ts:refusalMessage"
+            change("src/refusals.ts", key, key, '"2000280063006f00640065002000"', '"20002800720075006c0065002000"',
+                   b"} (code ${", b"} (rule ${", lambda s, _: s.replace(" (code ".encode("utf-16be").hex(),
+                                                                 " (rule ".encode("utf-16be").hex()))
+            return
+        if group == "replays":
+            for key, old, new in [("src/pages/admin-page.ts:failure", "Service answered HTTP ", "Service returned HTTP "),
+                                  ("src/router.ts:loadRoutes", "routes ", "paths ")]:
+                def expected(s, _):
+                    result, sep, trace = s.partition("\t")
+                    return result.replace(old.encode("utf-16be").hex(), new.encode("utf-16be").hex(), 1) + sep + trace
+
+                change(key.split(":")[0], key, key, '"' + old.encode("utf-16le").hex() + '"',
+                       '"' + new.encode("utf-16le").hex() + '"', b'`' + old.encode(), b'`' + new.encode(),
+                       expected, replay=True)
+            return
         change("src/settings.ts", closure, "src/settings.ts:weekendDays", "f64(4618441417868443648)",
                "f64(4617315517961601024)", b"n <= 6", b"n <= 5", exclude_saturday)
         text_change("src/fees/flags.ts:toolClassName", "class ", "group ", b'`class $', b'`group $')
@@ -260,6 +339,8 @@ def quarry():
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    groups = {"challenge": challenge, "review": review, "quarry": quarry}
+    groups = {"challenge": challenge, "review": review, "quarry": quarry,
+              "outputs": lambda: quarry("outputs"), "replays": lambda: quarry("replays"),
+              "controls": lambda: quarry("controls")}
     parser.add_argument("group", choices=groups, default="challenge", nargs="?")
     groups[parser.parse_args().group]()

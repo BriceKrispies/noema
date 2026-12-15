@@ -1,6 +1,7 @@
 """WG-7069. Native edit acceptance, independent source golden and negative controls."""
 import io
 import json
+import runpy
 import os
 from pathlib import Path
 import subprocess
@@ -200,6 +201,8 @@ def quarry(tmp):
     check_reference(preview["site"], "name")
     if project_files(tmp / "undo", undo["rev"]) != before or read()["definition"] != definition:
         raise ValueError("inverse did not restore the originals")
+    record = runpy.run_path(str(ROOT / "scripts/check-typescript-coverage.py"))["record"]
+    record(commit, undo, cases, expected, json.loads(bundle.read_bytes())["supplemental"])
     print("Quarry passed native edit, exact checkout, canonical restore and reverse across 32 files.")
 
 

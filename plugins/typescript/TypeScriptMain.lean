@@ -486,6 +486,7 @@ private def projectFrontend (args : List String) : IO UInt32 :=
       ("project/expression.cjs",include_str "project/expression.cjs"),
       ("project/native.cjs",include_str "project/native.cjs"),
       ("project/native-paths.cjs",include_str "project/native-paths.cjs"),
+      ("project/native-reads.cjs",include_str "project/native-reads.cjs"),
       ("project/native-expressions.cjs",include_str "project/native-expressions.cjs"),
       ("project/native-agreement.cjs",include_str "project/native-agreement.cjs"),
       ("project/native-direct.mjs",include_str "project/native-direct.mjs"),

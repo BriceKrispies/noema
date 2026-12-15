@@ -299,7 +299,8 @@ function verifyAgreement({ts,before,after,file,symbol,cases,changes,runNative,wo
       check(completed === prefix || completed?.startsWith(prefix + ";"), "completion changed host trace at " + c.id);
     }
     return {native,evidence:{module:path.posix.join(output,entry),symbol,emitted:hash(fs.readFileSync(path.join(dist,entry))),
-      mapping:hash(JSON.stringify([...mapping])),instrumented,outcomes:hash(JSON.stringify(native))}};
+      mapping:hash(JSON.stringify([...mapping])),instrumented,outcomes:hash(JSON.stringify(native)),
+      recordedOutcomes:hash(JSON.stringify(native.slice(0,rows.length)))}};
   }
   const a = span("ts.native.agreement.before",()=>observe("before",before));
   const b = span("ts.native.agreement.after",()=>observe("after",after));
