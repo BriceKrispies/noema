@@ -59,6 +59,7 @@ def schema : List RelSpec := [
   ⟨"type_ref", [t "Ref", t "Def"]⟩,
   ⟨"type_ref_arg", [t "Ref", k "I", t "Arg"]⟩,
   ⟨"type_param", [t "Sym", k "I", t "Name"]⟩,
+  ⟨"type_param_constraint", [t "Sym", k "I", t "Kind", t "Ref"]⟩,
   ⟨"overrides", [t "Member", t "Base"]⟩,
   ⟨"implements_member", [t "Member", t "IfaceMember"]⟩,
   ⟨"member_type", [t "Sym", t "Ref"]⟩,
