@@ -34,7 +34,7 @@ def main():
             report = json.loads(p.stdout)
             if report["ok"] != ok or report["levels"]["meaning"] != int(ok):
                 raise ValueError(report)
-            return report["commit"]
+            return report["tree"]
 
         rev = check(True)
         dest = Path(temp) / "written"

@@ -38,25 +38,20 @@ def check_source_files(tmp, dist, lang):
     if not verified["ok"] or verified["exactWrites"] != 2:
         raise ValueError(f"missing syntax or exact writer: {verified}")
     dest = tmp / "checkout"
-    call(*base, "checkout", verified["commit"], dest, "--writers-only")
+    call(*base, "checkout", verified["tree"], dest, "--writers-only")
     if (dest / "negative.nl").read_bytes() != program or (dest / "mixed.tsv").read_bytes() != table:
         raise ValueError("writers changed fixture bytes")
 
-    # Re-running the syntax reader must preserve findings recorded by another plugin.
-    revision = verified["commit"]
-    status = json.loads(call(*base, "call", "ingest.status", json.dumps({"commit": revision})))["result"]
-    entries = status["entries"]
-    entry = next(e for e in entries if e["path"] == "mixed.tsv")
-    entry.update(level="semantics", reason="fixture schema checked")
-    census_id = f"census:{tree.name}:{revision}"
-    replacement = {"repo": tree.name, "commit": revision, "entries": entries}
-    update = {"ops": [{"put": [census_id, {"census": replacement}]}], "authorizedChanges": [census_id]}
-    if not json.loads(call(*base, "call", "txn.commit", json.dumps(update)))["result"]["committed"]:
-        raise ValueError("could not seed the existing semantic census entry")
-    call(*base, "ingest", tree)
-    reread = json.loads(call(*base, "call", "ingest.status", json.dumps({"commit": revision})))["result"]
-    if entry not in reread["entries"]:
-        raise ValueError("re-ingestion overwrote the existing semantic census entry")
+    # Re-ingesting the same tree writes nothing (its root is stored), so it cannot overwrite what the census holds
+    # (WG-7042: a census is the ingest's own result, content-addressed; other plugins add their findings as steps).
+    tree_key = verified["tree"]
+    status = json.loads(call(*base, "call", "ingest.status", json.dumps({"commit": tree_key})))["result"]
+    again = json.loads(call(*base, "ingest", tree))
+    if again["written"] != 0:
+        raise ValueError(f"re-ingesting the same tree wrote objects: {again}")
+    reread = json.loads(call(*base, "call", "ingest.status", json.dumps({"commit": tree_key})))["result"]
+    if reread != status:
+        raise ValueError("re-ingestion changed the census")
 
     seed = {"ops": [
         {"put": ["eid.spec.root", {"defn": {"params": 0, "ty": "unit", "body": {"lit": {"unit": None}}}}]},
@@ -89,7 +84,7 @@ def check_source_files(tmp, dist, lang):
     if rc or report["levels"]["meaning"] != 1 or report["exactWrites"] != 1:
         raise ValueError(report)
     checked = tmp / "checked-negative"
-    call(*base, "checkout", report["commit"], checked, "--writers-only")
+    call(*base, "checkout", report["tree"], checked, "--writers-only")
     if (checked / Path(name).name).read_bytes() != program:
         raise ValueError("diagnostic writer changed the fixture")
     # A pre-upgrade database can hold the same source checked by an older compiler.
@@ -131,7 +126,7 @@ def check_source_files(tmp, dist, lang):
     if rc or report["levels"]["meaning"] != 1 or report["exactWrites"] != 1:
         raise ValueError(report)
     printed = tmp / "checked-audit"
-    call(*base, "checkout", report["commit"], printed, "--writers-only")
+    call(*base, "checkout", report["tree"], printed, "--writers-only")
     bad_source = tree / bad_lean
     if (printed / "Bad.lean").read_bytes() != bad_source.read_bytes():
         raise ValueError("audit fixture writer differs from Git")
@@ -149,7 +144,7 @@ def check_source_files(tmp, dist, lang):
     if rc != 1 or report["levels"]["syntax"] != 1 or report["exactWrites"] != 1:
         raise ValueError(report)
     rendered = tmp / "original-json"
-    call(*base, "checkout", report["commit"], rendered, "--writers-only")
+    call(*base, "checkout", report["tree"], rendered, "--writers-only")
     if (rendered / document.name).read_bytes() != original:
         raise ValueError("JSON writer changed spelling or layout")
     key = "data.json.source:" + hashlib.sha256(original).hexdigest()

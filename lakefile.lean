@@ -195,6 +195,12 @@ lean_exe noemastartuptest where
   root := `NoemaTests.StartupTest
   moreLinkArgs := #["-luserenv", "-ladvapi32"]
 
+/-- Incremental ingest equals full ingest on a git fixture (WG-7042, `docs/design/incremental-ingest.md`): runs
+`noema-dist` (built first) on fresh stores and compares the objects reachable from their heads. -/
+lean_exe noemaingesttest where
+  exeName := "noema-ingest-test"
+  root := `NoemaTests.IngestTest
+
 /-- The metadata and listing kinds of the native file family (WG-6519): the C executor against the operating
 system on a small directory fixture, and the grant checks (a path outside the grant, a link followed out of it). -/
 lean_exe noemafilemetatest where

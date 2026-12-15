@@ -72,4 +72,11 @@ def run {α : Type} (x : R IO α) : IO α := do
   | .ok (a, _) => pure a
   | .error e => throw (IO.userError e)
 
+/-- Run a read of the repository with a cache kept across reads (one ingest's blob reads share delta bases, so a
+chain is inflated once per run rather than once per object). -/
+def runIn {α : Type} (cache : IO.Ref Cache) (x : R IO α) : IO α := do
+  match ← ((x.run (← cache.get)).run) with
+  | .ok (a, c) => cache.set c; pure a
+  | .error e => throw (IO.userError e)
+
 end NoemaShell.GitDir

@@ -125,7 +125,7 @@ private def writeHeader (v : DataVal) : Except String (String × String) := do
 
 def plugin : NoemaShell.Plugin where
   name := "lean-elab"
-  claimers := [{name := "lean-elab", claims := fun path _ => path.endsWith ".lean"}]
+  claimers := [{name := "lean-elab", claims := fun path => path.endsWith ".lean"}]
   writers := [fun snap path sha => do
     guard (path.endsWith ".lean")
     let obj ← snap.get? ("lean.elab.source:" ++ sha)

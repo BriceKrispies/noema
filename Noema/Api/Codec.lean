@@ -747,10 +747,10 @@ def encObject : SemObject → J
       .obj [("name", .str c.name), ("fields", .arr (c.fields.map fun f =>
         .obj [("name", .str f.name), ("ty", .str (match f.ty with | .int => "int" | .str => "str" | .path => "path"))]))]))])]
   | .value d => .obj [("value", .obj [("ty", encTy d.ty), ("hex", .str (dataHex d.val))])]
-  | .source d => .obj [("source", .obj [("repo", .str d.repo), ("commit", .str d.commit), ("path", .str d.path),
+  | .source d => .obj [("source", .obj [("repo", .str d.repo), ("path", .str d.path),
       ("mode", .str d.mode), ("gitBlob", .str d.gitBlob), ("sha256", .str d.sha256),
       ("hex", .str (Noema.Persist.hexStr d.bytes))])]
-  | .census d => .obj [("census", .obj [("repo", .str d.repo), ("commit", .str d.commit),
+  | .census d => .obj [("census", .obj [("repo", .str d.repo), ("tree", .str d.tree),
       ("entries", .arr (d.entries.map fun e => .obj [("path", .str e.path), ("source", .str e.source),
         ("level", .str e.level), ("reason", .str e.reason)]))])]
 
@@ -793,12 +793,11 @@ def decObject : J → D SemObject
   | .obj [("source", j)] => do
     let bytes ← need (Noema.Persist.unhex (← fieldStr j "hex")) "source: malformed hex"
     let repo ← fieldStr j "repo"
-    let commit ← fieldStr j "commit"
     let path ← fieldStr j "path"
     let mode ← fieldStr j "mode"
     let gitBlob ← fieldStr j "gitBlob"
     let sha256 ← fieldStr j "sha256"
-    .ok (.source ⟨repo, commit, path, mode, gitBlob, sha256, bytes⟩)
+    .ok (.source ⟨repo, path, mode, gitBlob, sha256, bytes⟩)
   | .obj [("census", j)] => do
     let decE (e : J) : D CensusEntry := do
       let path ← fieldStr e "path"
@@ -807,9 +806,9 @@ def decObject : J → D SemObject
       let reason ← fieldStr e "reason"
       .ok ⟨path, source, level, reason⟩
     let repo ← fieldStr j "repo"
-    let commit ← fieldStr j "commit"
+    let tree ← fieldStr j "tree"
     let entries ← decList decE (← field j "entries")
-    .ok (.census ⟨repo, commit, entries⟩)
+    .ok (.census ⟨repo, tree, entries⟩)
   | _ => .error "malformed semantic object"
 
 /-! ## Runtime values -/

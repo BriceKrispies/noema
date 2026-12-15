@@ -120,7 +120,8 @@ private def diagnostic (bytes : ByteArray) (checker : String) : Except String Se
 
 def negativeFixture (sources : List (String × String)) : NoemaShell.SourceElaborator :=
   let checker := Hash.sha256HexBA (String.intercalate "\n" (sources.map fun (p,h) => p ++ " " ++ h)).toUTF8
-  {claims := (· == fixturePath)
+  {name := "nl-negative-fixture"
+   claims := (· == fixturePath)
    inputs := sources.map fun (p,h) => (p, fun b => (String.fromUTF8? b).any fun s => Hash.sha256HexBA s.crlfToLf.toUTF8 == h)
    read := fun _ _ bytes => pure do
      let model ← format.read bytes
