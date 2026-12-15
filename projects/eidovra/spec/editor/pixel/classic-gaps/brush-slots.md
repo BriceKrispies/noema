@@ -2,7 +2,7 @@
 
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-872, REQ-PXL-873, TEST-PXL-872, TEST-PXL-873. Decisions: ADR-1199 (brush slots, saved parameters and locks), ADR-1200 (the space-key brush transform).
 
-Sources, fetched 2026-12-12. The pixel editor Brushes page (https://www.pixel-editor.org/docs/brushes/) says that the brush bar saves a brush into a slot with Save Brush Here, that the dropdown next to that button holds a Parameters menu in which each parameter has a lock, that the parameters are Brush (type, size, angle), Color (the foreground and background colours for a type brush, the image colours for a pattern brush), Ink (type and opacity) and Extras (the shade gradient and the pixel-perfect state), that saving pixel-perfect records its state without turning it on, that to overwrite a locked parameter the user unlocks it in the brush's dropdown and then uses Save Brush Here, and that a blank custom brush shows that its parameters are incomplete. The pixel editor blog post for v1.3 (https://blog.pixel-editor.org/2023/11/27/pixel-editor-v13/) and the release notes of v1.3-rc7 (https://www.pixel-editor.org/release-notes/) say that, while a custom brush (or a tile) is selected, Space+X or Space+H flips it horizontally, Space+Y or Space+V vertically, Space+D diagonally, and Space+R rotates it; the application's menu definition (https://github.com/pixel-editor/pixel-editor/blob/main/data/gui.xml) binds R to a rotate of 90 degrees clockwise. The pages do not say where the slots are stored, which parameters a slot restores when it is selected beyond the sentences above, or what the ink opacity is; those are Eidovra decisions (ADR-1199): the slots persist in the user's preferences (§2.1).
+Sources, fetched 2026-12-12. The reference editor's Brushes page (no address kept) says that the brush bar saves a brush into a slot with Save Brush Here, that the dropdown next to that button holds a Parameters menu in which each parameter has a lock, that the parameters are Brush (type, size, angle), Color (the foreground and background colours for a type brush, the image colours for a pattern brush), Ink (type and opacity) and Extras (the shade gradient and the pixel-perfect state), that saving pixel-perfect records its state without turning it on, that to overwrite a locked parameter the user unlocks it in the brush's dropdown and then uses Save Brush Here, and that a blank custom brush shows that its parameters are incomplete. The reference editor's blog post for an earlier major release (no address kept) and the release notes of an earlier release candidate (no address kept) say that, while a custom brush (or a tile) is selected, Space+X or Space+H flips it horizontally, Space+Y or Space+V vertically, Space+D diagonally, and Space+R rotates it; the application's menu definition (no address kept) binds R to a rotate of 90 degrees clockwise. The pages do not say where the slots are stored, which parameters a slot restores when it is selected beyond the sentences above, or what the ink opacity is; those are Eidovra decisions (ADR-1199): the slots persist in the user's preferences (§2.1).
 
 ## 1. Identifiers defined here
 
@@ -71,7 +71,7 @@ pub struct BrushSaved { pub choice: BrushChoice, pub transform: BrushTransform }
 
 - **Owner:** PXL
 
-A slot holds the saved value of each parameter that is locked. A parameter is locked exactly when its field is `Some`; an unlocked parameter holds nothing, and selecting the slot leaves the live value of that parameter unchanged. A slot whose four fields are `None` is valid (it is the blank brush of the pixel editor page).
+A slot holds the saved value of each parameter that is locked. A parameter is locked exactly when its field is `Some`; an unlocked parameter holds nothing, and selecting the slot leaves the live value of that parameter unchanged. A slot whose four fields are `None` is valid (it is the blank brush of the reference page).
 
 ```rust
 pub struct BrushSlot {
@@ -99,7 +99,7 @@ Defaults: `transform` is the identity (`false, false, false`) and `slots` is emp
 
 ### 2.1 The preference `brush.slots`
 
-Decided by the owner 2026-12-12 as recommended: the slots follow the user across projects, so they persist in the user preferences, not in a project (the pixel editor's slots belong to the user's brush bar, not to a document).
+Decided by the owner 2026-12-12 as recommended: the slots follow the user across projects, so they persist in the user preferences, not in a project (in the reference editor the slots belong to the user's brush bar, not to a document).
 
 | Key | Type | Range | Default | Basis |
 |---|---|---|---|---|
@@ -146,10 +146,10 @@ brush.slot_new(State) := brush.slot_filled(State, BrushSlot(None(), None(), None
 Rules:
 
 1. **Save Brush Here, new slot.** `cmd:brush.save_slot` with no slot creates a slot at the lowest free key and saves all four live parameters, so a new slot has all four locked. There are at most `limit.brush_slot_max` slots.
-2. **Save Brush Here, overwrite.** With a slot key, the command saves the live value of every unlocked parameter of that slot and leaves every locked parameter as it was; after it, every parameter of the slot is locked. To replace a locked parameter, unlock it with `cmd:brush.set_slot_lock` and save again (the flow of the pixel editor page). A slot with all four parameters locked returns `err:brush.slot_all_locked` and changes nothing.
+2. **Save Brush Here, overwrite.** With a slot key, the command saves the live value of every unlocked parameter of that slot and leaves every locked parameter as it was; after it, every parameter of the slot is locked. To replace a locked parameter, unlock it with `cmd:brush.set_slot_lock` and save again (the flow of the reference page). A slot with all four parameters locked returns `err:brush.slot_all_locked` and changes nothing.
 3. **Locking.** `cmd:brush.set_slot_lock` with `locked = true` on an unlocked parameter saves its live value (the parameter becomes locked); on a locked parameter it changes nothing. With `locked = false` the saved value is dropped.
 4. **Selecting a slot.** `cmd:brush.apply_slot` restores each locked parameter into the live settings: `Brush` replaces the active tool's `brush` and `BrushSession.transform` (skipped when the active tool takes no brush, `tool.takes_no_brush`); `Colour` replaces `ColorState`; `Ink` replaces the active tool's `ink`; `Extras` replaces its `shade_ramp` and, only for Pencil and Eraser, its `pixel_perfect` (the live flag of another tool is not changed). An unlocked parameter changes nothing. A `Brush` parameter that names a library brush which no longer exists returns `err:brush.not_found` and changes nothing.
-5. **Pixel-perfect.** Saving records the state of the flag and never changes the live flag (the pixel editor page: saving records the state without turning it on).
+5. **Pixel-perfect.** Saving records the state of the flag and never changes the live flag (the reference page: saving records the state without turning it on).
 6. **Deleting.** `cmd:brush.delete_slot` removes the slot; the keys of the other slots do not change.
 7. **Library deletion.** `cmd:brush.delete` does not touch the slots; a slot whose `Brush` parameter names the deleted brush keeps it and fails at rule 4.
 8. **Preference state.** No slot command is undoable, writes a document or a revision, or is part of an export (REQ-PXL-045 keeps the library undoable; the slots are a user preference, §2.1). Each slot command that changes `slots` writes the preference `brush.slots`.
@@ -306,7 +306,7 @@ brush.transform_apply(Op, T) :=
            Reset() => brush.transform_identity ]).
 ```
 
-The three flag bits of `BrushTransform` are composed after the previous transform: a flip toggles the flag of its axis (the flags act after the diagonal, `tilemaps/tilesets.md` §3.1), `FlipDiagonal` is the transpose (it toggles `diagonal` and exchanges the two flip flags), and `Rotate90Cw` is the transpose followed by `FlipX`, a quarter turn clockwise as the pixel editor menu definition names it.
+The three flag bits of `BrushTransform` are composed after the previous transform: a flip toggles the flag of its axis (the flags act after the diagonal, `tilemaps/tilesets.md` §3.1), `FlipDiagonal` is the transpose (it toggles `diagonal` and exchanges the two flip flags), and `Rotate90Cw` is the transpose followed by `FlipX`, a quarter turn clockwise as the reference menu definition names it.
 
 Rules:
 
