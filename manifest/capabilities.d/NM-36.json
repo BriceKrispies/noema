@@ -1,0 +1,12 @@
+[
+ {
+  "capability": "C# exporter compiles against the selected SDK's own Roslyn (sdk/<version>/Roslyn/bincore), so the source generators of the SDK and its targeting packs (LibraryImport, GeneratedRegex, interop, ASP.NET Core, Razor) load and run, and their sources are exported as gen files",
+  "status": "implemented",
+  "modules": [
+   "plugins/csharp/exporter/NoemaCsExport/NoemaCsExport.csproj"
+  ],
+  "limitations": [
+   "The exporter's Roslyn follows the SDK that builds it; an analyzer built against a compiler newer than that SDK's is still refused and recorded as analyzer newer-compiler"
+  ]
+ }
+]

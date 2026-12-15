@@ -3,7 +3,7 @@
   <!--
     The semantic exporter of the C# layer-2 dialect (WG-6542). It loads any solution or project through the SDK's
     MSBuild, hosted in its own process (NM-20), so it references no project of what it exports.
-    Pinned: Microsoft.CodeAnalysis.CSharp 4.11.0 (corpus/CONTRACT.md).
+    The compiler is the one the selected SDK ships (NM-36), so the SDK's own source generators load.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -17,8 +17,20 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- the SDK's own compiler assemblies (Roslyn/bincore), copied beside the exporter: a generator built for the SDK's
+       compiler is never newer than the exporter's -->
+  <PropertyGroup>
+    <NoemaRoslynDir>$([MSBuild]::NormalizeDirectory($(MSBuildToolsPath), 'Roslyn', 'bincore'))</NoemaRoslynDir>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(NoemaRoslynDir)Microsoft.CodeAnalysis.dll" Private="true" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(NoemaRoslynDir)Microsoft.CodeAnalysis.CSharp.dll" Private="true" />
+  </ItemGroup>
+  <Target Name="NoemaRoslynCheck" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(NoemaRoslynDir)Microsoft.CodeAnalysis.CSharp.dll')" Text="the SDK's compiler is not at $(NoemaRoslynDir)" />
+  </Target>
+
+  <ItemGroup>
     <!-- MSBuild comes from the SDK at run time (Microsoft.Build.Locator); these are compile references only -->
     <PackageReference Include="Microsoft.Build" Version="17.11.31" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.Build.Framework" Version="17.11.31" ExcludeAssets="runtime" />
