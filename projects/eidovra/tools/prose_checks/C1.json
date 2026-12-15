@@ -803,7 +803,7 @@
   "must_not_contain": [],
   "check": "",
   "falsifier": "",
-  "reason": "It describes the external reference editor documentation, which is not in the repository, so no repository target can confirm it."
+  "reason": "It describes external product behaviour, which is not in the repository, so no repository target can confirm it."
  },
  {
   "id": "PC-C1-42",
@@ -1060,7 +1060,7 @@
   "must_not_contain": [],
   "check": "",
   "falsifier": "",
-  "reason": "It describes how external reference editor behaves (asks per document and stops at the first Cancel); the reference page is not in the repository."
+  "reason": "It describes how external product behaves (asks per document and stops at the first Cancel); the source is not in the repository."
  },
  {
   "id": "PC-C1-56",
@@ -1488,7 +1488,7 @@
    "the visible layers only decide which cells match"
   ],
   "must_not_contain": [],
-  "check": "fill.visible_sample defines the visible-layers sample that is the reference of the reference editor's Paint Bucket.",
+  "check": "fill.visible_sample defines the visible-layers sample used by the Paint Bucket.",
   "falsifier": "the definition is changed to use only the active layer, or removed."
  },
  {

@@ -21,7 +21,7 @@ has no row either. || REQUIRED: Add the ui:menu rows with their chord (Mod+Shift
 selection, with the web conflict with project.new resolved), the zoom_level_16 and zoom_level_32 rows and the updated
 zoom_levels description (levels 1, 2, 4, 8, 16 and 32), the Tiled Mode submenu, and the timeline paste-from-another-
 document control; update the viewport command surfaces for the keys 1 to 6 of REQ-PXL-807.
-- DEF-UI-R4-871 [high] docs=['frontend/application-shell/panel-registry.md', 'frontend/application-shell/commands-queries.md', 'editor/pixel/classic-gaps/session-help.md', 'editor/pixel/classic-gaps/sequence-cli.md']: Two UI surfaces required by the parity gaps have no registry row: the Recover Files list of REQ-PXL-803 and REQ-
+- DEF-UI-R4-871 [high] docs=['frontend/application-shell/panel-registry.md', 'frontend/application-shell/commands-queries.md', 'editor/pixel/classic-gaps/session-help.md', 'editor/pixel/classic-gaps/sequence-cli.md']: Two UI surfaces required by the classic-editing gaps have no registry row: the Recover Files list of REQ-PXL-803 and REQ-
 PXL-804 (a panel or a Home view section listing recoverable projects with Recover and Discard), and the load-sequence
 confirmation modal of REQ-PXL-819 (count, first and last name, Yes and No, closing is No). || REQUIRED: Add the panel registry row and panel document for the recovery list, bound to the PER list and recover commands once
 they exist, and a modal kind for the sequence confirmation that issues cmd:sprite.import_sequence on Yes and

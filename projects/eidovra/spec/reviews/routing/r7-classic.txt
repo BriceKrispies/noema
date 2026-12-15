@@ -1,4 +1,4 @@
-Round-7 convergence work list for 'parity' (area PXL; files traceability/pixel-editor).
+Round-7 convergence work list for 'classic editing' (area PXL; files traceability/pixel-editor).
 
 ## A. Validator errors in your files
 - none

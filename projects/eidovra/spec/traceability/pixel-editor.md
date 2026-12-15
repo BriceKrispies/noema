@@ -1,8 +1,8 @@
-# Classic-editing parity matrix (aggregate, round 4)
+# Classic-editing matrix (aggregate, round 4)
 
-Owner of this matrix: the round-4 parity convergence author (conv-r4-classic), after the round-3 parity writer. It names identifiers and defines none, so it
-owns no `REQ-`, `AC-`, `TEST-`, `INV-` or `ADR-` number. Baseline: the reference editor as recorded in
-`editor/pixel/baseline.md` (capture date 2026-12-07; the year of the release date is unconfirmed there).
+Owner of this matrix: the round-4 classic-editing convergence author (conv-r4-classic), after the round-3 classic-editing writer. It names identifiers and defines none, so it
+owns no `REQ-`, `AC-`, `TEST-`, `INV-` or `ADR-` number. Baseline: the classic-editing behaviour recorded in
+`editor/pixel/baseline.md`.
 
 This matrix is split over three files, because the whole matrix is over the 30 KB limit:
 
@@ -14,25 +14,16 @@ This matrix is split over three files, because the whole matrix is over the 30 K
 
 The row sources are the part files `editor/pixel/classic/part-a.md`, `part-b.md`, `part-c.md`, `part-d.md`,
 `part-d-session.md` and `part-d-preferences.md`. Each feature row cites the owning file or the row of the part file where the
-status was decided, and the parity file it came from is named when the cell alone does not show it.
+status was decided, and the part file it came from is named when the cell alone does not show it.
 
 ## 1. Method and sources
 
-1. The feature list comes from the reference editor documentation index (no address kept, fetched 2026-12-07)
-   and from the page set it names: Workspace, Image and Sprite, Color, Drawing, Selecting, Transformations, Sprite,
-   Layers, Animation, Tilemap, Slices, Files, Save, Exporting, Sprite Sheet, CLI, Customization, Preferences,
-   Keyboard Shortcuts, Workspace Layout, Extensions, Scripting, Canvas, Flip, Rotate, Resize, Color Mode, Color
-   Profile, Zoom, Onion Skinning, New Sprite, Data Recovery, Reset Preferences. Pages marked "not on this page" in the
-   fetched text are not used as evidence of absence. The menu grouping follows the task (File, Edit, Sprite, Layer,
-   Frame, Select, View, Help); tool, timeline, palette, brush, tilemap, slice, scripting and preference features are
-   in the tools file.
+1. The feature list is the set of classic-editing features named in the part files. The menu grouping follows the task (File, Edit, Sprite, Layer, Frame, Select, View, Help); tool, timeline, palette, brush, tilemap, slice, scripting and preference features are in the tools file.
 2. Each feature is matched to a `REQ-PXL` id and, where one exists, a `cmd:` id, as the part files state them.
    Identifiers are copied from the part files and were checked by `tools/specval.py --check`.
 3. A feature with no Eidovra requirement is a gap (section 5). Each gap has a deficiency with subsystem PXL and
    severity high. In round 4 every gap of round 3 was closed by a requirement in `editor/pixel/classic-gaps/`.
-4. The external facts used beyond the part files: the Blur and Jumble tools exist in the reference scripting API
-   tool identifiers (`blur`, `jumble`, reference scripting documentation, no address kept); their keys (R, and R pressed twice for Jumble)
-   appear only in third-party cheat sheets and are not official. Eidovra binds no key to them (part A, the S2 and S8
+4. Facts used beyond the part files: the Blur and Jumble tools exist in the scripting tool identifiers (`blur`, `jumble`). Eidovra binds no key to them (part A, the S2 and S8
    rows, `part-a.md`).
 
 ## 2. Status vocabulary
@@ -63,7 +54,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ### 4.1 File
 
-| Feature (reference page) | REQ-PXL | cmd: | Status |
+| Feature | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | New sprite, Ctrl+N (New Sprite) | REQ-PXL-497, REQ-PXL-498 | cmd:sprite.create | specified: `Mod+N` runs cmd:sprite.create in the Global context on the native profiles, the same chord as classic editing's File > New (`editor/pixel/shortcuts/index.md` §5, ADR-1156); the menu row `ui:menu.file.new_sprite` binds the same chord; cmd:document.create and cmd:project.new have no default chord; the browser reserves `Mod+N`, so the browser profile binds `Mod+Alt+N` to the same command (ADR-0024 item 2, `frontend/application-shell/menus-predicates.md` §4.2, `platforms/browser-host.md`), a platform rule applying to every reserved chord and not a behaviour difference of the command |
 | Open a sprite file (Open an existing one; PNG, GIF and other formats) | REQ-PXL-620, REQ-PXL-640 | cmd:sprite.import | specified (`part-d.md` PD-FMT-01 and PD-FMT-03; ADR-0492) |
@@ -88,7 +79,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ### 4.2 Edit
 
-| Feature (reference page) | REQ-PXL | cmd: | Status |
+| Feature | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | Undo and redo, Ctrl+Z and Ctrl+Y (Drawing, Workflow) | REQ-PXL-762, REQ-PXL-768 | history.undo, history.redo (PER) | specified (`part-d-session.md` §4.2) |
 | Cut, Ctrl+X (Edit menu) | REQ-PXL-220 | cmd:clipboard.cut | specified (`selection/clipboard.md` §3.2) |
@@ -105,7 +96,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Rotate 90 and 180 (Rotate, Edit > Rotate) | REQ-PXL-234 | cmd:transform.rotate_quarter | specified (exact integer map, ADR-0469) |
 | Rotate arbitrary angle with Shift snapping (Rotate) | REQ-PXL-231, REQ-PXL-232 | cmd:transform.apply | specified (ADR-1208) |
 | Fast Rotation and RotSprite (Rotate) | REQ-PXL-235, REQ-PXL-906 | cmd:transform.apply | specified (RotSprite for every operation list and for the mask; `classic-gaps/resize-rotate.md` §3, ADR-1208) |
-| Resize selection with handles, skew (Transformations) | REQ-PXL-231 | cmd:transform.apply | specified (skew not on the reference page; tangent limit 16, ADR-1208) |
+| Resize selection with handles, skew (Transformations) | REQ-PXL-231 | cmd:transform.apply | specified (tangent limit 16, ADR-1208) |
 | Adjustments: Brightness and Contrast | REQ-PXL-245 | cmd:image.brightness_contrast | specified (`color-image/adjustments.md` §4) |
 | Adjustments: Hue and Saturation, Ctrl+U (Adjustments) | REQ-PXL-246 | cmd:image.hue_saturation | specified (`adjustments.md` §5) |
 | Adjustments: Color Curve, Ctrl+M (Adjustments) | REQ-PXL-247 | cmd:image.color_curve | specified (monotone cubic, `adjustments.md` §6) |
@@ -121,7 +112,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ### 4.3 Sprite
 
-| Feature (reference page) | REQ-PXL | cmd: | Status |
+| Feature | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | Sprite properties: pixel ratio, transparent index (Color Mode, Sprite > Properties) | REQ-PXL-404, REQ-PXL-403 | cmd:sprite.set_properties | specified (transparent index in `color-image/convert-replace.md`) |
 | Color mode RGB, Indexed, Grayscale (Color Mode) | REQ-PXL-241, REQ-PXL-244 | cmd:image.convert_mode | specified (`convert-replace.md` §3) |
@@ -144,7 +135,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 
 ### 4.4 Layer
 
-| Feature (reference page) | REQ-PXL | cmd: | Status |
+| Feature | REQ-PXL | cmd: | Status |
 |---|---|---|---|
 | New Layer, Shift+N (Layers) | REQ-PXL-410 | cmd:layer.create | specified |
 | New Group (Layers) | REQ-PXL-421 | cmd:layer.group | specified |
@@ -152,7 +143,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | New layer from selection, cut Ctrl+Shift+J and copy Ctrl+J (Layers) | REQ-PXL-223 | cmd:clipboard.layer_from_selection | specified (`clipboard.md` §4.4) |
 | Duplicate layer (Layers, Edit) | REQ-PXL-414 | cmd:layer.duplicate | specified |
 | Delete layer | REQ-PXL-413 | cmd:layer.delete | specified (undo of structure commands) |
-| Merge Down, Layer menu (not on the Layers page, `baseline.md` S17; the menu-reference page answers 404) | REQ-PXL-821, REQ-PXL-822, REQ-PXL-823 | cmd:layer.merge_down | specified-with-difference: the classic merge rule is undocumented, so the source's opacity and blend are applied at merge, groups and tilemap layers are refused, and the chord is unbound because `Mod+E` is export (`classic-gaps/layer-merge.md`; ADR-1157); the flatten-preservation claim of AC-PXL-821.2 does not hold for a non-Normal source over a transparent target pixel (DEF-PXL-R11-660, open; owner fix DEF-PXL-R11-980) |
+| Merge Down, Layer menu | REQ-PXL-821, REQ-PXL-822, REQ-PXL-823 | cmd:layer.merge_down | specified-with-difference: the merge rule is defined here, so the source's opacity and blend are applied at merge, groups and tilemap layers are refused, and the chord is unbound because `Mod+E` is export (`classic-gaps/layer-merge.md`; ADR-1157); the flatten-preservation claim of AC-PXL-821.2 does not hold for a non-Normal source over a transparent target pixel (DEF-PXL-R11-660, open; owner fix DEF-PXL-R11-980) |
 | Layer properties, Shift+P: name, opacity, blend mode (Layers) | REQ-PXL-415, REQ-PXL-417 | cmd:layer.set_properties | specified (19 blend modes, RAS formulas) |
 | Visible, Shift+X (Layers) | REQ-PXL-416 | cmd:layer.set_properties | specified |
 | Locked, editable (Layers) | REQ-PXL-416 | cmd:layer.set_properties | specified (`structure/layers.md` §4.1) |
@@ -207,7 +198,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Invert, Ctrl+Shift+I (Selecting) | REQ-PXL-207 | cmd:mask.invert | specified (ADR-0473) |
 | Select the content of a layer, Ctrl+click (Selecting) | REQ-PXL-209 | cmd:mask.select_layer_content | specified (non-transparent pixels of the active frame) |
 | Modify selection: border, expand, contract (Selecting) | REQ-PXL-208 | cmd:mask.modify | specified (ADR-0475; square radius) |
-| Save and load a selection as a channel (not on the reference pages) | REQ-PXL-210 | cmd:mask.save, cmd:mask.load, cmd:mask.delete_saved | specified-with-difference: 16 named slots per sprite (ADR-0474) |
+| Save and load a selection as a channel | REQ-PXL-210 | cmd:mask.save, cmd:mask.load, cmd:mask.delete_saved | specified-with-difference: 16 named slots per sprite (ADR-0474) |
 | Magic wand: tolerance, contiguous, layer or visible sample | REQ-PXL-205 | cmd:mask.magic_wand | specified (ADR-0476) |
 | Select by colour | REQ-PXL-206 | cmd:mask.select_by_color | specified (`shapes-and-wand.md` §5) |
 
@@ -218,7 +209,7 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Zoom tool: left click in, right click out, drag, Z (Zoom) | REQ-PXL-021 | none (viewport state) | specified (display zoom `[0.0625, 64.0]`, ruling R5.3) |
 | Zoom field and slider in the status bar (Zoom) | REQ-PXL-021 | none (viewport state) | specified (UI, `frontend/` viewport) |
 | Zoom presets, keys 1 to 6 for 100 to 3200 percent (Zoom) | REQ-PXL-807 | cmd:viewport.set_zoom with `Level(1, 2, 4, 8, 16, 32)` (`ui:menu.view.zoom_actual` is `Mod+1`; `ui:menu.view.zoom_level_2`, `_4` and `_8` have no chord; `ui:menu.view.zoom_fit` is `Mod+0`) | specified-with-difference: keys 1 to 6 are bound in the Canvas context only, and `Mod+1` is an added chord for the key 1 level; 1600 and 3200 percent (levels 16 and 32) have no menu entry; the six Canvas rows are in `editor/pixel/shortcuts/index.md` §5 and cite ADR-1151 (`classic-gaps/view.md` §2.1) |
-| Hold-key zoom, a key the user configures that zooms while held (Zoom; v1.3-beta12 and later; the page names no default key) | REQ-PXL-808 | cmd:viewport.set_zoom (`In`, `Out` steps) | specified-with-difference: bound as `Hold:<chord>`, unbound by default, a Drag Value binding (`term:drag-value`: the Hold chord, a direction of increase and points per unit, defaults `Up` and 24) with one ladder step per unit (`classic-gaps/view.md` §2.2; ADR-1151, ADR-1155) |
+| Hold-key zoom, a key the user configures that zooms while held (Zoom) | REQ-PXL-808 | cmd:viewport.set_zoom (`In`, `Out` steps) | specified-with-difference: bound as `Hold:<chord>`, unbound by default, a Drag Value binding (`term:drag-value`: the Hold chord, a direction of increase and points per unit, defaults `Up` and 24) with one ladder step per unit (`classic-gaps/view.md` §2.2; ADR-1151, ADR-1155) |
 | Hand pan, H and Space (Keyboard Shortcuts) | REQ-PXL-021, REQ-PXL-032 | cmd:tool.select (temporary) | specified |
 | Timeline show and hide, View > Timeline, Tab (Workspace) | REQ-PXL-721 (`timeline.show_auto`) | none (UI) | specified (`frontend/panels/animation-timeline.md`) |
 | Workspace layouts, Shift+W, Default and Mirrored Default, docking (Workspace Layout) | none | none | specified by UI (`frontend/application-shell/workspaces-presets.md`); owned by UI, not an PXL gap |
@@ -236,9 +227,9 @@ menu groups 100 / 34 / 6 / 1, tools 105 / 11 / 5 / 0, CLI 47 / 3 / 3 / 0.
 | Bug Report and Feedback (Help) | REQ-PXL-805 | cmd:ui.open_external (`ui:menu.help.report_issue`) | specified-with-difference: one target for both entries (ADR-1150) |
 | Known Issues (Help) | REQ-PXL-805 | cmd:ui.open_external (`ui:menu.help.changelog`) | specified-with-difference: known issues are part of the release notes (ADR-1150) |
 | Keyboard shortcuts, Licenses and About (Help; Eidovra rows) | REQ-PXL-805 | cmd:ui.modal_open (`ui:menu.help.keyboard`, `ui:menu.help.about`); cmd:ui.open_external (`ui:menu.help.licenses`) | specified |
-| Troubleshooting (Help) | REQ-PXL-805 | cmd:panel.open (`ui:menu.help.show_log`) | specified-with-difference: the diagnostics log panel is the aid, not a reference page (ADR-1150) |
+| Troubleshooting (Help) | REQ-PXL-805 | cmd:panel.open (`ui:menu.help.show_log`) | specified-with-difference: the diagnostics log panel is the aid (ADR-1150) |
 | Quick Reference, FAQ and Tutorial (Help) | REQ-PXL-805 | none | excluded: no Eidovra page exists for them and the documentation target covers them; ADR-1150 |
-| Data Recovery reference page (Help) | REQ-PXL-805, REQ-PXL-803 | none | excluded: replaced by the in-application recovery list; ADR-1150 |
+| Data Recovery (Help) | REQ-PXL-805, REQ-PXL-803 | none | excluded: replaced by the in-application recovery list; ADR-1150 |
 | Reset Preferences, the full reset (Reset Preferences) | REQ-PXL-722 (one group), REQ-PXL-806 (all groups) | cmd:prefs.reset with scope All (`ui:menu.settings.reset_preferences`) | specified-with-difference: every group and the keymap return to defaults and the preferences file is rewritten with defaults, not deleted with its folder (`classic-gaps/session-help.md`; ADR-1150) |
 | Debug option, trace log (Debug Option) | REQ-PXL-680 | CLI `--debug` | specified-with-difference: the trace log goes to the log directory, not the desktop (`part-d.md` §3.2; no ADR) |
 | Version and About (`--version`) | REQ-PXL-680 | CLI `--version` | specified (`part-d.md` §3.2) |
