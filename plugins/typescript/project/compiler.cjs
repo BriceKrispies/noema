@@ -22,7 +22,18 @@ function toolchain(libDir) {
   }
   if (hash(manifest) !== "7308828cb3f766ff38da179274ffd579ddf5e365b3fa4f4f7ca6a29bb7eb9a80")
     throw Error("TypeScript standard library declarations differ from the pin");
-  return {ts:require(compiler),standard};
+  const ts = require(compiler);
+  const registry = ts.createDocumentRegistry(true,"/project");
+  const pinnedTrees = new WeakSet();
+  function librarySource(file,text,options,target) {
+    // The registry keys by path, parse-affecting options and implied module format.
+    // Keep one reference per pinned tree when programs and rename services share it.
+    const sf = registry.acquireDocument(file,options,ts.ScriptSnapshot.fromString(text),"pinned",ts.ScriptKind.TS,target);
+    if (pinnedTrees.has(sf)) registry.releaseDocument(file,options,sf.scriptKind,sf.impliedNodeFormat);
+    else pinnedTrees.add(sf);
+    return sf;
+  }
+  return {ts,standard,registry,librarySource};
 }
 
 function readDirectory(root) {
@@ -96,8 +107,10 @@ function project(tools,files,configName = "tsconfig.json") {
   if (parsed.projectReferences?.length) throw Error("project references require a separately ingested build unit");
   const compilerHost = {...host,useCaseSensitiveFileNames:() => true,
     getSourceFile:(p,target) => {
-      const s = readFile(p);
-      return s === undefined ? undefined : ts.createSourceFile(logical(p),s,target,true);
+      const file = logical(p);
+      const s = readFile(file);
+      if (s === undefined) return undefined;
+      return standard.has(file) ? tools.librarySource(file,s,parsed.options,target) : ts.createSourceFile(file,s,target,true);
     },getCurrentDirectory:() => "/project",getCanonicalFileName:logical,
     getDefaultLibFileName:opts => "/tslib/" + ts.getDefaultLibFileName(opts),
     getDefaultLibLocation:() => "/tslib", getNewLine:() => ts.getNewLineCharacter(parsed.options),realpath:logical,
@@ -122,9 +135,10 @@ function project(tools,files,configName = "tsconfig.json") {
   function languageService() {
     return ts.createLanguageService({...compilerHost,
       getCompilationSettings:()=>parsed.options,getScriptFileNames:()=>parsed.fileNames,
-      getScriptVersion:()=>"0",getScriptSnapshot:p=>{
+      // Project snapshots are in memory. Their text is an exact version even for UTF-16 surrogates.
+      getScriptVersion:p=>standard.has(logical(p)) ? "pinned" : readFile(p) ?? "",getScriptSnapshot:p=>{
         const s=readFile(p); return s===undefined ? undefined : ts.ScriptSnapshot.fromString(s);
-      }});
+      }},tools.registry);
   }
   return {program,checked,files:fileRows,query:facts(ts,program,checked),products,options:parsed.options,languageService};
 }
