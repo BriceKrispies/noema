@@ -1,18 +1,10 @@
-# Parity gaps: colour selector, not-in-palette warning, palette gradient, presets, hex copy, view options, screen pick
+# Classic-editing gaps: colour selector, not-in-palette warning, palette gradient, presets, hex copy, view options, screen pick
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-960 to REQ-PXL-966 and TEST-PXL-960 to TEST-PXL-966. Decisions: ADR-1223.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-960 to REQ-PXL-966 and TEST-PXL-960 to TEST-PXL-966. Decisions: ADR-1223.
 The UI definitions that carry these requirements are in `frontend/panels/colour.md` and `frontend/panels/palettes.md`. The palette commands added here
 are in the `palette` namespace, whose owner is RAS (`raster/palette.md`); the command `cmd:color.pick_screen` is in the `color` namespace (`colour.md`).
 
-Sources, fetched 2026-12-12. The reference editor's Color Bar page (no address kept) states: a click on the foreground swatch opens a popup to
-choose a colour with RGB or HSB sliders, and a warning icon appears when the colour is not in the palette, which a click adds to the palette. The release notes
-(no address kept) state: an early beta "Added HSL palette gradients" and "Added support to pick colors from the desktop"; an early release candidate "Fixed
-normal color wheel"; v1.3.3 "New button to reload palette presets" and "Copy palette colors as hex values into native clipboard"; v1.3.6 "Fixed picking colors
-from desktop outside the main window"; a later point release "Added pin icon to the Palette presets + performance improvements". The reference palette page (no address kept)
-answers 404, and the Color Bar page is silent on the colour wheel, HSL, gradients, presets, hex copy and swatch size. Every rule below that those pages do not
-state is an Eidovra decision (ADR-1223) and is marked as a decision. Features verified: all seven are features of the reference editor (the colour-wheel and HSL tabs are
-confirmed by the release notes and by the reference editor's community forum; the swatch size and separation options come from the preferences page option
-"Draw palette separation" (S-PREFS) and the palette zoom of the Color Bar, which the pages do not describe, so their ranges are decisions).
+Every rule below that is not stated by the UI definitions is an Eidovra decision (ADR-1223) and is marked as a decision. The swatch size and separation ranges are decisions.
 
 ## 1. Identifiers defined here
 
@@ -126,8 +118,7 @@ The popup opens from a click on the foreground or background swatch of `ui:panel
 chosen model, a hex field, an alpha slider and a colour wheel, and it sends only `cmd:color.set_foreground` or `cmd:color.set_background`; it adds no command.
 
 **Models offered (decision).** Rgba sprite: `Rgb`, `Hsv`, `Hsl`. Grayscale sprite: `Gray`, `Rgb`, `Hsv`, `Hsl`. Indexed sprite: `Index` only, because a colour of an Indexed
-sprite is a palette index (`colour.md` §2, ADR-0453) and a colour that is not in the palette is added with the warning icon of §4. The reference page names RGB and HSB
-sliders; HSL, Gray and Index are decisions taken from the release notes and the tab names the application shows.
+sprite is a palette index (`colour.md` §2, ADR-0453) and a colour that is not in the palette is added with the warning icon of §4. The model set above is a decision.
 
 **Conversions (decision, pure and exact).** Let `r`, `g`, `b` be the channels as reals in `[0, 1]` (the 8-bit value divided by 255), `M = max(r, g, b)`, `m = min(r, g, b)`,
 `C = M - m`. The hue in degrees is `0` when `C = 0`, else `60 * (((g - b) / C) mod 6)` when `M = r`, `60 * ((b - r) / C + 2)` when `M = g`, `60 * ((r - g) / C + 4)` when `M = b`.
@@ -258,7 +249,7 @@ The variants `Gradient` and `ApplyLibrary` are added to `PaletteCommand` in `ras
 
 `palette.gradient_span(From, To)` is the absolute difference of the two index values. A span of 0 or 1 has no entry between the ends, so it is refused rather than reported as a no-op. The target rows follow the order of `cmd:palette.edit`; the command writes colours only (no remap rows, as `cmd:palette.edit`).
 
-**Semantics (decisions; the reference editor's formulas are not documented).** Entries `lo` and `hi`, every entry outside `lo..=hi` and every entry name are unchanged. For `k` from 1 to `d - 1`, the entry at `lo + k` takes:
+**Semantics (decisions).** Entries `lo` and `hi`, every entry outside `lo..=hi` and every entry name are unchanged. For `k` from 1 to `d - 1`, the entry at `lo + k` takes:
 
 - `Rgb`: each channel, alpha included, `(c_lo * (d - k) + c_hi * k + d / 2) / d` in integer arithmetic (rounded half up; all operands non-negative).
 - `Hsl`: the endpoints are converted by `colour.hsl_of_rgb` (§3). Saturation and lightness are interpolated linearly with `t = k / d`. The hue goes the shorter way round the circle: with `h = (h_hi - h_lo)` reduced to `(-180, 180]` degrees, the hue is `h_lo + h * t` reduced to `[0, 360)`; a difference of exactly 180 goes in the increasing direction. When one endpoint has saturation 0 its hue is replaced by the other endpoint's hue, so a grey to colour gradient does not sweep through hues; when both have saturation 0 the hue is 0. The result is converted back by `colour.rgb_of_hsl`, with alpha interpolated as in `Rgb`.
@@ -343,8 +334,7 @@ expect := [envelopes_sent == 1, envelope == cmd:palette.gradient(from(PaletteInd
 
 ## 6. Palette presets (REQ-PXL-963)
 
-A preset is a palette of the project's palette library (`LibraryPalette`, `raster/palette.md` §6; `cmd:palette.library_create` saves one). The release notes add a pin icon and a reload
-button to the reference editor's preset list; in Eidovra the list is the library, so:
+A preset is a palette of the project's palette library (`LibraryPalette`, `raster/palette.md` §6; `cmd:palette.library_create` saves one). The preset list has a pin icon and a reload button; the list is the library, so:
 
 - **List.** `qry:palette.library` returns the library palettes in the order of §6.1, and the Presets list of `ui:control.palettes.presets` shows them, pinned ones first (the pin is a user preference,
   decision below).
@@ -352,7 +342,7 @@ button to the reference editor's preset list; in Eidovra the list is the library
 - **Pin.** The pin icon of a row toggles the id in the user preference `general.pinned_palette_presets` (a list of `pal_` ids, `part-d-preferences.md` §1.1) through `cmd:prefs.set`. A pin never changes the library or the
   project store, so it is not in any document and is not undone with the document. A pinned id that is no longer in the library is ignored by the list and is dropped by the next toggle.
 - **Reload.** The Reload button repeats `qry:palette.library` and redraws the list, so a library palette created by another session, an agent or a branch merge appears. It sends no command.
-- **Source of presets.** The reference editor's presets are palette files in a user folder, which Reload rescans. In Eidovra, presets are the project's palette library only (decided by the owner 2026-12-12 as recommended): palette files of a user folder are not part of presets, no folder grant and no directory-list effect exists for them, and Reload re-reads the library and nothing else. A palette file reaches the library through `cmd:palette.import` (a file the user picks) followed by `cmd:palette.library_create`.
+- **Source of presets.** Presets are the project's palette library only (decided by the owner 2026-12-12 as recommended): palette files of a user folder are not part of presets, no folder grant and no directory-list effect exists for them, and Reload re-reads the library and nothing else. A palette file reaches the library through `cmd:palette.import` (a file the user picks) followed by `cmd:palette.library_create`.
 
 ### qry:palette.library — List the library palettes
 
@@ -503,7 +493,7 @@ expect := [clipboard_line_count == 4, envelopes_sent == 0].
 
 ## 8. Palette view options (REQ-PXL-965)
 
-The reference editor's preferences page offers the option "Draw palette separation" (S-PREFS); the swatch size and the separation width are decisions (the Color Bar page is silent). The panel header of
+The option "Draw palette separation" (S-PREFS) is set in the preferences page; the swatch size and the separation width are decisions. The panel header of
 `ui:panel.palettes` has `ui:control.palettes.view_options`, a popup with two fields that write the user preferences of `part-d-preferences.md` §1.1:
 
 | Preference | Range | Default | Meaning |
@@ -562,7 +552,7 @@ expect := [envelope_keys == ["general.palette_swatch_size", "general.palette_sep
 
 ## 9. Colour pick from outside the sprite (REQ-PXL-966)
 
-The reference editor can pick a colour from the desktop with the eyedropper, including outside its own window (release notes of an early beta and of a point release). Reading the pixels of other applications is a
+Picking a colour from the desktop with the eyedropper, including outside the editor window, reads the pixels of other applications. That is a
 platform capability and a security matter: it needs a screen-capture permission on some systems, is impossible in a browser, and lets a program see what the user sees. The owner decided on 2026-12-12 (as recommended): the desktop source exists on native hosts only, on a user gesture, behind the preference `color.pick_desktop` (default off), never in the browser and never by an agent. The specification has two sources:
 
 - **`AppWindow` (the in-app fallback; specified and available on every host).** The pointer in the pick mode of `ui:control.colour.pick_screen` samples the last frame that Eidovra presented in its own window, so the

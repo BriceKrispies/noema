@@ -1,14 +1,9 @@
-# Parity gaps: Convolution Matrix with user matrices, adjustments and filters on Indexed sprites, quantisation of a palette range
+# Classic-editing gaps: Convolution Matrix with user matrices, adjustments and filters on Indexed sprites, quantisation of a palette range
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-907 to REQ-PXL-911 and TEST-PXL-906 to TEST-PXL-908. Decisions: ADR-1209 (supersedes ADR-0468 for the matrix list), ADR-1210 (supersedes ADR-0478 for `useRange`), ADR-1211 (supersedes ADR-0467).
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-907 to REQ-PXL-911 and TEST-PXL-906 to TEST-PXL-908. Decisions: ADR-1209 (supersedes ADR-0468 for the matrix list), ADR-1210 (supersedes ADR-0478 for `useRange`), ADR-1211 (supersedes ADR-0467).
 The commands are in the `image` namespace (contracts §9.1), owned by PXL. The adjustments, filters and the quantisation are in `color-image/adjustments.md`, `color-image/filters.md` and `color-image/convert-replace.md`; this file adds to them and does not restate them.
 
-Sources, fetched 2026-12-12. The reference editor's FX page (no address kept) lists the Convolution Matrix effect (F9) as a list of convolution-matrix filters and gives no way to load matrices; the reference command ConvolutionMatrix (no address kept) has the parameters `ui`, `channels`, `tiledMode` and
-`fromResource` (the name of a predefined matrix) and says that customised matrices are expected in future versions. The reference source shows a stock of named matrices that the dialog lists, a Reload button that reads the stock again, and a saved "Selected" name;
-the stock text (read 2026-12-12) defines one matrix per entry in a text line form `name width height centre-x centre-y { weights } divisor bias target`, where the divisor and the bias may be `auto` and the target is a subset of `rgba`. The reference therefore does load matrices from a text resource; the form is the one §2.3 parses.
-The reference command ColorQuantization (no address kept) has `ui`, `withAlpha`, `maxColors`, `useRange` ("replace current range", default false) and `algorithm`. The reference source of the colour-quantisation command shows that with `useRange` the quantised
-colours are written into the selected palette entries of a copy of the current palette, and without it a new palette is created. The reference source of the filters (read 2026-12-12) shows how filters treat Indexed sprites (§3).
-The reference pages (Adjustments and FX, no addresses kept) do not say which filters accept Indexed sprites. Where a rule below goes beyond what the source shows it is marked as an Eidovra decision.
+Where a rule below is not fixed elsewhere, it is marked as an Eidovra decision.
 
 ## 1. Identifiers defined here
 
@@ -90,7 +85,7 @@ out  = clamp_0_255( round_half_even(s / d) )              (alpha: no bias)
 
 `round_half_even(s / d)` is the exact rational `s / d` rounded to the nearest integer with ties to the even integer, for either sign of `d`. A position outside the stored bounds of the cel reads 0 in every channel. The working region is the stored bounds `B` of the cel extended by the reach of the matrix:
 `width − 1 − cx` on the left, `cx` on the right, `height − 1 − cy` above and `cy` below (for a 3 by 3 matrix with its centre in the middle that is 1 on every side, the growth of `filters.md` §4.2); the stored bounds of the cel become that region. The zeroing rule of `filters.md` §4.2 and the mask clip apply unchanged.
-The rules of `Auto` follow the reference's `auto` (the sum of the weights as the divisor) with Eidovra's guard against a zero sum: a divisor of 0 is never used, and a zero-sum matrix gets the bias 128, as the Emboss preset does, so that its result stays visible (Eidovra decision, the reference pages being silent on the zero case).
+The rules of `Auto` take the sum of the weights as the divisor, with Eidovra's guard against a zero sum: a divisor of 0 is never used, and a zero-sum matrix gets the bias 128, as the Emboss preset does, so that its result stays visible (Eidovra decision).
 The five presets of `filters.md` §4.1 are the matrices of width 3, height 3, centre `(1, 1)`, `Value(d)` and `Value(offset)` of their table, so `cmd:image.convolution` with a preset and `cmd:image.convolution_matrix` with that matrix give the same result (AC-PXL-907.2). The transparent-neighbour renormalisation of the reference filter
 (a neighbour of alpha 0 does not count in the divisor) is not applied: Eidovra reads outside and transparent pixels as 0 and applies the zeroing rule, as for the presets (ADR-0468 item 1 stands).
 
@@ -120,7 +115,7 @@ and sets the matrix's `target` (the letter `a` selects alpha; for Grayscale `r`,
 
 ## 3. Adjustments and filters on Indexed sprites (supersedes ADR-0467)
 
-The reference editor applies its colour adjustments and filters to Indexed sprites (the source of each filter has an indexed path). Eidovra does the same, with these rules. In them, `colour(p)` is `indexed_to_rgba` of the pixel `p` (`raster/colour-modes.md` §8.3), the transparent index having alpha 0, and
+Colour adjustments and filters apply to Indexed sprites under these rules. In them, `colour(p)` is `indexed_to_rgba` of the pixel `p` (`raster/colour-modes.md` §8.3), the transparent index having alpha 0, and
 `to_index(c, p)` is the result of RAS's Rgba to Indexed rule (`colour-modes.md` §8.7: alpha below 128 gives the transparent index; else an exact RGBA match, lowest index; else the nearest entry by §8.5) with one addition of Eidovra's: when `c` equals `colour(p)` exactly, the result is `p` itself, so a neutral setting is the identity even when
 the palette holds duplicate colours.
 
@@ -132,7 +127,7 @@ made to the palette; the colour-curve source shows a pixel path only, and Eidovr
 - The entries changed are `entries` when it is `Some` (strictly increasing indices, each below the palette length, else `err:image.index_out_of_range`; an empty or non-increasing list is `err:image.invalid_parameter`), otherwise every entry of the palette.
 - Each changed entry becomes the result of the command's per-pixel rule (`adjustments.md` §4 to §6) applied to the entry's RGBA colour with the selected channels. The palette length and every index of every cel are unchanged. The change is RAS `palette.edit` of each entry (`raster/palette.md` §6.5), which never moves an index.
 - `scope` is not read: no cel is written, so the lock, paintable and derived checks of the decision table do not apply (`image.indexed_palette_mode`). The receipt is a `ScopeReceipt` with `changed_pixels` 0 and `skipped_cels` 0. The change is one history entry that restores the palette on undo.
-- With `entries` the palette form is the way to adjust a range of the palette, as the colour bar's selection does in the reference editor.
+- With `entries` the palette form is the way to adjust a range of the palette.
 
 `cmd:image.invert`, convolution, despeckle, outline and replace colour have no palette form (the reference invert and median filters read the palette and write pixels only).
 
@@ -157,7 +152,7 @@ For invert the index form is `255 − i` clamped to the palette length; for a cu
 1. The input is the composite of the sprite as in §4.2 and §4.3 there. The number of colours produced is `k = min(max_colors, entries.len())`; the method (Octree, Rgb5a3 or Default) and its palette order are those of `convert-replace.md` §4.2 and §4.3 with `max_colors = k`, except that no entry is reserved for transparency: pixels of alpha below 128
    are left out of the octree, so `with_alpha` true with `max_colors` 1 is allowed in this form.
 2. The produced colours are written, in palette order, to `entries[0], entries[1], ...`. An entry of `entries` beyond the `k` produced colours keeps its colour. Entries not in `entries` are unchanged. This is the reference's replacement of the selected indices of a copy of the current palette by the quantised colours.
-3. The palette length, the colour mode and every pixel are unchanged. No conversion or remapping happens (`options` is not read): for an Indexed sprite the appearance changes with the palette, as in the reference editor.
+3. The palette length, the colour mode and every pixel are unchanged. No conversion or remapping happens (`options` is not read): for an Indexed sprite the appearance changes with the palette.
 4. The change is one history entry that restores the palette on undo. Errors: an empty or non-increasing list is `err:image.invalid_parameter`; an entry not below the palette length is `err:image.index_out_of_range`; the derived-layer check does not apply (no cel is written).
 
 ## 5. Requirements and criteria
@@ -177,7 +172,7 @@ For invert the index form is `255 − i` clamped to the palette length; for a cu
 - **Result:** `ImageReceipt::Scope(ScopeReceipt)` (`CommandReceipt::Image`).
 - **Errors:** err:image.target_not_found, err:image.layer_locked, err:image.layer_not_paintable, err:image.derived_layer, err:image.invalid_matrix, err:image.invalid_parameter, err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > FX > Convolution Matrix (F9 in the reference documentation), the dialog's matrix editor and the Load Matrices action (the UI rows are requested from the UI owner); MCP tool `image_convolution_matrix`; CLI `eidovra image convolve-matrix`.
+- **Surfaces:** Edit > FX > Convolution Matrix (F9), the dialog's matrix editor and the Load Matrices action (the UI rows are requested from the UI owner); MCP tool `image_convolution_matrix`; CLI `eidovra image convolve-matrix`.
 
 **Decision table.**
 

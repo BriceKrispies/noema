@@ -1,9 +1,8 @@
-# Parity gaps: frame navigation by tag, Duplicate View, Full Screen Preview, selection files and the script debugger
+# Classic-editing gaps: frame navigation by tag, Duplicate View, Full Screen Preview, selection files and the script debugger
 
-Owner: PXL (area PXL, parity gap files); the menu rows and the window behaviour are rendered by UI. Identifiers: REQ-PXL-1071 to REQ-PXL-1075 and TEST-PXL-1071 to TEST-PXL-1075. Decision: ADR-1251.
-These behaviours were found by comparing the reference editor's menu definitions and commands with the spec (WG-6836 sweep); none had a spec row.
+Owner: PXL (area PXL, classic-editing gap files); the menu rows and the window behaviour are rendered by UI. Identifiers: REQ-PXL-1071 to REQ-PXL-1075 and TEST-PXL-1071 to TEST-PXL-1075. Decision: ADR-1251.
 
-Sources, read 2026-12-12 from the reference editor's source code: its menu definitions and default chords, its string table, and the commands for go-to-frame, duplicate view, fullscreen preview and the mask files, and the Debugger strings. The official pages do not describe them; the behaviour is read from the source and described here in other words.
+
 
 ## 1. Identifiers defined here
 

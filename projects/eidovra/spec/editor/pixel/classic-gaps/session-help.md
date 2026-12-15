@@ -1,13 +1,10 @@
-# Parity gaps: reopening closed documents, Open Recent, crash recovery list, Help entries, full reset
+# Classic-editing gaps: reopening closed documents, Open Recent, crash recovery list, Help entries, full reset
 
-Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-800 to REQ-PXL-806 and TEST-PXL-800 to TEST-PXL-806. Decisions: ADR-1150.
+Owner: PXL (area PXL, classic-editing gap files). Identifiers: REQ-PXL-800 to REQ-PXL-806 and TEST-PXL-800 to TEST-PXL-806. Decisions: ADR-1150.
 The file `index.md` of this directory lists every gap file and the matrix rows they close. Contracts: §3 (session layer), §8 (time), §9.1
 (`sprite` is an PXL namespace; `document`, `autosave` and `project` are PER's; `prefs` and `ui` are UI's).
 
-Sources, all fetched 2026-12-07: the reference Data Recovery page (no address kept) states that File > Open Recent >
-Reopen Closed File (Ctrl+Shift+T) reopens a closed sprite, that closed sprites are kept in memory for 15 minutes by default (Edit > Preferences > Files),
-that the Home tab shows a Recover Files button after an unexpected close, and that a session item is recovered by double-click or by Recover Sprite.
-The reference Reset Preferences page (no address kept) says to close the application and delete every file in the folder of its configuration file. Where a page is silent the decision is Eidovra's and is marked.
+The decisions below are Eidovra's and are marked.
 
 ## 1. Identifiers defined here
 
@@ -282,7 +279,7 @@ Recovery is `cmd:autosave.recover` (`persistence/autosave-recovery.md` §4, REQ-
 - **Verification:** property
 - **Class:** exact
 
-The commands that list the sessions (`cmd:autosave.probe`, `qry:autosave.recoverable`) and recover one (`cmd:autosave.recover`) are PER's, and the panel that shows the list is `ui:panel.recovery` (UI). This area states the behaviour above. The retention of the reference editor's "edited sprite data kept for 1 week" has no
+The commands that list the sessions (`cmd:autosave.probe`, `qry:autosave.recoverable`) and recover one (`cmd:autosave.recover`) are PER's, and the panel that shows the list is `ui:panel.recovery` (UI). This area states the behaviour above. The one-week retention of unsaved edited sprite data has no
 Eidovra counterpart: committed batches stay in the project store without a time limit (ADR-1150).
 
 ```formal
@@ -298,7 +295,7 @@ evidence := sampled(gen.RecoveryStore, 200).
 
 ### REQ-PXL-805 — Help menu entries
 
-- **Statement:** Each Help entry of the reference documentation is either mapped to an Eidovra Help row that opens a stated target, or refused with a stated reason, as the table of §4 states; no Help entry is left undecided.
+- **Statement:** Each Help entry of the Help menu is either mapped to an Eidovra Help row that opens a stated target, or refused with a stated reason, as the table of §4 states; no Help entry is left undecided.
 - **Priority:** must
 
 #### AC-PXL-805.1 — Complete Help table
@@ -336,10 +333,10 @@ evidence := sampled(gen.PreferenceState, 200).
 
 ## 4. Help entries
 
-The reference editor's Help entries come from the documentation index and the Data Recovery, Reset Preferences and Troubleshooting pages. Eidovra rows are in
+The Eidovra rows are in
 `frontend/application-shell/menus-tools-window-settings-help.md`.
 
-| Reference entry | Status | Eidovra row or reason |
+| Help entry | Status | Eidovra row or reason |
 |---|---|---|
 | Documentation | mapped | `ui:menu.help.documentation` |
 | Quick Reference | refused | Eidovra's shortcut list is `ui:menu.help.keyboard`, generated from the live keymap; a separate static reference would duplicate it and drift |
@@ -349,8 +346,8 @@ The reference editor's Help entries come from the documentation index and the Da
 | Known Issues | mapped | `ui:menu.help.changelog` (known issues are part of the release notes) |
 | Bug Report | mapped | `ui:menu.help.report_issue` |
 | Troubleshooting | mapped | `ui:menu.help.show_log` (the diagnostics log panel is the troubleshooting aid) |
-| Data Recovery | refused | The reference page is replaced by the in-application recovery list of REQ-PXL-803 and REQ-PXL-804; no external link is added |
-| Reset Preferences | mapped | `ui:menu.settings.reset_preferences` (REQ-PXL-806); differs from the reference editor, which asks the user to delete the configuration folder by hand with the application closed |
+| Data Recovery | refused | The entry is replaced by the in-application recovery list of REQ-PXL-803 and REQ-PXL-804; no external link is added |
+| Reset Preferences | mapped | `ui:menu.settings.reset_preferences` (REQ-PXL-806) |
 
 ## 5. Tests
 
