@@ -118,6 +118,12 @@ def main : IO UInt32 := do
     check failures "equal trees give an identical store" (allD == allA)
     check failures "the census lists the case-only rename and the non-ASCII path"
       ((allA.any (·.endsWith ":foo.txt")) && (allA.any (·.endsWith ":é.txt")) && !(allA.any (·.endsWith ":Foo.txt")))
+    -- a project inside the repository (WG-7063): ingested by its directory, named and rooted as its own repository
+    let e := tmp / "e.db"
+    discard <| ingest e (repo / "other") c1
+    let [allE] ← idsMany e ["all"] | throw (IO.userError "listing of E")
+    check failures "a project directory inside a repository is ingested as a subtree named for the project"
+      (allE.any (·.contains "source:other:") && allE.any (·.endsWith ":m.txt") && !(allE.any (·.endsWith ":other/m.txt")))
   catch e =>
     failures.modify (·.push e.toString)
     IO.eprintln s!"FAIL {e}"

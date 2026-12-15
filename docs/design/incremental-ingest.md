@@ -33,6 +33,14 @@ The fix is in the design, not in more detectors:
   the tree, and it is recorded in the revision's metadata (author, message) and nowhere in the snapshot. Bytes are git
   blobs read by Noema's own reader (`Noema.Git`, WG-6554): no git process, no working tree, no ref and no `.gitattributes`
   are read, ever. The repository name is the directory name of the root given on the command line (one-way choice 4).
+  **A project inside a larger repository** (WG-7063): when the directory given to `ingest` (or `ingest --plan/--verify`)
+  is not itself a repository, Noema walks up to the nearest enclosing directory that is one and ingests the given
+  directory as a subtree of it, exactly as if `--path <relative path>` had been given on that repository (an explicit
+  `--path` is appended below it). The repository name is then the project directory's own name, not the enclosing
+  repository's, so source ids (`source:<repo>:<mode>:<blob>:<path>`, path relative to the project), censuses and every
+  later stage match what the same tree produced when it was a repository of its own. Only the tree key and root differ
+  (`<tree>:<project path>`), as for any subtree. Only committed content is read, as always. A directory with no
+  repository above it is refused with "no .git directory".
 - `K` is the toolchain: the identity of the ingest executable (the SHA-256 of its bytes, which covers the core, every
   plugin compiled into it and their claimer order), plus the identity of every external tool and external input store a
   step uses (declared by that step and read like any other input, see "The step interface"). `K` also fixes every

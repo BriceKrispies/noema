@@ -35,10 +35,36 @@ def withRepo {α : Type} (root : System.FilePath) (x : Source IO → Noema.Git.R
   let src ← GitDir.openRepo root
   GitDir.run (x src)
 
-/-- Resolve a revision and optional subtree of a repository root (read only). -/
+/-- Whether `dir` is itself a repository (a `.git` entry, or a bare repository / git directory). -/
+def isRepoRoot (dir : System.FilePath) : IO Bool := do
+  pure ((← (dir / ".git").pathExists) || ((← (dir / "objects").pathExists) && (← (dir / "HEAD").pathExists)))
+
+/-- The repository enclosing `dir` and `dir`'s path inside it (empty when `dir` is the repository root), found by
+walking up from `dir` to the nearest directory that is a repository (WG-7063). `none` when no directory above is one. -/
+def enclosingRepo (dir : System.FilePath) : IO (Option (System.FilePath × String)) := do
+  let abs ← IO.FS.realPath dir
+  let mut cur := abs
+  let mut below : List String := []
+  for _ in [0:64] do
+    if ← isRepoRoot cur then return some (cur, "/".intercalate below)
+    let some parent := cur.parent | return none
+    below := (cur.fileName.getD "") :: below
+    cur := parent
+  pure none
+
+/-- Resolve a revision and optional subtree of a repository root (read only). A `root` that is not itself a repository
+but lies inside one is a project subtree of it: the target is that repository with the project's path below it
+prefixed to `path`, and the repository name stays the project directory's name, so a project ingested from inside a
+larger repository is named, and its files are identified, as they were when it was a repository of its own. -/
 def resolve (root : System.FilePath) (rev path : String) : IO Target := do
+  let (root, path, repo) ← do
+    if ← isRepoRoot root then pure (root, path, root.fileName.getD "repo")
+    else match ← enclosingRepo root with
+      | some (r, below) =>
+        let full := if below.isEmpty then path else if path.isEmpty then below else below ++ "/" ++ path
+        pure (r, full, (← IO.FS.realPath root).fileName.getD "repo")
+      | none => pure (root, path, root.fileName.getD "repo")
   let sha ← withRepo root fun src => resolveCommit src rev
-  let repo := root.fileName.getD "repo"
   let key := if path.isEmpty then sha else s!"{sha}:{path}"
   pure { root, repo, commit := sha, key, path }
 

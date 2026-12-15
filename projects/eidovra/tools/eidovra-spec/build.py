@@ -3,6 +3,8 @@
 
 Stages, all through Noema's own tooling/API (no direct store edits):
   1. ingest the Eidovra repository tree into the store (Layer-1 sources+census)
+     (the project directory may lie inside a larger repository: noema ingests it as a subtree named for the
+     project, so ids and paths are project-relative; only committed content is read, WG-7063)
   2. semantic-export the specification with its own specval parser
   3. load the export as typed objects (notes, type ADTs, cmdschema) by txn.commit
   4. author the palette/sprite.create slice and run its agreement checks
