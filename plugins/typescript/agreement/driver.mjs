@@ -22,7 +22,9 @@
 // hostfn:<hex name> (a host handle) | prom:v | rej:v. A case may end with `host:a|a|...`: the host's answers to the
 // requests the run makes, in order (WG-6643): a value (`prom:` resolves, `rej:` rejects), `thr:v` (the host throws `v`) or
 // `cb:<i>(v,...)` (the host calls the request's argument `i` back with the values; the program's result is a request of its
-// own, `[ret,v]` or `[thrown,v]`, and the next answer continues the first request).
+// own, `[ret,v]` or `[thrown,v]`, and the next answer continues the first request). A case with a `turns` field
+// supplies all external turns from this tape. When its result is still pending after the native microtasks, the driver
+// requests `[promiseWait]`. Its `event:<k>(v,...)` answer calls the function previously logged as `fn:<k>`.
 // Output: a value, `throw:<hex name>:<hex message>` (`throw:value:<v>` for a thrown non-error); a promise result is
 // awaited; `nohost` when the answers run out. After a tab, the host log: the requests made, `;`-separated, each
 // `[op,operand,...]` (see `TypeScriptPlugin.JsHost`), a function of the program written `fn:<k>` by first appearance.
@@ -88,6 +90,7 @@ const HOSTFN = Symbol("hostfn");
 const handleNames = new WeakMap();
 class Thrown { constructor(value) { this.value = value; } }
 class Callback { constructor(index, args) { this.index = index; this.args = args; } }
+class HostEvent { constructor(id, args) { this.id = id; this.args = args; } }
 class NewAnswer { constructor(index, args) { this.index = index; this.args = args; } }
 class CallAnswer { constructor(target, method, args) { this.target = target; this.method = method; this.args = args; } }
 // the instances of classes that extend a host class, with the handle each holds (WG-6643)
@@ -124,6 +127,7 @@ function request(op, parts, args = []) {
   for (;;) {
     if (answers.length === 0) { exhausted = true; throw new NoHost("nohost"); }
     const a = answers.shift();
+    if ((a instanceof HostEvent) !== (op === "promiseWait")) throw new Error("expected host event only at promiseWait");
     if (a instanceof Callback || a instanceof NewAnswer || a instanceof CallAnswer) {
       let rep;
       try {
@@ -142,6 +146,31 @@ function request(op, parts, args = []) {
     if (a instanceof Thrown) throw a.value;
     return a;
   }
+}
+
+// A recorded event runs on a fresh turn, after all native promise reactions from the preceding turn.
+// A host callback may resolve, reject, or leave the promise pending until another recorded turn.
+async function observeTurns(promise) {
+  let done = false;
+  promise.then(() => { done = true; }, () => { done = true; });
+  while (!done) {
+    await settle();
+    if (done) break;
+    const event = request("promiseWait", []);
+    const registration = [...fnIds].find(([, id]) => id === event.id);
+    if (registration === undefined) throw new Error("event names an unregistered callback");
+    let op = "ret", result;
+    try {
+      const [callback] = registration;
+      result = callback(...event.args);
+    } catch (error) {
+      if (error instanceof NoHost) throw error;
+      op = "thrown";
+      result = error;
+    }
+    request(op, [result]);
+  }
+  return promise;
 }
 
 // The recorded-elements operation behind a handle's `Symbol.iterator` (`[iter, h]`, answered as an array value whose
@@ -301,6 +330,13 @@ function parseAt(s, i) {
     const index = Number(s.slice(i + 3, open));
     const [xs, k] = items(")", (j) => parseAt(s, j), open + 1);
     return [new Callback(index, xs), k];
+  }
+  if (s.startsWith("event:", i)) {
+    const open = s.indexOf("(", i);
+    const id = s.slice(i + 6, open);
+    if (!/^[1-9]\d*$/.test(id)) throw new Error("invalid host event ID");
+    const [xs, k] = items(")", (j) => parseAt(s, j), open + 1);
+    return [new HostEvent(Number(id), xs), k];
   }
   if (s.startsWith("rej:", i)) {
     const [v, k] = parseAt(s, i + 4);
@@ -481,14 +517,17 @@ function importMapOf(projectDir) {
   return map;
 }
 
-function instrumentTree(dir, map, hostMods) {
+function instrumentTree(dir, map, hostMods, prefix = "") {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) instrumentTree(path, map, hostMods);
+    if (entry.isDirectory()) instrumentTree(path, map, hostMods, prefix + entry.name + "/");
     else if (entry.name.endsWith(".js")) {
       const text = readFileSync(path, "utf8").replace(/(\bfrom\s*|\bimport\s*)(["'])([^"'.\/][^"']*)\2/g, (whole, lead, q, spec) =>
         hostMods.has(spec) ? lead + q + hostMods.get(spec) + q : spec in map ? lead + q + map[spec] + q : whole);
-      writeFileSync(path, instrumentModule(text));
+      // Let Node evaluate each import.meta.url read at the original expression.
+      const loader = text.includes("import.meta") ?
+        'globalThis[Symbol.for("noema.moduleURL")](import.meta, ' + JSON.stringify(prefix + entry.name) + ');\n' : "";
+      writeFileSync(path, loader + instrumentModule(text));
     }
   }
 }
@@ -520,6 +559,9 @@ if (mode === "instrument") {
 } else if (mode === "call") {
   boundary = readBoundary(process.argv[5]).globals;
   globalThis[Symbol.for("noema.host")] = handle;
+  globalThis[Symbol.for("noema.moduleURL")] = (meta, path) => {
+    Object.defineProperty(meta, "url", { configurable: true, enumerable: true, get: () => request("moduleURL", [path]) });
+  };
   // every module of a case's graph carries the case in its URL, so each case evaluates its modules afresh
   registerHooks({
     resolve(spec, context, nextResolve) {
@@ -545,7 +587,8 @@ if (mode === "instrument") {
     caseNo += 1;
     caseTag = String(caseNo);
     const hostField = rest.find((f) => f.startsWith("host:"));
-    const argFields = rest.filter((f) => !f.startsWith("host:"));
+    const turns = rest.includes("turns");
+    const argFields = rest.filter((f) => f !== "turns" && !f.startsWith("host:"));
     const as = [];
     if (hostField) {
       let s = hostField.slice(5);
@@ -572,7 +615,7 @@ if (mode === "instrument") {
       const target = key.startsWith("lib:") ? LIB[key.slice(4)] : await resolve(first, isNew ? key.slice(4) : key);
       inCall = true;
       let r = isNew ? new target(...argFields.map(parseArg)) : target(...argFields.map(parseArg));
-      if (r instanceof Promise) r = await r;
+      if (r instanceof Promise) r = turns ? await observeTurns(r) : await r;
       res = render(r);
     } catch (e) {
       res = renderThrow(e);

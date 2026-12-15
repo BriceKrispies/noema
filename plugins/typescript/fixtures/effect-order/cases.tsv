@@ -1,0 +1,7 @@
+t01	src/order.ts:quote	bool:0
+t02	src/order.ts:quote	bool:1
+t03	src/order.ts:assignDays	bool:0
+t04	src/order.ts:assignDays	bool:1
+t05	src/order.ts:capturedMethod
+t06	src/order.ts:factoryMethod
+t07	src/order.ts:convert	str:0033002c00310031002c0032

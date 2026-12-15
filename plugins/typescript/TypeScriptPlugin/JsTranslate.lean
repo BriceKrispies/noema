@@ -569,13 +569,13 @@ def shorthandTargets (t : Tree) (lhs : NodeRec) : List Nat :=
     else none
 
 /-- The symbols assigned (or mutated through a method) within a node. -/
-def assignedIn (t : Tree) (id : Nat) : List Nat :=
+def assignedIn (t : Tree) (id : Nat) (includeVarInit : Bool := true) : List Nat :=
   (descendants t id).flatMap fun n =>
     match n.kind with
     | "VariableDeclaration" =>
       -- a `var` declaration assigns its hoisted binding (the names of a `var` list are carried by the loops that contain it)
       (match t.node? n.parent with
-      | some dl => if dl.flags % 4 == 0 then (valueKids t n.id).take 1 |>.filter (fun x => x.kind == "Identifier") |>.map (·.sym) else []
+      | some dl => if includeVarInit && dl.flags % 4 == 0 then (valueKids t n.id).take 1 |>.filter (fun x => x.kind == "Identifier") |>.map (·.sym) else []
       | none => [])
     | "BinaryExpression" =>
       match t.children n.id with
@@ -685,6 +685,13 @@ def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
         else some (c.t.implOf d)
       | none => none
   | none => none
+
+/-- The checker also resolves a method on an object returned by a factory.
+Follow its symbol to the actual object member, independent of the receiver's spelling. -/
+def declaredObjectMethod (c : Ctx) (m : NodeRec) : Bool :=
+  m.sym != 0 && (declOf c m).any fun d =>
+    (d.kind == "MethodDeclaration" || d.kind == "PropertyAssignment") &&
+    (c.t.node? d.parent).any (·.kind == "ObjectLiteralExpression")
 
 /-- The callee entry of a declaration node, recorded as looked up (`Reads`, WG-6741). -/
 def calleeR (c : Ctx) (k : Nat) : TM (Option Callee) := do
@@ -856,12 +863,19 @@ def hostishF : Nat → Ctx → Env → NodeRec → Bool
 /-- Whether an expression may evaluate to a handle (see above). -/
 def hostish (c : Ctx) (env : Env) (n : NodeRec) : Bool := hostishF 64 c env n
 
+/-- Only the URL property of import.meta is supplied by this loader. -/
+def moduleUrlRead (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "PropertyAccessExpression" && match t.children n.id with
+  | [o, m] => o.kind == "MetaProperty" && t.nameOf m == "url" &&
+      (t.children o.id).any (fun k => t.nameOf k == "meta")
+  | _ => false
+
 /-- Whether a node is an access across the boundary that needs a request: a read of a host global variable, a member
 access, call or construction on a hostish operand. A constant handle is not one. -/
 def isHostNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   match n.kind with
   | "Identifier" => hostGlobal? c env n == some .var
-  | "PropertyAccessExpression" => (hostNsMember? c env n).isNone && hostish c env n
+  | "PropertyAccessExpression" => moduleUrlRead c.t n || ((hostNsMember? c env n).isNone && hostish c env n)
   | "CallExpression" =>
     clockNowNode c.t n ||
     (match valueKids c.t n.id with
@@ -1390,6 +1404,12 @@ def heapCallee (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
       ((declOf c callee).bind fun d => c.callees.get? d.id).any (·.heap)
   | [] => false
 
+/-- The built-in constructor, excluding shadowed names and project declarations. -/
+def isPromiseNew (t : Tree) (env : Env) (n : NodeRec) : Bool :=
+  n.kind == "NewExpression" && (match valueKids t n.id with
+    | callee :: _ => isAmbient t callee && (lookupVar env callee.sym).isNone && t.symName callee.sym == "Promise"
+    | [] => false)
+
 /-- `Promise.resolve(...)` of the built-in `Promise` (WG-6752): a call that reads the heap (the `then` of an object), so it is
 an effect of a function that threads the heap, translated through `callExpr` (`js.heap.promiseResolve`). -/
 def isPromiseResolve (t : Tree) (env : Env) (n : NodeRec) : Bool :=
@@ -1480,7 +1500,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | "BinaryExpression" => (valueKids t n.id).any (fun x => x.kind == "InKeyword")
   | "Identifier" => (funRefDecl c n).isSome || (tdzName c n).isSome
   | "NewExpression" =>
-    builtinNewAny t n ||
+    builtinNewAny t n || isPromiseNew t env n ||
     match valueKids t n.id with
     | callee :: _ =>
       (classOfIdent c env callee).isSome ||
@@ -1652,6 +1672,23 @@ def mayThrowCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
          | _ => false)
      | [] => false)
 
+/-- Ambient conversion functions used as map callbacks ignore the index and array. -/
+def conversionMap (t : Tree) (env : Env) (n : NodeRec) : Bool :=
+  match valueKids t n.id with
+  | [callee, f] => callee.kind == "PropertyAccessExpression" &&
+      (t.children callee.id).any (fun m => t.nameOf m == "map") &&
+      isAmbient t f && (lookupVar env f.sym).isNone && ["Number", "String", "Boolean"].contains (t.symName f.sym)
+  | _ => false
+
+/-- `Math.min.apply(null, xs)` and `Math.max.apply(null, xs)` use the same ordered
+numeric fold as spreading an array into the corresponding intrinsic. -/
+def appliedExtremum (t : Tree) (env : Env) (o : NodeRec) : Option String := do
+  guard (o.kind == "PropertyAccessExpression")
+  let [math, fn] := t.children o.id | none
+  guard (isAmbient t math && t.symName math.sym == "Math" && (lookupVar env math.sym).isNone)
+  guard (["min", "max"].contains (t.nameOf fn))
+  return t.nameOf fn
+
 /-- A call `a.findLast(f)` of an array (through its type-only wrappers): a pure library fold, not an effect. -/
 def isArrayFindLast (c : Ctx) (n : NodeRec) : Bool :=
   let t := c.t
@@ -1676,6 +1713,21 @@ def isArrayFindPure (c : Ctx) (_env : Env) (n : NodeRec) : Bool :=
           | [o, m] => t.nameOf m == "find" && recvIsArray c o && inlineCb c f
           | _ => false)
      | _ => false)
+
+/-- An identifier bound to a local `const`/`let`/`var` whose initializer is an object literal. -/
+def objLitBound (c : Ctx) (o : NodeRec) : Bool :=
+  o.kind == "Identifier" && o.sym != 0 &&
+    (declOf c o).any fun d => d.kind == "VariableDeclaration" &&
+      (valueKids c.t d.id).any fun v =>
+        v.kind == "ObjectLiteralExpression" ||
+          -- a proxy (WG-6642): its reads and calls run traps, which only an effect position threads
+          (builtinNewAny c.t v && (match valueKids c.t v.id with | callee :: _ => c.t.symName callee.sym == "Proxy" | [] => false))
+
+/-- Resolve program methods uniformly when deciding how to sequence the operands
+and when invoking the property. An imported variable resolves to its declaration. -/
+def programMethod (c : Ctx) (o m : NodeRec) (key : String) : Bool :=
+  (c.heap && (objLitBound c o || declaredObjectMethod c m) && !builtinMethodNames.contains key) ||
+    ifaceMethod c o key || c.cls.hasMember .method key
 
 /-- Whether `callEff` refuses a call by construction (its callee is not a method of the program, a listed array method,
 a call of a function of the program that does not thread the heap, or a function value under `pure`). Such a call is
@@ -1707,8 +1759,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
               && !recvClassObj c o then false
           else if ["pop", "shift", "unshift"].contains key && recvIsArray c o then false
           else if builtinMethodNames.contains key && !recvClassObj c o then true
-          else if ifaceMethod c o key then false
-          else !c.cls.hasMember .method key
+          else !programMethod c o m key
       | _ => true
     else if callee.kind == "Identifier" then
       match (declOf c callee).bind (fun d => c.callees.get? d.id) with
@@ -1800,15 +1851,6 @@ def incKind (t : Tree) (n : NodeRec) : Option Bool :=
     if opUnit == unit43 then some true else if opUnit == unit45 then some false else none
   else none
 
-/-- An identifier bound to a local `const`/`let`/`var` whose initializer is an object literal. -/
-def objLitBound (c : Ctx) (o : NodeRec) : Bool :=
-  o.kind == "Identifier" && o.sym != 0 &&
-    (declOf c o).any fun d => d.kind == "VariableDeclaration" &&
-      (valueKids c.t d.id).any fun v =>
-        v.kind == "ObjectLiteralExpression" ||
-          -- a proxy (WG-6642): its reads and calls run traps, which only an effect position threads
-          (builtinNewAny c.t v && (match valueKids c.t v.id with | callee :: _ => c.t.symName callee.sym == "Proxy" | [] => false))
-
 /-- An element read `o[k]` of a local bound to a proxy (see `objLitBound`): the `get` trap runs with the heap threaded. -/
 def isProxyElemRead (c : Ctx) (n : NodeRec) : Bool :=
   n.kind == "ElementAccessExpression" && (match c.t.children n.id with
@@ -1847,7 +1889,7 @@ def jsonCallAny (c : Ctx) (n : NodeRec) : Bool :=
 def isObjMethodCall (c : Ctx) (n : NodeRec) : Bool :=
   n.kind == "CallExpression" && (match c.t.children n.id with
     | callee :: _ => callee.kind == "PropertyAccessExpression" && (match c.t.children callee.id with
-        | [o, m] => objLitBound c o && !builtinMethodNames.contains (c.t.nameOf m)
+        | [o, m] => (objLitBound c o || declaredObjectMethod c m) && !builtinMethodNames.contains (c.t.nameOf m)
         | _ => false)
     | [] => false)
 
@@ -1881,12 +1923,11 @@ def awaitNodeF : Nat → Tree → Nat → Bool
 
 /-- The body of `needsEff` for a node that is not yet bound at its slot: an effect of a function that threads the heap, a node
 that may throw (in any function; a function with none keeps its definition), an assignment, an `await`, a host access. -/
-def needsEffNode (c : Ctx) (env : Env) (id : Nat) (own : Bool) : Bool :=
+def needsEffNode (c : Ctx) (env : Env) (id : Nat) : Bool :=
   match c.t.node? id with
   | some n =>
     -- an assignment or an `await` among the subexpressions is an effect, sequenced in evaluation order (ECMA-262 13.15, 15.8);
-    -- `own`: the node itself being an `await` counts
-    (own && awaitNodeF 16 c.t id) || isAssignNode c.t n || (evalDescendants c.t id).any (fun d => isAssignNode c.t d || d.kind == "AwaitExpression") ||
+    awaitNodeF 16 c.t id || isAssignNode c.t n || (evalDescendants c.t id).any (fun d => isAssignNode c.t d || d.kind == "AwaitExpression") ||
     (c.heap && (isEffNode c env n || (descendants c.t id).any (isEffNode c env))) ||
       -- the comma operator sequences its left operand (an assignment or an increment) before its right one
       (isCommaNode c.t n || (descendants c.t id).any (isCommaNode c.t)) ||
@@ -1907,26 +1948,18 @@ def needsEffNode (c : Ctx) (env : Env) (id : Nat) (own : Bool) : Bool :=
 
 /-- `needsEffNode` with the `?.` tokens below the node hidden: an optional chain tests its receiver at each `?.`, and the
 node is classified as the accesses and calls it holds, which is what its translation (split at each `?.`) evaluates. -/
-def needsEffNodeQ (c : Ctx) (env : Env) (id : Nat) (own : Bool) : Bool :=
+def needsEffNodeQ (c : Ctx) (env : Env) (id : Nat) : Bool :=
   let qs := (descendants c.t id).filter (·.kind == "QuestionDotToken")
-  if qs.isEmpty then needsEffNode c env id own
-  else needsEffNode { c with t := qs.foldl (fun t q => t.hideQDot q.parent) c.t } env id own
+  if qs.isEmpty then needsEffNode c env id
+  else needsEffNode { c with t := qs.foldl (fun t q => t.hideQDot q.parent) c.t } env id
 
 /-- Whether an expression must be sequenced with its effects and thrown completions: a heap effect of a function that
 threads the heap, or a node that may throw (in any function; a function with none keeps its definition). -/
 def needsEff (c : Ctx) (env : Env) (id : Nat) : Bool :=
   match c.t.node? id with
   -- an operand already evaluated and bound at its slot has no effect left to sequence
-  | some _ => if (lookupVar env (preSlot id)).isSome then false else needsEffNodeQ c env id true
+  | some _ => if (lookupVar env (preSlot id)).isSome then false else needsEffNodeQ c env id
   | none => false
-
-/-- `needsEff` without the node itself being an `await`: the positions that translate a leading `await` of a call directly
-(a declaration's value, a `return`, an expression statement). -/
-def needsEffS (c : Ctx) (env : Env) (id : Nat) : Bool :=
-  match c.t.node? id with
-  | some _ => if (lookupVar env (preSlot id)).isSome then false else needsEffNodeQ c env id false
-  | none => false
-
 
 /-- The operands to bind ahead of their node, in order: every operand up to the last one that needs sequencing. An operand
 evaluated after an effect must see its result, one evaluated before it must not (ECMA-262 evaluation order is left to
@@ -2010,7 +2043,9 @@ structure CallRes where
   /-- The call answers a `js.Res` (a callee that threads the heap): the caller binds the value and the new heap. -/
   heapRes : Bool := false
 
-/-- Whether a callback mentions a symbol the enclosing function assigns. -/
+/-- Whether a callback mentions a symbol the enclosing function assigns.
+An initial `var` binding counts as a write for loop transport but is no reason
+to reject a synchronous inline callback reading the initialized value. -/
 def capturesMutable (c : Ctx) (env : Env) (id : Nat) : Bool :=
   (descendants c.t id).any fun n => n.kind == "Identifier" && c.muts.contains n.sym && (lookupVar env n.sym).isSome
 
@@ -2227,6 +2262,26 @@ def checkThenRes (c : Ctx) (env : Env) (raw : Expr) (node : Nat) (cont : Env →
   let rest ← cont envB
   return .case raw [.letE (.var 1) (.ite (libApp1 "js.lib.isThrown" (.var 0)) thrown rest)]
 
+
+/-- Consume a call exactly once. Both a plain checked value and a heap result can
+throw. On success the continuation sees the returned value and the current heap. -/
+def withCallResult (c : Ctx) (env : Env) (r : CallRes) (node : Nat)
+    (k : Env → Expr → Sh → TM Expr) : TM Expr :=
+  if r.heapRes then checkThenRes c env r.e node fun next => k next (.var 0) .val
+  else if r.needsCheck then checkThen c env r.e node fun next => k next (.var 0) .val
+  else k env r.e r.sh
+
+/-- An await publishes the rest of the async body as a job. Capture its lexical
+bindings now, but take the heap from the scheduler when the job actually runs.
+The resumed completion can jump to a surrounding catch/finally join. -/
+def suspendAwait (c : Ctx) (env : Env) (v : Expr) (node : Nat) (resume : Env → TM Expr) : TM Expr := do
+  let envIn : Env := (heapSym, Sh.heap) :: (0, Sh.val) :: (0, Sh.val) :: (0, Sh.val) :: env
+  let body ← checkThen c envIn (.var 2) node resume
+  let kont := fnChain [valueTy, JsHeap.heapTy] c.eff JsHeap.resTy body
+  let host := c.eff.contains hostEff
+  let tag := if host then 22 else 21
+  return libApp3 (if host then "js.heap.promiseSuspend.host" else "js.heap.promiseSuspend")
+    v (.con valueId [] tag [kont]) (← heapVar env)
 
 /-- The variable `sym`, bound to a value, moves into a fresh heap cell: it is rebound to the cell's reference. -/
 def cellAlloc (c : Ctx) (env : Env) (sym : Nat) (node : Nat) (k : Cont) : TM Expr := do
@@ -2474,7 +2529,6 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   let kids := t.children n.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.closure-async" n.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" n.id
-  if (n.kind == "FunctionExpression" || n.kind == "FunctionDeclaration" || isObjMember t n) && usesThis t n then refuse "js.refused.closure-this" n.id
   if c.pure then refuse "js.refused.callback-effect" n.id
   let mut items : List Expr := []
   for s in capsOf t n do
@@ -3096,7 +3150,8 @@ def arrayLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
             match valueKids t m.id with
             | [e] =>
               let (ee, esh) ← expr fuel c env e.id
-              acc := libApp2 "js.lib.arrSpread" acc (toVal ee esh)
+              if c.heap then acc := libApp3 "js.heap.arrSpreadValue" acc (toVal ee esh) (← heapVar env)
+              else acc := libApp2 "js.lib.arrSpread" acc (toVal ee esh)
             | _ => refuse "js.refused.spread-element" m.id
           else if m.kind == "OmittedExpression" then refuse "js.refused.omitted-expression" m.id
           else
@@ -3388,7 +3443,7 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                 else
                   -- a caller of a function that threads the heap threads it too: the next round translates it so
                   return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := false }
-              else if c.heap && t.mayBeObject n then
+              else if c.heap && !ce.isAsync && t.mayBeObject n then
                 -- the objects a value function answers are new: they get identities on the heap
                 markHeap
                 markThrows
@@ -3554,6 +3609,13 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
         let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
         -- a member of a namespace import that is not a translated function (a call of a function that did not translate)
         if isNamespaceRef c env o then refuse "js.refused.callee-refused" n.id
+        else if name == "apply" && (appliedExtremum t env o).isSome then
+          let [th, xs] := args | refuse "js.refused.call-arity" n.id
+          if th.kind != "NullKeyword" then refuse "js.refused.method-apply" th.id
+          let (xe, xsh) ← expr fuel c env xs.id
+          let arr ← if c.heap then do pure (libApp2 "js.heap.toArr" (toVal xe xsh) (← heapVar env)) else pure (toVal xe xsh)
+          let mx := appliedExtremum t env o == some "max"
+          done (libApp2 (if mx then "js.lib.maxSpread" else "js.lib.minSpread") (if mx then fNeg fPosInf else fPosInf) arr) .num
         else if ambientName == "Math" && (name == "max" || name == "min") && args.any (·.kind == "SpreadElement") then
           -- the running extremum from -Infinity (or +Infinity for min): each plain argument is ToNumber, each spread
           -- argument folds its array's elements in order (`js.lib.maxSpread`, `js.lib.minSpread`)
@@ -3789,7 +3851,13 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "join", [] => done (libApp2 "js.lib.arrJoin" (toVal re rsh) (strLitE (asciiUnits ","))) .str
           | "join", [a] => do done (libApp2 "js.lib.arrJoin" (toVal re rsh) (← strArg a)) .str
           | "map", [f] =>
-            if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
+            if conversionMap t env n then do
+              let body : Expr := match t.symName f.sym with
+                | "Number" => numV (libApp1 "js.lib.toNumber" (.var 0))
+                | "String" => strV (toStrOf (.var 0) .val)
+                | _ => boolV (libApp1 "js.lib.truthyVal" (.var 0))
+              done (libApp2 "js.lib.arrMap1" (toVal re rsh) (fnChain [valueTy] [] valueTy body)) .val
+            else if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
               let ps := (t.children f.id).filter (·.kind == "Parameter")
               let ar := if ps.length ≥ 2 then 2 else 1
               let cb ← callback fuel c env f ar
@@ -3912,7 +3980,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             -- function of the program). A method the declarations do not give to the host (an unmodelled built-in method of
             -- a value of the program) is refused by its name, never sent to the host. A method a program interface
             -- declares (`ifaceMethod`) is called through the invoker on the receiver's heap object, as a member's is.
-            if c.heap && ifaceMethod c o name then
+            if c.heap && programMethod c o m name then
               let mut arr : Expr := emptyArr
               for a in args do
                 if a.kind == "SpreadElement" then refuse "js.refused.spread-element" a.id
@@ -3996,7 +4064,7 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
                   if ce.host then markHost
                   let hv ← heapVar env
                   return { e := appChain (.ref ce.defId []) (args ++ [hv]), sh := .val, needsCheck := true, heapRes := true }
-                else if c.heap && t.mayBeObject n then
+                else if c.heap && !ce.isAsync && t.mayBeObject n then
                   markHeap
                   markThrows
                   if ce.host then markHost
@@ -4038,21 +4106,7 @@ def exprTopPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
           match t.children id with
           | e :: _ => exprTop fuel c env e.id
           | [] => refuse "js.refused.empty-wrapper" id
-        | "AwaitExpression" =>
-          if !c.isAsync then refuse "js.refused.await-outside-async" id
-          else if c.pure then refuse "js.refused.callback-effect" id
-          else
-            match valueKids t id with
-            | [a] =>
-              let r ← exprTop fuel c env a.id
-              markThrows
-              if r.heapRes then
-                -- the awaited call answers a `js.Res`: the promise's settlement replaces its value, the heap goes on
-                return { e := .case r.e [.con JsHeap.resId [] 0 [libApp1 "js.lib.awaitV" (.var 1), .var 0]], sh := .val,
-                         needsCheck := true, heapRes := true }
-              else
-              return { e := libApp1 "js.lib.awaitV" (toVal r.e r.sh), sh := .val, needsCheck := true }
-            | _ => refuse "js.refused.await-expression" id
+        | "AwaitExpression" => refuse "js.refused.await-position" id
         | "CallExpression" => callExpr fuel c env n
         | "TaggedTemplateExpression" =>
           if !(match valueKids t id with | [tag, _] => isStringRawTag t env tag | _ => false) then
@@ -4295,12 +4349,8 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
             else if needsEff c envK r.id then effVal fuel c envK r.id fun envA ve => finishWrite envA ve
             else
               let rr ← exprTop fuel c envK r.id
-              if rr.heapRes then refuse "js.refused.call-position" e.id
-              else if rr.needsCheck then
-                -- a call that may throw without `needsEff` seeing it (the result of a heap function's call may be an object,
-                -- and such a call is checked): its thrown completion is checked before the write
-                checkThen c envK rr.e r.id fun envC => finishWrite envC (toVal (.var 0) rr.sh)
-              else finishWrite envK (toVal rr.e rr.sh)
+              withCallResult c envK rr r.id fun envR value shape =>
+                finishWrite envR (toVal value shape)
           else
             let bop := match opKind with
               | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
@@ -4351,7 +4401,7 @@ def bindValue (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Op
             let e ← coerce refE .val target node
             let body ← k ((sym, target) :: env1)
             return .letE e body
-        else if needsEffS c env id then
+        else if needsEff c env id then
           effVal fuel c env id fun env1 ev => do
             let target := sh.getD .val
             let ce ← coerce ev .val target node
@@ -4376,22 +4426,10 @@ def bindPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (sym : Nat) (sh : Op
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let r ← exprTop fuel c env id
-        if r.heapRes then
-          checkThenRes c env r.e node fun env1 => do
-            let target := sh.getD .val
-            let e ← coerce (.var 0) .val target node
-            let body ← k ((sym, target) :: env1)
-            return .letE e body
-        else if r.needsCheck then
-          checkThen c env r.e node fun env1 => do
-            let target := sh.getD .val
-            let e ← coerce (.var 0) .val target node
-            let body ← k ((sym, target) :: env1)
-            return .letE e body
-        else
-          let target := sh.getD r.sh
-          let e ← coerce r.e r.sh target node
-          let body ← k ((sym, target) :: env)
+        withCallResult c env r node fun env1 value shape => do
+          let target := sh.getD shape
+          let e ← coerce value shape target node
+          let body ← k ((sym, target) :: env1)
           return .letE e body
   termination_by structural fuel
 
@@ -4547,7 +4585,7 @@ def varAssignChain (fuel : Nat) (c : Ctx) (env : Env) (t : Tree) (ds : List Node
       | [nm, ini] =>
         match lookupVar env nm.sym with
         | some (_, .cell) =>
-          if c.pure || needsEffS c env ini.id then refuse "js.refused.var-hoisting" d.id
+          if c.pure || needsEff c env ini.id then refuse "js.refused.var-hoisting" d.id
           else do
             let (ve, vsh) ← expr fuel c env ini.id
             cellWrite c env nm.sym (toVal ve vsh) d.id (fun env2 => varAssignChain fuel c env2 t rest k)
@@ -4619,7 +4657,7 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
           | e :: _ =>
             if c.heap && (allocNode t e.id).isSome then
               allocLit fuel c env e.id fun env1 refE => finish c env1 refE
-            else if needsEffS c env e.id then
+            else if needsEff c env e.id then
               effVal fuel c env e.id fun env1 ev => finish c env1 ev
             else do
             let r ← exprTop fuel c env e.id
@@ -4919,21 +4957,11 @@ def assignStmt (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Stri
               return .letE (toVal le lsh) body
             else
               let rr ← exprTop fuel c env r.id
-              if rr.heapRes then refuse "js.refused.call-position" e.id
-              else if rr.needsCheck then
-                -- the right operand is a call that may throw: check it first, then read the left operand (a binding of
-                -- this function never changes under the call, so the read is the one JavaScript makes)
-                checkThen c env rr.e r.id fun env1 => do
-                  let (le, lsh) ← expr fuel c env1 l.id
-                  let (ne, nsh) ← binary bopOf le lsh (.var 0) .val e.id
-                  let ce ← coerce ne nsh vsh e.id
-                  return .letE ce (← readBack ((l.sym, vsh) :: env1))
-              else
-                let (le, lsh) ← expr fuel c env l.id
-                let (re, rsh) ← expr fuel c env r.id
+              withCallResult c env rr r.id fun env1 re rsh => do
+                let (le, lsh) ← expr fuel c env1 l.id
                 let (ne, nsh) ← binary bopOf le lsh re rsh e.id
                 let ce ← coerce ne nsh vsh e.id
-                return .letE ce (← readBack ((l.sym, vsh) :: env))
+                return .letE ce (← readBack ((l.sym, vsh) :: env1))
         else if l.kind == "PropertyAccessExpression" && hostish c env l then
           -- the written value is bound at its slot by the host write (`hostSetStmt`)
           hostSetStmt fuel c env e l r opKind (fun envB => do
@@ -5140,7 +5168,7 @@ def effectStmt (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : TM 
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
-        if needsEffS c env e.id then effVal fuel c env e.id fun env1 _ => k env1
+        if needsEff c env e.id then effVal fuel c env e.id fun env1 _ => k env1
         else
           let r ← exprTop fuel c env e.id
           if r.heapRes then
@@ -5863,17 +5891,9 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
           -- a call whose completion is checked (it may throw) in a position its value is bound (WG-6643: the value of a
           -- host write, an argument of a request): checked here, then bound
           let rr ← exprTop fuel c env id
-          if rr.heapRes then
-            checkThenRes c env rr.e id fun envB => do
-              let body ← k ((dest, Sh.val) :: envB)
-              return .letE (.var 0) body
-          else if rr.needsCheck then
-            checkThen c env rr.e id fun envB => do
-              let body ← k ((dest, Sh.val) :: envB)
-              return .letE (.var 0) body
-          else
-            let body ← k ((dest, Sh.val) :: env)
-            return .letE (toVal rr.e rr.sh) body
+          withCallResult c env rr id fun envB value shape => do
+            let body ← k ((dest, Sh.val) :: envB)
+            return .letE (toVal value shape) body
         else if !needsEff c env id && n.kind != "AwaitExpression" then do
           let (e, sh) ← expr fuel c env id
           let body ← k ((dest, Sh.val) :: env)
@@ -5959,9 +5979,11 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
                 effExpr fuel c env a.id s fun env1 => do
                   let v ← slotE env1 s id
                   markThrows
-                  checkThen c env1 (libApp1 "js.lib.awaitV" v) id fun envB => do
+                  let resume (envB : Env) : TM Expr := do
                     let body ← k ((dest, Sh.val) :: envB)
                     return .letE (.var 0) body
+                  if c.heap then suspendAwait c env1 v id resume
+                  else checkThen c env1 (libApp1 "js.lib.awaitV" v) id resume
               | _ => refuse "js.refused.await-expression" id
           | "YieldExpression" => yieldEff fuel c env n dest k
           | "CallExpression" =>
@@ -5970,7 +5992,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
             else if jsonCallAny c n then jsonEff fuel c env n dest k
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
             -- `findLast` of an array is a pure fold over its elements: it has no effect of its own, so it is read as a value
-            else if isArrayFindLast c n then genCall fuel c env n dest k
+            else if conversionMap t env n || isArrayFindLast c n then genCall fuel c env n dest k
             -- `find` of an array with an inline predicate is the same pure fold (`js.lib.arrFind1`/`2`/`3`)
             else if isArrayFindPure c env n then genCall fuel c env n dest k
             -- `Promise.resolve`/`Promise.reject` answer a promise and the heap through `callExpr` (`methodCall`)
@@ -6072,6 +6094,16 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
                 acc := libApp2 "js.lib.arrSpread" acc ev
               else acc := libApp2 "js.lib.push" acc e
             kk envA acc
+        if moduleUrlRead t n then
+          let file := t.fileName n.file
+          let rel := if file.startsWith "src/" then (file.drop 4).toString else file
+          let path := if rel.endsWith ".ts" then (rel.dropEnd 3).toString ++ ".js" else rel
+          let req := ["moduleURL", path].foldl (fun acc a =>
+            libApp2 "js.lib.push" acc (strV (strLitE (utf16Units a)))) emptyArr
+          checkThen c env (libApp1 "js.host.reqV" req) n.id fun envB => do
+            let body ← k ((dest, Sh.val) :: envB)
+            return .letE (.var 0) body
+        else
         match n.kind with
         | "Identifier" =>
           finishE env fun hv => lib "global" [strLitE (utf16Units (t.symName n.sym))] hv
@@ -6296,17 +6328,9 @@ def genCall (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
           let operands := seqPrefix c env (args.flatMap fun a => if a.kind == "SpreadElement" then valueKids t a.id else [a])
           let finish (envA : Env) : TM Expr := do
             let r ← callExpr fuel c envA n
-            if r.heapRes then
-              checkThenRes c envA r.e n.id fun envB => do
-                let body ← k ((dest, Sh.val) :: envB)
-                return .letE (.var 0) body
-            else if r.needsCheck then
-              checkThen c envA r.e n.id fun envB => do
-                let body ← k ((dest, Sh.val) :: envB)
-                return .letE (.var 0) body
-            else
-              let body ← k ((dest, Sh.val) :: envA)
-              return .letE (toVal r.e r.sh) body
+            withCallResult c envA r n.id fun envB value shape => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (toVal value shape) body
           let afterRecv (envR : Env) : TM Expr :=
             effList fuel c envR (operands.map fun a => (a, preSlot a.id)) finish
           if callee.kind == "PropertyAccessExpression" then
@@ -6448,10 +6472,16 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
         match valueKids t n.id with
         | callee :: args =>
           if builtinNewAny t n then builtinNewEff fuel c env n dest k
-          else if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
-              t.symName callee.sym == "Promise" then
-            -- `new Promise(executor)`: pending settlement and promise jobs are the promise family's model (WG-6978)
-            refuse "js.refused.promise-interleave" n.id
+          else if isPromiseNew t env n then
+            let [executor] := args | refuse "js.refused.promise-executor" n.id
+            if c.pure then refuse "js.refused.callback-effect" n.id
+            markHeap
+            markThrows
+            effVal fuel c env executor.id fun envA fn => do
+              let ctor ← hofName c args "js.heap.promiseNew"
+              checkThenRes c envA (libApp2 ctor fn (← heapVar envA)) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
           else if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
               ["Set", "Map"].contains (t.symName callee.sym) then
             let cls : Int := if t.symName callee.sym == "Map" then 4 else 3
@@ -6634,17 +6664,6 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "sort", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.sortF") oE f hv)
                         | "sort", [] => finishCall envA (libApp3 "js.heap.sortF" oE undefV hv)
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
-                  else if c.heap && objLitBound c o && !builtinMethodNames.contains key then
-                    -- a method of an object literal bound to a local: its property is read and invoked on the receiver
-                    let osym := 8300000 + o.id
-                    effExpr fuel c env o.id osym fun envO =>
-                      effList fuel c envO pairs fun envA => do
-                        let es ← syms.mapM fun s => slotE envA s n.id
-                        let oE ← slotE envA osym n.id
-                        let hv ← heapVar envA
-                        let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
-                        let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
-                        finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
                   else if builtinMethodNames.contains key && recvIsString c o then
                     -- a built-in string method on a receiver or arguments with effects: the operands are evaluated in order, then
                     -- the method is applied as `expr` applies it over the operands already bound
@@ -6662,18 +6681,26 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let body ← k ((dest, Sh.val) :: envA)
                         return .letE (toVal rr.e rr.sh) body
                   else if builtinMethodNames.contains key && !recvClassObj c o then refuse "js.refused.method-name-collision" n.id
-                  else if !c.cls.hasMember .method key && !ifaceMethod c o key then refuse ("js.refused.method-" ++ kebab key) n.id
+                  else if !programMethod c o m key then refuse ("js.refused.method-" ++ kebab key) n.id
                   else
                     let osym := 8300000 + o.id
+                    let fsym := 8300000 + callee.id
                     effExpr fuel c env o.id osym fun envO => do
-                      let guarded (envG : Env) : TM Expr :=
-                        effList fuel c envG pairs fun envA => do
-                          let es ← syms.mapM fun s => slotE envA s n.id
-                          let oE ← slotE envA osym n.id
-                          let hv ← heapVar envA
-                          let fnE := libApp3 "js.heap.getV" oE (strLitE (asciiUnits key)) hv
-                          let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
-                          finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
+                      -- GetValue precedes argument evaluation. An argument may mutate
+                      -- the receiver, replace the property or throw.
+                      let guarded (envG : Env) : TM Expr := do
+                        let get := libApp3 "js.heap.getVH" (← slotE envG osym n.id)
+                          (strLitE (asciiUnits key)) (← heapVar envG)
+                        markThrows
+                        checkThenRes c envG get callee.id fun envF => do
+                          let body ← effList fuel c ((fsym, Sh.val) :: envF) pairs fun envA => do
+                            let es ← syms.mapM fun s => slotE envA s n.id
+                            let oE ← slotE envA osym n.id
+                            let fnE ← slotE envA fsym n.id
+                            let hv ← heapVar envA
+                            let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                            finishCall envA (appChain (← invokerFor c (c.reach.props.contains key)) [fnE, oE, pack, hv])
+                          return .letE (.var 0) body
                       -- the read of the method on a receiver that may be nullish throws before the arguments are evaluated
                       if mayThrowRead c env callee then checkedRead c envO (← slotE envO osym n.id) key n.id guarded
                       else guarded envO
@@ -7347,7 +7374,7 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
   let env0 : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   -- a function that threads the heap takes it as its last parameter
   let env : Env := if c.heap then (heapSym, Sh.heap) :: (0, Sh.val) :: env0 else env0
-  let c' := { c with isAsync := isAsync, muts := assignedIn t b.id, gen := isGen, closers := [], retHook := none }
+  let c' := { c with isAsync := isAsync, muts := assignedIn t b.id false, gen := isGen, closers := [], retHook := none }
   if c.heap then markHeap
   -- the `var`s of the body, bound to `undefined` at its entry (a parameter of the same name keeps its value)
   let hoisted : List (Nat × Bool) :=
@@ -7378,7 +7405,7 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
   if isGen && (← get).host then refuse "js.refused.generator-host" f.id
   let body :=
     if !isAsync then body
-    else if c.heap then .case body [.con JsHeap.resId [] 0 [libApp1 "js.lib.finishAsync" (.var 1), .var 0]]
+    else if c.heap then .case body [libApp2 "js.heap.promiseFinishAsync" (.var 1) (.var 0)]
     else libApp1 "js.lib.finishAsync" body
   let domTys : List Ty := (if withThis then [valueTy] else []) ++
     (if params.isEmpty then (if mem.isNone then [valueTy] else [])
@@ -7392,7 +7419,7 @@ def translateStaticField (c : Ctx) (cls : JsClasses.ClassInfo) (f : NodeRec) : T
   let t := c.t
   let some m := cls.members.find? (·.node.id == f.id) | refuse "js.refused.property-declaration" f.id
   let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
-  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t f.id }
+  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t f.id false }
   markHeap
   let ks := (valueKids t f.id).filter fun x => !x.kind.endsWith "Keyword" && !x.kind.endsWith "Token" && x.kind != "Decorator"
   let finishWith (env1 : Env) (ve : Expr) : TM Expr := do
@@ -7597,7 +7624,7 @@ def translateCellInitR (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Flag
   let m : TM Expr := do
     let some ci := c.cls.cellOf? d.id | refuse "js.refused.module-binding" d.id
     let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
-    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t d.id }
+    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t d.id false }
     markHeap
     match valueKids t d.id with
     | [_, ini] =>
@@ -7635,7 +7662,7 @@ def translateModuleStmtR (c : Ctx) (s : NodeRec) : Except Refusal (DefDecl × Fl
   let t := c.t
   let m : TM Expr := do
     let env : Env := [(heapSym, Sh.heap), (0, Sh.val)]
-    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t s.id }
+    let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t s.id false }
     markHeap
     bindCells c' env s.id fun env0 => stmts (fuelOf t) c' env0 [s] (fun envE => finish c' envE undefV)
   let (r, reads) := TM.runR m
@@ -7678,21 +7705,22 @@ def translateClassCtor (c : Ctx) (cls : JsClasses.ClassInfo) : TM DefDecl := do
 /-- The symbol under which the captured values of a closure (an array) are bound in its definition. -/
 def closureEnvSym : Nat := 9200000
 
-/-- The definition of a closure, lifted: its captured values (an array), its parameters, then the heap; it answers a
+/-- The definition of a closure, lifted: its captured values (an array), receiver, parameters, then the heap; it answers a
 `js.Res`. A captured variable that is assigned is a cell (`Sh.cell`), shared with the function that made it. -/
 def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let t := c.t
   let kids := t.children f.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" f.id
   if kids.any (·.kind == "AsyncKeyword") then refuse "js.refused.closure-async" f.id
-  if (f.kind == "FunctionExpression" || f.kind == "FunctionDeclaration") && usesThis t f then refuse "js.refused.closure-this" f.id
   let params := kids.filter (·.kind == "Parameter")
   if params.dropLast.any (isRestParam t) then refuse "js.refused.rest-parameter" f.id
   let psyms0 ← params.mapM fun p => if isRestParam t p then restSym t p else paramSym t p
-  let psyms := closureEnvSym :: psyms0
+  -- Ordinary methods and functions bind the call-site receiver. An arrow
+  -- ignores it and instead reads lexical this out of its capture array.
+  let psyms := closureEnvSym :: (if f.kind == "ArrowFunction" then 0 else thisSymV) :: psyms0
   let env0 : Env := psyms.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   let env : Env := (heapSym, Sh.heap) :: (0, Sh.val) :: env0
-  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t f.id }
+  let c' := { c with heap := true, isAsync := false, loops := [], catchT := none, retHook := none, pure := false, muts := assignedIn t f.id false }
   markHeap
   let caps := capsOf t f
   -- the captured values are read from the array, in the order the closure was made with
@@ -7727,7 +7755,7 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let body ← bindCaps (caps.length + 1) env caps 0 fun envC =>
     bindCells c' envC f.id fun envD =>
       prologue (fuelOf t) c' envD params fun envP => boxParams (params.length + 1) envP params run
-  let domTys : List Ty := valueTy :: params.map fun p => if isRestParam t p then .array valueTy else valueTy
+  let domTys : List Ty := valueTy :: valueTy :: params.map fun p => if isRestParam t p then .array valueTy else valueTy
   let tys := domTys ++ [JsHeap.heapTy]
   return { params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }
 
@@ -7884,7 +7912,7 @@ def needsHeapJson (c : Ctx) (id : Nat) : Bool := (descendants c.t id).any (jsonC
 /-- Whether a function body calls `Promise.resolve` (which reads the `then` of an object on the heap) or
 `Promise.reject`: such a call is sequenced through `callExpr` with the heap threaded. -/
 def needsHeapPromise (t : Tree) (id : Nat) : Bool :=
-  (descendants t id).any (fun n => isPromiseResolve t [] n || isPromiseReject t [] n)
+  (descendants t id).any (fun n => n.kind == "AwaitExpression" || isPromiseNew t [] n || isPromiseResolve t [] n || isPromiseReject t [] n || isPromiseAll t [] n)
 
 /-- Whether a function body builds an object literal with a function-valued member (a function value, a method or an
 accessor): such a literal lives on the heap, with its functions as heap closures. -/
