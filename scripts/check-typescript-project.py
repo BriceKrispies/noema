@@ -115,18 +115,47 @@ def main():
             raise ValueError("tsc emitted different bytes from the reconstructed project")
         use("verify")
         print(f"{len(files)} exact project inputs, {len(original_js)} identical compiler outputs.", flush=True)
-        census = use("census").splitlines()
-        def counts(prefix):
-            row, = [s for s in census if s.startswith(prefix + " ")]
-            return {k: int(v) for k, v in re.findall(r"([\w-]+)=(\d+)", row)}
-        program, evidence, nodes = [counts(k) for k in ("CENSUS", "EVIDENCE", "NODES")]
-        if (sum(nodes.values()) != program["nodes"] or sum(evidence.values()) != program["constructs"]
-                or program["translated"] + program["refused"] != program["functions"]):
-            raise ValueError(("inconsistent language coverage", program, evidence, nodes))
+        def check_census(name, census):
+            def counts(prefix):
+                row, = [s for s in census if s.startswith(prefix + " ")]
+                return {k: int(v) for k, v in re.findall(r"([\w-]+)=(\d+)", row)}
+            program, evidence, nodes = [counts(k) for k in ("CENSUS", "EVIDENCE", "NODES")]
+            if (sum(nodes.values()) != program["nodes"] or sum(evidence.values()) != program["constructs"]
+                    or program["translated"] + program["refused"] != program["functions"]):
+                raise ValueError(("inconsistent language coverage", program, evidence, nodes))
+            if evidence["refused"] or nodes["refused"] or any(s.startswith(("REFUSED ", "UNTYPED ")) for s in census):
+                raise ValueError((name, "must lower without refusals", evidence, nodes))
+            return program, evidence, nodes
+
+        program, evidence, nodes = check_census("Quarry", use("census").splitlines())
         print("Stored runtime coverage:", json.dumps({"program": program, "evidence": evidence, "nodes": nodes}), flush=True)
         if scalar("Weekend") != 1 or scalar("Plasma") != 3:
             raise ValueError("reference machine did not reproduce original enum values")
         machine(["Plasma", "class 7"], include_corpus=True)
+        # Exercise the same path through the store on adversarial inputs. The
+        # independent Node recordings include request order and callback identity.
+        for name in ("effect-order", "promise-constructor", "promise-resolve",
+                     "async-callbacks", "call-references"):
+            fixture = repo / "plugins/typescript/fixtures" / name
+            args = ["--repo", name, "--db", tmp / f"{name}.db", "--tslib", lib]
+            run(*cmd, "ingest", *args, "--root", fixture)
+            _, coverage, _ = check_census(name, run(*cmd, "census", *args).splitlines())
+            if name in ("async-callbacks", "call-references") and coverage["host-relative"]:
+                raise ValueError((name, "challenge must run independently of the host", coverage))
+            observations = run(*cmd, "observe", *args, "--cases", fixture / "cases.tsv")
+            actual = [[r["id"], r["outcome"]] for r in map(json.loads, observations.splitlines())]
+            expected = [line.split("\t", 1) for line in (fixture / "node.tsv").read_text(encoding="utf8").splitlines()]
+            # Two deliberate thenable probes fall outside native Promise support.
+            # Their Node answers stay intact. Only that precise refusal is accepted.
+            negatives = {"t05", "t24"} if name == "promise-resolve" else set()
+            if not negatives.issubset({key for key, _ in expected}):
+                raise ValueError((name, "missing thenable probe"))
+            expected = [[key, "fail:js.refused.promise-thenable" if key in negatives else value]
+                        for key, value in expected]
+            if not expected or actual != expected:
+                raise ValueError((name, "stored execution differs from Node", len(actual), len(expected),
+                                  [(a, b) for a, b in zip(actual, expected) if a != b][:3]))
+            print(f"{name} matched {len(expected) - len(negatives)} Node cases and {len(negatives)} expected refusals.", flush=True)
         callers = run(query, "--db", db, "callers", "allSlots")
         if "slotGrid" not in callers:
             raise ValueError(("missing direct caller", callers))

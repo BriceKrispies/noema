@@ -4,6 +4,7 @@ import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsHeap
 import TypeScriptPlugin.JsIter
 import TypeScriptPlugin.JsHost
+import TypeScriptPlugin.JsPromise
 /-!
 # Classes over the object heap (WG-6620)
 
@@ -613,11 +614,17 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
                         else call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
                        (if j == 0 then arg else if rest && j == n - 1 then arrEmptyB vTy else undefB))
                  -- kind 0: a closure (its captured values first); 1: a function that threads the heap; 2: one that does not
-                 if kind == 0 || kind == 3 || kind == 4 then callN d ([call2 "js.heap.closureEnv" id h] ++ args ++ [h])
+                 if kind == 0 || kind == 3 || kind == 4 then callN d ([call2 "js.heap.closureEnv" id h, recv] ++ args ++ [h])
+                 -- A declared receiver is separate from positional arguments.
+                 else if kind == 5 then callN d ([recv] ++ args ++ [h])
                  else if kind == 1 then callN d (args ++ [h])
                  else resB (callN d args) h)
               acc)
-            (failB resTy "js.refused.not-callable")))
+            (iteB (band (ieq (classOf (objAt id h)) (il 2))
+                      (bor (ieq code (il JsPromise.resolveCode)) (ieq code (il JsPromise.rejectCode))))
+              (callN "js.heap.promiseSettle" [call2 "js.heap.closureEnv" id h,
+                ieq code (il JsPromise.rejectCode), call2 "js.lib.idxGet" arg (numVB fZeroB), h])
+              (failB resTy "js.refused.not-callable"))))
       (failB resTy "js.refused.not-callable"))
 
 /-- `new f(...args)` by the host (WG-6643, the answer `new:i(...)`): `f` the constructor object of a class of the table. -/
@@ -701,6 +708,7 @@ with the object, while a `then` would adopt it through a promise job, which the 
 handle) is refused (`js.refused.promise-resolve-value`). -/
 def promiseResolveDef : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun v h =>
+    iteB (JsPromise.isPromiseRef v h) (resB v h) <|
     valueCase v [(11, 1, fun _ => resB v h), (12, 1, fun _ => resB v h)]
       (refCase v
         (fun id => resCase (callN "js.heap.get" [id, strLit "then", refVB id, refB "js.heap.invoke", h]) fun th h2 =>

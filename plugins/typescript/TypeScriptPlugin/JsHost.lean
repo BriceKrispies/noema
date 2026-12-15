@@ -309,7 +309,7 @@ def liftHost (lib : List (DefId × DefDecl)) (seeds : List DefId) : List (DefId 
 /-- The built-ins that call a function value, by their library names. -/
 def hofSeeds : List DefId :=
   ["js.heap.mapF", "js.heap.filterF", "js.heap.forEachF", "js.heap.reduceF", "js.heap.sortF", "js.heap.collEachF",
-   "js.heap.findF", "js.heap.promiseThen", "js.heap.promiseFinally"]
+   "js.heap.findF", "js.heap.promiseNew"]
 
 /-! ## The listing the recording stub host is generated from -/
 
@@ -420,7 +420,8 @@ def thrownB (v : B) : B := call1 "js.lib.isThrown" v
 def settleDef : DefDecl :=
   def1 vTy vTy fun a => valueCase a [(16, 2, fun _ => failB vTy "js.refused.host-callback-without-function"),
     (17, 2, fun _ => failB vTy "js.refused.host-callback-without-function"),
-    (18, 3, fun _ => failB vTy "js.refused.host-callback-without-function")] a
+    (18, 3, fun _ => failB vTy "js.refused.host-callback-without-function"),
+    (20, 2, fun _ => failB vTy "js.refused.unexpected-host-event")] a
 
 def reqVDef : DefDecl := defE [vTy] vTy fun xs => match xs with
   | [req] => call1 "js.host.settle" (performB req)
@@ -544,7 +545,8 @@ def afterDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
               (letB (callN "js.heap.getV" [inst, fld fs 1, h]) fun f =>
                 resCase (callN "js.heap.invokeH" [f, inst, arrVB (fld fs 2), h]) fun r h2 =>
                   letB (iteB (thrownB r) (reqB "thrown" [sendB (call1 "js.lib.thrownVal" r) h2]) (reqB "ret" [sendB r h2]))
-                    fun rep => callN "js.host.after" [performB rep, args, h2])) ]
+                    fun rep => callN "js.host.after" [performB rep, args, h2])),
+        (20, 2, fun _ => failB resTy "js.refused.unexpected-host-event") ]
       (resB a h)
   | _ => failB resTy "js.refused.internal-arity"
 

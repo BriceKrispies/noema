@@ -174,6 +174,24 @@ def collIterAtDef : DefDecl :=
 
 /-! ### Spread and construction -/
 
+/-- Append the elements of a built-in iterable to an array value. When the source lives on the heap,
+read its current elements and preserve the identity of any objects among them. -/
+def arrSpreadValueDef : DefDecl :=
+  defN [vTy, vTy, heapTy] vTy (args3 fun base src h =>
+    refCase src (fun id =>
+      letB (objAt id h) fun obj =>
+      letB (classOf obj) fun cls =>
+        iteB (ieq cls (il 1))
+          (call2 "js.lib.arrSpread" base (call2 "js.heap.toArr" src h))
+          (iteB (ieq cls (il setClass))
+            (arrFoldB slotTy vTy (slotsOf obj) base (lam2 vTy slotTy vTy fun acc slot =>
+              caseB slot [(2, fun fields =>
+                withPd (fld fields 1) fun pd =>
+                  iteB (band (call2 "js.lib.bytesEq" (fld fields 0) entryKey) (fld pd 3))
+                    (call2 "js.lib.push" acc (fld pd 5)) acc)]))
+            (failB vTy "js.refused.spread-source")))
+      (call2 "js.lib.arrSpread" base src))
+
 /-- Append a value to the array object `tgt`. -/
 def pushElemDef : DefDecl :=
   defN [.int, vTy, heapTy] heapTy (args3 fun tgt v h =>
@@ -285,7 +303,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.collHasF", collHasFDef), ("js.heap.collDelF", collDelFDef), ("js.heap.collClearF", collClearFDef),
     ("js.heap.collEach", collEachDef), ("js.heap.collEachF", collEachFDef), ("js.heap.collIterLen", collIterLenDef),
     ("js.heap.collIterSkip", collIterSkipDef), ("js.heap.collIterAt", collIterAtDef), ("js.heap.pushElem", pushElemDef),
-    ("js.heap.spreadColl", spreadCollDef), ("js.heap.spreadArr", spreadArrDef), ("js.heap.spreadInto", spreadIntoDef), ("js.heap.nextKey", nextKeyDef),
+    ("js.heap.arrSpreadValue", arrSpreadValueDef), ("js.heap.spreadColl", spreadCollDef), ("js.heap.spreadArr", spreadArrDef), ("js.heap.spreadInto", spreadIntoDef), ("js.heap.nextKey", nextKeyDef),
     ("js.heap.collFillArr", collFillArrDef), ("js.heap.collFillColl", collFillCollDef), ("js.heap.collFill", collFillDef),
     ("js.heap.collNewFromF", collNewFromFDef) ]
 

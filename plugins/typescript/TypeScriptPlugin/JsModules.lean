@@ -238,10 +238,21 @@ def withAliasMemo (t : Tree) : Tree :=
     if isAlias n.kind then m.insert n.id (Thunk.mk fun _ => resolveAlias t 256 n) else m) {}
   { t with aliasMemo := memo }
 
-/-- The project modules a module requests, in source order. -/
+/-- A type-only import contributes symbols to checking, but never evaluates
+the referenced module. The clause starts at the `type` token, before its first
+binding. A default binding named `type` starts at the binding itself. -/
+def typeOnlyRequest (t : Tree) (s : NodeRec) : Bool :=
+  if s.kind == "ImportDeclaration" then
+    (t.children s.id).any fun cl => cl.kind == "ImportClause" &&
+      (t.children cl.id).head?.any (fun b => cl.start < b.start) &&
+      (t.srcText cl).startsWith "type"
+  else s.kind == "ExportDeclaration" && ((t.srcText s).drop 6).trimAsciiStart.startsWith "type"
+
+/-- The project modules a module requests at runtime, in source order. -/
 def requested (t : Tree) (sf : Nat) : List Nat :=
   (t.children sf).filterMap fun s =>
-    if s.kind == "ImportDeclaration" || s.kind == "ExportDeclaration" then t.targetOf.get? s.id else none
+    if (s.kind == "ImportDeclaration" || s.kind == "ExportDeclaration") && !typeOnlyRequest t s then
+      t.targetOf.get? s.id else none
 
 /-- The depth-first visit of InnerModuleEvaluation: a module is finished after the modules it requests; `seen` holds
 the modules entered, so a module still being evaluated (a cycle) is not entered again. The output is reversed. -/
