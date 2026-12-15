@@ -157,6 +157,22 @@ def planH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
         ("newSources", .num fresh.length), ("reusedSources", .num (files.length - fresh.length)),
         ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
 
+/-- A stored root whose census, sources, step records and step outputs (with the recorded content ids) are all still
+stored. Only such a root lets an ingest of its tree skip the steps; a root something was removed under is re-run, which
+reuses every intact step and restores the rest. -/
+def rootIntact (snap : Snapshot) (rid : ObjId) : Bool :=
+  match (snap.get? rid).bind RootRec.ofObject with
+  | none => false
+  | some r =>
+    let censusOk := match snap.get? r.census with
+      | some (.census c) => c.entries.all fun e => (snap.get? e.source).isSome
+      | _ => false
+    censusOk && r.steps.all fun sid => match (snap.get? sid).bind StepRec.ofObject with
+      | none => false
+      | some s => s.outputs.all fun (i, c) => match snap.get? i with
+        | some o => contentHex o == c
+        | none => false
+
 /-- The level order: a file's level is the highest any of its steps reached. -/
 def levelRank (l : String) : Nat := (["bytes", "syntax", "semantics", "meaning"].idxOf? l).getD 0
 
@@ -202,7 +218,7 @@ def runH (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElab
       let mut puts : Array (ObjId × SemObject) := #[]
       let mut changed : Array ObjId := #[]
       let mut stats : List (String × J) := []
-      if (snap.get? rid).isSome then
+      if rootIntact snap rid then
         stats := [("files", .num 0), ("stepsRun", .num 0), ("stepsReused", .num 0), ("newSources", .num 0)]
       else
         let listed ← Telemetry.span "ingest.list" (GitDir.run (listCommit src t.commit t.path))
@@ -313,6 +329,13 @@ def runH (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElab
         for d in done do
           census := census.modify d.index fun e =>
             if levelRank d.level >= levelRank e.level then { e with level := d.level, reason := d.reason } else e
+        -- a step that refused (bytes) under a higher level keeps its reason: a check at a deeper level says why
+        let mut refusals : Std.HashMap Nat (Array String) := {}
+        for d in order do
+          if d.level == "bytes" then refusals := refusals.insert d.index ((refusals.getD d.index #[]).push d.reason)
+        for (k, rs) in refusals.toList do
+          census := census.modify k fun e =>
+            if e.level == "bytes" then e else { e with reason := "; ".intercalate (e.reason :: rs.toList) }
         for (k, why) in refused.toList do
           census := census.modify k fun e => { e with level := "bytes", reason := why }
         for d in order do
