@@ -1,0 +1,108 @@
+"""Check the Quarry web project against git, tsc and a contained Node reference."""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import zipfile
+
+
+def run(*args, ok=True):
+    proc = subprocess.run(args, capture_output=True, timeout=490)
+    if (proc.returncode == 0) != ok:
+        raise ValueError((args[:3], proc.returncode, (proc.stderr + proc.stdout)[-2000:]))
+    return proc.stdout.decode("utf-8")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def main():
+    repo = Path(__file__).resolve().parents[1]
+    binary = Path(os.environ.get("NOEMA_BIN_DIR", repo / ".lake/build/bin"))
+    prefix = binary / ("noema-ts.exe" if os.name == "nt" else "noema-ts")
+    query = binary / ("noema-query.exe" if os.name == "nt" else "noema-query")
+    lib = Path(os.environ.get("TSLIB", Path(os.environ.get("APPDATA", "")) / "npm/node_modules/typescript/lib"))
+    pins = json.loads((repo / "plugins/typescript/pins.json").read_text())["typescript"]["files"]
+    if digest((lib / "tsc.js").read_bytes()) != pins["lib/tsc.js"]:
+        raise ValueError("reference compiler differs from its reviewed pin")
+    js = repo / "plugins/typescript/project/project.cjs"
+    packed = subprocess.check_output(["git", "-C", repo, "archive", "--format=zip", "HEAD", "corpus/web"])
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+            archive.extractall(tmp)
+        original = tmp / "corpus/web"
+        db = tmp / "project.db"
+        cmd = ["node", js]
+        flags = ["--repo", "quarry-web", "--db", db, "--bin", prefix, "--tslib", lib]
+
+        def use(action, *extra, ok=True):
+            return run(*cmd, action, *flags, *extra, ok=ok)
+
+        def compile_project(root, out):
+            run("node", lib / "tsc.js", "-p", root / "tsconfig.json", "--outDir", out)
+            return {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+
+        result = json.loads(use("ingest", "--root", original).splitlines()[-1])
+        original_js = compile_project(original, tmp / "initial-js")
+        baseline = tmp / "baseline"
+        use("write", "--out", baseline)
+        files = {p.relative_to(baseline) for p in baseline.rglob("*") if p.is_file()}
+        roots = run("node", lib / "tsc.js", "--listFilesOnly", "-p", original / "tsconfig.json").splitlines()
+        expected = {Path(p).relative_to(original) for p in roots if Path(p).is_relative_to(original)}
+        expected.add(Path("tsconfig.json"))
+        if expected != files or result["files"] != len(expected):
+            raise ValueError(("compiler and store file sets differ", expected ^ files))
+        for p in files:
+            if (original / p).read_bytes() != (baseline / p).read_bytes():
+                raise ValueError(f"writer differs from git: {p}")
+        if compile_project(baseline, tmp / "baseline-js") != original_js:
+            raise ValueError("tsc emitted different bytes from the reconstructed project")
+        use("verify")
+        callers = run(query, "--db", db, "callers", "allSlots")
+        if "slotGrid" not in callers:
+            raise ValueError(("missing direct caller", callers))
+        # From this point every edit and write uses the database by itself.
+        original.rename(tmp / "detached-input")
+        flags_path = "src/fees/flags.ts"
+        use("set-constant", "--file", flags_path, "--symbol", "FeeFlag.Weekend", "--value", "8")
+        use("set-constant", "--file", flags_path, "--symbol", "ToolClassId.Plasma", "--value", "7")
+        use("verify")
+        edited = tmp / "edited"
+        use("write", "--out", edited)
+        for f in files:
+            before = (baseline / f).read_bytes()
+            expected_bytes = before
+            if f.as_posix() == flags_path:
+                expected_bytes = before.replace(b"Weekend = 1", b"Weekend = 8").replace(b"Plasma = 3", b"Plasma = 7")
+            if (edited / f).read_bytes() != expected_bytes:
+                raise ValueError(f"edit changed unrelated source: {f}")
+        edited_js = compile_project(edited, tmp / "edited-js")
+        dependent = "pages/index-page.js"
+        if original_js[dependent] == edited_js[dependent] or b"8 /* FeeFlag.Weekend */" not in edited_js[dependent]:
+            raise ValueError("reference compiler did not propagate the changed flag to callers")
+        observe = """const vm=require('node:vm'),fs=require('node:fs');(async()=>{
+          const m=new vm.SourceTextModule(fs.readFileSync(process.argv[1],'utf8'),{
+            context:vm.createContext(Object.create(null),{codeGeneration:{strings:false,wasm:false}})});
+          await m.link(()=>{throw Error('unexpected module dependency')}); await m.evaluate({timeout:1000});
+          console.log(JSON.stringify([m.namespace.toolClassName(3),m.namespace.toolClassName(7)]));})();"""
+        for build, expect in [("baseline-js", ["Plasma", "class 7"]), ("edited-js", ["class 3", "Plasma"])]:
+            if json.loads(run("node", "--experimental-vm-modules", "-e", observe, tmp / build / "fees/flags.js")) != expect:
+                raise ValueError("runtime results differed for the selected enum edit")
+        def read():
+            return json.loads(run(prefix, "project-read", "--db", db, "--repo", "quarry-web"))
+        prior = read()
+        use("set-constant", "--file", flags_path, "--symbol", "FeeFlag.Weekend", "--value", '"eight"', ok=False)
+        use("set-constant", "--file", flags_path, "--symbol", "FeeFlag.Weekend", "--value", "2", "--base", "0", ok=False)
+        if prior != read():
+            raise ValueError("rejected edit changed the database")
+        print(f"{len(files)} exact compiler inputs, {len(original_js)} identical compiler outputs. "
+              "Caller lookup, two store edits, dependent emission, four runtime outcomes, and rollback passed.")
+
+
+if __name__ == "__main__":
+    main()
