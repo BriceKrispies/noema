@@ -224,7 +224,24 @@ def regression_compiler_rename(tmp, api, source):
         raise ValueError(f"Unexpected compiler result on the frozen Quarry fixture: {result}")
 
     checkout = tmp / "checkout"
-    receipt = api.edit([{"op": "rename", "file": SETTINGS, "symbol": OLD, "name": NEW}], "--out", checkout)
+    journal = tmp / "edit-journal"
+    env = {**os.environ, "NOEMA_RUNS_DIR": str(journal)}
+    for inherited in ("NOEMA_RUN_DIR", "NOEMA_JOURNAL"):
+        env.pop(inherited, None)
+    receipt = api.edit([{"op": "rename", "file": SETTINGS, "symbol": OLD, "name": NEW}],
+                       "--out", checkout, env=env)
+    # The real CLI must put the compiler, verifier and launcher in the same run.
+    manifest, = journal.glob("*/run.json")
+    spans = set()
+    for trace in manifest.parent.glob("*.jsonl"):
+        records = [json.loads(line) for line in trace.read_bytes().splitlines()]
+        ended = {r["id"] for r in records if r.get("k") == "e"}
+        spans.update(r["n"] for r in records if r.get("k") == "b" and r["id"] in ended)
+    required = {"ts.project.launch-frontend", "ts.project.compile-original", "ts.project.compile-edited",
+                "ts.compiler.diagnostics", "ts.compiler.query-facts", "ts.project.await-commit",
+                "ts.project.persisted-readback", "ts.project.write-checkout"}
+    if required - spans:
+        raise ValueError(f"Missing completed edit telemetry spans: {sorted(required - spans)}")
     _, summary = map(json.loads, receipt.splitlines())
     if summary["outputs"] != {"/project/" + path: digest for path, digest in gold["emitted"].items()}:
         raise ValueError("Noema's reported emit hashes differ from TypeScript's reference emit")
