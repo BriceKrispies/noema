@@ -42,6 +42,7 @@ python -I scripts/check-csharp-witnesses.py --baseline out/cs-base
 python -I scripts/check-csharp-witnesses.py --baseline out/cs-base --edit ClrType --out out/cs-type
 python -I scripts/check-csharp-witnesses.py --baseline out/cs-base --edit Shape --out out/cs-shape
 python -I scripts/check-csharp-witnesses.py --baseline out/cs-base --edit TryFeeInputs --out out/cs-fees
+python -I scripts/check-csharp-witnesses.py --baseline out/cs-base --edit SchemaGenerator.Emit --out out/cs-hint
 ```
 
 The baseline enumerates tracked C# sources, stores their syntax, rejects any raw fallback,
@@ -77,6 +78,11 @@ The checker runs each generator in a fresh Roslyn driver. It compares the ordere
 including the full hint and contents, checks the generated compilation, and compares the real
 schema's emissions to the project export. A generator exception needs matching driver diagnostics
 and target provenance. The input protocol has no filesystem lookup, cancellation or cache reuse.
+
+For a hint rename the pre-edit operation tree predicts the new path from the real schema input.
+The inverse requires a unique generated file with unchanged bytes and an unused destination.
+Every location referring to the old hint must move to that predicted path. All other records
+remain subject to the ordinary operation and span checks.
 
 ## Records beyond the declarations
 
