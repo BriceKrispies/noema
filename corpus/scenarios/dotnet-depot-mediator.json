@@ -24,6 +24,6 @@
     "CloseWorkOrder (IRequest<bool>, ICommand) -> CloseWorkOrderHandler.Handle; sent by WorkOrdersController.Close.",
     "ArchiveWorkOrder (IRequest, ICommand) has no handler: it is an unhandled request, sent by TechniciansController.ArchiveOrder through ISender.Send.",
     "ScheduleRepair (IRequest<string>) -> ScheduleRepairHandler.Handle in the worker; sent by RepairRequestedConsumer.Consume through ISender.Send.",
-    "WorkOrderOpened (INotification) is published by OpenWorkOrderHandler.Handle through IPublisher.Publish and fans out to PublishRepairRequest.Handle and CacheOpeningQuote.Handle. Notifications do not pass through pipeline behaviors."
+    "WorkOrderOpened (INotification) is published by OpenWorkOrderHandler.Handle through IPublisher.Publish and fans out to PublishRepairRequest.Handle, CacheOpeningQuote.Handle and the open generic NotificationJournal<WorkOrderOpened> (twice). Notifications do not pass through pipeline behaviors; full delivery rules are in dotnet-depot-mediator-notifications."
   ]
 }

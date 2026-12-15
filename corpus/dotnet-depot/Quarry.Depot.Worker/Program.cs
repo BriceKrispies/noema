@@ -4,6 +4,7 @@ using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
 using Quarry.Depot.Worker.Consumers;
 using Quarry.Depot.Worker.Dispatch;
+using Quarry.Depot.Worker.Scheduling;
 using Serilog;
 
 namespace Quarry.Depot.Worker;
@@ -42,7 +43,12 @@ public static class WorkerHost
     {
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.AddSerilog(dispose: true));
-        services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblyContaining<WorkerModule>());
+        services.AddMediatR(cfg =>
+        {
+            cfg.RegisterServicesFromAssemblyContaining<WorkerModule>();
+            cfg.TypeEvaluator = type => type != typeof(BayAssignedPagerHandler);
+            cfg.NotificationPublisherType = typeof(ContinueOnErrorPublisher);
+        });
         services.AddMassTransit(bus =>
         {
             // Every consumer in this assembly by scanning, except the command consumer, which gets its own queue name.

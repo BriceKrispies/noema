@@ -34,6 +34,7 @@ builder.Services.AddSingleton(_ => new QuoteCache(config["Depot:QuoteCachePath"]
 builder.Services.AddSingleton(new ReorderPolicy(reorderThreshold));
 builder.Services.AddScoped<AuditActionFilter>();
 builder.Services.AddScoped<ReportPluginLoader>();
+builder.Services.AddScoped<AssetEvents>();
 
 builder.Services.AddDepotMediator();
 

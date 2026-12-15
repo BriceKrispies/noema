@@ -27,5 +27,8 @@ public class WorkerModule : Module
 
         // A MediatR behavior added through Autofac, after Populate copied in what AddMediatR registered.
         builder.RegisterGeneric(typeof(ConsumerTimingBehavior<,>)).As(typeof(IPipelineBehavior<,>));
+
+        // The MediatR scan skips this handler (TypeEvaluator in WorkerHost); Autofac adds it after the scanned ones.
+        builder.RegisterType<BayAssignedPagerHandler>().As<INotificationHandler<BayAssigned>>();
     }
 }
