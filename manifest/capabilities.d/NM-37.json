@@ -1,0 +1,46 @@
+[
+ {
+  "capability": "Declared heads in derive: an exported head of any arity, Site last, declared in the rule file header (% schema: name(Col: str|nat|node, ..., Site: node)); the declaration is checked (one per relation across files, exported, not a base or prelude relation, not a near miss, every rule of the head at its arity) and each row against it (derive.column_type, derive.column_not_node, derive.site_not_node); an undeclared head other than (Src, [Dst,] Site) is refused by name (derive.head_undeclared)",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive", "Noema.Query.Derived"],
+  "limitations": [
+   "Near misses (unknown_x) keep (Src, [Hint,] Site) and cannot be declared",
+   "A node column other than the site is checked to be a layer-1 node but is stored as its node id, not placed"
+  ]
+ },
+ {
+  "capability": "Typed derived row relations: the rows of a declared head stored as one q.DRows object per relation and file of the site (q.drows:<relation>:<path>, the declaration, the rule set, each row's columns, provenance and placed site), replaced whole by the next derive, and read by later query programs as a reserved base relation under the head's own name and columns; derive itself never reads them",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derived", "Noema.Query.Datalog.Base", "NoemaShell.QuerySource", "NoemaShell.QueryMain"],
+  "limitations": [
+   "Checked on the Quarry layer-1 store with a scratch rule file; no shipped rule file declares a head yet (NM-25 to NM-31 do)"
+  ]
+ },
+ {
+  "capability": "Lowering: % lower: name(V1, ..., Site) -> edge Src Dst maps each row of a declared head to a q.Derived edge of the fact vocabulary at the row's site with the row's provenance (Lowering.apply_site, parseLower_edge); the prelude's calls/effect/consumes/provides/reads/writes read it through derived, and noema-query's callers, effects, users, readers, stats and check read derived edges of the vocabulary beside the link steps' facts",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derived", "Noema.Query.Derive", "NoemaShell.FactStore"],
+  "limitations": [
+   "A template replaces whole runs of letters, digits and _ that equal a pattern variable; a literal word spelled like a variable is replaced too",
+   "Only edges are lowered; a lowering to an unknown is not supported"
+  ]
+ },
+ {
+  "capability": "eval_string folds calls of members a rule file declares in fold_member(Member, Kind), Kind concat, join (separator first) or format (format text first; {k}, {k,align}, {k:spec}, {{ and }}), the call's targets taken from resolves (which holds every call site and target) and its arguments from arg in order; the evaluator names no member; a rule naming eval_string reads all of fold_member (it is stratified after it), and several rule files may add to fold_member; rules/csharp/string-folds.dl declares the string members",
+  "status": "implemented",
+  "modules": ["Noema.Query.Datalog.Eval", "Noema.Query.Datalog.Base", "Noema.Query.Derive"],
+  "limitations": [
+   "Format overloads with a format provider first are not declared (the format text is taken from the first argument)",
+   "An array passed for a params argument folds to {} for each placeholder or part it holds",
+   "A call whose targets carry two different fold kinds is not folded"
+  ]
+ },
+ {
+  "capability": "Determinism and fixtures for declared heads: the rows are sorted on their text and deduplicated, the run's digest covers them after the edge rows (unchanged when no head is declared), and derive --check / --write-expected compare and write derived_row lines in the file's .expected",
+  "status": "implemented",
+  "modules": ["Noema.Query.Derive", "NoemaShell.QuerySource"],
+  "limitations": [
+   "Determinism is checked by #guard (base rows in either order) and by two derives on the Quarry layer-1 store, not proven"
+  ]
+ }
+]
