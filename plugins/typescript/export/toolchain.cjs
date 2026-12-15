@@ -133,6 +133,24 @@ function fromYarn(file) {
   return { version: found[0].version, integrity: found[0].integrity, source: "yarn.lock" };
 }
 
+// bun.lock (text form, JSON with trailing commas): the workspace's own `<name>/typescript` entry of `packages`, which bun
+// writes when that workspace needs another version than the hoisted one, else the hoisted `typescript` entry.
+function fromBun(file, workspace) {
+  let j;
+  try { j = JSON.parse(fs.readFileSync(file, "utf8").replace(/,(\s*[}\]])/g, "$1")); }
+  catch (e) { throw new Refusal("ts.toolchain.lockfile-unreadable", `${file}: ${e.message}`); }
+  const pkgs = j.packages || {};
+  const ws = (j.workspaces || {})[workspace];
+  const own = ws && ws.name ? pkgs[`${ws.name}/typescript`] : undefined;
+  const key = own ? `${ws.name}/typescript` : "typescript";
+  const e = own || pkgs.typescript;
+  if (!e) return null;
+  const m = Array.isArray(e) && typeof e[0] === "string" ? /^typescript@(.+)$/.exec(e[0]) : null;
+  const integrity = Array.isArray(e) ? e.find((x) => typeof x === "string" && x.startsWith("sha512-")) : null;
+  if (!m || !integrity) throw new Refusal("ts.toolchain.lockfile-unreadable", `${file}: ${key} has no version or sha512 integrity`);
+  return { version: m[1], integrity, source: `bun.lock (${key})` };
+}
+
 function fromPackageJson(file) {
   const j = JSON.parse(fs.readFileSync(file, "utf8"));
   const spec = (j.devDependencies && j.devDependencies.typescript) || (j.dependencies && j.dependencies.typescript);
@@ -149,10 +167,11 @@ function declared(project, repo) {
   for (const d of dirs) {
     const rel = pkgDir ? path.relative(d, pkgDir).split(path.sep).join("/") : "";
     const importers = rel && !rel.startsWith("..") ? [rel, "."] : ["."];
-    const pnpm = path.join(d, "pnpm-lock.yaml"), npm = path.join(d, "package-lock.json"), yarn = path.join(d, "yarn.lock");
+    const pnpm = path.join(d, "pnpm-lock.yaml"), npm = path.join(d, "package-lock.json"), yarn = path.join(d, "yarn.lock"), bun = path.join(d, "bun.lock");
     if (fs.existsSync(pnpm)) { const r = fromPnpm(pnpm, importers); if (r) return { ...r, file: pnpm }; }
     if (fs.existsSync(npm)) { const r = fromNpm(npm); if (r) return { ...r, file: npm }; }
     if (fs.existsSync(yarn)) { const r = fromYarn(yarn); if (r) return { ...r, file: yarn }; }
+    if (fs.existsSync(bun)) { const r = fromBun(bun, rel); if (r) return { ...r, file: bun }; }
   }
   for (const d of dirs) {
     const pj = path.join(d, "package.json");
