@@ -324,8 +324,22 @@ def batch (args : List String) : IO UInt32 := do
 
 end TsQueryCmd
 
+private def projectFrontend (args : List String) : IO UInt32 := IO.FS.withTempDir fun dir => do
+  let files : List (String × String) := [
+    ("project/project.cjs",include_str "project/project.cjs"),("project/compiler.cjs",include_str "project/compiler.cjs"),
+    ("project/rename.cjs",include_str "project/rename.cjs"),("project/symbols.cjs",include_str "project/symbols.cjs"),
+    ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
+    ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
+  IO.FS.createDirAll (dir / "project")
+  IO.FS.createDirAll (dir / "export")
+  for (p,src) in files do IO.FS.writeFile (dir / p) src
+  let child ← IO.Process.spawn {cmd := "node",args := #[(dir / "project/project.cjs").toString] ++
+    args.toArray ++ #["--bin",(← IO.appPath).toString],env := #[("NODE_OPTIONS",none),("NODE_PATH",none)]}
+  child.wait
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
+  | "project" :: rest => projectFrontend rest
   | "project-read" :: _ | "project-commit" :: _ | "project-verify" :: _ => TypeScriptPlugin.ProjectCommand.run args
   | ["roundtrip", path] =>
     match ← loadDoc path with
@@ -417,6 +431,17 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
       IO.FS.writeFile out (String.join (lines.map (· ++ "\n")))
       IO.println s!"JS-DEFS-OK definitions={defs.length} wrote {out}"
       pure 0
+  | ["js-observe", exp, proj, cases] =>
+    match ← loadTree exp proj with
+    | .error e => IO.eprintln e; pure 1
+    | .ok t =>
+      let defs := defsOf (← TsTel.runTimed t)
+      let P := program defs
+      for line in caseLines (← IO.FS.readFile cases) do
+        let some c := parseCase line | IO.eprintln "invalid observation input"; return 1
+        IO.println (Noema.Json.J.obj [("id",.str c.id),("key",.str c.key),
+          ("outcome",.str (runCall P c.key c.args c.answers))]).render
+      return 0
   | ["js-agree", exp, proj, cases, expected] =>
     match ← loadTree exp proj with
     | .error e =>

@@ -7,14 +7,14 @@ Build `noemats` and `noemaquery`. Put the built executables on `PATH` and set
 repository root with a fresh destination for each checkout.
 
 ```sh
-node plugins/typescript/project/project.cjs ingest --root corpus/web --repo web --db web.db
+noema-ts project ingest --root corpus/web --repo web --db web.db
 noema-query --db web.db callers allSlots
 noema-query --db web.db references slotGrid
 noema-query --db web.db types SlotCell
-node plugins/typescript/project/project.cjs write --out web-original --repo web --db web.db
-node plugins/typescript/project/project.cjs set-constant --file src/fees/flags.ts --symbol FeeFlag.Weekend --value 8 --repo web --db web.db
-node plugins/typescript/project/project.cjs verify --repo web --db web.db
-node plugins/typescript/project/project.cjs write --out web-edited --repo web --db web.db
+noema-ts project write --out web-original --repo web --db web.db
+noema-ts project set-constant --file src/fees/flags.ts --symbol FeeFlag.Weekend --value 8 --repo web --db web.db
+noema-ts project verify --repo web --db web.db
+noema-ts project write --out web-edited --repo web --db web.db
 ```
 
 Ingestion takes the program selected by `tsconfig.json`, its declarations and the
@@ -33,8 +33,12 @@ project, and compares each identifier's declaration bindings before committing t
 replacement graph. Edits that require inserting an alias or expanding shorthand
 produce a diagnostic. Either edit accepts `--base REV` to require a particular
 store revision. The `verify` command regenerates the compiler model and checks
-the stored sources and query graph. Runtime evidence uses the separate `js-agree`
-command and the corpus comparison in `scripts/check-typescript-project.py`.
+the stored sources and query graph. The `observe --cases FILE` command accepts
+the ordinary agreement case format below, reconstructs the stored project,
+and runs its lowered functions on Noema's reference machine. It returns one
+JSON record per case without requiring expected answers. The corpus comparison
+in `scripts/check-typescript-project.py` also executes the selected emitted
+function on Node before and after the edit.
 
 ## Oracle environment (WG-6576)
 
