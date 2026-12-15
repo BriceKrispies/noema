@@ -36,6 +36,12 @@ when selecting the project's token stream. The file census marks each
 registered file as `plugin-source`. Literal searches and Datalog's `body`
 hashes use the compiler's declaration spans and the native writer's tokens.
 
+For a type alias or interface, `checker-property` and `checker-property-count`
+give the names enumerated by TypeScript's checker, including properties of
+instantiated mapped types. `index-key-type` records open index signatures.
+When observation cannot call a definition because its translation was refused,
+the result includes the lowering rule's refusal name and source location.
+
 `set-constant` accepts a scalar JSON value for an explicit const or enum member
 initializer. `rename --file PATH --at LINE:COLUMN --name NAME` selects an identifier
 by its one-based UTF-16 position. The compiler identifies the binding and its
