@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Noema.Layer1.SourceSeq
 import Noema.Ingest.Repo
+import Noema.Query.Link
 
 /-! The checked project's complete syntax trees. Each branch records its compiler
 kind and arity in preorder. A terminal owns its leading trivia. The EOF terminal
@@ -38,12 +39,23 @@ private def fileParts (o : SemObject) : Except String (String × List DataVal) :
   let some ns := SourceSeq.unpack tree | throw "invalid TypeScript node sequence"
   return (sk,ns)
 
-private def parts (o : SemObject) : Except String (String × Array J × String) := do
+private structure Printed where
+  scriptKind : String
+  rows : Array J
+  text : String
+  tokens : Array Query.Tok
+
+private def advance (p : Nat × Nat) (s : String) : Nat × Nat :=
+  s.foldl (fun (line,column) c => if c == '\n' then (line+1,1) else (line,column+c.utf8Size)) p
+
+private def parts (o : SemObject) (withTokens := false) : Except String Printed := do
   let (sk,nodes) ← fileParts o
   let mut needed := 1
   let mut rows := #[]
   let mut out := ""
   let mut eof := false
+  let mut pos := (1,1)
+  let mut tokens := #[]
   for n in nodes do
     if needed == 0 || eof then throw "nodes after end of TypeScript tree"
     needed := needed - 1
@@ -66,6 +78,7 @@ private def parts (o : SemObject) : Except String (String × Array J × String) 
           | "shebang" => pure ("#!" ++ s)
           | _ => throw "unknown trivia"
         out := out ++ printed
+        if withTokens then pos := advance pos printed
         leading := leading.push (.arr #[.str role,.str s])
       unless spelling.isEmpty || form == "spelled" do throw "unexpected literal spelling"
       let token ← match form with
@@ -78,17 +91,25 @@ private def parts (o : SemObject) : Except String (String × Array J × String) 
           pure ""
         | _ => throw "unknown terminal"
       eof := form == "eof"
+      if withTokens && !token.isEmpty then
+        let finish := advance pos token
+        tokens := tokens.push ⟨k,token,pos.1,pos.2,finish.1,finish.2⟩
+        pos := finish
       out := out ++ token
       rows := rows.push (.arr #[.str k,.str form,.str v,.str spelling,.arr leading])
     | _ => throw "malformed TypeScript node"
   unless needed == 0 && eof do throw "incomplete TypeScript tree"
-  return (sk,rows,out)
+  return ⟨sk,rows,out,tokens⟩
 
-def render (o : SemObject) : Except String String := do return (← parts o).2.2
+def render (o : SemObject) : Except String String := do return (← parts o).text
+
+def querySource (o : SemObject) : Except String (String × Array Query.Tok) := do
+  let printed ← parts o true
+  return (printed.text,printed.tokens)
 
 def decode (path : String) (o : SemObject) : Except String J := do
-  let (sk,rows,_) ← parts o
-  return Lean.Json.mkObj [("path",.str path),("scriptKind",.str sk),("nodes",.arr rows)]
+  let printed ← parts o
+  return Lean.Json.mkObj [("path",.str path),("scriptKind",.str printed.scriptKind),("nodes",.arr printed.rows)]
 
 def encode (envelope : J) : Except String (List (ObjId × SemObject)) := do
   let project ← envelope.getObjValAs? String "project"

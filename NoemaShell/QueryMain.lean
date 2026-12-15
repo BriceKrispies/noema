@@ -109,6 +109,9 @@ def withSnap (c : Cfg) : IO (Option (Snapshot × Index)) := do
 def treeOf (snap : Snapshot) (repo : String) (p : String) : Option Tree :=
   (valueOf? snap (fileId repo p)).bind dataToTree
 
+def tokensOf (snap : Snapshot) (repo path : String) : Option (Array Tok) :=
+  (QuerySources.tokens snap repo path).orElse fun _ => (treeOf snap repo path).map (treeTokens #[])
+
 def commitReport (c : Cfg) : IO UInt32 := do
   if c.rest.length < 2 then do IO.eprintln "usage: commit-report FILE..."; return 2
   let (db, sv) ← openServer c.db
@@ -154,11 +157,12 @@ def main (args : List String) : IO UInt32 := do
       let repo := if c.repo.isEmpty then "quarry" else c.repo
       -- a tree of items; a tree that holds regions (nested languages) or refs, which the constructs' link steps cannot read as one tree;
       -- or a file kept as its exact bytes
+      let registered := Std.HashSet.ofList ((QuerySources.sourceFiles snap).toList.map Prod.snd)
       let form (p : String) : String :=
         if (treeOf snap repo p).isSome then "tree"
         else if (valueOf? snap (fileId repo p)).isSome then "tree-with-regions"
         else if (valueOf? snap (rawId repo p)).isSome then "bytes"
-        else "absent"
+        else if registered.contains p then "plugin-source" else "absent"
       for l in fileCensus ix form do IO.println l
       -- project configuration (build files, manifests) is held as `syn.config:` objects: bytes with a kind, no tree
       let configs := snap.entries.filterMap fun (id, _) =>
@@ -181,8 +185,7 @@ def main (args : List String) : IO UInt32 := do
     | none => do IO.eprintln "no head revision"; return 1
     | some (snap, ix) =>
       let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let toks (p : String) : Option (Array Tok) := (treeOf snap repo p).map (treeTokens #[])
-      match Datalog.run (Datalog.baseRelations ix toks) text with
+      match Datalog.run (Datalog.baseRelations ix (tokensOf snap repo)) text with
       | .error e => do IO.eprintln e; return 1
       | .ok answers =>
         for (q, rows) in answers do
@@ -195,8 +198,7 @@ def main (args : List String) : IO UInt32 := do
     | none => do IO.eprintln "no head revision"; return 1
     | some (snap, ix) =>
       let repo := if c.repo.isEmpty then "quarry" else c.repo
-      let toks (p : String) : Option (Array Tok) := (treeOf snap repo p).map (treeTokens #[])
-      for l in literalHits ix toks (qs.map fun q => q.splitOn "|") do IO.println l
+      for l in literalHits ix (tokensOf snap repo) (qs.map fun q => q.splitOn "|") do IO.println l
       return 0
   | cmd :: more =>
     if c.db.isEmpty then do IO.eprintln "--db DB is required"; return 2
