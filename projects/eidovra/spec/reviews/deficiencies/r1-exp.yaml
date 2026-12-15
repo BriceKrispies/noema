@@ -665,11 +665,11 @@
   - decisions/ADR-0496.md
   - export/runtime-format.md
   description: atlas-sheet.md section 5.1 gives the frameTags entries as name, from, to and direction only. editor/pixel/sheets/index.md section 4.1 also emits repeat, and ADR-0463 defines tag repeat
-    semantics (repeat 0 unbounded, one cycle on export). ADR-0496 says the JSON keeps the pixel editor key set, which the two documents read differently. The ERF TagDecl has no repeat field either, so tag repeat
+    semantics (repeat 0 unbounded, one cycle on export). ADR-0496 says the JSON keeps the classic key set, which the two documents read differently. The ERF TagDecl has no repeat field either, so tag repeat
     is lost in the engine package.
   severity: medium
   subsystem: EXP
-  required_resolution: Agree one frameTags key set with PXL, add repeat to the ERF TagDecl with its meaning, and restate the pixel editor-compatibility claim for exactly the keys listed.
+  required_resolution: Agree one frameTags key set with PXL, add repeat to the ERF TagDecl with its meaning, and restate the classic-compatibility claim for exactly the keys listed.
   raised_by: review-r1-exp
   status: resolved
   resolution_evidence: 'export/atlas-sheet.md section 5.1: frameTags keys name, from, to, direction and optional repeat; directions forward, reverse, pingpong, pingpong_reverse; export/rig-physics-scene.md
@@ -680,20 +680,20 @@
   documents:
   - export/atlas-sheet.md
   - decisions/ADR-0757.md
-  description: atlas-sheet.md section 5.1 states the per-frame key set of the sprite sheet JSON as the pixel editor layout, and then says the per-frame keys were not visible in the fetched documentation and
+  description: atlas-sheet.md section 5.1 states the per-frame key set of the sprite sheet JSON as the classic layout, and then says the per-frame keys were not visible in the fetched documentation and
     are fixed only by fixture AC-EXP-023.1, which has not been generated. ADR-0757 is accepted on that layout. A decision recorded as accepted therefore rests on an unverified format, and REQ-EXP-023 cannot
     be checked.
   severity: medium
   subsystem: EXP
-  required_resolution: 'Either generate the pixel editor fixture set and cite its digest in the conformance manifest before ADR-0757 is accepted, or change its status to proposed and mark the key set as provisional.
+  required_resolution: 'Either generate the classic fixture set and cite its digest in the conformance manifest before ADR-0757 is accepted, or change its status to proposed and mark the key set as provisional.
     Confirm r1: decisions/ADR-0757.md still reads status accepted while atlas-sheet.md section 5.1 marks the key set provisional; set the ADR status to proposed, as the second branch of the required resolution
     asks, or record the fixture digest in conformance/manifest.json before acceptance. [R4: Still missing: the JSON example of export/atlas-sheet.md section 5.1 (line 298) still writes the tag as "repeat":
     2 (a number). Rule 4 and AC-EXP-023.2 require a quoted decimal string ("repeat": "2") and only above 0. Correct the example. The rest of the section 5.1 key set is confirmed against ADR-0773 item 1
     by the read of the rules, but the external writer source cannot be checked from this review.]'
   raised_by: review-r1-exp
   status: resolved
-  resolution_evidence: 'export/atlas-sheet.md section 5.1 example JSON writes the frame tag as "repeat": "2" (quoted decimal string, rule 4 and AC-EXP-023.2). The key set is the one read from the pixel editor
-    writer (decisions/ADR-0773.md item 1); the section carries no provisional marker, and the fixture of AC-EXP-023.1 is the regression check pinned to an pixel editor version. The stale consequence text of
+  resolution_evidence: 'export/atlas-sheet.md section 5.1 example JSON writes the frame tag as "repeat": "2" (quoted decimal string, rule 4 and AC-EXP-023.2). The key set is the one read from the reference editor
+    writer (decisions/ADR-0773.md item 1); the section carries no provisional marker, and the fixture of AC-EXP-023.1 is the regression check pinned to a version of the reference editor. The stale consequence text of
     ADR-0757 is superseded by ADR-0773 and listed for the decisions owner in DEF-ARCH-R5-556.'
   resolved_by: conv-r5-exp
   reviewed_by: confirm-r5-exp

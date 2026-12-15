@@ -145,7 +145,7 @@
   reviewed_by: ""
 - id: DEF-EXP-R7-413
   documents: [export/raster-maps.md]
-  description: 'raster-maps.md section 6 cites "Decision (ADR-0757)" for the normal-map PNG rule. ADR-0757 is "Sprite sheet metadata follows the pixel editor JSON layout; ERF is the engine authority". The normal-map and colour PNG decision is ADR-0756 ("Data channels are raw little-endian buffers; colour and normal maps are PNG").'
+  description: 'raster-maps.md section 6 cites "Decision (ADR-0757)" for the normal-map PNG rule. ADR-0757 is "Sprite sheet metadata follows the classic JSON layout; ERF is the engine authority". The normal-map and colour PNG decision is ADR-0756 ("Data channels are raw little-endian buffers; colour and normal maps are PNG").'
   severity: low
   subsystem: EXP
   required_resolution: 'Cite ADR-0756 for the normal-map decision in raster-maps.md section 6 and keep ADR-0757 for sheet metadata only.'
@@ -189,7 +189,7 @@
   reviewed_by: verify-r7-exp
 - id: DEF-EXP-R7-417
   documents: [export/rig-physics-scene.md, export/engine-interop.md]
-  description: 'rig-physics-scene.md section 4.4 declares "pole: Option<PoleDecl>, // present when links.len() >= 3", so a two-link chain never carries a pole. engine-interop.md section 5.1 item 4 gives the two-link bend rule "With a pole, P = pole.position_m - root", and the analytic two-link solver therefore has a branch that the schema cannot produce without saying whether the pole is absent or forbidden for two links.'
+  description: 'rig-physics-scene.md section 4.4 declares "pole: Option<PoleDecl>, // present when links.len >= 3", so a two-link chain never carries a pole. engine-interop.md section 5.1 item 4 gives the two-link bend rule "With a pole, P = pole.position_m - root", and the analytic two-link solver therefore has a branch that the schema cannot produce without saying whether the pole is absent or forbidden for two links.'
   severity: low
   subsystem: EXP
   required_resolution: 'State in rig-physics-scene.md section 4.4 whether a two-link chain may carry a pole, and make engine-interop.md section 5.1 consistent with that answer.'

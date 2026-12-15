@@ -1,4 +1,4 @@
-# Round 3 deficiencies raised by the pixel editor parity matrix writer (write-r3-classic), for the PXL area.
+# Round 3 deficiencies raised by the classic-editing parity matrix writer (write-r3-classic), for the PXL area.
 # Source matrix: traceability/pixel-editor.md and traceability/pixel-editor-tools.md. Ids DEF-PXL-R3-905..914.
 
 - id: DEF-PXL-R3-905
@@ -6,7 +6,7 @@
     - traceability/pixel-editor.md
     - editor/pixel/classic/part-d-session.md
   description: |-
-    The pixel editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
+    The reference editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
     sprite stays in memory with its undo information for 15 minutes by default. No Eidovra requirement or command covers
     reopening a closed document. Part D keeps only a recent-file list (files.recent_limit) and the DocumentTab rule of
     recent files. Gap G1 of the parity matrix.
@@ -28,7 +28,7 @@
     - editor/pixel/classic/part-d-preferences.md
     - persistence/autosave-recovery.md
   description: |-
-    The pixel editor Data Recovery page documents a Recover Files tab, a Recover Files button after a crash, and the double-click
+    The reference editor Data Recovery page documents a Recover Files tab, a Recover Files button after a crash, and the double-click
     or Recover Sprite action on a session item. Eidovra has autosave (PER autosave.* commands) and the files.recover_* preferences,
     but no requirement or UI command lists the recoverable sessions or recovers one from the list. Gap G2 of the parity matrix.
   severity: high
@@ -48,7 +48,7 @@
     - traceability/pixel-editor.md
     - editor/pixel/classic/part-d.md
   description: |-
-    The Help menu entries of the pixel editor documentation (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known
+    The Help menu entries of the reference editor documentation (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known
     Issues, Bug Report, the Troubleshooting and Data Recovery references, and Reset Preferences, which deletes the configuration
     file) have no requirement. REQ-PXL-722 resets one preference group only, so the full reset that deletes the whole configuration
     file is not specified. Gap G3 of the parity matrix.
@@ -70,8 +70,8 @@
     - traceability/pixel-editor-tools.md
     - editor/pixel/tools/navigation-picking.md
   description: |-
-    The pixel editor Zoom page lists keys 1 to 6 for zoom levels 100, 200, 400, 800, 1600 and 3200 percent, and a hold-key zoom
-    that is bound through Drag Value (v1.3-beta12 and later). No Eidovra requirement or shortcut row names either. Part A covers
+    The reference editor Zoom page lists keys 1 to 6 for zoom levels 100, 200, 400, 800, 1600 and 3200 percent, and a hold-key zoom
+    that is bound through Drag Value (in later pre-release builds). No Eidovra requirement or shortcut row names either. Part A covers
     the Zoom tool (REQ-PXL-021) and the display range (ruling R5.3) only. Gap G4 of the parity matrix.
   severity: high
   subsystem: PXL
@@ -90,7 +90,7 @@
     - editor/pixel/classic/part-c.md
     - editor/pixel/selection/clipboard.md
   description: |-
-    The pixel editor Animation page lists copy and move of frames and cels, and copy of layers, frames and cels between files.
+    The reference editor Animation page lists copy and move of frames and cels, and copy of layers, frames and cels between files.
     Part B's clipboard copies pixels between documents (REQ-PXL-744), and part C's cel and frame moves act inside one sprite.
     No requirement or command copies a frame, a layer or a cel set into another open document, with its undo class.
     Gap G5 of the parity matrix.
@@ -111,7 +111,7 @@
     - traceability/pixel-editor.md
     - editor/pixel/selection/clipboard.md
   description: |-
-    The pixel editor Selecting page documents New Sprite from Selection (Ctrl+Alt+N) in the Edit menu. Eidovra has paste as new
+    The reference editor Selecting page documents New Sprite from Selection (Ctrl+Alt+N) in the Edit menu. Eidovra has paste as new
     sprite (cmd:clipboard.paste_as_new_sprite) and new layer from selection (cmd:clipboard.layer_from_selection), but no command
     that creates a new document holding the selected pixels. Gap G6 of the parity matrix.
   severity: high
@@ -132,7 +132,7 @@
     - editor/pixel/classic/part-c.md
     - editor/pixel/classic/part-d-session.md
   description: |-
-    The pixel editor Color Profile page documents assigning a colour profile to the sprite and converting the sprite to another
+    The reference editor Color Profile page documents assigning a colour profile to the sprite and converting the sprite to another
     profile, through Sprite Properties. Part D's undo table lists a Color Profile edit class, and the preference color.colour_management
     exists, but no command or requirement performs the assignment or the conversion, and the boundary that does the ICC conversion
     is not named. Gap G7 of the parity matrix.
@@ -173,7 +173,7 @@
     - editor/pixel/shortcuts/index.md
     - editor/pixel/classic/part-b.md
   description: |-
-    The pixel editor Flip page documents Flip Horizontal on Shift+H and Flip Vertical on Shift+V (Edit menu). The default keymap row
+    The reference editor Flip page documents Flip Horizontal on Shift+H and Flip Vertical on Shift+V (Edit menu). The default keymap row
     for cmd:transform.flip in shortcuts/index.md says "no default chord", and part B's flip row cites no key. The documented
     defaults are therefore unbound without a recorded decision (ADR-0482 requires Eidovra decisions to be marked, and this key has
     an official default).
@@ -194,7 +194,7 @@
     - editor/pixel/classic/part-d-preferences.md
     - persistence/autosave-recovery.md
   description: |-
-    Three values disagree for the autosave interval. The pixel editor Data Recovery page documents a default of 2 minutes. Part D's
+    Three values disagree for the autosave interval. The reference editor Data Recovery page documents a default of 2 minutes. Part D's
     preference files.recover_interval_s defaults to 300 seconds, stated as a decision. PER's autosave-recovery.md section 2 sets
     AUTOSAVE_INTERVAL_DEFAULT_MS to 60,000. The preference is not read by PER's autosave, so an implementer cannot tell which
     value governs the autosave.
@@ -202,7 +202,7 @@
   subsystem: PXL
   required_resolution: |-
     Make the preference the source of the autosave interval default, and align its default with PER's constant or with a
-    stated decision citing an ADR, and state the 2-minute pixel editor default as a stated difference if it is kept.
+    stated decision citing an ADR, and state the 2-minute default of the reference editor as a stated difference if it is kept.
   raised_by: write-r3-classic
   status: open
   resolution_evidence: ""
@@ -269,8 +269,8 @@
   description: |-
     Gap G4 (zoom presets on keys 1 to 6 and hold-key zoom) lists no Eidovra row, but the UI menu specification already binds
     ui:menu.view.zoom_actual to Mod+1 (display zoom 1), ui:menu.view.zoom_fit to Mod+0, and a zoom-level submenu with
-    ui:menu.view.zoom_level_1, _2, _4 and _8 (the text says 1, 2, 4 and 8 of the levels 1 to 64). the pixel editor's presets are 100, 200, 400,
-    800, 1600 and 3200 percent on keys 1 to 6, which is display zoom 1, 2, 4, 8, 16 and 32. The matrix does not state which pixel editor
+    ui:menu.view.zoom_level_1, _2, _4 and _8 (the text says 1, 2, 4 and 8 of the levels 1 to 64). the reference editor's presets are 100, 200, 400,
+    800, 1600 and 3200 percent on keys 1 to 6, which is display zoom 1, 2, 4, 8, 16 and 32. The matrix does not state which the reference editor
     key or preset is replaced by Mod+1, does not say that keys 2 to 6 have no binding, and does not mention the 16 and 32 levels
     missing from the submenu. The hold-key zoom is not mentioned in the UI rows either.
   severity: medium
@@ -292,7 +292,7 @@
     - traceability/pixel-editor-tools.md
     - editor/pixel/tools/navigation-picking.md
   description: |-
-    The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry. No requirement, command, ui row or
+    The reference editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry. No requirement, command, ui row or
     matrix row in the specification names Tiled Mode (a search for "tiled mode", "tile mode" and "tiled preview" across editor/,
     frontend/ and raster/ finds nothing for it). The feature is neither specified nor excluded with a decision, so the matrix is
     incomplete against the Drawing page.
@@ -324,11 +324,11 @@
     - editor/pixel/formats/other-formats.md
     - editor/pixel/formats/png-gif.md
   description: |-
-    The pixel editor Open page documents image sequence loading: opening the first file of a numbered series (frame0.png through
+    The reference editor Open page documents image sequence loading: opening the first file of a numbered series (frame0.png through
     frameN.png) with File > Open raises a dialog, and answering Yes loads the series as one animation. The matrix has no row for
     it, and the requirements that the matrix cites for opening (REQ-PXL-600 header recognition and REQ-PXL-619 reserved keys) do not
     cover numbered image series. A search for "image sequence" and "numbered series" in editor/pixel finds no definition. This
-    is a missing pixel editor feature and a missing requirement, not a difference.
+    is a missing classic-editing feature and a missing requirement, not a difference.
   severity: high
   subsystem: PXL
   required_resolution: |-
@@ -339,7 +339,7 @@
   status: open
   resolution_evidence: |-
     traceability/pixel-editor.md section 4.1 (File): new row "Open a numbered image series as one animation" with status
-    gap G9, checked against the pixel editor Open page (https://www.pixel-editor.org/docs/open/, fetched 2026-12-07: the first file
+    gap G9, checked against the reference editor Open page (fetched 2026-12-07: the first file
     is opened from File > Open and the load-sequence confirmation is answered Yes; the page gives no naming rule). Gap G9 in
     section 5 with deficiency DEF-PXL-R3-954 (new entry in this file, raised_by fix-r3-classic), which carries the requirement
     and command. Totals recounted in section 3.
@@ -413,7 +413,7 @@
     The row "Trackpad input (silent)" cites REQ-PXL-031, whose statement is "The Primary button uses the foreground colour and the
     Secondary button uses the background colour for every painting tool" (title "Pointer button selects colour"). No requirement
     in the specification states trackpad behaviour, and the row's status "specified" is therefore not supported by its cited
-    requirement. The pixel editor pages used as sources do not describe trackpad input either, so the row needs either a requirement
+    requirement. The reference editor pages used as sources do not describe trackpad input either, so the row needs either a requirement
     or a removal with a stated reason.
   severity: medium
   subsystem: PXL
@@ -425,7 +425,7 @@
   status: resolved
   resolution_evidence: |-
     traceability/pixel-editor-tools.md section 1: the row "Trackpad input (silent)" is removed. A paragraph after that
-    table records the reason: the pixel editor pages used as sources do not describe trackpad gestures, and no requirement states
+    table records the reason: the reference editor pages used as sources do not describe trackpad gestures, and no requirement states
     a trackpad gesture mapping. REQ-PXL-031 is not cited for it.
   resolved_by: fix-r3-classic
   reviewed_by: verify-r3-classic
@@ -458,7 +458,7 @@
     - traceability/pixel-editor.md
     - traceability/pixel-editor-tools.md
   description: |-
-    The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry (fetched 2026-12-07; the page
+    The reference editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry (fetched 2026-12-07; the page
     gives no description of its behaviour). No Eidovra requirement, command or UI row covers it, so the matrix row is gap G8.
   severity: high
   subsystem: PXL
@@ -478,7 +478,7 @@
     - traceability/pixel-editor.md
     - editor/pixel/formats/png-gif.md
   description: |-
-    The pixel editor Open page documents loading a numbered image series as one animation: the first file of the series
+    The reference editor Open page documents loading a numbered image series as one animation: the first file of the series
     (frame0.png through frameN.png) is opened from File > Open, and answering Yes to the load-sequence confirmation loads the
     series. No Eidovra requirement or command covers it, and REQ-PXL-600 and REQ-PXL-619 do not cover numbered series.
   severity: high
@@ -486,7 +486,7 @@
   required_resolution: |-
     Add a requirement and command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one
     sprite with one frame per file. State the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI
-    surface, and acceptance criteria for the frame count and order. The pixel editor page does not state the naming rule, so the
+    surface, and acceptance criteria for the frame count and order. The reference editor page does not state the naming rule, so the
     requirement must decide it.
   raised_by: fix-r3-classic
   status: open

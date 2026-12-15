@@ -409,16 +409,16 @@
   - architecture/_interfaces.md
   - architecture/queries.md
   - architecture/transition.md
-  description: architecture/_interfaces.md, the SEC row of Consumes, lists "fn authorize_query(&AppState, &QueryRequest) -> Result<(), QueryError>". queries.md (sections 0 and 1) and rulings-r1 R2.2 authorize
+  description: architecture/_interfaces.md, the SEC row of Consumes, lists "fn authorize_query(&AppState, &QueryRequest) -> Result<, QueryError>". queries.md (sections 0 and 1) and rulings-r1 R2.2 authorize
     the QueryEnvelope { actor, request } as data, and queries.md says the actor selects the authorization inputs. A signature without the actor cannot authorize the caller that R2.2 requires, and the SEC
     area would be built against the wrong signature.
   severity: medium
   subsystem: ARCH
-  required_resolution: Change the SEC row to fn authorize_query(&AppState, &QueryEnvelope) -> Result<(), QueryError> (or to a signature that passes the actor explicitly), and make security/ use the same
+  required_resolution: Change the SEC row to fn authorize_query(&AppState, &QueryEnvelope) -> Result<, QueryError> (or to a signature that passes the actor explicitly), and make security/ use the same
     signature.
   raised_by: final-r7-arch
   status: resolved
-  resolution_evidence: 'architecture/_interfaces.md SEC row: authorize_query(&AppState, &QueryEnvelope) -> Result<(), QueryError>. The security/ area must use the same signature (raised as DEF-SEC-R7-702).'
+  resolution_evidence: 'architecture/_interfaces.md SEC row: authorize_query(&AppState, &QueryEnvelope) -> Result<, QueryError>. The security/ area must use the same signature (raised as DEF-SEC-R7-702).'
   resolved_by: fixer-r7-arch
   reviewed_by: verify-r7-arch
 - id: DEF-ARCH-R7-105
@@ -650,7 +650,7 @@
 - id: DEF-SEC-R7-702
   documents:
   - security/
-  description: architecture/_interfaces.md now gives authorize_query(&AppState, &QueryEnvelope) -> Result<(), QueryError> (DEF-ARCH-R7-104). security/ may still state the &QueryRequest signature.
+  description: architecture/_interfaces.md now gives authorize_query(&AppState, &QueryEnvelope) -> Result<, QueryError> (DEF-ARCH-R7-104). security/ may still state the &QueryRequest signature.
   severity: medium
   subsystem: SEC
   required_resolution: Make the SEC documents use authorize_query(&AppState, &QueryEnvelope) with the actor taken from the envelope.
@@ -804,7 +804,7 @@
   - rendering/art-direction/pixel-rules.md
   description: The quantized light and ambient constants have no defined place to live, and the one that is named as computed at validation cannot be stored there. model.md (type:ShadingBands) gives `ambient`
     as "stored value, rounded to Q15 by validation". pixel-rules.md (Shading value table) defines `AMBIENT_Q15 = round_half_even(ambient * 32768)` and `LIGHT_Q14 = round_half_even(to_light * 16384)` per
-    component, "computed by validation". But validate_art_direction is declared as `fn(&ArtDirection) -> Result<(), ArtDirError>` (model.md, Public interfaces), so it cannot return or store a rounded value,
+    component, "computed by validation". But validate_art_direction is declared as `fn(&ArtDirection) -> Result<, ArtDirError>` (model.md, Public interfaces), so it cannot return or store a rounded value,
     and no field of ArtDirection, ShadeInput or the render request holds AMBIENT_Q15 or LIGHT_Q14. shade_pixel takes `&ArtDirection` and `ShadeInput`, so an implementer must either compute the rounding
     inside shade_pixel from the f64 fields, which reads f64 after the quantization boundary that ADR-0016 and pixel-rules.md (Platform considerations) forbid, or add storage that the specification does
     not describe. Whether the stored `ambient` field itself is changed by validation is also unstated.
@@ -1403,7 +1403,7 @@
 - id: DEF-PXL-R7-282
   documents:
   - editor/pixel/tools/symmetry-dynamics.md
-  description: 'DynamicsSettings (section 3.1) has the field ink_alpha, which the text calls the pixel editor "Gradient" row. The defaults of section 3.4 and the validation range of section 3.2 refer to a row
+  description: 'DynamicsSettings (section 3.1) has the field ink_alpha, which the text calls the reference editor "Gradient" row. The defaults of section 3.4 and the validation range of section 3.2 refer to a row
     named gradient ("gradient: low = 0.0, high = 1.0, min = 1.0, max = 1.0" and "gradient 0.0..=1.0"). No field of that name exists, so the row a default refers to is ambiguous.'
   severity: low
   subsystem: PXL
@@ -1848,7 +1848,7 @@
   documents:
   - data-model/serialization.md
   - editor/pixel/structure/types.md
-  description: type:LayerFlags gained movement_locked (the file lock-movement bit) and derived (not an .pixel-editor bit). The canonical encoding of Layer in the Eidovra project encoding must carry both fields
+  description: type:LayerFlags gained movement_locked (the file lock-movement bit) and derived (not a classic-format bit). The canonical encoding of Layer in the Eidovra project encoding must carry both fields
     so that the model round trips (formats/pxl-chunks.md 3, AC-PXL-601.4); serialization.md does not list them.
   severity: medium
   subsystem: DATA
@@ -1993,7 +1993,7 @@
   - domain/_interfaces.md
   - domain/tests.md
   description: lifecycle.md section 1.1 maps ContentCategory::SimulationState to the Session layer only and says "a recorded run is classified with Derived by its own row". Section 1 has one C5 row and
-    no second row for recorded runs, and the functions layer(), identity_kind() and invalidation() each return a single value. The closed type therefore cannot express the Derived layer, the ContentHash
+    no second row for recorded runs, and the functions layer, identity_kind and invalidation each return a single value. The closed type therefore cannot express the Derived layer, the ContentHash
     identity and the invalidation of a recorded run. domain/_interfaces.md contract issue 1 says "lifecycle.md section 1.1 states this as two rows", which is not what section 1.1 contains. TEST-DOM-001
     compares "the seven ContentCategory variants" row by row against section 1, which cannot check the split.
   severity: medium
@@ -2133,7 +2133,7 @@
   documents:
   - data-model/asset-node.md
   - data-model/errors.md
-  description: asset-node.md section 4.1 starts the traversal with the stack "[Enter(root, nodes[root].transform.to_affine())]". That is undefined when root is not a key of nodes. world_transforms accepts
+  description: asset-node.md section 4.1 starts the traversal with the stack "[Enter(root, nodes[root].transform.to_affine)]". That is undefined when root is not a key of nodes. world_transforms accepts
     an effective tree supplied by EDIT, so the case is reachable from a non-stored input. errors.md section 2 lists err:node.not_found only for "a child listed in a tree is missing", and the qry:node.world_transforms
     error list in operations.md has no case for a missing root.
   severity: low
@@ -3141,7 +3141,7 @@
 - id: DEF-ENV-R7-400
   documents:
   - environments/spatial-lod.md
-  description: Two geometry operations are cited as GEO's but are not defined there. spatial-lod.md sections 1.1 and 4 use "Aabb3::transformed" and "Transform{...}.to_affine()", and the header cites "GEO
+  description: Two geometry operations are cited as GEO's but are not defined there. spatial-lod.md sections 1.1 and 4 use "Aabb3::transformed" and "Transform{...}.to_affine", and the header cites "GEO
     Aabb3::transformed". GEO defines Affine3::from_transform and Mesh3::transformed, and no Aabb3::transformed or Transform::to_affine. DATA defines NodeTransform::to_affine, which is a different type.
     The prose describes the bounds of the eight transformed corners, so the operation can be built, but the identifier cited is not defined.
   severity: low
@@ -3518,7 +3518,7 @@
 - id: DEF-EXP-R7-413
   documents:
   - export/raster-maps.md
-  description: raster-maps.md section 6 cites "Decision (ADR-0757)" for the normal-map PNG rule. ADR-0757 is "Sprite sheet metadata follows the pixel editor JSON layout; ERF is the engine authority". The normal-map
+  description: raster-maps.md section 6 cites "Decision (ADR-0757)" for the normal-map PNG rule. ADR-0757 is "Sprite sheet metadata follows the classic JSON layout; ERF is the engine authority". The normal-map
     and colour PNG decision is ADR-0756 ("Data channels are raw little-endian buffers; colour and normal maps are PNG").
   severity: low
   subsystem: EXP
@@ -3576,7 +3576,7 @@
   documents:
   - export/rig-physics-scene.md
   - export/engine-interop.md
-  description: 'rig-physics-scene.md section 4.4 declares "pole: Option<PoleDecl>, // present when links.len() >= 3", so a two-link chain never carries a pole. engine-interop.md section 5.1 item 4 gives
+  description: 'rig-physics-scene.md section 4.4 declares "pole: Option<PoleDecl>, // present when links.len >= 3", so a two-link chain never carries a pole. engine-interop.md section 5.1 item 4 gives
     the two-link bend rule "With a pole, P = pole.position_m - root", and the analytic two-link solver therefore has a branch that the schema cannot produce without saying whether the pole is absent or
     forbidden for two links.'
   severity: low
@@ -4225,7 +4225,7 @@
   - implementation/noema-build-route.md
   description: 'The gate order cannot be followed because WP-02 waits for a Noema task that waits for WP-02. work-packages.md, WP-02 "Depends on": "WP-01; WG-6291 (Rust emitter for `eidovra-core`); WG-6579
     (vertical slice, which fixes the emitted command shape)". dependency-graph.md section 10, gate G1 (which contains WP-02): "Noema WG-6579 and WG-6581 are complete before this gate runs". The same section''s
-    gate G2 places the slice''s agreement check: "The palette model (WP-07) and the sprite command `cmd:sprite.create` (WP-20, pixel editor structure) agree with Noema''s reference machine", and states "The
+    gate G2 places the slice''s agreement check: "The palette model (WP-07) and the sprite command `cmd:sprite.create` (WP-20, classic structure) agree with Noema''s reference machine", and states "The
     slice is emitted by the Rust emitter for the crates of WP-02 and WP-04 (WG-6291)". So WG-6579 needs the emitted WP-02 and WP-04 crates and the packages of G2 (WP-07 and WP-20), while WP-02 in G1 needs
     WG-6579 complete. ADR-0015 build order places the slice at step 2 and the trusted runtime interface WG-6581 at step 3, yet G1 requires WG-6581 complete. noema-build-route.md repeats the conflict ("WP-02
     is gated in G1" beside the slice row). dependency-graph.md section 1 and section 4 nevertheless assert that the graph is acyclic and that every edge lies in the same or an earlier gate. Result: no core
@@ -5152,7 +5152,7 @@
   severity: high
   subsystem: PXL
   required_resolution: 'Choose one command for Ctrl+N (cmd:sprite.create, cmd:document.create or cmd:project.new, with its owner and namespace stated), make the shortcut table, the menu rows and the matrix
-    row agree on it, and record a specified-with-difference status with its ADR if the pixel editor behaviour (new sprite) differs from the Eidovra binding. [R8: Not gone on the web. The Mod+N row now agrees
+    row agree on it, and record a specified-with-difference status with its ADR if the classic behaviour (new sprite) differs from the Eidovra binding. [R8: Not gone on the web. The Mod+N row now agrees
     on the native profile (shortcuts/index.md section 5, menus-file-edit-view-image-layer-select.md line 36, menus-predicates.md section 4.2, ADR-1156), but shortcuts/index.md section 4.3 (line 112) and
     its row for cmd:clipboard.new_sprite_from_selection (line 160) still say that the web chord Mod+Alt+N is New project, while menus-predicates.md section 4.2 binds Mod+Alt+N to cmd:sprite.create in the
     browser profile. platforms/browser-host.md section 9.1 still names Mod+N as New document (DEF-PLAT-R8-497, open). So the shortcut table, the menus and the browser host do not agree on what Ctrl+N runs
@@ -5165,7 +5165,7 @@
   raised_by: final-r7-classic
   status: open
   resolution_evidence: 'Matrix side done: traceability/pixel-editor.md section 4.1, row New sprite Ctrl+N, is now specified-with-difference and names the conflicting bindings (shortcuts/index.md line
-    167 cmd:document.create; menus cmd:project.new). The matrix maps the pixel editor New Sprite command to cmd:sprite.create. The shortcut table and the menus are other areas: raised as DEF-PXL-R7-980 and
+    167 cmd:document.create; menus cmd:project.new). The matrix maps the reference editor New Sprite command to cmd:sprite.create. The shortcut table and the menus are other areas: raised as DEF-PXL-R7-980 and
     DEF-UI-R7-981, so this entry stays open until they agree.'
   resolved_by: fixer-r7-classic
   reviewed_by: ''
@@ -5220,7 +5220,7 @@
   severity: medium
   subsystem: PXL
   required_resolution: 'State in ADR-0489 that ADR-1152 amends its consequence 2, or move the setting to a view namespace owned by UI. Make REQ-PXL-053, ADR-0489 and the matrix rows agree, and keep draw.*
-    payloads without a tiling member. [R8: Not resolved. The cited decisions/ADR-1156.md is not the Tiled Mode decision: it is titled "Mod+N is New sprite, and the pixel editor cel zlib codec is a direct miniz_oxide
+    payloads without a tiling member. [R8: Not resolved. The cited decisions/ADR-1156.md is not the Tiled Mode decision: it is titled "Mod+N is New sprite, and the classic cel zlib codec is a direct miniz_oxide
     route" and does not state that ADR-1152 amends ADR-0489 items 1 and 2. ADR-1152 does not cite the amendment either. REQ-PXL-053 and its matrix row in classic/part-a.md cite ADR-1156 for this and must
     be corrected, and ADR-0489 consequence 2 still forbids a tiled setting with no amendment note.] [R9: Not gone. ADR-1158 exists and the REQ-PXL-053, AC-PXL-053.1, TEST-PXL-075 and matrix citations were
     moved to it, but the claim that editor/pixel/_interfaces.md partition table lists ADR-1158 for part A is false (its row lists 0450-0456, 0471-0472, 0489, 1156). ADR-0489 still states that no part
@@ -5273,12 +5273,12 @@
   - editor/pixel/classic-gaps/index.md
   - requirements/source-brief.md
   description: The Layer menu section of the matrix (pixel-editor.md section 4.4) has no row for Merge Down, and no requirement, command or identifier in the specification names a layer merge. A search
-    for "merge" across editor/pixel finds only copy merged, merged composite and duplicate merging. the pixel editor's Layer menu includes Merge Down, but the baseline (editor/pixel/baseline.md section 2)
-    does not list the Layers page, so this row was not checked against a fetched source. The brief requires full pixel editor feature parity (source-brief sections 1 and 8), and section 23 requires that every
-    pixel editor parity requirement is accounted for. The matrix claim that no feature of the fetched pages lacks a requirement does not cover menu entries outside those pages.
+    for "merge" across editor/pixel finds only copy merged, merged composite and duplicate merging. The reference editor's Layer menu includes Merge Down, but the baseline (editor/pixel/baseline.md section 2)
+    does not list the Layers page, so this row was not checked against a fetched source. The brief requires full classic-editing feature parity (source-brief sections 1 and 8), and section 23 requires that every
+    classic-editing parity requirement is accounted for. The matrix claim that no feature of the fetched pages lacks a requirement does not cover menu entries outside those pages.
   severity: medium
   subsystem: PXL
-  required_resolution: Fetch the pixel editor Layers page or Layer menu reference into baseline.md. Then either add a requirement, command and matrix row for layer merge down (with its composite rule, layer-kind
+  required_resolution: Fetch the reference editor Layers page or Layer menu reference into baseline.md. Then either add a requirement, command and matrix row for layer merge down (with its composite rule, layer-kind
     limits and undo class), or record the exclusion with a reason and an ADR. Make the same check for every other Layer menu entry of that reference.
   raised_by: final-r7-classic
   status: resolved
@@ -5293,11 +5293,11 @@
   documents:
   - editor/pixel/shortcuts/index.md
   - traceability/pixel-editor.md
-  description: The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to pixel editor New Sprite, is unbound (line 250). An implementer cannot
+  description: The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to the reference editor New Sprite, is unbound (line 250). An implementer cannot
     tell which command the New sprite chord runs (see DEF-PXL-R7-660).
   severity: high
   subsystem: PXL
-  required_resolution: Bind Mod+N to cmd:sprite.create in the Global context, the pixel editor New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497
+  required_resolution: Bind Mod+N to cmd:sprite.create in the Global context, the reference editor New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497
     why cmd:document.create keeps it. Then the matrix row for New sprite becomes specified.
   raised_by: fixer-r7-classic
   status: resolved
@@ -5382,7 +5382,7 @@
     entries have not been checked against a fetched source.
   severity: high
   subsystem: PXL
-  required_resolution: 'Fetch the pixel editor Layers page into baseline.md, then add a requirement, a command and a matrix row for Merge Down (composite rule, layer-kind limits, undo class) or record an excluded
+  required_resolution: 'Fetch the reference editor Layers page into baseline.md, then add a requirement, a command and a matrix row for Merge Down (composite rule, layer-kind limits, undo class) or record an excluded
     row with a reason and an ADR. Check every other Layer menu entry the same way and close G10 in section 5 of pixel-editor.md. [R8: Not resolved. Merge Down still has no requirement, command or matrix
     row in part A scope; the evidence only fetches the Layers page (S17) and defers Merge Down to DEF-PXL-R8-456 (open, high). Gap G10 is not closed.]'
   raised_by: fixer-r7-classic
@@ -5508,7 +5508,7 @@
 - id: DEF-PER-R7-465
   documents:
   - persistence/history-undo.md
-  description: history-undo.md section 4 (non-linear mode) defines the parked tip as 'S.redo.last().moves[b].after' and says 'the last element of redo is the next to redo, so it is the most recently undone
+  description: history-undo.md section 4 (non-linear mode) defines the parked tip as 'S.redo.last.moves[b].after' and says 'the last element of redo is the next to redo, so it is the most recently undone
     step'. After k undo steps the redo stack holds k entries and its last element is the step undone last, whose 'after' is the head one step before the discarded tip. REQ-PER-042 and AC-PER-042.1 require
     that 'the parked head equals the pre-undo head'. With two or more undo steps the rule parks a head that is not the discarded tip, and the newer discarded revisions are lost from every branch.
   severity: high
@@ -5517,7 +5517,7 @@
     say so in section 4. Add an AC to AC-PER-042.1 that undoes two or more steps, edits, and checks the parked head against the head before the first undo.
   raised_by: final-r7-per
   status: resolved
-  resolution_evidence: 'persistence/history-undo.md §4 non-linear paragraph: the parked tip is S.redo.first().moves[b].after (the head before the first undo of the run); AC-PER-042.1 criterion covers two
+  resolution_evidence: 'persistence/history-undo.md §4 non-linear paragraph: the parked tip is S.redo.first.moves[b].after (the head before the first undo of the run); AC-PER-042.1 criterion covers two
     or more undo steps.'
   resolved_by: fixer-r7-per
   reviewed_by: verify-r7-per
@@ -6252,15 +6252,15 @@
 - id: DEF-PERF-R7-496
   documents:
   - performance/parallelism.md
-  description: The fixed_tree_reduce block in parallelism.md section 2 documents "items.len() must equal tree.n", but no error is defined for a mismatch. The function reads the sequence from items and never
+  description: The fixed_tree_reduce block in parallelism.md section 2 documents "items.len must equal tree.n", but no error is defined for a mismatch. The function reads the sequence from items and never
     uses tree.n, so a caller that passes a mismatched tree gets a result whose grouping is not the one the tree describes, and no error is returned.
   severity: low
   subsystem: PERF
-  required_resolution: Either return a typed error from fixed_tree_reduce when items.len() differs from tree.n, or remove tree.n from the signature and derive the tree from items.len(). State the chosen
+  required_resolution: Either return a typed error from fixed_tree_reduce when items.len differs from tree.n, or remove tree.n from the signature and derive the tree from items.len. State the chosen
     rule in parallelism.md section 2.
   raised_by: final-r7-perf
   status: resolved
-  resolution_evidence: 'performance/parallelism.md sections 2 and 2.1: fixed_tree_reduce takes items and op only and derives ReductionTree::new(items.len()), so no tree argument can mismatch; fixed_tree_reduce_parallel
+  resolution_evidence: 'performance/parallelism.md sections 2 and 2.1: fixed_tree_reduce takes items and op only and derives ReductionTree::new(items.len), so no tree argument can mismatch; fixed_tree_reduce_parallel
     takes items, op and pool. performance/_interfaces.md Provides row updated. ADR-1075 amends the signature of ADR-1065. The principal''s action on ADR-1065 is raised as DEF-ARCH-R7-896.'
   resolved_by: fixer-r7-perf
   reviewed_by: verify-r7-perf
@@ -6581,7 +6581,7 @@
   - physics/errors.md
   - physics/sandbox-control.md
   - physics/sim-state.md
-  description: 'PhysError cannot represent every code of its own catalogue, so `PhysError::code()` (one variant per code, exhaustive, errors.md section 1) cannot be written. (1) `err:physics.encoding_invalid`
+  description: 'PhysError cannot represent every code of its own catalogue, so `PhysError::code` (one variant per code, exhaustive, errors.md section 1) cannot be written. (1) `err:physics.encoding_invalid`
     (errors.md section 2.1) has no variant. (2) `err:sim.running` (errors.md section 2.2, required by REQ-PHY-057) has no variant. (3) `PhysError::LimitExceeded` serves both `err:physics.limit_exceeded`
     and `err:sim.limit_exceeded`, so one code cannot be returned. (4) sandbox-control.md section 2 types the details of `err:sim.body_not_found` as the BodyId and of `err:sim.anchor_not_found` as the AnchorRef,
     but PhysError carries `SimBodyNotFound { body: BodyRef }` and `AnchorNotFound { target: u32 }`.
@@ -7058,7 +7058,7 @@
   - decisions/ADR-0120.md
   - decisions/ADR-0143.md
   - editor/pixel/formats/pxl-chunks.md
-  description: miniz_oxide was listed as used for pixel editor zlib cels, which the allow-list does not permit.
+  description: miniz_oxide was listed as used for classic zlib cels, which the allow-list does not permit.
   severity: high
   subsystem: PLAT
   required_resolution: Correct the Used-by column to the allow-listed crates; the PXL side is raised.
@@ -7109,7 +7109,7 @@
   required_resolution: Add the field to PointerSample and its constructor, or remove it from native-host and state the source of t_us.
   raised_by: final-r7-plat
   status: resolved
-  resolution_evidence: 'types §5 PointerSample gains time_us: u64 and the new() parameter; native-host §4.4 and browser-host §8.2 name the source. ADR-0920 §5. The PXL consumer side is raised as DEF-PXL-R7-873.'
+  resolution_evidence: 'types §5 PointerSample gains time_us: u64 and the new parameter; native-host §4.4 and browser-host §8.2 name the source. ADR-0920 §5. The PXL consumer side is raised as DEF-PXL-R7-873.'
   resolved_by: fixer-r7-plat
   reviewed_by: verify-r7-plat
 - id: DEF-PLAT-R7-450
@@ -7296,12 +7296,12 @@
   documents:
   - editor/pixel/formats/pxl-chunks.md
   - architecture/crate-graph.md
-  description: The pixel editor zlib cel encoder in eidovra-pixel has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
+  description: The classic zlib cel encoder in eidovra-pixel has no route to a deflate crate the allow-list permits (miniz_oxide is allowed only in eidovra-export and through png and flate2).
   severity: high
   subsystem: PXL
   required_resolution: 'Move the cel encoder to an allow-listed crate and state that in pxl-chunks.md, or add an ARCH allow-list row by ADR. [R8: Not gone. ADR-1156 is accepted, but the allow-list still
     forbids the route: crate-graph.md section 4 miniz_oxide row (line 232) and enforcement-lints.md section 5 wrapper list (line 347) do not name eidovra-pixel, and platforms/technology-baseline.md line
-    51 still says the pixel editor zlib deflate has no allowed route. The stated route depends on DEF-ARCH-R8-498, which is open, so the spec cannot be built as written. Re-check when the ARCH rows land.]'
+    51 still says the classic zlib deflate has no allowed route. The stated route depends on DEF-ARCH-R8-498, which is open, so the spec cannot be built as written. Re-check when the ARCH rows land.]'
   raised_by: fixer-r7-plat
   status: resolved
   resolution_evidence: 'editor/pixel/formats/pxl-chunks.md section 5.6 now states the route as allow-listed: architecture/crate-graph.md section 4 miniz_oxide row names eidovra-pixel as a direct dependent
@@ -7687,7 +7687,7 @@
   raised_by: final-r7-ras
   status: resolved
   resolution_evidence: 'raster/compositing.md section 6 (IndexedContribution): a_src is the alpha of the entry returned by indexed_to_rgba; section 8.6 new step 0: every stored index of the stack is validated
-    against P.len() before rule 1, whatever its alpha or opacity, so the outcome does not depend on the layers above; rule 1 uses the entry alpha; rule 2 cannot fail after step 0. raster/errors.md section
+    against P.len before rule 1, whatever its alpha or opacity, so the outcome does not depend on the layers above; rule 1 uses the entry alpha; rule 2 cannot fail after step 0. raster/errors.md section
     8 palette.index_out_of_range row names compositing.md section 8.6 step 0. New AC-RAS-032.5 (index 7 under an opaque and a semi-transparent top layer, palette of length 3).'
   resolved_by: fixer-r7-ras
   reviewed_by: verify-r7-ras
@@ -7870,7 +7870,7 @@
   - raster/palette.md
   - raster/_interfaces.md
   description: raster/palette.md section 8.4 and raster/_interfaces.md (Consumes, PXL row) require PXL to provide cel_buffers(sprite) -> Result<Vec<PixelBuffer>, PxlError> and set_cel_buffers(sprite, buffers)
-    -> Result<(), PxlError>, both run inside one transition, and RAS inherits sprite.not_found and raster.mode_mismatch from them. editor/pixel/_interfaces.md has no Provides or Consumes row for either
+    -> Result<, PxlError>, both run inside one transition, and RAS inherits sprite.not_found and raster.mode_mismatch from them. editor/pixel/_interfaces.md has no Provides or Consumes row for either
     function, so every sprite-target palette command depends on an interface that PXL does not define.
   severity: high
   subsystem: PXL
@@ -8495,7 +8495,7 @@
   raised_by: final-r7-rig
   status: resolved
   resolution_evidence: 'spec/rigging/data-structures.md section 0 (Reductions): removes the claim that every RIG reduction has at most 64 terms and the ''fixed terms'' exemption; every variable-count reduction
-    is fixed_tree_reduce(items, op) with tree ReductionTree::new(items.len()) (performance/parallelism.md section 2, ADR-1075 signature), and lists each RIG reduction with its term count (m <= 4, kept <=
+    is fixed_tree_reduce(items, op) with tree ReductionTree::new(items.len) (performance/parallelism.md section 2, ADR-1075 signature), and lists each RIG reduction with its term count (m <= 4, kept <=
     4, k <= 16, bones <= RIG_MAX_BONES, V). spec/rigging/skinning.md section 3 (sum over m terms, tree ReductionTree::new(m)), section 4.1 step 3 (kept sum, tree ReductionTree::new(k), k <= 4), section
     5 (raw(bone) sum, tree ReductionTree::new(k), k <= 16). spec/rigging/generation.md section 2.3 (mean and covariance over V, tree ReductionTree::new(V)) and section 3.1 (extremum over bones, tree ReductionTree::new(|bones|)).
     No deviation from contracts section 10.5 is recorded, so no ADR is needed.'
@@ -8590,7 +8590,7 @@
   - rigging/commands.md
   - rigging/data-structures.md
   description: 'Session pose commands have no rule for a PoseEdit that belongs to another skeleton. data-structures.md section 5.4 defines PoseEdit with "`asset` and `node` name the skeleton the pose belongs
-    to", and section 5.3 says the session "holds one editable pose". cmd:pose.set_bone reads: "If the session has no `PoseEdit` for the skeleton it is created at `Pose::rest()`." The same gap exists for
+    to", and section 5.3 says the session "holds one editable pose". cmd:pose.set_bone reads: "If the session has no `PoseEdit` for the skeleton it is created at `Pose::rest`." The same gap exists for
     cmd:pose.set_ik_target, cmd:pose.reset and cmd:pose.retarget. When the session holds a PoseEdit for another asset or node, the spec does not say whether the command replaces it (discarding the other
     skeleton''s pose), refuses, or keeps both. qry:pose.session returns None for "that skeleton", which implies a second skeleton can be queried while the first is held. The outcome is an undocumented decision
     that changes what a later command or query sees.'
@@ -9031,9 +9031,9 @@
   - security/_interfaces.md
   - architecture/_interfaces.md
   - architecture/queries.md
-  description: 'The return type and the signature of authorize_query disagree across areas. grants.md section 5 gives "pub fn authorize_query(state: &AppState, envelope: &QueryEnvelope) -> Result<(), CommandError>",
+  description: 'The return type and the signature of authorize_query disagree across areas. grants.md section 5 gives "pub fn authorize_query(state: &AppState, envelope: &QueryEnvelope) -> Result<, CommandError>",
     whereas capabilities.md section 7 says "A refusal returns the err:permission.* code ... as a QueryError". architecture/_interfaces.md, the row for SEC, gives "fn authorize_query(&AppState, &QueryRequest)
-    -> Result<(), QueryError>" and cites the step as "Step 2 of transition", whereas grants.md section 4 and transition.md section 2 place authorize at step 1. architecture/queries.md section 1 uses QueryEnvelope,
+    -> Result<, QueryError>" and cites the step as "Step 2 of transition", whereas grants.md section 4 and transition.md section 2 place authorize at step 1. architecture/queries.md section 1 uses QueryEnvelope,
     so the ARCH interface file is stale against its own query model and against rulings-r1 R2.2.'
   severity: medium
   subsystem: SEC
@@ -9153,7 +9153,7 @@
   - architecture/_interfaces.md
   - architecture/queries.md
   - security/grants.md
-  description: architecture/_interfaces.md, the SEC row, gives authorize_query(&AppState, &QueryRequest) -> Result<(), QueryError> at step 2 of transition. grants.md section 5 uses QueryEnvelope, and step
+  description: architecture/_interfaces.md, the SEC row, gives authorize_query(&AppState, &QueryRequest) -> Result<, QueryError> at step 2 of transition. grants.md section 5 uses QueryEnvelope, and step
     1 is the place of transition.md section 2 and grants.md section 4. The query decode refusal of COMMAND_JSON_DEPTH and PARSE_FUEL_MAX (resource-limits.md section 5) must use a code that queries.md defines.
   severity: medium
   subsystem: ARCH
@@ -9506,7 +9506,7 @@
   - synthesis/nodes/noise-pattern-material.md
   description: 'The material argument of part has a dangling reference and no name check. nodes/surface-and-composition.md section 2 says a non-empty material value "is a material reference name (section
     4.4 of noise-pattern-material.md)", but noise-pattern-material.md has sections 4.1 and 4.2 only. Section 4.1 defines material, which refuses a name that is not 1 to 64 bytes of [a-z0-9._-] with reason
-    bad_material_name. part''s error list has no material check at all. A part can therefore carry a name that material() refuses, and the two operations give different results for the same string.
+    bad_material_name. part''s error list has no material check at all. A part can therefore carry a name that material refuses, and the two operations give different results for the same string.
 
     '
   severity: medium
@@ -9915,7 +9915,7 @@
   - frontend/application-shell/_interfaces.md
   description: 'No defined command sets SessionState.active_document, yet the shell requires it to follow document tab activation. documents-and-fullscreen.md section 1 says: "The active document is `SessionState.active_document`,
     owned by ARCH. The shell reads it and never writes it. Selecting a document tab issues `cmd:workspace.select_tab` for the tab (a layout change) and `cmd:ui.focus_set`." cmd:workspace.select_tab (commands-queries.md)
-    has Result "`TabGroup::active` set to `index`" and nothing else. PER''s cmd:document.open and cmd:document.close (persistence/commands-project-document.md) both have Result "`()`" and do not name active_document.
+    has Result "`TabGroup::active` set to `index`" and nothing else. PER''s cmd:document.open and cmd:document.close (persistence/commands-project-document.md) both have Result "``" and do not name active_document.
     frontend/application-shell/_interfaces.md section 1 leaves "DECISION NEEDED: whether `cmd:document.open` and `cmd:document.close` set `SessionState.active_document`" open. Yet documents-and-fullscreen.md
     criterion (section 1 test) requires "the active tab''s document equals `SessionState.active_document` at every step, with 0 differences", and view-models.md derives the `document_open` fact from it.
 
@@ -10078,7 +10078,7 @@
   - persistence/commands-project-document.md
   - architecture/state-model.md
   description: No command sets SessionState.active_document. The shell (frontend/application-shell/documents-and-fullscreen.md section 1, ADR-0022 item 4) issues one activation for every change of the active
-    document tab and relies on neither cmd:document.open nor cmd:document.close to set it. cmd:document.open and cmd:document.close have Result () and name no active_document change, so state-model.md rule
+    document tab and relies on neither cmd:document.open nor cmd:document.close to set it. cmd:document.open and cmd:document.close have Result  and name no active_document change, so state-model.md rule
     S1 (active_document is a key of documents) is only kept by the close, and nothing sets it on tab selection.
   severity: high
   subsystem: PER
@@ -10087,7 +10087,7 @@
     to None. Then the shell replaces the unprefixed name document.activate in frontend/application-shell/documents-and-fullscreen.md, commands-queries.md and _interfaces.md by the identifier.'
   raised_by: fixer-r7-ui-shell
   status: resolved
-  resolution_evidence: 'persistence/commands-document-activate-revert.md (split from commands-project-document.md): new cmd:document.activate (Result (), errors err:document.not_found and err:document.not_open,
+  resolution_evidence: 'persistence/commands-document-activate-revert.md (split from commands-project-document.md): new cmd:document.activate (Result , errors err:document.not_found and err:document.not_open,
     Undo NoEntry, surfaces tab selection, MCP document_activate, CLI), DocumentCommand::Activate variant, cmd:document.open and cmd:document.create state they do not change active_document, cmd:document.close
     of the active document sets it to None, AC-PER-059.2, TEST-PER-059. The shell side (replace the unprefixed document.activate in frontend/application-shell/*) is raised as DEF-UI-R8-632.'
   resolved_by: conv-r8-per
@@ -10290,7 +10290,7 @@
     state the resulting view value. Cite contracts.md section 17 rule 2 in the resolution.
   raised_by: final-r7-ui-viewport
   status: resolved
-  resolution_evidence: 'New decisions/ADR-0073.md (amends ADR-0975). viewport/state.md: ViewportState drops the stored view, gains perspective_active; ViewKind is derived by view_kind(); new ViewChoice
+  resolution_evidence: 'New decisions/ADR-0073.md (amends ADR-0975). viewport/state.md: ViewportState drops the stored view, gains perspective_active; ViewKind is derived by view_kind; new ViewChoice
     for set_view and ViewportPrefs.default_view; rules 1 to 6 rewritten. viewport/commands.md set_view payload ViewChoice; AC-UI-503.1, 503.3 (new), 504.1, 504.3 and INV-UI-502; TEST-UI-550, TEST-UI-659;
     viewport/manipulation.md sync of view copies camera.projection and perspective_active.'
   resolved_by: fixer-r7-ui-viewport
@@ -10521,7 +10521,7 @@
     rows cite that heading.
   raised_by: final-r7-ui-viewport
   status: resolved
-  resolution_evidence: accessibility/screen-readers.md section 2.1 defines type:CanvasDescription and canvas_description(); new AC-UI-602.4 (TEST-UI-643) and AC-UI-602.5 (TEST-UI-644); accessibility/_interfaces.md
+  resolution_evidence: accessibility/screen-readers.md section 2.1 defines type:CanvasDescription and canvas_description; new AC-UI-602.4 (TEST-UI-643) and AC-UI-602.5 (TEST-UI-644); accessibility/_interfaces.md
     and viewport/_interfaces.md list it.
   resolved_by: fixer-r7-ui-viewport
   reviewed_by: verify-r7-ui-viewport
@@ -10952,17 +10952,17 @@
   - verification/_interfaces.md
   - rendering/raster/blend-modes.md
   - raster/_interfaces.md
-  description: raster/_interfaces.md row for VER requests recorded pixel editor 1.3.18 outputs for Addition, Subtract and Divide (AC-RAS-035.2), the opacity order (AC-RAS-035.3) and the palette chunk (AC-RAS-025.1
-    extension). blend-modes.md lists those parity items as specified, unverified until VER produces the fixtures. A search of verification/ finds no AC or fixture that produces pixel editor-recorded outputs
-    for these items; the only pixel editor items are AC-VER-021.16 (read/write round trip) and sample asset files.
+  description: raster/_interfaces.md row for VER requests recorded classic outputs for Addition, Subtract and Divide (AC-RAS-035.2), the opacity order (AC-RAS-035.3) and the palette chunk (AC-RAS-025.1
+    extension). blend-modes.md lists those parity items as specified, unverified until VER produces the fixtures. A search of verification/ finds no AC or fixture that produces outputs recorded from the reference editor
+    for these items; the only classic items are AC-VER-021.16 (read/write round trip) and sample asset files.
   severity: high
   subsystem: VER
-  required_resolution: Add VER acceptance criteria and fixture definitions for the pixel editor 1.3.18 recorded outputs of AC-RAS-035.2, AC-RAS-035.3 and AC-RAS-025.1, with the fixture path, the recording procedure
+  required_resolution: Add VER acceptance criteria and fixture definitions for classic recorded outputs of AC-RAS-035.2, AC-RAS-035.3 and AC-RAS-025.1, with the fixture path, the recording procedure
     and the tolerance (exact), and map them to TEST-VER identifiers.
   raised_by: final-r7-ver
   status: resolved
   resolution_evidence: 'verification/test-data.md: new REQ-VER-024 with AC-VER-024.1 (Addition, Subtract, Divide, AC-RAS-035.2), AC-VER-024.2 (opacity order, AC-RAS-035.3) and AC-VER-024.3 (palette chunk,
-    AC-RAS-025.1 extension); fixture paths vectors/pixel-editor-1.3.18/*, recording procedure with pixel editor 1.3.18 batch mode, ThirdParty provenance with ThirdPartyAdmission review, tolerance exact; verification/tests.md
+    AC-RAS-025.1 extension); fixture paths vectors/classic/*, recording procedure with the reference editor''s batch mode, ThirdParty provenance with ThirdPartyAdmission review, tolerance exact; verification/tests.md
     TEST-VER-070; index.md section 20 REQ table. The recording run itself is outside specification text; until it is committed the RAS parity items stay specified, unverified (stated in REQ-VER-024).'
   resolved_by: fixer-r7-ver
   reviewed_by: verify-r7-ver

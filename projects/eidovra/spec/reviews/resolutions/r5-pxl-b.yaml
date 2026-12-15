@@ -34,7 +34,7 @@
 
 - id: DEF-PXL-R4-497
   status: resolved
-  resolution_evidence: "classic/part-b.md cmd:transform.flip row now cites Shift+H (axis Horizontal) and Shift+V (axis Vertical) with source W17 (pixel-editor.org/docs/flip/, verified 2026-12-07), added to the source table; keys match shortcuts/index.md section 5."
+  resolution_evidence: "classic/part-b.md cmd:transform.flip row now cites Shift+H (axis Horizontal) and Shift+V (axis Vertical) with source W17 (verified 2026-12-07), added to the source table; keys match shortcuts/index.md section 5."
   resolved_by: conv-r5-pxl-b
   reviewed_by: confirm-r5-pxl-b
 

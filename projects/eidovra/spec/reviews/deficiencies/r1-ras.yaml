@@ -168,18 +168,18 @@
   - raster/index.md
   - decisions/ADR-0355.md
   - requirements/source-brief.md
-  description: Brief section 8 requires verifying the pixel editor's supported palette formats from official documentation and the palette chunk from the file specification. ADR-0355 records that the pixel editor palette-format
+  description: Brief section 8 requires verifying the reference editor's supported palette formats from official documentation and the palette chunk from the file specification. ADR-0355 records that the reference editor palette-format
     page could not be retrieved (HTTP 404) and that the supported set is an Eidovra decision. palette-formats.md 7 and 8.5 state the .pxl-palette layout was 'not fetched in this specification pass'. The
-    .pxl-palette file is described as holding only the chunk content, which is not the pixel editor file layout, and no source fixes that choice. The brief's research requirement is therefore not met, and the
+    .pxl-palette file is described as holding only the chunk content, which is not the classic file layout, and no source fixes that choice. The brief's research requirement is therefore not met, and the
     .pxl-palette parity status is unknown.
   severity: high
   subsystem: RAS
-  required_resolution: Fetch and cite the pixel editor palette-format list and the pxl-file-specs palette chunk (or record the failed fetch as a tracked task with the exact unresolved items), state which pixel editor
+  required_resolution: Fetch and cite the reference editor palette-format list and the pxl-file-specs palette chunk (or record the failed fetch as a tracked task with the exact unresolved items), state which the reference editor
     file extensions are verified and which are not, and justify the standalone .pxl-palette layout against the chunk definition. Mark each format's parity state in palette-formats.md 7.
   raised_by: review-r1-ras
   status: resolved
   resolution_evidence: 'Fetched and cited in palette-formats.md References (pxl-file-specs Palette Chunk 0x2019, read 2026-12-07: DWORD size, first, last, BYTE[8], WORD flags with bit 0 ''Has name'', RGBA,
-    STRING name). palette-formats.md §8.5 now states the .pxl-palette file is an Eidovra container of one chunk body, not an pixel editor extension, with the layout checked against the spec; flags bits 1..15
+    STRING name). palette-formats.md §8.5 now states the .pxl-palette file is an Eidovra container of one chunk body, not a classic-format extension, with the layout checked against the spec; flags bits 1..15
     and reserved bytes are rejected. §7 has a parity-state column per format: PxlPalette verified against the spec; Gpl, JascPal, Act, Hex recorded as community/third-party sources only and marked not yet
     fixture-verified. Official palette-format page still not located; recorded as an open VER item in index.md ''Parity status''.'
   resolved_by: fix-r1-ras
@@ -191,8 +191,8 @@
   - decisions/ADR-0354.md
   - decisions/ADR-0356.md
   - requirements/source-brief.md
-  description: Brief section 8 asks for research into the pixel editor's documented blend behaviour. blend-modes.md 1 says the blend-mode page was not retrievable (HTTP 404) and the formulas for Addition, Subtract
-    and Divide are Eidovra's own plain arithmetic. The layer and cel opacity order (cel first, compositing.md 8.1, ADR-0354) and the group order (ADR-0356) are also recorded as decisions where the pixel editor
+  description: Brief section 8 asks for research into the reference editor's documented blend behaviour. blend-modes.md 1 says the blend-mode page was not retrievable (HTTP 404) and the formulas for Addition, Subtract
+    and Divide are Eidovra's own plain arithmetic. The layer and cel opacity order (cel first, compositing.md 8.1, ADR-0354) and the group order (ADR-0356) are also recorded as decisions where the reference editor
     documentation is silent. AC-RAS-035.2 cannot pass until VER fixtures exist. Because mul255 is not associative, opacity order changes results at rounding level, so the choice is observable.
   severity: medium
   subsystem: RAS
@@ -505,7 +505,7 @@
   - requirements/source-brief.md
   description: Brief section 8 describes RotSprite as Scale2x upscaling, then nearest rotation, with colour-similarity in the vote. ADR-0359 and scaling-rotation.md 8.3 set the similarity threshold to zero
     (exact-equality vote) and state that 'a nonzero threshold would change the vote and is not used here'. The brief's colour-similarity requirement is therefore not met, and the ADR gives no evidence for
-    the choice beyond pixel editor constants being unknown. The spec does not say which similarity metric a nonzero threshold would use, so the option cannot be implemented later without a new decision.
+    the choice beyond the classic constants being unknown. The spec does not say which similarity metric a nonzero threshold would use, so the option cannot be implemented later without a new decision.
   severity: medium
   subsystem: RAS
   required_resolution: Either specify the colour-similarity metric and a threshold constant (with the vote rule that uses it, and with the same tie rule), keeping zero as a documented setting, or record

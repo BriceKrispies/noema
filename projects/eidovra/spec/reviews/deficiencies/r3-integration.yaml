@@ -547,14 +547,14 @@
   severity: medium
   subsystem: PXL
   required_resolution: Add a row to the default table of shortcuts/index.md section 5 that binds cmd:image.clear to Delete in the canvas (viewport) context, with Source or reason citing selection/commands.md
-    section 5a and the pixel editor Edit-menu page (its Delete command deletes the selected content). State how that binding and the Timeline binding of cmd:cel.delete to Delete are resolved by the context
+    section 5a and the reference editor Edit-menu page (its Delete command deletes the selected content). State how that binding and the Timeline binding of cmd:cel.delete to Delete are resolved by the context
     rule of section 2, so that the two do not collide. Replace the sentence at line 100 and the mask row at line 178 so that they match the new row. Keep every surface of cmd:image.clear in its Surfaces
     list reflected in the table.
   raised_by: conv-r3-pxl-b
   status: resolved
   resolution_evidence: 'shortcuts/index.md section 5 gains the row cmd:image.clear, context Canvas, chord Delete, source selection/commands.md
 
-    section 5a and pixel editor Edit > Delete (Del, pixel-editor.org/docs/edit-menu/, verified 2026-12-07). The context rule is in
+    section 5a and the reference editor Edit > Delete (Del, verified 2026-12-07). The context rule is in
 
     section 2.2 (Canvas and Timeline:<kind> contexts, resolved before Global). The Timeline Delete rows are split by kind:
 
@@ -800,15 +800,15 @@
   - editor/pixel/sheets/index.md
   - editor/pixel/sheets/requirements.md
   description: The sprite sheet metadata key set of export/atlas-sheet.md section 5.1 has slice keys with frame and bounds only. editor/pixel/sheets/index.md section 4.2 and REQ-PXL-663.1 and REQ-PXL-670
-    require the nine-patch centre and the pivot of each slice key, in the pixel editor form, so that import of an export returns them. Without a layout for them, the sheet round trip loses data that the model
+    require the nine-patch centre and the pivot of each slice key, in the classic form, so that import of an export returns them. Without a layout for them, the sheet round trip loses data that the model
     holds.
   severity: medium
   subsystem: EXP
-  required_resolution: Add the optional center ({x, y, w, h}) and pivot ({x, y}) keys to the slice key entries of export/atlas-sheet.md section 5.1 (present only when the key has them, key order as in pixel editor),
+  required_resolution: Add the optional center ({x, y, w, h}) and pivot ({x, y}) keys to the slice key entries of export/atlas-sheet.md section 5.1 (present only when the key has them, classic key order),
     with an AC in REQ-EXP-023 that the round trip of a generated sheet keeps both. Then PXL section 4.2 can cite the EXP layout directly.
   raised_by: conv-r3-pxl-d
   status: resolved
-  resolution_evidence: 'export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in pixel editor key order (rule
+  resolution_evidence: 'export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in classic key order (rule
     7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. PXL citing the EXP layout is raised as DEF-PXL-R4-588.'
   resolved_by: conv-r4-exp
   reviewed_by: confirm-r4-exp
@@ -1522,7 +1522,7 @@
   documents:
   - traceability/pixel-editor-tools.md
   - traceability/pixel-editor.md
-  description: 'The parity matrix omits command-line options that the pixel editor CLI page lists (https://www.pixel-editor.org/docs/cli/, fetched 2026-12-07) and that have no row in either file: --dithering-algorithm,
+  description: 'The parity matrix omits command-line options that the reference editor CLI page lists (fetched 2026-12-07) and that have no row in either file: --dithering-algorithm,
     --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding,
     --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method.'
   severity: high
@@ -1531,7 +1531,7 @@
     add a gap entry for any option with no requirement.
   raised_by: review-r3-impl
   status: resolved
-  resolution_evidence: 'New file traceability/pixel-editor-cli.md has one row for each of the 53 option rows of the pixel editor CLI page,
+  resolution_evidence: 'New file traceability/pixel-editor-cli.md has one row for each of the 53 option rows of the reference editor CLI page,
 
     including the 18 named (--dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height,
 
@@ -1541,9 +1541,7 @@
 
     REQ-PXL-692 and the new REQ-PXL-819 and REQ-PXL-820) and a status. --crop and --slice had no requirement: REQ-PXL-820
 
-    (editor/pixel/classic-gaps/sequence-cli.md section 5, AC-PXL-820.1, TEST-PXL-820) now states them. pixel-editor-
-
-    parity.md sections 1 to 3 and pixel-editor-tools.md section 7 point to the new file; counts recomputed (315 rows).'
+    (editor/pixel/classic-gaps/sequence-cli.md section 5, AC-PXL-820.1, TEST-PXL-820) now states them. pixel-editor.md sections 1 to 3 and pixel-editor-tools.md section 7 point to the new file; counts recomputed (315 rows).'
   resolved_by: conv-r4-classic
   reviewed_by: confirm-r4-classic
 - id: DEF-UI-R3-500
@@ -1635,7 +1633,7 @@
   documents:
   - traceability/pixel-editor.md
   - editor/pixel/classic/part-d-session.md
-  description: 'The pixel editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
+  description: 'The reference editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
 
     sprite stays in memory with its undo information for 15 minutes by default. No Eidovra requirement or command covers
 
@@ -1667,7 +1665,7 @@
   - traceability/pixel-editor.md
   - editor/pixel/classic/part-d-preferences.md
   - persistence/autosave-recovery.md
-  description: 'The pixel editor Data Recovery page documents a Recover Files tab, a Recover Files button after a crash, and the double-click
+  description: 'The reference editor Data Recovery page documents a Recover Files tab, a Recover Files button after a crash, and the double-click
 
     or Recover Sprite action on a session item. Eidovra has autosave (PER autosave.* commands) and the files.recover_* preferences,
 
@@ -1696,7 +1694,7 @@
   documents:
   - traceability/pixel-editor.md
   - editor/pixel/classic/part-d.md
-  description: 'The Help menu entries of the pixel editor documentation (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known
+  description: 'The Help menu entries of the reference editor documentation (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known
 
     Issues, Bug Report, the Troubleshooting and Data Recovery references, and Reset Preferences, which deletes the configuration
 
@@ -1728,9 +1726,9 @@
   - traceability/pixel-editor.md
   - traceability/pixel-editor-tools.md
   - editor/pixel/tools/navigation-picking.md
-  description: 'The pixel editor Zoom page lists keys 1 to 6 for zoom levels 100, 200, 400, 800, 1600 and 3200 percent, and a hold-key zoom
+  description: 'The reference editor Zoom page lists keys 1 to 6 for zoom levels 100, 200, 400, 800, 1600 and 3200 percent, and a hold-key zoom
 
-    that is bound through Drag Value (v1.3-beta12 and later). No Eidovra requirement or shortcut row names either. Part A covers
+    that is bound through Drag Value (in later pre-release builds). No Eidovra requirement or shortcut row names either. Part A covers
 
     the Zoom tool (REQ-PXL-021) and the display range (ruling R5.3) only. Gap G4 of the parity matrix.'
   severity: high
@@ -1739,7 +1737,7 @@
 
     requirement for hold-key zoom, with the Drag Value binding that drives it, and acceptance criteria for the level after each key. [R4: Reopened by confirm-r4-classic. The keys 1 to 6 are not bound in
     editor/pixel/shortcuts/index.md section 5 (open as DEF-PXL-R4-870), so REQ-PXL-807 (keys bound) conflicts with the default-table completeness of REQ-PXL-701. The required Drag Value binding is not
-    named: REQ-PXL-808 substitutes Hold:<chord> and does not say how the pixel editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification.] [R5: REQ-PXL-808 (classic-gaps/view.md
+    named: REQ-PXL-808 substitutes Hold:<chord> and does not say how the reference editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification.] [R5: REQ-PXL-808 (classic-gaps/view.md
     section 4) still states the gesture as vertical pointer movement with one ladder step per 24 logical points, while section 2.2 and AC-PXL-808.1 use the configurable DragValueSetup (4 directions, points_per_unit
     4 to 200). The statement must name the setup and the default (Up, 24) instead of fixing vertical movement and 24 points. The Drag Value mapping itself, the keys 1 to 6 rows and the matrix row are otherwise
     confirmed.]'
@@ -1754,7 +1752,7 @@
   - traceability/pixel-editor.md
   - editor/pixel/classic/part-c.md
   - editor/pixel/selection/clipboard.md
-  description: 'The pixel editor Animation page lists copy and move of frames and cels, and copy of layers, frames and cels between files.
+  description: 'The reference editor Animation page lists copy and move of frames and cels, and copy of layers, frames and cels between files.
 
     Part B''s clipboard copies pixels between documents (REQ-PXL-744), and part C''s cel and frame moves act inside one sprite.
 
@@ -1783,7 +1781,7 @@
   documents:
   - traceability/pixel-editor.md
   - editor/pixel/selection/clipboard.md
-  description: 'The pixel editor Selecting page documents New Sprite from Selection (Ctrl+Alt+N) in the Edit menu. Eidovra has paste as new
+  description: 'The reference editor Selecting page documents New Sprite from Selection (Ctrl+Alt+N) in the Edit menu. Eidovra has paste as new
 
     sprite (cmd:clipboard.paste_as_new_sprite) and new layer from selection (cmd:clipboard.layer_from_selection), but no command
 
@@ -1814,7 +1812,7 @@
   - traceability/pixel-editor.md
   - editor/pixel/classic/part-c.md
   - editor/pixel/classic/part-d-session.md
-  description: 'The pixel editor Color Profile page documents assigning a colour profile to the sprite and converting the sprite to another
+  description: 'The reference editor Color Profile page documents assigning a colour profile to the sprite and converting the sprite to another
 
     profile, through Sprite Properties. Part D''s undo table lists a Color Profile edit class, and the preference color.colour_management
 
@@ -1875,7 +1873,7 @@
   documents:
   - editor/pixel/shortcuts/index.md
   - editor/pixel/classic/part-b.md
-  description: 'The pixel editor Flip page documents Flip Horizontal on Shift+H and Flip Vertical on Shift+V (Edit menu). The default keymap row
+  description: 'The reference editor Flip page documents Flip Horizontal on Shift+H and Flip Vertical on Shift+V (Edit menu). The default keymap row
 
     for cmd:transform.flip in shortcuts/index.md says "no default chord", and part B''s flip row cites no key. The documented
 
@@ -1893,7 +1891,7 @@
   status: resolved
   resolution_evidence: 'shortcuts/index.md section 5: two rows of cmd:transform.flip, Shift+H with axis Horizontal and Shift+V with axis Vertical,
 
-    cited to pixel editor Edit > Flip Horizontal and Flip Vertical (pixel-editor.org/docs/flip/, verified 2026-12-07). Section 5 rules
+    cited to the reference editor Edit > Flip Horizontal and Flip Vertical (verified 2026-12-07). Section 5 rules
 
     record the two keys. AC-PXL-701.2 requires each key once. The part B flip row (classic/part-b.md) is outside this writer''s
 
@@ -1904,7 +1902,7 @@
   documents:
   - editor/pixel/classic/part-d-preferences.md
   - persistence/autosave-recovery.md
-  description: 'Three values disagree for the autosave interval. The pixel editor Data Recovery page documents a default of 2 minutes. Part D''s
+  description: 'Three values disagree for the autosave interval. The reference editor Data Recovery page documents a default of 2 minutes. Part D''s
 
     preference files.recover_interval_s defaults to 300 seconds, stated as a decision. PER''s autosave-recovery.md section 2 sets
 
@@ -1915,14 +1913,14 @@
   subsystem: PXL
   required_resolution: 'Make the preference the source of the autosave interval default, and align its default with PER''s constant or with a
 
-    stated decision citing an ADR, and state the 2-minute pixel editor default as a stated difference if it is kept. [R4: Still missing: traceability/pixel-editor.md line 83 still says ''the preference default
+    stated decision citing an ADR, and state the 2-minute default of the reference editor as a stated difference if it is kept. [R4: Still missing: traceability/pixel-editor.md line 83 still says ''the preference default
     is 300 s (files.recover_interval_s)''. It must say 60 s to match part-d-preferences.md section 1.3. The 60 s decision is cited to ADR-0498, but ADR-0498 records only the category mapping and the cel
     content format, so the cited ADR does not state the value. PER still has to read the preference (DEF-PER-R4-496, open).]'
   raised_by: write-r3-classic
   status: resolved
   resolution_evidence: 'classic/part-d-preferences.md section 1.3 files.recover_interval_s: default 60 s equals AUTOSAVE_INTERVAL_DEFAULT_MS, range
 
-    equals the PER minimum and maximum, the pixel editor default of 2 minutes is a stated difference, and the Basis cell now cites
+    equals the PER minimum and maximum, the reference editor default of 2 minutes is a stated difference, and the Basis cell now cites
 
     the table itself as the decision (ADR-0498 only delegates unstated defaults to the per-option table) instead of citing
 
@@ -2016,9 +2014,9 @@
 
     ui:menu.view.zoom_actual to Mod+1 (display zoom 1), ui:menu.view.zoom_fit to Mod+0, and a zoom-level submenu with
 
-    ui:menu.view.zoom_level_1, _2, _4 and _8 (the text says 1, 2, 4 and 8 of the levels 1 to 64). pixel editor''s presets are 100, 200, 400,
+    ui:menu.view.zoom_level_1, _2, _4 and _8 (the text says 1, 2, 4 and 8 of the levels 1 to 64). The reference editor''s presets are 100, 200, 400,
 
-    800, 1600 and 3200 percent on keys 1 to 6, which is display zoom 1, 2, 4, 8, 16 and 32. The matrix does not state which pixel editor
+    800, 1600 and 3200 percent on keys 1 to 6, which is display zoom 1, 2, 4, 8, 16 and 32. The matrix does not state which the reference editor
 
     key or preset is replaced by Mod+1, does not say that keys 2 to 6 have no binding, and does not mention the 16 and 32 levels
 
@@ -2049,7 +2047,7 @@
   - traceability/pixel-editor.md
   - traceability/pixel-editor-tools.md
   - editor/pixel/tools/navigation-picking.md
-  description: 'The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry. No requirement, command, ui row or
+  description: 'The reference editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry. No requirement, command, ui row or
 
     matrix row in the specification names Tiled Mode (a search for "tiled mode", "tile mode" and "tiled preview" across editor/,
 
@@ -2081,7 +2079,7 @@
   - traceability/pixel-editor.md
   - editor/pixel/formats/other-formats.md
   - editor/pixel/formats/png-gif.md
-  description: 'The pixel editor Open page documents image sequence loading: opening the first file of a numbered series (frame0.png through
+  description: 'The reference editor Open page documents image sequence loading: opening the first file of a numbered series (frame0.png through
 
     frameN.png) with File > Open raises a dialog, and answering Yes loads the series as one animation. The matrix has no row for
 
@@ -2089,7 +2087,7 @@
 
     cover numbered image series. A search for "image sequence" and "numbered series" in editor/pixel finds no definition. This
 
-    is a missing pixel editor feature and a missing requirement, not a difference.'
+    is a missing classic-editing feature and a missing requirement, not a difference.'
   severity: high
   subsystem: PXL
   required_resolution: 'Add a requirement and a command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one sprite
@@ -2180,7 +2178,7 @@
 
     in the specification states trackpad behaviour, and the row''s status "specified" is therefore not supported by its cited
 
-    requirement. The pixel editor pages used as sources do not describe trackpad input either, so the row needs either a requirement
+    requirement. The reference editor pages used as sources do not describe trackpad input either, so the row needs either a requirement
 
     or a removal with a stated reason.'
   severity: medium
@@ -2194,7 +2192,7 @@
   status: resolved
   resolution_evidence: 'traceability/pixel-editor-tools.md section 1: the row "Trackpad input (silent)" is removed. A paragraph after that
 
-    table records the reason: the pixel editor pages used as sources do not describe trackpad gestures, and no requirement states
+    table records the reason: the reference editor pages used as sources do not describe trackpad gestures, and no requirement states
 
     a trackpad gesture mapping. REQ-PXL-031 is not cited for it.'
   resolved_by: fix-r3-classic
@@ -2224,7 +2222,7 @@
   documents:
   - traceability/pixel-editor.md
   - traceability/pixel-editor-tools.md
-  description: 'The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry (fetched 2026-12-07; the page
+  description: 'The reference editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry (fetched 2026-12-07; the page
 
     gives no description of its behaviour). No Eidovra requirement, command or UI row covers it, so the matrix row is gap G8.'
   severity: high
@@ -2249,7 +2247,7 @@
   documents:
   - traceability/pixel-editor.md
   - editor/pixel/formats/png-gif.md
-  description: 'The pixel editor Open page documents loading a numbered image series as one animation: the first file of the series
+  description: 'The reference editor Open page documents loading a numbered image series as one animation: the first file of the series
 
     (frame0.png through frameN.png) is opened from File > Open, and answering Yes to the load-sequence confirmation loads the
 
@@ -2260,12 +2258,12 @@
 
     sprite with one frame per file. State the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI
 
-    surface, and acceptance criteria for the frame count and order. The pixel editor page does not state the naming rule, so the
+    surface, and acceptance criteria for the frame count and order. The reference editor page does not state the naming rule, so the
 
     requirement must decide it.'
   raised_by: fix-r3-classic
   status: resolved
-  resolution_evidence: 'Same change as DEF-PXL-R3-948. The naming rule the pixel editor page does not state is decided in sequence-cli.md section
+  resolution_evidence: 'Same change as DEF-PXL-R3-948. The naming rule the reference editor page does not state is decided in sequence-cli.md section
 
     2 (trailing digit run, zero-padded or plain form of the picked name, ascending, no gap bridged, series from the picked
 
@@ -2667,12 +2665,12 @@
   - editor/pixel/classic/part-a.md
   - editor/pixel/baseline.md
   - requirements/product-pixel-editing.md
-  description: The pixel editor Drawing documentation page (https://www.pixel-editor.org/docs/drawing/) lists Tiled Mode as a drawing helper alongside Symmetry and the Preview Window. Part A of the parity matrix
+  description: The reference editor Drawing documentation page lists Tiled Mode as a drawing helper alongside Symmetry and the Preview Window. Part A of the parity matrix
     has rows for Symmetry and drawing preview but no row for Tiled Mode, and no requirement or refusal names it. The matrix therefore has an unmapped option, which breaks REQ-PRD-031 and AC-PRD-031.1, and
     Tiled Mode appears in no spec file.
   severity: high
   subsystem: PXL
-  required_resolution: 'Add a parity row for Tiled Mode to classic/part-a.md with its pixel editor source (the Drawing page, S2) and either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference
+  required_resolution: 'Add a parity row for Tiled Mode to classic/part-a.md with its the reference editor source (the Drawing page, S2) and either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference
     status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there. [R4: Reopened. Part A''s parity row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in
     place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts
     the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner.]'
@@ -4178,7 +4176,7 @@
   - reference-scenarios/SCN-03-environment-synthesis-3.md
   - environments/depth-render.md
   - environments/requirements-depth-render.md
-  description: REQ-SCN-308 states that the export plan's flag reports whether the exported composition equals the flattened render. AC-SCN-308.1 tests only that composition_exact equals straddling.is_empty().
+  description: REQ-SCN-308 states that the export plan's flag reports whether the exported composition equals the flattened render. AC-SCN-308.1 tests only that composition_exact equals straddling.is_empty.
     That checks the definition, not the statement. It also passes for the scene of step 28, whose bands have parallax other than 1.0 and haze, which DEF-ENV-R3-848 identifies as reported exact although
     the composition differs from the flattened render. The criterion does not measure the requirement.
   severity: medium
@@ -4465,7 +4463,7 @@
     the target of qry:palette.usage as PaletteTarget::Sprite.
   raised_by: review-r3-scn-04
   status: resolved
-  resolution_evidence: errors = 0 is replaced by ValidationReport.is_valid() (data-model/validation.md section 1; no issue of severity Error) in steps 8, 12 and 14 (SCN-05-autonomous-mcp-3.md), AC-SCN-504.1
+  resolution_evidence: errors = 0 is replaced by ValidationReport.is_valid (data-model/validation.md section 1; no issue of severity Error) in steps 8, 12 and 14 (SCN-05-autonomous-mcp-3.md), AC-SCN-504.1
     and AC-SCN-505.1 (SCN-05-autonomous-mcp-2.md); warnings are allowed.
   resolved_by: fix-r3-scn-05
   reviewed_by: verify-r3-scn-05
@@ -4599,7 +4597,7 @@
     not validated. If it is validated, add the rule and its code to pixels-validation.md and to the RigIssue codes; if not, say so, and SCN-05 keeps the qry:rig.evaluate check.
   raised_by: write-r3-scn-05
   status: resolved
-  resolution_evidence: 'rigging/pixels-validation.md: section 4 table gains the warning code ik_unreached_at_rest (an enabled chain whose IkReport.reached is false in the evaluation of Pose::rest(), with
+  resolution_evidence: 'rigging/pixels-validation.md: section 4 table gains the warning code ik_unreached_at_rest (an enabled chain whose IkReport.reached is false in the evaluation of Pose::rest, with
     the authored IkChain targets); new section 4.1 "Reach at rest" defines it as a warning returned by qry:rig.validate, in chain id order, with the chain in RigIssue.chain and IkReport.error in message,
     and states that reach at other poses is reported only by qry:rig.evaluate. AC-RIG-072.1 now requires zero errors (its warnings are checked by AC-RIG-072.3 and AC-RIG-073.2). New AC-RIG-072.3 states
     that the warning set equals the rest-pose IkReport.reached flags. tests.md TEST-RIG-020 Verifies adds AC-RIG-072.3. RigIssue (commands.md section 2) already accepts any section 4 code, so no change

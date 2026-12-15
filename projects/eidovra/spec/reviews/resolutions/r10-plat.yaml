@@ -10,6 +10,6 @@
   reviewed_by: confirm-r10-plat
 - id: DEF-PLAT-R9-465
   status: resolved
-  resolution_evidence: "platforms/technology-baseline.md miniz_oxide row (line 51) now names eidovra-pixel as a direct dependent for pixel editor zlib cels (deflate and inflate) citing crate-graph.md section 4, enforcement-lints.md section 5, pxl-chunks.md section 5.6 and ADR-1156; the missing-route claims at lines 51 and 246 are deleted."
+  resolution_evidence: "platforms/technology-baseline.md miniz_oxide row (line 51) now names eidovra-pixel as a direct dependent for classic zlib cels (deflate and inflate) citing crate-graph.md section 4, enforcement-lints.md section 5, pxl-chunks.md section 5.6 and ADR-1156; the missing-route claims at lines 51 and 246 are deleted."
   resolved_by: conv-r10-plat
   reviewed_by: confirm-r10-plat
