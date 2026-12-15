@@ -10,10 +10,20 @@ public record ScheduleRepair(int WorkOrderId, int AssetId) : IRequest<string>;
 public class ScheduleRepairHandler : IRequestHandler<ScheduleRepair, string>
 {
     private readonly IRepairScheduler _scheduler;
+    private readonly IPublisher _publisher;
 
-    public ScheduleRepairHandler(IRepairScheduler scheduler) => _scheduler = scheduler;
+    public ScheduleRepairHandler(IRepairScheduler scheduler, IPublisher publisher)
+    {
+        _scheduler = scheduler;
+        _publisher = publisher;
+    }
 
-    public Task<string> Handle(ScheduleRepair request, CancellationToken ct) => Task.FromResult(_scheduler.AssignBay(request.AssetId));
+    public async Task<string> Handle(ScheduleRepair request, CancellationToken ct)
+    {
+        var bay = _scheduler.AssignBay(request.AssetId);
+        await _publisher.Publish(new BayAssigned(bay, request.AssetId), ct);
+        return bay;
+    }
 }
 
 /// <summary>Registered through Autofac RegisterGeneric (WorkerModule), not through AddMediatR.</summary>

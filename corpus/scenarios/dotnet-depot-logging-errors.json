@@ -25,6 +25,7 @@
   "whyHard": "Logging goes through Microsoft.Extensions.Logging extension methods, Serilog's static Log and contextual loggers, and log4net ILog; a silent catch is one that neither logs nor rethrows, which can only be told after knowing which calls are log calls.",
   "expected": [
     "Microsoft.Extensions.Logging calls by level: LogDebug (LoggingBehavior, StampRequestPreProcessor, ConsumerTimingBehavior, PartsEndpoints filter), LogInformation (AuditActionFilter, LoggingBehavior, CloseWorkOrderPostProcessor, RepairRequestedConsumer, LogNotifier, DepotDispatcher), LogWarning (OpenWorkOrderHandler, PartsLedger.ListSorted, ReportPluginLoader, CacheOpeningQuote, RepairEscalatedConsumer), LogError (PartsLedger.Reorder, OpenWorkOrderHandler, LoggingBehavior, AuditActionFilter, PartsReorderedConsumer).",
+    "Every MediatR notification handler (Web and worker) also logs \"notified {Notification}\" with LogInformation.",
     "Serilog calls: Log.Fatal and Log.CloseAndFlush (Web Program), Log.Error and CloseAndFlushAsync (Worker Main), Information through a ForContext<DepotEventAuditConsumer> logger, Log.Warning (ToolRetiredConsumer).",
     "log4net calls: Info and Error (CounterApplication), Error (CounterRepository.CheckOut), Warn (LoanSql.MembersWithSkill), InfoFormat and Error (CounterAuditAttribute), Warn and DebugFormat (SummaryController).",
     "Logged and rethrown (throw;): Web Program top-level catch, PartsLedger.Reorder, OpenWorkOrderHandler.Handle, LoggingBehavior.Handle, CounterRepository.CheckOut.",

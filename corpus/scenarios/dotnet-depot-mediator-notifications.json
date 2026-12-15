@@ -1,0 +1,41 @@
+{
+  "slug": "dotnet-depot-mediator-notifications",
+  "title": "Per publish site: which notification handlers run, in what order, and which do not",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Web/Mediator/AssetNotifications.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/AssetNotificationHandlers.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/WorkOrderOpened.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/MediatorRegistration.cs",
+    "dotnet-depot/Quarry.Depot.Web/Controllers/AssetsController.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/StockController.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Scheduling/BayNotifications.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Scheduling/ScheduleRepair.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Dispatch/DepotDispatcher.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Program.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerModule.cs",
+    "dotnet-depot/expected/mediator-notifications.txt"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Delivery depends on the notification's run-time type, not the static type of the Publish argument; on what MediatR's assembly scan closes (base-type, marker-interface and open generic handlers are closed over every matching notification it finds); on duplicate registrations, which run twice; on the container; and on the configured INotificationPublisher, which decides whether a throwing handler stops the rest. expected/mediator-notifications.txt is the run-time oracle.",
+  "expected": [
+    "Web container uses the default ForeachAwaitPublisher; the worker container uses ContinueOnErrorPublisher (NotificationPublisherType). Handlers run in the order the container resolves them.",
+    "Static argument type does not matter: Publish(object) and Publish(INotification) deliver by the run-time type exactly as Publish<AssetRetired> does. Publish(object) of a value that is not an INotification throws ArgumentException.",
+    "OpenWorkOrderHandler.Handle, Publish(WorkOrderOpened): PublishRepairRequest -> CacheOpeningQuote -> NotificationJournal<WorkOrderOpened> -> NotificationJournal<WorkOrderOpened>. Not received by AssetEventJournal<> (WorkOrderOpened is not an IAssetEvent).",
+    "AssetsController.Retire via AssetEvents.Retired, Publish(AssetRetired): AssetRetiredHandler -> RetirementPolicyHandler -> AssetNotificationAuditHandler (base type) -> AssetEventHandler (marker interface) -> NotificationJournal<AssetRetired> -> AssetEventJournal<AssetRetired> -> NotificationJournal<AssetRetired> -> AssetRetiredHandler. The base-type and marker-interface handlers receive the derived notification because the scan registers them as INotificationHandler<AssetRetired>.",
+    "Duplicates: AssetRetiredHandler and NotificationJournal<> are each found by the scan and registered again in AddDepotMediator, so each runs twice per publish. The scanned copies come first; the explicit open generic comes after the scanned open generics, and the explicit closed handler comes last.",
+    "Same site with an empty reason: AssetRetiredHandler -> RetirementPolicyHandler, which throws InvalidOperationException; under ForeachAwaitPublisher the five handlers after it do not run and Publish throws.",
+    "AssetsController.Inspect via AssetEvents.Relay (parameter typed INotification), run-time AssetNotification: AssetNotificationAuditHandler -> AssetEventHandler -> NotificationJournal<AssetNotification> -> AssetEventJournal<AssetNotification> -> NotificationJournal<AssetNotification>. Not received by AssetRetiredHandler or RetirementPolicyHandler: a base notification does not reach handlers of the derived type.",
+    "StockController.Withdraw via AssetEvents.RelayUntyped (parameter typed object), run-time StockCounted: NotificationJournal<StockCounted> twice, nothing else. StockCounted has no handler of its own and is not an IAssetEvent.",
+    "TechnicianCertifiedHandler is registered but nothing publishes TechnicianCertified: it never runs.",
+    "ScheduleRepairHandler.Handle (worker), Publish(BayAssigned): BayAssignedLogHandler -> BayAssignedGuardHandler -> BayAssignedPagerHandler. The pager handler is excluded from the MediatR scan by TypeEvaluator and registered by Autofac (RegisterType.As<INotificationHandler<BayAssigned>>) after Populate, so it resolves last.",
+    "Worker, Publish(BayAssigned) with an empty bay: BayAssignedGuardHandler throws, ContinueOnErrorPublisher still runs BayAssignedPagerHandler, then throws AggregateException(InvalidOperationException).",
+    "DepotDispatcher.RunOnceAsync, Publish(BayIdle): no handler in the worker container; the publish completes and does nothing.",
+    "Reference only (harness swaps the Web publisher, not corpus code): under TaskWhenAllPublisher the empty-reason publish also ran only AssetRetiredHandler and RetirementPolicyHandler, because the handler throws synchronously while TaskWhenAllPublisher is still starting the handler tasks; an async handler that throws after awaiting would not stop the others."
+  ]
+}

@@ -19,6 +19,10 @@ public static class MediatorRegistration
 
         // Outside AddMediatR, so after everything it registers: the innermost behavior.
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>));
+
+        // Both are also found by the assembly scan above: each is registered twice.
+        services.AddTransient(typeof(INotificationHandler<>), typeof(NotificationJournal<>));
+        services.AddTransient<INotificationHandler<AssetRetired>, AssetRetiredHandler>();
         return services;
     }
 }

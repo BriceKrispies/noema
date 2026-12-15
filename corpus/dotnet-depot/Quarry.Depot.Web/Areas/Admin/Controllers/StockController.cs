@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Quarry.Depot.Data.Sql;
+using Quarry.Depot.Web.Mediator;
 
 namespace Quarry.Depot.Web.Areas.Admin.Controllers;
 
@@ -23,9 +24,12 @@ public class StockController : Controller
     }
 
     [HttpPost("withdraw/{partNumber}")]
-    public IActionResult Withdraw(string partNumber, [FromQuery] int quantity)
+    public async Task<IActionResult> Withdraw(string partNumber, [FromQuery] int quantity, [FromServices] AssetEvents events,
+        CancellationToken ct)
     {
         _ledger.Withdraw(partNumber, quantity);
+        // Published through a parameter typed object.
+        await events.RelayUntyped(new StockCounted(partNumber, _ledger.OnHand(partNumber)), ct);
         return Ok(new { partNumber, count = _ledger.CountByStatus(0) });
     }
 }

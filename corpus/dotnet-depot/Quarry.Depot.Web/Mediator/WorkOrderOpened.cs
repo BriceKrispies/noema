@@ -14,15 +14,18 @@ public class PublishRepairRequest : INotificationHandler<WorkOrderOpened>
 {
     private readonly IPublishEndpoint _bus;
     private readonly IClock _clock;
+    private readonly ILogger<PublishRepairRequest> _log;
 
-    public PublishRepairRequest(IPublishEndpoint bus, IClock clock)
+    public PublishRepairRequest(IPublishEndpoint bus, IClock clock, ILogger<PublishRepairRequest> log)
     {
         _bus = bus;
         _clock = clock;
+        _log = log;
     }
 
     public Task Handle(WorkOrderOpened notification, CancellationToken ct)
     {
+        _log.LogInformation("notified {Notification}", notification.GetType().Name);
         // The payload's static type is object; its initialiser is one of two records.
         object message = notification.Urgent
             ? new RepairEscalated(Guid.NewGuid(), _clock.UtcNow, notification.WorkOrderId, notification.Fault)
@@ -44,6 +47,7 @@ public class CacheOpeningQuote : INotificationHandler<WorkOrderOpened>
 
     public Task Handle(WorkOrderOpened notification, CancellationToken ct)
     {
+        _log.LogInformation("notified {Notification}", notification.GetType().Name);
         try
         {
             var quote = new Cents(5000) + (notification.Urgent ? new Cents(10000) : default);

@@ -1,6 +1,7 @@
 using MassTransit;
 using Microsoft.Extensions.Logging;
 using Quarry.Depot.Contracts;
+using Quarry.Depot.Worker.Scheduling;
 using Quarry.Depot.Worker.Services;
 
 namespace Quarry.Depot.Worker.Dispatch;
@@ -9,15 +10,17 @@ namespace Quarry.Depot.Worker.Dispatch;
 public class DepotDispatcher
 {
     private readonly IPublishEndpoint _publish;
+    private readonly MediatR.IPublisher _mediator;
     private readonly ISendEndpointProvider _send;
     private readonly WorkerSettings _settings;
     private readonly IOutbox<InventoryCounted> _outbox;
     private readonly ILogger<DepotDispatcher> _log;
 
-    public DepotDispatcher(IPublishEndpoint publish, ISendEndpointProvider send, WorkerSettings settings,
+    public DepotDispatcher(IPublishEndpoint publish, MediatR.IPublisher mediator, ISendEndpointProvider send, WorkerSettings settings,
         IOutbox<InventoryCounted> outbox, ILogger<DepotDispatcher> log)
     {
         _publish = publish;
+        _mediator = mediator;
         _send = send;
         _settings = settings;
         _outbox = outbox;
@@ -37,6 +40,9 @@ public class DepotDispatcher
         {
             await Forward(counted, ct);
         }
+
+        // In-process notification with no handler: the publish does nothing.
+        await _mediator.Publish(new BayIdle("north"), ct);
 
         await Forward(new RepairCancelled(Guid.NewGuid(), DateTime.UtcNow, WorkOrderId: 0), ct);
 

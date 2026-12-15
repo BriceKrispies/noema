@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Quarry.Depot.Data;
 using Quarry.Depot.Data.Model;
 using Quarry.Depot.Web.Filters;
+using Quarry.Depot.Web.Mediator;
 using Quarry.Depot.Web.Services;
 
 namespace Quarry.Depot.Web.Controllers;
@@ -39,7 +40,8 @@ public class AssetsController : ControllerBase
     }
 
     [HttpPut("{id:int}/retire")]
-    public async Task<IActionResult> Retire(int id, [FromServices] IClock clock, CancellationToken ct)
+    public async Task<IActionResult> Retire(int id, [FromQuery] string reason, [FromServices] IClock clock,
+        [FromServices] AssetEvents events, CancellationToken ct)
     {
         var asset = await _db.Assets.FindAsync(new object[] { id }, ct);
         if (asset is null)
@@ -48,7 +50,16 @@ public class AssetsController : ControllerBase
         }
         asset.Retired = true;
         await _db.SaveChangesAsync(ct);
+        await events.Retired(id, reason, ct);
         return Ok(new { id, retiredAt = clock.UtcNow });
+    }
+
+    // Publishes the base notification through a parameter typed INotification.
+    [HttpPut("{id:int}/inspect")]
+    public async Task<IActionResult> Inspect(int id, [FromServices] AssetEvents events, CancellationToken ct)
+    {
+        await events.Relay(new AssetNotification(id), ct);
+        return NoContent();
     }
 
     [AcceptVerbs("GET", "HEAD", Route = "{id:int}/exists")]
