@@ -4,13 +4,12 @@
 - id: DEF-PXL-R3-970
   status: resolved
   resolution_evidence: |-
-    New file traceability/pixel-editor-cli.md has one row for each of the 53 option rows of the pixel editor CLI page,
+    New file traceability/pixel-editor-cli.md has one row for each of the 53 option rows of the reference editor CLI page,
     including the 18 named (--dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height,
     --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid,
     --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop), each with a REQ-PXL (REQ-PXL-650 to
     REQ-PXL-692 and the new REQ-PXL-819 and REQ-PXL-820) and a status. --crop and --slice had no requirement: REQ-PXL-820
-    (editor/pixel/classic-gaps/sequence-cli.md section 5, AC-PXL-820.1, TEST-PXL-820) now states them. pixel-editor-
-    parity.md sections 1 to 3 and pixel-editor-tools.md section 7 point to the new file; counts recomputed (315 rows).
+    (editor/pixel/classic-gaps/sequence-cli.md section 5, AC-PXL-820.1, TEST-PXL-820) now states them. pixel-editor.md sections 1 to 3 and pixel-editor-tools.md section 7 point to the new file; counts recomputed (315 rows).
   resolved_by: conv-r4-classic
   reviewed_by: confirm-r4-classic
 
@@ -58,7 +57,7 @@
     rows and the 16 and 32 menu rows are requested as DEF-PXL-R4-870 and DEF-UI-R4-870.
   resolved_by: conv-r4-classic
   reviewed_by: ""
-  confirm_note: "Reopened by confirm-r4-classic. The keys 1 to 6 are not bound in editor/pixel/shortcuts/index.md section 5 (open as DEF-PXL-R4-870), so REQ-PXL-807 (keys bound) conflicts with the default-table completeness of REQ-PXL-701. The required Drag Value binding is not named: REQ-PXL-808 substitutes Hold:<chord> and does not say how the pixel editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification."
+  confirm_note: "Reopened by confirm-r4-classic. The keys 1 to 6 are not bound in editor/pixel/shortcuts/index.md section 5 (open as DEF-PXL-R4-870), so REQ-PXL-807 (keys bound) conflicts with the default-table completeness of REQ-PXL-701. The required Drag Value binding is not named: REQ-PXL-808 substitutes Hold:<chord> and does not say how the reference editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification."
 
 - id: DEF-PXL-R3-909
   status: resolved
@@ -129,7 +128,7 @@
 - id: DEF-PXL-R3-954
   status: resolved
   resolution_evidence: |-
-    Same change as DEF-PXL-R3-948. The naming rule the pixel editor page does not state is decided in sequence-cli.md section
+    Same change as DEF-PXL-R3-948. The naming rule the reference editor page does not state is decided in sequence-cli.md section
     2 (trailing digit run, zero-padded or plain form of the picked name, ascending, no gap bridged, series from the picked
     file) and recorded in ADR-1154; the confirmation is a UI surface (section 4); acceptance criteria AC-PXL-817.1, AC-
     PXL-818.1, AC-PXL-818.2 and AC-PXL-819.1 check frame count and order.

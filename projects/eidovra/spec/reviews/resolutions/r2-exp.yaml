@@ -98,7 +98,7 @@
   description: 'The status lines of superseded or unresolved decisions cannot be changed from the export area, which may write only its own directory and new ADRs in its range. ADR-0759 is superseded by ADR-0770 for physics export but still reads accepted. ADR-0495 is superseded for Packed by ADR-0760 but still reads accepted with no supersession note. ADR-0757 is accepted while the key set of its sheet metadata is provisional until the fixture digest is recorded (atlas-sheet.md section 5.1, DEF-EXP-R1-039).'
   severity: medium
   subsystem: EXP
-  required_resolution: 'The decisions owner marks ADR-0759 superseded by ADR-0770 and ADR-0495 superseded for Packed by ADR-0760 (status line and supersession note). For ADR-0757 either record the conformance manifest digest of the pixel editor fixture set before acceptance, or set its status to superseded by a new EXP ADR, as DEF-EXP-R1-039 requires.'
+  required_resolution: 'The decisions owner marks ADR-0759 superseded by ADR-0770 and ADR-0495 superseded for Packed by ADR-0760 (status line and supersession note). For ADR-0757 either record the conformance manifest digest of the classic fixture set before acceptance, or set its status to superseded by a new EXP ADR, as DEF-EXP-R1-039 requires.'
   raised_by: integ-r2-exp
   status: open
   resolution_evidence: ''

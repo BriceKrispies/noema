@@ -23,7 +23,7 @@
   reviewed_by: ''
 - id: DEF-PER-R4-496
   status: resolved
-  resolution_evidence: persistence/autosave-recovery.md section 2 (the interval default is the value of files.recover_interval_s in milliseconds, 60 s and 60,000 ms with the default preference; AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS equal the preference range 5 s to 3600 s; the pixel editor default of 2 minutes stays a stated difference), REQ-PER-123 and AC-PER-123.1, TEST-PER-120. The preference table editor/pixel/classic/part-d-preferences.md section 1.3 already names PER as reader.
+  resolution_evidence: persistence/autosave-recovery.md section 2 (the interval default is the value of files.recover_interval_s in milliseconds, 60 s and 60,000 ms with the default preference; AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS equal the preference range 5 s to 3600 s; the reference editor default of 2 minutes stays a stated difference), REQ-PER-123 and AC-PER-123.1, TEST-PER-120. The preference table editor/pixel/classic/part-d-preferences.md section 1.3 already names PER as reader.
   resolved_by: conv-r5-per
   reviewed_by: confirm-r5-per
 - id: DEF-PER-R4-855

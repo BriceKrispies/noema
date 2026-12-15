@@ -309,7 +309,7 @@
 
 - id: DEF-PXL-R5-435
   status: resolved
-  resolution_evidence: "types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/pxl-chunks.md 3 (layer row: derived is not a .pixel-editor bit, stored in the project encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792."
+  resolution_evidence: "types.md and layers.md rules were already confirmed; the part D mapping is now stated in formats/pxl-chunks.md 3 (layer row: derived is not a classic-format bit, stored in the project encoding, exported as an ordinary image layer with Editable clear, imported as false) and AC-PXL-601.4; project encoding of the field raised as DEF-DATA-R7-792."
   resolved_by: fixer-r7-pxl-cd
   reviewed_by: verify-r7-pxl-cd
 
@@ -382,7 +382,7 @@
 - id: DEF-DATA-R7-792
   documents: [data-model/serialization.md, editor/pixel/structure/types.md]
   description: |-
-    type:LayerFlags gained movement_locked (the file lock-movement bit) and derived (not an .pixel-editor bit). The canonical encoding of Layer in the Eidovra project encoding must carry both fields so that the model round trips (formats/pxl-chunks.md 3, AC-PXL-601.4); serialization.md does not list them.
+    type:LayerFlags gained movement_locked (the file lock-movement bit) and derived (not a classic-format bit). The canonical encoding of Layer in the Eidovra project encoding must carry both fields so that the model round trips (formats/pxl-chunks.md 3, AC-PXL-601.4); serialization.md does not list them.
   severity: medium
   subsystem: DATA
   required_resolution: |-

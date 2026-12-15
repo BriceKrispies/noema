@@ -8,7 +8,7 @@
   resolution_evidence: "decisions/ADR-1156.md decision (2) makes eidovra-pixel a direct miniz_oxide dependent for cel zlib; editor/pixel/formats/pxl-chunks.md new section 5.6 states the route; the ARCH allow-list and deny.toml edits are raised as DEF-ARCH-R8-498."
   resolved_by: conv-r8-pxl-d
   reviewed_by: ""
-  confirm_note: "Not gone. ADR-1156 is accepted, but the allow-list still forbids the route: crate-graph.md section 4 miniz_oxide row (line 232) and enforcement-lints.md section 5 wrapper list (line 347) do not name eidovra-pixel, and platforms/technology-baseline.md line 51 still says the pixel editor zlib deflate has no allowed route. The stated route depends on DEF-ARCH-R8-498, which is open, so the spec cannot be built as written. Re-check when the ARCH rows land."
+  confirm_note: "Not gone. ADR-1156 is accepted, but the allow-list still forbids the route: crate-graph.md section 4 miniz_oxide row (line 232) and enforcement-lints.md section 5 wrapper list (line 347) do not name eidovra-pixel, and platforms/technology-baseline.md line 51 still says the classic zlib deflate has no allowed route. The stated route depends on DEF-ARCH-R8-498, which is open, so the spec cannot be built as written. Re-check when the ARCH rows land."
 - id: DEF-PXL-R8-495
   documents: [traceability/pixel-editor.md, editor/pixel/shortcuts/index.md]
   description: The parity matrix row "New sprite, Ctrl+N" still says Mod+N runs cmd:document.create and cmd:project.new and is specified-with-difference. Since ADR-1156 Mod+N is bound to cmd:sprite.create in shortcuts/index.md section 5.
@@ -44,7 +44,7 @@
   reviewed_by: ""
 - id: DEF-ARCH-R8-498
   documents: [architecture/crate-graph.md, architecture/enforcement-lints.md]
-  description: ADR-1156 makes eidovra-pixel a direct dependent of miniz_oxide for the pixel editor cel zlib codec; crate-graph section 4 allows miniz_oxide only in eidovra-export and through png and flate2, and the deny.toml wrapper list does not name eidovra-pixel.
+  description: ADR-1156 makes eidovra-pixel a direct dependent of miniz_oxide for the classic cel zlib codec; crate-graph section 4 allows miniz_oxide only in eidovra-export and through png and flate2, and the deny.toml wrapper list does not name eidovra-pixel.
   severity: high
   subsystem: ARCH
   required_resolution: Add eidovra-pixel to the miniz_oxide row of crate-graph section 4 and to its wrapper list in enforcement-lints section 5 (ADR-0143 item 1), or reject ADR-1156 item (2) with another route.

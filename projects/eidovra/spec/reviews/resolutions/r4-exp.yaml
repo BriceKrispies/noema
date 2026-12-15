@@ -39,7 +39,7 @@
   reviewed_by: confirm-r4-exp
 - id: DEF-EXP-R1-039
   status: open
-  resolution_evidence: "The key set of export/atlas-sheet.md section 5.1 was verified against the pixel editor writer (createDataFile in src/app/doc_exporter.cpp, read 2026-12-07): per-frame keys, meta keys, tag repeat as a quoted string only above 0, format RGBA8888 or I8, slice keys frame, bounds, center, pivot. The PROVISIONAL marker is removed; the fixture of AC-EXP-023.1 is the regression check and gates release. Corrections from the source: format I8 for Grayscale (was IA88), repeat is a string. decisions/ADR-0773.md records the verification, so ADR-0757 stands on a read format. export/_interfaces.md verification gap text updated."
+  resolution_evidence: "The key set of export/atlas-sheet.md section 5.1 was verified against the classic writer (createDataFile in src/app/doc_exporter.cpp, read 2026-12-07): per-frame keys, meta keys, tag repeat as a quoted string only above 0, format RGBA8888 or I8, slice keys frame, bounds, center, pivot. The PROVISIONAL marker is removed; the fixture of AC-EXP-023.1 is the regression check and gates release. Corrections from the source: format I8 for Grayscale (was IA88), repeat is a string. decisions/ADR-0773.md records the verification, so ADR-0757 stands on a read format. export/_interfaces.md verification gap text updated."
   resolved_by: conv-r4-exp
   reviewed_by: ""
   confirm_note: "Still missing: the JSON example of export/atlas-sheet.md section 5.1 (line 298) still writes the tag as \"repeat\": 2 (a number). Rule 4 and AC-EXP-023.2 require a quoted decimal string (\"repeat\": \"2\") and only above 0. Correct the example. The rest of the section 5.1 key set is confirmed against ADR-0773 item 1 by the read of the rules, but the external writer source cannot be checked from this review."
@@ -56,7 +56,7 @@
   reviewed_by: confirm-r4-exp
 - id: DEF-EXP-R3-360
   status: resolved
-  resolution_evidence: "export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in pixel editor key order (rule 7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. PXL citing the EXP layout is raised as DEF-PXL-R4-588."
+  resolution_evidence: "export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in classic key order (rule 7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. PXL citing the EXP layout is raised as DEF-PXL-R4-588."
   resolved_by: conv-r4-exp
   reviewed_by: confirm-r4-exp
 - id: DEF-EXP-R3-140
@@ -104,7 +104,7 @@
   reviewed_by: ""
 - id: DEF-PXL-R4-588
   documents: [editor/pixel/sheets/index.md, editor/pixel/sheets/requirements.md, export/atlas-sheet.md]
-  description: "export/atlas-sheet.md section 5.1 now fixes the slice key layout (frame, bounds, optional center, optional pivot), the tag repeat as a quoted string and format RGBA8888 or I8, as read from the pixel editor writer (ADR-0773). editor/pixel/sheets/index.md section 4.2, REQ-PXL-663.1 and REQ-PXL-670 do not cite that layout."
+  description: "export/atlas-sheet.md section 5.1 now fixes the slice key layout (frame, bounds, optional center, optional pivot), the tag repeat as a quoted string and format RGBA8888 or I8, as read from the classic writer (ADR-0773). editor/pixel/sheets/index.md section 4.2, REQ-PXL-663.1 and REQ-PXL-670 do not cite that layout."
   severity: medium
   subsystem: PXL
   required_resolution: "Cite export/atlas-sheet.md section 5.1 rule 7 and AC-EXP-023.2 in PXL section 4.2 for the nine-patch centre and the pivot of each slice key, and align any PXL text on the sheet format string or the repeat value type with section 5.1 rules 2 and 4."

@@ -24,7 +24,7 @@
   - editor/pixel/structure/types.md
   - editor/pixel/tilemaps/tilesets.md
   description: cels.md section 7 (cmd:cel.move) lets a tilemap cel be moved or copied to a tilemap layer whose tileset differs from the source layer's tileset. Its Errors list (err:cel.not_found, err:cel.exists,
-    err:cel.wrong_layer_kind, err:layer.locked, err:cel.limit_exceeded) has no check for tile indices. After such a move, TileCell.index() can exceed the tile count of the new layer's tileset, which violates
+    err:cel.wrong_layer_kind, err:layer.locked, err:cel.limit_exceeded) has no check for tile indices. After such a move, TileCell.index can exceed the tile count of the new layer's tileset, which violates
     INV-PXL-404 (types.md section 11, tilesets.md section 1) and REQ-PXL-573. No command or query in the part restores it.
   severity: high
   subsystem: PXL
@@ -612,7 +612,7 @@
   - editor/pixel/structure/layers.md
   - editor/pixel/structure/cels.md
   - editor/pixel/timeline/behaviour.md
-  description: 'The brief (section 8) lists preview windows as a required feature of the pixel editor parity, and the part C scope says ''preview window behaviour (data only, UI owns layout)''. No requirement,
+  description: 'The brief (section 8) lists preview windows as a required feature of the classic-editing parity, and the part C scope says ''preview window behaviour (data only, UI owns layout)''. No requirement,
     command or query in part C provides preview data: playback.md covers the frame at a time, but nothing specifies the preview window''s data (its playback scope, loop or play-once choice, zoom data owner,
     or which layers and onion settings it shows). The part''s parity matrix has no row for preview windows.'
   severity: medium
@@ -629,17 +629,17 @@
   - editor/pixel/classic/part-c.md
   - editor/pixel/structure/_interfaces.md
   - editor/pixel/_interfaces.md
-  description: Every 'specified' parity row for pixel editor behaviour is verified only against Eidovra's own reference models (property tests over generated states). No acceptance criterion compares the output
-    of any part C operation with a file or result produced by pixel editor, and VER's golden suites listed in structure/_interfaces.md are generated from Eidovra commands. Parity with pixel editor therefore cannot
+  description: Every 'specified' parity row for classic behaviour is verified only against Eidovra's own reference models (property tests over generated states). No acceptance criterion compares the output
+    of any part C operation with a file or result produced by the reference editor, and VER's golden suites listed in structure/_interfaces.md are generated from Eidovra commands. Classic-editing parity therefore cannot
     be checked by a test, although the brief requires parity and ADR-0353 and ADR-0354 both say exact parity needs fixtures.
   severity: medium
   subsystem: PXL
   required_resolution: Add, for the parity rows of part C that are marked specified against a page or the file format (layer flags, cel z-index, tag directions, slice keys, tile flags), one fixture AC each
-    that compares the file produced by the part D codec with a committed pixel editor-produced .pxl file of known content, with the file's provenance recorded. Mark rows that cannot be fixtured as deliberate-difference
+    that compares the file produced by the part D codec with a committed .pxl file produced by the reference editor of known content, with the file's provenance recorded. Mark rows that cannot be fixtured as deliberate-difference
     or as an open item in the matrix.
   raised_by: review-r1-pxl-c
   status: resolved
-  resolution_evidence: editor/pixel/classic/part-c.md §3 fixture requirements REQ-PXL-578 with AC-PXL-578.1 to 578.5 and TEST-PXL-578 (comparison against committed pixel editor v1.3.18 fixtures with provenance);
+  resolution_evidence: editor/pixel/classic/part-c.md §3 fixture requirements REQ-PXL-578 with AC-PXL-578.1 to 578.5 and TEST-PXL-578 (comparison against committed classic fixtures with provenance);
     parity rows cite REQ-PXL-578
   resolved_by: fix-r1-pxl-c
   reviewed_by: confirm-r1-pxl-c

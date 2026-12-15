@@ -10,7 +10,7 @@
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R2-644
   status: resolved
-  resolution_evidence: 'decisions/ADR-0759.md: Status superseded, Superseded by ADR-0770 (collider items revised by ADR-0772, constraint rule by ADR-0777). decisions/ADR-0757.md: Consequences replaced by ADR-0773 item 1 (key set read from the pixel editor writer; AC-EXP-023.1 is the regression check). decisions/ADR-0773.md item 2 updated. ADR-0495 lies in the PXL range 0450-0499 and cannot be edited by EXP: raised as DEF-PXL-R8-587 (with DEF-PXL-R5-317 open).'
+  resolution_evidence: 'decisions/ADR-0759.md: Status superseded, Superseded by ADR-0770 (collider items revised by ADR-0772, constraint rule by ADR-0777). decisions/ADR-0757.md: Consequences replaced by ADR-0773 item 1 (key set read from the classic writer; AC-EXP-023.1 is the regression check). decisions/ADR-0773.md item 2 updated. ADR-0495 lies in the PXL range 0450-0499 and cannot be edited by EXP: raised as DEF-PXL-R8-587 (with DEF-PXL-R5-317 open).'
   resolved_by: conv-r8-exp
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R5-316
