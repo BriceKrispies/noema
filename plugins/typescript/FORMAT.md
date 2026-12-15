@@ -25,6 +25,12 @@ query graph are committed together. A dynamic call with an unknown runtime targe
 has an explicit unknown entry. A resolved TypeScript signature is independently
 available through the `signature` relation in Datalog.
 
+Follow `export-binding` from a module to its public name, then `binding-target`
+to the original declaration. The binding carries its `binding-name` and each
+applicable `export-space` (value, type, namespace). Import bindings record the
+written module specifier, default/named/namespace form and explicit type-only
+mode in `import-module`, `import-form` and `import-usage`.
+
 `set-constant` accepts a scalar JSON value for an explicit const or enum member
 initializer. `rename --file PATH --at LINE:COLUMN --name NAME` selects an identifier
 by its one-based UTF-16 position. The compiler identifies the binding and its

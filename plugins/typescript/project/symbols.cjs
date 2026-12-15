@@ -71,6 +71,16 @@ function facts(ts,program,files) {
   }
   function walk(n,scope) {
     if (ts.isFunctionLike(n) || ts.isClassLike(n) || ts.isModuleDeclaration(n)) scope = subject(n);
+    if ((ts.isImportClause(n) && n.name) || ts.isNamespaceImport(n) || ts.isImportSpecifier(n)) {
+      const clause = ts.isImportClause(n) ? n : ts.isNamespaceImport(n) ? n.parent : n.parent.parent;
+      const site = subject(n);
+      const form = ts.isImportClause(n) ? "default" : ts.isNamespaceImport(n) ? "namespace" : "named";
+      const alias = checker.getSymbolAtLocation(n.name);
+      add("import-form",site,form,n.name);
+      add("import-usage",site,clause.isTypeOnly || n.isTypeOnly ? "type" : "value",n.name);
+      add("import-module",site,clause.parent.moduleSpecifier.text,n.name);
+      add("binding-target",site,subject(preferred(unalias(alias))),n.name,"outside-project",n.name.text);
+    }
     if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) {
       const original = unalias(checker.getSymbolAtLocation(n));
       const decl = preferred(original);
@@ -119,8 +129,24 @@ function facts(ts,program,files) {
         exp.declarations?.some(d => ts.isExportSpecifier(d) && (d.isTypeOnly || d.parent.parent.isTypeOnly));
       const value = original && (original.flags & ts.SymbolFlags.Value) && !isTypeOnly;
       const dest = subject(decl);
-      if (value) add("export-name",root,exp.getName(),sf);
-      add(value ? "exports-value" : "exports-type",root,dest,sf,"outside-project",exp.getName());
+      const loc = exp.declarations?.find(d => d.getSourceFile() === sf);
+      const anchor = loc?.name || loc || sf;
+      if (value) {
+        add("export-name",root,exp.getName(),anchor);
+        add("exports-value",root,dest,anchor,"outside-project");
+      }
+      const type = isTypeOnly || !!(original?.flags & ts.SymbolFlags.Type);
+      if (type) add("exports-type",root,dest,anchor,"outside-project");
+      // A re-export can have a different public spelling from its target, and
+      // two modules may export the same declaration under different names.
+      const publicId = key(sf) + "/@export/" + encodeURIComponent(exp.getName());
+      symbols.set(publicId,{id:publicId,name:exp.getName(),kind:"ModuleExport",file:fileName(sf),span:span(sf,anchor)});
+      add("export-binding",root,publicId,anchor);
+      add("binding-name",publicId,exp.getName(),anchor);
+      add("binding-target",publicId,dest,anchor,"outside-project",exp.getName());
+      if (value) add("export-space",publicId,"value",anchor);
+      if (type) add("export-space",publicId,"type",anchor);
+      if (original?.flags & ts.SymbolFlags.Namespace) add("export-space",publicId,"namespace",anchor);
     }
   }
   return {symbols:[...symbols.values()],facts:rows,constants:[...constants.values()]};
