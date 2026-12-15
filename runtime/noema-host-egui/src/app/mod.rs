@@ -116,6 +116,10 @@ fn face(f: &em::Tstd_ui_Face) -> m::Face {
               trail: match &*f.f_3.v { T::C0 => m::Trail::None, T::C1 => m::Trail::Chevron } }
 }
 
+fn tab_item(t: &em::Tstd_ui_TabItem) -> Result<m::TabItem, ModelError> {
+    Ok(m::TabItem { id: t.f_0.f_3, at: at(&t.f_0), label: label(&t.f_1, "tab")?, face: face(&t.f_2), enabled: t.f_3 != 0, tip: tip(&t.f_4, &t.f_5) })
+}
+
 fn choice(o: &em::Tstd_ui_ChoiceItem) -> Result<m::Choice, ModelError> {
     Ok(m::Choice { label: label(&o.f_0, "dropdown option")?, face: face(&o.f_1), enabled: o.f_2 != 0 })
 }
@@ -126,11 +130,12 @@ fn controls(c: &em::Tstd_ui_Controls) -> m::Controls {
         check_on: color(&c.f_5), check_off_edge: color(&c.f_6), check_mark: color(&c.f_7),
         slider_track_h: c.f_8, slider_track: color(&c.f_9), slider_fill: color(&c.f_10), slider_thumb_r: c.f_11, slider_thumb: color(&c.f_12),
         tab_fill: color(&c.f_13), tab_text: color(&c.f_14), tab_active_fill: color(&c.f_15), tab_active_text: color(&c.f_16),
-        tab_underline: color(&c.f_17), tab_underline_w: c.f_18, tab_radius: c.f_19,
+        tab_accent: color(&c.f_17), tab_accent_w: c.f_18, tab_radius: c.f_19,
         popup_fill: color(&c.f_20), popup_edge: color(&c.f_21), popup_edge_width: c.f_22, popup_radius: c.f_23,
         popup_hover: color(&c.f_24), popup_row_h: c.f_25,
         marks: m::Marks { chevron: mask(&c.f_26.f_0), check: mask(&c.f_26.f_1), spin_up: mask(&c.f_26.f_2), spin_down: mask(&c.f_26.f_3) },
         selected_fill: color(&c.f_27), selected_edge: color(&c.f_28),
+        tab_edge: color(&c.f_29), tab_hover_fill: color(&c.f_30), tab_raise: c.f_31, tab_sep_h: c.f_32, tab_inset: c.f_33,
     }
 }
 
@@ -187,6 +192,8 @@ fn node(n: &em::Tstd_ui_Node) -> Result<m::Node, ModelError> {
         N::C26(r, a, s, l, kids) => m::Node::Scoped {
             rect: rect(r), at: at(a), scope: scope(s), label: label(l, "scope")?, children: kids.iter().map(node).collect::<Result<_, _>>()? },
         N::C27(r, a, t, h, v) => m::Node::NamedText { rect: rect(r), at: at(a), text: text(t), h: align(h), v: align(v) },
+        N::C28(a, r, l, tabs, sel) => m::Node::TabStrip {
+            at: at(a), rect: rect(r), label: label(l, "tab strip")?, tabs: tabs.iter().map(tab_item).collect::<Result<_, _>>()?, selected: *sel },
     })
 }
 

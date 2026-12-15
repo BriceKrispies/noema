@@ -107,9 +107,9 @@ te
 echo "files: $(wc -l < "$OUT/files.txt") tracked under ${REL:-the root} of $REPO at $REV"
 
 tb kinds
-for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript yaml; do
-  NOEMA_LAUNCHER_TELEMETRY="" bash "$S" nsyn --rw "$OUT/kinds" -- kinds --grammar $g | grep -P '^\d+\t' > "$OUT/kinds/$g.tsv"
-done
+# every grammar's table in one launch
+NOEMA_LAUNCHER_TELEMETRY="" bash "$S" nsyn --rw "$OUT/kinds" -- kinds --out-dir "$(m "$OUT/kinds")" \
+  $(for g in bash css csharp go html javascript json markdown python rust sql toml tsx typescript yaml; do echo --grammar $g; done) >/dev/null
 te
 # the compiler the repository declares (WG-6726, plugins/typescript/TOOLCHAIN.md): from the verified store, fetched
 # once on a miss; the pinned TSLIB when the repository declares none. Not sandboxed: a miss reaches the npm registry.
@@ -125,7 +125,7 @@ TSUSE="$(echo "$TC" | sed -n 's/^TSLIB //p')"
 # which file
 tb plan
 NOEMA_WALL_MS=120000 NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
-  --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSUSE" --grant-w "$(w "$OUT")" \
+  --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "${TSUSE%\\lib}" --grant-w "$(w "$OUT")" \
   --mem 2000000000 --cpu 120000 --wall 120000 -- --preserve-symlinks --preserve-symlinks-main \
   "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSUSE" --project "$(w "$PROJECT/tsconfig.json")" \
   --repo "$(w "$ROOT")" --units-out "$(w "$OUT/units.tsv")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' > "$OUT/units.txt"
@@ -147,7 +147,7 @@ stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$
 node_export() {
   local units="$1" tsl="$2"
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
-    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$tsl" --grant-w "$(w "$OUT")" \
+    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
     --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_SHARE_SOURCES:-0}" = 1 ] && echo --share-sources) --share-window "${NOEMA_SHARE_WINDOW:-2}" \
@@ -177,13 +177,26 @@ flush_batch() {
 }
 # the units in processing order (the most specific first): every file's earlier chain members have run before its unit. A unit
 # offered no file is not built (the export finds that from the earlier units' retry lists)
-BATCH=0; BUNITS=""; BTSL=""
+# every unit's compiler in one node process (toolchain.cjs resolve-batch: each unit resolved and verified on its own)
+: > "$OUT/toolchain-units.tsv"
 for u in $(seq 0 $((NUNITS - 1))); do
   [ -n "$(programs_of "$u")" ] || continue
   cfg="$(grep -m1 " unit $u\( alias [0-9]*\)\?$" "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')"
-  tc="$(node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve --repo "$(w "$ROOT")" --project "$(w "$(dirname "$PROJECT/$cfg")")" \
-    --pinned "$TSLIB" --out "$(w "$OUT/toolchain-u$u.json")" | tr -d '\r')" || { echo "toolchain of unit $u refused"; continue; }
-  tsl="$(echo "$tc" | sed -n 's/^TSLIB //p')"
+  printf '%s\t%s\t%s\n' "$u" "$(w "$(dirname "$PROJECT/$cfg")")" "$(w "$OUT/toolchain-u$u.json")" >> "$OUT/toolchain-units.tsv"
+done
+tb toolchain-units
+node "$(w "$PWD/plugins/typescript/export/toolchain.cjs")" resolve-batch --repo "$(w "$ROOT")" --pinned "$TSLIB" \
+  --list "$(w "$OUT/toolchain-units.tsv")" > "$OUT/toolchain-units.out" \
+  || { te; echo "toolchain resolve-batch failed (see above)" | tee -a "$OUT/stages.tsv"; exit 1; }
+te
+declare -A UTSL
+while IFS=$'\t' read -r u tsl why; do
+  if [ "$tsl" = REFUSED ]; then echo "toolchain of unit $u refused: $why"; else UTSL[$u]="$tsl"; fi
+done < <(tr -d '\r' < "$OUT/toolchain-units.out")
+BATCH=0; BUNITS=""; BTSL=""
+for u in $(cut -f1 "$OUT/toolchain-units.tsv"); do
+  [ -n "${UTSL[$u]:-}" ] || continue
+  tsl="${UTSL[$u]}"
   if [ -n "$BUNITS" ] && [ "$tsl" != "$BTSL" ]; then flush_batch; fi
   BUNITS="$BUNITS,$u"; BTSL="$tsl"
 done

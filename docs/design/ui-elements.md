@@ -138,18 +138,37 @@ largest integer-or-fractional scale that fits (nearest-neighbour, no smoothing),
 `Checker`). It has no id, takes no pointer and sends no event; it is a picture. An unknown surface draws the backdrop only.
 `Surface` stays the interactive, zoomable, pannable node.
 
-### 4.7 `Tab`
+### 4.7 `Tab` and `TabStrip` (WG-7037, owner decision of 2026-12-14: the connected tab)
 
 ```text
 El.Tab(id: u32, Label, Face, selected: bool, enabled: bool, tip: str, help: str)
+TabStrip(at: At, Rect, Label, tabs: array(TabItem), selected: u32)       absolute form
+TabItem = Mk(at: At, label: Label, face: Face, enabled: bool, tip: str, help: str)
 ```
 
-A tab of a strip. Event: `Click(id)`. A selected tab draws `tab_active_fill`, `tab_active_text` and an underline of
-`tab_underline_w` points in `tab_underline` along its bottom edge; an unselected one draws `tab_fill` and `tab_text`. A tab
-is meant to be an `Item` of a `Row` whose box has a bottom edge: the selected tab's box extends over that edge (the item is the
-strip's full height), so the underline replaces the strip's line under the tab and reads as joined to the panel below. Tabs of
-a strip share a baseline because the strip is one `Row`. Accessibility role: tab with the selected state. Keyboard: Left and
-Right move between the tabs of the strip when one has focus (the host knows the siblings from the `Row`).
+A tab is drawn by one rule, in a strip or alone (`controls.tab_*`; all lengths in points):
+
+- A **selected** tab is the surface of the panel body below it (`tab_active_fill`), `tab_edge` (1 pt) on its top and its two sides and
+  none on its bottom, an accent bar of `tab_accent_w` along its top (`tab_accent`, clipped to the rounded top corners of radius
+  `tab_radius`), and it is the strip's full height: `tab_raise` taller than the unselected tabs. It covers the strip line, so it is
+  open to the body.
+- An **unselected** tab is bare (the strip's `tab_fill` shows), starts `tab_raise` below the top, and under the pointer is filled
+  `tab_hover_fill` with the active text colour. A separator (1 pt `tab_edge`, `tab_sep_h` tall, centred) stands between two adjacent
+  unselected tabs, never next to the selected tab or a hovered one.
+- Picture and label share one centre line (`tab_raise` below the top to the bottom edge less the strip line) in the label's state
+  colour: `tab_active_text` selected or hovered, `tab_text` otherwise. A `PicMask` is tinted by that colour, so a tab's icon is never
+  brighter than its label; a `PicGlyph` keeps its palette.
+
+`TabStrip` draws its own fill (`tab_fill`), the 1 pt strip line (`tab_edge`) along its bottom, and lays the tabs out, because only
+the host can measure text. The first tab is flush with the left end (the strip's top corners are rounded by `tab_radius`, so a strip inside a rounded frame
+shares its corner; a selected tab that starts the strip draws no left edge, the frame's border is already there) and the last ends at least `tab_inset` before the right end. Each tab is as wide as its face (`pad_x`, picture, `icon_gap`, text, `pad_x`; a selected tab at most 200). When the tabs do not
+fit: (1) the unselected tabs shrink, longest first, their labels ending in an ellipsis, to their picture and three characters;
+(2) then the unselected tabs that have a picture are the picture alone; (3) then the last unselected tabs leave the strip and are
+listed by an overflow button (a chevron, as wide as the strip is high) at the strip's right end, a popup of the hidden tabs; the
+selected tab is never hidden. `Click(id)` carries the tab's own id, from the strip or from the overflow menu. Accessibility: the strip
+is a group, each tab a `Tab` with the selected state. A strip's tabs are addressed by their `At` under the strip's.
+
+Keyboard: Left and Right between the tabs belong to the `El` strip of WG-6874 and are not in the absolute form.
 
 ### 4.8 `Region`: a clickable row
 
@@ -242,9 +261,10 @@ std.ui.Controls = Mk(
     check_size: i32, check_radius: u8, check_on: Color, check_off_edge: Color, check_mark: Color,
     slider_track_h: i32, slider_track: Color, slider_fill: Color, slider_thumb_r: i32, slider_thumb: Color,
     tab_fill: Color, tab_text: Color, tab_active_fill: Color, tab_active_text: Color,
-    tab_underline: Color, tab_underline_w: i32, tab_radius: u8,
+    tab_accent: Color, tab_accent_w: i32, tab_radius: u8,
     popup_fill: Color, popup_edge: Color, popup_edge_width: f64, popup_radius: u8, popup_hover: Color, popup_row_h: i32,
-    marks: Marks, selected_fill: Color, selected_edge: Color)
+    marks: Marks, selected_fill: Color, selected_edge: Color,
+    tab_edge: Color, tab_hover_fill: Color, tab_raise: i32, tab_sep_h: i32, tab_inset: i32)
 Style.controls  = Controls
 ```
 

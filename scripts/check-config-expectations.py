@@ -7,7 +7,7 @@ import tempfile
 
 
 def main():
-    exe = Path.cwd() / ".lake/build/bin" / ("noema-dist.exe" if os.name == "nt" else "noema-dist")
+    exe = Path.cwd() / ".lake/build/bin" / ("noema.exe" if os.name == "nt" else "noema")
     subtree = "plugins/data/oracle/expected"
     sample = "corpus/dotnet/global.json"
     fixture = subtree + "/json/dotnet_global.json.txt"

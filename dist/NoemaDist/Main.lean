@@ -7,11 +7,11 @@ import DataFormats.TsvStore
 import DataFormats.Oracle
 import DataFormats.JsonSource
 /-!
-# `noema-dist`: the shell with every plugin (WG-6539)
+# `noema`: the shell with every plugin (WG-6539)
 
-The distribution executable: the same command line as `noema` (`rpc`, `call`, `ingest`, `checkout`, `census`,
-...), with every plugin's methods, benchmark backends and ingest claimers. The core `noema` executable
-(`NoemaShell.Main`) stays free of plugins. Plugins are added to the list below as they land.
+The executable people run (lake target `noemacli`): the core command line (`rpc`, `call`, `ingest`, `checkout`,
+`census`, ...) with every plugin's methods, benchmark backends and ingest claimers. `noema-core`
+(`NoemaShell.Main`) is the same shell with no plugin. Plugins are added to the list below as they land.
 -/
 
 private def tsvPlugin : NoemaShell.Plugin where
