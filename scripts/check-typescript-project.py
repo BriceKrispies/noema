@@ -204,6 +204,22 @@ def main():
         use("replace-expression", *expression, "--old", new, "--expression", '"first"; return "second"', ok=False)
         if prior != read():
             raise ValueError("rejected edit changed the database")
+        challenge = repo / "plugins/typescript/adversarial/query/r2/project"
+        blind_db = tmp / "mapped.db"
+        run(prefix, "project", "ingest", "--root", challenge, "--repo", "mapped", "--db", blind_db, "--tslib", lib)
+        program = ('props(V) :- construct(S,"TypeAliasDeclaration","src/summary.ts",_,_), '
+                   'ends_with(S,":Gauge"), fact("checker-property",S,V,_,_,_). ? props(V) order by V.')
+        names = run(query, "--db", blind_db, "datalog", "-e", program).splitlines()
+        if [line for line in names if line and not line.startswith(("###","("))] != ["baseline", "peak"]:
+            raise ValueError(("named properties of the instantiated mapped type differ from the checker", names))
+        cases.write_text("probe\tsrc/summary.ts:printPacket\t"
+                         "rec:{006b0069006e0064=str:0063006f0075006e0074,0075006e006900740073=num:4010000000000000}\n",
+                         encoding="ascii")
+        actual = json.loads(run(prefix, "project", "observe", "--repo", "mapped", "--db", blind_db,
+                                "--tslib", lib, "--cases", cases))
+        if actual["outcome"] == "stuck:unknown definition":
+            if not actual.get("refusal", "").startswith("js.refused.") or not actual.get("location"):
+                raise ValueError(("missing lowering diagnostic for an uncallable stored definition", actual))
         print(f"{len(files)} exact compiler inputs, {len(original_js)} identical compiler outputs. "
               "Caller lookup, two scalar edits, a cross-file rename, a function expression edit, dependent emission, "
               "six independently observed runtime outcomes, and rollback passed.")
