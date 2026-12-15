@@ -32,17 +32,16 @@ function writeTree(files,out) {
     fs.renameSync(stage,out);
   } finally {fs.rmSync(stage,{recursive:true,force:true});}
 }
-function declaration(ts,sf,label) {
+function declaration(ts,sf,label,accept,kind) {
   const found = [];
   function visit(n,parents) {
     const named = n.name && (ts.isIdentifier(n.name) || ts.isStringLiteral(n.name));
     const names = named ? [...parents,n.name.text] : parents;
-    if (named && (names.join(".") === label || n.name.text === label) &&
-        ((ts.isVariableDeclaration(n) && (n.parent.flags & ts.NodeFlags.Const)) || ts.isEnumMember(n))) found.push(n);
+    if (named && (names.join(".") === label || n.name.text === label) && accept(n)) found.push(n);
     ts.forEachChild(n,c => visit(c,names));
   }
   visit(sf,[]);
-  if (found.length !== 1) throw Error("expected one constant declaration for " + label + ", found " + found.length);
+  if (found.length !== 1) throw Error("expected one " + kind + " declaration for " + label + ", found " + found.length);
   return found[0];
 }
 function valueOf(ts,node) {
@@ -65,7 +64,8 @@ function expressed(ts,n,x) {
 function scalarEdit(ts,before,texts,stored,file,symbol,value) {
   const sf = before.program.getSourceFile(logical(file));
   if (!sf) throw Error("file is outside the checked project");
-  const n = declaration(ts,sf,symbol);
+  const constant = n => (ts.isVariableDeclaration(n) && (n.parent.flags & ts.NodeFlags.Const)) || ts.isEnumMember(n);
+  const n = declaration(ts,sf,symbol,constant,"constant");
   if (!n.initializer) throw Error("declaration has no explicit initializer");
   const old = valueOf(ts,n.initializer);
   const spelling = expressed(ts,n.initializer,value);
@@ -78,26 +78,76 @@ function scalarEdit(ts,before,texts,stored,file,symbol,value) {
   texts.set(file,replaceTerminals(row,[{start:n.initializer.getStart(sf),old:n.initializer.getText(sf),token}]));
   return {old,value,check(after) {
     const sf2=after.program.getSourceFile(logical(file));
-    const edited=declaration(ts,sf2,symbol);
+    const edited=declaration(ts,sf2,symbol,constant,"constant");
     const actual=valueOf(ts,edited.initializer);
     if (!Object.is(actual,value)) throw Error("re-ingested declaration differs from requested scalar");
     if (ts.isEnumMember(edited) && after.program.getTypeChecker().getConstantValue(edited) !== value)
       throw Error("checker computed a different enum value");
   }};
 }
+
+function editPlan(file) {
+  if (!file) throw Error("edit requires --plan FILE");
+  const steps = JSON.parse(fs.readFileSync(file === "-" ? 0 : file, "utf8").replace(/^\uFEFF/, ""));
+  if (!Array.isArray(steps) || !steps.length) throw Error("edit plan must be a nonempty array");
+  for (const [i, step] of steps.entries()) {
+    if (!step || !["rename", "replace-expression"].includes(step.op))
+      throw Error("unknown operation at edit " + (i + 1));
+    const fields = step.op === "rename" ? ["name"] : ["old", "expression"];
+    const allowed = ["op", "file", "at", "symbol", ...fields];
+    if (Object.keys(step).some(k => !allowed.includes(k) || typeof step[k] !== "string" || !step[k]) ||
+        ["file", ...fields].some(k => !step[k]) || Boolean(step.at) === Boolean(step.symbol))
+      throw Error("invalid fields at edit " + (i + 1) + ": expected file, at or symbol, and " + fields.join(", "));
+  }
+  return steps;
+}
+
+function applyEdit(ts, before, texts, step) {
+  const {op, file, symbol, old, expression, name} = step;
+  if (!file || Boolean(step.at) === Boolean(symbol)) throw Error(op + " requires a file and exactly one of at or symbol");
+  const sf = before.program.getSourceFile(logical(file));
+  if (!texts.has(file) || !sf) throw Error("file is outside the checked project: " + file);
+  const decl = symbol && declaration(ts, sf, symbol,
+    n => ts.isIdentifier(n.name) && ts.isDeclaration(n), "named");
+  if (op === "rename") {
+    if (!name) throw Error("rename requires a new name");
+    let at = step.at;
+    if (decl) {
+      const {line, character} = sf.getLineAndCharacterOfPosition(decl.name.getStart(sf));
+      at = (line + 1) + ":" + (character + 1);
+    }
+    return rename(ts, before, texts, before.files, file, at, name);
+  }
+  if (!old || !expression) throw Error("replace-expression requires old and expression");
+  return replaceExpression(ts, before, texts, file, step.at, old, expression, decl);
+}
+
 function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
-    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases","old","expression"].map(k=>[k,{type:"string"}]))});
-  if (!["ingest","write","set-constant","rename","replace-expression","verify","observe","census"].includes(cmd) || !o.db || !o.repo)
-    throw Error("usage: node project.cjs ingest|write|verify|set-constant|rename|replace-expression|observe|census --db DB --repo NAME");
+    options:Object.fromEntries(["db","repo","bin","tslib","root","out","file","symbol","value","base","at","name","cases","old","expression","plan"].map(k=>[k,{type:"string"}]))});
+  if (!["ingest","write","show","set-constant","rename","replace-expression","edit","verify","observe","census"].includes(cmd) || !o.db || !o.repo)
+    throw Error("usage: noema-ts project COMMAND --db DB --repo NAME (see noema-ts project --help)");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
-  const stored=JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo]));
+  const readStore = (file) => JSON.parse(native(exe,["project-read","--db",db,"--repo",o.repo,
+    ...(file ? ["--file",file] : [])]));
+  if (cmd === "show" && !o.file) throw Error("show requires --file with an existing project-relative path");
+  const stored=readStore(cmd === "show" ? o.file : undefined);
   if (o.base !== undefined && String(stored.base) !== o.base) throw Error("stale project revision");
   if (cmd === "write") {
     if (!o.out || !stored.files.length) throw Error("write requires an existing project and a new destination");
     writeTree(stored.files,path.resolve(o.out)); return;
   }
+  if (cmd === "show") {
+    const file = stored.files.find(f => f.path === o.file);
+    if (!file) throw Error("show requires --file with an existing project-relative path");
+    process.stdout.write(file.rendered);
+    return;
+  }
+  const steps = cmd === "edit" ? editPlan(o.plan) :
+    ["rename","replace-expression"].includes(cmd) ? [{...o,op:cmd}] : [];
+  const checkout = cmd === "edit" && o.out !== undefined ? path.resolve(o.out) : undefined;
+  if (checkout && fs.lstatSync(checkout,{throwIfNoEntry:false})) throw Error("checkout destination exists");
   const lib=path.resolve(o.tslib || process.env.TSLIB || path.join(process.env.APPDATA || "","npm/node_modules/typescript/lib"));
   const tools=toolchain(lib);
   let texts;
@@ -120,23 +170,21 @@ function main(args) {
       return native(exe,[operation,"--db",db,input]);
     }
     let change;
+    const edits = [];
     if (cmd!=="ingest" && !isDeepStrictEqual(result.files,stored.files.map(({rendered,...r})=>r)))
       throw Error("stored model differs from compiler re-ingestion");
-    if (cmd==="set-constant" || cmd==="rename" || cmd==="replace-expression") {
-      if(cmd==="set-constant") {
-        if (!o.file || !o.symbol || o.value===undefined) throw Error("set-constant requires --file, --symbol and --value");
-        change=scalarEdit(tools.ts,result,texts,stored.files,o.file,o.symbol,JSON.parse(o.value));
-      } else if(cmd==="rename") {
-        if(!o.file || !o.at || !o.name) throw Error("rename requires --file, --at LINE:COLUMN and --name");
-        change=rename(tools.ts,result,texts,stored.files,o.file,o.at,o.name);
-      } else {
-        if(!o.file || !o.at || !o.old || !o.expression)
-          throw Error("replace-expression requires --file, --at LINE:COLUMN, --old and --expression");
-        submit("project-verify");
-        change=replaceExpression(tools.ts,result,texts,o.file,o.at,o.old,o.expression);
-      }
+    if (cmd==="set-constant") {
+      if (!o.file || !o.symbol || o.value===undefined) throw Error("set-constant requires --file, --symbol and --value");
+      change=scalarEdit(tools.ts,result,texts,stored.files,o.file,o.symbol,JSON.parse(o.value));
       result=project(tools,texts);
       change.check(result);
+    }
+    if (steps.some(step => step.op === "replace-expression")) submit("project-verify");
+    for (const step of steps) {
+      change = applyEdit(tools.ts, result, texts, step);
+      result = project(tools, texts);
+      change.check(result);
+      edits.push({op:step.op, file:step.file, old:change.old, value:change.value, sites:change.sites});
     }
     {
       const inspect=cmd==="observe" || cmd==="census";
@@ -152,9 +200,19 @@ function main(args) {
         return;
       }
       process.stdout.write(receipt);
+      if (checkout) {
+        const {rev} = JSON.parse(receipt);
+        try {
+          const committed = readStore();
+          if (committed.base !== rev) throw Error("store advanced to revision " + committed.base);
+          writeTree(committed.files, checkout);
+        } catch (error) {
+          throw Error("edit committed at revision " + rev + "; checkout failed: " + error.message);
+        }
+      }
     }
     console.log(JSON.stringify({files:result.files.length,symbols:result.query.symbols.length,facts:result.query.facts.length,
-      outputs:Object.fromEntries(result.products),...(change ? {old:change.old,value:change.value} : {})}));
+      outputs:Object.fromEntries(result.products),...(cmd === "edit" ? {edits,checkout} : change ? {old:change.old,value:change.value} : {})}));
   } finally {fs.rmSync(staged,{recursive:true,force:true});}
 }
 try {main(process.argv.slice(2));} catch(e) {console.error(e.message);process.exitCode=1;}

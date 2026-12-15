@@ -1,4 +1,5 @@
 import NoemaShell.FactStore
+import Noema.Query.CallSites
 import Noema.Layer1.Query
 import Noema.Query.Census
 import Noema.Query.Report
@@ -21,6 +22,7 @@ noema-query --db DB literals N|M ...           the constructs whose extent holds
 noema-query --db DB batch FILE                 many questions, one per line, answered in one run
 noema-query --db DB datalog FILE... | -e TEXT  Datalog over the constructs and facts (docs/design/query-datalog.md)
 noema-query --db DB references SYMBOL | types SYMBOL   compiler references and type observations
+noema-query --db DB --repo R call-sites SYMBOL --file DECL_PATH [--also-prefix PREFIX]
 noema-query --db DB commit-report FILE...      commit report rows (`Noema.Query.Report`) to the store
 noema-query --db DB report NAME [SECTION]      print a stored report
 ```
@@ -144,9 +146,46 @@ def printStored (c : Cfg) : IO UInt32 := do
     return 0
   | _ => do IO.eprintln "usage: report NAME [SECTION]"; return 2
 
+private def callSiteUsage := "noema-query --db DB --repo R call-sites SYMBOL --file DECL_PATH [--also-prefix PREFIX]"
+
+private def callSiteHelp := callSiteUsage ++ "\n" ++
+  "List direct TypeScript identifier calls with one-based UTF-16 token positions. " ++
+  "target rows refer to the selected lexical binding, including import aliases. " ++
+  "--also-prefix matches decoded identifier names, and callee preserves the written spelling. " ++
+  "Other bindings matching the prefix appear as other. Unresolved matches appear as unknown. " ++
+  "Each resolved row names its binding. Unknown rows carry a reason.\n" ++
+  "Select target positions with jq '.calls[] | select(.kind == \"target\") | {file,line,column,callee}'."
+
+private def printCallSites (c : Cfg) (name file : String) (pre : Option String) : IO UInt32 := do
+  if c.db.isEmpty || c.repo.isEmpty || name.isEmpty || file.isEmpty || pre == some "" then
+    IO.eprintln callSiteUsage
+    return 2
+  unless ← (System.FilePath.mk c.db).pathExists do IO.eprintln s!"missing database {c.db}"; return 1
+  let db ← Sqlite.openDb c.db
+  try
+    let store ← orFail (NoemaShell.Store.openLazy db)
+    let some h := store.head Noema.Store.mainBranch | do IO.eprintln "no head revision"; return 1
+    let some obj ← orFail (store.get h (CallSites.key c.repo) (keep := false)) | do
+      IO.eprintln "identifier call-site index unavailable; re-ingest the project"
+      return 1
+    match CallSites.answer obj c.repo file name pre with
+    | .ok result => IO.println result.render; return 0
+    | .error e => IO.eprintln e; return 1
+  finally Sqlite.close db
+
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
   match c.rest with
+  | ["--help"] | ["-h"] =>
+    IO.println "noema-query --db DB (callers|references|types|users|readers|effects) NAME"
+    IO.println "Other commands: unknowns, stats, check, constructs, file-census, literals, datalog, batch, commit-facts, report, commit-report."
+    IO.println callSiteHelp
+    return 0
+  | ["call-sites","--help"] => IO.println callSiteHelp; return 0
+  | ["call-sites",name,"--file",file] => printCallSites c name file none
+  | ["call-sites",name,"--file",file,"--also-prefix",pre]
+  | ["call-sites",name,"--also-prefix",pre,"--file",file] => printCallSites c name file (some pre)
+  | "call-sites" :: _ => IO.eprintln callSiteUsage; return 2
   | "commit-facts" :: _ => commitFacts c
   | "commit-report" :: _ => commitReport c
   | "report" :: _ => printStored c
