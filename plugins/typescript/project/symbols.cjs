@@ -4,7 +4,7 @@ function facts(ts,program,files) {
   const checker = program.getTypeChecker();
   const owned = new Set(files);
   const symbols = new Map(), rows = [], keys = new Map(), constants = new Map();
-  const fileName = sf => sf.fileName.slice("/project/".length);
+  const fileName = sf => sf.fileName.startsWith("/project/") ? sf.fileName.slice("/project/".length) : sf.fileName;
   const position = (sf,n) => {
     const {line,character} = sf.getLineAndCharacterOfPosition(n);
     return [line+1,character+1];
@@ -77,7 +77,19 @@ function facts(ts,program,files) {
       const properties = checker.getPropertiesOfType(declared);
       const id = subject(n);
       add("checker-property-count",id,String(properties.length),n.name);
-      for (const prop of properties) add("checker-property",id,prop.getName(),n.name);
+      for (const prop of properties) {
+        if (!prop.escapedName.startsWith("__@")) {
+          add("checker-property",id,prop.getName(),n.name);
+          continue;
+        }
+        // Unique-symbol keys have process-local IDs in the checker's escaped
+        // spelling. Identify the declaration of the key, including mapped keys.
+        const member = preferred(prop)?.name;
+        const keyType = prop.links?.nameType ||
+          (member && ts.isComputedPropertyName(member) && checker.getTypeAtLocation(member.expression));
+        const decl = keyType && preferred(unalias(keyType.symbol));
+        add("checker-symbol-property",id,decl ? key(decl) : undefined,n.name,"unresolved-symbol-key");
+      }
       for (const index of checker.getIndexInfosOfType(declared))
         add("index-key-type",id,typeText(index.keyType,n),n.name);
     }
