@@ -573,8 +573,8 @@ four non-separable modes share `Lum`, `SetLum`, `Sat` and `SetSat`.
 
 **New information.**
 
-- `N` ≈ the formula table (the genuinely new content: the W3C definitions with integer rounding, plus the three pixel editor-named
-  formulas of ADR-0354), the lift, the composite and the opacity order.
+- `N` ≈ the formula table (the genuinely new content: the W3C definitions with integer rounding, plus the three
+  non-W3C formulas of ADR-0354), the lift, the composite and the opacity order.
 - The lift saves about 14 copies of the per-channel scaffolding (estimated, against writing each mode as a full pixel
   function).
 - The interactive part adds only the transition's case analysis over its commands.
