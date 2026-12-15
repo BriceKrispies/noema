@@ -1,4 +1,5 @@
 "use strict";
+const {span} = require("../export/telemetry.cjs");
 const {replaceTerminals}=require("./syntax.cjs");
 const {logical}=require("./compiler.cjs");
 
@@ -40,9 +41,10 @@ function rename(ts,before,texts,stored,file,at,name) {
   const ls=before.languageService();
   const changes=new Map();
   try {
-    const info=ls.getRenameInfo(sf.fileName,pos,{allowRenameOfImportPath:false});
+    const info=span("ts.rename.info", () => ls.getRenameInfo(sf.fileName,pos,{allowRenameOfImportPath:false}));
     if(!info.canRename || info.fileToRename) throw Error(info.localizedErrorMessage || "file rename requires a module edit");
-    for(const loc of ls.findRenameLocations(sf.fileName,pos,false,false,true) || []) {
+    const locations=span("ts.rename.locations", () => ls.findRenameLocations(sf.fileName,pos,false,false,true));
+    for(const loc of locations || []) {
       if(loc.prefixText || loc.suffixText) throw Error("rename needs a shorthand or alias insertion at "+loc.fileName);
       const p=loc.fileName.slice("/project/".length), text=texts.get(p);
       if(text===undefined || logical(p)!==loc.fileName) throw Error("rename requires a source outside this project");
@@ -56,7 +58,7 @@ function rename(ts,before,texts,stored,file,at,name) {
   } finally {ls.dispose();}
   if(!changes.size) throw Error("no checker-resolved rename sites");
   const mapped=(file,pos)=>(changes.get(file)||[]).reduce((n,e)=>n+(e.start+e.old.length<=pos ? name.length-e.old.length : 0),pos);
-  const oldBindings=bindings(ts,before,mapped);
+  const oldBindings=span("ts.rename.original-bindings", () => bindings(ts,before,mapped));
   let count=0;
   for(const [file,edits] of changes) {
     const path=file.slice("/project/".length);

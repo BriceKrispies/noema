@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const {span} = require("../export/telemetry.cjs");
 const hash = x => crypto.createHash("sha256").update(x).digest("hex");
 const {model} = require("./syntax.cjs");
 const {facts} = require("./symbols.cjs");
@@ -117,16 +118,18 @@ function project(tools,files,configName = "tsconfig.json") {
     directoryExists:p => dirs.has(logical(p)),getDirectories:p => entries(p).directories,
     writeFile:() => {}
   };
-  const program = ts.createProgram({rootNames:parsed.fileNames,options:parsed.options,host:compilerHost});
-  const diagnostics = ts.getPreEmitDiagnostics(program).map(d => ({
+  const program = span("ts.compiler.create-program", () =>
+    ts.createProgram({rootNames:parsed.fileNames,options:parsed.options,host:compilerHost}));
+  const diagnostics = span("ts.compiler.diagnostics", () => ts.getPreEmitDiagnostics(program)).map(d => ({
     file:d.file?.fileName, start:d.start, length:d.length, code:d.code, message:message(d)
   }));
   if (diagnostics.length) throw Error("project diagnostics: " + JSON.stringify(diagnostics));
   const checked = program.getSourceFiles().filter(sf => sf.fileName.startsWith("/project/"));
   const products = new Map();
-  const emitted = program.emit(undefined,(p,s,bom) => products.set(p,hash((bom ? "\ufeff" : "") + s)));
+  const emitted = span("ts.compiler.emit", () =>
+    program.emit(undefined,(p,s,bom) => products.set(p,hash((bom ? "\ufeff" : "") + s))));
   if (emitted.emitSkipped || emitted.diagnostics.length) throw Error("TypeScript could not emit the project");
-  const fileRows = checked.map(sf => model(ts,sf,sf.fileName.slice(9)));
+  const fileRows = span("ts.compiler.source-models", () => checked.map(sf => model(ts,sf,sf.fileName.slice(9))));
   for (const n of [...consumed].sort()) {
     if (n.endsWith(".json") && !fileRows.some(f => f.path === n))
       fileRows.push(model(ts,ts.parseJsonText(logical(n),files.get(n)),n));
@@ -140,6 +143,7 @@ function project(tools,files,configName = "tsconfig.json") {
         const s=readFile(p); return s===undefined ? undefined : ts.ScriptSnapshot.fromString(s);
       }},tools.registry);
   }
-  return {program,checked,files:fileRows,query:facts(ts,program,checked),products,options:parsed.options,languageService};
+  const query = span("ts.compiler.query-facts", () => facts(ts,program,checked));
+  return {program,checked,files:fileRows,query,products,options:parsed.options,languageService};
 }
 module.exports = {readDirectory,project,toolchain,logical};
