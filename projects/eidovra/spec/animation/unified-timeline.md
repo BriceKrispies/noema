@@ -2,19 +2,19 @@
 
 Owner: ANI. Subsystem index: [index.md](index.md). Binding background: contracts §3 (document composition), §8 (time), §10 (numerics).
 Time units are [time.md](time.md) §1. Clip, channel and target types are [model.md](model.md) §1. Layer blending is [blending.md](blending.md).
-Pixel baking and its corrections are [pixel-bake.md](pixel-bake.md). ASE owns frames, cels, layers and tags; RIG owns skeletons; EDIT owns pixel
+Pixel baking and its corrections are [pixel-bake.md](pixel-bake.md). PXL owns frames, cels, layers and tags; RIG owns skeletons; EDIT owns pixel
 overrides; REN owns render bindings; raster owns layer transforms and effects (referenced here by id only).
 
-ANI already represents every animation kind as channels of one clip ([model.md](model.md) REQ-ANI-001), and an ASE sprite already shows a frame
+ANI already represents every animation kind as channels of one clip ([model.md](model.md) REQ-ANI-001), and an PXL sprite already shows a frame
 sequence with durations. This file fixes how the two meet, so that an artist mixes hand-drawn cels and skeletal, keyframed or procedural
 animation in one document and one timeline, with one answer to the question "where do the pixels of this layer at this frame come from".
 
 ## 1. Terms
 
-- **Timeline** (`term:anim-timeline`): The view of one sprite and the clips that animate it on a single axis in microseconds: the sprite's frame grid, the channels of the active clip, its clip instances, markers and audio placements. It is a read model (`qry:anim.timeline`), not a stored object; every row of it is a stored value of ASE or ANI.
+- **Timeline** (`term:anim-timeline`): The view of one sprite and the clips that animate it on a single axis in microseconds: the sprite's frame grid, the channels of the active clip, its clip instances, markers and audio placements. It is a read model (`qry:anim.timeline`), not a stored object; every row of it is a stored value of PXL or ANI.
 - **Frame source** (`term:frame-source`): The origin of the pixels of one (layer, frame) crossing: an authored cel, a render binding's derived cel, a derived cel with manual corrections, a detached frame, or nothing.
 - **Clip instance** (`term:clip-instance`): A placement of one clip inside another clip, with its own start, length, speed, offset and loop mode, so a clip can be reused and can loop independently of its parent.
-- **Hold** (`term:anim-hold`): A frame whose pixels equal the previous frame's, expressed in ASE as a linked cel, in ANI as a `SpriteFrame` key that repeats a frame id.
+- **Hold** (`term:anim-hold`): A frame whose pixels equal the previous frame's, expressed in PXL as a linked cel, in ANI as a `SpriteFrame` key that repeats a frame id.
 
 ## 2. Frame clock
 
@@ -25,7 +25,7 @@ retiming a frame (`cmd:frame.set_duration`) moves later frames on the axis witho
 
 ## 3. Frame sources
 
-A layer of a sprite is **authored** or **derived** (the derived flag of ASE, REQ-ASE-213). The source of the crossing (layer `L`, frame `f`) is:
+A layer of a sprite is **authored** or **derived** (the derived flag of PXL, REQ-PXL-213). The source of the crossing (layer `L`, frame `f`) is:
 
 | # | Condition | Source |
 |---|---|---|
@@ -36,7 +36,7 @@ A layer of a sprite is **authored** or **derived** (the derived flag of ASE, REQ
 | 5 | `L` is derived, bound by `b`, and `f` is in `b.frame_range` | `Derived { binding }` |
 | 6 | `L` is derived and `f` is outside every binding range | `Empty` |
 
-The table is total and ordered; the first matching row decides. Authored and derived layers of one sprite are composited by ASE in layer order,
+The table is total and ordered; the first matching row decides. Authored and derived layers of one sprite are composited by PXL in layer order,
 so a hand-drawn layer above a derived layer is the unconditional way to add pixels that no source change can touch (pixel-bake.md §5).
 `qry:anim.frame_sources` returns this table for a range of crossings.
 
@@ -194,7 +194,7 @@ The view is a pure function of stored values. Rows are ordered: cel tracks in la
 
 #### AC-ANI-100.1 — Table is total and ordered
 
-- **Criterion:** For 1,000 generated sprites with 1 to 64 layers (authored layers, and at most one derived layer as REQ-ASE-262 requires), 1 to 256 frames, render bindings with random frame ranges, random detached frames and random Active pixel entries, every crossing receives exactly one source, and the source equals the first matching row of §3.
+- **Criterion:** For 1,000 generated sprites with 1 to 64 layers (authored layers, and at most one derived layer as REQ-PXL-262 requires), 1 to 256 frames, render bindings with random frame ranges, random detached frames and random Active pixel entries, every crossing receives exactly one source, and the source equals the first matching row of §3.
 - **Verification:** property
 - **Class:** exact
 

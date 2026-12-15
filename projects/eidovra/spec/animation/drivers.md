@@ -623,7 +623,7 @@ evidence := sampled(gen.KeyPoseCase, 1000).
 
 ## 5. Sprite tags to clips
 
-`clip.create_from_tag` converts an ASE tag into a clip with one `SpriteFrame` channel (model.md REQ-ANI-001). The frame
+`clip.create_from_tag` converts an PXL tag into a clip with one `SpriteFrame` channel (model.md REQ-ANI-001). The frame
 sequence, the key times and the loop mode follow this section.
 
 ### 5.1 Frame sequences (normative)
@@ -638,7 +638,7 @@ E_pingpong    = F ++ rev(F[2 .. n−1])            // F without its first and la
 E_pingpongrev = rev(F) ++ F[2 .. n−1]            // the mirror of E_pingpong
 ```
 
-Let `E` be the entry of the tag's direction (`Tag::direction`, of `type:TagDirection`, owner ASE, `editor/pixel-editor/structure/types.md` §9;
+Let `E` be the entry of the tag's direction (`Tag::direction`, of `type:TagDirection`, owner PXL, `editor/pixel/structure/types.md` §9;
 the four rows of the table below are its four variants), `r` its repeat (`Tag::repeat`), and `S` the played sequence:
 
 | Direction | `r = 0` (unbounded) | `r = 1` | `r >= 2` |
@@ -650,7 +650,7 @@ the four rows of the table below are its four variants), `r` its repeat (`Tag::r
 
 - Loop mode (ADR-0661): repeat `0` gives `LoopMode::Loop` with duration `Σ` durations of `S` (one cycle). Repeat `r >= 1`
   gives `LoopMode::Once` with duration `Σ` durations of the played sequence `S`, for all four directions.
-- The sequence of the pass counts follows the ASE file specification of the Tags chunk (`references.md` §3): repeat 1
+- The sequence of the pass counts follows the PXL file specification of the Tags chunk (`references.md` §3): repeat 1
   plays a ping-pong in one direction only, and repeat 2 plays one direction and then the reverse.
 - The sequence `S` has at most `MAX_KEYS_PER_CHANNEL` (65,536) entries; a longer expansion is refused with
   `err:key.limit_exceeded`.
@@ -665,14 +665,14 @@ key_i.value = Frame(g_i);   key_i.curve = Constant
 clip.duration = TimeUs(1000 × Σ_j d_j)           (the loop cycle for loop clips, the total for once clips)
 ```
 
-Key times are strictly increasing because every `d_j >= 1` ms (ASE invariant). The channel's `ChannelTarget` is
+Key times are strictly increasing because every `d_j >= 1` ms (PXL invariant). The channel's `ChannelTarget` is
 `SpriteFrame { sprite }`. `additive_ref = 0`.
 
 The duration bound is checked before the clip is created: if `clip.duration` exceeds `MAX_CLIP_DURATION_US` (3,600,000,000 µs),
 `cmd:clip.create_from_tag` refuses with `err:clip.duration_invalid` and creates nothing. The clip-count bound
 (`MAX_CLIPS_PER_DOCUMENT`) is checked in the same gate, with `err:clip.limit_exceeded`.
 
-This table is the single table of sprite-tag sequences. For a tag with repeat `r >= 1` the timeline (`editor/pixel-editor/timeline/playback.md`
+This table is the single table of sprite-tag sequences. For a tag with repeat `r >= 1` the timeline (`editor/pixel/timeline/playback.md`
 §3.1, ADR-0488), `qry:frame.playback_at` and a clip made from the tag by `clip.create_from_tag` all play the sequence `S` of this
 section, so they show the same frame at the same time (AC-ANI-046.3).
 
@@ -694,9 +694,9 @@ statement := all(D, tag_direction, all(R, tag_repeat,
 evidence := exhaustive.
 ```
 
-#### AC-ANI-046.2 — Frame timing matches ASE timing
+#### AC-ANI-046.2 — Frame timing matches PXL timing
 
-- **Criterion:** For 500 random tags, the frame whose key time is `t` is the frame whose ASE start time (ms × 1000) is `t`, for every key (zero violations).
+- **Criterion:** For 500 random tags, the frame whose key time is `t` is the frame whose PXL start time (ms × 1000) is `t`, for every key (zero violations).
 - **Verification:** property
 - **Class:** exact
 
@@ -708,7 +708,7 @@ evidence := sampled(gen.SpriteTagCase, 500).
 
 #### AC-ANI-046.3 — Sprite-tag sequences agree with the timeline
 
-- **Criterion:** For 1,000 random tags with 1 to 8 frames, all four directions, repeat counts 0 to 4 and durations 1 to 1000 ms, the clip made by `clip.create_from_tag` has `Constant` key values, in key order, equal to the sequence `S` of §5.1 (zero differences), and for 1,000 random clip times `t` in `[0, D]` the `SpriteFrame` value sampled at `local_time(t)` equals the frame whose interval of §5.2 contains `t`; this is the sequence that `qry:frame.playback_at` shows for the same tag (AC-ASE-531.2).
+- **Criterion:** For 1,000 random tags with 1 to 8 frames, all four directions, repeat counts 0 to 4 and durations 1 to 1000 ms, the clip made by `clip.create_from_tag` has `Constant` key values, in key order, equal to the sequence `S` of §5.1 (zero differences), and for 1,000 random clip times `t` in `[0, D]` the `SpriteFrame` value sampled at `local_time(t)` equals the frame whose interval of §5.2 contains `t`; this is the sequence that `qry:frame.playback_at` shows for the same tag (AC-PXL-531.2).
 - **Verification:** property
 - **Class:** exact
 
@@ -739,9 +739,9 @@ statement := all(B, bake_request, (holds(reduce(B) == false) => holds(anim.linea
 evidence := universal.
 ```
 
-### INV-ANI-015 — Tag-derived clips reproduce ASE timing
+### INV-ANI-015 — Tag-derived clips reproduce PXL timing
 
-- **Statement:** For a tag-derived clip, the frame shown at clip time `t` (Constant rule) is the frame whose ASE interval contains `t` in the played sequence (§5).
+- **Statement:** For a tag-derived clip, the frame shown at clip time `t` (Constant rule) is the frame whose PXL interval contains `t` in the played sequence (§5).
 - **Verification:** property
 
 ```formal

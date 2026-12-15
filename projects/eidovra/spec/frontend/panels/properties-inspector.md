@@ -1,7 +1,7 @@
 # Properties inspector
 
 Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-345 to REQ-UI-349. Layer `ui:panel.properties`
-is the inspector the other areas name for their per-kind property sheets (ASE, ANI, EXP). This file defines
+is the inspector the other areas name for their per-kind property sheets (PXL, ANI, EXP). This file defines
 the panel shell, the sheet selection and the rules every sheet follows; each sheet's fields are the
 owner's.
 
@@ -9,7 +9,7 @@ owner's.
 
 Shows the properties of the single selected item, or of the common properties of a multi-selection, as a
 stack of sections. The sheet is chosen from the selected item's kind; each kind's sheet fields and
-commands are the owner's (ASE for sprite, layer, frame, cel, tag and slice; ANI for clip and channel;
+commands are the owner's (PXL for sprite, layer, frame, cel, tag and slice; ANI for clip and channel;
 ENV for scene objects; DATA for nodes; ART for art direction). This panel only frames them.
 
 ### Layout (px)
@@ -41,15 +41,15 @@ ENV for scene objects; DATA for nodes; ART for art direction). This panel only f
 
 | Selected kind | Sheet owner | Sheet |
 |---|---|---|
-| Layer | ASE | Layer sheet (name, visibility, lock, opacity, blend, reference, group child) |
-| Frame | ASE | Frame sheet (duration 1 to 65 535 ms, user data) |
-| Cel | ASE | Cel sheet (position, opacity, z-index, link state) |
-| Tag, slice | ASE | Tag and slice sheets |
+| Layer | PXL | Layer sheet (name, visibility, lock, opacity, blend, reference, group child) |
+| Frame | PXL | Frame sheet (duration 1 to 65 535 ms, user data) |
+| Cel | PXL | Cel sheet (position, opacity, z-index, link state) |
+| Tag, slice | PXL | Tag and slice sheets |
 | Node | DATA | Node sheet (name, semantic tags, transform button opens transform inspector) |
 | Scene object | ENV | Object sheet (asset, transform, band, visibility) |
 | Clip, channel | ANI | Clip and channel sheets |
 | Art direction | ART | Art direction sheet opens `ui:panel.art_direction` |
-| Nothing selected | UI | Document sheet: name (`cmd:document.rename` `{ document, name }`), kind hint (`cmd:document.set_kind` `{ document, kind }`, PER), and the read-only dimensions of the active sprite (`qry:sprite.info`, ASE) (DEF-UI-R1-332) |
+| Nothing selected | UI | Document sheet: name (`cmd:document.rename` `{ document, name }`), kind hint (`cmd:document.set_kind` `{ document, kind }`, PER), and the read-only dimensions of the active sprite (`qry:sprite.info`, PXL) (DEF-UI-R1-332) |
 
 A kind with no sheet (for example a bone, which has its own inspector) shows the Not applicable state
 with a button "Open skeleton hierarchy".

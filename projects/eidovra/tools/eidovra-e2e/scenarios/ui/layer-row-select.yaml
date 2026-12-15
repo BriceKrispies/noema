@@ -1,6 +1,6 @@
 id: layer-row-select
 title: Add a layer, click the layer rows of the timeline, and draw on the layer chosen (WG-6947, ADR-1648; Layer 2 is row 0, Layer 1 row 1)
-primary: [cap:ase.part-c.cel-per-layer-and-frame]
+primary: [cap:pxl.part-c.cel-per-layer-and-frame]
 driver: intent
 needs: ["@timeline/toolbar/new-layer", "@timeline/layer[1]", "@timeline/layer[2]", "@tool-strip/tool[label='Pencil']", "@viewport/canvas"]
 screen: 1920x1080
@@ -16,21 +16,21 @@ intent: |
 checks:
   - id: range-selected
     kind: view
-    proves: [cap:ase.part-c.cel-per-layer-and-frame]
+    proves: [cap:pxl.part-c.cel-per-layer-and-frame]
     because: Shift-click on Layer 2 after a plain click on Layer 1 selects both rows (AC-UI-329.3, AC-UI-329.4)
     assert:
       - selected: "@timeline/layer[1]"
       - selected: "@timeline/layer[2]"
   - id: stroke-on-chosen-layer
     kind: view
-    proves: [cap:ase.part-c.cel-per-layer-and-frame]
+    proves: [cap:pxl.part-c.cel-per-layer-and-frame]
     because: the second stroke landed on Layer 2, the layer the Shift-click made active, so the new layer now has a cel in frame 1 (timeline cel 1000000 + 1000 * 0 + 0); the first stroke, drawn after the click on Layer 1, went to Layer 1's cel, which a new sprite starts with (ADR-1648), and made none there (AC-UI-329.2)
     assert:
       - exists: "@timeline/layer[1]/cel[1]"
   - id: strokes-drawn
     kind: canvas
     canvas: 60000
-    proves: [cap:ase.part-c.cel-per-layer-and-frame]
+    proves: [cap:pxl.part-c.cel-per-layer-and-frame]
     because: both strokes are drawn in the composite
     assert:
       - colours: ["000000ff"]

@@ -17,7 +17,7 @@ pub enum PaletteFormat {
     JascPal,    // JASC-PAL, text (.pal)
     Act,        // Adobe Colour Table, binary (.act)
     Hex,        // one colour per line, hexadecimal text (.hex)
-    AsePalette, // Eidovra container of one pixel editor palette chunk (0x2019) (.ase-palette), §8.5
+    PxlPalette, // Eidovra container of one pixel editor palette chunk (0x2019) (.pxl-palette), §8.5
 }
 ```
 
@@ -46,7 +46,7 @@ impl PaletteFileLimits {
 | JascPal | yes | no (import: 255) | no | 1..=256 | pixel editor imports and exports JASC-PAL `.pal`; recorded by community sources only (see References). Fixture-verified by VER: not yet recorded. |
 | Act | yes | no (import: 255) | no | 1..=256 (the count `C` is stored, §8.3) | pixel editor imports `.act` through a community script, not in official documentation. Fixture-verified by VER: not yet recorded. |
 | Hex | yes | yes, when 8 digits | no | 1..=256 | Listed as supported in a third-party reference (see References). Fixture-verified by VER: not yet recorded. |
-| AsePalette | yes | yes | yes | 1..=256 | Not an pixel editor extension. The chunk body (§8.5) is the pixel editor palette chunk 0x2019 and is verified against the pixel editor file specification; the container is an Eidovra decision (ADR-0355). |
+| PxlPalette | yes | yes | yes | 1..=256 | Not an pixel editor extension. The chunk body (§8.5) is the pixel editor palette chunk 0x2019 and is verified against the pixel editor file specification; the container is an Eidovra decision (ADR-0355). |
 
 The parity state column is the only record of parity status for these formats: `not yet recorded` means the VER
 fixture set (`_interfaces.md`, consumed from VER) must produce the state before any claim of parity is made. No
@@ -141,11 +141,11 @@ Text, one colour per line.
 
 Export: one line per entry with uppercase digits. Six digits when the entry's alpha is 255, eight digits otherwise.
 
-### 8.5 AsePalette
+### 8.5 PxlPalette
 
-The Eidovra container `.ase-palette` holds exactly one palette chunk body in the layout of the pixel editor palette
+The Eidovra container `.pxl-palette` holds exactly one palette chunk body in the layout of the pixel editor palette
 chunk (type `0x2019`). The layout is verified against the pixel editor file specification
-(https://github.com/pixel-editor/pixel-editor/blob/main/docs/ase-file-specs.md, Palette Chunk section, read 2026-12-07):
+(https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md, Palette Chunk section, read 2026-12-07):
 `DWORD` new palette size, `DWORD` first index, `DWORD` last index, `BYTE[8]` reserved, then per entry a `WORD`
 flags (bit 0 "Has name"), `BYTE` red, green, blue, alpha, and, when bit 0 is set, a `STRING` name (`WORD` byte
 length then UTF-8 bytes, no terminator). All integers are little-endian. The container adds no header: the file is
@@ -243,7 +243,7 @@ check. No partial palette is returned.
 - ACT with 772 bytes and `C = 0`: rejected. With `C = 257`: rejected.
 - HEX line `#FFFFFFF` (seven digits): rejected.
 - An pixel editor palette chunk with `total = 256` and a name of 64 bytes: accepted.
-- An `.ase-palette` entry with flags `0x0002`: rejected (`palette.bad_format`). With a non-zero reserved byte: rejected.
+- An `.pxl-palette` entry with flags `0x0002`: rejected (`palette.bad_format`). With a non-zero reserved byte: rejected.
 - A file of `MAX_FILE_BYTES + 1` bytes in any format: `palette.size_limit`.
 - Decoded RGBA with exactly 256 distinct canonical values: accepted; 257: `palette.size_limit`.
 
@@ -266,7 +266,7 @@ into a name. No format executes or interprets content.
 ## 18. Interaction behaviour
 
 Import and export surfaces are in `palette.md` §6.5 and §6.6. The boundary chooses the format from the file
-extension (`.gpl`, `.pal`, `.act`, `.hex`, `.ase-palette`) or from the user's selection; RAS receives the format
+extension (`.gpl`, `.pal`, `.act`, `.hex`, `.pxl-palette`) or from the user's selection; RAS receives the format
 explicitly.
 
 ## 19. Testing requirements
@@ -282,16 +282,16 @@ explicitly.
 
 #### AC-RAS-025.1 — Exact round trip for each format
 
-- **Criterion:** For 500 random palettes of each length class (1, 2, 16, 255, 256) with alpha 255 and valid names, `parse_palette(f, write_palette(f, p, None)) == p` for `f` in {Gpl, AsePalette}. For `f` in {JascPal, Hex}, which store no names (§7), the same test uses palettes with alpha 255 and no names. For Act the test covers every length from 1 to 256 with unnamed alpha-255 entries, and each round trip returns the same length (`C = len`, §8.3). For Hex and AsePalette with random alpha, and for random alpha-0 entries of any colour, the round trip holds for 500 palettes.
+- **Criterion:** For 500 random palettes of each length class (1, 2, 16, 255, 256) with alpha 255 and valid names, `parse_palette(f, write_palette(f, p, None)) == p` for `f` in {Gpl, PxlPalette}. For `f` in {JascPal, Hex}, which store no names (§7), the same test uses palettes with alpha 255 and no names. For Act the test covers every length from 1 to 256 with unnamed alpha-255 entries, and each round trip returns the same length (`C = len`, §8.3). For Hex and PxlPalette with random alpha, and for random alpha-0 entries of any colour, the round trip holds for 500 palettes.
 - **Verification:** round-trip
 - **Class:** exact
 
 ```test
 kind := round_trip.
-given := [random_palettes(500, lengths([1, 2, 16, 255, 256]), alpha(255), valid_names(), formats([Gpl(), AsePalette()])),
+given := [random_palettes(500, lengths([1, 2, 16, 255, 256]), alpha(255), valid_names(), formats([Gpl(), PxlPalette()])),
           random_palettes(500, lengths([1, 2, 16, 255, 256]), alpha(255), unnamed(), formats([JascPal(), Hex()])),
           palettes_of_every_length(1, 256, alpha(255), unnamed(), formats([Act()])),
-          random_palettes(500, alpha(random), formats([Hex(), AsePalette()])),
+          random_palettes(500, alpha(random), formats([Hex(), PxlPalette()])),
           random_palettes(500, alpha(0), colour(random))].
 forward := [write_palette(F, P, None())].
 backward := [parse_palette(F, written)].
@@ -301,14 +301,14 @@ expect := [parse_palette(F, write_palette(F, P, None())) == Ok(P), act_round_tri
 
 #### AC-RAS-025.2 — Output sizes
 
-- **Criterion:** `write_palette(Act, p, _)` is exactly 772 bytes for every palette; `write_palette(AsePalette, p, _)` is exactly `12 + 8 + sum over entries of (6 + (2 + name bytes when the entry is named))` bytes, checked for 500 random palettes. Here `12` is the three `u32` fields and `8` the reserved bytes, and the per-entry `6` is `flags` plus RGBA.
+- **Criterion:** `write_palette(Act, p, _)` is exactly 772 bytes for every palette; `write_palette(PxlPalette, p, _)` is exactly `12 + 8 + sum over entries of (6 + (2 + name bytes when the entry is named))` bytes, checked for 500 random palettes. Here `12` is the three `u32` fields and `8` the reserved bytes, and the per-entry `6` is `flags` plus RGBA.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
 statement := all(P, palette,
         holds(array.len(palette.write_palette(Act(), P, None())) == 772
-              and array.len(palette.write_palette(AsePalette(), P, None())) == 12 + 8 + array.sum(array.map(palette.ase_entry_size, entries(P))))).
+              and array.len(palette.write_palette(PxlPalette(), P, None())) == 12 + 8 + array.sum(array.map(palette.pxl_entry_size, entries(P))))).
 evidence := sampled(gen.RandomPalette, 500).
 ```
 
@@ -334,7 +334,7 @@ evidence := universal.
 
 #### AC-RAS-026.1 — Rejection table
 
-- **Criterion:** Each of the malformed inputs of §14, and 10 000 random byte strings of each format's length classes, returns the error named in §8 or a valid palette satisfying INV-RAS-020. The `AsePalette` rejections for flags bits 1..=15 and for each non-zero reserved byte are included in the table. Zero panics in 10 000 000 fuzz iterations in total.
+- **Criterion:** Each of the malformed inputs of §14, and 10 000 random byte strings of each format's length classes, returns the error named in §8 or a valid palette satisfying INV-RAS-020. The `PxlPalette` rejections for flags bits 1..=15 and for each non-zero reserved byte are included in the table. Zero panics in 10 000 000 fuzz iterations in total.
 - **Verification:** fuzz
 - **Class:** exact
 
@@ -368,7 +368,7 @@ evidence := universal.
 - GIMP palette file format (`.gpl`), text header and entry layout, as used by GIMP and Krita.
 - JASC-PAL (Paint Shop Pro palette), three-line header and `R G B` entries.
 - Adobe Colour Table (`.act`), 768-byte base and 772-byte count extension.
-- pixel editor file specification, Palette Chunk (0x2019), https://github.com/pixel-editor/pixel-editor/blob/main/docs/ase-file-specs.md (fetched 2026-12-07: field order, flag bit 0 "Has name", STRING = WORD length plus UTF-8 bytes).
+- pixel editor file specification, Palette Chunk (0x2019), https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (fetched 2026-12-07: field order, flag bit 0 "Has name", STRING = WORD length plus UTF-8 bytes).
 - pixel editor palette file support, third-party summary listing `.gpl`, `.pal`, `.hex` (https://mintlify.com/pixel-editor/pixel-editor/workspace/color-palette, fetched via search 2026-12-07; not official). Official palette-format page not located; DEF-RAS-R1-010 records this as an open parity item for VER.
-- pixel editor community notes on `.gpl` `Channels: RGBA` and `.act` support by script (https://community.pixel-editor.org/t/import-export-for-aco-act-and-ase-palette-files/20630), not official.
+- pixel editor community notes on `.gpl` `Channels: RGBA` and `.act` support by script (https://community.pixel-editor.org/t/import-export-for-aco-act-and-pxl-palette-files/20630), not official.
 - ADR-0006, ADR-0352, ADR-0355 in `spec/decisions/`.

@@ -9,7 +9,7 @@
   resolution_evidence: 'decisions/ADR-0148.md (new) item 3: no Light variant; point and spot lights are SelectionTarget::SceneObject, AllLights selects light scene objects, the key light is SelectionTarget::KeyLight. architecture/state-model.md 2.3 rewritten with the correct citations (ADR-0138, ADR-0148, ADR-0124) and no ADR-0137 citation. The CI-UI-05 wording and per-actor selection raised as DEF-UI-R4-316.'
   resolved_by: conv-r4-arch-runtime
   reviewed_by: confirm-r4-arch-runtime
-- id: DEF-ASE-R2-400
+- id: DEF-PXL-R2-400
   status: resolved
   resolution_evidence: 'architecture/commands.md 4.2: the Physics row now reads physics.* only; sim.* has the one variant Sim(SimReceipt); Mask, Clipboard, Transform and Image variants stay (ADR-0141). Rule added that each namespace has at most one variant.'
   resolved_by: conv-r4-arch-runtime

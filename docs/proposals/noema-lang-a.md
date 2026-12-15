@@ -151,7 +151,7 @@ Per slice:
 - Palette: types, `canonical`, `palette.new` with the length check before canonicalisation, the default
   palette, index maps, and claims INV-RAS-020, AC-RAS-020.1 and 020.4 as `decide` evidence.
 - sprite.create: three-clause `cmd.sprite.create` (missing document, refusal, build); counters threaded
-  through `project`; the error set is the clause set. AC-ASE-498.1 is a 6-row `bounded` table; AC-ASE-497.1
+  through `project`; the error set is the clause set. AC-PXL-498.1 is a 6-row `bounded` table; AC-PXL-497.1
   is a seed property with a hole.
 - palette.nearest: the OKLab pipeline with two generated tables as holes; scan ascending, strict-less
   replacement, transparent index skipped; `resolve` handles both palette targets.

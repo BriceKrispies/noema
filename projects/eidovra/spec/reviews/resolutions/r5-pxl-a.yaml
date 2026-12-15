@@ -1,0 +1,47 @@
+- id: DEF-PXL-R2-765
+  status: resolved
+  resolution_evidence: "editor/pixel/tools/stroke-model.md section 5 (last paragraph): the wrong citation of AC-PERF-051.3 is replaced by AC-PERF-051.5 and AC-PERF-051.6 of performance/input-to-photon.md (the criteria for previews past 1,000 points) with a sentence that AC-PERF-051.3 covers strokes of up to 1,000 points only. The 4 MiB envelope (section 6), the 65,536-point limit, AC-PXL-043.1 and AC-PXL-043.2 are unchanged and consistent; no incremental preview is defined, and 1,000 points is the largest preview (stroke-model.md section 5)."
+  resolved_by: conv-r5-pxl-a
+  reviewed_by: confirm-r5-pxl-a
+- id: DEF-PXL-R3-867
+  status: resolved
+  resolution_evidence: "editor/pixel/classic/part-a.md: the Tiled Mode row of section 2, REQ-PXL-053 and AC-PXL-053.1 now cite REQ-PXL-809, REQ-PXL-810 (classic-gaps/view.md, cmd:tool.set_tiled_mode, qry:tool.tiled_mode), ADR-0489 and ADR-1152 and no longer claim that no command exists. The aggregate matrices traceability/pixel-editor.md (row G8) and traceability/pixel-editor-tools.md (line 40) now map Tiled Mode to REQ-PXL-809 and REQ-PXL-810, so the unmapped gap recorded in R4 is gone. baseline.md S2 already lists Tiled Mode."
+  resolved_by: conv-r5-pxl-a
+  reviewed_by: confirm-r5-pxl-a
+- id: DEF-PXL-R4-468
+  status: resolved
+  resolution_evidence: "decisions/ADR-0489.md exists (accepted, Tiled Mode) and decisions/README.md lists ADR-0489 (line 244). classic/part-a.md cites it in the Tiled Mode row and in REQ-PXL-053 and AC-PXL-053.1. editor/pixel/_interfaces.md partition table records ADR-0489 as part A's. All numbers 0450 to 0499 have a file; none is free in the PXL range."
+  resolved_by: conv-r5-pxl-a
+  reviewed_by: confirm-r5-pxl-a
+- id: DEF-PXL-R3-341
+  status: resolved
+  resolution_evidence: "editor/pixel/_interfaces.md partition table restated as one table with no number claimed twice: A 0450-0456, 0471-0472, 0489; B 0467-0470, 0473-0480, 0486-0487; C 0457-0466, 0483, 0488; D 0481-0482, 0484-0485, 0490-0499, with the citation basis of each. The one disagreement left (structure/_interfaces.md assigns ADR-0481 and ADR-0482 to part A) is raised as DEF-PXL-R5-420."
+  resolved_by: conv-r5-pxl-a
+  reviewed_by: confirm-r5-pxl-a
+- id: DEF-PXL-R4-480
+  status: resolved
+  resolution_evidence: "editor/pixel/_interfaces.md partition section: ADR ranges by part as in decisions/README.md and the citations of each part (see DEF-PXL-R3-341), and the REQ, AC, INV and TEST partition 001-199, 200-399, 400-599, 600-799 of rulings-r1 R6.3 kept in the same table. The note that part B's clipboard rule must cite ADR-0487, not ADR-0483, is recorded in the same section for part B to apply."
+  resolved_by: conv-r5-pxl-a
+  reviewed_by: confirm-r5-pxl-a
+- id: DEF-PXL-R5-420
+  documents: [editor/pixel/structure/_interfaces.md]
+  description: structure/_interfaces.md (line 17 and line 87 area) assigns ADR-0481 and ADR-0482 to part A. ADR-0481 (Steam flag) and ADR-0482 (keyboard rows) are cited by formats/, shortcuts/ and classic/part-d.md, and editor/pixel/_interfaces.md gives them to part D, so one number is claimed by two parts.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Part C restates its decision claim in structure/_interfaces.md to ADR-0457 to ADR-0466, ADR-0483 and ADR-0488, and says ADR-0481 and ADR-0482 are part D's, matching the partition table of editor/pixel/_interfaces.md.
+  raised_by: conv-r5-pxl-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R5-421
+  documents: [decisions/ADR-0489.md, decisions/ADR-1152.md]
+  description: ADR-0489 item 1 calls Tiled Mode viewport state of the UI and item 2 says no part A cmd or qry carries a tiled setting. ADR-1152 (accepted) then defines Tiled Mode as a per-sprite session setting set by cmd:tool.set_tiled_mode. The two records describe the owner of the setting differently, and neither names the other.
+  severity: low
+  subsystem: PXL
+  required_resolution: Add a Status note to ADR-0489 that item 1 is refined by ADR-1152 (the setting is a session value set by cmd:tool.set_tiled_mode of classic-gaps/view.md; the viewport draws it), with items 2 and 3 unchanged, and add the reciprocal citation in ADR-1152.
+  raised_by: conv-r5-pxl-a
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

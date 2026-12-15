@@ -67,9 +67,9 @@ verdict until ARCH adds it. The two variants of ADR-1087, `FlattenTiles` and `St
 | `UI_INLINE_TXN_COMMANDS_MAX` | 100 | commands | Largest transaction the native frame loop applies inline ([budgets-interactive.md](budgets-interactive.md) AC-PERF-014.5, ADR-1063, ADR-1087) |
 | `UI_INLINE_TXN_STROKE_POINTS_MAX` | 10 000 | points | Total stroke points of one transaction the native frame loop applies inline. A transaction that contains `cmd:draw.fill` is never applied inline. [budgets-interactive.md](budgets-interactive.md) AC-PERF-014.5, ADR-1087 |
 | `STROKE_INLINE_POINTS_MAX` | 10 000 | points | Largest `cmd:draw.stroke` whose commit runs inline inside the transition. A stroke above it commits as `JobKind::StrokeCommit` (ADR-1087; [techniques-incremental.md](techniques-incremental.md) §4). Verified at this value by AC-PERF-012.1 |
-| `FILL_INLINE_CELLS_MAX` | 16 777 216 | cells | Largest `cmd:draw.fill` committed inline, equal to the cell count of the 4096 × 4096 `WL-LRG` canvas and to the canvas limit of ASE REQ-ASE-052. Verified at this value by AC-PERF-015.3 |
-| `ROTSPRITE_MAX_CELS` | 4 | cels | Largest RotSprite transform admitted inline, number of cels (`editor/pixel-editor/transform/transform.md` AC-ASE-235.3, TEST-ASE-228, ADR-1063). The one definition is `eidovra-base::budgets::ROTSPRITE_MAX_CELS` |
-| `ROTSPRITE_MAX_SIDE` | 256 | px | Largest RotSprite transform admitted inline, cel side (`editor/pixel-editor/transform/transform.md` AC-ASE-235.3, TEST-ASE-228, ADR-1063; the bound is checked in `resampling.md` §3.3). The one definition is `eidovra-base::budgets::ROTSPRITE_MAX_SIDE`; RAS `RotSpriteConfig::MAX_SOURCE_SIDE` (`raster/scaling-rotation.md` §15) is an alias declared as `= ROTSPRITE_MAX_SIDE`, never a literal (ADR-1086, DEF-RAS-R9-585) |
+| `FILL_INLINE_CELLS_MAX` | 16 777 216 | cells | Largest `cmd:draw.fill` committed inline, equal to the cell count of the 4096 × 4096 `WL-LRG` canvas and to the canvas limit of PXL REQ-PXL-052. Verified at this value by AC-PERF-015.3 |
+| `ROTSPRITE_MAX_CELS` | 4 | cels | Largest RotSprite transform admitted inline, number of cels (`editor/pixel/transform/transform.md` AC-PXL-235.3, TEST-PXL-228, ADR-1063). The one definition is `eidovra-base::budgets::ROTSPRITE_MAX_CELS` |
+| `ROTSPRITE_MAX_SIDE` | 256 | px | Largest RotSprite transform admitted inline, cel side (`editor/pixel/transform/transform.md` AC-PXL-235.3, TEST-PXL-228, ADR-1063; the bound is checked in `resampling.md` §3.3). The one definition is `eidovra-base::budgets::ROTSPRITE_MAX_SIDE`; RAS `RotSpriteConfig::MAX_SOURCE_SIDE` (`raster/scaling-rotation.md` §15) is an alias declared as `= ROTSPRITE_MAX_SIDE`, never a literal (ADR-1086, DEF-RAS-R9-585) |
 | `PERF_WINDOW_FRAMES` | 3600 | frames | Length of the frame-time window of `type:FrameSample` entries that the boundary sampler keeps and the performance panel reads (`frontend/panels/performance-profiling.md`, ADR-1072) |
 
 The named limits that the blocks of this area use are declared here, once each; each value is the value of the constant of the same name in the table above (forms document section 6.3).
@@ -138,7 +138,7 @@ each of them as follows; the adopted bound and its measurement are defined in th
 | Source | Budget as stated by the owner | Adopted as |
 |---|---|---|
 | ANI `REQ-ANI-040`, `AC-ANI-040.1` | A step on a machine with 1024 transitions and 16 conditions takes at most 1 ms on the reference machine | `REF-ST`, p95, n = 200 steps, measured by TEST-PERF-021 |
-| ASE `stroke-model.md` §11 | One stroke commit of 10 000 points at most 50 ms on the reference machine | REQ-PERF-012, AC-PERF-012.1 |
+| PXL `stroke-model.md` §11 | One stroke commit of 10 000 points at most 50 ms on the reference machine | REQ-PERF-012, AC-PERF-012.1 |
 | SYN `synthesis/_interfaces.md` (parse bound) | Parse within 50 ms, TEST-SYN-006 | REQ-PERF-017, AC-PERF-017.2 |
 | PHY `physics/performance.md` §4 | Scene A step 1.5 ms, Scene A build 50 ms, inline 8 ms, Scene B step 60 ms | REQ-PERF-019 |
 | DATA `data-model/_interfaces.md` | Times for `world_transforms` and `validate.asset` at 65 536 nodes | REQ-PERF-022, AC-PERF-022.4 |
@@ -148,7 +148,7 @@ each of them as follows; the adopted bound and its measurement are defined in th
 | PER `persistence/history-undo.md` AC-PER-045.2 | The History step of a two-document open with 100 undoable revisions each within 3 000 ms on HW-A, p95 of 20 runs, and the read bound `DAG_WALK_MAX` + 2 × 100 × `changes` objects per document | REQ-PERF-066, AC-PERF-066.1 and AC-PERF-066.2 (TEST-PERF-043) |
 | ENV `environments/limits.md` §6 | Per-tile candidate, placement, terrain and instance memory | [memory.md](memory.md) §5 |
 | ENV `environments/incremental.md` §9 | Derived-store budget of tile results | REQ-PERF-018 and DERIVED_BUDGET |
-| ASE `editor/pixel-editor/selection/_interfaces.md` | Work limits of canvas-and-size §8 checked against a budget | The owner's limits stand; PERF adds no time bound for them |
+| PXL `editor/pixel/selection/_interfaces.md` | Work limits of canvas-and-size §8 checked against a budget | The owner's limits stand; PERF adds no time bound for them |
 | ARCH `architecture/effects-jobs.md` P2, REQ-ARCH-063 | Step work-unit bound | §2 constant and [techniques-incremental.md](techniques-incremental.md) §4 |
 
 ### REQ-PERF-065 — The pack open budget is adopted and measured on HW-A
@@ -209,7 +209,7 @@ expect := [runs_above_bound == 0].
 - **Priority:** must
 
 #### AC-PERF-030.1 — Every adopted row has a verifying test
-- **Criterion:** Twelve of the 13 rows of §3 map to at least one `TEST-PERF-` identifier or to an AC of this subsystem. The thirteenth row (the ASE selection limits, which carry no PERF bound) is exempt and is checked by AC-PERF-030.2. 12 of 12 mapped rows mapped.
+- **Criterion:** Twelve of the 13 rows of §3 map to at least one `TEST-PERF-` identifier or to an AC of this subsystem. The thirteenth row (the PXL selection limits, which carry no PERF bound) is exempt and is checked by AC-PERF-030.2. 12 of 12 mapped rows mapped.
 - **Verification:** static-analysis (TEST-PERF-020)
 - **Class:** exact
 
@@ -222,14 +222,14 @@ evidence := [static("traceability comparison of the rows of section 3"), static(
 ```
 
 #### AC-PERF-030.2 — The exempt row carries no PERF bound
-- **Criterion:** The row for `editor/pixel-editor/selection/_interfaces.md` in §3 contains no PERF time bound, and each of the other twelve rows names at least one PERF identifier. 1 exempt row and 12 mapped rows, zero differences.
+- **Criterion:** The row for `editor/pixel/selection/_interfaces.md` in §3 contains no PERF time bound, and each of the other twelve rows names at least one PERF identifier. 1 exempt row and 12 mapped rows, zero differences.
 - **Verification:** static-analysis (TEST-PERF-020)
 - **Class:** exact
 
 ```formal
 statement := holds(array.len(perf.adopted_budget_rows()) == 13)
     & all(R, perf.adopted_budget_row,
-        (holds(perf.row_is_exempt(R)) => holds(perf.row_path(R) == "editor/pixel-editor/selection/_interfaces.md" and (\+ perf.row_has_time_bound(R))))
+        (holds(perf.row_is_exempt(R)) => holds(perf.row_path(R) == "editor/pixel/selection/_interfaces.md" and (\+ perf.row_has_time_bound(R))))
         & (holds((\+ perf.row_is_exempt(R))) => holds(array.len(perf.perf_identifiers_named_by(R)) >= 1))).
 evidence := [static("static comparison of the table of section 3 with the PERF identifiers"), static("static comparison of the table of section 3 with the PERF identifiers")].
 ```

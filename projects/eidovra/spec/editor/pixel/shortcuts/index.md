@@ -1,6 +1,6 @@
-# Keyboard shortcuts (ASE part D)
+# Keyboard shortcuts (PXL part D)
 
-Owner: ASE (part D). The `prefs` commands are owned by the application shell (UI, `frontend/application-shell/commands-queries.md`); the keymap data, the default table and the keymap rules are owned here (ruling R7.8: the `keymap` error namespace is ASE's). Identifiers: REQ-ASE-700..708 and TEST-ASE-700..708 (`parity/part-d.md`). Decision: ADR-0497 (default keymap, verified keys, portable `Mod`).
+Owner: PXL (part D). The `prefs` commands are owned by the application shell (UI, `frontend/application-shell/commands-queries.md`); the keymap data, the default table and the keymap rules are owned here (ruling R7.8: the `keymap` error namespace is PXL's). Identifiers: REQ-PXL-700..708 and TEST-PXL-700..708 (`classic/part-d.md`). Decision: ADR-0497 (default keymap, verified keys, portable `Mod`).
 
 Single sources. Modifier meanings and tool keys are those of `tools/navigation-picking.md` §5 and §6; the `ToolId` names in §5 are the serial forms of `tools/stroke-model.md` §2. The owner-stated chords of parts A to C are rows of §5, the one place where a chord is bound.
 
@@ -9,18 +9,18 @@ Single sources. Modifier meanings and tool keys are those of `tools/navigation-p
 A chord is a set of modifiers and one key. One function produces the canonical text, and every storage, comparison and sort uses it.
 
 - Modifier order: `Mod`, `Shift`, `Alt`, joined with `+`. `Mod` is Ctrl on Windows and Linux and Cmd on macOS. The canonical text keeps the word `Mod` on every platform; it is never replaced by `Ctrl` or `Cmd` in storage, sorting or comparison. PLAT resolves `Mod` only when it matches a key event and when a label is shown (ADR-0497).
-- Key names: letters upper case (`A`..`Z`), digits `0`..`9`, function keys `F1`..`F12`, and the named keys `Space`, `Enter`, `Tab`, `Backspace`, `Delete`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `Comma`, `Period`, `Slash`, `Backslash`, `Minus`, `Equal`, `BracketLeft`, `BracketRight`, `Grave`, `Semicolon`, `Quote`, and the pointer keys `MouseBack` and `MouseForward` (the X1 and X2 mouse buttons, `parity-gaps/input-run-command.md` §5). `Apostrophe` is accepted by parsing as an alias of `Quote` and is never written (canonical text `Quote`). Other keys are refused with `err:keymap.unsupported_key`.
+- Key names: letters upper case (`A`..`Z`), digits `0`..`9`, function keys `F1`..`F12`, and the named keys `Space`, `Enter`, `Tab`, `Backspace`, `Delete`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Up`, `Down`, `Left`, `Right`, `Comma`, `Period`, `Slash`, `Backslash`, `Minus`, `Equal`, `BracketLeft`, `BracketRight`, `Grave`, `Semicolon`, `Quote`, and the pointer keys `MouseBack` and `MouseForward` (the X1 and X2 mouse buttons, `classic-gaps/input-run-command.md` §5). `Apostrophe` is accepted by parsing as an alias of `Quote` and is never written (canonical text `Quote`). Other keys are refused with `err:keymap.unsupported_key`.
 - `Space` is a key name and never a modifier. A combination such as `Space+Tab` is not a chord of this grammar and is refused.
 - Parsing accepts any modifier order and case, and returns the canonical text.
 - A chord with no key is refused. Hold-only bindings (§3) are written `Hold:<chord>`.
 
 ### 1.1 Types
 
-The boundary types `Modifiers`, `KeyCode`, `Chord` (the chord of this section), `KeyBinding`, `KeymapContext` and `CommandRef` are kept by UI (`frontend/application-shell/types.md` §3, `focus-and-keyboard.md` §4.1; rulings-r1 R8) and used here by reference. ASE keeps the canonical text and the keymap data below. The text of a key maps to `KeyCode` one to one: letters, `F1`..`F12`, `Space`, `Enter`, `Tab`, `Backspace`, `Delete`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Comma`, `Period`, `Slash`, `Backslash`, `Semicolon`, `Quote`, `BracketLeft`, `BracketRight` and `Minus` keep their names; `0`..`9` are `Num0`..`Num9`; `Up`, `Down`, `Left`, `Right` are `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`; `Equal` is `Equals`; `Grave` is `Backquote`. The stored text is the text of this section, whatever the enum names are.
+The boundary types `Modifiers`, `KeyCode`, `Chord` (the chord of this section), `KeyBinding`, `KeymapContext` and `CommandRef` are kept by UI (`frontend/application-shell/types.md` §3, `focus-and-keyboard.md` §4.1; rulings-r1 R8) and used here by reference. PXL keeps the canonical text and the keymap data below. The text of a key maps to `KeyCode` one to one: letters, `F1`..`F12`, `Space`, `Enter`, `Tab`, `Backspace`, `Delete`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Comma`, `Period`, `Slash`, `Backslash`, `Semicolon`, `Quote`, `BracketLeft`, `BracketRight` and `Minus` keep their names; `0`..`9` are `Num0`..`Num9`; `Up`, `Down`, `Left`, `Right` are `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`; `Equal` is `Equals`; `Grave` is `Backquote`. The stored text is the text of this section, whatever the enum names are.
 
 ### type:Keymap
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct Keymap { pub binds: Vec<KeymapEntry>, pub unbinds: Vec<KeymapUnbind>, pub modifiers: Vec<ModifierBinding>, pub wheel: Vec<WheelBinding> }   // the stored records of §2.3, in the order written there; `modifiers` are the user overrides of the action modifiers (`selection/drop-and-modifiers.md` §4A), sorted by action, empty by default
@@ -32,7 +32,7 @@ pub struct KeymapEntry {
 }
 pub struct KeymapUnbind { pub command: CommandRef, pub args: KeymapArgs, pub context: KeymapContext, pub chord: Option<Chord> }
 pub struct KeymapArgs(pub Vec<(SmolStr, SmolStr)>);       // sorted by name; empty for `-`
-pub struct DragValueSetup { pub direction: DragDirection, pub points_per_unit: u16, pub action: Option<WheelAction> }   // action absent means zoom (`parity-gaps/wheel-actions.md` §7)
+pub struct DragValueSetup { pub direction: DragDirection, pub points_per_unit: u16, pub action: Option<WheelAction> }   // action absent means zoom (`classic-gaps/wheel-actions.md` §7)
 pub enum DragDirection { Up, Down, Left, Right }
 ```
 
@@ -51,10 +51,10 @@ pub enum DragDirection { Up, Down, Left, Right }
   - `err:keymap.unsupported_key` (table below).
 - A command may have several chords. A chord has at most one command in each context.
 - Unbinding is `cmd:prefs.keymap_bind` with `unbind: true`; the payload is `{ command, args, chord, unbind, replace, profile, context }` (`frontend/application-shell/commands-queries.md`). With `chord: None` it removes every chord of that command (with the same arguments) in the context the request names, and no binding in any other context. With `chord: Some(c)` it removes only the entry at (`c`, context) when its command matches. `unbind: false` with `chord: None`, and `unbind: true` with `replace` set, are refused with `err:prefs.value_out_of_range`. An unbind in the Global context does not remove a Timeline or Tool binding.
-- A `Hold:<chord>` binding may carry an optional `DragValueSetup { direction: DragDirection, points_per_unit: u16 }` (REQ-ASE-808, ADR-1155), stored in the same keymap record as the binding and written after the chord and context in the sorted record of §2.3. `DragDirection` is one of `Up`, `Down`, `Left`, `Right`, the direction in which the value increases. `points_per_unit` is in 4 to 200 logical points. When a Hold binding has no setup, the default of its target applies: for zoom `Up` and 24; a Hold chord with no setup and no target is a plain hold binding. A setup on a non-Hold chord and a `points_per_unit` outside 4 to 200 are refused with `err:prefs.value_out_of_range`. The semantics of the drag (step count `trunc(d / u)`) are in `parity-gaps/view.md` §2.2.
+- A `Hold:<chord>` binding may carry an optional `DragValueSetup { direction: DragDirection, points_per_unit: u16 }` (REQ-PXL-808, ADR-1155), stored in the same keymap record as the binding and written after the chord and context in the sorted record of §2.3. `DragDirection` is one of `Up`, `Down`, `Left`, `Right`, the direction in which the value increases. `points_per_unit` is in 4 to 200 logical points. When a Hold binding has no setup, the default of its target applies: for zoom `Up` and 24; a Hold chord with no setup and no target is a plain hold binding. A setup on a non-Hold chord and a `points_per_unit` outside 4 to 200 are refused with `err:prefs.value_out_of_range`. The semantics of the drag (step count `trunc(d / u)`) are in `classic-gaps/view.md` §2.2.
 - Resetting is `cmd:prefs.reset` with scope `keymap`, which restores the default table (§5).
 
-Keymap error owned by ASE (ruling R7.8, `keymap` namespace):
+Keymap error owned by PXL (ruling R7.8, `keymap` namespace):
 
 | Error | When | Detail |
 |---|---|---|
@@ -74,9 +74,9 @@ The viewport resolves `Canvas` rows, and the Timeline resolves its rows; UI impl
 
 ### 2.3 Stored keymap and fold order
 
-The keymap is stored as preferences (`parity/part-d-preferences.md`). Its effective value is folded in
-this order: (1) the default table of §5; (1a) the `bind` records and then the `unbind` records of the selected key set, when `keymap.key_set` names one (`parity-gaps/extensions.md` §5.2, ADR-1241); (2) every user `bind` record, in file order; (3) every user
-`unbind` record, in file order. The fold key is the pair (context, chord): a later `bind` replaces only the entry at its own (context, chord), so a command keeps every other chord it has in that context. An `unbind` with `chord: None` removes every entry of its command and arguments in its context, and one with `chord: Some(c)` removes only the entry at (context, `c`). Nothing else is removed (AC-ASE-702.3).
+The keymap is stored as preferences (`classic/part-d-preferences.md`). Its effective value is folded in
+this order: (1) the default table of §5; (1a) the `bind` records and then the `unbind` records of the selected key set, when `keymap.key_set` names one (`classic-gaps/extensions.md` §5.2, ADR-1241); (2) every user `bind` record, in file order; (3) every user
+`unbind` record, in file order. The fold key is the pair (context, chord): a later `bind` replaces only the entry at its own (context, chord), so a command keeps every other chord it has in that context. An `unbind` with `chord: None` removes every entry of its command and arguments in its context, and one with `chord: Some(c)` removes only the entry at (context, `c`). Nothing else is removed (AC-PXL-702.3).
 Stored records are written sorted by the canonical chord text of §1, then context, then command name (the `modifiers` overrides follow the unbind records, sorted by action; `selection/drop-and-modifiers.md` §4A),
 so the same keymap has the same bytes on every platform.
 
@@ -90,10 +90,10 @@ priority over press bindings of the same chord (ADR-0497):
 | `Hold:Mod` (Ctrl; Cmd on macOS) | temporary Move (`cmd:tool.select`, `tool = move`); on every tool except the rectangle and ellipse tools, where Ctrl at press is the `Centred` constraint; released, the previous tool returns | `tools/navigation-picking.md` §5.2, §5.3 |
 | `Hold:Alt` | temporary Eyedropper; released, the previous tool returns | `tools/navigation-picking.md` §5.2 |
 | `Hold:Space` | temporary Hand (pan the view); released, the previous tool returns | `tools/navigation-picking.md` §5.2 |
-| `Hold:Mod+Alt` drag over the canvas | Drag Value of the brush size (`BrushSize`, direction `Right`, 4 points per unit) | `parity-gaps/wheel-actions.md` §6.1 and §7 |
-| `Hold:Space` with X, H, Y, V, D or R | flip, transpose or rotate the active custom brush (`cmd:brush.transform`); the pan and the previous tool are unchanged | `parity-gaps/brush-slots.md` §4 |
+| `Hold:Mod+Alt` drag over the canvas | Drag Value of the brush size (`BrushSize`, direction `Right`, 4 points per unit) | `classic-gaps/wheel-actions.md` §6.1 and §7 |
+| `Hold:Space` with X, H, Y, V, D or R | flip, transpose or rotate the active custom brush (`cmd:brush.transform`); the pan and the previous tool are unchanged | `classic-gaps/brush-slots.md` §4 |
 
-3.2 A hold binding is active only while its chord is held and ends on release (REQ-ASE-706).
+3.2 A hold binding is active only while its chord is held and ends on release (REQ-PXL-706).
 
 3.3 Ctrl while Move is active. When Move is the active tool, a Ctrl press starts no temporary switch,
 records no previous tool, and its release issues no `cmd:tool.restore` (`tools/navigation-picking.md`
@@ -102,7 +102,7 @@ records no previous tool, and its release issues no `cmd:tool.restore` (`tools/n
 by Ctrl-click on a timeline layer, a pointer gesture and not a chord (§5).
 
 3.4 Shift is never a tool switch (`tools/navigation-picking.md` §5.2); it is a constraint of the shape
-tools (§5.3 of that file) and, on the freehand paint tools, Straight Line from the last point (`parity-gaps/action-modifiers.md` §3, ADR-1245). Alt pressed after the press rotates a shape and Space moves its origin (ADR-1246); the Action Modifiers of pixel editor (Straight Line from Last Point `Shift`, Angle Snap from Last Point `Ctrl`, Square Aspect `Shift`, Draw From Center `Ctrl`, Rotate Shape `Alt`, Move Origin `Space`) are pointer modifiers with no row in §5, and their rebinding is the `modifiers` field of the keymap record (`selection/drop-and-modifiers.md` §4A, ADR-1194), applied to these rows as well. `C` held during a drag of Rectangle, FilledRectangle or RectangularMarquee sets the corner radius (§5.3 of that file, ADR-1183); like Shift it is a drag-phase modifier and not a row of §5.
+tools (§5.3 of that file) and, on the freehand paint tools, Straight Line from the last point (`classic-gaps/action-modifiers.md` §3, ADR-1245). Alt pressed after the press rotates a shape and Space moves its origin (ADR-1246); the Action Modifiers of pixel editor (Straight Line from Last Point `Shift`, Angle Snap from Last Point `Ctrl`, Square Aspect `Shift`, Draw From Center `Ctrl`, Rotate Shape `Alt`, Move Origin `Space`) are pointer modifiers with no row in §5, and their rebinding is the `modifiers` field of the keymap record (`selection/drop-and-modifiers.md` §4A, ADR-1194), applied to these rows as well. `C` held during a drag of Rectangle, FilledRectangle or RectangularMarquee sets the corner radius (§5.3 of that file, ADR-1183); like Shift it is a drag-phase modifier and not a row of §5.
 
 3.5 Selection combine modifiers are pointer modifiers of `selection/state.md` (`MaskCombine`: Shift Add, Alt with Shift or a secondary-button drag Subtract, Ctrl with Shift Intersect, and Shift with the secondary button Intersect). They have no row in §5. Alt and Ctrl at a canvas press of a selection tool are the temporary switches of §3.1 only when held alone; with Shift they are combine chords (`selection/drop-and-modifiers.md` §5, ADR-1194). The other action modifiers (translate, scale, rotate, Auto Select Layer) are listed in `selection/drop-and-modifiers.md` §4.
 
@@ -111,7 +111,7 @@ tools (§5.3 of that file) and, on the freehand paint tools, Straight Line from 
 4.1 Reserved by the application, and not bindable: `Mod+Q` and `Alt+F4`.
 
 4.2 Reserved by the platform, and not bindable: on the web, `Mod+T`, `Mod+Shift+T`, `Mod+R`, `Mod+L`,
-`Mod+P`, `Mod+H`, `Mod+J`, `Mod+Shift+I`; on Windows, `Alt+Tab`, `Alt+F4` and the Windows key (the table of `platforms/technology-baseline.md`, not extended here). On macOS, `Mod+Space` (Spotlight): the second default chord of `cmd:ui.palette_open` (`parity-gaps/input-run-command.md` §2.1), which the command palette owns, is dropped there.
+`Mod+P`, `Mod+H`, `Mod+J`, `Mod+Shift+I`; on Windows, `Alt+Tab`, `Alt+F4` and the Windows key (the table of `platforms/technology-baseline.md`, not extended here). On macOS, `Mod+Space` (Spotlight): the second default chord of `cmd:ui.palette_open` (`classic-gaps/input-run-command.md` §2.1), which the command palette owns, is dropped there.
 
 4.3 A default row that the platform reserves (`Mod+T`, `Mod+J`, `Mod+Shift+I` and `Mod+Shift+T`, `Mod+Shift+W` and the macOS chord `Mod+Space` on their platforms) or that the browser profile already assigns to another command (`Mod+Alt+N`, the browser alternative of `Mod+N`, which runs `cmd:sprite.create`: ADR-0024 item 2) is dropped
 when the keymap is loaded on that platform, and the load reports the dropped row. The stored default
@@ -119,7 +119,7 @@ table is the same on every platform, so the saved keymap bytes of §2.3 do not c
 
 ## 5. Default table
 
-The table lists every command of `editor/pixel-editor/` (127 identifiers) and the sixteen commands of other
+The table lists every command of `editor/pixel/` (127 identifiers) and the sixteen commands of other
 owners with a default here (`cmd:history.*`, `cmd:project.*`, `cmd:document.create`, `cmd:ui.explain`, `cmd:viewport.*`). Each row is a command, its arguments, its context, and a chord or `unbound` with the reason. Tool keys are `cmd:tool.select` with the serial `ToolId` of `tools/stroke-model.md` §2; the default-key rules are `tools/navigation-picking.md` §6.
 
 Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
@@ -161,10 +161,10 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:clipboard.layer_from_selection` | - | Global | `Mod+J` | selection/clipboard.md (owner-stated; reserved on web, §4.2) |
 | `cmd:clipboard.layer_from_selection` | cut = true | Global | `Mod+Shift+J` | selection/clipboard.md (owner-stated) |
 | `cmd:clipboard.paste` | - | Global | `Mod+V` | S-KEYS |
-| `cmd:clipboard.new_sprite_from_selection` | - | Global | `Mod+Alt+N` | parity-gaps/transfer-profile.md (owner-stated, ADR-1153); dropped on the web, where `Mod+Alt+N` is the browser alternative of `Mod+N`, New sprite (`cmd:sprite.create`, §4.3), and the menu entry is the surface |
+| `cmd:clipboard.new_sprite_from_selection` | - | Global | `Mod+Alt+N` | classic-gaps/transfer-profile.md (owner-stated, ADR-1153); dropped on the web, where `Mod+Alt+N` is the browser alternative of `Mod+N`, New sprite (`cmd:sprite.create`, §4.3), and the menu entry is the surface |
 | `cmd:clipboard.paste_as_new_layer` | - | Global | `Mod+Shift+V` | selection/clipboard.md (owner-stated) |
 | `cmd:clipboard.paste_as_new_sprite` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
-| `cmd:color.pick_screen` | - | Global | unbound | no default chord; reached by the pick button of the colour popup (parity-gaps/colour-ui.md) |
+| `cmd:color.pick_screen` | - | Global | unbound | no default chord; reached by the pick button of the colour popup (classic-gaps/colour-ui.md) |
 | `cmd:color.reset` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:color.set_background` | - | Global | unbound | no default chord; reached by tool, MCP, CLI |
 | `cmd:color.set_foreground` | - | Global | unbound | no default chord; reached by gesture or dialog, MCP, CLI |
@@ -176,7 +176,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:draw.text` | - | Global | unbound | no default chord; Edit > Insert Text and the Text tool (`T` selects the tool) reach it (the pixel editor page names no chord for Insert Text); MCP, CLI |
 | `cmd:frame.create` | - | Global | `Mod+Shift+F` | Verified S-KEYS |
 | `cmd:frame.create` | - | Global | `Alt+N` | cmd surfaces (timeline/menu) |
-| `cmd:frame.create_empty` | - | Global | `Alt+B` | parity-gaps/frame-layer-tag-commands.md §3 (pixel editor New Empty Frame, Alt+B) |
+| `cmd:frame.create_empty` | - | Global | `Alt+B` | classic-gaps/frame-layer-tag-commands.md §3 (pixel editor New Empty Frame, Alt+B) |
 | `cmd:frame.delete` | - | Global | `Mod+Delete` | Eidovra decision (§5.3) |
 | `cmd:frame.delete` | - | Timeline:frame | `Delete` | timeline/behaviour.md §2 (Delete with frames selected) |
 | `cmd:frame.duplicate` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
@@ -223,7 +223,7 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:layer.group` | - | Global | `Mod+G` | layers (owner-stated; decision) |
 | `cmd:layer.move` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
 | `cmd:layer.set_properties` | - | Global | `Shift+P` | layers (owner-stated); the key opens the Layer Properties dialog `ui:control.layer.properties` of the active layer, which sends the command on OK (ADR-1648) |
-| `cmd:layer.solo` | - | Global | unbound | no default chord; the pixel editor sources name none (parity-gaps/frame-layer-tag-commands.md §2); reached by menu, the Alt-click on the eye icon, MCP, CLI |
+| `cmd:layer.solo` | - | Global | unbound | no default chord; the pixel editor sources name none (classic-gaps/frame-layer-tag-commands.md §2); reached by menu, the Alt-click on the eye icon, MCP, CLI |
 | `cmd:layer.ungroup` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:mask.delete_saved` | - | Global | unbound | menu only; Delete on the canvas is `cmd:image.clear` (its own row), which clears the pixels and keeps the selection |
 | `cmd:mask.deselect` | - | Global | `Mod+D` | S-KEYS |
@@ -250,27 +250,27 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:project.save_as` | - | Global | `Mod+Shift+S` | S-KEYS; ui:menu.file.save_as |
 | `cmd:sheet.export` | - | Global | `Mod+Shift+E` | Eidovra decision (§5.3) |
 | `cmd:sheet.import` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
-| `cmd:slice.copy` | - | Timeline:slice | `Mod+C` | parity-gaps/slice-ops.md (a slice selection; `Global` `Mod+C` stays `cmd:clipboard.copy`) |
+| `cmd:slice.copy` | - | Timeline:slice | `Mod+C` | classic-gaps/slice-ops.md (a slice selection; `Global` `Mod+C` stays `cmd:clipboard.copy`) |
 | `cmd:slice.duplicate` | - | Global | unbound | no default chord (`Mod+D` is `cmd:mask.deselect`); reached by menu, MCP, CLI |
 | `cmd:slice.move` | - | Global | unbound | the drag is the tool gesture (slice-ops.md); reached by tool, MCP, CLI |
-| `cmd:slice.paste` | - | Timeline:slice | `Mod+V` | parity-gaps/slice-ops.md (a slice selection; `Global` `Mod+V` stays `cmd:clipboard.paste`) |
+| `cmd:slice.paste` | - | Timeline:slice | `Mod+V` | classic-gaps/slice-ops.md (a slice selection; `Global` `Mod+V` stays `cmd:clipboard.paste`) |
 | `cmd:slice.create` | - | Global | unbound | Shift+C selects the slice tool; the drag is the tool gesture (slices.md) |
 | `cmd:slice.delete` | - | Timeline:slice | `Delete` | timeline/behaviour.md §2 (Delete with a slice selected) |
 | `cmd:slice.delete_key` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:slice.set_key` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
 | `cmd:slice.set_properties` | - | Global | unbound | no default chord; reached by panel, MCP, CLI |
 | `cmd:sprite.assign_profile` | - | Global | unbound | no default chord; reached by dialog, MCP, CLI |
-| `cmd:sprite.close_all` | - | Global | `Mod+Shift+W` | parity-gaps/file-commands.md §4 (pixel editor Close All, Ctrl+Shift+W); dropped on the web, where `Mod+Shift+W` is reserved (§4.3), and the menu row is the surface |
+| `cmd:sprite.close_all` | - | Global | `Mod+Shift+W` | classic-gaps/file-commands.md §4 (pixel editor Close All, Ctrl+Shift+W); dropped on the web, where `Mod+Shift+W` is reserved (§4.3), and the menu row is the surface |
 | `cmd:sprite.convert_profile` | - | Global | unbound | no default chord; reached by dialog, MCP, CLI |
-| `cmd:sprite.create` | - | Global | `Mod+N` | pixel editor File > New (Ctrl+N), the New Sprite command of REQ-ASE-497 (ADR-1156) |
+| `cmd:sprite.create` | - | Global | `Mod+N` | pixel editor File > New (Ctrl+N), the New Sprite command of REQ-PXL-497 (ADR-1156) |
 | `cmd:sprite.delete` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:sprite.duplicate` | - | Global | unbound | no default chord; reached by menu, MCP, CLI |
 | `cmd:sprite.export_file` | - | Global | `Mod+E` | Eidovra decision (§5.3) |
 | `cmd:sprite.import` | - | Global | unbound | no default chord; reached by menu, tool, MCP, CLI |
-| `cmd:sprite.import_drop` | - | Global | unbound | no default chord; reached by a file drop on the timeline, MCP, CLI (parity-gaps/frame-layer-tag-commands.md §6) |
+| `cmd:sprite.import_drop` | - | Global | unbound | no default chord; reached by a file drop on the timeline, MCP, CLI (classic-gaps/frame-layer-tag-commands.md §6) |
 | `cmd:sprite.import_sequence` | - | Global | unbound | no default chord; reached by File > Open with confirmation, MCP, CLI |
-| `cmd:sprite.reopen_closed` | - | Global | `Mod+Shift+T` | parity-gaps/session-help.md (owner-stated, ADR-1150); dropped on the web (§4.2, §4.3), where the menu entry is the surface |
-| `cmd:sprite.repeat_last_export` | - | Global | `Mod+Shift+X` | parity-gaps/file-commands.md §3 (pixel editor Repeat Last Export, Ctrl+Shift+X) |
+| `cmd:sprite.reopen_closed` | - | Global | `Mod+Shift+T` | classic-gaps/session-help.md (owner-stated, ADR-1150); dropped on the web (§4.2, §4.3), where the menu entry is the surface |
+| `cmd:sprite.repeat_last_export` | - | Global | `Mod+Shift+X` | classic-gaps/file-commands.md §3 (pixel editor Repeat Last Export, Ctrl+Shift+X) |
 | `cmd:sprite.resize_canvas` | - | Global | `Mod+Shift+R` | Eidovra decision (§5.3) |
 | `cmd:sprite.set_properties` | - | Global | unbound | no default chord; reached by menu, panel, MCP, CLI |
 | `cmd:sprite.transfer` | - | Global | unbound | no default chord; reached by timeline copy and paste, MCP, CLI |
@@ -317,15 +317,15 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:tool.select` | tool = brush | Global | unbound | navigation-picking.md §6: no default key (ADR-1552) |
 | `cmd:tool.select` | tool = select_by_color | Global | unbound | navigation-picking.md §6: no default key (ADR-1552) |
 | `cmd:tool.select` | tool = zoom | Global | `Z` | navigation-picking.md §6 (S2) |
-| `cmd:tool.simulate_button` | button = primary | Hold | unbound | parity-gaps/input-run-command.md §6 (REQ-ASE-941): the pixel editor's "Trigger Left Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
-| `cmd:tool.simulate_button` | button = secondary | Hold | unbound | parity-gaps/input-run-command.md §6 (REQ-ASE-941): the pixel editor's "Trigger Right Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
+| `cmd:tool.simulate_button` | button = primary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): the pixel editor's "Trigger Left Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
+| `cmd:tool.simulate_button` | button = secondary | Hold | unbound | classic-gaps/input-run-command.md §6 (REQ-PXL-941): the pixel editor's "Trigger Right Mouse Button" has no key; a user binds a `Hold:<chord>` in the Canvas context |
 | `cmd:tool.set_settings` | - | Global | unbound | no default chord; reached by panel, tool, MCP, CLI |
 | `cmd:tool.set_symmetry` | - | Global | unbound | no default chord; reached by tool options bar, Brush panel, MCP, CLI |
-| `cmd:tool.set_show` | option Extras, Toggle | Global | `Mod+H` | pixel editor Show Extras (Ctrl+H); `ui:menu.view.show_extras` (parity-gaps/view.md §3.3) |
+| `cmd:tool.set_show` | option Extras, Toggle | Global | `Mod+H` | pixel editor Show Extras (Ctrl+H); `ui:menu.view.show_extras` (classic-gaps/view.md §3.3) |
 | `cmd:tool.set_show` | option LayerEdges, SelectionEdges, AutoGuides, BrushPreview, BrushPreviewInPreview | Global | unbound | pixel editor binds no chord to these (gui.xml); reached by the View > Show submenu, MCP, CLI |
-| `cmd:brush.save_slot`, `cmd:brush.set_slot_lock`, `cmd:brush.apply_slot`, `cmd:brush.delete_slot`, `qry:brush.slots` | - | Global | unbound | no default chord; reached by the brush bar, MCP, CLI (parity-gaps/brush-slots.md) |
-| `cmd:brush.transform` | op FlipX, FlipY, FlipDiagonal, Rotate90Cw | Canvas, `Hold:Space` | unbound | fixed gesture while Space is held: X or H, Y or V, D, R (parity-gaps/brush-slots.md §4 rule 4); a fixed, non-rebindable viewport gesture and not a keymap chord (ADR-1200) |
-| `cmd:tool.set_tiled_mode` | - | Global | unbound | no default chord; the pixel editor page names none (parity-gaps/view.md §3); reached by View menu, MCP, CLI |
+| `cmd:brush.save_slot`, `cmd:brush.set_slot_lock`, `cmd:brush.apply_slot`, `cmd:brush.delete_slot`, `qry:brush.slots` | - | Global | unbound | no default chord; reached by the brush bar, MCP, CLI (classic-gaps/brush-slots.md) |
+| `cmd:brush.transform` | op FlipX, FlipY, FlipDiagonal, Rotate90Cw | Canvas, `Hold:Space` | unbound | fixed gesture while Space is held: X or H, Y or V, D, R (classic-gaps/brush-slots.md §4 rule 4); a fixed, non-rebindable viewport gesture and not a keymap chord (ADR-1200) |
+| `cmd:tool.set_tiled_mode` | - | Global | unbound | no default chord; the pixel editor page names none (classic-gaps/view.md §3); reached by View menu, MCP, CLI |
 | `cmd:ui.explain` | - | Tooltip | `F1` | WG-6857 (ADR-1553, owner decision of 2026-12-13): expands the tooltip of the element under the pointer or in focus; the context `Tooltip` exists only while a tooltip target exists, so `F1` stays `cmd:ui.palette_open` in `Global` with no target (`frontend/design-system/chrome.md` section 3.4); only a function key, alone or with `Mod`, `Shift` or `Alt`, may be bound |
 | `cmd:transform.apply` | - | Global | `Mod+T` | Edit > Transform (owner-stated; reserved on web, §4.2) |
 | `cmd:transform.flip` | axis = Horizontal, target = Mask | Global | `Shift+H` | pixel editor Edit > Flip Horizontal (Shift+H, pixel-editor.org/docs/flip/, verified 2026-12-07); the target is the payload rule of transform/transform.md §5 |
@@ -335,13 +335,13 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:viewport.fit` | - | Global | `Mod+0` | frontend/viewport/commands.md |
 | `cmd:viewport.set_overlay` | overlay Grid, Toggle | Global | `Mod+Quote` | Eidovra decision (§5.3) |
 | `cmd:viewport.set_zoom` | step Actual | Global | `Mod+1` | frontend/viewport/commands.md |
-| `cmd:viewport.set_zoom` | step Level(1) | Canvas | `1` | parity-gaps/view.md §2.1 (REQ-ASE-807, ADR-1151; Eidovra decision) |
-| `cmd:viewport.set_zoom` | step Level(2) | Canvas | `2` | parity-gaps/view.md §2.1 (REQ-ASE-807, ADR-1151) |
-| `cmd:viewport.set_zoom` | step Level(4) | Canvas | `3` | parity-gaps/view.md §2.1 (REQ-ASE-807, ADR-1151) |
-| `cmd:viewport.set_zoom` | step Level(8) | Canvas | `4` | parity-gaps/view.md §2.1 (REQ-ASE-807, ADR-1151) |
-| `cmd:viewport.set_zoom` | step Level(16) | Canvas | `5` | parity-gaps/view.md §2.1 (REQ-ASE-807, ADR-1151) |
-| `cmd:viewport.set_zoom` | step Level(32) | Canvas | `6` | parity-gaps/view.md §2.1 (REQ-ASE-807, ADR-1151) |
-| `cmd:viewport.set_zoom` | hold-zoom gesture | Hold | unbound | parity-gaps/view.md §2.2 (REQ-ASE-808): the Zoom page names no chord, so a user binds a `Hold:<chord>` in the Canvas context |
+| `cmd:viewport.set_zoom` | step Level(1) | Canvas | `1` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151; Eidovra decision) |
+| `cmd:viewport.set_zoom` | step Level(2) | Canvas | `2` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
+| `cmd:viewport.set_zoom` | step Level(4) | Canvas | `3` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
+| `cmd:viewport.set_zoom` | step Level(8) | Canvas | `4` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
+| `cmd:viewport.set_zoom` | step Level(16) | Canvas | `5` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
+| `cmd:viewport.set_zoom` | step Level(32) | Canvas | `6` | classic-gaps/view.md §2.1 (REQ-PXL-807, ADR-1151) |
+| `cmd:viewport.set_zoom` | hold-zoom gesture | Hold | unbound | classic-gaps/view.md §2.2 (REQ-PXL-808): the Zoom page names no chord, so a user binds a `Hold:<chord>` in the Canvas context |
 | `cmd:viewport.set_zoom` | step In | Global | `Mod+Equal` | S-KEYS; frontend/viewport/commands.md |
 | `cmd:viewport.set_zoom` | step Out | Global | `Mod+Minus` | S-KEYS; frontend/viewport/commands.md |
 | `cmd:model.import` | - | Global | `Mod+Shift+M` | I13, owner-decided 2026-12-12 (pixel editor-style: Mod+Shift for the import-class commands, as `Mod+Shift+O` is not free on the web; no shadowing: `Mod+M` is `cmd:mask.*`, `Shift+M` is a tool) |
@@ -350,9 +350,9 @@ Rules applied to the owner-stated chords (the `Surfaces` lines of parts A to C):
 | `cmd:bake.rebake` | - | Global | `Mod+Shift+B` | I13: re-bake the cels of the layer from their source product; `Mod+B` is `cmd:brush.create_custom`, `Shift+B` the spray tool, and `Mod+Shift+B` is free in §5 |
 
 
-Default chords of the commands added by the expansion (I13, owner-decided 2026-12-12; the owner may rebind any of them later, and no owner review gate holds the merge): only the four rows of `cmd:model.import`, `cmd:render.canonical`, `cmd:render.directional_render` and `cmd:bake.rebake` above have one, chosen so that none shadows an existing row or the Alt rules of AC-ASE-701.4. Every other new command (the `fx`, `smart`, `vector`, `dither`, `hw`, `font`, `refboard`, `input`, `catalog`, `dep`, `scene`, `tilelayer`, `tilerule`, `anim` and `rig` additions, the camera, lighting, material and channel commands, and the project batch commands) has no default chord and is reached by menu, panel, MCP and CLI; a user binds one with `cmd:prefs.keymap_bind`. The gizmo keys `W`, `E`, `R` of `frontend/viewport/shared-rules.md` and the animation keys `K`, `[` and `]` are unchanged.
+Default chords of the commands added by the expansion (I13, owner-decided 2026-12-12; the owner may rebind any of them later, and no owner review gate holds the merge): only the four rows of `cmd:model.import`, `cmd:render.canonical`, `cmd:render.directional_render` and `cmd:bake.rebake` above have one, chosen so that none shadows an existing row or the Alt rules of AC-PXL-701.4. Every other new command (the `fx`, `smart`, `vector`, `dither`, `hw`, `font`, `refboard`, `input`, `catalog`, `dep`, `scene`, `tilelayer`, `tilerule`, `anim` and `rig` additions, the camera, lighting, material and channel commands, and the project batch commands) has no default chord and is reached by menu, panel, MCP and CLI; a user binds one with `cmd:prefs.keymap_bind`. The gizmo keys `W`, `E`, `R` of `frontend/viewport/shared-rules.md` and the animation keys `K`, `[` and `]` are unchanged.
 
 Keys in the default table that the platform reserves are handled by §4.3. Scripting commands have no
-default chord (ADR-1237, `parity-gaps/scripting.md` §6); a script or a plugin command can be bound with `cmd:prefs.keymap_bind`.
+default chord (ADR-1237, `classic-gaps/scripting.md` §6); a script or a plugin command can be bound with `cmd:prefs.keymap_bind`.
 
 Sections 6 to 9 (requirements, tests, platform notes and references) are in `shortcuts/requirements.md`; their numbering is kept, so a reference to `shortcuts/index.md` §6 to §9 reads there.

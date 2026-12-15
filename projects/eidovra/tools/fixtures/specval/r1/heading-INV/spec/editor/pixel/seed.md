@@ -1,5 +1,5 @@
 # Seeded fixture
 
-### `INV-ASE-` — Fragment heading
+### `INV-PXL-` — Fragment heading
 
-The neighbouring line names `INV-ASE-001` completely.
+The neighbouring line names `INV-PXL-001` completely.

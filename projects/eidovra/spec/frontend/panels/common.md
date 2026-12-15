@@ -264,8 +264,8 @@ pub struct PanelLocalState {
 pub enum RowKey {
     Doc(Id<Document>),
     Node(Id<Node>),                // DATA
-    Layer(Id<Layer>),              // ASE
-    Frame(Id<Frame>),              // ASE
+    Layer(Id<Layer>),              // PXL
+    Frame(Id<Frame>),              // PXL
     Scene(Id<Scene>),              // ENV
     Bone(BoneId),                  // RIG
     Group(SmolStr),                // a named group row, e.g. "Constraints"

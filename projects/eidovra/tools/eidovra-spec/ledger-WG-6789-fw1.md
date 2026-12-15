@@ -150,7 +150,7 @@ AC-UI-300.1 (the claim predicates `view_pure_and_total`, `no_state_write`, `has_
 | AC-UI-457.1 | native render as the reference of the browser render, with "each panel's reference state" unnamed | name the reference state set per panel; then `golden := native_render` with `exact` | unknown fixture |
 | AC-UI-309.1 | per-frame maximum of 36 row widgets, or a percentile over frames | name a workload (WL-) and use the `counted` kind with `unit := "row_widget_built"` and `at_most(36)` | unknown workload |
 | AC-UI-336.3 | functional check under the word `perf-regression` | change the Verification word to `ui-interaction` (and TEST-UI-336's method list) | reversible spec edit, left to the owner |
-| AC-UI-394.1 | "4 shapes x 2 sizes" against the spec's three built-in shapes (Round, Square, Line; editor/pixel-editor/brushes.md line 39) and unnamed sizes | name the matrix or change "4 shapes" to the three of `BuiltInShape` and name two sizes (1 px and 3 px, the sizes of the two named cases) | count contradiction, no cited table |
+| AC-UI-394.1 | "4 shapes x 2 sizes" against the spec's three built-in shapes (Round, Square, Line; editor/pixel/brushes.md line 39) and unnamed sizes | name the matrix or change "4 shapes" to the three of `BuiltInShape` and name two sizes (1 px and 3 px, the sizes of the two named cases) | count contradiction, no cited table |
 
 ## Counts
 

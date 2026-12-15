@@ -7,7 +7,7 @@ ADR-0015. This note fixes their first layer so later documents can reference it.
 |---|---|---|---|
 | 1 | Native authoring interface: definitions as typed objects via the API, transactions, links to REQ/AC ids, printed views that round-trip | WG-6584 | everything authored |
 | 1 | Target contract, then the Rust emitter | WG-6288, WG-6291 | every emitted crate |
-| 2 | Vertical slice: palette model (RAS) and one sprite command (ASE), authored from this spec on slice-local definitions, emitted by the step 1 emitter, built native and wasm32, agreeing with the reference machine. It needs no Eidovra package, so it completes before gate G1 (dependency-graph section 10.1) | WG-6579 | WP-02, WP-03 (through WP-02), WP-07, WP-20, WP-48, which adopt or rerun its definitions |
+| 2 | Vertical slice: palette model (RAS) and one sprite command (PXL), authored from this spec on slice-local definitions, emitted by the step 1 emitter, built native and wasm32, agreeing with the reference machine. It needs no Eidovra package, so it completes before gate G1 (dependency-graph section 10.1) | WG-6579 | WP-02, WP-03 (through WP-02), WP-07, WP-20, WP-48, which adopt or rerun its definitions |
 | 3 | Trusted runtime interface for egui, eframe, wgpu; typed UI view model | WG-6581, WG-6583 | frontend, GPU renderer, platform adapters |
 | 4 | WGSL target (native backends take the same WGSL through wgpu, ADR-1115; no SPIR-V printer is built); elementary float functions | WG-6580, WG-6582 | GPU path on every host, synthesis and physics maths |
 

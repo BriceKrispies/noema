@@ -29,7 +29,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 ICONS_MD = os.path.join(REPO, "spec", "frontend", "design-system", "icons.md")
 SCRIPTS = os.path.join(HERE, "icons-colour")
 
-# The serial names of ToolId, in the order of editor/pixel-editor/tools/stroke-model.md section 2 (AC-DS-017.3).
+# The serial names of ToolId, in the order of editor/pixel/tools/stroke-model.md section 2 (AC-DS-017.3).
 TOOLS = ["pencil", "eraser", "spray", "line", "curve", "rectangle", "filled_rectangle", "ellipse", "filled_ellipse",
          "contour", "polygon", "paint_bucket", "gradient", "blur", "jumble", "eyedropper", "hand", "zoom", "move",
          "rectangular_marquee", "lasso", "magic_wand", "slice", "tile_draw", "elliptical_marquee", "polygonal_lasso",

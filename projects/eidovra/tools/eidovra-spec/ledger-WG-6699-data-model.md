@@ -60,7 +60,7 @@ sections). Every `Errors` code of these sections is the outcome of a row, and ev
   scale bounds are copied from section 1, where GEO owns them (ADR-0213). DATA has no atom for `GEO_EPS_UNIT` (DEF-DATA-R7-871); the rotation check sits
   in `transform.invalid`.
 - **identity.md** Limits table declares `limit.id_counter_max` (`18446744073709551615`, with the rule "succeeds exactly when `c + n - 1 < limit.id_counter_max`").
-  The DATA rows use that atom and declare no counter limit of their own. `spec/editor/pixel-editor/structure/sprite.md` uses the same atom.
+  The DATA rows use that atom and declare no counter limit of their own. `spec/editor/pixel/structure/sprite.md` uses the same atom.
 - **ANI** (`animation/time.md` section 4): `playback.refers_to_asset` and `err:anim.in_use` in `asset.delete` row 4.
 - **PER**: `err:project.not_found` and `err:document.not_found` are used as the Errors line of the DATA commands state them (OQ-6699-1 for the order).
 - **EXP** (`export/compile-pipeline.md`): the `ExportMeta` owner validator and its size bound (OQ-6699-2).

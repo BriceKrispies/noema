@@ -156,8 +156,8 @@
 - id: DEF-UI-R3-624
   status: resolved
   resolution_evidence: |-
-    viewport/_interfaces.md CI-UI-06 and CI-UI-07 are closed, citing editor/pixel-editor/tools/navigation-picking.md section 4,
-    StrokeSample, PLAT's PointerKind (rulings-r1 R5.5), and ToolState.active (editor/pixel-editor/colour.md section 3).
+    viewport/_interfaces.md CI-UI-06 and CI-UI-07 are closed, citing editor/pixel/tools/navigation-picking.md section 4,
+    StrokeSample, PLAT's PointerKind (rulings-r1 R5.5), and ToolState.active (editor/pixel/colour.md section 3).
   resolved_by: conv-r4-ui-viewport
   reviewed_by: confirm-r4-ui-viewport
 

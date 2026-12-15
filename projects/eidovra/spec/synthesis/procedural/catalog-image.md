@@ -57,7 +57,7 @@ Notation. `R` is `Raster(Rgba)`, `G` is `Raster(Grayscale)`, `F` is `Field`, `M`
 | `scroll` | `(r: R, dx_loop: Int, dy_loop: Int, phase: Real) -> R` | P | 1 | shift of `floor(dx_loop * phase)`; Loop: safe |
 | `flip_rotate` | `(r: R, op: Str) -> R` | P | 1 | `flip_x`, `flip_y`, `rot90`, `rot180`, `rot270` |
 | `scale_nearest` | `(r: R, fx: Int, fy: Int) -> R` | P | 1 | integer replication (the only scale in `R` with no new colours) |
-| `rotate_pixel` | `(r: R, angle: Angle, method: Str = "rotsprite") -> R` | W | 16 | RotSprite (`editor/pixel-editor` transform rule) or `nearest`; no interpolation colours |
+| `rotate_pixel` | `(r: R, angle: Angle, method: Str = "rotsprite") -> R` | W | 16 | RotSprite (`editor/pixel` transform rule) or `nearest`; no interpolation colours |
 | `displace_raster` | `(r: R, map_x: F, map_y: F, amount: Real) -> R` | P | 2 | nearest-pixel fetch at `x + round_half_even(amount * map_x)`; edges clamp |
 | `warp_noise` | `(r: R, scale: Real, amount: Real, stream: Str) -> R` | P | 26 | `displace_raster` with two `field_noise` maps drawn from the stream |
 | `tile_seamless` | `(r: R, mode: Str) -> R` | W | 8 | `mirror`, `offset_blend` (blend of the half-offset copy by a distance mask) to make a raster tile without a seam on both axes |

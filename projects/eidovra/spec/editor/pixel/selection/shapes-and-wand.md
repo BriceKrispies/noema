@@ -1,10 +1,10 @@
 # Selection shapes, magic wand and select-by-color: algorithms
 
-Owner: ASE (Part B). The commands that use these algorithms are in `commands.md`; the state they produce is in
+Owner: PXL (Part B). The commands that use these algorithms are in `commands.md`; the state they produce is in
 `state.md`. Every algorithm here is a pure function from its payload (and, for the wand and colour selections, the
 sampled pixels) to a `RasterMask`. Boolean combination with the current selection is the rule of `state.md` §3.2.
 
-Requirements and acceptance criteria for these algorithms are in `commands.md` §8 (REQ-ASE-201, -202, -203, -205,
+Requirements and acceptance criteria for these algorithms are in `commands.md` §8 (REQ-PXL-201, -202, -203, -205,
 -206, -209). This file states the algorithms those criteria check.
 
 ## 1. Conventions
@@ -44,7 +44,7 @@ The formula is the rule, and its results at the degenerate sizes are these sets:
   `x` for its full height `h`.
 - `h = 1`: by the same argument the covered set is the whole row `y` for its full width `w`.
 
-These are the required results (AC-ASE-202.1 and TEST-ASE-203). The unit tests of TEST-ASE-203 write these expected sets in
+These are the required results (AC-PXL-202.1 and TEST-PXL-203). The unit tests of TEST-PXL-203 write these expected sets in
 the test and do not compute them with the implementation:
 
 | Rectangle at the origin | Covered pixels (expected set) |
@@ -162,7 +162,7 @@ commands cannot disagree.
 
 1. Marquee drag: the boundary sends `RectSelect` with the rectangle from the press point to the release point, each
    coordinate floored to an integer pixel boundary (`floor` of the canvas coordinate). The marquee follows the two-point gesture of
-   `parity-gaps/action-modifiers.md` §4 (ADR-1247): Shift after the press makes a square (a circle for the elliptical one), Ctrl after the press draws it from the press cell, Space moves the origin and Alt rotates it (a rotated marquee is a `cmd:mask.select_polygon`, §9 of that file).
+   `classic-gaps/action-modifiers.md` §4 (ADR-1247): Shift after the press makes a square (a circle for the elliptical one), Ctrl after the press draws it from the press cell, Space moves the origin and Alt rotates it (a rotated marquee is a `cmd:mask.select_polygon`, §9 of that file).
    Modifiers held at the press decide the combine mode (`state.md` §3.2) and the tool switches of
    `navigation-picking.md` §5.2, by the exact-chord rule of `drop-and-modifiers.md` §5, and are consumed, so a shape modifier is read after the press or after a release and re-press.
 2. Elliptical marquee (`ToolId::EllipticalMarquee`, ADR-1181): the same rectangle rule with `EllipseSelect`. The Rectangular Marquee with `settings.corner_radius` above 0 sends `RoundedRectSelect` with the same rectangle and that radius (§2.4); with 0 it sends `RectSelect`. `C` held during either drag sets the radius (`tools/navigation-picking.md` §5.3).

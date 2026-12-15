@@ -1,17 +1,17 @@
 - id: DEF-RAS-R7-200
-  documents: [raster/_interfaces.md, raster/palette.md, editor/pixel-editor/_interfaces.md]
+  documents: [raster/_interfaces.md, raster/palette.md, editor/pixel/_interfaces.md]
   description: >-
-    palette.md section 8.4 (line 255) reads and writes every cel buffer of a sprite through ASE's
+    palette.md section 8.4 (line 255) reads and writes every cel buffer of a sprite through PXL's
     `cel_buffers(sprite)` and `set_cel_buffers(sprite, buffers)`, and raster/_interfaces.md Consumes
-    (line 79) says "ASE provides it; RAS decides the transaction shape". No such interface is defined in
-    editor/pixel-editor/: its _interfaces.md Provides and Consumes tables contain no cel buffer enumeration or
+    (line 79) says "PXL provides it; RAS decides the transaction shape". No such interface is defined in
+    editor/pixel/: its _interfaces.md Provides and Consumes tables contain no cel buffer enumeration or
     write row, and the two names occur only in raster/ files. Every sprite-target palette command (add,
     remove, move, resize, sort, import; palette.md section 8.4) therefore depends on an interface that no
-    area owns, and the one-transition atomicity that section requires cannot be built against ASE.
+    area owns, and the one-transition atomicity that section requires cannot be built against PXL.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
-    ASE adds a Provides row in editor/pixel-editor/_interfaces.md and a specified requirement for
+    PXL adds a Provides row in editor/pixel/_interfaces.md and a specified requirement for
     cel_buffers(sprite) and set_cel_buffers(sprite, buffers), with their signatures, the error codes they can
     raise and the rule that both run inside one transition. RAS then references that row by name and lists
     the error codes the palette commands inherit from it.
@@ -19,10 +19,10 @@
   status: open
   resolution_evidence: >-
     RAS side corrected: palette.md section 8.4 gives the signatures cel_buffers(sprite) -> Result<Vec<PixelBuffer>,
-    AseError> and set_cel_buffers(sprite, buffers) -> Result<(), AseError>, states that both run in the command's one
+    PxlError> and set_cel_buffers(sprite, buffers) -> Result<(), PxlError>, states that both run in the command's one
     transition, and lists the inherited codes sprite.not_found and raster.mode_mismatch in the Errors fields of section
-    6.5; raster/_interfaces.md Consumes row (ASE, cel buffer enumeration and write) is rewritten to match. The ASE Provides
-    rows do not exist yet, so the defect stays open until DEF-ASE-R7-750 is closed in editor/pixel-editor/_interfaces.md.
+    6.5; raster/_interfaces.md Consumes row (PXL, cel buffer enumeration and write) is rewritten to match. The PXL Provides
+    rows do not exist yet, so the defect stays open until DEF-PXL-R7-750 is closed in editor/pixel/_interfaces.md.
   resolved_by: fixer-r7-ras
   reviewed_by: ""
 
@@ -104,7 +104,7 @@
   subsystem: RAS
   required_resolution: >-
     Add a library-not-found code (for example err:palette.library_not_found) to errors.md section 8 and reuse
-    ASE's err:sprite.not_found for a missing sprite target, naming it in the Errors field of every command and
+    PXL's err:sprite.not_found for a missing sprite target, naming it in the Errors field of every command and
     query that takes a PaletteTarget. In qry:palette.get, name the ARCH QueryError code used.
   raised_by: final-r7-ras
   status: resolved
@@ -222,7 +222,7 @@
   documents: [raster/palette-formats.md]
   description: >-
     AC-RAS-025.1 (palette-formats.md, line 278) requires `parse_palette(f, write_palette(f, p, None)) == p` for
-    f in {Gpl, JascPal, Hex, AsePalette}, over palettes "with alpha 255 and valid names". Section 7 (table
+    f in {Gpl, JascPal, Hex, PxlPalette}, over palettes "with alpha 255 and valid names". Section 7 (table
     rows for JascPal and Hex, lines 46 and 48) states that these two formats store no names, and section 7
     text (lines 55-56) limits exact round trip to names "where the format stores them". A palette with names
     cannot round-trip through JascPal or Hex, so the criterion as written fails for every named palette it
@@ -230,12 +230,12 @@
   severity: medium
   subsystem: RAS
   required_resolution: >-
-    Restrict the names clause of AC-RAS-025.1 to Gpl and AsePalette, state that JascPal and Hex are tested with
+    Restrict the names clause of AC-RAS-025.1 to Gpl and PxlPalette, state that JascPal and Hex are tested with
     unnamed palettes, and make AC-RAS-023.1 name the formats it covers.
   raised_by: final-r7-ras
   status: resolved
   resolution_evidence: >-
-    raster/palette-formats.md AC-RAS-025.1: names clause restricted to Gpl and AsePalette; JascPal and Hex are tested with
+    raster/palette-formats.md AC-RAS-025.1: names clause restricted to Gpl and PxlPalette; JascPal and Hex are tested with
     unnamed alpha-255 palettes. raster/palette-criteria.md AC-RAS-023.1 lists the four formats of palette-formats.md
     section 7 and the same restriction, citing DEF-RAS-R7-208.
   resolved_by: fixer-r7-ras
@@ -350,7 +350,7 @@
     bound is H * W spans, or 12 * H * W bytes. The unsound bound is the basis of the FILL_STACK_MAX_BYTES check,
     of AC-RAS-055.4 and AC-RAS-055.5, and of ADR-0360's statement that a square clip wider than about 6 689
     pixels fails. For any clip of area at most 2^24 pixels, the cel area limit stated in
-    editor/pixel-editor/color-image/canvas-and-size.md, the sound bound is at most 201 326 592 bytes, below 2^28, so
+    editor/pixel/color-image/canvas-and-size.md, the sound bound is at most 201 326 592 bytes, below 2^28, so
     the sound check would refuse no permitted canvas.
   severity: medium
   subsystem: RAS
@@ -388,7 +388,7 @@
   status: resolved
   resolution_evidence: >-
     raster/index.md section 16 names two f64 uses (palette sort, RotSprite) and both are outside the canonical render path.
-    raster/scaling-rotation.md section 8.3 opening paragraph states RotSprite is the f64 use, runs only as an ASE transform
+    raster/scaling-rotation.md section 8.3 opening paragraph states RotSprite is the f64 use, runs only as an PXL transform
     job step and outputs sprite pixel data. spec/decisions/ADR-0362.md item 4 records the amendment of ADR-0361 Decision 4;
     editing ADR-0361 itself is raised as DEF-ARCH-R7-751.
   resolved_by: fixer-r7-ras
@@ -415,18 +415,18 @@
   resolved_by: fixer-r7-ras
   reviewed_by: verify-r7-ras
 
-- id: DEF-ASE-R7-750
-  documents: [editor/pixel-editor/_interfaces.md, raster/palette.md, raster/_interfaces.md]
+- id: DEF-PXL-R7-750
+  documents: [editor/pixel/_interfaces.md, raster/palette.md, raster/_interfaces.md]
   description: >-
-    raster/palette.md section 8.4 and raster/_interfaces.md (Consumes, ASE row) require ASE to provide
-    cel_buffers(sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite, buffers) -> Result<(), AseError>,
+    raster/palette.md section 8.4 and raster/_interfaces.md (Consumes, PXL row) require PXL to provide
+    cel_buffers(sprite) -> Result<Vec<PixelBuffer>, PxlError> and set_cel_buffers(sprite, buffers) -> Result<(), PxlError>,
     both run inside one transition, and RAS inherits sprite.not_found and raster.mode_mismatch from them.
-    editor/pixel-editor/_interfaces.md has no Provides or Consumes row for either function, so every sprite-target palette
-    command depends on an interface that ASE does not define.
+    editor/pixel/_interfaces.md has no Provides or Consumes row for either function, so every sprite-target palette
+    command depends on an interface that PXL does not define.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
-    ASE adds a Provides row in editor/pixel-editor/_interfaces.md for cel_buffers and set_cel_buffers with these signatures, the
+    PXL adds a Provides row in editor/pixel/_interfaces.md for cel_buffers and set_cel_buffers with these signatures, the
     error codes they can raise (at least sprite.not_found, and raster.mode_mismatch where a buffer's mode differs), and the
     rule that both run inside one transition of a sprite-target palette command. RAS needs no further change.
   raised_by: fixer-r7-ras

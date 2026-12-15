@@ -1,1 +1,1 @@
-editor/pixel-editor/palette.md:8: AC-VER-023.4
+editor/pixel/palette.md:8: AC-VER-023.4

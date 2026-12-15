@@ -235,22 +235,22 @@
     is unchanged in identity.'
   resolved_by: conv-r9-ui-panels
   reviewed_by: confirm-r9-ui-panels
-- id: DEF-ASE-R8-450
+- id: DEF-PXL-R8-450
   documents:
   - decisions/ADR-0463.md
   - decisions/ADR-0466.md
   description: ADR-0463 still reads status accepted with the k-cycle repeat sentence that ADR-0488 supersedes, and ADR-0466 has no note that the played sequence of a bounded tag is the sequence S_r of ADR-0488.
     Part A may not edit these records.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Owner of part C: add a Status note to ADR-0463 (repeat sentence superseded by ADR-0488) and an amendment note to ADR-0466 (played sequence is ADR-0488''s S_r); regenerate the decisions/README.md
     status column.'
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-451
+- id: DEF-PXL-R8-451
   documents:
   - decisions/ADR-0495.md
   - decisions/README.md
@@ -260,51 +260,51 @@
   subsystem: EXP
   required_resolution: 'Set the status of ADR-0495 to superseded for Packed by ADR-0760 with a pointer in its text, keep it for the non-packed arrangements, and update the README status column. [R9: Still
     missing: the required resolution is ADR-0495 status superseded for Packed by ADR-0760 with a pointer. The pointer text and the README clause are fine (README has only ADR and Title columns, confirmed),
-    but decisions/ADR-0495.md line 3 Status still reads superseded for the whole record, so the Status field does not say Packed-only. The fix is ASE-owned and open as DEF-ASE-R9-525 (its required resolution
+    but decisions/ADR-0495.md line 3 Status still reads superseded for the whole record, so the Status field does not say Packed-only. The fix is PXL-owned and open as DEF-PXL-R9-525 (its required resolution
     sets Status to accepted plus the Packed line). Close R8-451 only after R9-525 lands or the Status requirement is restated.]'
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-452
+- id: DEF-PXL-R8-452
   documents:
   - decisions/ADR-0489.md
   - decisions/ADR-1152.md
   description: ADR-0489 items 1 and 2 are amended by ADR-1152, recorded in the new ADR-1156, but neither ADR-0489 nor ADR-1152 carries a note that points to it.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Add to ADR-0489 a Status note that items 1 and 2 are amended by ADR-1152 (see ADR-1156) and item 3 is unchanged, and add the reciprocal citation of ADR-0489 and ADR-1156 in ADR-1152.
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-453
+- id: DEF-PXL-R8-453
   documents:
   - decisions/ADR-0483.md
   description: ADR-0483 Decision and Consequences give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 and rulings-r1 R6.4 supersede this, but the record has no note.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Add a 'Superseded in part by ADR-0146 item 12' note to ADR-0483, or amend its Decision to the literal R6.4 rule.
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-454
+- id: DEF-PXL-R8-454
   documents:
   - decisions/ADR-0473.md
-  description: ADR-0473 item 4 reads OpScope is Cels(Vec<DrawTarget>) or Sprite { sprite }; selection/state.md section 2 now has Cels(Vec<CelTarget>) (DEF-ASE-R7-265).
+  description: ADR-0473 item 4 reads OpScope is Cels(Vec<DrawTarget>) or Sprite { sprite }; selection/state.md section 2 now has Cels(Vec<CelTarget>) (DEF-PXL-R7-265).
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Owner of part B: add a Status note to ADR-0473 that item 4 reads Cels(Vec<CelTarget>), or record the change in a new ADR of the part B range.'
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-455
+- id: DEF-PXL-R8-455
   documents:
   - decisions/ADR-0464
   description: A zero-byte file named decisions/ADR-0464 (no extension) sits beside decisions/ADR-0464.md; a tool that lists ADR files by number reads two entries. No citation names it without .md (checked
@@ -312,86 +312,86 @@
   severity: low
   subsystem: ARCH
   required_resolution: 'Coordinator: delete the zero-byte file decisions/ADR-0464.'
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-456
+- id: DEF-PXL-R8-456
   documents:
-  - editor/pixel-editor/structure/layers.md
-  - traceability/pixel-editor-parity.md
+  - editor/pixel/structure/layers.md
+  - traceability/pixel-editor.md
   description: Merge Down (Layer menu) has no requirement, command or matrix row beyond gap G10. The Layers page (baseline.md source S17, fetched 2026-12-08) does not describe it, so Eidovra must decide
     the behaviour.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Part C: add a requirement, cmd:layer.merge_down (composite rule through RAS composite_buffer, layer kinds accepted and refused such as tilemap, group and background layers, hidden
-    and locked layers, blend and opacity of the merged result, linked cels, undo as one entry) and acceptance criteria in structure/layers.md. The owner of traceability/pixel-editor-parity.md then replaces
+    and locked layers, blend and opacity of the merged result, linked cels, undo as one entry) and acceptance criteria in structure/layers.md. The owner of traceability/pixel-editor.md then replaces
     row G10 with the requirement and closes G10, or records an excluded row with an ADR.'
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: resolved
-  resolution_evidence: Merge Down is specified by REQ-ASE-821..823, cmd:layer.merge_down and ADR-1157 in editor/pixel-editor/parity-gaps/layer-merge.md (composite through composite_buffer, kinds accepted and
-    refused, hidden/locked, linked cels, one undo entry). Part C now carries the lock-table row in editor/pixel-editor/structure/layers.md section 4.1 and the pointer in structure/errors.md. Row G10 in traceability/pixel-editor-parity.md
+  resolution_evidence: Merge Down is specified by REQ-PXL-821..823, cmd:layer.merge_down and ADR-1157 in editor/pixel/classic-gaps/layer-merge.md (composite through composite_buffer, kinds accepted and
+    refused, hidden/locked, linked cels, one undo entry). Part C now carries the lock-table row in editor/pixel/structure/layers.md section 4.1 and the pointer in structure/errors.md. Row G10 in traceability/pixel-editor.md
     is for its owner to close; the requirement exists.
-  resolved_by: conv-r9-ase-c
-  reviewed_by: confirm-r9-ase-c
-- id: DEF-ASE-R8-457
+  resolved_by: conv-r9-pxl-c
+  reviewed_by: confirm-r9-pxl-c
+- id: DEF-PXL-R8-457
   documents:
-  - editor/pixel-editor/parity-gaps/session-help.md
-  - editor/pixel-editor/parity-gaps/view.md
-  - editor/pixel-editor/parity-gaps/transfer-profile.md
-  - editor/pixel-editor/parity-gaps/sequence-cli.md
-  description: 'Part D files still carry what DEF-ASE-R6-421, DEF-ASE-R5-601 and DEF-ASE-R7-984 name: AC-ASE-803.1 cites neither REQ-PER-120 nor AC-PER-120.1, the statements of REQ-ASE-803 and REQ-ASE-804
+  - editor/pixel/classic-gaps/session-help.md
+  - editor/pixel/classic-gaps/view.md
+  - editor/pixel/classic-gaps/transfer-profile.md
+  - editor/pixel/classic-gaps/sequence-cli.md
+  description: 'Part D files still carry what DEF-PXL-R6-421, DEF-PXL-R5-601 and DEF-PXL-R7-984 name: AC-PXL-803.1 cites neither REQ-PER-120 nor AC-PER-120.1, the statements of REQ-PXL-803 and REQ-PXL-804
     should name qry:autosave.recoverable, cmd:autosave.recover and cmd:project.discard_recovery, and the words ''requested from UI'' remain at sequence-cli.md line 82, transfer-profile.md line 64 and view.md
     line 88.'
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Owner of part D: cite REQ-PER-120 and AC-PER-120.1 in AC-ASE-803.1, name the three identifiers in the statements of REQ-ASE-803 and REQ-ASE-804, and replace ''requested from UI''
+  subsystem: PXL
+  required_resolution: 'Owner of part D: cite REQ-PER-120 and AC-PER-120.1 in AC-PXL-803.1, name the three identifiers in the statements of REQ-PXL-803 and REQ-PXL-804, and replace ''requested from UI''
     by the ui:menu and ui:modal identifiers.'
-  raised_by: conv-r8-ase-a
+  raised_by: conv-r8-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-458
+- id: DEF-PXL-R8-458
   documents:
-  - editor/pixel-editor/structure/slices.md
-  - editor/pixel-editor/formats/ase-chunks.md
+  - editor/pixel/structure/slices.md
+  - editor/pixel/formats/pxl-chunks.md
   description: formats/_interfaces.md contract issue 8 requests the default (0, 0, 255, 255) for Slice.colour from part C; structure/slices.md cmd:slice.create takes colour as required and structure/types.md
-    Slice.colour states no default, so the request is unanswered (DEF-ASE-R7-294).
+    Slice.colour states no default, so the request is unanswered (DEF-PXL-R7-294).
   severity: low
-  subsystem: ASE
-  required_resolution: 'Part C: state the default of Slice.colour in structure/slices.md or record that the decoder supplies it; part D references it from formats/ase-chunks.md section 3.3.'
-  raised_by: conv-r8-ase-a
+  subsystem: PXL
+  required_resolution: 'Part C: state the default of Slice.colour in structure/slices.md or record that the decoder supplies it; part D references it from formats/pxl-chunks.md section 3.3.'
+  raised_by: conv-r8-pxl-a
   status: resolved
-  resolution_evidence: structure/slices.md cmd:slice.create states the default colour (0, 0, 255, 255), filled by the boundary and supplied by the decoder (formats/ase-chunks.md section 3.3); structure/types.md
+  resolution_evidence: structure/slices.md cmd:slice.create states the default colour (0, 0, 255, 255), filled by the boundary and supplied by the decoder (formats/pxl-chunks.md section 3.3); structure/types.md
     Slice.colour comment now points to it.
-  resolved_by: conv-r9-ase-c
-  reviewed_by: confirm-r9-ase-c
-- id: DEF-ASE-R8-480
+  resolved_by: conv-r9-pxl-c
+  reviewed_by: confirm-r9-pxl-c
+- id: DEF-PXL-R8-480
   documents:
-  - editor/pixel-editor/_interfaces.md
-  - editor/pixel-editor/structure/pure-functions.md
-  - editor/pixel-editor/structure/_interfaces.md
-  description: The area-level interface table editor/pixel-editor/_interfaces.md (part A's file) has no row for the EDIT consumer of the two pure state functions. DEF-ASE-R7-870 required that row. The functions
-    are defined in editor/pixel-editor/structure/pure-functions.md sections 3 and 4, and the EDIT row exists in structure/_interfaces.md Provides, but the area-level table does not show them, so a reader of
+  - editor/pixel/_interfaces.md
+  - editor/pixel/structure/pure-functions.md
+  - editor/pixel/structure/_interfaces.md
+  description: The area-level interface table editor/pixel/_interfaces.md (part A's file) has no row for the EDIT consumer of the two pure state functions. DEF-PXL-R7-870 required that row. The functions
+    are defined in editor/pixel/structure/pure-functions.md sections 3 and 4, and the EDIT row exists in structure/_interfaces.md Provides, but the area-level table does not show them, so a reader of
     the area interfaces cannot find the cross-area need.
   severity: medium
-  subsystem: ASE
-  required_resolution: Add to the Provides table of editor/pixel-editor/_interfaces.md a row for EDIT naming sprite_add_raster_layer(project, replica, sprite, name) and sprite_write_cel(project, replica, sprite,
-    layer, frame, origin, pixels) with type:AseError, pointing to editor/pixel-editor/structure/pure-functions.md sections 3 and 4 (the ASE-3 need in editor/non-destructive/_interfaces.md).
-  raised_by: conv-r8-ase-c
+  subsystem: PXL
+  required_resolution: Add to the Provides table of editor/pixel/_interfaces.md a row for EDIT naming sprite_add_raster_layer(project, replica, sprite, name) and sprite_write_cel(project, replica, sprite,
+    layer, frame, origin, pixels) with type:PxlError, pointing to editor/pixel/structure/pure-functions.md sections 3 and 4 (the PXL-3 need in editor/non-destructive/_interfaces.md).
+  raised_by: conv-r8-pxl-c
   status: resolved
-  resolution_evidence: editor/pixel-editor/_interfaces.md Provides table has a new EDIT row naming sprite_add_raster_layer(project, replica, sprite, name) and sprite_write_cel(project, replica, sprite, layer,
-    frame, origin, pixels) with type:AseError and a pointer to editor/pixel-editor/structure/pure-functions.md sections 3 and 4.
-  resolved_by: conv-r9-ase-a
-  reviewed_by: confirm-r9-ase-a
+  resolution_evidence: editor/pixel/_interfaces.md Provides table has a new EDIT row naming sprite_add_raster_layer(project, replica, sprite, name) and sprite_write_cel(project, replica, sprite, layer,
+    frame, origin, pixels) with type:PxlError and a pointer to editor/pixel/structure/pure-functions.md sections 3 and 4.
+  resolved_by: conv-r9-pxl-a
+  reviewed_by: confirm-r9-pxl-a
 - id: DEF-EDIT-R8-480
   documents:
   - editor/non-destructive/bake.md
   - editor/non-destructive/_interfaces.md
-  - editor/pixel-editor/structure/pure-functions.md
-  description: bake.md section 6 (cmd:bake.raster_detach) calls the two ASE functions with the signatures of DEF-ASE-R7-870, which have no replica argument, and lists six ASE codes. ASE now defines sprite_add_raster_layer(project,
+  - editor/pixel/structure/pure-functions.md
+  description: bake.md section 6 (cmd:bake.raster_detach) calls the two PXL functions with the signatures of DEF-PXL-R7-870, which have no replica argument, and lists six PXL codes. PXL now defines sprite_add_raster_layer(project,
     replica, sprite, name) and sprite_write_cel(project, replica, sprite, layer, frame, origin, pixels) (pure-functions.md sections 3 and 4). They return, unchanged, err:sprite.not_found, err:layer.not_found,
     err:frame.not_found, err:layer.invalid_name, err:layer.limit_exceeded, err:layer.locked, err:cel.exists, err:cel.wrong_layer_kind, err:cel.invalid_size, err:cel.invalid_position, err:cel.limit_exceeded,
     err:sprite.pixel_budget_exceeded, err:raster.mode_mismatch and err:validate.id_exhausted. Seven of these are absent from the list in bake.md section 6, so an EDIT implementation cannot map every error
@@ -399,31 +399,31 @@
   severity: medium
   subsystem: EDIT
   required_resolution: In bake.md section 6 and section 6.2, pass the envelope replica as the second argument of both functions, and list every code of pure-functions.md sections 3 and 4 as returned unchanged
-    by cmd:bake.raster_detach. Update the ASE-3 row of editor/non-destructive/_interfaces.md to the same signatures.
-  raised_by: conv-r8-ase-c
+    by cmd:bake.raster_detach. Update the PXL-3 row of editor/non-destructive/_interfaces.md to the same signatures.
+  raised_by: conv-r8-pxl-c
   status: resolved
-  resolution_evidence: 'editor/non-destructive/bake.md section 6 (cmd:bake.raster_detach, Errors line) lists every code of editor/pixel-editor/structure/pure-functions.md sections 3 and 4 as returned unchanged:
+  resolution_evidence: 'editor/non-destructive/bake.md section 6 (cmd:bake.raster_detach, Errors line) lists every code of editor/pixel/structure/pure-functions.md sections 3 and 4 as returned unchanged:
     err:sprite.not_found, err:layer.not_found, err:frame.not_found, err:layer.invalid_name, err:layer.limit_exceeded, err:layer.locked, err:cel.exists, err:cel.wrong_layer_kind, err:cel.invalid_size, err:cel.invalid_position,
     err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded, err:raster.mode_mismatch and err:validate.id_exhausted. bake.md section 6.2 passes replica as the second argument of sprite_add_raster_layer
-    and sprite_write_cel, matching the ASE definition. The ASE-3 row of editor/non-destructive/_interfaces.md uses the same signatures and names the fourteen AseError codes. ADR-0521 records the amendment
+    and sprite_write_cel, matching the PXL definition. The PXL-3 row of editor/non-destructive/_interfaces.md uses the same signatures and names the fourteen PxlError codes. ADR-0521 records the amendment
     of ADR-0520 (decisions/ADR-0521.md).'
   resolved_by: conv-r9-edit
   reviewed_by: confirm-r9-edit
-- id: DEF-ASE-R8-495
+- id: DEF-PXL-R8-495
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/shortcuts/index.md
+  - traceability/pixel-editor.md
+  - editor/pixel/shortcuts/index.md
   description: The parity matrix row "New sprite, Ctrl+N" still says Mod+N runs cmd:document.create and cmd:project.new and is specified-with-difference. Since ADR-1156 Mod+N is bound to cmd:sprite.create
     in shortcuts/index.md section 5.
   severity: medium
-  subsystem: ASE
-  required_resolution: Change the row status to specified and cite shortcuts/index.md section 5 and ADR-1156; drop the DEF-ASE-R7-980 note.
-  raised_by: conv-r8-ase-d
+  subsystem: PXL
+  required_resolution: Change the row status to specified and cite shortcuts/index.md section 5 and ADR-1156; drop the DEF-PXL-R7-980 note.
+  raised_by: conv-r8-pxl-d
   status: resolved
-  resolution_evidence: traceability/pixel-editor-parity.md section 4.1 New sprite row status changed to specified, citing shortcuts/index.md section 5 and ADR-1156; the DEF-ASE-R7-980 and DEF-UI-R8-496 notes
+  resolution_evidence: traceability/pixel-editor.md section 4.1 New sprite row status changed to specified, citing shortcuts/index.md section 5 and ADR-1156; the DEF-PXL-R7-980 and DEF-UI-R8-496 notes
     are removed.
-  resolved_by: conv-r9-parity
-  reviewed_by: confirm-r9-parity
+  resolved_by: conv-r9-classic
+  reviewed_by: confirm-r9-classic
 - id: DEF-UI-R8-496
   documents:
   - frontend/application-shell/menus-predicates.md
@@ -433,7 +433,7 @@
   subsystem: UI
   required_resolution: Give New project a chord that does not collide (for example Mod+Alt+N is taken by cmd:clipboard.new_sprite_from_selection on native; choose another) or leave it unbound, and show
     Mod+N on ui:menu.file.new_sprite; update the two chord tables in menus-predicates.md.
-  raised_by: conv-r8-ase-d
+  raised_by: conv-r8-pxl-d
   status: resolved
   resolution_evidence: New project has no chord and Mod+N is shown on ui:menu.file.new_sprite (cmd:sprite.create) in frontend/application-shell/menus-file-edit-view-image-layer-select.md; both chord tables
     of frontend/application-shell/menus-predicates.md (section 4.2 browser alternatives and the reserved-chord table) name cmd:sprite.create for Mod+N and Mod+Alt+N; decision in decisions/ADR-0024.md item
@@ -448,7 +448,7 @@
   severity: medium
   subsystem: PLAT
   required_resolution: Restate the Mod+N row as the chord of cmd:sprite.create and name the web alternative chord that the redirect uses, consistent with the UI decision on New project.
-  raised_by: conv-r8-ase-d
+  raised_by: conv-r8-pxl-d
   status: resolved
   resolution_evidence: platforms/browser-host.md section 9.1 Mod+N row restated as New sprite (cmd:sprite.create, ADR-1156) with web alternative Mod+Alt+N running cmd:sprite.create (ADR-0024 item 2); New
     project has no default chord on either profile.
@@ -458,16 +458,16 @@
   documents:
   - architecture/crate-graph.md
   - architecture/enforcement-lints.md
-  description: ADR-1156 makes eidovra-pixel-editor a direct dependent of miniz_oxide for the pixel editor cel zlib codec; crate-graph section 4 allows miniz_oxide only in eidovra-export and through png and flate2,
-    and the deny.toml wrapper list does not name eidovra-pixel-editor.
+  description: ADR-1156 makes eidovra-pixel a direct dependent of miniz_oxide for the pixel editor cel zlib codec; crate-graph section 4 allows miniz_oxide only in eidovra-export and through png and flate2,
+    and the deny.toml wrapper list does not name eidovra-pixel.
   severity: high
   subsystem: ARCH
-  required_resolution: Add eidovra-pixel-editor to the miniz_oxide row of crate-graph section 4 and to its wrapper list in enforcement-lints section 5 (ADR-0143 item 1), or reject ADR-1156 item (2) with another
+  required_resolution: Add eidovra-pixel to the miniz_oxide row of crate-graph section 4 and to its wrapper list in enforcement-lints section 5 (ADR-0143 item 1), or reject ADR-1156 item (2) with another
     route.
-  raised_by: conv-r8-ase-d
+  raised_by: conv-r8-pxl-d
   status: resolved
-  resolution_evidence: architecture/crate-graph.md section 4 miniz_oxide row now lists eidovra-export and eidovra-pixel-editor (direct, ADR-1156 item 2); architecture/enforcement-lints.md section 5 deny.toml
-    wrappers for miniz_oxide now [eidovra-export, eidovra-pixel-editor, png, flate2].
+  resolution_evidence: architecture/crate-graph.md section 4 miniz_oxide row now lists eidovra-export and eidovra-pixel (direct, ADR-1156 item 2); architecture/enforcement-lints.md section 5 deny.toml
+    wrappers for miniz_oxide now [eidovra-export, eidovra-pixel, png, flate2].
   resolved_by: conv-r9-arch-graph
   reviewed_by: confirm-r9-arch-graph
 - id: DEF-ARCH-R8-330
@@ -543,7 +543,7 @@
   - security/_interfaces.md
   - data-model/annotations.md
   description: DATA defined the user_authored annotation (data-model/annotations.md, ADR-0222) and annotated its six free-text fields. AC-SEC-035.1 still lists CI-SEC-26 as open and has no statement of
-    which key of the registry TEST-SEC-062 reads, and the other owners (ASE layer and tag names, EDIT layer names, PER import reports) have not annotated their fields.
+    which key of the registry TEST-SEC-062 reads, and the other owners (PXL layer and tag names, EDIT layer names, PER import reports) have not annotated their fields.
   severity: medium
   subsystem: SEC
   required_resolution: Cite the registry key user_authored of data-model/annotations.md section 2 in REQ-SEC-035, AC-SEC-035.1 and TEST-SEC-062, close CI-SEC-26, and raise the annotation of each owner's
@@ -552,32 +552,32 @@
   status: resolved
   resolution_evidence: security/threat-model.md REQ-SEC-035 statement now names the registry key `user_authored` of each type (identifiers.md section 8, data-model/annotations.md section 2) and the owner
     rule of annotations.md section 1. AC-SEC-035.1 criterion reads the key `user_authored` for each type, splits (a) over the agent-visible result types and (b) over every type of the registry, and names
-    the annotated field that each of the five categories must find (DATA's asset name, note and validation message; ASE's layer name; PER's import report). security/tests.md TEST-SEC-062 method reads the
-    same key. security/_interfaces.md CI-SEC-26 is closed (status row added, round 9). The owners' annotations that AC-SEC-035.1 still needs are raised as DEF-ASE-R9-602, DEF-EDIT-R9-603 and DEF-PER-R9-604
+    the annotated field that each of the five categories must find (DATA's asset name, note and validation message; PXL's layer name; PER's import report). security/tests.md TEST-SEC-062 method reads the
+    same key. security/_interfaces.md CI-SEC-26 is closed (status row added, round 9). The owners' annotations that AC-SEC-035.1 still needs are raised as DEF-PXL-R9-602, DEF-EDIT-R9-603 and DEF-PER-R9-604
     below.
   resolved_by: conv-r9-sec
   reviewed_by: confirm-r9-sec
-- id: DEF-ASE-R8-510
+- id: DEF-PXL-R8-510
   documents:
-  - editor/pixel-editor/_interfaces.md
+  - editor/pixel/_interfaces.md
   - editor/non-destructive/bake.md
   - decisions/ADR-0520.md
-  description: 'bake.md section 6 (cmd:bake.raster_detach) now relies on the exact error set of the two ASE pure functions sprite_add_raster_layer and sprite_write_cel: err:sprite.not_found, err:layer.invalid_name,
+  description: 'bake.md section 6 (cmd:bake.raster_detach) now relies on the exact error set of the two PXL pure functions sprite_add_raster_layer and sprite_write_cel: err:sprite.not_found, err:layer.invalid_name,
     err:layer.limit_exceeded, err:cel.invalid_position, err:cel.invalid_size, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded, returned unchanged, and err:validate.id_exhausted, returned unchanged
-    from alloc_authored (DATA identity.md section 4.1). ASE has not yet defined either function (DEF-ASE-R7-870), and its interface does not state this set, nor that an allocation failure is the DATA code
-    rather than an ASE code.'
+    from alloc_authored (DATA identity.md section 4.1). PXL has not yet defined either function (DEF-PXL-R7-870), and its interface does not state this set, nor that an allocation failure is the DATA code
+    rather than an PXL code.'
   severity: medium
-  subsystem: ASE
-  required_resolution: When ASE defines sprite_add_raster_layer and sprite_write_cel (DEF-ASE-R7-870), state in their definitions the error set listed in editor/non-destructive/bake.md section 6, Errors
+  subsystem: PXL
+  required_resolution: When PXL defines sprite_add_raster_layer and sprite_write_cel (DEF-PXL-R7-870), state in their definitions the error set listed in editor/non-destructive/bake.md section 6, Errors
     line of cmd:bake.raster_detach, minus the EDIT gates, and say which checks of cmd:layer.create and cmd:cel.create each function applies. State that err:validate.id_exhausted is returned unchanged from
-    alloc_authored. Do not add an ASE code for id exhaustion.
+    alloc_authored. Do not add an PXL code for id exhaustion.
   raised_by: conv-r8-edit
   status: resolved
-  resolution_evidence: The new EDIT row of editor/pixel-editor/_interfaces.md Provides lists the exact error set of each function (structure/pure-functions.md sections 3 and 4, matching editor/non-destructive/bake.md
+  resolution_evidence: The new EDIT row of editor/pixel/_interfaces.md Provides lists the exact error set of each function (structure/pure-functions.md sections 3 and 4, matching editor/non-destructive/bake.md
     section 6), states which checks of cmd:layer.create and cmd:cel.create each function applies, and states that err:validate.id_exhausted is the DATA code returned unchanged from alloc_authored with no
-    ASE code for id exhaustion.
-  resolved_by: conv-r9-ase-a
-  reviewed_by: confirm-r9-ase-a
+    PXL code for id exhaustion.
+  resolved_by: conv-r9-pxl-a
+  reviewed_by: confirm-r9-pxl-a
 - id: DEF-ARCH-R8-510
   documents:
   - architecture/transition.md
@@ -585,8 +585,8 @@
   - editor/non-destructive/bake.md
   - decisions/ADR-0520.md
   description: transition.md section 2.2 says handlers never call other top-level handlers, and section 4.2 and ADR-0101 forbid nested transactions. It does not say whether a handler may call pure state
-    functions exported by another owner's crate. cmd:bake.raster_detach (ADR-0520) calls ASE's sprite_add_raster_layer and sprite_write_cel inside its own transition. The crate graph permits the edge (eidovra-edit
-    depends on eidovra-pixel-editor, crate-graph section 3), but the transition rules do not name this permitted call form, so the basis of the detach's single-transition mechanism is only implied.
+    functions exported by another owner's crate. cmd:bake.raster_detach (ADR-0520) calls PXL's sprite_add_raster_layer and sprite_write_cel inside its own transition. The crate graph permits the edge (eidovra-edit
+    depends on eidovra-pixel, crate-graph section 3), but the transition rules do not name this permitted call form, so the basis of the detach's single-transition mechanism is only implied.
   severity: medium
   subsystem: ARCH
   required_resolution: 'Add to transition.md section 2.2 the rule: a handler may call pure state functions exported by an owner crate that its own crate may depend on (crate-graph section 3). Such a function
@@ -632,14 +632,14 @@
   resolution_evidence: decisions/README.md lists ADR-0778 (regenerated by tools/specval.py); no ARCH edit was needed.
   resolved_by: conv-r9-arch-runtime
   reviewed_by: confirm-r9-arch-runtime
-- id: DEF-ASE-R8-587
+- id: DEF-PXL-R8-587
   documents:
   - decisions/ADR-0495.md
   - decisions/ADR-0760.md
-  description: ADR-0495 (ASE range) is superseded for the Packed placement by ADR-0760 but its Status line reads accepted with no supersession note. The export area may not edit ADR-0495.
+  description: ADR-0495 (PXL range) is superseded for the Packed placement by ADR-0760 but its Status line reads accepted with no supersession note. The export area may not edit ADR-0495.
   severity: low
-  subsystem: ASE
-  required_resolution: Add to decisions/ADR-0495.md the note "Superseded for Packed by ADR-0760" (a Superseded by line; the rest of the record stands), and update editor/pixel-editor/sheets/index.md section
+  subsystem: PXL
+  required_resolution: Add to decisions/ADR-0495.md the note "Superseded for Packed by ADR-0760" (a Superseded by line; the rest of the record stands), and update editor/pixel/sheets/index.md section
     2.4 to reference atlas-sheet.md section 2.
   raised_by: conv-r8-exp
   status: open
@@ -763,14 +763,14 @@
 - id: DEF-UI-R8-780
   documents:
   - frontend/application-shell/menus-file-edit-view-image-layer-select.md
-  - editor/pixel-editor/parity-gaps/layer-merge.md
-  description: cmd:layer.merge_down (editor/pixel-editor/parity-gaps/layer-merge.md) has no menu row. The Layer menu table has no ui:menu.layer.merge_down entry and the layer context menu ui:context.layer does
+  - editor/pixel/classic-gaps/layer-merge.md
+  description: cmd:layer.merge_down (editor/pixel/classic-gaps/layer-merge.md) has no menu row. The Layer menu table has no ui:menu.layer.merge_down entry and the layer context menu ui:context.layer does
     not list it.
   severity: medium
   subsystem: UI
   required_resolution: Add ui:menu.layer.merge_down (Layer > Merge Down, no default chord, because Mod+E is cmd:sprite.export_file) to the Layer menu table with the predicate that the active layer is an
     unlocked, visible image layer with a visible image layer below it in the same parent, and add it to ui:context.layer.
-  raised_by: conv-r8-parity
+  raised_by: conv-r8-classic
   status: resolved
   resolution_evidence: frontend/application-shell/menus-file-edit-view-image-layer-select.md section 5 adds ui:menu.layer.merge_down (cmd:layer.merge_down, no default chord because Mod+E is cmd:sprite.export_file,
     enabled by layer_mergeable_down); frontend/application-shell/menus-predicates.md adds ui:predicate.layer_mergeable_down; frontend/application-shell/types.md type:MenuContext adds layer_mergeable_down;
@@ -778,21 +778,21 @@
     REQ-UI-149, AC-UI-149.1 and TEST-UI-170 (frontend/application-shell/testing.md) verify the row and the predicate.
   resolved_by: conv-r9-ui-shell
   reviewed_by: confirm-r9-ui-shell
-- id: DEF-ASE-R8-781
+- id: DEF-PXL-R8-781
   documents:
-  - editor/pixel-editor/structure/layers.md
-  - editor/pixel-editor/structure/errors.md
-  description: The lock table of structure/layers.md section 4.1 and the error table of structure/errors.md do not list cmd:layer.merge_down and its four error codes, which parity-gaps/layer-merge.md defines.
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/errors.md
+  description: The lock table of structure/layers.md section 4.1 and the error table of structure/errors.md do not list cmd:layer.merge_down and its four error codes, which classic-gaps/layer-merge.md defines.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Add the row for cmd:layer.merge_down (a locked source or target is refused with err:layer.locked) to the lock table of layers.md section 4.1 and point errors.md at layer-merge.md
     section 5 for err:layer.merge_no_target, err:layer.merge_hidden, err:layer.merge_reference and err:layer.merge_derived. Do not define the command or the codes a second time.
-  raised_by: conv-r8-parity
+  raised_by: conv-r8-classic
   status: resolved
-  resolution_evidence: structure/layers.md section 4.1 lock table gains the cmd:layer.merge_down row (err:layer.locked for locked source or target); structure/errors.md layer section points at parity-gaps/layer-merge.md
+  resolution_evidence: structure/layers.md section 4.1 lock table gains the cmd:layer.merge_down row (err:layer.locked for locked source or target); structure/errors.md layer section points at classic-gaps/layer-merge.md
     section 5 for err:layer.merge_no_target, err:layer.merge_hidden, err:layer.merge_reference, err:layer.merge_derived without redefining them.
-  resolved_by: conv-r9-ase-c
-  reviewed_by: confirm-r9-ase-c
+  resolved_by: conv-r9-pxl-c
+  reviewed_by: confirm-r9-pxl-c
 - id: DEF-ARCH-R8-630
   documents:
   - architecture/transition.md
@@ -1120,19 +1120,19 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-692
+- id: DEF-PXL-R8-692
   documents:
-  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel/shortcuts/index.md
   description: Three texts disagree with the shell after DEF-UI-R7-981 and DEF-UI-R7-790. (a) Section 4.3 and the cmd:clipboard.new_sprite_from_selection row say Mod+Alt+N is the web chord of New project;
     ADR-0024 item 2 makes it the browser alternative of Mod+N, which runs cmd:sprite.create, and gives cmd:project.new no default chord. (b) The table has no cmd:project.new row although section 5 lists
     cmd:project.* defaults. (c) Section 2.1 says unbinding is cmd:prefs.keymap_bind with chord None; the payload is now { command, args, chord, unbind, replace, profile, context } (application-shell/commands-queries.md),
     with unbind true and chord None removing every chord and Some(c) removing one.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Restate section 4.3 and the Mod+Alt+N row for the web as the alternative of Mod+N (cmd:sprite.create); add a cmd:project.new row as unbound with the reason; restate section 2.1 unbinding
     with the unbind flag and cite the payload. [R9: Reopened. shortcuts/index.md sections 2.1, 4.3 and 5 (the cmd:project.new row and the Mod+N and Mod+Alt+N rows) now agree with ADR-0024 and menus-predicates.md.
-    Still missing: editor/pixel-editor/parity-gaps/transfer-profile.md still says New project is on Mod+N and that the web profile binds Mod+Alt+N to cmd:project.new (chord resolution paragraph, lines 101-102;
-    Surfaces line 93; criterion at line 216). That is the ADR-1155 item 3 sentence which ADR-0024 supersedes, so the same disagreement with the shell remains inside area ASE. traceability/pixel-editor-parity.md
+    Still missing: editor/pixel/classic-gaps/transfer-profile.md still says New project is on Mod+N and that the web profile binds Mod+Alt+N to cmd:project.new (chord resolution paragraph, lines 101-102;
+    Surfaces line 93; criterion at line 216). That is the ADR-1155 item 3 sentence which ADR-0024 supersedes, so the same disagreement with the shell remains inside area PXL. traceability/pixel-editor.md
     line 142 and traceability/commands.md line 128 repeat the web-chord claim from that file. Fix transfer-profile.md to the ADR-0024 chords and the cmd:project.new no-default-chord rule, then re-confirm.]'
   raised_by: conv-r8-ui-shell
   status: open

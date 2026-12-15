@@ -15,16 +15,16 @@ each owner's crate implements `IdKind` for its own types with the prefix shown.
 | `ast` | `Asset` | DATA | Semantic asset (node tree with components) |
 | `nod` | `Node` | DATA | Node of an asset tree |
 | `rbd` | `RenderBinding` | REN | Asset view bound to a sprite (stored by DATA in `Document::render_bindings`) |
-| `spr` | `Sprite` | ASE | pixel editor-compatible sprite |
-| `frm` | `Frame` | ASE | Sprite frame |
-| `lay` | `Layer` | ASE | Sprite layer |
-| `cel` | `Cel` | ASE | Cel (layer content in one frame) |
-| `tag` | `Tag` | ASE | Animation tag of a sprite |
-| `slc` | `Slice` | ASE | Slice |
-| `tls` | `Tileset` | ASE | Tileset |
-| `tlm` | `Tilemap` | ASE | Tilemap |
-| `brs` | `Brush` | ASE | Brush |
-| `gde` | `Guide` | ASE | Sprite guide (added by rulings-r1 R3.5; DEF-DATA-R1-401) |
+| `spr` | `Sprite` | PXL | pixel editor-compatible sprite |
+| `frm` | `Frame` | PXL | Sprite frame |
+| `lay` | `Layer` | PXL | Sprite layer |
+| `cel` | `Cel` | PXL | Cel (layer content in one frame) |
+| `tag` | `Tag` | PXL | Animation tag of a sprite |
+| `slc` | `Slice` | PXL | Slice |
+| `tls` | `Tileset` | PXL | Tileset |
+| `tlm` | `Tilemap` | PXL | Tilemap |
+| `brs` | `Brush` | PXL | Brush |
+| `gde` | `Guide` | PXL | Sprite guide (added by rulings-r1 R3.5; DEF-DATA-R1-401) |
 | `pal` | `LibraryPalette` | RAS | Named palette of the project library. `Palette` is a value with no id and no prefix (`raster/palette.md` §6.3; DEF-DATA-R7-204, DEF-DATA-R7-750) |
 | `gin` | `GeneratorInstance` | SYN | Authored instance of a generator in a document |
 | `gen` | `Generator` | SYN | Generator definition in a project library |

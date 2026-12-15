@@ -89,7 +89,7 @@ Lexical (four token classes):
 ```
 var     ::= [A-Z_][A-Za-z0-9_]*            % a capitalised word directly followed by '(' is a functor atom
 atom    ::= [a-z][A-Za-z0-9_]*('.'[A-Za-z0-9_]+)*   % dotted: a store id is one atom
-          | "'" quoted "'"                 % ids with other characters: 'TEST-ASE-498'
+          | "'" quoted "'"                 % ids with other characters: 'TEST-PXL-498'
           | '$' (atom-body | quoted)       % relative to the file's home prefix (sugar S8)
 number  ::= decimal | '0x' hex | decimal '.' decimal [ 'e' [sign] decimal ]
 string  ::= '"' ... '"'                    % escapes \" \\ \n \t \xHH; UTF-8 otherwise literal
@@ -181,9 +181,9 @@ already carried by the `.nmseed` clause family (`file(...)`); this language does
 | `defn` (constant) | `def $palette.default_ramp :: array($PaletteEntry).` then `$palette.default_ramp := ...` | A definition with no head arguments |
 | `effect` (operation) | `effect $log.write :: str -> unit.` | `EffDecl`. Not used by the Eidovra core |
 | host command schema | `command $host :: timer.wake_at(at: int) \| timer.cancel() \| ui.notify(text: str).` | One `cmdschema` object; the field types are the three the gate admits. Same shape as a `type` declaration on purpose |
-| contract / claim | `contract $'AC-ASE-498.1' :: Stmt.` ; `property id :: Stmt.` | Role from the declarator. `Stmt` is a `PropExpr`: `all(X: T, P)`, `P => Q`, `P & Q`, `A ~~ B`; any other term is a boolean `Expr`, which means `holds(E)` |
+| contract / claim | `contract $'AC-PXL-498.1' :: Stmt.` ; `property id :: Stmt.` | Role from the declarator. `Stmt` is a `PropExpr`: `all(X: T, P)`, `P => Q`, `P & Q`, `A ~~ B`; any other term is a boolean `Expr`, which means `holds(E)` |
 | evidence | `evidence($'TEST-RAS-028@AC-RAS-020.4', $'AC-RAS-020.4', decide(1000000)).` | Canonical form; evidence is written rarely and by tools |
-| spec link, test link, gate, assumption, surface, emit | `note $sprite.create :: satisfies(['REQ-ASE-400', 'REQ-ASE-401']).` | A `note` whose text is the canonical print of a term of a fixed schema (below) |
+| spec link, test link, gate, assumption, surface, emit | `note $sprite.create :: satisfies(['REQ-PXL-400', 'REQ-PXL-401']).` | A `note` whose text is the canonical print of a term of a fixed schema (below) |
 | **module** | `module eid.` | **There is no module construct** (VISION: no privileged unit). A module is an id prefix. The directive only names the file's home prefix, which S8 abbreviates. Authority over a module is the existing `CommitPolicy` role prefixes |
 | **modes** | none | Prolog's `+`/`-` modes are replaced by the kernel's types; a signature carries them |
 
@@ -298,7 +298,7 @@ verified here; they are the first thing the implementation tests (section 11).
 | Slice | File | Bytes | Lines | Lexical tokens | Clauses | Content |
 |---|---|---|---|---|---|---|
 | RAS palette model | `ras-palette.nm` | 3,918 | 87 | 972 | 42 | 9 types, canonicalise, `Palette::new` (1..=256), `default_palette` for three modes, `indexed_to_rgba`, ramp checker, 2 contracts (AC-RAS-020.1, AC-RAS-020.4), 2 evidence |
-| `cmd:sprite.create` and gating tests | `sprite-create.nm` | 7,264 | 135 | 1,627 | 65 | 21 types (sprite, frame, layer, cel, ids), size/name/ratio/budget validation, `create`, error codes, 3 contracts (AC-ASE-498.1, 498.2, 497.1), 3 evidence, gate and link notes |
+| `cmd:sprite.create` and gating tests | `sprite-create.nm` | 7,264 | 135 | 1,627 | 65 | 21 types (sprite, frame, layer, cel, ids), size/name/ratio/budget validation, `create`, error codes, 3 contracts (AC-PXL-498.1, 498.2, 497.1), 3 evidence, gate and link notes |
 | one query | `query-job-list.nm` | 1,570 | 36 | 380 | 22 | `qry:job.list`: limit check, status filter, take, via `arr.fold` |
 | one effect | `effect-wake.nm` | 1,807 | 39 | 464 | 23 | finalisation wake rule (REQ-ARCH-045), `Effect`, host command schema, lowering to host commands |
 | one UI view-model function | `ui-status.nm` | 1,112 | 26 | 212 | 12 | `ui:statusbar.app` from `AppStatus`, with a hole |
@@ -370,24 +370,24 @@ $sprite.create(Document(Next, Sprites), SpriteCreate(Name, Size, Mode, Ratio, Bg
             SpriteReceipt(Id(Next), Id(Next + 1), Id(Next + 2))) ).
 ```
 
-Its gate and links, and one gating claim (the table test of REQ-ASE-498; the tests of REQ-ASE-497 and 499 follow the
+Its gate and links, and one gating claim (the table test of REQ-PXL-498; the tests of REQ-PXL-497 and 499 follow the
 same shape):
 
 ```
-contract $'AC-ASE-498.1' ::
+contract $'AC-PXL-498.1' ::
     $test.size_case(0, 1, false) and $test.size_case(1, 0, false)
     and $test.size_case(65536, 1, false) and $test.size_case(65535, 256, true)
     and $test.size_case(4096, 4096, true) and $test.size_case(4097, 4096, false).
-note $sprite.create :: gate(['TEST-ASE-400', 'TEST-ASE-403', 'TEST-ASE-406',
-                             'TEST-ASE-497', 'TEST-ASE-498', 'TEST-ASE-499']).
-evidence($'TEST-ASE-498@AC-ASE-498.1', $'AC-ASE-498.1', decide(1000000)).
+note $sprite.create :: gate(['TEST-PXL-400', 'TEST-PXL-403', 'TEST-PXL-406',
+                             'TEST-PXL-497', 'TEST-PXL-498', 'TEST-PXL-499']).
+evidence($'TEST-PXL-498@AC-PXL-498.1', $'AC-PXL-498.1', decide(1000000)).
 ```
 
-The gating TEST ids of `cmd:sprite.create`: it satisfies REQ-ASE-400, 401, 404 (`sprite.md`), whose tests are
-TEST-ASE-400 (structural consistency), TEST-ASE-403 (id uniqueness across undo) and TEST-ASE-406 (limits table), and it
-sits under REQ-ASE-497, 498, 499 with TEST-ASE-497, 498, 499. Of these, TEST-ASE-498 and the size part of 406 are
-written in full; TEST-ASE-497 is written with two holes (`$test.gen_args`, `$test.sprite_valid`) because the spec gives
-no generator and `qry:sprite.validate` is not in the slice; TEST-ASE-400, 403 and 499 are named in the gate but have no
+The gating TEST ids of `cmd:sprite.create`: it satisfies REQ-PXL-400, 401, 404 (`sprite.md`), whose tests are
+TEST-PXL-400 (structural consistency), TEST-PXL-403 (id uniqueness across undo) and TEST-PXL-406 (limits table), and it
+sits under REQ-PXL-497, 498, 499 with TEST-PXL-497, 498, 499. Of these, TEST-PXL-498 and the size part of 406 are
+written in full; TEST-PXL-497 is written with two holes (`$test.gen_args`, `$test.sprite_valid`) because the spec gives
+no generator and `qry:sprite.validate` is not in the slice; TEST-PXL-400, 403 and 499 are named in the gate but have no
 claim here (section 7.5).
 
 The UI view-model function (`ui-status.nm`) is a pure function from `AppStatus` to a typed `StatusSegment`; the
@@ -445,16 +445,16 @@ Each item is a gap in the language, the kernel, or the spec, not hidden by a stu
    `payload-field-type`, 187 `payload-field-shape`). The effect slice shows the only available route: the program emits
    *flat* host commands and a pure `lower_effect` function flattens its rich `Effect`. Whether the *inbound* agent-facing
    commands should use the same flattening is an owner decision (section 11).
-6. **Random tests.** AC-ASE-497.1 ("300 random creates") needs a generator of `SpriteCreate` from a seed. The spec has
+6. **Random tests.** AC-PXL-497.1 ("300 random creates") needs a generator of `SpriteCreate` from a seed. The spec has
    seeds and streams (`architecture/seeds.md`) but defines no generator per type. The slice uses `all(Seed: u16, ...)`
    over a hole `$test.gen_args`. The same applies to the 10,000 random strings of AC-RAS-020.2, not written.
-7. **Claims the slice omits.** TEST-ASE-400 (structural consistency over generated sprites), 403 (id uniqueness across
+7. **Claims the slice omits.** TEST-PXL-400 (structural consistency over generated sprites), 403 (id uniqueness across
    undo; needs the undo model) and 499 (pixel budget over command sequences) have no claim: they need the whole
-   command set and `qry:sprite.validate`. TEST-ASE-499 is also vacuous for create alone (section 8.2).
+   command set and `qry:sprite.validate`. TEST-PXL-499 is also vacuous for create alone (section 8.2).
 8. **Floating-point transcendentals** (WG-6582) are not in any slice; the renderer slice is integer-only on purpose
    (ADR-0016 makes the canonical pixel pipeline integer).
 9. **The seven `decide` evidences** are written, not checked: no engine was run, and whether `decide` accepts a claim
-   over `u16` with array construction inside (fuel) is untested. The evidence for AC-ASE-497.1 cannot be `proven` until
+   over `u16` with array construction inside (fuel) is untested. The evidence for AC-PXL-497.1 cannot be `proven` until
    its two holes are filled, which is how a goal with holes should behave.
 
 ## 8. The mechanical translation, spec store to Noema
@@ -501,17 +501,17 @@ Passages that need clarifying, with ids (these are the `assumes` keys used in th
 
 | Key | Passage | The question |
 |---|---|---|
-| `create-check-order` | `sprite.md` section 1 `cmd:sprite.create` Errors; REQ-ASE-404, AC-ASE-404.1 | The order of validation when several apply (a 0 x 0 sprite with an empty name). The slice follows the Errors line |
-| `create-id-order` | REQ-ASE-401, AC-ASE-401.1, ADR-0152, `data-model/identity.md` | The order and rule of id allocation for sprite, frame, layer, cel. Byte-equal states between the emitted Rust and the reference machine need it. The slice allocates sprite, frame, layer, cel from one counter |
+| `create-check-order` | `sprite.md` section 1 `cmd:sprite.create` Errors; REQ-PXL-404, AC-PXL-404.1 | The order of validation when several apply (a 0 x 0 sprite with an empty name). The slice follows the Errors line |
+| `create-id-order` | REQ-PXL-401, AC-PXL-401.1, ADR-0152, `data-model/identity.md` | The order and rule of id allocation for sprite, frame, layer, cel. Byte-equal states between the emitted Rust and the reference machine need it. The slice allocates sprite, frame, layer, cel from one counter |
 | `create-background-colour-mode` | `sprite.md` Semantics "converted ... by the boundary" (ADR-0453) | What `Option<Rgba8>` background means when the mode is Grayscale or Indexed: the core receives an `Rgba8` and a cel in the mode's pixel type, so who converts is unspecified. The slice stores the colour unchanged |
-| `create-budget-unreachable` | REQ-ASE-499 against REQ-ASE-498 | `err:sprite.pixel_budget_exceeded` is listed for create, but a new sprite is at most 16,777,216 pixels against a 67,108,864 budget, so the error cannot occur. Either the budget is per document, or the code should be dropped from create's Errors line |
+| `create-budget-unreachable` | REQ-PXL-499 against REQ-PXL-498 | `err:sprite.pixel_budget_exceeded` is listed for create, but a new sprite is at most 16,777,216 pixels against a 67,108,864 budget, so the error cannot occur. Either the budget is per document, or the code should be dropped from create's Errors line |
 | `status-app-precedence` | `panel-registry.md` section 2, row `ui:statusbar.app`; REQ id for the status bar | Four texts (`Ready`, `Unsaved changes`, `Saving…`, `Quitting…`) and no precedence. The slice uses Quitting, Saving, Unsaved, Ready |
 | `status-app-saving-source` | same row; `qry:app.status` fields | `AppStatus` has no saving field; `Saving…` needs a source (a job kind, a session flag) |
 | `job-list-order-and-ids` | `queries.md` `qry:job.list`, REQ-ARCH-051; `state-model.md` section 2 | "ascending `JobId`" requires the job table to be a sorted structure (`OrdMap`, unresolved) and `JobId` to be an ordered 128-bit id; the slice assumes a sorted array |
 | `finalise-timers` | `transition.md` section 2.3 step 1; AC-ARCH-045.1 | `earliest` is a minimum over a `timers` map and `WAKE_SOURCES`, a trait-object list; the slice takes the two optional minima as arguments. Needs `WakeSource` as data |
 | `divr-domain` | `compositing.md` section 3 (`divr` over `i32`, `div_euclid`); AC-RAS-031.6 | Every call has a non-negative numerator, so unsigned division equals the signed one; the slice uses `u32`. The spec should state the domain so the translation need not prove it |
 | `usize-width` | `contracts.md` numerics | `usize`/`isize` width on wasm32 versus native; the kernel needs one width |
-| `random-tests` | AC-ASE-497.1, AC-RAS-020.2, `architecture/seeds.md` | No generator per type is defined, so "N random" tests have no translation. A rule "every type that appears in a property test has a stream generator `gen_T: Seed -> u64 -> T`" would make them mechanical |
+| `random-tests` | AC-PXL-497.1, AC-RAS-020.2, `architecture/seeds.md` | No generator per type is defined, so "N random" tests have no translation. A rule "every type that appears in a property test has a stream generator `gen_T: Seed -> u64 -> T`" would make them mechanical |
 | `emit-shapes` | `crate-graph.md`; ADR-0015 | Which type becomes a Rust `struct` and which an `enum`, and which functions are public: today a convention (section 9) |
 
 ## 9. How a program reaches Rust, WGSL and the trusted host

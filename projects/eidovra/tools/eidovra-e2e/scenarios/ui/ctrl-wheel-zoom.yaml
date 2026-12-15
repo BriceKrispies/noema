@@ -1,6 +1,6 @@
 id: ctrl-wheel-zoom
 title: Hover a sprite pixel, Ctrl+wheel in three notches and out three, and the pixel stays under the pointer
-primary: [cap:ase.gap.wheel-actions]
+primary: [cap:pxl.gap.wheel-actions]
 driver: intent
 needs: ["@viewport/canvas"]
 screen: 1920x1080
@@ -13,7 +13,7 @@ intent: |
 checks:
   - id: round-trip
     kind: view
-    proves: [cap:ase.gap.wheel-actions]
+    proves: [cap:pxl.gap.wheel-actions]
     because: three Ctrl+wheel notches in and three out return the zoom to its start of 1000 percent (the fit of the blank 64 x 64 sprite at 1920x1080), and the sprite pixel the pointer rested on is still under it
     assert:
       - text: "1000%"

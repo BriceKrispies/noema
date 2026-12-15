@@ -464,7 +464,7 @@ pub fn decode_object_header(bytes: &[u8]) -> Result<ObjectHeader, StoreError>;
 | 17 | `Checkpoint` | `CheckpointBody` (`commands-history-revision-branch.md` §2) | PER |
 | 18 | `PixelTile` | S7 | PER stored form, RAS payload |
 | 19 | `DerivedArtifact` | `DerivedArtifactBody` (`dependencies-cache-gc.md` §4) | PER |
-| 20 | `Sprite` | `StoredSprite` (S5) | PER stored form, ASE type |
+| 20 | `Sprite` | `StoredSprite` (S5) | PER stored form, PXL type |
 | 21 | `MigrationMap` | `MigrationMap` (`migration.md` §2.1) | PER |
 | 22 | `CelBuffer` | `StoredPixelBuffer` (S6) | PER stored form, RAS type (CI-PER-16, ADR-0872) |
 

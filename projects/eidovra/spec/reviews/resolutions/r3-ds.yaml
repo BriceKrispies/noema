@@ -28,16 +28,16 @@
   reviewed_by: confirm-r3-ds
 - id: DEF-DS-R2-373
   status: resolved
-  resolution_evidence: 'frontend/design-system/icons.md: section 5 Maps-to column now names the 24 serial names of ToolId (editor/pixel-editor/tools/stroke-model.md section 2): rectangular_marquee, lasso, magic_wand,
+  resolution_evidence: 'frontend/design-system/icons.md: section 5 Maps-to column now names the 24 serial names of ToolId (editor/pixel/tools/stroke-model.md section 2): rectangular_marquee, lasso, magic_wand,
     rectangle, paint_bucket remapped; ui:icon.tool.brush withdrawn (not a ToolId variant); eleven new rows ui:icon.tool.spray, curve, filled_rectangle, filled_ellipse, contour, polygon, gradient, blur,
     jumble, slice, tile_draw added; section 1.1 gains the FE filled ellipse primitive; new AC-DS-017.3 (every ToolId variant has exactly one icon) verified by TEST-DS-024. frontend/design-system/_interfaces.md
-    ASE row now names the serial names.'
+    PXL row now names the serial names.'
   resolved_by: conv-r3-ds
   reviewed_by: confirm-r3-ds
 - id: DEF-DS-R2-460
   status: resolved
   resolution_evidence: 'Same change as DEF-DS-R2-373: frontend/design-system/icons.md section 5 (Maps-to column renamed to the stroke-model.md section 2 serial names, one icon per variant) and AC-DS-017.3
-    with TEST-DS-024. The ASE-owned deficiency DEF-ASE-R1-010 can now be checked by the ASE reviewer against icons.md section 5; this area does not close it.'
+    with TEST-DS-024. The PXL-owned deficiency DEF-PXL-R1-010 can now be checked by the PXL reviewer against icons.md section 5; this area does not close it.'
   resolved_by: conv-r3-ds
   reviewed_by: confirm-r3-ds
 - id: DEF-DS-R1-229

@@ -5,8 +5,8 @@ selection set is session state (rulings-r1 R10.1, ADR-0148): `SessionState.selec
 `(actor, document)`, so an agent's selection never disturbs the human's, and a command or MCP tool acts on the set of its
 envelope's actor. `UiState` holds only the presentation of it: `UiState.selection_primary` (the primary item shown in
 inspectors, that of the interactive actor only, ADR-0027), hover and the marquee in progress. The selection is not undoable and is never an input to a canonical render
-(contracts.md §3). Pixel selections (`mask.*`) are ASE data and are
-separate (`editor/pixel-editor/selection/commands.md`).
+(contracts.md §3). Pixel selections (`mask.*`) are PXL data and are
+separate (`editor/pixel/selection/commands.md`).
 
 ## 1. Types
 
@@ -27,12 +27,12 @@ pub enum SelectionTarget {
     Constraint(Id<Constraint>),        // PHY
     KeyLight,                          // the art direction's key light, ART `LightConvention` (ADR-0417; CI-UI-14); not a scene object
     SceneObject(Id<SceneObject>),      // ENV scene objects, including point and spot lights (`SceneObjectKind::Light`, rulings-r1 R9.1)
-    Layer(Id<Layer>),                  // ASE
-    Frame(Id<Frame>),                  // ASE; a frame is a stored selection item (ADR-0148 item 2)
+    Layer(Id<Layer>),                  // PXL
+    Frame(Id<Frame>),                  // PXL; a frame is a stored selection item (ADR-0148 item 2)
     Cel { layer: Id<Layer>, frame: Id<Frame> },
     Guide(Id<Guide>),
-    Tag(Id<Tag>),                      // ASE; frame tags (frame-cel-management panel)
-    Tileset(Id<Tileset>),              // ASE
+    Tag(Id<Tag>),                      // PXL; frame tags (frame-cel-management panel)
+    Tileset(Id<Tileset>),              // PXL
     Tile(TileCoord),                   // RAS `type:TileCoord` (raster/pixel-buffer.md); a tile of the active tileset view
     PaletteEntry(u8),                  // RAS; the palette index of the document's active palette
     Asset(Id<Asset>),                  // DATA
@@ -104,12 +104,12 @@ the kind. The derived order of the enum (contracts.md §6.1) orders items of dif
 | `Constraint` | `Id<Constraint>` | PHY | constraint order of the asset |
 | `KeyLight` | none | ART | single item |
 | `SceneObject` | `Id<SceneObject>` | ENV | `Scene` object order; point and spot lights are scene objects (ADR-0138, rulings-r1 R9.1) |
-| `Layer` | `Id<Layer>` | ASE | document order of `structure/layers.md` |
-| `Frame` | `Id<Frame>` | ASE | frame order of the sprite |
-| `Cel` | `{ layer, frame }` | ASE | layer order, then frame order |
-| `Guide` | `Id<Guide>` | ASE | guide creation order |
-| `Tag` | `Id<Tag>` | ASE | tag order of the sprite |
-| `Tileset` | `Id<Tileset>` | ASE | tileset order of the sprite |
+| `Layer` | `Id<Layer>` | PXL | document order of `structure/layers.md` |
+| `Frame` | `Id<Frame>` | PXL | frame order of the sprite |
+| `Cel` | `{ layer, frame }` | PXL | layer order, then frame order |
+| `Guide` | `Id<Guide>` | PXL | guide creation order |
+| `Tag` | `Id<Tag>` | PXL | tag order of the sprite |
+| `Tileset` | `Id<Tileset>` | PXL | tileset order of the sprite |
 | `Tile` | `TileCoord` | RAS | row-major order of tile coordinates |
 | `PaletteEntry` | `u8` | RAS | palette index order |
 | `Asset` | `Id<Asset>` | DATA | asset list order of the project |
@@ -249,7 +249,7 @@ pub enum SelectionCommand {
 
 The payload fields are the variables `Document`, `Mode`, `Targets` and `Scope`; `State` is the application state before the command and `Actor` the actor of the command
 envelope. The rows are tested in the order of the `Errors` field; the document check is first, since membership is defined on an open document, so a closed document is refused before any target is read.
-Helpers: `selection_of(session(S), A, D)` is the `SelectionSet` of actor `A` for document `D` (ADR-0148; empty when absent, WG-6877). `selection.layer_walk(Sp, Ids, I)` lists the layers of the sprite from the sibling list `Ids` from index `I` in depth-first order by an explicit stack (`selection.layer_walk_go`, a tail call, a loop in the build) that stops when the stack is empty; the layer tree is acyclic (INV-ASE-401) and holds at most `limit.layer_count_max` (`structure/layers.md`), so the walk takes at most that many steps, and a layer id the sprite does not hold reads as `layer.vacant`, which has no children (WG-6877). `selection.resolved(S, D, Ts, Sc)` is `Ts` when `Sc` is
+Helpers: `selection_of(session(S), A, D)` is the `SelectionSet` of actor `A` for document `D` (ADR-0148; empty when absent, WG-6877). `selection.layer_walk(Sp, Ids, I)` lists the layers of the sprite from the sibling list `Ids` from index `I` in depth-first order by an explicit stack (`selection.layer_walk_go`, a tail call, a loop in the build) that stops when the stack is empty; the layer tree is acyclic (INV-PXL-401) and holds at most `limit.layer_count_max` (`structure/layers.md`), so the walk takes at most that many steps, and a layer id the sprite does not hold reads as `layer.vacant`, which has no children (WG-6877). `selection.resolved(S, D, Ts, Sc)` is `Ts` when `Sc` is
 `None()`, and when `Sc` is `Some(AllLights())` it is the `SceneObject` targets of the light scene objects of the active scene of `D`, in ENV's list order (section 1).
 `selection.targets_in_document(S, D, Ts)` holds when every target of `Ts` is an item of `D` of its kind. `selection.in_list(S, D, T)` holds when `T` is an item of the list of its kind
 in `D` (section 1 list order). `selection.range_end_in_anchor_list(S, A, D, M)` holds when `mode.range_end(M)` is an item of the list of the kind of `selection.anchor(S, A, D)` in `D`

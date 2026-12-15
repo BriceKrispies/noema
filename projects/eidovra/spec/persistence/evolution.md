@@ -18,15 +18,15 @@ Every row is additive: a new field with a default, a new variant appended after 
 | `ExportTarget` | variants `AtlasSet`, `SceneImage`, `SceneSequence`, `SceneSheet` (appended) | not present in old data | `export/multi-atlas.md`, `export/scene-export.md` |
 | Object kinds of the pack | none: all additions are fields of existing kinds (`Document`, `Project`) | | `object-model.md` §3 |
 | Derived kinds | `DepEdges`, `Thumbnail`, `ResolvedPlacement`, `TileChunk` | not stored; rebuilt | `dependencies-cache-gc.md` §4 |
-| `Sprite` | `fx`, `hardware`, `cycles`, `palette_policy`, `material_groups`, `bake_links`, `directional_sets`, `render_references` | empty maps and lists, `None` | `editor/pixel-editor/structure/types.md` §3 (ADR-1519) |
-| `LayerKind` | variants `Adjustment`, `Clone`, `Smart`, `Vector`, `Text`, `Mask { owner }` (appended) | not present in old data | `editor/pixel-editor/structure/types.md` §5, ADR-1350, ADR-1353 |
+| `Sprite` | `fx`, `hardware`, `cycles`, `palette_policy`, `material_groups`, `bake_links`, `directional_sets`, `render_references` | empty maps and lists, `None` | `editor/pixel/structure/types.md` §3 (ADR-1519) |
+| `LayerKind` | variants `Adjustment`, `Clone`, `Smart`, `Vector`, `Text`, `Mask { owner }` (appended) | not present in old data | `editor/pixel/structure/types.md` §5, ADR-1350, ADR-1353 |
 | `Libraries` | `audio`, `easings`, `camera_presets`, `lighting_presets` | empty maps | `data-model/project-document.md` §2, ADR-1507 |
 | `Project` | `fx_presets`, `bitmap_fonts`, `reference_boards`, `dither_tiles`, `hw_profiles`, `atlas_sets` | empty maps | `data-model/project-document.md` §2, ADR-1507 |
 | `Document` | `timelapses` | empty map | `animation/paint-timelapse.md` §3 |
 | `Clip`, `Skeleton`, `Component` | new id prefixes and fields of ADR-1506, ADR-1507 (clip instances, markers, audio placements, constraints, slots, skin sets, sprite mesh; `Component` 16 to <!--n:variants:Component-->19 variants appended) | empty collections | `animation/model.md`, `rigging/data-structures.md` |
 | `RenderBinding`, `BindingSource::Asset`, `SceneObject` | `time_map`, `accepted_sources`, `outfit`, `slot_choices` (ADR-1516) | identity time map, empty, `None`, empty | `rendering/camera.md` §5, `environments/model-scene.md` |
 | `OverrideEntry`, baked cels | `scope`, `BakeStamp` and the pinned base (ADR-1514) | `Definition`, no stamp | `architecture/derived-content.md` §6.5 |
-| `FontRef` (stored in text layers and `TextSettings`) | variant `Bitmap(BitmapFontId)` (index 2, appended) | not present in old data | `editor/pixel-editor/tools/text-tool.md` §3, `editor/non-destructive/pt-fonts.md` §2 |
+| `FontRef` (stored in text layers and `TextSettings`) | variant `Bitmap(BitmapFontId)` (index 2, appended) | not present in old data | `editor/pixel/tools/text-tool.md` §3, `editor/non-destructive/pt-fonts.md` §2 |
 | `ChannelTarget` (stored in `Channel`) | variants `LayerTransform`, `EffectParameter`, `SlotAttachment`, `ConstraintInfluence`, `LightingParameter`, `SceneObject` (indices 8 to 13, appended; ADR-1300, ADR-1511) | not present in old data | `animation/unified-timeline.md` §4 |
 | `Project` | `export_naming` (a `NamingConvention` record, not a map) | the identity `NamingConvention` of `data-model/project-document.md` §2 (`case = Preserve`, empty maps, `max_len = 128`, `allowed = Unicode`, `collision = Error`) | `export/pipelines.md` |
 | `Projection` | `perspective`, `ProjectionFamily::Perspective` (ADR-1517) | `None`; family unchanged | `rendering/projection.md` §1 |

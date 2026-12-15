@@ -78,7 +78,7 @@ pub struct Revision {
     pub label: String,                          // command label, 1..=LABEL_MAX_BYTES bytes, NFC
     #[user_authored]
     pub message: String,                        // optional text, at most REVISION_MESSAGE_MAX_BYTES bytes
-    pub affected: Option<AffectedRefs>,         // ASE type; names what the command changed for undo navigation
+    pub affected: Option<AffectedRefs>,         // PXL type; names what the command changed for undo navigation
     pub undoable: bool,                         // false for baselines, registry revisions and kinds that create no undo entry; true for a ProjectEdit
 }
 
@@ -148,7 +148,7 @@ command.bytes(C) := canon.encode.Command(C).
 
 ### 2.3 Revision encoding and ids as definitions (WG-6781)
 
-The `Revision` object (kind 16) body is the canonical encoding of the struct above (§2.1): the fields in declaration order, under the rows of `data-model/serialization.md` §2 (`canon.*` of its §2.4 and §2.3). `RevisionRef::object` is `hash_object` of the envelope of that body (`data-model/serialization.md` §4.2; `object-model.md` §4), and `RevisionId` is the construction of §2 above, read from the bytes of that hash: the first eight bytes little-endian give `Lo`, and the next eight little-endian give `Hi`, masked to 63 bits with bit 63 set (`raw = (payload) | DERIVED_FLAG`, bit 127). `Option<AffectedRefs>` is the `Option` row with the `AffectedRefs` struct of `editor/pixel-editor/parity/part-d-session.md` (the tuple `(Id<Layer>, u32)` is its two members in order). `CommandRecord` is its one `bytes` field under the `Vec<u8>` row. Field names are those of the struct; `EntityKey::ProjectScope` is the variant index 0 and `EntityKey::Document` the variant index 1 with its id.
+The `Revision` object (kind 16) body is the canonical encoding of the struct above (§2.1): the fields in declaration order, under the rows of `data-model/serialization.md` §2 (`canon.*` of its §2.4 and §2.3). `RevisionRef::object` is `hash_object` of the envelope of that body (`data-model/serialization.md` §4.2; `object-model.md` §4), and `RevisionId` is the construction of §2 above, read from the bytes of that hash: the first eight bytes little-endian give `Lo`, and the next eight little-endian give `Hi`, masked to 63 bits with bit 63 set (`raw = (payload) | DERIVED_FLAG`, bit 127). `Option<AffectedRefs>` is the `Option` row with the `AffectedRefs` struct of `editor/pixel/classic/part-d-session.md` (the tuple `(Id<Layer>, u32)` is its two members in order). `CommandRecord` is its one `bytes` field under the `Vec<u8>` row. Field names are those of the struct; `EntityKey::ProjectScope` is the variant index 0 and `EntityKey::Document` the variant index 1 with its id.
 
 ```noema revision.encoding
 def revision.id_of :: content_hash -> id(revision).
@@ -496,7 +496,7 @@ field of `SessionState`, rulings R4.1), which is part of `AppState`, so the call
   (`project.import`, `import-export.md`) creates the same baseline.
 [checks: AC-PER-032.2, AC-PER-032.3, AC-PER-032.4]
 
-A baseline is not undoable (ASE `editor/pixel-editor/parity/part-d-session.md` §4.1, `_interfaces.md` CI-PER-08) and is
+A baseline is not undoable (PXL `editor/pixel/classic/part-d-session.md` §4.1, `_interfaces.md` CI-PER-08) and is
 still a revision in the DAG. [checks: AC-PER-032.5, AC-PER-032.1]
 
 ### REQ-PER-032 — Every project and document starts with a baseline revision

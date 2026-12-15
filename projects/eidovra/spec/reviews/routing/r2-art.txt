@@ -20,6 +20,6 @@ Round-2 integration work list for area 'art' (codes ART; dirs rendering/art-dire
 | R5.1 | **Integer canonical pixel pipeline** (DEF-REN-R0-001, ADR-0016). Accepted, see ADR-0016. | REN, ART, RAS, PERF, VER |
 | R5.9 | **Key light** (CI-UI-14). Accepted per ADR-0417. ART provides the query that the light overlay reads. | ART |
 | R6.10 | **Material flat colour** (EXP item 14). ART defines `Material::flat_colour` as the ramp entry at the material's middle band. | ART |
-| `type:Pattern` | ART | ASE renames its brush buffer to `BrushImage` |
+| `type:Pattern` | ART | PXL renames its brush buffer to `BrushImage` |
 | `type:ConstraintKind` | PHY | ART renames to `VisualConstraintKind` |
 | `type:ReviewRecord`, `type:GoldenManifestEntry` | VER | ART references |

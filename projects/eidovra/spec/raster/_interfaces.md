@@ -26,7 +26,7 @@ The contracts-listed RAS types are `PixelBuffer`, `Tile`, `TileCoord`, `ColorMod
 `type:CompositeLayer` and `type:IndexedContribution` are the input records of `flatten` and `composite_indexed_pixel`
 (`compositing.md` §6). `type:RotateSpec` has the field `similarity` added by ADR-0360.
 
-### Functions (pure; consumed by ASE, EDIT, REN, EXP)
+### Functions (pure; consumed by PXL, EDIT, REN, EXP)
 
 | Function | File |
 |---|---|
@@ -52,7 +52,7 @@ The contracts-listed RAS types are `PixelBuffer`, `Tile`, `TileCoord`, `ColorMod
 
 `err:raster.*` and `err:palette.*` codes of `errors.md` §8, and the `RasError` type. New codes of the round 1 fix:
 `err:raster.path_not_connected`, `err:raster.empty_colour`. Round 7 adds `err:palette.library_not_found` (`errors.md` §8);
-a missing Sprite target returns ASE's `err:sprite.not_found`.
+a missing Sprite target returns PXL's `err:sprite.not_found`.
 
 ### Prefix
 
@@ -76,16 +76,16 @@ ADR-0350 to ADR-0359 as before; ADR-0360 (resource limits, job boundary, RotSpri
 | ARCH | `type:Command`, `type:CommandError`, `type:QueryError`, `type:QueryRequest`, `type:QueryResult` | the command and query enums that the `palette` namespace extends; the error envelope of contracts.md §16 |
 | ARCH | `type:SessionState` | session-level colour and tool state, which holds RAS values (`convert_colour` results) |
 | ARCH | transaction semantics (contracts.md §4) | atomic failure of a sprite-target palette command that changes the palette and several cel buffers in one transition |
-| ARCH | `type:JobKind`, `type:JobRequest` | the job kinds of the canonical render (REN) that call RAS functions (ADR-0360); the transform command (ASE) has no job kind |
-| ASE | `type:Sprite` | a field `palette: Palette` (RAS type) and the colour mode of the sprite, which gives the transparent index |
-| ASE | cel buffer enumeration and write (`cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, AseError>` and `set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, AseError>`, both pure, threaded through one transition) | every cel buffer of a sprite, read and written in the transition of a sprite-target palette command (`palette.md` §8.4). ASE must provide both; they are not yet in `editor/pixel-editor/_interfaces.md`, which is the subject of DEF-ASE-R11-750 (superseding DEF-ASE-R7-750). RAS decides the transaction shape, inherits `sprite.not_found`, `raster.mode_mismatch` and `sprite.buffer_set_mismatch`, and bounds the step by `PALETTE_REMAP_BUFFERS_MAX` and `PALETTE_REMAP_TILES_MAX` (ADR-0364) |
-| ASE | `PaletteTarget::Sprite { document, sprite }` | ASE and UI construct the sprite target with the document that holds the sprite (rulings-r1 R3.6, DEF-RAS-R11-201); DEF-ASE-R11-750 covers ASE's call sites |
-| ASE | layer and cel properties | each layer's `visible`, `opacity`, `blend` and cel `opacity`, to build `CompositeLayer` values (`compositing.md` §8.5); the group intermediate buffer of `compositing.md` §8.7 |
-| ASE | `type:ColorState`, drawing payloads (`editor/pixel-editor/colour.md` §2, §5) | ASE calls `convert_colour(value, from, to, palette)` for every colour payload, with `from` the sprite's colour mode, and the palette of the sprite |
-| ASE | `type:SampleSource`, `type:Brush` | `flood_mask` is called with the source buffer ASE selects (`colour.md` §2); stroke tools call `pixel_perfect` and `line_pixels` |
-| ASE | `mask.*` commands | `RasterMask` is stored in document state as `mask.*` selection; RAS does not define those commands |
-| ASE | transform command | `rotate_rotsprite` runs inline in the transition of `cmd:transform.apply`, a bounded synchronous call (ROTSPRITE_MAX_SIDE 256, ROTSPRITE_MAX_CELS 4, and the sample bound of `scaling-rotation.md` §9), with no job step and no `JobKind` |
-| ASE | stroke model | `line_pixels` and `pixel_perfect` are the only line and pixel-perfect algorithms; ASE checks `LINE_MAX_PIXELS` and `PATH_MAX_ENTRIES` (2^20 each, `raster-algorithms.md` §15) before calling them, and wraps them with its canonical direction rule |
+| ARCH | `type:JobKind`, `type:JobRequest` | the job kinds of the canonical render (REN) that call RAS functions (ADR-0360); the transform command (PXL) has no job kind |
+| PXL | `type:Sprite` | a field `palette: Palette` (RAS type) and the colour mode of the sprite, which gives the transparent index |
+| PXL | cel buffer enumeration and write (`cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, PxlError>` and `set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, PxlError>`, both pure, threaded through one transition) | every cel buffer of a sprite, read and written in the transition of a sprite-target palette command (`palette.md` §8.4). PXL must provide both; they are not yet in `editor/pixel/_interfaces.md`, which is the subject of DEF-PXL-R11-750 (superseding DEF-PXL-R7-750). RAS decides the transaction shape, inherits `sprite.not_found`, `raster.mode_mismatch` and `sprite.buffer_set_mismatch`, and bounds the step by `PALETTE_REMAP_BUFFERS_MAX` and `PALETTE_REMAP_TILES_MAX` (ADR-0364) |
+| PXL | `PaletteTarget::Sprite { document, sprite }` | PXL and UI construct the sprite target with the document that holds the sprite (rulings-r1 R3.6, DEF-RAS-R11-201); DEF-PXL-R11-750 covers PXL's call sites |
+| PXL | layer and cel properties | each layer's `visible`, `opacity`, `blend` and cel `opacity`, to build `CompositeLayer` values (`compositing.md` §8.5); the group intermediate buffer of `compositing.md` §8.7 |
+| PXL | `type:ColorState`, drawing payloads (`editor/pixel/colour.md` §2, §5) | PXL calls `convert_colour(value, from, to, palette)` for every colour payload, with `from` the sprite's colour mode, and the palette of the sprite |
+| PXL | `type:SampleSource`, `type:Brush` | `flood_mask` is called with the source buffer PXL selects (`colour.md` §2); stroke tools call `pixel_perfect` and `line_pixels` |
+| PXL | `mask.*` commands | `RasterMask` is stored in document state as `mask.*` selection; RAS does not define those commands |
+| PXL | transform command | `rotate_rotsprite` runs inline in the transition of `cmd:transform.apply`, a bounded synchronous call (ROTSPRITE_MAX_SIDE 256, ROTSPRITE_MAX_CELS 4, and the sample bound of `scaling-rotation.md` §9), with no job step and no `JobKind` |
+| PXL | stroke model | `line_pixels` and `pixel_perfect` are the only line and pixel-perfect algorithms; PXL checks `LINE_MAX_PIXELS` and `PATH_MAX_ENTRIES` (2^20 each, `raster-algorithms.md` §15) before calling them, and wraps them with its canonical direction rule |
 | PER | revisions and content hashes | undo of every RAS-backed command is one revision; cache keys for `DerivedStore` |
 | REN | canonical renderer and render job | consumes `flatten` and `composite_buffer` for the canonical render of frames; REN's render job checks cancellation between layers (`compositing.md` §15) |
 | EXP | PNG codec | decodes PNG to the RGBA input of `palette_from_rgba` and encodes `palette_to_rgba` output |
@@ -100,16 +100,16 @@ ADR-0350 to ADR-0359 as before; ADR-0360 (resource limits, job boundary, RotSpri
 These are conflicts with other documents or with `architecture/contracts.md`. RAS follows the contract in every case and
 records the conflict here. The owner of the other document must change it.
 
-1. **RGBA to Grayscale formula: resolved.** `editor/pixel-editor/colour.md` §5 now defers all conversions to RAS and no longer
+1. **RGBA to Grayscale formula: resolved.** `editor/pixel/colour.md` §5 now defers all conversions to RAS and no longer
    states `round_half_even((R + G + B) / 3)`. RAS defines `rgba_to_gray` as the integer luminance
-   `(54 R + 183 G + 19 B + 128) >> 8` (`colour-modes.md` §8.2, ADR-0353). ASE calls RAS `convert_colour`; this item is closed
+   `(54 R + 183 G + 19 B + 128) >> 8` (`colour-modes.md` §8.2, ADR-0353). PXL calls RAS `convert_colour`; this item is closed
    with that evidence (DEF-RAS-R1-039).
 
-2. **Alpha threshold for the transparent index: resolved.** `editor/pixel-editor/colour.md` §5 now defers the transparent-index rule
+2. **Alpha threshold for the transparent index: resolved.** `editor/pixel/colour.md` §5 now defers the transparent-index rule
    to RAS. RAS maps alpha below 128 to the transparent index (`colour-modes.md` §8.5, §8.7 step 3, ADR-0353). Closed as item 1.
 
-3. **Exact-match rule (compatible, stated for ASE).** `colour.md` §5 says an exact four-channel match is tried first. RAS
-   `convert_colour` does this (`colour-modes.md` §8.7 step 4), after the transparent cases of step 3. ASE's text is correct
+3. **Exact-match rule (compatible, stated for PXL).** `colour.md` §5 says an exact four-channel match is tried first. RAS
+   `convert_colour` does this (`colour-modes.md` §8.7 step 4), after the transparent cases of step 3. PXL's text is correct
    after these additions are reflected.
 
 4. **Rounding rule (clarification of contracts.md §10 rule 7).** contracts.md §10 rule 7 names round half to even as the default
@@ -118,8 +118,8 @@ records the conflict here. The owner of the other document must change it.
    path (ADR-0016). Both are stated by the owner; no integer rounding ambiguity remains, because `div255` has no ties.
 
 5. **Palette index changes on sprite targets: decided in RAS.** `palette.md` §8.4 decides the transaction shape: a sprite-target
-   command produces one new palette and one new set of cel buffers in one transition (ADR-0352). It needs the ASE cel buffer
-   enumeration and write of the Consumes table. The requirement on ASE is that these two interfaces exist and run inside one
+   command produces one new palette and one new set of cel buffers in one transition (ADR-0352). It needs the PXL cel buffer
+   enumeration and write of the Consumes table. The requirement on PXL is that these two interfaces exist and run inside one
    transition; the choice of per-cel commands is not used.
 
 6. **Namespace `palette` also used for errors.** The `palette.*` names are both command namespace and error-code prefix. contracts.md §9.1
@@ -136,12 +136,12 @@ records the conflict here. The owner of the other document must change it.
 
 ## Deficiencies raised against other areas
 
-- `editor/pixel-editor/_interfaces.md` line 30 names `composite` as the RAS function for the eyedropper and paint bucket sample. RAS
-  defines `flatten(mode, layers, rect, palette)` and `composite_buffer`; there is no `composite`. Filed as DEF-ASE-R1-001 in
-  `reviews/deficiencies/r1-ras.yaml` (subsystem ASE, left open for ASE).
+- `editor/pixel/_interfaces.md` line 30 names `composite` as the RAS function for the eyedropper and paint bucket sample. RAS
+  defines `flatten(mode, layers, rect, palette)` and `composite_buffer`; there is no `composite`. Filed as DEF-PXL-R1-001 in
+  `reviews/deficiencies/r1-ras.yaml` (subsystem PXL, left open for PXL).
 
 ## References
 
 - `architecture/contracts.md` §4, §9, §10, §11, §14, §16, §17.
-- `editor/pixel-editor/colour.md` §2, §5 (ASE, consumed).
+- `editor/pixel/colour.md` §2, §5 (PXL, consumed).
 - ADR-0006, ADR-0008, ADR-0009, ADR-0010, ADR-0352, ADR-0353, ADR-0355, ADR-0359, ADR-0360 in `spec/decisions/`.

@@ -1,12 +1,12 @@
 # Shapes: line, curve, rectangle, ellipse, contour and polygon
 
-Owner: ASE (Part A). Each outline tool is a stroke tool: its outline becomes the centre path of
+Owner: PXL (Part A). Each outline tool is a stroke tool: its outline becomes the centre path of
 `cmd:draw.stroke` (`stroke-model.md` §4 step 3), and the brush stamps it. Filled rectangle and
 filled ellipse are area tools: they write cells directly (§4). Contour and Polygon write their interior as well as their outline
-(§4.2, REQ-ASE-831), and Rectangle and FilledRectangle have rounded corners when `corner_radius` is not 0 (§4.3, REQ-ASE-832).
-All of them produce their change through `cmd:draw.stroke`, so one shape is one undo step (REQ-ASE-004). [checks: PC-C2-34, PC-C2-35, PC-C2-36]
+(§4.2, REQ-PXL-831), and Rectangle and FilledRectangle have rounded corners when `corner_radius` is not 0 (§4.3, REQ-PXL-832).
+All of them produce their change through `cmd:draw.stroke`, so one shape is one undo step (REQ-PXL-004). [checks: PC-C2-34, PC-C2-35, PC-C2-36]
 
-Sources of REQ-ASE-831 and REQ-ASE-832 (read 2026-12-12): the pixel editor Context Bar page lists Corner Radius, in pixels, for the rectangle tools and the Rectangular Marquee, with the key `C` held during the drag
+Sources of REQ-PXL-831 and REQ-PXL-832 (read 2026-12-12): the pixel editor Context Bar page lists Corner Radius, in pixels, for the rectangle tools and the Rectangular Marquee, with the key `C` held during the drag
 (https://www.pixel-editor.org/docs/context-bar/); release 1.3.17-beta1 added rounded rectangles (https://www.pixel-editor.org/release-notes/); the tool definitions of the pixel editor's `data/gui.xml` give Contour and Polygon the
 attribute `fill="always"` (and the rectangle tool `optional`, `filled_rectangle` `always`), so they are filled shapes and single tools. The Drawing page names only "Countour (D key)" and "Polygon (Shift+D key)" and says nothing of fill;
 the fill rule, the pass order and the rounding rule below are therefore Eidovra decisions (ADR-1182, ADR-1183).
@@ -15,21 +15,21 @@ the fill rule, the pass order and the rounding rule below are therefore Eidovra 
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.corner_radius_arc_min` | `2` | segments | `REQ-ASE-832` |
-[checks: AC-ASE-832.6]
+| `limit.corner_radius_arc_min` | `2` | segments | `REQ-PXL-832` |
+[checks: AC-PXL-832.6]
 
 ## 1. Identifiers defined here
 
 | Kind | Identifier | Purpose |
 |---|---|---|
-| Requirement | REQ-ASE-008 | Line |
-| Requirement | REQ-ASE-009 | Curve (Bézier, 2 to 4 points) |
-| Requirement | REQ-ASE-010 | Rectangle and filled rectangle |
-| Requirement | REQ-ASE-011 | Ellipse and filled ellipse |
-| Requirement | REQ-ASE-012 | Contour (closed freehand) |
-| Requirement | REQ-ASE-013 | Polygon |
-| Requirement | REQ-ASE-831 | Contour and Polygon fill their interior; the outline form is kept as an option |
-| Requirement | REQ-ASE-832 | Corner radius of Rectangle and FilledRectangle, including rotation |
+| Requirement | REQ-PXL-008 | Line |
+| Requirement | REQ-PXL-009 | Curve (Bézier, 2 to 4 points) |
+| Requirement | REQ-PXL-010 | Rectangle and filled rectangle |
+| Requirement | REQ-PXL-011 | Ellipse and filled ellipse |
+| Requirement | REQ-PXL-012 | Contour (closed freehand) |
+| Requirement | REQ-PXL-013 | Polygon |
+| Requirement | REQ-PXL-831 | Contour and Polygon fill their interior; the outline form is kept as an option |
+| Requirement | REQ-PXL-832 | Corner radius of Rectangle and FilledRectangle, including rotation |
 | Type | type:ShapeConstraint | Shift, Ctrl and the boundary's translation (§1.2) |
 
 ### 1.1 Shape kinds
@@ -44,22 +44,22 @@ the fill rule, the pass order and the rounding rule below are therefore Eidovra 
 | FilledEllipse | 2 corners | closed ellipse | cells inside |
 | Contour | freehand, closed | closed polyline | interior when `shape_filled` (the default, §4.2), else none |
 | Polygon | 2 to 10,000 vertices | closed when `closed = true` | interior of the implicitly closed path when `shape_filled` (the default, §4.2), else none |
-[checks: AC-ASE-832.7, AC-ASE-832.8, AC-ASE-008.1]
+[checks: AC-PXL-832.7, AC-PXL-832.8, AC-PXL-008.1]
 
 Freehand Contour uses the same path rule as the Pencil (`stroke-model.md` §3.2); its outline is the
-samples plus the closing segment. [checks: AC-ASE-012.2]
+samples plus the closing segment. [checks: AC-PXL-012.2]
 
 ### 1.2 Constraint meanings
 
 The boundary translates Shift and Ctrl into a constraint with the table of `navigation-picking.md` §5.3. The
-constraint is applied to the second point (or to the corners) before the payload is sent. The core never reads keys. [checks: AC-ASE-033.1]
+constraint is applied to the second point (or to the corners) before the payload is sent. The core never reads keys. [checks: AC-PXL-033.1]
 
 ### type:ShapeConstraint — Constraint values
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 The boundary translates modifiers into the payload (`navigation-picking.md` §5). The core never reads
-keys. [checks: AC-ASE-033.1]
+keys. [checks: AC-PXL-033.1]
 
 ```rust
 pub enum ShapeConstraint { None, Square, Centred, SquareCentred }
@@ -68,11 +68,11 @@ pub enum ShapeConstraint { None, Square, Centred, SquareCentred }
 - `Square` (Shift on Rectangle, FilledRectangle): the second corner moves so that
   `|dx| = |dy| = min(|dx|, |dy|)` on the integer cell offsets, keeping the sign of each component (ADR-1246; pixel editor takes the smaller extent, and the rule before ADR-1246 took the larger).
 - `Square` on Ellipse and FilledEllipse makes a circle with the same rule.
-- Shift on Line (and on Gradient): the second point is snapped to one of five directions per quadrant by the pixel editor's thresholds (`parity-gaps/action-modifiers.md` §6, `gesture.snap_point`, ADR-1245); the rule before ADR-1245 was the nearest multiple of 45°, which pixel editor does not have. The snapped point is a cell, and the payload carries its centre.
+- Shift on Line (and on Gradient): the second point is snapped to one of five directions per quadrant by the pixel editor's thresholds (`classic-gaps/action-modifiers.md` §6, `gesture.snap_point`, ADR-1245); the rule before ADR-1245 was the nearest multiple of 45°, which pixel editor does not have. The snapped point is a cell, and the payload carries its centre.
 - `Centred` (Ctrl on Rectangle and Ellipse): the first point is the centre and the second point is a
   corner relative to it; the boundary sends the corners `c − (p2 − c)` and `p2`, where `c = p1`.
 - `SquareCentred` is the combination.
-[checks: PC-C2-37, AC-ASE-1044.1]
+[checks: PC-C2-37, AC-PXL-1044.1]
 
 `type:ShapeConstraint` is computed by the boundary and encoded as the second point of the payload; it is not a
 payload field.
@@ -96,7 +96,7 @@ libm trigonometry.
 Every outline is a sequence of **outline samples**, each a continuous position with a pressure and a time, and
 then the same centre-path rule as a stroke (stroke-model §4 step 6, with `ALG-BRESENHAM`). Each Bresenham fill-in
 cell takes the attributes of the outline sample that ends its segment, so outline elements never take attributes of
-a sample that did not produce them. The outline samples and their attributes are: [checks: PC-C2-38, AC-ASE-008.4]
+a sample that did not produce them. The outline samples and their attributes are: [checks: PC-C2-38, AC-PXL-008.4]
 
 | Outline | Outline samples (in order) | Pressure of a sample | Time of a sample |
 |---|---|---|---|
@@ -105,17 +105,17 @@ a sample that did not produce them. The outline samples and their attributes are
 | Polygon, Contour | one sample per input vertex, then the closing return to the first vertex | the vertex's own pressure | the vertex's own time; the closing return takes the first vertex's values |
 | Rectangle | the corners `k = 0..3`, then the return to corner 0 | `(p0 + p1)/2` for every sample | `t0 + floor((t1 − t0)·k/4)`; the return takes corner 0's time |
 | Ellipse | `N` samples of §3.4, `k = 0..N−1`, then the return to sample 0 | `(p0 + p1)/2` | `t0 + floor((t1 − t0)·k/N)`; the return takes sample 0's time |
-[checks: AC-ASE-010.6, AC-ASE-011.9, AC-ASE-009.2]
+[checks: AC-PXL-010.6, AC-PXL-011.9, AC-PXL-009.2]
 
 `p0`, `p1` are the pressures and `t0`, `t1` the times of the two inputs (the first and second points of the
 payload). Control points of a Curve carry no attributes that the outline uses. Mouse input has pressure 1.0, so
 the pressure rules are constant there.
 
-### 3.1 Line (REQ-ASE-008)
+### 3.1 Line (REQ-PXL-008)
 
-`centres = [cell(p0), cell(p1)]`. Consecutive connection is Bresenham. [checks: AC-ASE-008.1]
+`centres = [cell(p0), cell(p1)]`. Consecutive connection is Bresenham. [checks: AC-PXL-008.1]
 
-### 3.2 Curve (REQ-ASE-009)
+### 3.2 Curve (REQ-PXL-009)
 
 Points: `p0` start, `p1` end, and 0, 1 or 2 control points (stroke-model §3.2). With 2 points the curve is the
 line of §3.1. With 3 points it is the quadratic `B(t) = (1−t)²·p0 + 2(1−t)t·q + t²·p1`, `q = p2`. With 4
@@ -123,42 +123,42 @@ points it is the cubic `B(t) = (1−t)³·p0 + 3(1−t)²t·q1 + 3(1−t)t²·q2
 Let `L` be the length of the control polygon (sum of segment lengths). The sample count is
 `N = max(2, ceil(2·L))`, with `t_k = k / N` for `k = 0..=N`. Centres are `cell(B(t_k))`. Consecutive
 centres are connected by Bresenham. The curve is not clamped to the canvas: points outside are clipped at
-step 9. [checks: AC-ASE-009.3, AC-ASE-009.1]
+step 9. [checks: AC-PXL-009.3, AC-PXL-009.1]
 
-### 3.3 Rectangle (REQ-ASE-010)
+### 3.3 Rectangle (REQ-PXL-010)
 
 With `settings.corner_radius` not 0 and `rr > 0`, the outline is the rounded one of §4.3. With `rotation = 0` and `rr = 0`: the four corner cells in the order above, closed. With `rotation ≠ 0`: the corners
 `c + R(θ)·(corner − c)`, reduced to cells by `floor`, closed. Edges are Bresenham between consecutive
-corners. [checks: AC-ASE-010.4, AC-ASE-010.1]
+corners. [checks: AC-PXL-010.4, AC-PXL-010.1]
 
-### 3.4 Ellipse (REQ-ASE-011)
+### 3.4 Ellipse (REQ-PXL-011)
 
 Let `a = (x1 − x0)/2`, `b = (y1 − y0)/2`, centre `c`. Sample count `N = max(8, ceil(4·(a + b)))`.
 The samples are `k = 0..N−1` (N samples, none at angle 2π): `φ_k = 2π·k/N` and the point `c + R(θ)·(a·cos φ_k, b·sin φ_k)`. Its cell is `floor`.
 The sequence is closed by a return segment: the Bresenham connection of sample `N−1` to sample 0 is included. The return is not a sample; it adds no centre and takes sample 0's pressure and time, as the §3 table states. With `a = 0`
-or `b = 0` the outline collapses to a segment, which the same procedure produces. [checks: AC-ASE-011.8, AC-ASE-011.6]
+or `b = 0` the outline collapses to a segment, which the same procedure produces. [checks: AC-PXL-011.8, AC-PXL-011.6]
 
-### 3.5 Contour (REQ-ASE-012)
+### 3.5 Contour (REQ-PXL-012)
 
 The freehand samples of the payload, each reduced to its cell, then the closing connection from the last
 cell to the first. Duplicates are removed (stroke-model §4 step 6). The closing segment is the Bresenham
-line between the last and first cells. [checks: AC-ASE-012.1]
+line between the last and first cells. [checks: AC-PXL-012.1]
 
-### 3.6 Polygon (REQ-ASE-013)
+### 3.6 Polygon (REQ-PXL-013)
 
 Vertices `v_0 … v_{n−1}` with `2 ≤ n ≤ 10,000` (stroke-model §3.2). Cells `floor(v_i)`. Edges are
 Bresenham between consecutive vertices. If `closed = true`, the edge from `v_{n−1}` to `v_0` is added. If
-`closed = false`, the path is open. The polygon has no ink-dependent geometry. [checks: AC-ASE-013.4, AC-ASE-013.5]
+`closed = false`, the path is open. The polygon has no ink-dependent geometry. [checks: AC-PXL-013.4, AC-PXL-013.5]
 
 ## 4. Filled shapes
 
-Filled rectangle and filled ellipse write each cell whose centre is inside the shape; the brush is not used. [checks: AC-ASE-010.1]
+Filled rectangle and filled ellipse write each cell whose centre is inside the shape; the brush is not used. [checks: AC-PXL-010.1]
 
 - **Cell centre** of cell `(i, j)` is `(i + 0.5, j + 0.5)`.
-- **Filled rectangle (REQ-ASE-010):** unrotated, the cells with `x0 ≤ i + 0.5 ≤ x1` and
+- **Filled rectangle (REQ-PXL-010):** unrotated, the cells with `x0 ≤ i + 0.5 ≤ x1` and
   `y0 ≤ j + 0.5 ≤ y1`. Rotated, let `q = R(−θ)·(centre − c)`; the cell is inside when
   `|q.x| ≤ (x1 − x0)/2 + 1e−9` and `|q.y| ≤ (y1 − y0)/2 + 1e−9`.
-- **Filled ellipse (REQ-ASE-011):** `q = R(−θ)·(centre − c)`; inside when
+- **Filled ellipse (REQ-PXL-011):** `q = R(−θ)·(centre − c)`; inside when
   `(q.x / a)² + (q.y / b)² ≤ 1 + 1e−9` when `a > 0` and `b > 0`. The degenerate cases are decided by these
   exact rules, and no division by zero is evaluated:
   - `a = 0` and `b = 0`: inside iff `|q.x| ≤ 1e−9` and `|q.y| ≤ 1e−9`;
@@ -177,14 +177,14 @@ Filled rectangle and filled ellipse write each cell whose centre is inside the s
   applied in the order above. A cell inside several copies receives one ink application per copy, as a pixel visited twice
   by a stroke does (stroke-model §4 step 8). With `rotation = 0` and integer `axis_x2`, the cells of a copy are exactly the
   cell mirrors of the original cells (`symmetry-dynamics.md` §2.3).
-[checks: PC-C2-39, AC-ASE-010.5, AC-ASE-1440.1, AC-ASE-1440.2]
+[checks: PC-C2-39, AC-PXL-010.5, AC-PXL-1440.1, AC-PXL-1440.2]
 
 ### 4.1 Shape cells as blocks (first slice)
 
 The block restates the cell rule of §2, the corner path of §3.3 and the filled cells of §4 for an unrotated rectangle
 (rotation 0). A rotated rectangle has no cells in this slice (ledger WG-6781-C, "Remaining"), and neither has a rectangle with a non-zero `corner_radius` (§4.3); `cmd:draw.stroke` and `qry:draw.preview` refuse both with `err:draw.not_supported` before the cells are asked for (WG-6877). The row-major order of §4 is the order of `frect_rows` (`j` outer, `i` inner). The cell range of a filled
 rectangle is `floor(x0) - 1 .. floor(x1) + 1` by `floor(y0) - 1 .. floor(y1) + 1`, a superset of the cells whose centre is
-inside, and the exact test of §4 decides each cell (ledger WG-6781-C, row 26). [checks: PC-C2-40, PC-C2-41, AC-ASE-1441.1]
+inside, and the exact test of §4 decides each cell (ledger WG-6781-C, row 26). [checks: PC-C2-40, PC-C2-41, AC-PXL-1441.1]
 
 ```noema shape.slice
 def shape.cell_xy :: f64 -> f64 -> (int, int).
@@ -327,7 +327,7 @@ shape.ellipse_fill_cells(P) :=
                    f64.floor_to_i64(CX - M) - 1, f64.floor_to_i64(CX + M) + 1).
 ```
 
-The two checks of the rotation and attribute criteria (AC-ASE-010.2, AC-ASE-013.3) are definitions so that a criterion can pass them as functions:
+The two checks of the rotation and attribute criteria (AC-PXL-010.2, AC-PXL-013.3) are definitions so that a criterion can pass them as functions:
 
 ```noema shape.outline_checks
 def shape.corner_error :: stroke_input -> int -> f64.
@@ -351,9 +351,9 @@ def shape.edge_carries_next :: stroke_input -> int -> bool.
 shape.edge_carries_next(P, I) := shape.edge_carries(P, I, shape.vertex_attributes(array.at(points(P), I + 1))).
 ```
 
-### 4.2 Filled Contour and Polygon (REQ-ASE-831)
+### 4.2 Filled Contour and Polygon (REQ-PXL-831)
 
-Contour and Polygon with `settings.shape_filled = true` (the default, ADR-1182) write the interior of their path and then its outline. [checks: AC-ASE-831.4]
+Contour and Polygon with `settings.shape_filled = true` (the default, ADR-1182) write the interior of their path and then its outline. [checks: AC-PXL-831.4]
 
 - **The path.** For Polygon, the vertices `v_0 … v_{n−1}` of the payload; for Contour, the freehand samples. The path is closed by the implicit edge from the last vertex to the first, whatever the value of `closed`:
   `closed` decides only whether the outline pass draws that edge (§3.6). A path with fewer than 3 distinct snapped vertices, or whose snapped vertices are collinear, has an empty interior and is not an error
@@ -366,9 +366,9 @@ Contour and Polygon with `settings.shape_filled = true` (the default, ADR-1182) 
   interior cell in row-major order receives one `ink_apply` (`ink-modes.md` §2) with `src = colour` and `a8 = ink.effective_a8(255, ink_opacity)` (`ink-modes.md` §2.6); the brush and the dynamics are not used. (2) Outline pass: the outline of §3.5 or §3.6 runs through steps 3 to 8
   of `stroke-model.md` §4 exactly as for `shape_filled = false`, with the brush, the ink and the dynamics of the payload. A cell in the interior and on the outline therefore receives two applications, as a cell visited twice by
   a stroke does (step 8). Steps 9 and 10 apply to both passes.
-- **`shape_filled = false`.** The interior pass does not run, and the result is the outline of REQ-ASE-012 and REQ-ASE-013 unchanged (area "none" of §1.1). This form is an Eidovra addition (ADR-1182).
+- **`shape_filled = false`.** The interior pass does not run, and the result is the outline of REQ-PXL-012 and REQ-PXL-013 unchanged (area "none" of §1.1). This form is an Eidovra addition (ADR-1182).
 - **Pixel-perfect** is not offered for these tools (`pencil-eraser-spray.md` §2.2), so the outline pass is never thinned.
-[checks: PC-C2-43, AC-ASE-831.5, AC-ASE-831.6, AC-ASE-831.7, AC-ASE-831.8, AC-ASE-831.9, AC-ASE-831.10, AC-ASE-831.11, AC-ASE-831.12]
+[checks: PC-C2-43, AC-PXL-831.5, AC-PXL-831.6, AC-PXL-831.7, AC-PXL-831.8, AC-PXL-831.9, AC-PXL-831.10, AC-PXL-831.11, AC-PXL-831.12]
 
 ```noema shape.filled_path
 def shape.snap_coord :: f64 -> f64.
@@ -395,10 +395,10 @@ shape.filled_path_cells(P) :=
     ; array.concat(shape.interior_cells_all_copies(P), draw.centre_cells(P)) ).
 ```
 
-### 4.3 Rounded rectangles: corner radius (REQ-ASE-832)
+### 4.3 Rounded rectangles: corner radius (REQ-PXL-832)
 
 Rectangle and FilledRectangle read `settings.corner_radius` (`u16`, pixels, default 0). With `a = (x1 − x0)/2`, `b = (y1 − y0)/2` (the half-widths of §3.4) the **effective radius** is
-`rr = min(corner_radius, a, b)` in `f64`, so a radius that is larger than half the shorter side is the largest radius that fits, and every value is valid (no error code exists for the radius). [checks: AC-ASE-832.9, AC-ASE-832.2]
+`rr = min(corner_radius, a, b)` in `f64`, so a radius that is larger than half the shorter side is the largest radius that fits, and every value is valid (no error code exists for the radius). [checks: AC-PXL-832.9, AC-PXL-832.2]
 
 - **Radius 0 and `rr = 0`.** `rr = 0` is the unrounded rectangle: §3.3 and §4 apply unchanged, bit for bit. A radius of 0 changes nothing.
 - **The shape.** The rounded rectangle is the set of points at distance at most `rr` from the inner rectangle `[x0 + rr, x1 − rr] × [y0 + rr, y1 − rr]`, in the rectangle's own frame (centre `c`). It is rounded first and then
@@ -413,7 +413,7 @@ Rectangle and FilledRectangle read `settings.corner_radius` (`u16`, pixels, defa
 - **Interaction with rotation.** Rotation applies to the arcs and the straight edges together, and the filled test rotates the cell centre into the shape's frame, so a rounded rectangle at rotation θ equals the rounded rectangle at rotation 0 rotated by θ.
 - **Other tools.** `corner_radius` is stored for every tool and read only by Rectangle, FilledRectangle and RectangularMarquee (`colour.md` §3 rule 7); on any other tool it has no effect. The marquee has its own rule
   (`selection/shapes-and-wand.md` §2.4 and ADR-1183 item 3).
-[checks: PC-C2-45, AC-ASE-832.13, AC-ASE-832.10, AC-ASE-832.11, AC-ASE-832.12, AC-ASE-832.2]
+[checks: PC-C2-45, AC-PXL-832.13, AC-PXL-832.10, AC-PXL-832.11, AC-PXL-832.12, AC-PXL-832.2]
 
 The cell rule is defined for `rr > 0` only; `rr = 0` is the rule of §4, so the function is not reached with it. [checks: PC-C2-46]
 
@@ -455,16 +455,16 @@ shape.rounded_cell_inside(X0, X1, Y0, Y1, Theta, Radius, I, J) :=
   copies and `+rotation` for the HV copy.
 - Dynamics apply to outlines by stroke-model §4 step 4 with the velocity of the outline path. Filled shapes use
   `a8 = ink_opacity` (`ink-modes.md` §2.6; 255 at the default), and size dynamics do not change their area.
-[checks: AC-ASE-1440.3, AC-ASE-1440.4, AC-ASE-028.4]
+[checks: AC-PXL-1440.3, AC-PXL-1440.4, AC-PXL-028.4]
 
 ## 6. Acceptance criteria
 
-### REQ-ASE-008 — Line
+### REQ-PXL-008 — Line
 
 - **Statement:** The Line writes the Bresenham cells between the two input cells, with the brush, ink and colour of the payload.
 - **Priority:** must
 
-#### AC-ASE-008.1 — Line cells
+#### AC-PXL-008.1 — Line cells
 
 - **Criterion:** For 10,000 random pairs of input points in `[0, 512)²`, with a 1-pixel Round brush and Simple ink, the changed cells equal the Bresenham cells from `cell(p0)` to `cell(p1)`. Zero differences.
 - **Verification:** property
@@ -478,7 +478,7 @@ statement := all(Cells, array((range(int, 0, 511), range(int, 0, 511)), 2, 2),
 evidence := sampled(10000).
 ```
 
-#### AC-ASE-008.3 — Bresenham is direction-symmetric and golden
+#### AC-PXL-008.3 — Bresenham is direction-symmetric and golden
 
 - **Criterion:** For 10,000 random endpoint pairs in `[0, 512)²`, `bresenham(A, B)` equals `bresenham(B, A)` reversed, element for element, and equals RAS `line_pixels(A.x, A.y, B.x, B.y)` when `A ≤ B` in lexicographic order and its reverse otherwise (the line has one owner, RAS). The golden case `bresenham((0,0), (4,2))` equals `[(0,0),(1,1),(2,1),(3,2),(4,2)]`, and the slope-minus-one-half golden `bresenham((0,0), (4,−2))` equals `[(0,0),(1,−1),(2,−1),(3,−2),(4,−2)]`. Zero differences.
 - **Verification:** exhaustive
@@ -496,9 +496,9 @@ statement := all(Ends, array((range(int, 0, 511), range(int, 0, 511)), 2, 2),
 evidence := [sampled(10000), concrete, concrete].
 ```
 
-#### AC-ASE-008.2 — Shift snap
+#### AC-PXL-008.2 — Shift snap
 
-- **Criterion:** For 10,000 random second points with the Shift constraint, the snapped second point is the cell centre of `gesture.snap_point` of the cell of the first point and the cell of the second point (`parity-gaps/action-modifiers.md` §6), and the direction of the snapped segment is one of the five directions of its quadrant. Zero differences.
+- **Criterion:** For 10,000 random second points with the Shift constraint, the snapped second point is the cell centre of `gesture.snap_point` of the cell of the first point and the cell of the second point (`classic-gaps/action-modifiers.md` §6), and the direction of the snapped segment is one of the five directions of its quadrant. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
@@ -509,7 +509,7 @@ statement := all(P, stroke_input,
 evidence := sampled(gen.ShiftLineStroke(512), 10000).
 ```
 
-#### AC-ASE-008.4 — Line outline attributes
+#### AC-PXL-008.4 — Line outline attributes
 
 - **Criterion:** For every Line stroke, each outline sample has the pressure and the time of the input it comes from, as the Line row of the §3 attribute table states. Fails when an outline sample's pressure or time differs from those of its input.
 - **Verification:** property
@@ -520,12 +520,12 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Line()) => holds(ar
 evidence := universal.
 ```
 
-### REQ-ASE-009 — Curve
+### REQ-PXL-009 — Curve
 
 - **Statement:** The Curve is the quadratic or cubic Bézier of §3.2 with the sample count of §3.2.
 - **Priority:** must
 
-#### AC-ASE-009.1 — Curve samples
+#### AC-PXL-009.1 — Curve samples
 
 - **Criterion:** For 2,000 random curves with 2, 3 and 4 points, the centre cells equal the §3.2 construction, computed in `f64` with the stated formulas. Zero differences.
 - **Verification:** property
@@ -537,7 +537,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 4),
 evidence := sampled(2000).
 ```
 
-#### AC-ASE-009.2 — Curve outline attributes
+#### AC-PXL-009.2 — Curve outline attributes
 
 - **Criterion:** For 2,000 random curves with 2, 3 and 4 points and random pressures and times, the pressure and time of each outline sample equal the §3 table (`(1 − t_k)·p_start + t_k·p_end` and `t_start + floor((t_end − t_start)·k/N)`) computed in `f64` and integer arithmetic, and the control points do not affect them. Zero differences.
 - **Verification:** property
@@ -554,7 +554,7 @@ statement := all(Pts, array(stroke_sample, 2, 4),
 evidence := sampled(2000).
 ```
 
-#### AC-ASE-009.3 — Curve points outside the canvas
+#### AC-PXL-009.3 — Curve points outside the canvas
 
 - **Criterion:** For every Curve with points outside the canvas, the curve is not clamped to the canvas first, and the points outside are clipped at step 9 of stroke-model §4. Fails when the curve is clamped before clipping or the outside points are clipped at another step.
 - **Verification:** property
@@ -565,12 +565,12 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Curve() and array.a
 evidence := universal.
 ```
 
-### REQ-ASE-010 — Rectangle and filled rectangle
+### REQ-PXL-010 — Rectangle and filled rectangle
 
 - **Statement:** The Rectangle outlines and the Filled Rectangle covers the cells of §3.3 and §4.
 - **Priority:** must
 
-#### AC-ASE-010.1 — Outline and fill
+#### AC-PXL-010.1 — Outline and fill
 
 - **Criterion:** For 5,000 random rectangles (rotation 0) of size up to 256, the Rectangle's changed cells equal the four Bresenham edges of §3.3, and the FilledRectangle's changed cells equal the cells of §4. Zero differences.
 - **Verification:** property
@@ -583,7 +583,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 2),
 evidence := sampled(5000).
 ```
 
-#### AC-ASE-010.2 — Rotation
+#### AC-PXL-010.2 — Rotation
 
 - **Criterion:** For 1,000 random rectangles with rotation θ drawn from `[−π, π]` (the range of `StrokeInput.rotation`), every outline corner cell lies within 1 cell of the continuous rotated corner, and the FilledRectangle contains every cell whose centre is at least 1 unit inside the rotated boundary. Zero violations.
 - **Verification:** property
@@ -599,7 +599,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := [sampled(1000), sampled(1000)].
 ```
 
-#### AC-ASE-010.3 — Rotation comes from the tool setting
+#### AC-PXL-010.3 — Rotation comes from the tool setting
 
 - **Criterion:** For 1,000 random rectangle drags with `settings.shape_rotation = θ` (θ finite, `|θ| ≤ π`), the payload's `rotation` equals θ exactly; a non-zero `rotation` on Line returns err:draw.invalid_settings. Zero differences.
 - **Verification:** unit
@@ -613,7 +613,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := [sampled(1000), sampled(1000)].
 ```
 
-#### AC-ASE-010.4 — Rotated outline cells
+#### AC-PXL-010.4 — Rotated outline cells
 
 - **Criterion:** For every unrounded Rectangle (`corner_radius` 0, or `rr` 0) with rotation not 0, the corners are c + R(theta)(corner - c), reduced to cells by floor and closed, and the edges are the Bresenham cells between consecutive corners. Fails when a corner cell is not the floor of the rotated corner or an edge is not the Bresenham line between consecutive corners.
 - **Verification:** property
@@ -624,7 +624,7 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Rectangle() and rot
 evidence := universal.
 ```
 
-#### AC-ASE-010.5 — Rotated filled rectangle test
+#### AC-PXL-010.5 — Rotated filled rectangle test
 
 - **Criterion:** For every FilledRectangle with rotation not 0, a cell is inside when, with q = R(-theta)(centre - c), |q.x| is at most (x1 - x0)/2 + 1e-9 and |q.y| is at most (y1 - y0)/2 + 1e-9, and the filled cells are exactly the cells that pass this test. Fails when a candidate cell passes the test but is not filled, or is filled without passing it.
 - **Verification:** property
@@ -635,7 +635,7 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == FilledRectangle() a
 evidence := universal.
 ```
 
-#### AC-ASE-010.6 — Rectangle outline attributes
+#### AC-PXL-010.6 — Rectangle outline attributes
 
 - **Criterion:** For every unrotated or rounded Rectangle outline, the samples are the corners k = 0..3 and then the return to corner 0; each has pressure (p0 + p1)/2, sample k has time t0 + floor((t1 - t0)·k/4), and the return takes the time and pressure of corner 0. Fails when a sample's pressure or time differs from these values, or the sample count is not five.
 - **Verification:** property
@@ -646,12 +646,12 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Rectangle() and (ro
 evidence := universal.
 ```
 
-### REQ-ASE-011 — Ellipse and filled ellipse
+### REQ-PXL-011 — Ellipse and filled ellipse
 
 - **Statement:** The Ellipse outline and the Filled Ellipse follow §3.4 and §4.
 - **Priority:** must
 
-#### AC-ASE-011.1 — Ellipse outline
+#### AC-PXL-011.1 — Ellipse outline
 
 - **Criterion:** For 1,000 random ellipses with radii up to 128 and rotations in `[−π, π]` (the range of `StrokeInput.rotation`; `stroke-model.md` §2 rule 4), every outline cell's centre `(i + 0.5, j + 0.5)` is within 1.5 pixels of the continuous ellipse, and every continuous ellipse point lies within 1.5 pixels of the square of an outline cell. The continuous ellipse is sampled at 4,096 equal parameter steps (`shape.ell_dense`), so the distances are those of the sampled curve, whose error is far below 0.01 pixel at radii up to 128. The first direction is measured to the cell centre, which is stricter than to the cell area. Zero violations.
 - **Verification:** property
@@ -664,7 +664,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-011.2 — Filled ellipse
+#### AC-PXL-011.2 — Filled ellipse
 
 - **Criterion:** For 1,000 random filled ellipses, the changed cells equal the §4 set exactly, and the set is symmetric under the mirror of the ellipse axes when `rotation = 0`. Zero differences.
 - **Verification:** property
@@ -681,7 +681,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 2),
 evidence := [sampled(1000), sampled(1000)].
 ```
 
-#### AC-ASE-011.3 — Zero-width and zero-height ellipses
+#### AC-PXL-011.3 — Zero-width and zero-height ellipses
 
 - **Criterion:** For 1,000 random filled ellipses with `a = 0` or `b = 0` (or both), the changed cells equal the three-case set of §4 exactly, including the empty set when the centre is not on a cell-centre line. Zero differences.
 - **Verification:** exhaustive
@@ -697,7 +697,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 2),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-011.4 — Mirrored filled shapes
+#### AC-PXL-011.4 — Mirrored filled shapes
 
 - **Criterion:** For 1,000 random filled rectangles and filled ellipses (rotation in `[−π, π]`) with each of the three enabled-axis combinations H, V and HV and random integer axes, the written cells equal the union of the cells of each copy computed by §4 from the copy's centre and the rotation of `symmetry-dynamics.md` §2.6. For rotation 0 each copy's cells equal the cell mirrors of the original cells (`symmetry-dynamics.md` §2.3). The recorded number of ink applications at each cell equals the number of copies that contain it. Zero differences.
 - **Verification:** property
@@ -714,7 +714,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 2),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-011.5 — Ellipse sample sequence
+#### AC-PXL-011.5 — Ellipse sample sequence
 
 - **Criterion:** For the Ellipse with corners `(0.5, 0.5)` and `(4.5, 4.5)`, `rotation = 0`, pressures `p0 = 1.0`, `p1 = 0.5` and times `t0 = 0`, `t1 = 160` ms: `N = 16` and the sample cells in order are `(4,2) (4,3) (3,3) (3,4) (2,4) (1,4) (1,3) (0,3) (0,2) (0,1) (1,1) (1,0) (2,0) (3,0) (3,1) (4,1)`, followed by the return segment from `(4,1)` to `(4,2)`. Every sample has pressure 0.75, sample `k` has time `10·k` ms, and the return carries time 0 and pressure 0.75. The sequence `shape.ellipse_outline_samples` has 17 entries: the 16 samples `k = 0..15` and the return entry, which is sample 0 again (cell `(4,2)`, pressure 0.75, time 0). The formal statement counts those 17 entries.
 - **Verification:** exhaustive
@@ -730,11 +730,11 @@ statement := holds(array.map(shape.point_cell, shape.ellipse_outline_samples(Str
 evidence := concrete.
 ```
 
-#### AC-ASE-011.6 — Ellipse cells are the §3.4 sequence
+#### AC-PXL-011.6 — Ellipse cells are the §3.4 sequence
 
 - **Criterion:** For 1,000 random Ellipse strokes with rotations in `[−π, π]` (`stroke-model.md` §2 rule 4), the cells the stroke
   writes before clipping (`draw.slice_cells`) equal the closed outline of §3.4 (`shape.ellipse_outline`), entry for entry, and
-  the two are computed from the payload alone, so a preview and a commit of the same payload agree (INV-ASE-004). Zero differences.
+  the two are computed from the payload alone, so a preview and a commit of the same payload agree (INV-PXL-004). Zero differences.
 - **Verification:** property
 - **Class:** exact
 
@@ -745,7 +745,7 @@ statement := all(P, stroke_input,
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-011.7 — Filled ellipse cells are the §4 set, with no stamp work
+#### AC-PXL-011.7 — Filled ellipse cells are the §4 set, with no stamp work
 
 - **Criterion:** For 1,000 random FilledEllipse strokes, including the degenerate axes `a = 0` and `b = 0`, rotations in `[−π, π]`
   and the default ink, the cells the stroke writes before clipping equal `shape.ellipse_fill_cells` in row-major order, every
@@ -762,7 +762,7 @@ statement := all(P, stroke_input,
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-011.8 — Degenerate ellipse outline
+#### AC-PXL-011.8 — Degenerate ellipse outline
 
 - **Criterion:** For every Ellipse with a = 0 or b = 0, the outline collapses to a segment, and the cells written (draw.slice_cells) are the output of the same procedure as the general outline of §3.4 (shape.ellipse_outline). Fails when the degenerate outline is not a segment or the cells written differ from the output of that procedure.
 - **Verification:** unit
@@ -773,7 +773,7 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Ellipse() and (shap
 evidence := universal.
 ```
 
-#### AC-ASE-011.9 — Ellipse outline sample attributes
+#### AC-PXL-011.9 — Ellipse outline sample attributes
 
 - **Criterion:** For every Ellipse outline with N samples, sample k (k = 0..N-1) has pressure (p0 + p1)/2 and time t0 + floor((t1 - t0)·k/N), and the return entry takes the time and pressure of sample 0. Fails when a sample's pressure or time differs from these values, or the return entry differs from sample 0.
 - **Verification:** property
@@ -784,12 +784,12 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Ellipse()) => holds
 evidence := universal.
 ```
 
-### Helpers of the criteria of REQ-ASE-010 and REQ-ASE-011
+### Helpers of the criteria of REQ-PXL-010 and REQ-PXL-011
 
 The criteria above name these functions. They are definitions of this section, so that each criterion is checked by its
 definitions and not by an assumed one: `shape.fill_cells` is the cell set of the filled shape of the payload's tool (§4),
 `draw.ink_count` is the number of ink applications at a cell that §4 prescribes (one per copy that contains it), and the
-distances of AC-ASE-011.1 are measured to the sampled continuous ellipse (4,096 steps) and to the cell squares.
+distances of AC-PXL-011.1 are measured to the sampled continuous ellipse (4,096 steps) and to the cell squares.
 
 ```noema shape.criteria
 def shape.fill_cells :: stroke_input -> array((int, int)).
@@ -803,7 +803,7 @@ shape.concat_cells(Acc, Cs) := array.concat(Acc, Cs).
 def shape.fill_contains :: (int, int) -> stroke_input -> bool.
 shape.fill_contains(Cell, P) := array.any(shape.fill_cells(P), draw.same_cell(Cell)).
 
-def symmetry.mirror_fill :: stroke_input -> ase_symmetry_element -> array((int, int)).
+def symmetry.mirror_fill :: stroke_input -> pxl_symmetry_element -> array((int, int)).
 symmetry.mirror_fill(P, E) := array.map(symmetry.element_cell(E, symmetry(P)), shape.fill_cells(P)).
 
 def symmetry.cell_mirrors :: stroke_input -> array(array((int, int))).
@@ -860,12 +860,12 @@ shape.ellipse_to_cells_distance(P) :=
     array.fold(shape.dense_step(P), 0.0, array.tabulate(4096, K, K)).
 ```
 
-### REQ-ASE-012 — Contour
+### REQ-PXL-012 — Contour
 
 - **Statement:** The Contour outlines the closed freehand path by §3.5.
 - **Priority:** must
 
-#### AC-ASE-012.1 — Closed path
+#### AC-PXL-012.1 — Closed path
 
 - **Criterion:** For 1,000 random freehand inputs, the closing segment of the outline (the cells after the last freehand cell, up to and including the first cell) equals the set `bresenham(last cell, first cell)` and runs from the last cell to the first cell. Zero differences.
 - **Verification:** property
@@ -878,7 +878,7 @@ statement := all(P, stroke_input,
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-012.2 — Freehand Contour path rule
+#### AC-PXL-012.2 — Freehand Contour path rule
 
 - **Criterion:** For every freehand Contour, its path follows the Pencil path rule of stroke-model §3.2, and its outline is the samples followed by the closing segment. Fails when the Contour path differs from the Pencil path of the same input or the outline is not the samples plus the closing segment.
 - **Verification:** property
@@ -889,12 +889,12 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Contour()) => holds
 evidence := universal.
 ```
 
-### REQ-ASE-013 — Polygon
+### REQ-PXL-013 — Polygon
 
 - **Statement:** The Polygon connects its vertices by §3.6 and closes it when `closed` is true.
 - **Priority:** must
 
-#### AC-ASE-013.1 — Vertex and closing edges
+#### AC-PXL-013.1 — Vertex and closing edges
 
 - **Criterion:** For 1,000 random polygons of 2 to 100 vertices, the changed cells equal the union of Bresenham edges of §3.6 (including the closing edge if `closed`). Zero differences.
 - **Verification:** property
@@ -906,7 +906,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 100),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-013.3 — Polygon and contour outline attributes
+#### AC-PXL-013.3 — Polygon and contour outline attributes
 
 - **Criterion:** For 1,000 random polygons of 10 vertices with random pressures and times, each Bresenham fill-in cell of edge `v_i → v_{i+1}` carries the pressure and time of `v_{i+1}`, and the closing edge's cells carry the attributes of `v_0`. Zero differences.
 - **Verification:** property
@@ -921,7 +921,7 @@ statement := all(Pts, array(stroke_sample, 10, 10),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-013.2 — Vertex limit
+#### AC-PXL-013.2 — Vertex limit
 
 - **Criterion:** A polygon with 10,001 vertices returns err:draw.too_many_points; one with 1 vertex returns err:draw.invalid_settings. Zero exceptions in 100 trials each.
 - **Verification:** unit
@@ -935,7 +935,7 @@ statement := holds((F is fixture.sprite(SpriteSize(32, 32), Rgba()), P is fx.str
 evidence := [concrete, concrete].
 ```
 
-#### AC-ASE-013.4 — Polygon vertex range and cells
+#### AC-PXL-013.4 — Polygon vertex range and cells
 
 - **Criterion:** For every Polygon with 2 to 10,000 vertices, the vertices are accepted, with no error of the draw.too_many_points or draw.invalid_settings kind, and the cell of each vertex v_i is floor(v_i). Fails when a polygon in that range is refused or a vertex cell differs from floor(v_i).
 - **Verification:** unit
@@ -950,7 +950,7 @@ statement := all(Cells, array((range(int, 0, 31), range(int, 0, 31)), 2, 10000),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-013.5 — Polygon geometry is ink-independent
+#### AC-PXL-013.5 — Polygon geometry is ink-independent
 
 - **Criterion:** For every Polygon, the polygon geometry does not depend on the ink: the cells are the same for any ink value. Fails when changing the ink of the payload changes the polygon cells.
 - **Verification:** property
@@ -962,12 +962,12 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 10),
 evidence := sampled(1000).
 ```
 
-### REQ-ASE-831 — Contour and Polygon fill their interior
+### REQ-PXL-831 — Contour and Polygon fill their interior
 
-- **Statement:** With `shape_filled = true` (the default) Contour and Polygon write the even-odd interior of §4.2 and then the outline of REQ-ASE-012 and REQ-ASE-013; with `false` they write the outline only; a degenerate path has an empty interior and is not an error. Filled Contour and filled Polygon are not separate tools.
+- **Statement:** With `shape_filled = true` (the default) Contour and Polygon write the even-odd interior of §4.2 and then the outline of REQ-PXL-012 and REQ-PXL-013; with `false` they write the outline only; a degenerate path has an empty interior and is not an error. Filled Contour and filled Polygon are not separate tools.
 - **Priority:** must
 
-#### AC-ASE-831.1 — Interior and outline
+#### AC-PXL-831.1 — Interior and outline
 
 - **Criterion:** For 1,000 random Contour paths of 3 to 200 samples and 1,000 random closed and open Polygons of 3 to 100 vertices on a 256 × 256 canvas, each with `shape_filled = true`, a 1-pixel Round brush, Simple ink, no dynamics, and every combination of the symmetry axes (none, H, V, HV) with random integer axes, the set of changed cells equals the union of the interior cells of each copy (§4.2) and the outline cells of §3.5 or §3.6. Zero differences.
 - **Verification:** property
@@ -981,9 +981,9 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 3, 100),
 evidence := [sampled(1000), sampled(1000)].
 ```
 
-#### AC-ASE-831.2 — The outline form
+#### AC-PXL-831.2 — The outline form
 
-- **Criterion:** For 1,000 random Contour paths and 1,000 random Polygons with `shape_filled = false`, the changed cells equal the outline cells of REQ-ASE-012 (the freehand cells and the closing segment) and REQ-ASE-013 (the edges, with the closing edge only when `closed`), and no cell outside the outline changes. Zero differences.
+- **Criterion:** For 1,000 random Contour paths and 1,000 random Polygons with `shape_filled = false`, the changed cells equal the outline cells of REQ-PXL-012 (the freehand cells and the closing segment) and REQ-PXL-013 (the edges, with the closing edge only when `closed`), and no cell outside the outline changes. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
@@ -993,7 +993,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 3, 100),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-831.3 — Degenerate and overlapping paths
+#### AC-PXL-831.3 — Degenerate and overlapping paths
 
 - **Criterion:** A Polygon of the vertices `(0,0) (8,0) (8,8) (0,8)` traced twice (eight vertices, closed) with `shape_filled = true` has an empty interior (the outline only); a Polygon of three collinear vertices `(0,0) (4,4) (8,8)` has an empty interior and returns Ok; the closed square `(0,0) (8,0) (8,8) (0,8)` has the interior cells `(i, j)` with `0 <= i <= 7` and `0 <= j <= 7`, 64 cells; a 3-vertex Polygon `(0,0) (8,0) (0,8)` has, by the centre test, the cell `(1, 1)` and not the cell `(7, 7)`. Zero differences.
 - **Verification:** unit
@@ -1008,7 +1008,7 @@ statement := holds(array.len(shape.interior_of([(0.0, 0.0), (8.0, 0.0), (8.0, 8.
 evidence := concrete.
 ```
 
-#### AC-ASE-831.4 — Interior pass before outline pass
+#### AC-PXL-831.4 — Interior pass before outline pass
 
 - **Criterion:** For every Contour or Polygon with shape_filled true, the interior of its path is written first and then its outline, in that order. Fails when an outline pass is written before the interior pass.
 - **Verification:** unit
@@ -1019,7 +1019,7 @@ statement := all(P, stroke_input, holds(shape_filled(settings(P)) and (tool(sett
 evidence := universal.
 ```
 
-#### AC-ASE-831.5 — Degenerate paths have an empty interior and are not errors
+#### AC-PXL-831.5 — Degenerate paths have an empty interior and are not errors
 
 - **Criterion:** A path with fewer than 3 distinct snapped vertices, or whose snapped vertices are collinear, has an empty interior, and this is not an error. Fails when such a path has any interior cell or returns an error.
 - **Verification:** unit
@@ -1030,7 +1030,7 @@ statement := all(P, stroke_input, holds(array.len(shape.distinct_snapped(P)) < 3
 evidence := universal.
 ```
 
-#### AC-ASE-831.6 — Interior by even-odd rule with ADR-0480 rounding
+#### AC-PXL-831.6 — Interior by even-odd rule with ADR-0480 rounding
 
 - **Criterion:** For every filled path, a cell centre (i + 0.5, j + 0.5) of the snapped vertices, rounded as ADR-0480 gives, is in the interior when the number of edges (a, b) with (a.y > py) differing from (b.y > py) and crossing abscissa xc greater than px is odd. Fails when a cell's membership differs from this parity count.
 - **Verification:** property
@@ -1041,7 +1041,7 @@ statement := all(P, stroke_input, holds(shape.filled_path_cells(P) == shape.even
 evidence := universal.
 ```
 
-#### AC-ASE-831.7 — Interior cells count against the stamp limit
+#### AC-PXL-831.7 — Interior cells count against the stamp limit
 
 - **Criterion:** Only the interior cells inside the clip of stroke-model §4 step 9 are evaluated, and their count counts toward limit.stamp_cells_max; a count above that limit returns err:draw.work_limit_exceeded. Fails when an interior cell outside the clip is evaluated, or a count above the limit does not return err:draw.work_limit_exceeded.
 - **Verification:** unit
@@ -1055,7 +1055,7 @@ statement := all(P, stroke_input, holds(array.all(shape.interior_evaluated(P), C
 evidence := [universal, universal].
 ```
 
-#### AC-ASE-831.8 — Symmetry copies of paths
+#### AC-PXL-831.8 — Symmetry copies of paths
 
 - **Criterion:** For every Contour or Polygon with symmetry enabled, each enabled copy of symmetry-dynamics §2.2, in the order original, H, V, HV, has the mirrored vertices of the path and its own interior. Fails when a copy is missing, out of that order, or has other vertices or another interior.
 - **Verification:** property
@@ -1066,7 +1066,7 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == Contour() or tool(s
 evidence := universal.
 ```
 
-#### AC-ASE-831.9 — Interior ink applications
+#### AC-PXL-831.9 — Interior ink applications
 
 - **Criterion:** For every filled path with shape_filled true, each interior cell in row-major order per copy receives one ink_apply with src = colour and a8 = ink.effective_a8(255, ink_opacity), and the brush and the dynamics are not used. Fails when an interior cell has a different number of applications, another source or a8, or the cells are not in row-major order.
 - **Verification:** property
@@ -1077,7 +1077,7 @@ statement := all(P, stroke_input, holds(shape_filled(settings(P))) => holds(shap
 evidence := universal.
 ```
 
-#### AC-ASE-831.10 — Cells on both passes receive two applications
+#### AC-PXL-831.10 — Cells on both passes receive two applications
 
 - **Criterion:** For every filled path with shape_filled true, a cell that is in the interior and on the outline receives two ink applications, one per pass, as a cell visited twice by a stroke does (stroke-model step 8). Fails when such a cell receives a count other than two.
 - **Verification:** property
@@ -1088,7 +1088,7 @@ statement := all(P, stroke_input, holds(shape_filled(settings(P))) => holds(arra
 evidence := universal.
 ```
 
-#### AC-ASE-831.11 — Clip and commit apply to both passes
+#### AC-PXL-831.11 — Clip and commit apply to both passes
 
 - **Criterion:** For every filled path with shape_filled true, steps 9 and 10 of stroke-model §4 apply to both the interior pass and the outline pass. Fails when either pass is written without the clip or without the commit.
 - **Verification:** property
@@ -1099,7 +1099,7 @@ statement := all(P, stroke_input, holds(shape_filled(settings(P))) => holds(shap
 evidence := universal.
 ```
 
-#### AC-ASE-831.12 — Pixel-perfect is not offered for Contour and Polygon
+#### AC-PXL-831.12 — Pixel-perfect is not offered for Contour and Polygon
 
 - **Criterion:** Pixel-perfect is not offered for Contour or Polygon, so the outline pass is never thinned. Fails when the setting is offered for either tool.
 - **Verification:** unit
@@ -1110,12 +1110,12 @@ statement := holds(shape.pixel_perfect_offered(Contour()) == false and shape.pix
 evidence := concrete.
 ```
 
-### REQ-ASE-832 — Corner radius of Rectangle and FilledRectangle
+### REQ-PXL-832 — Corner radius of Rectangle and FilledRectangle
 
 - **Statement:** Rectangle and FilledRectangle with `corner_radius > 0` are the rounded rectangle of §4.3 with the effective radius `min(corner_radius, a, b)`; a radius of 0 is the unrounded rectangle bit for bit; rotation rotates the rounded shape; no radius value is an error.
 - **Priority:** must
 
-#### AC-ASE-832.1 — Filled cells
+#### AC-PXL-832.1 — Filled cells
 
 - **Criterion:** For 2,000 random FilledRectangle drags with rotation 0, sizes up to 256 and `corner_radius` in `0..=300`, the changed cells equal the cells of §4.3 (`ex² + ey² ≤ rr² + 1e−9`) when `rr > 0` and the cells of §4 when `rr = 0`, in the clip. Zero differences.
 - **Verification:** property
@@ -1127,7 +1127,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(2000).
 ```
 
-#### AC-ASE-832.2 — Radius clamp and zero radius
+#### AC-PXL-832.2 — Radius clamp and zero radius
 
 - **Criterion:** For 2,000 random rectangles, `corner_radius` at least `min(a, b)` gives the same cells as `corner_radius` equal to `ceil(min(a, b))`; `corner_radius = 0` gives the same cells as the payload built by a boundary that has no corner radius field (the cells of §3.3 and §4); and a square with `corner_radius` at least its half width, rotation 0, has the cells of the circle `(q.x² + q.y² ≤ a² + 1e−9)`. Zero differences.
 - **Verification:** property
@@ -1146,7 +1146,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := [sampled(2000), sampled(2000), sampled(2000)].
 ```
 
-#### AC-ASE-832.3 — Rotation
+#### AC-PXL-832.3 — Rotation
 
 - **Criterion:** For 1,000 random rectangles with rotation θ drawn from `[−π, π]` and `corner_radius` in `0..=64`, the FilledRectangle contains every cell whose centre has a signed distance of at most −1 to the rotated rounded boundary, contains no cell whose centre has a signed distance of at least +1, and the outline corner points of every arc lie within 1 cell of the continuous rotated arc. Zero violations.
 - **Verification:** property
@@ -1162,7 +1162,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.4 — Outline
+#### AC-PXL-832.4 — Outline
 
 - **Criterion:** For 1,000 random Rectangles with `corner_radius` in `1..=64`, every outline cell lies within 1.5 pixels of the continuous rounded boundary and every point of the continuous boundary lies within 1.5 pixels of an outline cell; the outline has `4·(Na + 1)` samples with `Na = max(2, ceil(2·rr))`, each of pressure `(p0 + p1)/2` and time `t0 + floor((t1 − t0)·m/M)`. Zero violations.
 - **Verification:** property
@@ -1179,7 +1179,7 @@ statement := all(D, array((range(int, 0, 255), range(int, 0, 255)), 2, 2),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.5 — The field belongs to three tools
+#### AC-PXL-832.5 — The field belongs to three tools
 
 - **Criterion:** For 1,000 random payloads of every stroke tool other than Rectangle and FilledRectangle, changing `settings.corner_radius` from 0 to any `u16` value does not change the result of `cmd:draw.stroke` (the same cells and the same receipt), and no `corner_radius` value returns an error code. Zero differences.
 - **Verification:** property
@@ -1195,7 +1195,7 @@ statement := all(D, (one_of(tool_id, [Line(), Curve(), Ellipse(), FilledEllipse(
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.6 — Arc limit value
+#### AC-PXL-832.6 — Arc limit value
 
 - **Criterion:** The limit limit.corner_radius_arc_min equals 2 segments, the minimum arc count used in the arc sample count of §4.3. Fails when the declared value is not 2.
 - **Verification:** unit
@@ -1206,7 +1206,7 @@ statement := holds(limit.corner_radius_arc_min == 2).
 evidence := concrete.
 ```
 
-#### AC-ASE-832.7 — Rectangle outline is closed, rotatable and rounded
+#### AC-PXL-832.7 — Rectangle outline is closed, rotatable and rounded
 
 - **Criterion:** For every Rectangle, with two opposite corners, any rotation and any corner_radius, the changed cells equal the closed outline of the rectangle, rotated and with corners rounded by corner_radius (§4.3), and no interior cell is written because the Rectangle has no area. Fails when a changed cell is off that outline or an outline cell is missing.
 - **Verification:** property
@@ -1219,7 +1219,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.8 — FilledRectangle has rounded outline and cells inside it
+#### AC-PXL-832.8 — FilledRectangle has rounded outline and cells inside it
 
 - **Criterion:** For every FilledRectangle with two corners and any corner_radius, the written cells are the closed outline rounded by corner_radius together with the cells inside it. Fails when an outline cell is missing or a cell inside the outline is not written.
 - **Verification:** property
@@ -1232,7 +1232,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.9 — Every corner_radius value is valid for Rectangle and FilledRectangle
+#### AC-PXL-832.9 — Every corner_radius value is valid for Rectangle and FilledRectangle
 
 - **Criterion:** Every u16 value of corner_radius is valid for Rectangle and FilledRectangle, with no error code for the radius; a radius larger than half the shorter side is the largest radius that fits, that is half the shorter side. Fails when a value returns an error, or a radius above half the shorter side is drawn as anything other than that half.
 - **Verification:** exhaustive
@@ -1248,7 +1248,7 @@ statement := all(R, u16,
 evidence := [exhaustive, sampled(1000)].
 ```
 
-#### AC-ASE-832.10 — Arc sample count and corner order
+#### AC-PXL-832.10 — Arc sample count and corner order
 
 - **Criterion:** For every Rectangle outline with corner_radius rr in 1 to 64, the quarter arcs about the corner centres give 4(Na + 1) samples, with Na = max(limit.corner_radius_arc_min, ceil(2 rr)), in the corner order top-left, top-right, bottom-right, bottom-left. Fails when the sample count or the corner order differs.
 - **Verification:** property
@@ -1263,7 +1263,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.11 — Rounded outline pressure and time
+#### AC-PXL-832.11 — Rounded outline pressure and time
 
 - **Criterion:** For every rounded Rectangle outline sample m of M = 4(Na + 1), the pressure is (p0 + p1)/2 and the time is t0 + floor((t1 - t0)·m/M), and the return entry takes the values of sample 0. Fails when a sample's pressure or time differs or the return entry differs from sample 0.
 - **Verification:** property
@@ -1278,7 +1278,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.12 — Rotation of a rounded rectangle
+#### AC-PXL-832.12 — Rotation of a rounded rectangle
 
 - **Criterion:** For every rounded Rectangle with rotation theta, the rotation applies to the arcs and the straight edges together, and the result equals the rr-rounded rectangle at rotation 0 rotated by theta. Fails when the rotated rounded rectangle differs from the rotated rr-rounded rectangle at rotation 0.
 - **Verification:** property
@@ -1292,7 +1292,7 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-832.13 — Rounded rectangle symmetry copies
+#### AC-PXL-832.13 — Rounded rectangle symmetry copies
 
 - **Criterion:** For every rounded Rectangle or FilledRectangle (`corner_radius` not 0 and `rr` > 0) with symmetry enabled, each enabled copy is a rounded rectangle with the same `rr`, the rotation of symmetry-dynamics §2.6 and the mirrored centre. Fails when a copy has another `rr`, rotation or centre than these.
 - **Verification:** property
@@ -1306,12 +1306,12 @@ statement := all(D, (array((range(int, 0, 255), range(int, 0, 255)), 2, 2), rang
 evidence := sampled(1000).
 ```
 
-### REQ-ASE-1440 — Filled shapes write one ink application per cell at a8 = ink_opacity in row-major order and ignore dynamics
+### REQ-PXL-1440 — Filled shapes write one ink application per cell at a8 = ink_opacity in row-major order and ignore dynamics
 
 - **Statement:** Filled shapes write one ink application per cell at a8 = ink_opacity in row-major order and ignore dynamics.
 - **Priority:** must
 
-#### AC-ASE-1440.1 — Filled cell ink applications
+#### AC-PXL-1440.1 — Filled cell ink applications
 
 - **Criterion:** For every filled rectangle or filled ellipse stroke, each filled cell gets one ink_apply with src = colour and a8 = ink.effective_a8(255, ink_opacity), in row-major order (j outer, i inner). Fails when a cell gets another source, a8, count or order.
 - **Verification:** property
@@ -1324,7 +1324,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 2),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-1440.2 — Dynamics do not change filled cells
+#### AC-PXL-1440.2 — Dynamics do not change filled cells
 
 - **Criterion:** For every filled rectangle or filled ellipse drawn with dynamics configured, the dynamics do not apply to the filled cells, so the changed cells equal those of the same shape without dynamics. Fails when the filled cell set changes under any dynamics setting.
 - **Verification:** property
@@ -1337,7 +1337,7 @@ statement := all(Cells, array((range(int, 0, 255), range(int, 0, 255)), 2, 2),
 evidence := sampled(1000).
 ```
 
-#### AC-ASE-1440.3 — Dynamics on outlines
+#### AC-PXL-1440.3 — Dynamics on outlines
 
 - **Criterion:** For every outline drawn with dynamics, the dynamics are evaluated by stroke-model §4 step 4 along the outline path, with the velocity of the outline path. Fails when an outline sample's dynamic value differs from the value step 4 gives on the outline path.
 - **Verification:** property
@@ -1348,7 +1348,7 @@ statement := all(P, stroke_input, holds(shape.has_dynamics(P) and shape.is_outli
 evidence := universal.
 ```
 
-#### AC-ASE-1440.4 — Filled shapes: a8 and area under dynamics
+#### AC-PXL-1440.4 — Filled shapes: a8 and area under dynamics
 
 - **Criterion:** For every filled rectangle or filled ellipse drawn with any dynamics and ink_opacity, a8 = ink_opacity (255 at the default) and the size dynamics do not change the filled area. Fails when a8 differs from ink_opacity or the filled area differs from the area without dynamics.
 - **Verification:** property
@@ -1359,12 +1359,12 @@ statement := all(P, stroke_input, holds(tool(settings(P)) == FilledRectangle() o
 evidence := universal.
 ```
 
-### REQ-ASE-1441 — Rotated and rounded rectangles are refused in this slice
+### REQ-PXL-1441 — Rotated and rounded rectangles are refused in this slice
 
 - **Statement:** Rotated and rounded rectangles are refused in this slice.
 - **Priority:** must
 
-#### AC-ASE-1441.1 — Refusal before any cell is asked for
+#### AC-PXL-1441.1 — Refusal before any cell is asked for
 
 - **Criterion:** For every Rectangle with rotation not 0 or corner_radius not 0 passed to cmd:draw.stroke or qry:draw.preview in this slice, the result is err:draw.not_supported and no cell is asked for. Fails when either call returns another result or asks for a cell.
 - **Verification:** unit
@@ -1381,74 +1381,74 @@ evidence := sampled(1000).
 
 ## 7. Testing requirements
 
-### TEST-ASE-036 — Verification of AC-ASE-008.1, AC-ASE-008.3
+### TEST-PXL-036 — Verification of AC-PXL-008.1, AC-PXL-008.3
 
-- **Verifies:** AC-ASE-008.1, AC-ASE-008.3, AC-ASE-008.4
+- **Verifies:** AC-PXL-008.1, AC-PXL-008.3, AC-PXL-008.4
 - **Method:** property test; exhaustive golden check of ALG-BRESENHAM (the RAS `line_pixels` wrapper of `stroke-model.md` §4 step 6) against RAS.
 
-### TEST-ASE-037 — Verification of AC-ASE-008.2
+### TEST-PXL-037 — Verification of AC-PXL-008.2
 
-- **Verifies:** AC-ASE-008.2
+- **Verifies:** AC-PXL-008.2
 - **Method:** property test with tolerance.
 
-### TEST-ASE-038 — Verification of AC-ASE-009.1, AC-ASE-009.2
+### TEST-PXL-038 — Verification of AC-PXL-009.1, AC-PXL-009.2
 
-- **Verifies:** AC-ASE-009.1, AC-ASE-009.2, AC-ASE-009.3
+- **Verifies:** AC-PXL-009.1, AC-PXL-009.2, AC-PXL-009.3
 - **Method:** exhaustive reference comparison; property test of outline attributes.
 
-### TEST-ASE-039 — Verification of AC-ASE-010.1
+### TEST-PXL-039 — Verification of AC-PXL-010.1
 
-- **Verifies:** AC-ASE-010.1, AC-ASE-010.6
+- **Verifies:** AC-PXL-010.1, AC-PXL-010.6
 - **Method:** exhaustive comparison.
 
-### TEST-ASE-040 — Verification of AC-ASE-010.2, AC-ASE-010.3
+### TEST-PXL-040 — Verification of AC-PXL-010.2, AC-PXL-010.3
 
-- **Verifies:** AC-ASE-010.2, AC-ASE-010.3, AC-ASE-010.4, AC-ASE-010.5
+- **Verifies:** AC-PXL-010.2, AC-PXL-010.3, AC-PXL-010.4, AC-PXL-010.5
 - **Method:** property test with tolerance; unit test of the rotation field.
 
-### TEST-ASE-041 — Verification of AC-ASE-011.1
+### TEST-PXL-041 — Verification of AC-PXL-011.1
 
-- **Verifies:** AC-ASE-011.1, AC-ASE-011.9
+- **Verifies:** AC-PXL-011.1, AC-PXL-011.9
 - **Method:** property test with tolerance.
 
-### TEST-ASE-042 — Verification of AC-ASE-011.2, AC-ASE-011.3, AC-ASE-011.4, AC-ASE-011.5
+### TEST-PXL-042 — Verification of AC-PXL-011.2, AC-PXL-011.3, AC-PXL-011.4, AC-PXL-011.5
 
-- **Verifies:** AC-ASE-011.2, AC-ASE-011.3, AC-ASE-011.4, AC-ASE-011.5, AC-ASE-011.8
+- **Verifies:** AC-PXL-011.2, AC-PXL-011.3, AC-PXL-011.4, AC-PXL-011.5, AC-PXL-011.8
 - **Method:** exhaustive comparison, including the degenerate axes; property test of the mirrored copies of filled shapes with an ink-application trace.
 
-### TEST-ASE-1311 — Verification of AC-ASE-011.6, AC-ASE-011.7
+### TEST-PXL-1311 — Verification of AC-PXL-011.6, AC-PXL-011.7
 
-- **Verifies:** AC-ASE-011.6, AC-ASE-011.7
-- **Method:** property test with fixed seeds, run on the stacked change; the preview and the commit of each payload are compared with INV-ASE-004.
+- **Verifies:** AC-PXL-011.6, AC-PXL-011.7
+- **Method:** property test with fixed seeds, run on the stacked change; the preview and the commit of each payload are compared with INV-PXL-004.
 
-### TEST-ASE-043 — Verification of AC-ASE-012.1
+### TEST-PXL-043 — Verification of AC-PXL-012.1
 
-- **Verifies:** AC-ASE-012.1, AC-ASE-012.2
+- **Verifies:** AC-PXL-012.1, AC-PXL-012.2
 - **Method:** property test.
 
-### TEST-ASE-044 — Verification of AC-ASE-013.1, AC-ASE-013.2, AC-ASE-013.3
+### TEST-PXL-044 — Verification of AC-PXL-013.1, AC-PXL-013.2, AC-PXL-013.3
 
-- **Verifies:** AC-ASE-013.1, AC-ASE-013.2, AC-ASE-013.3, AC-ASE-013.4, AC-ASE-013.5
+- **Verifies:** AC-PXL-013.1, AC-PXL-013.2, AC-PXL-013.3, AC-PXL-013.4, AC-PXL-013.5
 - **Method:** property and unit tests.
 
-### TEST-ASE-831 — Verification of AC-ASE-831.1, AC-ASE-831.2, AC-ASE-831.3
+### TEST-PXL-831 — Verification of AC-PXL-831.1, AC-PXL-831.2, AC-PXL-831.3
 
-- **Verifies:** AC-ASE-831.1, AC-ASE-831.2, AC-ASE-831.3, AC-ASE-831.4, AC-ASE-831.5, AC-ASE-831.6, AC-ASE-831.7, AC-ASE-831.8, AC-ASE-831.9, AC-ASE-831.10, AC-ASE-831.11, AC-ASE-831.12
+- **Verifies:** AC-PXL-831.1, AC-PXL-831.2, AC-PXL-831.3, AC-PXL-831.4, AC-PXL-831.5, AC-PXL-831.6, AC-PXL-831.7, AC-PXL-831.8, AC-PXL-831.9, AC-PXL-831.10, AC-PXL-831.11, AC-PXL-831.12
 - **Method:** property tests against a reference even-odd scan (the per-cell test), including symmetry copies; unit cases with their expected sets written in the test.
 
-### TEST-ASE-832 — Verification of AC-ASE-832.1, AC-ASE-832.2, AC-ASE-832.3, AC-ASE-832.4, AC-ASE-832.5
+### TEST-PXL-832 — Verification of AC-PXL-832.1, AC-PXL-832.2, AC-PXL-832.3, AC-PXL-832.4, AC-PXL-832.5
 
-- **Verifies:** AC-ASE-832.1, AC-ASE-832.2, AC-ASE-832.3, AC-ASE-832.4, AC-ASE-832.5, AC-ASE-832.6, AC-ASE-832.7, AC-ASE-832.8, AC-ASE-832.9, AC-ASE-832.10, AC-ASE-832.11, AC-ASE-832.12, AC-ASE-832.13
+- **Verifies:** AC-PXL-832.1, AC-PXL-832.2, AC-PXL-832.3, AC-PXL-832.4, AC-PXL-832.5, AC-PXL-832.6, AC-PXL-832.7, AC-PXL-832.8, AC-PXL-832.9, AC-PXL-832.10, AC-PXL-832.11, AC-PXL-832.12, AC-PXL-832.13
 - **Method:** exhaustive comparison of the cell rule over small rectangles and radii; property tests with tolerance for rotation and the outline; the radius-ignored property over the other tools.
 
-### TEST-ASE-1440 — Verification of AC-ASE-1440.1 to AC-ASE-1440.4
+### TEST-PXL-1440 — Verification of AC-PXL-1440.1 to AC-PXL-1440.4
 
-- **Verifies:** AC-ASE-1440.1, AC-ASE-1440.2, AC-ASE-1440.3, AC-ASE-1440.4
+- **Verifies:** AC-PXL-1440.1, AC-PXL-1440.2, AC-PXL-1440.3, AC-PXL-1440.4
 - **Method:** property test of the filled cell sets and of the ink applications with a trace; property test of the outline dynamics against stroke-model step 4.
 
-### TEST-ASE-1441 — Verification of AC-ASE-1441.1
+### TEST-PXL-1441 — Verification of AC-PXL-1441.1
 
-- **Verifies:** AC-ASE-1441.1
+- **Verifies:** AC-PXL-1441.1
 - **Method:** unit test of the refusal of both commands with a counter of the cells asked for.
 
 ## Generated cases of the criteria
@@ -1457,7 +1457,7 @@ The record types below are the cases that the generators of this file's criteria
 
 ### The Shift snap as a definition
 
-The snap of §1.2 as a definition: the second point is the cell centre of the snapped cell of `parity-gaps/action-modifiers.md` §6; the other fields of the sample are those of the second point.
+The snap of §1.2 as a definition: the second point is the cell centre of the snapped cell of `classic-gaps/action-modifiers.md` §6; the other fields of the sample are those of the second point.
 
 ```noema shape.snap
 def shape.shift_snap :: stroke_sample -> stroke_sample -> stroke_sample.
@@ -1467,14 +1467,14 @@ shape.shift_snap(A, B) :=
     StrokeSample(f64.of_int(x(P)) + 0.5, f64.of_int(y(P)) + 0.5, pressure(B), phase(B), tilt(B), eraser(B), t_us(B)).
 ```
 
-### type:AseEndpointPair
+### type:PxlEndpointPair
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 Two raster cells `(a_x, a_y)` and `(b_x, b_y)`, the end points of a Bresenham line.
 
 ```rust
-pub struct AseEndpointPair {
+pub struct PxlEndpointPair {
     pub a_x: i32,
     pub a_y: i32,
     pub b_x: i32,
@@ -1482,14 +1482,14 @@ pub struct AseEndpointPair {
 }
 ```
 
-### type:AseRectangleDrag
+### type:PxlRectangleDrag
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 A rectangle drag: the payload that the boundary builds from the corners and the session rotation.
 
 ```rust
-pub struct AseRectangleDrag {
+pub struct PxlRectangleDrag {
     pub payload: StrokeInput,
 }
 ```

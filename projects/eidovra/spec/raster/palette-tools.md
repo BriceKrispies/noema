@@ -125,7 +125,7 @@ pub struct ComplianceRules {
 }
 ```
 
-The rules are stored with the sprite as its palette policy (`Sprite.palette_policy: Option<ComplianceRules>`, request to ASE, row 11); an export profile can require a clean `qry:palette.compliance` (`export/` request row 12).
+The rules are stored with the sprite as its palette policy (`Sprite.palette_policy: Option<ComplianceRules>`, request to PXL, row 11); an export profile can require a clean `qry:palette.compliance` (`export/` request row 12).
 
 ### type:CycleRange
 
@@ -168,7 +168,7 @@ pub struct CycleName(pub SmolStr);   // 1..=64 Unicode scalar values, no control
 pub struct CycleId(pub u32);   // sprite-local counter, never reused
 ```
 
-Stored as `Sprite.cycles: Vec<CycleRange>` (request to ASE, row 11), ascending by `id`; ranges must not overlap (`err:palette.cycle_overlap`). Cycling applies only to Indexed sprites (`err:palette.cycle_needs_indexed`) and never changes a pixel index or a palette entry: it changes which entry is shown for an index at a time.
+Stored as `Sprite.cycles: Vec<CycleRange>` (request to PXL, row 11), ascending by `id`; ranges must not overlap (`err:palette.cycle_overlap`). Cycling applies only to Indexed sprites (`err:palette.cycle_needs_indexed`) and never changes a pixel index or a palette entry: it changes which entry is shown for an index at a time.
 
 ## 4. Rules
 

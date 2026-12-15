@@ -28,12 +28,12 @@ the note of [menus-file-edit-view-image-layer-select.md](menus-file-edit-view-im
 | `ui:menu.animation.stop` | Stop | `cmd:anim.stop` | — | `clip_selected` | — | Stops playback and returns to the start. |
 | `ui:menu.animation.step_forward` | Step forward | `cmd:anim.step { direction: forward }` | `.` | `clip_selected` | — | Moves the playhead to the next key. |
 | `ui:menu.animation.step_back` | Step back | `cmd:anim.step { direction: back }` | `,` | `clip_selected` | — | Moves the playhead to the previous key. |
-| `ui:menu.animation.first_in_tag` | Jump to first frame in tag | `cmd:frame.seek` (frame of `frame.go_target(FirstInTag)`) | — | `sprite_active` | — | Shows the first frame of the tag that contains the current frame (REQ-ASE-1071). |
-| `ui:menu.animation.last_in_tag` | Jump to last frame in tag | `cmd:frame.seek` (frame of `frame.go_target(LastInTag)`) | — | `sprite_active` | — | Shows the last frame of the tag that contains the current frame (REQ-ASE-1071). |
-| `ui:menu.animation.go_to_frame` | Go to frame… | `cmd:frame.seek` (form: number or tag name) | `Alt+G` | `sprite_active` | — | Shows a frame by number or tag name (REQ-ASE-1071). With a sprite active, `,` and `.` go to the previous and next frame with the same tag (the sprite timeline context; the clip step keys above apply with a clip selected). |
-| `ui:menu.animation.play_once` | Play once | `ui.playback_option { option: play_once, value: toggle }` | — | `sprite_active` | — | Toggles the pixel editor play-once option (REQ-ASE-1081). |
-| `ui:menu.animation.play_all` | Play all frames (ignore tags) | `ui.playback_option { option: play_all, value: toggle }` | — | `sprite_active` | — | Toggles the play-all option (REQ-ASE-1081). |
-| `ui:menu.animation.play_subtags` | Play subtags and repetitions | `ui.playback_option { option: play_subtags, value: toggle }` | — | `sprite_active` | — | Toggles the play-subtags option (REQ-ASE-1081). |
+| `ui:menu.animation.first_in_tag` | Jump to first frame in tag | `cmd:frame.seek` (frame of `frame.go_target(FirstInTag)`) | — | `sprite_active` | — | Shows the first frame of the tag that contains the current frame (REQ-PXL-1071). |
+| `ui:menu.animation.last_in_tag` | Jump to last frame in tag | `cmd:frame.seek` (frame of `frame.go_target(LastInTag)`) | — | `sprite_active` | — | Shows the last frame of the tag that contains the current frame (REQ-PXL-1071). |
+| `ui:menu.animation.go_to_frame` | Go to frame… | `cmd:frame.seek` (form: number or tag name) | `Alt+G` | `sprite_active` | — | Shows a frame by number or tag name (REQ-PXL-1071). With a sprite active, `,` and `.` go to the previous and next frame with the same tag (the sprite timeline context; the clip step keys above apply with a clip selected). |
+| `ui:menu.animation.play_once` | Play once | `ui.playback_option { option: play_once, value: toggle }` | — | `sprite_active` | — | Toggles the pixel editor play-once option (REQ-PXL-1081). |
+| `ui:menu.animation.play_all` | Play all frames (ignore tags) | `ui.playback_option { option: play_all, value: toggle }` | — | `sprite_active` | — | Toggles the play-all option (REQ-PXL-1081). |
+| `ui:menu.animation.play_subtags` | Play subtags and repetitions | `ui.playback_option { option: play_subtags, value: toggle }` | — | `sprite_active` | — | Toggles the play-subtags option (REQ-PXL-1081). |
 | `ui:menu.animation.speed` | Playback speed… | `cmd:anim.set_speed` (form) | — | `clip_selected` | — | Sets the playback speed multiplier. |
 | `ui:menu.animation.bake` | Bake animation… | `cmd:anim.bake` (form) | — | `clip_selected` | — | Samples the clip into keys at a rate within a tolerance. |
 | `ui:menu.animation.sep_4` | — | — | — | — | — | Separator. |

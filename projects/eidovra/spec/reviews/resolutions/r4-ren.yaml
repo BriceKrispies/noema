@@ -41,7 +41,7 @@
 
 - id: DEF-REN-R3-847
   status: resolved
-  resolution_evidence: "New rendering/camera.md section 5.4 (sprite contract, both source kinds): (1) the sprite canvas width and height equal Camera.view_width and view_height, else err:render.invalid_view reason sprite_size; (2) the sprite has every frame of frame_range, else err:render.invalid_view reason frames_missing; (3) the sprite holds at least one ASE image layer with the derived flag (REQ-ASE-213), else err:render.sprite_layer_missing. A scene render writes to the sprite exactly as an asset render. Matching AC-REN-053.2 added to camera.md section 7 (four refusal and acceptance cases for each source kind). New error row err:render.sprite_layer_missing in rendering/commands.md section 4, and cmd:render.binding_create errors list it. RenderBindingValue comment in commands.md section 1 cites section 5.4. The derived-flag creation is ASE's: DEF-ASE-R4-421."
+  resolution_evidence: "New rendering/camera.md section 5.4 (sprite contract, both source kinds): (1) the sprite canvas width and height equal Camera.view_width and view_height, else err:render.invalid_view reason sprite_size; (2) the sprite has every frame of frame_range, else err:render.invalid_view reason frames_missing; (3) the sprite holds at least one PXL image layer with the derived flag (REQ-PXL-213), else err:render.sprite_layer_missing. A scene render writes to the sprite exactly as an asset render. Matching AC-REN-053.2 added to camera.md section 7 (four refusal and acceptance cases for each source kind). New error row err:render.sprite_layer_missing in rendering/commands.md section 4, and cmd:render.binding_create errors list it. RenderBindingValue comment in commands.md section 1 cites section 5.4. The derived-flag creation is PXL's: DEF-PXL-R4-421."
   resolved_by: conv-r4-ren
   reviewed_by: confirm-r4-ren
 
@@ -53,11 +53,11 @@
 
 # New deficiencies raised by this round for other areas (identifiers.md section 7).
 
-- id: DEF-ASE-R4-421
-  documents: [rendering/camera.md, rendering/_interfaces.md, editor/pixel-editor/selection/state.md]
-  description: The render binding of REN needs a sprite that holds an image layer with the derived flag (REQ-ASE-213), and REN writes the request hash of each frame into that layer. ASE refers to the derived flag and to derived layers of a bound sprite (REQ-ASE-213, ADR-0486), but defines neither how a layer becomes derived nor a command that creates one, and REN's binding_create cannot be satisfied without it.
+- id: DEF-PXL-R4-421
+  documents: [rendering/camera.md, rendering/_interfaces.md, editor/pixel/selection/state.md]
+  description: The render binding of REN needs a sprite that holds an image layer with the derived flag (REQ-PXL-213), and REN writes the request hash of each frame into that layer. PXL refers to the derived flag and to derived layers of a bound sprite (REQ-PXL-213, ADR-0486), but defines neither how a layer becomes derived nor a command that creates one, and REN's binding_create cannot be satisfied without it.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Define how an image layer of a sprite is made derived (its flag, the command or the binding-time creation that sets it, its name and its cels per frame) and its error codes, with an AC that a binding on a sprite with no derived layer is refused by render.binding_create with err:render.sprite_layer_missing and that the command creates the layer for a sprite that has none.
   raised_by: conv-r4-ren
   status: open

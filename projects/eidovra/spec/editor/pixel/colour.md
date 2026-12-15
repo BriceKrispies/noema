@@ -1,6 +1,6 @@
 # Colour state, tool settings and colour sampling
 
-Owner: ASE (Part A). Namespaces `color`, `tool`. The types here are session state (contracts.md
+Owner: PXL (Part A). Namespaces `color`, `tool`. The types here are session state (contracts.md
 §3): they are never persisted in a document, and changing them is not an undoable command.
 Persisted preferences (last used tool settings) are owned by PER and UI. [checks: PC-C1-1, PC-C1-2]
 
@@ -8,15 +8,15 @@ Persisted preferences (last used tool settings) are owned by PER and UI. [checks
 
 | Kind | Identifier | Purpose |
 |---|---|---|
-| Requirement | REQ-ASE-035 | Foreground and background colour |
-| Requirement | REQ-ASE-036 | Colour sampling (eyedropper query) and assignment |
-| Requirement | REQ-ASE-037 | Tool settings: storage, validation, defaults |
-| Requirement | REQ-ASE-051 | Boundary conversion of session colours to the sprite mode |
+| Requirement | REQ-PXL-035 | Foreground and background colour |
+| Requirement | REQ-PXL-036 | Colour sampling (eyedropper query) and assignment |
+| Requirement | REQ-PXL-037 | Tool settings: storage, validation, defaults |
+| Requirement | REQ-PXL-051 | Boundary conversion of session colours to the sprite mode |
 | Command | cmd:color.set_foreground | Set the foreground colour |
 | Command | cmd:color.set_background | Set the background colour |
 | Command | cmd:color.swap | Swap foreground and background |
 | Command | cmd:color.reset | Reset to the default black and white |
-| Command | cmd:color.pick | Sample a pixel by the pick mode and the sample source, and assign it (`parity-gaps/tool-options.md`) |
+| Command | cmd:color.pick | Sample a pixel by the pick mode and the sample source, and assign it (`classic-gaps/tool-options.md`) |
 | Command | cmd:tool.set_drop | Set the session selection drop mode (`selection/drop-and-modifiers.md`) |
 | Command | cmd:tool.select | Make a tool the active tool |
 | Command | cmd:tool.set_settings | Replace the settings of one tool |
@@ -25,17 +25,17 @@ Persisted preferences (last used tool settings) are owned by PER and UI. [checks
 | Query | qry:tool.state | Read the tool state (active tool, previous tool, symmetry) |
 | Query | qry:color.sample | Read the colour of a pixel |
 | Query | qry:tool.list | Read all tool settings |
-| Invariant | INV-ASE-006 | Colour values always match their mode |
+| Invariant | INV-PXL-006 | Colour values always match their mode |
 
 ## 2. Colour types
 
 The colour value of every drawing command is RAS's `type:PixelValue` (`raster/pixel-buffer.md`,
-the enum of `Rgba(Rgba8)`, `Gray(Gray8)`, `Indexed(PaletteIndex)`). ASE does not define a second
+the enum of `Rgba(Rgba8)`, `Gray(Gray8)`, `Indexed(PaletteIndex)`). PXL does not define a second
 colour value type. The variant must match the mode of the target sprite (ADR-0453).
 
 ### type:ColorState
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 The session foreground and background colours.
 
@@ -43,14 +43,14 @@ The session foreground and background colours.
 pub struct ColorState {
     pub foreground: PixelValue,
     pub background: PixelValue,
-    pub foreground_model: ColourModel,   // parity-gaps/tool-options.md §2; Rgb unless the last change was cmd:color.pick in HSV or HSL
+    pub foreground_model: ColourModel,   // classic-gaps/tool-options.md §2; Rgb unless the last change was cmd:color.pick in HSV or HSL
     pub background_model: ColourModel,
 }
 ```
 
 ### type:SampleSource
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 Where a sample or a paint bucket fill reads its pixels from.
 
@@ -65,7 +65,7 @@ pub enum SampleSource {
 
 ### type:ToolSettings
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 The settings snapshot of one tool. `SessionState` (ARCH) holds
 `tool_settings: OrdMap<ToolId, ToolSettings>` with one entry for every `ToolId`. A stroke copies
@@ -88,22 +88,22 @@ pub struct ToolSettings {
     pub shape_filled: bool,              // Contour and Polygon only: true also fills the interior (shapes.md §4.2, ADR-1182)
     pub corner_radius: u16,              // pixels; Rectangle, FilledRectangle and RectangularMarquee only (shapes.md §4.3, ADR-1183)
     pub text: TextSettings,              // Text only (tools/text-tool.md §2)
-    pub pick_mode: PickMode,             // Eyedropper only (parity-gaps/tool-options.md §2)
+    pub pick_mode: PickMode,             // Eyedropper only (classic-gaps/tool-options.md §2)
     pub pick_source: PickSource,         // Eyedropper only
     pub move_auto_select: bool,          // Move only
     pub fill_connectivity: Connectivity, // PaintBucket only
     pub fill_stop_at_grid: bool,         // PaintBucket only
     pub gradient_dither: GradientDither, // Gradient only
-    pub ink_opacity: u8,                 // the Opacity field of the context bar, 0..=255 (tools/ink-modes.md §2.6, REQ-ASE-1100); the tools that use an ink
+    pub ink_opacity: u8,                 // the Opacity field of the context bar, 0..=255 (tools/ink-modes.md §2.6, REQ-PXL-1100); the tools that use an ink
 }
 ```
 
 ### type:ToolState
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 Symmetry is not in `ToolSettings`: it is one session value in `ToolState` (ADR-0472), so switching tools does not
-change the mirror axes. The selection drop mode (Opaque or Transparent and the transparent colour) is a session value too (`drop`): the pixel editor selection tools and the Move tool share one setting, so it is not a field of one tool's entry. [checks: PC-C1-3, AC-ASE-038.2]
+change the mirror axes. The selection drop mode (Opaque or Transparent and the transparent colour) is a session value too (`drop`): the pixel editor selection tools and the Move tool share one setting, so it is not a field of one tool's entry. [checks: PC-C1-3, AC-PXL-038.2]
 
 ```rust
 pub struct ToolState {
@@ -111,8 +111,8 @@ pub struct ToolState {
     pub previous: Option<ToolId>,        // set only by a temporary switch (navigation-picking.md §5.2)
     pub symmetry: SymmetrySettings,      // symmetry-dynamics.md §2; one value for the session
     pub drop: SelectionDrop,             // selection/drop-and-modifiers.md §2; one value for the session, like symmetry
-    pub show: ShowOptions,               // parity-gaps/view.md §3.3: the View > Show toggles (REQ-ASE-877); one value for the session
-    pub brush_session: BrushSession,     // parity-gaps/brush-slots.md §2: the brush transform and the brush slots (REQ-ASE-872, REQ-ASE-873); session only
+    pub show: ShowOptions,               // classic-gaps/view.md §3.3: the View > Show toggles (REQ-PXL-877); one value for the session
+    pub brush_session: BrushSession,     // classic-gaps/brush-slots.md §2: the brush transform and the brush slots (REQ-PXL-872, REQ-PXL-873); session only
 }
 ```
 
@@ -120,7 +120,7 @@ pub struct ToolState {
 this part defines the two types it holds (`_interfaces.md`).
 
 Validation (`err:tool.setting_out_of_range`, `err:tool.invalid_combination`), applied by
-`cmd:tool.set_settings` and re-applied by every drawing command: [checks: AC-ASE-037.4]
+`cmd:tool.set_settings` and re-applied by every drawing command: [checks: AC-PXL-037.4]
 
 1. `tool` equals the key under which the settings are stored.
 2. `pixel_perfect` is `true` only for Pencil and Eraser; otherwise err:tool.invalid_combination.
@@ -131,11 +131,11 @@ Validation (`err:tool.setting_out_of_range`, `err:tool.invalid_combination`), ap
 5. `brush` passes `brushes.md` §2 validation.
 6. `dynamics` passes `symmetry-dynamics.md` validation; `shape_rotation` is finite and `|θ| ≤ π`, else
    err:tool.setting_out_of_range.
-7. The six option fields before `ink_opacity` (`pick_mode`, `pick_source`, `move_auto_select`, `fill_connectivity`, `fill_stop_at_grid`, `gradient_dither`) and `ink_opacity` itself (a `u8`, every value valid) have finite types and no validation rule; their meaning is in `parity-gaps/tool-options.md`.
+7. The six option fields before `ink_opacity` (`pick_mode`, `pick_source`, `move_auto_select`, `fill_connectivity`, `fill_stop_at_grid`, `gradient_dither`) and `ink_opacity` itself (a `u8`, every value valid) have finite types and no validation rule; their meaning is in `classic-gaps/tool-options.md`.
 8. Fields that a tool does not use keep their stored value. Rule 2 is the only rule that depends on the tool; every other rule is a range or shape rule on the field itself and is applied to a field whether or not the tool uses it (ADR-1643 item 1), so an unused `spray_density` outside `1..=100`, an unused non-finite `shape_rotation` and an unused `text` outside its ranges are refused with `err:tool.setting_out_of_range`. `shape_rotation` is stored for every tool and read only by the four rectangle and ellipse tools.
-   `shape_filled` is read only by Contour and Polygon, `corner_radius` only by Rectangle, FilledRectangle and RectangularMarquee, and `text` only by Text; each is stored for every tool. `corner_radius` is a `u16` and every value is valid (the effective radius is clamped by the shape, `shapes.md` §4.3). [checks: AC-ASE-037.6]
+   `shape_filled` is read only by Contour and Polygon, `corner_radius` only by Rectangle, FilledRectangle and RectangularMarquee, and `text` only by Text; each is stored for every tool. `corner_radius` is a `u16` and every value is valid (the effective radius is clamped by the shape, `shapes.md` §4.3). [checks: AC-PXL-037.6]
 8. `text` passes the ranges of `tools/text-tool.md` §2.2 (size, stroke width, fill or stroke on), else err:tool.setting_out_of_range; a `FontRef` that names no font is not a setting error and is refused by `cmd:draw.text` (err:draw.font_unavailable).
-[checks: PC-C1-4, PC-C1-5, PC-C1-6, AC-ASE-037.5, AC-ASE-037.7, AC-ASE-037.8]
+[checks: PC-C1-4, PC-C1-5, PC-C1-6, AC-PXL-037.5, AC-PXL-037.7, AC-PXL-037.8]
 
 ## 4. Defaults
 
@@ -169,14 +169,14 @@ Validation (`err:tool.setting_out_of_range`, `err:tool.invalid_combination`), ap
 | `ToolState.active` | `Pencil` |
 | `ToolState.previous` | `None` |
 | `ToolState.symmetry` | all four toggles off (the two axes and the two diagonals), both axes `None` (`symmetry-dynamics.md` §2) |
-| `ToolState.show` | `ShowOptions` of `parity-gaps/view.md` §3.3: extras on, layer edges off, selection edges on, auto guides on, brush preview on, brush preview in the Preview window off |
+| `ToolState.show` | `ShowOptions` of `classic-gaps/view.md` §3.3: extras on, layer edges off, selection edges on, auto guides on, brush preview on, brush preview in the Preview window off |
 
 Every `ToolId` variant has its own `ToolSettings` with the values of the table above. The defaults for the
 pixel editor-documented facts (Simple ink as the default ink) follow S3 in `baseline.md`. The other defaults are
 Eidovra decisions, recorded in the parity matrix. The default active tool `Pencil` is an Eidovra decision: the
 baseline documents no default tool (`baseline.md` §2.2).
 
-The defaults of the table, restated (`ToolState.active` `Pencil`, `previous` `None`, `symmetry` all toggles off, `drop` `SelectionDrop(Transparent, None, true)`, `show` the defaults of `parity-gaps/view.md` §3.3: `tool_state.default`, the initial value of `SessionState.tool`). A `ToolSettings` of tool `T` holds the defaults of every row; `tool_settings.initial` has one entry for every one of the 29 `ToolId` variants (`stroke-model.md` section 2), as section 3 states.
+The defaults of the table, restated (`ToolState.active` `Pencil`, `previous` `None`, `symmetry` all toggles off, `drop` `SelectionDrop(Transparent, None, true)`, `show` the defaults of `classic-gaps/view.md` §3.3: `tool_state.default`, the initial value of `SessionState.tool`). A `ToolSettings` of tool `T` holds the defaults of every row; `tool_settings.initial` has one entry for every one of the 29 `ToolId` variants (`stroke-model.md` section 2), as section 3 states.
 The `Dynamic` rows are those of `tools/symmetry-dynamics.md` section 3.4 and the brush is the built-in round brush of diameter 1 (`brushes.md` section 2).
 
 ```noema colour.defaults
@@ -207,11 +207,11 @@ tool_settings.initial :=
 
 Session colours are stored in the mode they are given (RGBA, Gray or Indexed), with one condition: an `Indexed` colour is stored only with a `sprite` that names the palette its index is checked against, and without one the command returns `err:color.sprite_required` (the rule table of §6, ADR-1643 item 2). The boundary converts a colour to the target sprite's
 mode when it builds a command payload; the core never converts (`stroke-model.md` §4 step 1 rejects
-a mismatch). The conversion is RAS's, not ASE's: `raster/colour-modes.md` defines `rgba_to_gray`
+a mismatch). The conversion is RAS's, not PXL's: `raster/colour-modes.md` defines `rgba_to_gray`
 (integer luminance), `gray_to_rgba`, `indexed_to_rgba` and `nearest_index` (squared Euclidean distance over the
-integer Q12 OKLab tables, ties to the lowest index; contracts.md §11, ADR-0017, ADR-0361). ASE calls those functions
+integer Q12 OKLab tables, ties to the lowest index; contracts.md §11, ADR-0017, ADR-0361). PXL calls those functions
 and adds no formula of its own.
-Requirement REQ-ASE-051 covers the call sites. [checks: PC-C1-7, PC-C1-8, AC-ASE-035.3]
+Requirement REQ-PXL-051 covers the call sites. [checks: PC-C1-7, PC-C1-8, AC-PXL-035.3]
 
 ## 6. Commands and queries
 
@@ -219,17 +219,17 @@ Requirement REQ-ASE-051 covers the call sites. [checks: PC-C1-7, PC-C1-8, AC-ASE
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.shade_ramp_min` | `2` | entries | `REQ-ASE-037` |
-| `limit.shade_ramp_max` | `256` | entries | `REQ-ASE-037` |
-| `limit.spray_density_min` | `1` | dots per tick | `REQ-ASE-037` |
-| `limit.spray_density_max` | `100` | dots per tick | `REQ-ASE-037` |
-| `limit.symmetry_axis_max` | `131072` | pixels | `REQ-ASE-028` |
+| `limit.shade_ramp_min` | `2` | entries | `REQ-PXL-037` |
+| `limit.shade_ramp_max` | `256` | entries | `REQ-PXL-037` |
+| `limit.spray_density_min` | `1` | dots per tick | `REQ-PXL-037` |
+| `limit.spray_density_max` | `100` | dots per tick | `REQ-PXL-037` |
+| `limit.symmetry_axis_max` | `131072` | pixels | `REQ-PXL-028` |
 [checks: PC-C1-9, PC-C1-10, PC-C1-11, PC-C1-12, PC-C1-13]
 
 
 ### type:ColorCommand — Payload enum of the `color` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `cmd:color.*` command of the specification, named by the camel-cased suffix of the command and in the order of the specification; the fields of a variant are the `Payload` of the command (`traceability/mechanical-forms.md` section 3.2).
 
@@ -244,12 +244,12 @@ pub enum ColorCommand {
 }
 ```
 
-The variant `PickScreen` is defined in `parity-gaps/colour-ui.md` §9 (REQ-ASE-966).
+The variant `PickScreen` is defined in `classic-gaps/colour-ui.md` §9 (REQ-PXL-966).
 
 ### cmd:color.set_foreground — Set the foreground colour
 
-- **Satisfies:** REQ-ASE-035, REQ-ASE-036
-- **Gating:** REQ-ASE-035, REQ-ASE-036
+- **Satisfies:** REQ-PXL-035, REQ-PXL-036
+- **Gating:** REQ-PXL-035, REQ-PXL-036
 - **Effects:** none
 - **Limits:** none
 - **Generator:** gen.SetForeground
@@ -265,7 +265,7 @@ The variant `PickScreen` is defined in `parity-gaps/colour-ui.md` §9 (REQ-ASE-9
   | Indexed | present, index valid for the sprite palette or the transparent index | stored |
   | Indexed | present, index not valid | err:color.index_out_of_range |
   | any | present, names no sprite | err:draw.target_not_found (checked first, before the variant and index rules; nothing is stored) |
-[checks: AC-ASE-035.4, AC-ASE-035.5, AC-ASE-035.1]
+[checks: AC-PXL-035.4, AC-PXL-035.5, AC-PXL-035.1]
 
 - **Errors:** err:color.index_out_of_range, err:color.sprite_required, err:draw.target_not_found
 - **Undo:** Not undoable (session state, contracts.md §3).
@@ -275,12 +275,12 @@ The variant `PickScreen` is defined in `parity-gaps/colour-ui.md` §9 (REQ-ASE-9
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `colour.sprite_unknown(State, Sprite)` | `err:draw.target_not_found` | `AC-ASE-035.2` |
-| 2 | `colour.is_indexed(Colour) and option.is_none(Sprite)` | `err:color.sprite_required` | `AC-ASE-035.2` |
-| 3 | `colour.index_bad(State, Sprite, Colour)` | `err:color.index_out_of_range` | `AC-ASE-035.2` |
-| 4 | `true` | `ok(colour.with_foreground(State, Colour), colour.state(colour.with_foreground(State, Colour)), [])` | `REQ-ASE-035`, `REQ-ASE-036`, `ADR-0453` |
+| 1 | `colour.sprite_unknown(State, Sprite)` | `err:draw.target_not_found` | `AC-PXL-035.2` |
+| 2 | `colour.is_indexed(Colour) and option.is_none(Sprite)` | `err:color.sprite_required` | `AC-PXL-035.2` |
+| 3 | `colour.index_bad(State, Sprite, Colour)` | `err:color.index_out_of_range` | `AC-PXL-035.2` |
+| 4 | `true` | `ok(colour.with_foreground(State, Colour), colour.state(colour.with_foreground(State, Colour)), [])` | `REQ-PXL-035`, `REQ-PXL-036`, `ADR-0453` |
 
-The rows are the rule table of this command, in its order: the target check comes first (a `sprite` that names no sprite is refused before the variant and index rules), then the `Indexed` rules, then the stored case. `colour.index_valid` holds when the index is less than the palette length of the sprite or equals its transparent index. The result is the `ColorState` after the change. The colour is session state and emits no effect. [checks: PC-C1-14, PC-C1-15, AC-ASE-035.2, PC-C1-16]
+The rows are the rule table of this command, in its order: the target check comes first (a `sprite` that names no sprite is refused before the variant and index rules), then the `Indexed` rules, then the stored case. `colour.index_valid` holds when the index is less than the palette length of the sprite or equals its transparent index. The result is the `ColorState` after the change. The colour is session state and emits no effect. [checks: PC-C1-14, PC-C1-15, AC-PXL-035.2, PC-C1-16]
 
 ```noema gen.SetForeground
 def gen.SetForeground :: u64 -> u64 -> colour_payload.
@@ -292,7 +292,7 @@ gen.SetForeground(Seed, Case) :=
                    None()).
 ```
 
-The generator draws the valid cases of AC-ASE-035.1 (RGBA and Grayscale colours, no sprite). The `Indexed` cases and the named sprite of AC-ASE-035.2 are explicit values, not generated, because their validity depends on a sprite palette.
+The generator draws the valid cases of AC-PXL-035.1 (RGBA and Grayscale colours, no sprite). The `Indexed` cases and the named sprite of AC-PXL-035.2 are explicit values, not generated, because their validity depends on a sprite palette.
 
 ```noema color.set_foreground
 def session_state.with_colour :: session_state -> color_state -> session_state.
@@ -343,8 +343,8 @@ colour.index_valid(S, Sp, C) :=
 
 ### cmd:color.set_background — Set the background colour
 
-- **Satisfies:** REQ-ASE-035, REQ-ASE-036
-- **Gating:** REQ-ASE-035, REQ-ASE-036
+- **Satisfies:** REQ-PXL-035, REQ-PXL-036
+- **Gating:** REQ-PXL-035, REQ-PXL-036
 - **Effects:** none
 - **Limits:** none
 - **Generator:** gen.SetBackground
@@ -358,10 +358,10 @@ colour.index_valid(S, Sp, C) :=
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `colour.sprite_unknown(State, Sprite)` | `err:draw.target_not_found` | `AC-ASE-035.2` |
-| 2 | `colour.is_indexed(Colour) and option.is_none(Sprite)` | `err:color.sprite_required` | `AC-ASE-035.2` |
-| 3 | `colour.index_bad(State, Sprite, Colour)` | `err:color.index_out_of_range` | `AC-ASE-035.2` |
-| 4 | `true` | `ok(colour.with_background(State, Colour), colour.state(colour.with_background(State, Colour)), [])` | `REQ-ASE-035`, `REQ-ASE-036`, `ADR-0453` |
+| 1 | `colour.sprite_unknown(State, Sprite)` | `err:draw.target_not_found` | `AC-PXL-035.2` |
+| 2 | `colour.is_indexed(Colour) and option.is_none(Sprite)` | `err:color.sprite_required` | `AC-PXL-035.2` |
+| 3 | `colour.index_bad(State, Sprite, Colour)` | `err:color.index_out_of_range` | `AC-PXL-035.2` |
+| 4 | `true` | `ok(colour.with_background(State, Colour), colour.state(colour.with_background(State, Colour)), [])` | `REQ-PXL-035`, `REQ-PXL-036`, `ADR-0453` |
 
 The rows are the rule table of this command, in its order: the target check comes first (a `sprite` that names no sprite is refused before the variant and index rules), then the `Indexed` rules, then the stored case. `colour.index_valid` holds when the index is less than the palette length of the sprite or equals its transparent index. The result is the `ColorState` after the change. The colour is session state and emits no effect.
 
@@ -375,12 +375,12 @@ gen.SetBackground(Seed, Case) :=
                    None()).
 ```
 
-The generator draws the valid cases of AC-ASE-035.1 (RGBA and Grayscale colours, no sprite). The `Indexed` cases and the named sprite of AC-ASE-035.2 are explicit values, not generated, because their validity depends on a sprite palette.
+The generator draws the valid cases of AC-PXL-035.1 (RGBA and Grayscale colours, no sprite). The `Indexed` cases and the named sprite of AC-PXL-035.2 are explicit values, not generated, because their validity depends on a sprite palette.
 
 ### cmd:color.swap — Swap foreground and background
 
-- **Satisfies:** REQ-ASE-035
-- **Gating:** REQ-ASE-035
+- **Satisfies:** REQ-PXL-035
+- **Gating:** REQ-PXL-035
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `{}`
@@ -393,14 +393,14 @@ The generator draws the valid cases of AC-ASE-035.1 (RGBA and Grayscale colours,
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `true` | `ok(colour.swapped(State), colour.state(colour.swapped(State)), [])` | `REQ-ASE-035`, `AC-ASE-035.1` |
+| 1 | `true` | `ok(colour.swapped(State), colour.state(colour.swapped(State)), [])` | `REQ-PXL-035`, `AC-PXL-035.1` |
 
-The result is the `ColorState` after the swap: the foreground and background exchange their values (AC-ASE-035.1). Session state, no effect. [checks: PC-C1-17, AC-ASE-035.1]
+The result is the `ColorState` after the swap: the foreground and background exchange their values (AC-PXL-035.1). Session state, no effect. [checks: PC-C1-17, AC-PXL-035.1]
 
 ### cmd:color.reset — Reset the colours to black and white
 
-- **Satisfies:** REQ-ASE-035
-- **Gating:** REQ-ASE-035
+- **Satisfies:** REQ-PXL-035
+- **Gating:** REQ-PXL-035
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `{}`
@@ -413,13 +413,13 @@ The result is the `ColorState` after the swap: the foreground and background exc
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `true` | `ok(colour.reset_state(State), colour.default_state(), [])` | `REQ-ASE-035`, `AC-ASE-035.1` |
+| 1 | `true` | `ok(colour.reset_state(State), colour.default_state(), [])` | `REQ-PXL-035`, `AC-PXL-035.1` |
 
-The result is the `ColorState` with the defaults of section 4 (black foreground, white background). Session state, no effect. [checks: PC-C1-18, AC-ASE-035.1]
+The result is the `ColorState` with the defaults of section 4 (black foreground, white background). Session state, no effect. [checks: PC-C1-18, AC-PXL-035.1]
 
 ### type:ColorQuery — Payload enum of the `color` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `qry:color.*` query of the specification, named by the camel-cased suffix of the query and in the order of the specification; the fields of a variant are the `Parameters` of the query (`traceability/mechanical-forms.md` section 3.2).
 
@@ -431,28 +431,28 @@ pub enum ColorQuery {
 
 ### qry:color.sample — Read the colour of one pixel
 
-- **Satisfies:** REQ-ASE-036
-- **Gating:** REQ-ASE-036
+- **Satisfies:** REQ-PXL-036
+- **Gating:** REQ-PXL-036
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite>, frame: Id<Frame>, source: SampleSource, layer: Option<Id<Layer>>, x: i32, y: i32 }`. `source` is the one `SampleSource` of §2. `layer` is required when `source` is `SampleSource::Layer` and ignored for `VisibleComposite`.
 - **Result:** `PixelValue` in the sprite's colour mode. For `VisibleComposite` the value is the RAS composite of the visible layers at the frame.
 - **Errors:** err:color.sample_out_of_bounds; err:draw.target_not_found when `source` is `Layer` and the layer is absent or does not exist (`errors.md` §1.1 and §1.3). No mode-mismatch code is returned: a sample reads a value in the sprite's own mode.
-- **Surfaces:** Eyedropper tool with its default settings (`navigation-picking.md` §1; the tool reads its pick mode and sample choice through `cmd:color.pick`, `parity-gaps/tool-options.md` §3); MCP tool `color.sample`; CLI `eidovra color sample`.
+- **Surfaces:** Eyedropper tool with its default settings (`navigation-picking.md` §1; the tool reads its pick mode and sample choice through `cmd:color.pick`, `classic-gaps/tool-options.md` §3); MCP tool `color.sample`; CLI `eidovra color sample`.
 
 **Decision table.**
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ sprite.known(State, Sprite) or \+ frame.exists(State, Sprite, Frame)` | `err:draw.target_not_found` | `AC-ASE-036.3` |
-| 2 | `\+ sprite.contains_point(State, Sprite, X, Y)` | `err:color.sample_out_of_bounds` | `AC-ASE-036.2` |
-| 3 | `Source == Layer() and \+ sprite.layer_present(State, Sprite, Layer)` | `err:draw.target_not_found` | `AC-ASE-036.3` |
-| 4 | `true` | `ok(sample.pixel(State, Sprite, Frame, Source, Layer, X, Y))` | `REQ-ASE-036`, `AC-ASE-036.1` |
+| 1 | `\+ sprite.known(State, Sprite) or \+ frame.exists(State, Sprite, Frame)` | `err:draw.target_not_found` | `AC-PXL-036.3` |
+| 2 | `\+ sprite.contains_point(State, Sprite, X, Y)` | `err:color.sample_out_of_bounds` | `AC-PXL-036.2` |
+| 3 | `Source == Layer() and \+ sprite.layer_present(State, Sprite, Layer)` | `err:draw.target_not_found` | `AC-PXL-036.3` |
+| 4 | `true` | `ok(sample.pixel(State, Sprite, Frame, Source, Layer, X, Y))` | `REQ-PXL-036`, `AC-PXL-036.1` |
 
-The rows follow the Errors field and the text of this section. The sprite and frame checks (row 1) return `err:draw.target_not_found`, the code `tools/errors.md` gives for an absent sprite, frame or layer named by the target. `sprite.layer_present` holds when `Layer` is `Some` and names a layer of the sprite; a `VisibleComposite` sample ignores `Layer` (AC-ASE-036.3). [checks: PC-C1-19, PC-C1-20, AC-ASE-036.4]
+The rows follow the Errors field and the text of this section. The sprite and frame checks (row 1) return `err:draw.target_not_found`, the code `tools/errors.md` gives for an absent sprite, frame or layer named by the target. `sprite.layer_present` holds when `Layer` is `Some` and names a layer of the sprite; a `VisibleComposite` sample ignores `Layer` (AC-PXL-036.3). [checks: PC-C1-19, PC-C1-20, AC-PXL-036.4]
 
 ### type:ToolCommand — Payload enum of the `tool` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `cmd:tool.*` command of the specification, named by the camel-cased suffix of the command and in the order of the specification; the fields of a variant are the `Payload` of the command (`traceability/mechanical-forms.md` section 3.2).
 
@@ -470,27 +470,27 @@ pub enum ToolCommand {
 
 ### cmd:tool.select — Make a tool active
 
-- **Satisfies:** REQ-ASE-037, REQ-ASE-038
-- **Gating:** REQ-ASE-032, REQ-ASE-037, REQ-ASE-038
+- **Satisfies:** REQ-PXL-037, REQ-PXL-038
+- **Gating:** REQ-PXL-032, REQ-PXL-037, REQ-PXL-038
 - **Effects:** none
 - **Limits:** none
 - **Generator:** gen.ToolSelect
 - **Payload:** `{ tool: ToolId, temporary: bool }`. With `temporary = false` the active tool changes and `previous` is cleared. With `temporary = true` the active tool before the call is stored in `previous` and `tool` becomes active (`navigation-picking.md` §5.2).
 - **Result:** `ToolState` after the change.
 - **Errors:** err:tool.unknown (an unknown name is refused at decoding with this code), err:tool.temporary_active (`temporary = true` while `previous` is `Some`)
-- **Undo:** Not undoable (session state). Changes no tool setting, no colour and no symmetry (AC-ASE-038.1, AC-ASE-038.2).
+- **Undo:** Not undoable (session state). Changes no tool setting, no colour and no symmetry (AC-PXL-038.1, AC-PXL-038.2).
 - **Surfaces:** Toolbar buttons; keyboard shortcuts documented in `navigation-picking.md` §6; temporary switches of §5.2; MCP tool `tool.select`; CLI `eidovra tool select <name>`.
-[checks: PC-C1-21, PC-C1-22, PC-C1-23, PC-C1-24, AC-ASE-038.3, AC-ASE-038.4, AC-ASE-038.5]
+[checks: PC-C1-21, PC-C1-22, PC-C1-23, PC-C1-24, AC-PXL-038.3, AC-PXL-038.4, AC-PXL-038.5]
 
 **Decision table.**
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `false` | `err:tool.unknown` | `AC-ASE-037.3` |
-| 2 | `Temporary == true and tool.previous_set(State)` | `err:tool.temporary_active` | `REQ-ASE-032` |
-| 3 | `true` | `ok(tool.select_state(State, Tool, Temporary), tool.state_of(tool.select_state(State, Tool, Temporary)), [])` | `REQ-ASE-038`, `AC-ASE-038.1` |
+| 1 | `false` | `err:tool.unknown` | `AC-PXL-037.3` |
+| 2 | `Temporary == true and tool.previous_set(State)` | `err:tool.temporary_active` | `REQ-PXL-032` |
+| 3 | `true` | `ok(tool.select_state(State, Tool, Temporary), tool.state_of(tool.select_state(State, Tool, Temporary)), [])` | `REQ-PXL-038`, `AC-PXL-038.1` |
 
-Row 1 is `false` because an unknown name is refused at decoding, before the command (the `Errors` text above); The code stays in this table for the decoder's refusal. `tool.previous_set` holds when `ToolState.previous` is `Some`. Changing the active tool never changes a setting, a colour or the symmetry (AC-ASE-038.1, AC-ASE-038.2). [checks: PC-C1-25, PC-C1-26, AC-ASE-038.6]
+Row 1 is `false` because an unknown name is refused at decoding, before the command (the `Errors` text above); The code stays in this table for the decoder's refusal. `tool.previous_set` holds when `ToolState.previous` is `Some`. Changing the active tool never changes a setting, a colour or the symmetry (AC-PXL-038.1, AC-PXL-038.2). [checks: PC-C1-25, PC-C1-26, AC-PXL-038.6]
 
 ```noema gen.ToolSelect
 def gen.ToolSelect :: u64 -> u64 -> tool_select.
@@ -499,12 +499,12 @@ gen.ToolSelect(Seed, Case) :=
                rand.pick(seed.derive(Seed, "temporary"), Case, [true, false])).
 ```
 
-`tool.all()` is the list of the `ToolId` variants in declaration order (`qry:tool.list`). The generator draws valid payloads for the sequences of AC-ASE-038.1; the unknown-name cases of AC-ASE-037.3 are a refusal class and are not generated.
+`tool.all()` is the list of the `ToolId` variants in declaration order (`qry:tool.list`). The generator draws valid payloads for the sequences of AC-PXL-038.1; the unknown-name cases of AC-PXL-037.3 are a refusal class and are not generated.
 
 ### cmd:tool.restore — Return to the tool before a temporary switch
 
-- **Satisfies:** REQ-ASE-032, REQ-ASE-037
-- **Gating:** REQ-ASE-032, REQ-ASE-037, REQ-ASE-038
+- **Satisfies:** REQ-PXL-032, REQ-PXL-037
+- **Gating:** REQ-PXL-032, REQ-PXL-037, REQ-PXL-038
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `{}`
@@ -517,33 +517,33 @@ gen.ToolSelect(Seed, Case) :=
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ tool.previous_set(State)` | `err:tool.no_previous` | `AC-ASE-032.2` |
-| 2 | `true` | `ok(tool.restored_state(State), tool.state_of(tool.restored_state(State)), [])` | `REQ-ASE-032`, `AC-ASE-038.2` |
+| 1 | `\+ tool.previous_set(State)` | `err:tool.no_previous` | `AC-PXL-032.2` |
+| 2 | `true` | `ok(tool.restored_state(State), tool.state_of(tool.restored_state(State)), [])` | `REQ-PXL-032`, `AC-PXL-038.2` |
 
-`tool.restored_state` makes `previous` the active tool and clears it. Session state, no effect. [checks: PC-C1-27, AC-ASE-038.7, AC-ASE-032.1]
+`tool.restored_state` makes `previous` the active tool and clears it. Session state, no effect. [checks: PC-C1-27, AC-PXL-038.7, AC-PXL-032.1]
 
 ### cmd:tool.set_symmetry — Set the session symmetry
 
-- **Satisfies:** REQ-ASE-028, REQ-ASE-037
-- **Gating:** REQ-ASE-028, REQ-ASE-037, REQ-ASE-038
+- **Satisfies:** REQ-PXL-028, REQ-PXL-037
+- **Gating:** REQ-PXL-028, REQ-PXL-037, REQ-PXL-038
 - **Effects:** none
 - **Limits:** limit.symmetry_axis_max
 - **Payload:** `{ symmetry: SymmetrySettings }`. Axes may be `None` (canvas centre, resolved by the boundary as in `symmetry-dynamics.md` §2.1).
 - **Result:** `ToolState` after the change.
 - **Errors:** err:tool.setting_out_of_range (an axis outside `−131,072..=131,072`)
 - **Undo:** Not undoable (session state, ADR-0472).
-- **Surfaces:** View > Symmetry Options (S7), its horizontal, vertical, right-diagonal and left-diagonal toggles (the diagonals are REQ-ASE-870), the axis handle, and Reset Symmetry to Center (the `None` value of both axes, the four toggles unchanged); MCP tool `tool.set_symmetry`; CLI `eidovra tool set-symmetry --input <file.json>`.
+- **Surfaces:** View > Symmetry Options (S7), its horizontal, vertical, right-diagonal and left-diagonal toggles (the diagonals are REQ-PXL-870), the axis handle, and Reset Symmetry to Center (the `None` value of both axes, the four toggles unchanged); MCP tool `tool.set_symmetry`; CLI `eidovra tool set-symmetry --input <file.json>`.
 
 **Decision table.**
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `symmetry.max_abs_axis(Symmetry) > limit.symmetry_axis_max` | `err:tool.setting_out_of_range` | `REQ-ASE-028` |
-| 2 | `true` | `ok(tool.symmetry_state(State, Symmetry), tool.state_of(tool.symmetry_state(State, Symmetry)), [])` | `REQ-ASE-028`, `AC-ASE-038.2` |
+| 1 | `symmetry.max_abs_axis(Symmetry) > limit.symmetry_axis_max` | `err:tool.setting_out_of_range` | `REQ-PXL-028` |
+| 2 | `true` | `ok(tool.symmetry_state(State, Symmetry), tool.state_of(tool.symmetry_state(State, Symmetry)), [])` | `REQ-PXL-028`, `AC-PXL-038.2` |
 
 `symmetry.max_abs_axis` is the largest absolute value of the axes that are `Some`; an axis `None` is the canvas centre and is not checked here (the boundary resolves it). The result is the `ToolState` after the change.
 
-**Next states of the tool commands as definitions (WG-6739).** The functions the decision tables of `cmd:tool.select`, `cmd:tool.set_symmetry` and `cmd:tool.set_settings` name, stated from their prose. `tool.previous_set` holds when `previous` is `Some`. `tool.select_state(State, Tool, Temporary)` is the state whose `ToolState` has `active` `Tool` and `previous` the active tool before the call when `Temporary` and `None` otherwise; the settings, the colours and the symmetry are unchanged (AC-ASE-038.1). `tool.symmetry_state` replaces the `symmetry` of the `ToolState`. `symmetry.max_abs_axis` is the largest absolute value of the axes that are `Some`, and `0` when both are `None`. `tool.with_settings(State, S)` stores `S` under `tool(S)` in `tool_settings`. `brush_source` is the `source` of the `brush` of the settings. `tool.library_brush_missing(State, Project, Source)` is row 4 and `tool.builtin_brush_invalid(Source, DimMin, DimMax)` is row 5 (the two limits are the arguments) as definitions, so that the constructor of each pattern is the one of `BrushSource` (`BuiltIn(BuiltInBrush)` and `Library(Id<Brush>)`, `brushes.md` section 2): a `Library` source holds when the project `Project` has no brush of that id in its libraries (`Libraries.brushes`, `data-model/project-document.md`), and also when `ProjectState` holds no project `Project` (a project that is not known has no library; the project gate of `architecture/transition.md` section 3.1 has already refused such a project before the table is read); no other project is searched (ledger WG-6739, row 23), a `BuiltIn` brush when its diameter is outside `DimMin..=DimMax` or its angle is not finite (`float.is_finite` is `std.f64.is_finite`: neither a NaN nor an infinity), and the other kind of source never. `pixel_values_one_variant` holds when every element of the ramp is the variant of the first; `pixel_values_repeat` when two elements are equal. `dynamics_invalid` is the validation of `tools/symmetry-dynamics.md` section 3.1 on each of the three rows: `low < high`, a pressure handle in `0.0..=1.0`, a velocity handle in `0.0..=1000.0`, and `min` and `max` inside the output range of the row (size `1.0..=256.0`, shape `0.0..=pi`, ink alpha `0.0..=1.0`, gradient `0.0..=1.0`); a row whose `source` is `None` is not dynamic and is not checked (ledger WG-6739).
+**Next states of the tool commands as definitions (WG-6739).** The functions the decision tables of `cmd:tool.select`, `cmd:tool.set_symmetry` and `cmd:tool.set_settings` name, stated from their prose. `tool.previous_set` holds when `previous` is `Some`. `tool.select_state(State, Tool, Temporary)` is the state whose `ToolState` has `active` `Tool` and `previous` the active tool before the call when `Temporary` and `None` otherwise; the settings, the colours and the symmetry are unchanged (AC-PXL-038.1). `tool.symmetry_state` replaces the `symmetry` of the `ToolState`. `symmetry.max_abs_axis` is the largest absolute value of the axes that are `Some`, and `0` when both are `None`. `tool.with_settings(State, S)` stores `S` under `tool(S)` in `tool_settings`. `brush_source` is the `source` of the `brush` of the settings. `tool.library_brush_missing(State, Project, Source)` is row 4 and `tool.builtin_brush_invalid(Source, DimMin, DimMax)` is row 5 (the two limits are the arguments) as definitions, so that the constructor of each pattern is the one of `BrushSource` (`BuiltIn(BuiltInBrush)` and `Library(Id<Brush>)`, `brushes.md` section 2): a `Library` source holds when the project `Project` has no brush of that id in its libraries (`Libraries.brushes`, `data-model/project-document.md`), and also when `ProjectState` holds no project `Project` (a project that is not known has no library; the project gate of `architecture/transition.md` section 3.1 has already refused such a project before the table is read); no other project is searched (ledger WG-6739, row 23), a `BuiltIn` brush when its diameter is outside `DimMin..=DimMax` or its angle is not finite (`float.is_finite` is `std.f64.is_finite`: neither a NaN nor an infinity), and the other kind of source never. `pixel_values_one_variant` holds when every element of the ramp is the variant of the first; `pixel_values_repeat` when two elements are equal. `dynamics_invalid` is the validation of `tools/symmetry-dynamics.md` section 3.1 on each of the three rows: `low < high`, a pressure handle in `0.0..=1.0`, a velocity handle in `0.0..=1000.0`, and `min` and `max` inside the output range of the row (size `1.0..=256.0`, shape `0.0..=pi`, ink alpha `0.0..=1.0`, gradient `0.0..=1.0`); a row whose `source` is `None` is not dynamic and is not checked (ledger WG-6739).
 
 ```noema tool.next_states
 def tool_state.with_active :: tool_state -> tool_id -> tool_state.
@@ -653,7 +653,7 @@ dynamics_invalid(S) :=
 
 ### type:ToolQuery — Payload enum of the `tool` namespace
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 One variant per `qry:tool.*` query of the specification, named by the camel-cased suffix of the query and in the order of the specification; the fields of a variant are the `Parameters` of the query (`traceability/mechanical-forms.md` section 3.2).
 
@@ -667,8 +667,8 @@ pub enum ToolQuery {
 
 ### qry:tool.state — Read the tool state
 
-- **Satisfies:** REQ-ASE-037, REQ-ASE-038
-- **Gating:** REQ-ASE-037, REQ-ASE-038
+- **Satisfies:** REQ-PXL-037, REQ-PXL-038
+- **Gating:** REQ-PXL-037, REQ-PXL-038
 - **Limits:** none
 - **Parameters:** `{}`
 - **Result:** `ToolState`
@@ -679,14 +679,14 @@ pub enum ToolQuery {
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `true` | `ok(tool.state_of(State))` | `REQ-ASE-037`, `REQ-ASE-038` |
+| 1 | `true` | `ok(tool.state_of(State))` | `REQ-PXL-037`, `REQ-PXL-038` |
 
-The query returns the `ToolState` of the session and changes nothing. [checks: AC-ASE-037.9]
+The query returns the `ToolState` of the session and changes nothing. [checks: AC-PXL-037.9]
 
 ### cmd:tool.set_settings — Replace the settings of one tool
 
-- **Satisfies:** REQ-ASE-037
-- **Gating:** REQ-ASE-024, REQ-ASE-037
+- **Satisfies:** REQ-PXL-037
+- **Gating:** REQ-PXL-024, REQ-PXL-037
 - **Effects:** none
 - **Limits:** limit.shade_ramp_min, limit.shade_ramp_max, limit.spray_density_min, limit.spray_density_max, limit.brush_dim_min, limit.brush_dim_max
 - **Payload:** `{ project: Id<Project>, settings: ToolSettings }`. The value replaces the entry for `settings.tool`. `project` is the project whose library a `Library` brush of the settings is looked up in (ADR-1160 rule 2: a command that acts on a project carries it as an explicit field, never "the currently open project"); the brush library is that project's `Libraries.brushes` and no other project is searched.
@@ -699,20 +699,20 @@ The query returns the `ToolState` of the session and changes nothing. [checks: A
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `pixel_perfect(Settings) == true and \+ (tool(Settings) == Pencil() or tool(Settings) == Eraser())` | `err:tool.invalid_combination` | `AC-ASE-037.1` |
-| 2 | `array.len(shade_ramp(Settings)) > 0 and (array.len(shade_ramp(Settings)) < limit.shade_ramp_min or array.len(shade_ramp(Settings)) > limit.shade_ramp_max or \+ pixel_values_one_variant(shade_ramp(Settings)) or pixel_values_repeat(shade_ramp(Settings))) or ink(Settings) == Shading() and array.len(shade_ramp(Settings)) < limit.shade_ramp_min` | `err:tool.setting_out_of_range` | `AC-ASE-037.1` |
-| 3 | `spray_density(Settings) < limit.spray_density_min or spray_density(Settings) > limit.spray_density_max` | `err:tool.setting_out_of_range` | `AC-ASE-037.1` |
-| 4 | `tool.library_brush_missing(State, Project, brush_source(Settings))` | `err:brush.not_found` | `REQ-ASE-037`, `REQ-ASE-045` |
-| 5 | `tool.builtin_brush_invalid(brush_source(Settings), limit.brush_dim_min, limit.brush_dim_max)` | `err:tool.setting_out_of_range` | `AC-ASE-024.1` |
-| 6 | `dynamics_invalid(Settings) or \+ float.is_finite(shape_rotation(Settings)) or float.abs(shape_rotation(Settings)) > math.pi` | `err:tool.setting_out_of_range` | `AC-ASE-037.1` |
-| 7 | `true` | `ok(tool.with_settings(State, Settings), Settings, [])` | `REQ-ASE-037`, `AC-ASE-037.2` |
+| 1 | `pixel_perfect(Settings) == true and \+ (tool(Settings) == Pencil() or tool(Settings) == Eraser())` | `err:tool.invalid_combination` | `AC-PXL-037.1` |
+| 2 | `array.len(shade_ramp(Settings)) > 0 and (array.len(shade_ramp(Settings)) < limit.shade_ramp_min or array.len(shade_ramp(Settings)) > limit.shade_ramp_max or \+ pixel_values_one_variant(shade_ramp(Settings)) or pixel_values_repeat(shade_ramp(Settings))) or ink(Settings) == Shading() and array.len(shade_ramp(Settings)) < limit.shade_ramp_min` | `err:tool.setting_out_of_range` | `AC-PXL-037.1` |
+| 3 | `spray_density(Settings) < limit.spray_density_min or spray_density(Settings) > limit.spray_density_max` | `err:tool.setting_out_of_range` | `AC-PXL-037.1` |
+| 4 | `tool.library_brush_missing(State, Project, brush_source(Settings))` | `err:brush.not_found` | `REQ-PXL-037`, `REQ-PXL-045` |
+| 5 | `tool.builtin_brush_invalid(brush_source(Settings), limit.brush_dim_min, limit.brush_dim_max)` | `err:tool.setting_out_of_range` | `AC-PXL-024.1` |
+| 6 | `dynamics_invalid(Settings) or \+ float.is_finite(shape_rotation(Settings)) or float.abs(shape_rotation(Settings)) > math.pi` | `err:tool.setting_out_of_range` | `AC-PXL-037.1` |
+| 7 | `true` | `ok(tool.with_settings(State, Settings), Settings, [])` | `REQ-PXL-037`, `AC-PXL-037.2` |
 
-The rows are the numbered rules of section 3, in their order, and the first failing row decides. Rule 1 (the value is stored under `settings.tool`) is structural: the command replaces the entry of that key, so it has no row. Row 5 holds the brush rule of `brushes.md` section 2 for a built-in brush. `dynamics_invalid` is the validation of `symmetry-dynamics.md` section 3. The result is the stored `ToolSettings`. [checks: PC-C1-28, PC-C1-29, PC-C1-30, AC-ASE-037.11]
+The rows are the numbered rules of section 3, in their order, and the first failing row decides. Rule 1 (the value is stored under `settings.tool`) is structural: the command replaces the entry of that key, so it has no row. Row 5 holds the brush rule of `brushes.md` section 2 for a built-in brush. `dynamics_invalid` is the validation of `symmetry-dynamics.md` section 3. The result is the stored `ToolSettings`. [checks: PC-C1-28, PC-C1-29, PC-C1-30, AC-PXL-037.11]
 
 ### qry:tool.list — Read all tool settings
 
-- **Satisfies:** REQ-ASE-037
-- **Gating:** REQ-ASE-037
+- **Satisfies:** REQ-PXL-037
+- **Gating:** REQ-PXL-037
 - **Limits:** none
 - **Parameters:** `{}`
 - **Result:** `Vec<ToolSettings>` for every `ToolId` in declaration order (§ `stroke-model.md` §2).
@@ -723,24 +723,24 @@ The rows are the numbered rules of section 3, in their order, and the first fail
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `true` | `ok(tool.all_settings(State))` | `REQ-ASE-037`, `AC-ASE-037.2` |
+| 1 | `true` | `ok(tool.all_settings(State))` | `REQ-PXL-037`, `AC-PXL-037.2` |
 
-The result has one `ToolSettings` for every `ToolId`, in declaration order. The query changes nothing. [checks: AC-ASE-037.10, AC-ASE-037.2]
+The result has one `ToolSettings` for every `ToolId`, in declaration order. The query changes nothing. [checks: AC-PXL-037.10, AC-PXL-037.2]
 
 ## 7. Invariants
 
-#### INV-ASE-006 — Colour values match their mode
+#### INV-PXL-006 — Colour values match their mode
 
 - **Statement:** A `PixelValue` in a drawing payload, and in a `ToolSettings` shade ramp, has the variant of the sprite's colour mode, and every `Indexed` value in them is less than the palette length or equal to the transparent index. A `ColorState` value is stored in the variant it was given (`cmd:color.set_foreground` rule table); when it is `Indexed` and a sprite is named, the same index condition holds.
 - **Verification:** property
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         holds((\+ draw.colour_mismatch(state(K), target(command(K)), colour(command(K))))
               and (\+ draw.palette_index_bad(state(K), target(command(K)), colour(command(K))))
               and array.all(shade_ramp(settings(command(K))),
                     V => (\+ draw.colour_mismatch(state(K), target(command(K)), V)) and (\+ draw.palette_index_bad(state(K), target(command(K)), V)))))
-    & all(K, ase_colour_set_case,
+    & all(K, pxl_colour_set_case,
         (holds(result.is_ok(cmd:color.set_foreground(colour(K), sprite(K), state(K))))
          => holds(foreground(colour.state(cmd.next(cmd:color.set_foreground(colour(K), sprite(K), state(K))))) == colour(K)
                   and ( (colour.is_indexed(colour(K)) and option.is_some(sprite(K)))
@@ -754,19 +754,19 @@ evidence := [universal, universal].
 
 ## 8. Acceptance criteria
 
-### REQ-ASE-035 — Foreground and background colour
+### REQ-PXL-035 — Foreground and background colour
 
 - **Statement:** The session holds exactly one foreground and one background colour; the commands of §6 change only those two values.
 - **Priority:** must
 
-#### AC-ASE-035.1 — Colour commands
+#### AC-PXL-035.1 — Colour commands
 
 - **Criterion:** After `set_foreground(c)`, `foreground == c` and `background` is unchanged; `swap` exchanges the two values; `reset` yields the §4 defaults. Checked for 1,000 random sequences of these commands; zero violations.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(Q, ase_sequence_case,
+statement := all(Q, pxl_sequence_case,
         holds(array.all(array.range(0, array.len(commands(Q))),
                 J => ( command.kind(array.at(commands(Q), J)) == SetForeground()
                        -> foreground(colour.state(cmd.state_before(state(Q), commands(Q), J + 1))) == colour(array.at(commands(Q), J))
@@ -780,46 +780,46 @@ statement := all(Q, ase_sequence_case,
 evidence := sampled(gen.ColourCommandSequence, 1000).
 ```
 
-#### AC-ASE-035.3 — Session colour of any mode is stored
+#### AC-PXL-035.3 — Session colour of any mode is stored
 
 - **Criterion:** `cmd:color.set_foreground` and `cmd:color.set_background` store a session colour of every mode the rule table of §6 admits: an `RGBA` or `Gray` colour with or without a sprite, and an `Indexed` colour with a sprite whose palette admits the index; an `Indexed` colour with no sprite is refused with `err:color.sprite_required` and nothing is stored (`colour.md` §5, ADR-1643 item 2). Fails when an admitted colour is not stored, or an `Indexed` colour with no sprite is stored.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_colour_set_case,
+statement := all(K, pxl_colour_set_case,
         holds(colour.storable(state(K), colour(K), sprite(K))
               => foreground(colour.state(cmd.next(cmd:color.set_foreground(colour(K), sprite(K), state(K))))) == colour(K)
                  and background(colour.state(cmd.next(cmd:color.set_background(colour(K), sprite(K), state(K))))) == colour(K)))
-    & all(K, ase_colour_set_case,
+    & all(K, pxl_colour_set_case,
         holds(colour.is_indexed(colour(K)) and option.is_none(sprite(K))
               => cmd:color.set_foreground(colour(K), sprite(K), state(K)) == Err("color.sprite_required")
                  and cmd:color.set_background(colour(K), sprite(K), state(K)) == Err("color.sprite_required"))).
 evidence := [sampled(gen.ColourSetCase, 1000), sampled(gen.ColourSetCase, 1000)].
 ```
 
-#### AC-ASE-035.4 — RGBA or Gray colour with an existing sprite is stored
+#### AC-PXL-035.4 — RGBA or Gray colour with an existing sprite is stored
 
 - **Criterion:** For every `cmd:color.set_foreground` whose colour is `RGBA` or `Gray` and whose sprite is present in the state, the command returns `Ok` and the foreground colour afterwards equals the colour given, with no conversion to the sprite mode. Fails when such a command is refused, or stores a value other than the colour given.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_colour_set_case,
+statement := all(K, pxl_colour_set_case,
         holds((colour.is_rgba_or_gray(colour(K)) and option.is_some(sprite(K)) and sprite.known(state(K), option.value(sprite(K)))))
         => holds(result.is_ok(cmd:color.set_foreground(colour(K), sprite(K), state(K)))
                  and foreground(colour.state(cmd.next(cmd:color.set_foreground(colour(K), sprite(K), state(K))))) == colour(K))).
 evidence := universal.
 ```
 
-#### AC-ASE-035.5 — Absent sprite is refused before the colour variant is checked
+#### AC-PXL-035.5 — Absent sprite is refused before the colour variant is checked
 
 - **Criterion:** For every colour of any variant and every `sprite` that names no sprite of the state, `cmd:color.set_foreground` and `cmd:color.set_background` return `err:draw.target_not_found` and leave the `ColorState` unchanged. Fails when either command returns another result, or changes the `ColorState` for such a sprite.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_colour_set_case,
+statement := all(K, pxl_colour_set_case,
         holds((option.is_some(sprite(K)) and (\+ sprite.known(state(K), option.value(sprite(K))))))
         => holds(cmd:color.set_foreground(colour(K), sprite(K), state(K)) == Err("draw.target_not_found")
                  and colour.state(cmd.next(cmd:color.set_foreground(colour(K), sprite(K), state(K)))) == colour.state(state(K)))
@@ -828,56 +828,56 @@ statement := all(K, ase_colour_set_case,
 evidence := universal.
 ```
 
-### REQ-ASE-036 — Colour sampling and assignment
+### REQ-PXL-036 — Colour sampling and assignment
 
 - **Statement:** `qry:color.sample` returns the colour of one pixel in the sprite's mode; the Eyedropper assigns the result to the foreground or background colour.
 - **Priority:** must
 
-#### AC-ASE-036.1 — Sample matches pixel value
+#### AC-PXL-036.1 — Sample matches pixel value
 
 - **Criterion:** For 10,000 random pixels of random sprites in each of the three modes, `qry:color.sample` returns the stored pixel value (Layer source) or the RAS composite value (VisibleComposite source). Zero differences.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(Kind, ase_convert_kind, all(K, ase_sample_case,
+statement := all(Kind, pxl_convert_kind, all(K, pxl_sample_case,
         (holds(colour.mode_kind(colour_mode(option.value(sprite.find(state(K), sprite(K))))) == Kind))
         => ((holds(source(K) == Layer())
              => holds(qry:color.sample(sprite(K), frame(K), source(K), layer(K), x(K), y(K), state(K))
-                      == Ok(ase.pixel_at(option.value(sprite.find(state(K), sprite(K))), option.value(layer(K)), frame(K), x(K), y(K)))))
+                      == Ok(pxl.pixel_at(option.value(sprite.find(state(K), sprite(K))), option.value(layer(K)), frame(K), x(K), y(K)))))
             & (holds(source(K) == VisibleComposite())
                => holds(qry:color.sample(sprite(K), frame(K), source(K), layer(K), x(K), y(K), state(K))
                         == Ok(ras.composite_at(option.value(sprite.find(state(K), sprite(K))), frame(K), x(K), y(K)))))))).
 evidence := sampled_each(gen.SamplePixel, 10000).
 ```
 
-#### AC-ASE-036.2 — Out-of-bounds sample
+#### AC-PXL-036.2 — Out-of-bounds sample
 
 - **Criterion:** Sampling at `x` or `y` outside the canvas returns err:color.sample_out_of_bounds for 1,000 random out-of-range coordinates including `i32::MIN` and `i32::MAX`; no panic.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_sample_case,
+statement := all(K, pxl_sample_case,
         (holds((\+ sprite.contains_point(state(K), sprite(K), x(K), y(K)))))
         => holds(qry:color.sample(sprite(K), frame(K), source(K), layer(K), x(K), y(K), state(K)) == Err("color.sample_out_of_bounds"))).
 evidence := sampled(gen.OutOfRangeSample, 1000).
 ```
 
-#### AC-ASE-036.4 — Absent sprite or frame
+#### AC-PXL-036.4 — Absent sprite or frame
 
 - **Criterion:** For every sample whose sprite is absent, or whose frame is absent from its sprite, `qry:color.sample` returns `err:draw.target_not_found`. Fails when such a sample returns any other result, including a pixel value.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_sample_case,
+statement := all(K, pxl_sample_case,
         holds(((\+ sprite.known(state(K), sprite(K))) or (\+ frame.exists(state(K), sprite(K), frame(K)))))
         => holds(qry:color.sample(sprite(K), frame(K), source(K), layer(K), x(K), y(K), state(K)) == Err("draw.target_not_found"))).
 evidence := universal.
 ```
 
-#### AC-ASE-036.5 — A sample depends only on the named sprite
+#### AC-PXL-036.5 — A sample depends only on the named sprite
 
 - **Criterion:** The result of `qry:color.sample` on sprite `S` is the same before and after a stroke on another sprite `T` of the same document. Fails when the sample of `S` changes after the change to `T`.
 - **Verification:** integration
@@ -890,26 +890,26 @@ do := [qry:color.sample(sprite("S"), frame(1), source(Layer()), layer("L"), x(3)
 expect := [result(1) == result(3)].
 ```
 
-### REQ-ASE-037 — Tool settings storage, validation and defaults
+### REQ-PXL-037 — Tool settings storage, validation and defaults
 
 - **Statement:** Every tool has exactly one stored `ToolSettings`, validated by §3 on every write, initialised by §4.
 - **Priority:** must
 
-#### AC-ASE-037.1 — Validation rules
+#### AC-PXL-037.1 — Validation rules
 
 - **Criterion:** Each of the seven rules of §3 rejects its violating example with the stated code. The 40 cases include, for rule 6, `shape_rotation` NaN, positive infinity, negative infinity, and an absolute value above π, each rejected with err:tool.setting_out_of_range; a `shape_rotation` of π and of -π is accepted. Zero acceptances of violating examples in a table of 40 cases.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(E, ase.tool_violation_case,
+statement := all(E, pxl.tool_violation_case,
         holds(cmd:tool.set_settings(project(E), settings(E), state(E)) == Err(code(E))))
-    & all(E, ase.tool_boundary_case,
+    & all(E, pxl.tool_boundary_case,
         holds(cmd:tool.set_settings(project(E), settings(E), state(E)) == Ok(settings(E)))).
 evidence := [exhaustive, exhaustive].
 ```
 
-#### AC-ASE-037.2 — Defaults
+#### AC-PXL-037.2 — Defaults
 
 - **Criterion:** A new session's `qry:tool.list` equals the §4 table for every `ToolId`, field by field; the `brush` field equals the complete `BrushChoice` of §4 (source, built-in shape, diameter and angle, and `pattern_alignment`).
 - **Verification:** unit
@@ -922,60 +922,60 @@ statement := all(Su, runtime_startup,
 evidence := universal.
 ```
 
-#### AC-ASE-037.4 — A drawing command refuses a snapshot that breaks a section 3 rule
+#### AC-PXL-037.4 — A drawing command refuses a snapshot that breaks a section 3 rule
 
 - **Criterion:** For every drawing command whose settings snapshot breaks a rule of §3, the command is refused with the code that §3 gives for that rule. Fails when such a command returns a result other than that code, or returns `Ok`.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         holds(tool.settings_failed(settings(command(K))))
         => holds(draw.apply(command(K), state(K)) == tool.settings_error(settings(command(K))))).
 evidence := universal.
 ```
 
-#### AC-ASE-037.5 — A stored setting is listed under its tool key
+#### AC-PXL-037.5 — A stored setting is listed under its tool key
 
 - **Criterion:** After `cmd:tool.set_settings` stores a `ToolSettings` value, `qry:tool.list` lists that value under the key `settings.tool`. Fails when the listed entry for that key differs from the stored value, or is absent.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(E, ase.tool_violation_case,
+statement := all(E, pxl.tool_violation_case,
         holds(result.is_ok(cmd:tool.set_settings(project(E), settings(E), state(E)))
               => tool.listed_settings(qry:tool.list(cmd.next(cmd:tool.set_settings(project(E), settings(E), state(E)))), tool(settings(E))) == settings(E))).
 evidence := universal.
 ```
 
-#### AC-ASE-037.6 — Unused fields are stored, and only rule 2 depends on the tool
+#### AC-PXL-037.6 — Unused fields are stored, and only rule 2 depends on the tool
 
 - **Criterion:** A field of `ToolSettings` that the active tool does not use keeps its stored value, and the range rules of §3 apply to it as to a used field (§3 rule 8, ADR-1643 item 1): for an entry whose tool does not use the field, a `spray_density` outside `1..=100`, a `shape_rotation` that is NaN, infinite or of absolute value above π, and a `text` outside the ranges of `tools/text-tool.md` §2.2 are each refused with err:tool.setting_out_of_range, and a valid value of such a field is accepted and listed unchanged. Fails when an out-of-range value of an unused field is accepted, or a valid value of an unused field is refused or changed.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(E, ase.tool_unused_field_violation_case,
+statement := all(E, pxl.tool_unused_field_violation_case,
         holds(cmd:tool.set_settings(project(E), settings(E), state(E)) == Err("tool.setting_out_of_range")))
-    & all(E, ase.tool_unused_field_valid_case,
+    & all(E, pxl.tool_unused_field_valid_case,
         holds(cmd:tool.set_settings(project(E), settings(E), state(E)) == Ok(settings(E)))).
 evidence := [exhaustive, exhaustive].
 ```
 
-#### AC-ASE-037.7 — Text setting outside the text-tool ranges is refused
+#### AC-PXL-037.7 — Text setting outside the text-tool ranges is refused
 
 - **Criterion:** A `ToolSettings` whose `text` does not pass the ranges of `tools/text-tool.md` §2.2 (size, stroke width, fill or stroke on) is refused by `cmd:tool.set_settings` with `err:tool.setting_out_of_range`. Fails when such a value is accepted, or refused with another code.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(E, ase.tool_violation_case,
+statement := all(E, pxl.tool_violation_case,
         holds((\+ text.in_range(text(settings(E)))))
         => holds(cmd:tool.set_settings(project(E), settings(E), state(E)) == Err("tool.setting_out_of_range"))).
 evidence := universal.
 ```
 
-#### AC-ASE-037.8 — An unknown font is accepted by the setting and refused by draw.text
+#### AC-PXL-037.8 — An unknown font is accepted by the setting and refused by draw.text
 
 - **Criterion:** A text setting whose `FontRef` names no font is accepted by `cmd:tool.set_settings`, and the following `cmd:draw.text` with it returns `err:draw.font_unavailable`. Fails when the setting is refused, or `cmd:draw.text` returns any other result.
 - **Verification:** integration
@@ -988,7 +988,7 @@ do := [cmd:tool.set_settings(project("P"), tool_settings("Text", font_ref("names
 expect := [result(1) == Ok(tool_settings("Text", font_ref("names-no-font"))), result(2) == Err("draw.font_unavailable")].
 ```
 
-#### AC-ASE-037.9 — qry:tool.state returns the tool state and changes nothing
+#### AC-PXL-037.9 — qry:tool.state returns the tool state and changes nothing
 
 - **Criterion:** `qry:tool.state` returns `Ok` with the `ToolState` of the session and leaves the session state unchanged. Fails when the returned value is not the session's `ToolState`, or the state after the call differs from the state before it.
 - **Verification:** integration
@@ -1001,7 +1001,7 @@ do := [qry:tool.state()].
 expect := [result(1) == Ok(tool.state_of(at(0, session))), at(1, session) == at(0, session)].
 ```
 
-#### AC-ASE-037.10 — qry:tool.list changes nothing
+#### AC-PXL-037.10 — qry:tool.list changes nothing
 
 - **Criterion:** Running `qry:tool.list` leaves the session state unchanged. Fails when the state after the call differs from the state before it.
 - **Verification:** integration
@@ -1014,39 +1014,39 @@ do := [qry:tool.list()].
 expect := [at(1, session) == at(0, session)].
 ```
 
-#### AC-ASE-037.11 — The first failing row decides the code
+#### AC-PXL-037.11 — The first failing row decides the code
 
 - **Criterion:** For every settings value that breaks two or more rules of §3, `cmd:tool.set_settings` returns the code of the lowest-numbered broken rule. Fails when the returned code belongs to a later broken rule, or to no broken rule.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(E, ase.tool_violation_case,
+statement := all(E, pxl.tool_violation_case,
         holds(array.len(tool.violated_rows(settings(E))) >= 2)
         => holds(cmd:tool.set_settings(project(E), settings(E), state(E))
                  == Err(tool.rule_code(array.at(tool.violated_rows(settings(E)), 0))))).
 evidence := universal.
 ```
 
-### REQ-ASE-038 — Tool selection
+### REQ-PXL-038 — Tool selection
 
 - **Statement:** Selecting a tool changes only the active tool identity; it never changes any tool's stored settings or any colour.
 - **Priority:** must
 
-#### AC-ASE-038.1 — Selection is isolated
+#### AC-PXL-038.1 — Selection is isolated
 
 - **Criterion:** For 1,000 random selection sequences, the stored settings and colours before and after equal each other exactly. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(Q, ase_sequence_case,
-        holds(tool_settings(session(ase.run(state(Q), commands(Q)))) == tool_settings(session(state(Q)))
-              and colour(session(ase.run(state(Q), commands(Q)))) == colour(session(state(Q))))).
+statement := all(Q, pxl_sequence_case,
+        holds(tool_settings(session(pxl.run(state(Q), commands(Q)))) == tool_settings(session(state(Q)))
+              and colour(session(pxl.run(state(Q), commands(Q)))) == colour(session(state(Q))))).
 evidence := sampled(gen.SelectionSequence, 1000).
 ```
 
-#### AC-ASE-038.3 — Selecting a tool without temporary clears previous
+#### AC-PXL-038.3 — Selecting a tool without temporary clears previous
 
 - **Criterion:** For every tool and every session state, `cmd:tool.select` with `temporary = false` makes that tool the active tool and clears `previous`. Fails when the active tool afterwards differs from the tool given, or `previous` is `Some` afterwards.
 - **Verification:** property
@@ -1059,7 +1059,7 @@ statement := all(S, app_state, all(T, tool_id,
 evidence := universal.
 ```
 
-#### AC-ASE-038.4 — A temporary selection stores the previous tool
+#### AC-PXL-038.4 — A temporary selection stores the previous tool
 
 - **Criterion:** For every tool and every session state with `previous` `None`, `cmd:tool.select` with `temporary = true` stores the tool active before the call in `previous` and makes the given tool active. Fails when `previous` afterwards is not that tool, or the given tool is not active afterwards.
 - **Verification:** property
@@ -1072,7 +1072,7 @@ statement := all(S, app_state, all(T, tool_id,
 evidence := universal.
 ```
 
-#### AC-ASE-038.5 — Selecting a tool changes no setting, colour or symmetry
+#### AC-PXL-038.5 — Selecting a tool changes no setting, colour or symmetry
 
 - **Criterion:** For every tool and either value of `temporary`, `cmd:tool.select` leaves every stored `ToolSettings`, the `ColorState` and the symmetry unchanged. Fails when any of them differs after the call.
 - **Verification:** property
@@ -1086,7 +1086,7 @@ statement := all(S, app_state, all(T, tool_id, all(Temp, bool,
 evidence := universal.
 ```
 
-#### AC-ASE-038.6 — Changing the active tool changes no setting, colour or symmetry
+#### AC-PXL-038.6 — Changing the active tool changes no setting, colour or symmetry
 
 - **Criterion:** A change of the active tool, by `cmd:tool.select` or by `cmd:tool.restore`, changes no stored `ToolSettings`, no colour and no symmetry. Fails when either command changes any of them.
 - **Verification:** property
@@ -1104,7 +1104,7 @@ statement := all(S, app_state, all(T, tool_id,
 evidence := [universal, universal].
 ```
 
-#### AC-ASE-038.7 — Restoring clears previous
+#### AC-PXL-038.7 — Restoring clears previous
 
 - **Criterion:** After `cmd:tool.restore` on a session whose `previous` is `Some`, `previous` is `None`. Fails when `previous` is still `Some` after the call.
 - **Verification:** property
@@ -1116,35 +1116,35 @@ statement := all(S, app_state,
 evidence := universal.
 ```
 
-### REQ-ASE-051 — Boundary conversion of session colours
+### REQ-PXL-051 — Boundary conversion of session colours
 
 - **Statement:** Every colour in a drawing or palette payload has the variant of the target sprite's mode. The boundary converts session colours with the RAS functions of §5 before it builds the payload; the core rejects any mismatch with err:draw.color_mode_mismatch and never converts.
 - **Priority:** must
 
-#### AC-ASE-051.1 — Conversion equals RAS
+#### AC-PXL-051.1 — Conversion equals RAS
 
 - **Criterion:** For 10,000 random session colours and each target mode, the boundary's payload colour equals the RAS conversion output of §5, bit for bit. A payload with a wrong variant is rejected with err:draw.color_mode_mismatch in 1,000 of 1,000 trials.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(Kind, ase_convert_kind, all(K, ase_boundary_colour_case,
+statement := all(Kind, pxl_convert_kind, all(K, pxl_boundary_colour_case,
         (holds(colour.mode_kind(mode(K)) == Kind))
         => holds(draw.boundary_colour(state(K), colour(K), mode(K)) == colour.to_mode(colour(K), mode(K), palette(K)))))
-    & all(K, ase_command_case,
+    & all(K, pxl_command_case,
         (holds(draw.colour_mismatch(state(K), target(command(K)), colour(command(K)))))
         => holds(cmd.apply(state(K), command(K)) == Err("draw.color_mode_mismatch"))).
 evidence := [sampled_each(gen.SessionColour, 10000), sampled(gen.WrongVariantPayload, 1000)].
 ```
 
-#### AC-ASE-035.2 — Palette index of a session colour
+#### AC-PXL-035.2 — Palette index of a session colour
 
 - **Criterion:** For 1,000 random `Indexed` session colours with a sprite palette of random length, `set_foreground` (and `set_background`) returns err:color.index_out_of_range when the index is not less than the palette length and is not the transparent index, and stores the colour otherwise. An `Indexed` colour without a sprite returns err:color.sprite_required in 1,000 of 1,000 trials. For 1,000 random colours of any variant with a `sprite` id that names no sprite, both commands return err:draw.target_not_found and the stored `ColorState` is unchanged. Zero exceptions.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_colour_set_case,
+statement := all(K, pxl_colour_set_case,
         (holds(colour.is_indexed(colour(K)) and option.is_some(sprite(K)) and sprite.known(state(K), option.value(sprite(K))))
          => (((holds((\+ colour.index_valid(state(K), option.value(sprite(K)), colour(K)))))
               => (holds(cmd:color.set_foreground(colour(K), sprite(K), state(K)) == Err("color.index_out_of_range"))
@@ -1152,35 +1152,35 @@ statement := all(K, ase_colour_set_case,
              & (holds(colour.index_valid(state(K), option.value(sprite(K)), colour(K)))
                 => (holds(foreground(colour.state(cmd.next(cmd:color.set_foreground(colour(K), sprite(K), state(K))))) == colour(K))
                     & holds(background(colour.state(cmd.next(cmd:color.set_background(colour(K), sprite(K), state(K))))) == colour(K)))))))
-    & all(K, ase_colour_set_case,
+    & all(K, pxl_colour_set_case,
         (holds(colour.is_indexed(colour(K)) and option.is_none(sprite(K)))
          => (holds(cmd:color.set_foreground(colour(K), sprite(K), state(K)) == Err("color.sprite_required"))
              & holds(cmd:color.set_background(colour(K), sprite(K), state(K)) == Err("color.sprite_required")))))
-    & all(K, ase_colour_set_case,
+    & all(K, pxl_colour_set_case,
         (holds(option.is_some(sprite(K)) and (\+ sprite.known(state(K), option.value(sprite(K)))))
          => (holds(cmd:color.set_foreground(colour(K), sprite(K), state(K)) == Err("draw.target_not_found"))
              & holds(cmd:color.set_background(colour(K), sprite(K), state(K)) == Err("draw.target_not_found"))))).
 evidence := [sampled(gen.IndexedSessionColour, 1000), sampled(gen.IndexedColourNoSprite, 1000), sampled(gen.ColourUnknownSprite, 1000)].
 ```
 
-#### AC-ASE-036.3 — Sample source of a layer without a layer
+#### AC-PXL-036.3 — Sample source of a layer without a layer
 
 - **Criterion:** `qry:color.sample` with `source = Layer` and no layer, or with a layer id that does not exist, returns err:draw.target_not_found for 1,000 random coordinates; with `source = VisibleComposite` the layer argument is ignored and the result is unchanged. Zero exceptions.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_sample_case,
+statement := all(K, pxl_sample_case,
         (holds(source(K) == Layer() and (option.is_none(layer(K)) or (\+ sprite.layer_present(state(K), sprite(K), option.value(layer(K)))))))
         => holds(qry:color.sample(sprite(K), frame(K), source(K), layer(K), x(K), y(K), state(K)) == Err("draw.target_not_found")))
-    & all(K, ase_sample_case,
+    & all(K, pxl_sample_case,
         (holds(source(K) == VisibleComposite()))
         => holds(qry:color.sample(sprite(K), frame(K), source(K), layer(K), x(K), y(K), state(K))
                  == qry:color.sample(sprite(K), frame(K), source(K), None(), x(K), y(K), state(K)))).
 evidence := [sampled(gen.MissingLayerSample, 1000), sampled(gen.CompositeSample, 1000)].
 ```
 
-#### AC-ASE-037.3 — Unknown tool identity
+#### AC-PXL-037.3 — Unknown tool identity
 
 - **Criterion:** A `tool.select` whose name is not a serial form of `type:ToolId` (`stroke-model.md` §2) is refused with err:tool.unknown for 1,000 random strings that are not variant names; zero acceptances. Every variant name is accepted in 100 of 100 trials.
 - **Verification:** unit
@@ -1195,32 +1195,32 @@ statement := all(S, str,
 evidence := [sampled(gen.NonVariantToolName, 1000), sampled(gen.ToolVariantName, 100)].
 ```
 
-#### AC-ASE-051.2 — Payload colour checks
+#### AC-PXL-051.2 — Payload colour checks
 
 - **Criterion:** For 1,000 random drawing payloads, a colour whose variant differs from the sprite's mode returns err:draw.color_mode_mismatch, and an `Indexed` colour whose index is not less than the palette length and is not the transparent index returns err:draw.palette_index_out_of_range; in 1,000 valid payloads both checks pass. Zero exceptions.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         (holds(draw.colour_mismatch(state(K), target(command(K)), colour(command(K))))
          => holds(cmd.apply(state(K), command(K)) == Err("draw.color_mode_mismatch")))
         & (holds(draw.palette_index_bad(state(K), target(command(K)), colour(command(K))))
            => holds(cmd.apply(state(K), command(K)) == Err("draw.palette_index_out_of_range"))))
-    & all(K, ase_command_case,
+    & all(K, pxl_command_case,
         holds(not_err(cmd.apply(state(K), command(K)), "draw.color_mode_mismatch")
               and not_err(cmd.apply(state(K), command(K)), "draw.palette_index_out_of_range"))).
 evidence := [sampled(gen.DrawingPayload, 1000), sampled(gen.ValidPayload, 1000)].
 ```
 
-#### AC-ASE-038.2 — Tool change does not change symmetry
+#### AC-PXL-038.2 — Tool change does not change symmetry
 
 - **Criterion:** For 1,000 random sequences of `tool.select` (temporary and not), `tool.restore` and `tool.set_symmetry`, the symmetry value after each `select` or `restore` equals the value before it. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(Q, ase_sequence_case,
+statement := all(Q, pxl_sequence_case,
         holds(array.all(array.range(0, array.len(commands(Q))),
                 J => ( (command.kind(array.at(commands(Q), J)) == Select() or command.kind(array.at(commands(Q), J)) == Restore())
                        -> symmetry(tool(session(cmd.state_before(state(Q), commands(Q), J + 1))))
@@ -1228,12 +1228,12 @@ statement := all(Q, ase_sequence_case,
 evidence := sampled(gen.ToolSymmetrySequence, 1000).
 ```
 
-### REQ-ASE-1800 — Session colour and tool settings are not saved and not undone
+### REQ-PXL-1800 — Session colour and tool settings are not saved and not undone
 
 - **Statement:** The session foreground and background colours and the tool settings are never written into a document, and changing them is not an undoable command.
 - **Priority:** must
 
-#### AC-ASE-1800.1 — Save and reopen keep no session state
+#### AC-PXL-1800.1 — Save and reopen keep no session state
 
 - **Criterion:** After a change of the foreground colour, the background colour and the Pencil size setting, the document is saved again, closed and reopened: the second saved bytes equal the first, the reopened document holds no colour or tool setting value, and the changes add no entry to the undo stack. Fails when the second saved bytes differ from the first, a colour or tool setting value is found in the reopened document, or the changes add an undo entry.
 - **Verification:** integration
@@ -1248,65 +1248,65 @@ expect := [saved_bytes(2) == saved_bytes(1), colour_or_tool_setting_in_reopened_
 
 ## 9. Testing requirements
 
-### TEST-ASE-011 — Verification of AC-ASE-035.1, AC-ASE-035.2
+### TEST-PXL-011 — Verification of AC-PXL-035.1, AC-PXL-035.2
 
-- **Verifies:** AC-ASE-035.1, AC-ASE-035.2
+- **Verifies:** AC-PXL-035.1, AC-PXL-035.2
 - **Method:** unit sequences of colour commands, including the palette-index rule table.
 
-### TEST-ASE-012 — Verification of AC-ASE-036.1, INV-ASE-006
+### TEST-PXL-012 — Verification of AC-PXL-036.1, INV-PXL-006
 
-- **Verifies:** AC-ASE-036.1, INV-ASE-006
+- **Verifies:** AC-PXL-036.1, INV-PXL-006
 - **Method:** property test over the three modes.
 
-### TEST-ASE-013 — Verification of AC-ASE-036.2, AC-ASE-036.3
+### TEST-PXL-013 — Verification of AC-PXL-036.2, AC-PXL-036.3
 
-- **Verifies:** AC-ASE-036.2, AC-ASE-036.3
+- **Verifies:** AC-PXL-036.2, AC-PXL-036.3
 - **Method:** unit test with extreme coordinates and missing layers.
 
-### TEST-ASE-014 — Verification of AC-ASE-037.1, AC-ASE-037.3
+### TEST-PXL-014 — Verification of AC-PXL-037.1, AC-PXL-037.3
 
-- **Verifies:** AC-ASE-037.1, AC-ASE-037.3
+- **Verifies:** AC-PXL-037.1, AC-PXL-037.3
 - **Method:** unit table; unit test of tool names.
 
-### TEST-ASE-015 — Verification of AC-ASE-037.2
+### TEST-PXL-015 — Verification of AC-PXL-037.2
 
-- **Verifies:** AC-ASE-037.2
+- **Verifies:** AC-PXL-037.2
 - **Method:** unit comparison with the default table.
 
-### TEST-ASE-016 — Verification of AC-ASE-038.1, AC-ASE-038.2
+### TEST-PXL-016 — Verification of AC-PXL-038.1, AC-PXL-038.2
 
-- **Verifies:** AC-ASE-038.1, AC-ASE-038.2
+- **Verifies:** AC-PXL-038.1, AC-PXL-038.2
 - **Method:** property test.
 
-### TEST-ASE-050 — Verification of AC-ASE-051.1, AC-ASE-051.2
+### TEST-PXL-050 — Verification of AC-PXL-051.1, AC-PXL-051.2
 
-- **Verifies:** AC-ASE-051.1, AC-ASE-051.2
+- **Verifies:** AC-PXL-051.1, AC-PXL-051.2
 - **Method:** property test over the three modes against the RAS conversion functions.
 
 
-### TEST-ASE-1422 — Verification of AC-ASE-035.3, AC-ASE-035.4, AC-ASE-035.5
+### TEST-PXL-1422 — Verification of AC-PXL-035.3, AC-PXL-035.4, AC-PXL-035.5
 
-- **Verifies:** AC-ASE-035.3, AC-ASE-035.4, AC-ASE-035.5
+- **Verifies:** AC-PXL-035.3, AC-PXL-035.4, AC-PXL-035.5
 - **Method:** unit tests of the colour commands over RGBA, Gray and Indexed colours, with and without an existing sprite.
 
-### TEST-ASE-1423 — Verification of AC-ASE-036.4, AC-ASE-036.5
+### TEST-PXL-1423 — Verification of AC-PXL-036.4, AC-PXL-036.5
 
-- **Verifies:** AC-ASE-036.4, AC-ASE-036.5
+- **Verifies:** AC-PXL-036.4, AC-PXL-036.5
 - **Method:** unit test with an absent sprite and an absent frame; integration test of a sample across a stroke on another sprite.
 
-### TEST-ASE-1424 — Verification of AC-ASE-037.4 to AC-ASE-037.11
+### TEST-PXL-1424 — Verification of AC-PXL-037.4 to AC-PXL-037.11
 
-- **Verifies:** AC-ASE-037.4, AC-ASE-037.5, AC-ASE-037.6, AC-ASE-037.7, AC-ASE-037.8, AC-ASE-037.9, AC-ASE-037.10, AC-ASE-037.11
+- **Verifies:** AC-PXL-037.4, AC-PXL-037.5, AC-PXL-037.6, AC-PXL-037.7, AC-PXL-037.8, AC-PXL-037.9, AC-PXL-037.10, AC-PXL-037.11
 - **Method:** property test of drawing commands with invalid snapshots; unit tests of the validation table and the text ranges; integration tests of the font refusal and of the two queries.
 
-### TEST-ASE-1425 — Verification of AC-ASE-038.3 to AC-ASE-038.7
+### TEST-PXL-1425 — Verification of AC-PXL-038.3 to AC-PXL-038.7
 
-- **Verifies:** AC-ASE-038.3, AC-ASE-038.4, AC-ASE-038.5, AC-ASE-038.6, AC-ASE-038.7
+- **Verifies:** AC-PXL-038.3, AC-PXL-038.4, AC-PXL-038.5, AC-PXL-038.6, AC-PXL-038.7
 - **Method:** property tests over every tool and both values of `temporary`, and over the session states with `previous` set and unset.
 
-### TEST-ASE-1800 — Verification of AC-ASE-1800.1
+### TEST-PXL-1800 — Verification of AC-PXL-1800.1
 
-- **Verifies:** AC-ASE-1800.1
+- **Verifies:** AC-PXL-1800.1
 - **Method:** integration test: a scripted change of colours and a tool setting between two saves, then close and reopen; byte comparison of the two saved files and a count of undo entries.
 
 ## 10. Error behaviour
@@ -1317,7 +1317,7 @@ state is unchanged (contracts.md §4). [checks: PC-C1-31, PC-C1-32, PC-C1-33]
 ## 11. Security
 
 Colour values are bounded by their types; no field names a resource. The sampling query reads only
-the named sprite. [checks: PC-C1-34, PC-C1-35, AC-ASE-036.5]
+the named sprite. [checks: PC-C1-34, PC-C1-35, AC-PXL-036.5]
 
 ## 12. Platform considerations
 
@@ -1332,38 +1332,38 @@ None beyond the sRGB encoding rule of contracts.md §11, which is platform-indep
 
 The values that the acceptance criteria and invariants of this file quantify over: a case is one generated input of a criterion, its fields are read by the accessors of the `formal` blocks.
 
-### type:AseSequenceCase
+### type:PxlSequenceCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A session state and the commands applied to it in order (AC-ASE-035.1, AC-ASE-038.1, AC-ASE-038.2).
-pub struct AseSequenceCase {
+/// A session state and the commands applied to it in order (AC-PXL-035.1, AC-PXL-038.1, AC-PXL-038.2).
+pub struct PxlSequenceCase {
     pub commands: Vec<Command>,
     pub state: AppState,
 }
 ```
 
-### type:AseColourSetCase
+### type:PxlColourSetCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A colour set as foreground or background, with the sprite whose mode checks it, if any (INV-ASE-006, AC-ASE-035.2).
-pub struct AseColourSetCase {
+/// A colour set as foreground or background, with the sprite whose mode checks it, if any (INV-PXL-006, AC-PXL-035.2).
+pub struct PxlColourSetCase {
     pub colour: PixelValue,
     pub sprite: Option<Id<Sprite>>,
     pub state: AppState,
 }
 ```
 
-### type:AseSampleCase
+### type:PxlSampleCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The parameters of one `qry:color.sample` (AC-ASE-036.1 to AC-ASE-036.3).
-pub struct AseSampleCase {
+/// The parameters of one `qry:color.sample` (AC-PXL-036.1 to AC-PXL-036.3).
+pub struct PxlSampleCase {
     pub frame: Id<Frame>,
     pub layer: Option<Id<Layer>>,
     pub source: SampleSource,
@@ -1374,13 +1374,13 @@ pub struct AseSampleCase {
 }
 ```
 
-### type:AseBoundaryColourCase
+### type:PxlBoundaryColourCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A session colour and the mode and palette of the sprite a stroke is drawn on (AC-ASE-051.1).
-pub struct AseBoundaryColourCase {
+/// A session colour and the mode and palette of the sprite a stroke is drawn on (AC-PXL-051.1).
+pub struct PxlBoundaryColourCase {
     pub colour: PixelValue,
     pub mode: ColorMode,
     pub palette: Palette,
@@ -1389,6 +1389,6 @@ pub struct AseBoundaryColourCase {
 ```
 
 ```noema colour.mode_kind
-def colour.mode_kind :: color_mode -> ase_convert_kind.
+def colour.mode_kind :: color_mode -> pxl_convert_kind.
 colour.mode_kind(M) := case(M, [ Rgba() => ToRgba(), Grayscale() => ToGrayscale(), Indexed(_) => ToIndexed() ]).
 ```

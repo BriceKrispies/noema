@@ -499,7 +499,7 @@ result (Eidovra contracts §8 applies to them as to timestamps).
   generates the dispatch from panel id to view definition, so the dock tree stores panel ids, never functions.
 - **Context is an open relation.** Many panels need "the active thing" (the active sprite, the active table). A
   panel seed declares an open context relation (`ras.palette-ui.active_owner : Option Owner`), and the assembly binds
-  it to a rule of another seed (`ase.sprite.active_sprite`). This is the main piece of UI wiring.
+  it to a rule of another seed (`pxl.sprite.active_sprite`). This is the main piece of UI wiring.
 - **Menus, command palette, shortcuts** are registries of `ui.shell`: rows of (path, label, intent, shortcut,
   enabled rule). The enabled rule is a derived boolean over the store (Eidovra greys out commands the same way).
 - **Checked per combination:** panel ids unique; every panel's view requirements bound; every intent well typed;
@@ -706,7 +706,7 @@ All authored in the store as Noema definitions, under their own prefixes, edited
   relation combined by `min`), selection (per actor and document), clipboard, io (import and export by format
   registry).
 - `ui.*`: `ui.viewmodel`, `ui.dock`, `ui.shell`; `asm.desktop-shell` and `asm.core` assemblies.
-- Product seeds: Eidovra's subsystems (`ras.*`, `ase.*`, `edit.*`, ...) and the second application's seeds.
+- Product seeds: Eidovra's subsystems (`ras.*`, `pxl.*`, `edit.*`, ...) and the second application's seeds.
 
 The chassis is general across applications but is not Noema's core: it lives as library seeds, and the core gains
 only the generalisation of proposal 1. No Lean plugin is required for the checks, because they are carried by props
@@ -717,8 +717,8 @@ interface (WG-6584).
 
 ## 16. Worked example 1: an Eidovra slice
 
-Scope (ADR-0015 build order, step 2, plus a panel and persistence): the RAS palette model and its commands, one ASE
-sprite command (`cmd:sprite.create`, `editor/pixel-editor/structure/sprite.md`), the palettes panel
+Scope (ADR-0015 build order, step 2, plus a panel and persistence): the RAS palette model and its commands, one PXL
+sprite command (`cmd:sprite.create`, `editor/pixel/structure/sprite.md`), the palettes panel
 (`frontend/panels/palettes.md`, `ui:panel.palettes`), and saving and opening a project.
 
 ### 16.1 Seeds used
@@ -730,12 +730,12 @@ sprite command (`cmd:sprite.create`, `editor/pixel-editor/structure/sprite.md`),
 | `prim.id`, `prim.color`, `prim.tile` | primitive / capability | library | `prim.id.counters` (document) |
 | `ras.palette` | capability | Eidovra, reusable | `palette`, `library` |
 | `ras.palette-ui` | capability | Eidovra, reusable | `selected` (ui): the selected swatch per owner |
-| `ase.sprite` | capability | Eidovra | `sprite`, `frame`, `layer`, `cel` (document), `tile` (document, content-addressed), `active` (session, per actor) |
+| `pxl.sprite` | capability | Eidovra | `sprite`, `frame`, `layer`, `cel` (document), `tile` (document, content-addressed), `active` (session, per actor) |
 
-`ras.palette`'s manifest is section 3.3. `ase.sprite`'s relevant part:
+`ras.palette`'s manifest is section 3.3. `pxl.sprite`'s relevant part:
 
 ```
-seed ase.sprite : capability
+seed pxl.sprite : capability
   tables   sprite : SpriteId -> SpriteRow       document  public
            frame  : FrameId -> FrameRow         document
            layer  : LayerId -> LayerRow         document
@@ -754,7 +754,7 @@ seed ase.sprite : capability
              -> SpriteReceipt { sprite, frame, layer }      right sprite.write  undo edit
   claims   inv.cel_refs_exist   invariant  proven
            cmd.remap_preserves_pixels_colour  contract  boundedVerified   -- REQ-RAS-021 under remap
-  links    REQ-ASE-400, REQ-ASE-401, REQ-ASE-404
+  links    REQ-PXL-400, REQ-PXL-401, REQ-PXL-404
 ```
 
 `ras.palette-ui` declares the panel `ui:panel.palettes`: view `palette.panel` reading `ras.palette.palette`,
@@ -767,7 +767,7 @@ open context relation `active_owner : Option Owner`. Its intents send `palette.a
 **`cmd:sprite.create` with `colour_mode = Indexed`.**
 
 1. Stage 1: `has_right(human, sprite.write)` holds (the assembly's default grant).
-2. Stage 3: `ase.sprite`'s command needs three new authored ids. Id allocation is a pure function of state that also
+2. Stage 3: `pxl.sprite`'s command needs three new authored ids. Id allocation is a pure function of state that also
    advances a counter (Eidovra `contracts.md` §6.2), and the counter table belongs to `prim.id`, so the sprite seed
    may not write it. The model forces an explicit answer: allocation is **a derivation inside the command plus an
    event**. The command reads `counter(replica)` through its view, takes `counter + 1 .. counter + 3`, and emits
@@ -775,7 +775,7 @@ open context relation `active_owner : Option Owner`. Its intents send `palette.a
    transaction sees the advanced counter because the reactor is immediate. Every seed that allocates ids does the
    same through `prim.id.allocate`, a library rule that returns the ids and the event together.
 3. Stage 4: delta `put sprite[s]`, `put frame[f]`, `put layer[l]`; events `prim.id.used(r, 3)` and
-   `ase.sprite.created(s, Indexed)`. Immediate reactors: `prim.id` advances the counter. The binding of section 16.3
+   `pxl.sprite.created(s, Indexed)`. Immediate reactors: `prim.id` advances the counter. The binding of section 16.3
    reacts to `created` by running `palette.init(owner := s, palette := default_palette(Indexed))`, a `ras.palette`
    command, so the palette row is written by its owner.
 4. Stage 7: run-time invariants touched: none unproven in this slice.
@@ -788,13 +788,13 @@ open context relation `active_owner : Option Owner`. Its intents send `palette.a
    and submits the envelope.
 2. Stage 3: `apply_add` (`raster/palette.md` §7) on `palette[s]` gives the new palette and the identity map; the
    command checks `palette.size_limit` against the row; result `{ index := len, map := identity }`.
-3. Stage 4: delta `put palette[s]`; event `remapped(s, identity)`. `ase.sprite`'s immediate reactor runs
+3. Stage 4: delta `put palette[s]`; event `remapped(s, identity)`. `pxl.sprite`'s immediate reactor runs
    `remap_indices` over the cels of `s`; with the identity map every buffer is returned shared
    (`raster/palette.md` §6.4), so its delta is empty.
 4. Stage 9: one revision, one row changed. Views whose read set contains `ras.palette.palette` re-render: the panel.
 
 **`cmd:palette.remove` of a used index without `remap_to`** reads `uses[s]` (the open relation, summed over the
-contributions; here only `ase.sprite`'s), finds a count above zero and returns `palette.entry_in_use` with
+contributions; here only `pxl.sprite`'s), finds a count above zero and returns `palette.entry_in_use` with
 `{ index, count }`. Stage 3 fails; the store is unchanged; a diagnostic records the refusal.
 
 **Save.** The File menu's Save intent runs `persist.save`. `cap.persist` builds the stored objects of the document
@@ -805,28 +805,28 @@ user granted at startup or through the file picker. The result re-enters through
 records `saved_at`.
 
 **Open.** `persist.open` emits a read effect; its result enters as bytes; `cap.persist` splits each sprite object into
-the `ase.sprite` rows and the `ras.palette` row (the binding's split), checks types and the invariants without proven
+the `pxl.sprite` rows and the `ras.palette` row (the binding's split), checks types and the invariants without proven
 evidence, and installs the revision. Eidovra's validation-at-every-boundary rule (`contracts.md` §10 rule 4) is this
 check.
 
 ### 16.3 The wiring the agent writes for the slice
 
-Everything else above is either a seed (library, or Eidovra's reusable `ras.*`/`ase.*` seeds, which are domain code,
+Everything else above is either a seed (library, or Eidovra's reusable `ras.*`/`pxl.*` seeds, which are domain code,
 not wiring) or derived by the composer. The wiring is the assembly object:
 
 ```
 assembly eidovra.slice
   use asm.desktop-shell { app_name := "Eidovra", undo_limit := 100 }          -- (1) seeds and parameters
-  use prim.id, prim.color, prim.tile, ras.palette, ras.palette-ui, ase.sprite
-  bind ras.palette-ui.active_owner := ase.sprite.active_sprite                  -- (2) UI context
-  on ase.sprite.created(s, mode) do palette.init(s, ras.default_palette(mode))  -- (3) creation binding
-  on ase.sprite.deleted(s) cascade ras.palette.palette[s]                       -- (4) deletion binding
-  persist.stored_form ase.sprite.sprite embeds ras.palette.palette              -- (5) Eidovra's S5 form
+  use prim.id, prim.color, prim.tile, ras.palette, ras.palette-ui, pxl.sprite
+  bind ras.palette-ui.active_owner := pxl.sprite.active_sprite                  -- (2) UI context
+  on pxl.sprite.created(s, mode) do palette.init(s, ras.default_palette(mode))  -- (3) creation binding
+  on pxl.sprite.deleted(s) cascade ras.palette.palette[s]                       -- (4) deletion binding
+  persist.stored_form pxl.sprite.sprite embeds ras.palette.palette              -- (5) Eidovra's S5 form
   layout default { right := [ras.palette-ui.panel] }                            -- (6) dock placement
   menu "File/Import Palette..." := io.import(ras.palette.formats, palette.import, owner := active)  -- (7)
   grant human : *;  grant agent : palette.*, sprite.*, qry:*                    -- (8) default rights
   claim every_sprite_has_palette :
-    forall s in ase.sprite.sprite, ras.palette.palette[s] present              -- (9) cross-seed claim
+    forall s in pxl.sprite.sprite, ras.palette.palette[s] present              -- (9) cross-seed claim
     evidence library.lemma.bound_create_cascade (3, 4)
 ```
 
@@ -841,10 +841,10 @@ written.
   (`palette.init`) cannot fail on a fresh owner and that no other command removes the row except under the cascade.
   The second precondition is a property of `ras.palette` (`palette.remove` removes entries, never the row) stated as
   a claim of that seed. The lemma is proven once; this claim then costs nothing per combination.
-- **What moved compared with Eidovra's spec.** Eidovra puts the palette inside `Sprite` (`ASE Sprite field palette`,
+- **What moved compared with Eidovra's spec.** Eidovra puts the palette inside `Sprite` (`PXL Sprite field palette`,
   `raster/palette.md` §6) and has palette commands call EDIT's `remap_pixel_payloads` and the sprite-target remap
   directly (§8.4, RAS-2). Proposal C keeps the palette in its own table keyed by owner, so `ras.palette` does not
-  depend on `ase.sprite`; the sprite seed reacts to `remapped` instead. In the full product, EDIT's override layers
+  depend on `pxl.sprite`; the sprite seed reacts to `remapped` instead. In the full product, EDIT's override layers
   react to the same event, as a second immediate reactor. The observable behaviour (one revision, exact undo, the same
   errors in the same order) is unchanged, and Eidovra's file format is kept by item 5. Section 18 lists the Eidovra
   ADRs this needs.
@@ -954,7 +954,7 @@ Across both examples the agent wrote only:
 7. setting default overrides;
 8. cross-seed claims not already proven inside a seed, usually discharged by a library lemma.
 
-Domain seeds (`ase.sprite`, `tab.grid`, codecs) are application code, not wiring; once written they join the library
+Domain seeds (`pxl.sprite`, `tab.grid`, codecs) are application code, not wiring; once written they join the library
 for the next application.
 
 ---
@@ -969,7 +969,7 @@ resumable pure step functions, the post-transition step registry, wake sources a
 Changes Eidovra would need, each an ADR of its own if the owner adopts this proposal:
 
 - **Owner functions become reactors.** `transition.md` §2.2 lets a handler call another owner's pure state function
-  inside its transaction (`cmd:bake.raster_detach` calls ASE's functions, ADR-0520; palette commands call EDIT's
+  inside its transaction (`cmd:bake.raster_detach` calls PXL's functions, ADR-0520; palette commands call EDIT's
   `remap_pixel_payloads`). Proposal C replaces those calls with events and immediate reactors in the other owner.
   Same atomicity, one revision, one undo step; the dependency between crates reverses (EDIT depends on RAS's event,
   RAS no longer calls EDIT).

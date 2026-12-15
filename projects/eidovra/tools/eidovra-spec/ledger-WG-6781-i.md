@@ -54,10 +54,10 @@ The reach of `cmd:document.create` grows because `document_view.initial` now res
    expected type into the first argument of `map.insert`, or the spec writes a single-entry map constructor. Not changed.
 4. **E4 reading for stop and seek.** With the sprite `None`, `cmd:frame.stop` and `cmd:frame.seek` answer `err:sprite.not_found`
    (their row 2 already named that error). The alternative is a no-op for stop on a never-played document. I took the first, as the
-   existing error row reads. Owner ASE to confirm.
+   existing error row reads. Owner PXL to confirm.
 5. **SCN-04 conflicts with E4.** `spec/reference-scenarios/SCN-04-traditional-pixel-art-3.md` (step 29) says the default
    `SpritePlayback` of an open document has sprite `spr_01HZZ4Q2B6G8YP4VM9TK3XN7RD`. With the default now `None`, that seek needs an
-   earlier `cmd:frame.play` in the scenario. The scenario is not a block and is not changed here. Owner ASE to update the scenario.
+   earlier `cmd:frame.play` in the scenario. The scenario is not a block and is not changed here. Owner PXL to update the scenario.
 6. **Canonical text of `Scratch`.** `domain-events.md` and `persistence/_interfaces.md` use the canonical text of `StoreLocation` in
    `evt:project.open_failed`. No text is given for the `Scratch` variant. Owner PER to state it (a `scratch:<project-text>` form is one
    option, not chosen here).

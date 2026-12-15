@@ -638,7 +638,7 @@ the areas that those commands satisfy (`traceability/commands.md`). Requirements
 | 4, 5 | `cmd:material.pattern_create` | REQ-ART-016, REQ-ART-017, REQ-ART-027 |
 | 6 | `qry:generator.list` | REQ-SYN-028, REQ-SYN-038 |
 | 7 | `cmd:asset.create` | REQ-DATA-029, REQ-DATA-011 |
-| 7a, 7b, 7c | `cmd:sprite.create`, `cmd:frame.create`, `cmd:frame.set_duration` | REQ-ASE-400, REQ-ASE-440, REQ-ASE-446 |
+| 7a, 7b, 7c | `cmd:sprite.create`, `cmd:frame.create`, `cmd:frame.set_duration` | REQ-PXL-400, REQ-PXL-440, REQ-PXL-446 |
 | 8 | `cmd:generator.instance_create` | REQ-SYN-020, REQ-SYN-022, REQ-SYN-023, REQ-GRM-141; REQ-GRM-001, REQ-GRM-072 |
 | 8a | `cmd:generator.instance_mount` | REQ-SYN-037, REQ-SYN-020 |
 | 9 | `qry:generator.status`, `qry:generator.artifacts`, `qry:generator.parts` | REQ-SYN-023, REQ-SYN-033, REQ-SYN-039, REQ-SYN-040; REQ-GRM-120, REQ-GRM-072 |

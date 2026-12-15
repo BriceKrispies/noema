@@ -140,7 +140,7 @@ Codes that are defined by other owners and returned by EDIT: `err:validate.proje
 `err:document.not_found`, `err:validate.invalid_name`, `err:validate.id_exhausted` (DATA, PER), `err:asset.not_found`,
 `err:node.not_found` (DATA), `err:node.generated_readonly` (DATA, when a stored-tree command is applied to a generated node),
 `err:generator.instance_not_found` (SYN, `bake.instance` with an instance that is not in the document; details as SYN defines them),
-and the codes of ASE's pure functions that `bake.raster_detach` calls (`bake.md` §6, ADR-0520). `err:validate.id_exhausted` is also
+and the codes of PXL's pure functions that `bake.raster_detach` calls (`bake.md` §6, ADR-0520). `err:validate.id_exhausted` is also
 returned by the post-transition step `edit.reconcile` when a conflict id cannot be allocated (reconciliation.md §1).
 
 ## 3. Rules

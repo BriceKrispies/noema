@@ -24,18 +24,18 @@ define it.
 | DATA | `Document::export_profiles`, `Project::export_profiles`, INV-DATA-013 (disjoint ids) | Profile storage |
 | DATA | `DeletionPolicy`, `IdRemap`, `validate.asset`, `err:validate.reference_dangling` (`data-model/errors.md` §2, `references.md`, `validation.md`) | Native package reference rules; profiles referencing deleted sources |
 | DATA | `err:validate.decode_failed` and decoder rules | Native package load |
-| ASE | `Sprite`, `Frame`, `Layer`, `LayerKind`, `Cel`, `Tag`, `Slice`, `Palette` reference (`editor/pixel-editor/structure/`) | Sprite targets, frame and layer selection, tags and slices |
-| ASE | `FrameSelection`, `LayerSelection`, `AnimationDirection`, `ImageExportOptions`, `ScaleFactor` (`editor/pixel-editor/formats/png-gif.md` §6) | Target selections, animation direction |
-| ASE | `qry:sprite.encode` with format `Gif` and format `Png`, `err:sprite.export_colour_mode_unsupported`, `gif.loop` sprite property | GIF encoding and colour-mode rule |
-| ASE | Filename tokens of `editor/pixel-editor/sheets/` §7 | Sheet frame keys (atlas-sheet.md §5.1). ASE's `sheets/index.md` §2.4 must replace its `Packed` placement by a reference to atlas-sheet.md §2 (ADR-0760, Contract issue 3) |
-| ASE | `qry:sprite.encode` with `allow_drop` (ADR-0490) and the `reference` layer flag (ADR-0461) | Compile sets `allow_drop = false` always; reference layers removed from every `LayerSelection` by EXP (compile-pipeline.md §4.1, raster-maps.md §4) |
-| ASE | Tag `direction` values `forward`, `reverse`, `pingpong`, `pingpong_reverse` and tag `repeat` (ADR-0463, ADR-0496) | `TagDecl.direction`, `TagDecl.repeat`, frameTags keys (atlas-sheet.md §5.1) |
+| PXL | `Sprite`, `Frame`, `Layer`, `LayerKind`, `Cel`, `Tag`, `Slice`, `Palette` reference (`editor/pixel/structure/`) | Sprite targets, frame and layer selection, tags and slices |
+| PXL | `FrameSelection`, `LayerSelection`, `AnimationDirection`, `ImageExportOptions`, `ScaleFactor` (`editor/pixel/formats/png-gif.md` §6) | Target selections, animation direction |
+| PXL | `qry:sprite.encode` with format `Gif` and format `Png`, `err:sprite.export_colour_mode_unsupported`, `gif.loop` sprite property | GIF encoding and colour-mode rule |
+| PXL | Filename tokens of `editor/pixel/sheets/` §7 | Sheet frame keys (atlas-sheet.md §5.1). PXL's `sheets/index.md` §2.4 must replace its `Packed` placement by a reference to atlas-sheet.md §2 (ADR-0760, Contract issue 3) |
+| PXL | `qry:sprite.encode` with `allow_drop` (ADR-0490) and the `reference` layer flag (ADR-0461) | Compile sets `allow_drop = false` always; reference layers removed from every `LayerSelection` by EXP (compile-pipeline.md §4.1, raster-maps.md §4) |
+| PXL | Tag `direction` values `forward`, `reverse`, `pingpong`, `pingpong_reverse` and tag `repeat` (ADR-0463, ADR-0496) | `TagDecl.direction`, `TagDecl.repeat`, frameTags keys (atlas-sheet.md §5.1) |
 | ART | `Material` flat colour as RGBA8 (`rendering/art-direction/materials-patterns.md`) | `MaterialRefDecl.colour` (rig-physics-scene.md §3, ADR-0764). ART must state the colour of every material |
 | ENV | `Biome` name and index order of a scene (`environments/`) | `SceneDecl.biomes` and `TerrainDecl.biomes` (rig-physics-scene.md §8) |
 | ANI | `AnimCurve` Bezier segments with `(time_us, value)` handles (`animation/curves.md` §2); the rule that Bezier is not allowed on quaternions | Export of `Bezier` channels (rig-physics-scene.md §7.2, ADR-0767); the rotation rule of `DEF-ANI-R1-001` must be decided by ANI |
 | SEC | Capability `export.unaccepted` (acceptance gate of compile-pipeline.md §2a) | `cmd:export.compile` and `err:export.unaccepted_source` |
 | DATA | Project library entries (palette, material, brush, generator definition) and the reference closure of documents (`data-model/references.md`) | Native package closure and `err:export.package_not_self_contained` (runtime-format.md §9, ADR-0766) |
-| ASE | Frame durations in milliseconds (`type:Frame`) | `FrameDecl.duration_ms`, APNG delays |
+| PXL | Frame durations in milliseconds (`type:Frame`) | `FrameDecl.duration_ms`, APNG delays |
 | RAS | `Rgba8`, `Gray8`, `PaletteIndex`, `Palette`, `PixelBuffer`, `RasterRect` (`raster/colour-modes.md`, `pixel-buffer.md`) | Encoder inputs and texture contents |
 | RAS | `composite` of visible layers, `BlendMode` names (`raster/compositing.md`, `blend-modes.md`) | Composite frames, layer blend names |
 | RAS | `RasterMask::contains` (logical value; RAS defines no byte form, `raster/fill-and-masks.md` §6) | Collision mask packing (raster-maps.md §8); MSB-first bytes are EXP's (Contract issue 5, resolved) |
@@ -94,9 +94,9 @@ Referenced by EXP and not yet defined by their owners (`specval --area EXP` repo
 |---|---|---|
 | DATA | `type:ExportMeta` (component payload), `type:ExportProfile` (`exp_`), `type:ExportName`, `type:ExportTag` | Payload and profile types |
 | DATA, PER | `type:ExportProfile` canonical form | Stored in `Project::export_profiles` and `Document::export_profiles` |
-| ASE | `encode_png`, `decode_png` on `PngImage` (raster-maps.md §2) | PNG byte codec used by `qry:sprite.encode` for Png |
+| PXL | `encode_png`, `decode_png` on `PngImage` (raster-maps.md §2) | PNG byte codec used by `qry:sprite.encode` for Png |
 | RAS | `decode_png` output for `palette_from_rgba` | Palette import from PNG |
-| ASE, MCP | The profile commands, `cmd:export.compile`, `cmd:export.write`, `qry:export.*` | Command and query definitions with payload schemas |
+| PXL, MCP | The profile commands, `cmd:export.compile`, `cmd:export.write`, `qry:export.*` | Command and query definitions with payload schemas |
 | ARCH | `JobKind::Compile` job definition (`compile-pipeline.md` §4.2) | Job steps and work-unit rules |
 | PLAT | `FileWriteRequest` requirements (every file with path, bytes, SHA-256; staging and rename protocol) | Write protocol (compile-pipeline.md §8) |
 | VER | Conformance corpus, atlas traces, pixel editor sheet fixtures, reference crate (`reference-consumer.md`) | Test inputs and oracles |
@@ -108,28 +108,28 @@ Referenced by EXP and not yet defined by their owners (`specval --area EXP` repo
 ## Contract issues
 
 Contract issue 1 status: EXP side specified (compile-pipeline.md §8, per-host write protocol); ARCH's `Effect::WriteFiles` is
-ruling R2.6 and ADR-0126, and PLAT's `FileWriteRequest` definition is open (DEF-PLAT-R1-001). Contract issue 3 status: resolved in EXP by ADR-0760 (ASE side open).
-Contract issue 4 status: EXP side resolved (raster-maps.md §10, compile-pipeline.md §2), ASE confirmation open.
+ruling R2.6 and ADR-0126, and PLAT's `FileWriteRequest` definition is open (DEF-PLAT-R1-001). Contract issue 3 status: resolved in EXP by ADR-0760 (PXL side open).
+Contract issue 4 status: EXP side resolved (raster-maps.md §10, compile-pipeline.md §2), PXL confirmation open.
 
 1. **File writes have no effect in `contracts.md` §5.** EXP writes packages to disk and browser storage, and the domain lifecycle (C7,
    `domain/lifecycle.md`) says the export effect writes them. `Effect` has `Store` (PER, project store only) and `PickFile` (PLAT,
    dialogs), but no variant that writes files outside the project store. Requested: ARCH adds `Effect::WriteFiles(FileWriteRequest)`
    with PLAT owning the FileWriteRequest type (path, bytes, SHA-256 per file, destination token). Until then EXP names the effect
    `Effect::WriteFiles` and the write protocol of compile-pipeline.md §8 is conditional on it. Severity: high.
-2. **Two owners specify PNG bytes.** `editor/pixel-editor/formats/png-gif.md` §3 (ASE part D) and `raster-maps.md` §2 (EXP) define
+2. **Two owners specify PNG bytes.** `editor/pixel/formats/png-gif.md` §3 (PXL part D) and `raster-maps.md` §2 (EXP) define
    the same encoder rules, and RAS `palette-formats.md` and ADR-0355 name EXP as the PNG codec owner. Resolution proposed: EXP owns the
-   codec; ASE §3.1 and §3.2 become references to `raster-maps.md` §2 with the identical rules. EXP follows the rules as stated, so the
-   outputs agree. ASE owner to confirm. Severity: medium.
-3. **Sprite sheets are split between ASE and EXP.** `contracts.md` §9.1 gives the `sheet` namespace to ASE; the brief (§16) and the
+   codec; PXL §3.1 and §3.2 become references to `raster-maps.md` §2 with the identical rules. EXP follows the rules as stated, so the
+   outputs agree. PXL owner to confirm. Severity: medium.
+3. **Sprite sheets are split between PXL and EXP.** `contracts.md` §9.1 gives the `sheet` namespace to PXL; the brief (§16) and the
    export brief put sprite sheets under export. Decided in EXP by ADR-0760: EXP owns the packing, the sheet arrangements and the
-   pixel editor-compatible metadata (`AtlasLayout`, `atlas-sheet.md`); ASE's `cmd:sheet.*` commands, if any, build an
-   `ExportTarget::Atlas` and call `cmd:export.compile`, and ASE's `sheets/` keeps the editor dialog and the filename tokens. ASE
-   owner must replace the `Packed` placement of `editor/pixel-editor/sheets/index.md` §2.4 and ADR-0495 by a reference to
+   pixel editor-compatible metadata (`AtlasLayout`, `atlas-sheet.md`); PXL's `cmd:sheet.*` commands, if any, build an
+   `ExportTarget::Atlas` and call `cmd:export.compile`, and PXL's `sheets/` keeps the editor dialog and the filename tokens. PXL
+   owner must replace the `Packed` placement of `editor/pixel/sheets/index.md` §2.4 and ADR-0495 by a reference to
    atlas-sheet.md §2 (ADR-0760 supersedes ADR-0495 for `Packed`). Severity: high.
-4. **Two scale representations for sprite export.** ASE's `ImageExportOptions.scale` takes `ScaleFactor(f64)`; REN's `ZoomLevel(u8)`
+4. **Two scale representations for sprite export.** PXL's `ImageExportOptions.scale` takes `ScaleFactor(f64)`; REN's `ZoomLevel(u8)`
    (`1..=8`) is the export zoom of canonical output (camera.md §2). EXP's `Png` and `LayeredPng` targets use `ZoomLevel`. Resolution: EXP
-   passes `ScaleFactor(z as f64)` to ASE's encoder for GIF and PNG, and both are nearest-neighbour integer copies (exact for integers).
-   ASE owner to confirm that integer `ScaleFactor` values are copy-exact. Severity: low.
+   passes `ScaleFactor(z as f64)` to PXL's encoder for GIF and PNG, and both are nearest-neighbour integer copies (exact for integers).
+   PXL owner to confirm that integer `ScaleFactor` values are copy-exact. Severity: low.
 5. **Collision mask bit order (resolved).** RAS confirms that `RasterMask` has no byte form and that its logical bit order is least
    significant bit first per row word (`raster/fill-and-masks.md` §6; `raster/_interfaces.md` item 8). The MSB-first bytes of
    raster-maps.md §8 are packed by EXP from `RasterMask::contains`. No EXP field depends on the RAS word layout.
@@ -172,6 +172,6 @@ check against a pinned pixel editor version and gates the release of REQ-EXP-023
 
 **Provides (new).** The loss report and policy (`loss-reports.md`), pipelines and naming conventions (`pipelines.md`), atlas sets with synchronized channels (`multi-atlas.md`), engine sync (`engine-sync.md`), and the scene targets and `scene.json` (`scene-export.md`).
 
-**Consumes (new).** ENV: the resolved scene, tile layers, kit data and the pose function (`environments/`); PER: `NamingConvention`, the dependency graph for affected-stage computation (`persistence/dependency-graph.md`), `ExternalLocation` and the hash job (`persistence/external-changes.md`); ASE: the `ase.` loss categories replacing the `allow_drop` report.
+**Consumes (new).** ENV: the resolved scene, tile layers, kit data and the pose function (`environments/`); PER: `NamingConvention`, the dependency graph for affected-stage computation (`persistence/dependency-graph.md`), `ExternalLocation` and the hash job (`persistence/external-changes.md`); PXL: the `pxl.` loss categories replacing the `allow_drop` report.
 
 **Contract issues (new).** CI-EXP-S1: appended `ExportTarget` variants `AtlasSet`, `SceneImage`, `SceneSequence`, `SceneSheet`, `SceneData`; `ExportRequest.loss`; `ExportManifest.loss` (ledger Q-EXP-1). CI-EXP-S2: `Project::export_pipelines`, `atlas_sets`, `engine_sync_targets` and the id prefixes `epl`, `ats`, `syn` (CR-EXP-2).

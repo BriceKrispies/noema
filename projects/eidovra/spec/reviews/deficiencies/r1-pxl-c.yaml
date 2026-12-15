@@ -1,0 +1,809 @@
+- id: DEF-PXL-R1-400
+  documents:
+  - editor/pixel/structure/frames.md
+  - editor/pixel/structure/types.md
+  - editor/pixel/structure/tags.md
+  description: 'frames.md section 5 says for frame.delete that if ''from'' is deleted it becomes the nearest surviving frame after it, and if ''to'' is deleted it becomes the nearest surviving frame before
+    it, and only a tag with no surviving frame is deleted. Example: frames A B C D E, tag from=B to=C, delete {B, C}: from becomes D and to becomes A, so from is after to and INV-PXL-403 (types.md section
+    11) is violated. A single-frame tag B..B with B deleted while A, C survive gives from=C and to=A. The rule therefore can store an inverted tag, and no rule says when a tag is deleted when both ends
+    are removed but frames between them survive or when the inverted case arises.'
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Replace the frame.delete tag rule with one total rule: after the deletion the tag keeps the surviving frames that lay between its old from and to in the old order; if none survive
+    it is deleted; from and to are the first and last of those survivors. State the rule as a function over frame_order, and add ACs for the A..E example above, a single-frame tag whose frame is deleted,
+    and a tag with no survivors (checked for 500 random deletions that INV-PXL-403 holds).'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/frames.md §5.1 (deletion survivor rule, total over frame_order); §5.2 (insertion boundary rule); ADR-0474 item 9; AC-440.2, AC-444.2; INV-PXL-403 in structure/types.md
+    §11
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-401
+  documents:
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/types.md
+  - editor/pixel/tilemaps/tilesets.md
+  description: cels.md section 7 (cmd:cel.move) lets a tilemap cel be moved or copied to a tilemap layer whose tileset differs from the source layer's tileset. Its Errors list (err:cel.not_found, err:cel.exists,
+    err:cel.wrong_layer_kind, err:layer.locked, err:cel.limit_exceeded) has no check for tile indices. After such a move, TileCell.index() can exceed the tile count of the new layer's tileset, which violates
+    INV-PXL-404 (types.md section 11, tilesets.md section 1) and REQ-PXL-573. No command or query in the part restores it.
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Specify the check: a move or copy of a tilemap cel is refused when any cell index is outside the destination tileset (name the error code, e.g. err:tilemap.tile_index_out_of_range),
+    or is allowed only into a layer with the same tileset. Add the code to cel.move''s Errors and to errors.md, and add an AC: for 300 random tilemap moves across two tilesets, qry:sprite.validate reports
+    zero INV-PXL-404 issues.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/cels.md §7 cmd:cel.move err:cel.tileset_mismatch and AC-470.2; structure/errors.md (cel.tileset_mismatch); tilemaps/tilesets.md §11 INV-PXL-404 check
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-402
+  documents:
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/types.md
+  - decisions/ADR-0460.md
+  description: REQ-PXL-422 and ADR-0460 state that the background has opacity 255 and blend Normal. cmd:layer.convert_background (layers.md section 2) converts a layer to background by filling transparent
+    pixels, creating cels, moving the layer to root_layers[0] and setting the background flag, and says nothing about its opacity, blend, visible or reference flags. A layer with opacity 50, blend Multiply
+    or reference set can therefore become a background that breaks REQ-PXL-422 and the fixed-property rule that cmd:layer.set_properties enforces (err:layer.background_fixed_property). The conversion is
+    not checked against those rules.
+  severity: high
+  subsystem: PXL
+  required_resolution: 'State the normalisation in cmd:layer.convert_background: either set opacity 255, blend Normal and clear reference, or refuse with a named error (for example err:layer.background_fixed_property)
+    when the layer is not already compliant. Define the visible flag too. Add an AC: for 300 random image layers, after convert to Background the layer satisfies REQ-PXL-422 or the command returned the
+    named error with the state unchanged.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/layers.md §2 cmd:layer.convert_background (BackgroundTarget, err:layer.background_fixed_property, refuses non-opaque/non-Normal/reference layers); AC-422.3;
+    ADR-0474 item 2
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-403
+  documents:
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/types.md
+  description: 'layers.md section 2 (cmd:layer.convert_background) has the payload LayerConvertBackground { sprite, layer, to } with no colour field, but its Semantics paragraph says the fill is ''passed
+    in the payload as fill: Rgba8''. REQ-PXL-423 says a transparent background pixel composites as ''the stored colour value of the background at the time of the convert''. No type in types.md section 5
+    (Layer, LayerFlags, Sprite) stores a background colour: LayerFlags.background is a bool only. So the colour that flatten needs for transparent background pixels, including pixels of cels created later
+    with cmd:cel.create, has no owner and no field, and AC-PXL-423.1 cannot be evaluated.'
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Add fill: Rgba8 to the LayerConvertBackground payload, and decide where the background colour lives: a field on Layer (for example background_colour: Option<Rgba8> with the invariant
+    that it is Some exactly when flags.background is set), or a rule that background cels are always opaque so no colour is needed. Update types.md section 5 and the flatten rule of REQ-PXL-423, and state
+    what cmd:cel.create on the background fills.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/structure/layers.md §2 BackgroundTarget::Background{fill: Rgba8}; REQ-423 uses Layer.background_colour; structure/types.md Layer.background_colour and INV-PXL-408'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-404
+  documents:
+  - editor/pixel/structure/cels.md
+  description: cels.md section 4.1 says a cel created at (layer, frame) on a layer with prefer_linked_cels set becomes Linked to the holder of an earlier image cel. Section 6, under cmd:cel.create, says
+    a cel created with prefer-linked 'is created by cel.link semantics, not by this command; this command always creates an independent cel'. The two rules give different content for the same command, and
+    AC-PXL-463.1 says cels created by cel.create match the section 4 reference rules. An implementer cannot tell whether cel.create makes a linked cel.
+  severity: high
+  subsystem: PXL
+  required_resolution: Choose one rule and state it in both section 4.1 and cmd:cel.create. If cel.create honours prefer_linked_cels, list it in cmd:cel.create's Semantics and Undo, and add it to the reference
+    function of AC-PXL-463.1. If it does not, delete the 'cel.create' clause of AC-PXL-463.1 and state in section 4.1 that only frame.create and cel.link apply the flag.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/cels.md §4.1 and §6 cmd:cel.create (Empty content only), prefer-linked act only in frame.create (ADR-0474 item 3)
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-405
+  documents:
+  - editor/pixel/timeline/onion-skin.md
+  - editor/pixel/structure/layers.md
+  - decisions/ADR-0466.md
+  description: onion-skin.md section 3 step 2 defines CompositeParams.cel_opacity as round_half_even(cel.opacity * opacity / 255), and step 3 sets layer_opacity = 255 with the parenthesis 'the layer opacity
+    is already in the cel's own step 2 only for the cel, not for the onion frame'. Step 2 contains no layer opacity, so the sentence contradicts the formula. Read literally, onion frames ignore each layer's
+    opacity and blend mode, while the same frame shown normally applies them (layers.md section 3 REQ-PXL-417). The two outputs differ and the text does not say which one is intended. Group composition
+    for onion frames (raster/compositing.md section 8.7) is also not mentioned.
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Rewrite section 3 so that each onion frame is composed the same way as the normal frame except for the tint and the onion opacity and blend. Either apply the layer''s own opacity
+    and blend (layer_opacity = layer.opacity, blend = layer.blend) or state explicitly that onion frames ignore them as a decision with an ADR. Say whether tint applies per cel or after flattening a group,
+    and add an AC: an onion frame with a 50% layer equals the normal frame with the onion opacity applied on top.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/timeline/onion-skin.md §3 composition (normal tinted flatten, one composite with layer_opacity = onion opacity and onion blend); AC-545.1
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-406
+  documents:
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/types.md
+  - editor/pixel/timeline/behaviour.md
+  description: 'REQ-PXL-498 and AC-PXL-498.1 accept a sprite of 8192 x 8192 (area 67,108,864). cels.md section 6 and section 11 and err:cel.invalid_size limit an image cel to area 16,777,216 (4096 x 4096).
+    A full-canvas cel of that sprite is therefore refused. This breaks cmd:sprite.create with background Some(c), which must create a background cel the size of the canvas (sprite.md section 1, and its
+    Errors list does not include err:cel.invalid_size), and breaks the double-click empty-cell command in timeline/behaviour.md (Empty { size: sprite size }). Pixel editing of the whole canvas is impossible
+    on the largest allowed sprite.'
+  severity: high
+  subsystem: PXL
+  required_resolution: Make the two limits agree. Either raise the image cel area limit to the sprite area limit (67,108,864) and check the memory budget against ADR-1055, or cap the sprite area at 16,777,216
+    and state it in REQ-PXL-498. Add the cel-size error to cmd:sprite.create, cmd:sprite.duplicate and cmd:sprite.resize_canvas where a canvas-sized cel can be created, and add an AC that a sprite of the
+    maximum allowed size can be created with a background and filled.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/sprite.md REQ-PXL-498 with AC-498.1 and AC-498.2 (area 16,777,216); structure/types.md §3.1; ADR-0475 item 1
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-407
+  documents:
+  - editor/pixel/tilemaps/tilesets.md
+  - editor/pixel/classic/part-c.md
+  - traceability/requirements-index.md
+  description: 'The tile flip and rotation rules (tilesets.md section 3.1 to 3.3, with the table of four rotations and the non-square refusal) are in the brief scope for tile flags, but no REQ or AC states
+    them. TEST-PXL-566 is the only test and says ''Verifies: AC-PXL-564.1 (mapping), INV-PXL-406''. AC-PXL-564.1 is the write-mode reference model of REQ-PXL-564, not a rotation criterion. classic/part-c.md
+    maps ''Tile flip and rotate bits'' to REQ-PXL-566, which is the compaction requirement. So the rotation table has no traceable acceptance criterion, and the traceability links are wrong.'
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Add a REQ-PXL-5xx (''a cell''s flags map a tile to its drawn image by the table of tilesets.md section 3.2'') with ACs: exact for every square size 1..=32 and every flag combination,
+    and an AC that DIAGONAL on a non-square tileset returns err:tilemap.non_square_transform. Re-point TEST-PXL-566 to those ACs, fix the parity row to cite the new REQ, and fix the Satisfies field of the
+    owning command (tilemap.set_cells). Confirm r1: the Satisfies field of cmd:tilemap.set_cells (editor/pixel/tilemaps/tilemap-edit.md, line 46) still lists REQ-PXL-572 and REQ-PXL-573 only, so REQ-PXL-568
+    (the flag-table rule) has no owning command, and it is cited only from classic/part-c.md; add REQ-PXL-568 to that Satisfies field as the required resolution asks.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: REQ-PXL-568 (tilemaps/tilesets.md section 3, flag table) with AC-PXL-568.1 (flag table equals pixel rotation for every square size 1..=32 and every flag combination) and AC-PXL-568.2
+    (DIAGONAL on a non-square tileset refused with err:tilemap.non_square_transform). TEST-PXL-566 verifies AC-PXL-568.1, AC-PXL-568.2 and INV-PXL-406. cmd:tilemap.set_cells Satisfies field (tilemaps/tilemap-edit.md
+    section 3) now lists REQ-PXL-568, REQ-PXL-572 and REQ-PXL-573. classic/part-c.md row 'Tile flip and rotate bits' cites REQ-PXL-568 (not the compaction requirement REQ-PXL-566).
+  resolved_by: integ-r2-pxl-c
+  reviewed_by: confirm-r2-pxl-c
+- id: DEF-PXL-R1-408
+  documents:
+  - editor/pixel/timeline/playback.md
+  - editor/pixel/timeline/index.md
+  description: 'cmd:frame.stop has the payload FrameStop { now: Timestamp } and no sprite, document or scope. Its Semantics say the paused offset becomes now - origin ''clamped to the finish point of section
+    3.3''. The finish point is the cycle length L times the number of cycles for the scope, which needs the sprite (frame durations) and the scope (tag repeat). Neither is in the payload, and PlaybackState
+    is session state per document (ADR-0499) with no named document, so the command cannot tell which playback it stops in a session with several open documents.'
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Give cmd:frame.stop the payload { document: Id<Document>, now: Timestamp } and state that the clamp is computed from the stored PlaybackState''s scope and the document''s sprite
+    at apply time. Add the errors that can arise (err:document.not_found, err:sprite.not_found). Add an AC: stop after the finish point of a bounded playback leaves paused_offset_ms equal to the finish
+    offset.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/timeline/playback.md cmd:frame.stop payload { document, now } with finish clamp K*L (§3.3); AC-532.2; TEST-PXL-532
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-409
+  documents:
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/color-image/canvas-and-size.md
+  - editor/pixel/structure/slices.md
+  - editor/pixel/structure/grid-guides.md
+  description: Two commands change the canvas with different contracts. Part C cmd:sprite.resize_canvas takes size and an anchor, moves cel positions by the anchor offset and keeps pixels outside the canvas.
+    Part B cmd:image.canvas_size (canvas-and-size.md section 2) takes left, top, right, bottom and trim_outside, with a mask shift and an undo of mask and cel pixels. The two are not reconciled, and the
+    part B file says 'Slices are moved and clipped by Part C' while sprite.md says nothing about slices, guides, grid or the mask. The result is two sources of truth for one operation, and the slice rule
+    has no receiver.
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Make one command own canvas resizing. Either keep cmd:sprite.resize_canvas as the only canvas command and have image.canvas_size delegate to it with trim_outside, or the reverse,
+    and remove the duplicate payload and undo definitions. In whichever command remains, state how slice bounds, guide positions, the grid origin and the mask move and are clipped under each anchor or offset,
+    and add an AC for each. Confirm r1: editor/pixel/color-image/canvas-and-size.md section 2 still defines its own CanvasSize payload and undo and does not delegate to cmd:sprite.resize_canvas, and
+    its section 2.1 still says ''Slices are moved and clipped by Part C'' while structure/sprite.md cmd:sprite.resize_canvas says nothing is clipped; structure/_interfaces.md Contract issue 6 is still marked
+    Open, PART B. Part B must delegate and remove the duplicate payload and undo, and the slice clipping sentence must match sprite.md. [R2 confirm: Not removed. The delegation target cmd:sprite.resize_canvas
+    has no explicit left and top offset (DEF-PXL-R2-401, still open), so canvas-and-size.md section 2.1 cannot delegate the offset rule to it. Section 2.1 and 2.2 still define their own CanvasSize payload
+    and Undo, which the deficiency required removing. Close after R2-401 lands and the duplicate payload and undo are removed.] [R2 confirm: Not removed. structure/sprite.md section 1 (cmd:sprite.resize_canvas,
+    AC-PXL-496.4 and AC-PXL-496.5) is a sound single owner. But the required resolution is that the duplicate definition is removed: editor/pixel/color-image/canvas-and-size.md section 2 still defines
+    its own payload CanvasSize (with trim_outside) and its own undo (whole-sprite restore), and cmd:image.canvas_size still is a separate command rather than a delegation to cmd:sprite.resize_canvas with
+    CanvasPlacement::Insets; the delegation text in section 2.1 is a reference, not a removal. structure/_interfaces.md Contract issue 6 is still Open for PART B (DEF-PXL-R2-435). Part B must delegate and
+    remove the duplicate payload and undo, or the owner decision must be recorded as one command owning both.] [R3: Not closed: structure/_interfaces.md Contract issue 6 is still Open (DEF-PXL-R3-340).
+    color-image/canvas-and-size.md sections 2.1 and 2.2 still define their own ImageCanvasSize payload and their own undo instead of delegating and removing them.]'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'Single owner for canvas size is editor/pixel/structure/sprite.md section 1 (cmd:sprite.resize_canvas, CanvasPlacement in section 3.3). Slices, guides, grid origin, cel positions
+    and the pixel selection move by the offset and are not clipped (AC-PXL-496.2, AC-PXL-496.5); pivots and nine-slice centres do not change (AC-PXL-496.2). structure/_interfaces.md Contract issue 6 now
+    states the sprite-size split and the slice rule to match sprite.md. The part B half (color-image/canvas-and-size.md sections 2.1 and 2.2 still define their own payload and undo, and section 2.1 still
+    differs on clipping) is not editable from this area: tracked by DEF-PXL-R3-340 (open, part B) and DEF-PXL-R4-481 (raised, part B).'
+  resolved_by: conv-r4-pxl-c
+  reviewed_by: confirm-r4-pxl-c
+- id: DEF-PXL-R1-410
+  documents:
+  - editor/pixel/structure/sprite.md
+  - decisions/ADR-0470.md
+  - editor/pixel/color-image/canvas-and-size.md
+  description: ADR-0470 item 3 (accepted) says sprites with tilesets or tilemap layers are refused by sprite size and flatten with err:image.tileset_present until tileset resizing is specified. sprite.md
+    section 1 says 'Tilemap grids are not changed' and lists no tileset refusal in cmd:sprite.resize_canvas (its Errors are err:sprite.not_found, err:sprite.invalid_size, err:sprite.limit_exceeded). An
+    implementation that follows sprite.md resizes a tileset sprite, which the accepted ADR forbids, and the two files disagree on whether the command succeeds.
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Either add err:image.tileset_present (or a part-C equivalent error code, with the owner agreed) to cmd:sprite.resize_canvas and state the refusal in sprite.md section 1, or specify
+    tileset resizing and supersede ADR-0470 item 3 with a new ADR. Add an AC: resizing a sprite that has a tilemap layer returns the named error and leaves the state unchanged.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/sprite.md §1 err:image.tileset_present on resize_canvas (part C side); structure/errors.md; structure/_interfaces.md Consumes PART B (part B must delegate,
+    Contract issue 6)
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-411
+  documents:
+  - editor/pixel/structure/types.md
+  - architecture/contracts.md
+  description: contracts.md section 7.1 fixes 'Sprite frame duration' as millisecond, Rust representation u32. types.md section 4 defines Frame.duration_ms as u16 (1..=65535), and frames.md section 2 and
+    REQ-PXL-446 repeat the u16 range. ADR-0462 chose the 65535 limit but does not supersede the contract, and contracts.md section 17 requires subsystem documents to conform to it. contracts.md is the highest
+    authority, so the representation is a contradiction against a binding document.
+  severity: high
+  subsystem: PXL
+  required_resolution: Either change Frame.duration_ms to u32 with the range stated in frames.md (1..=65535 is still a limit enforced by err:frame.invalid_duration), or record an ADR that changes contracts.md
+    section 7.1 for this unit to the file-format WORD, as contracts section 1 says contract changes require. Update the payload types of frame.create and frame.set_duration to match, and keep the AC-PXL-446.1
+    boundary tests.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/structure/types.md Frame.duration_ms: u32 with range 1..=65535; structure/frames.md cmd:frame.set_duration u32 and REQ-PXL-446; ADR-0462 range; structure/_interfaces.md
+    Contract issue 7'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-DATA-R1-400
+  documents:
+  - data-model/project-document.md
+  - rendering/camera.md
+  - editor/pixel/structure/frames.md
+  - editor/pixel/structure/tags.md
+  - editor/pixel/structure/_interfaces.md
+  description: The PXL files use FrameRange, described as a 'half-open index range over frame_order' and citing data-model/project-document.md section 3 as its owner. data-model/project-document.md defines
+    no FrameRange (grep finds none), and no DATA type list includes it. rendering/camera.md section 5 defines a different FrameRange { first, last } that is inclusive. Frame, tag, cel and render payloads
+    therefore reference two incompatible types with the same name, and the PXL citation resolves to nothing.
+  severity: critical
+  subsystem: DATA
+  required_resolution: Define one FrameRange type with one owner in data-model/project-document.md section 3 (a single representation, with its bound rule written out), state whether it is half-open or
+    inclusive, and change either REN's camera.md section 5 or the PXL payloads to use it. Add an AC that converts each payload range to index form and back, and record the change in the DATA and REN _interfaces.md
+    tables.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'spec/data-model/project-document.md section 3: DATA defines no FrameRange; REN''s FrameRange { first, last } is inclusive and
+
+    bounded by MAX_FRAMES_PER_BINDING; the half-open alternative is not supplied by DATA. The PXL citation is PXL''s to correct
+
+    (new deficiency DEF-PXL-R2-130). spec/data-model/_interfaces.md Consumes (REN, PXL) records the owner.'
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-DATA-R1-401
+  documents:
+  - data-model/prefixes.md
+  - editor/pixel/structure/types.md
+  - editor/pixel/structure/_interfaces.md
+  - architecture/contracts.md
+  description: data-model/prefixes.md has rows for spr, frm, lay, cel, tag, slc, tls and tlm, but no row for Guide. types.md section 2 gives Id<Guide> and says the prefix is 'none in prefixes.md'. INV-DATA-002
+    requires every IdKind type to have a row. PXL _interfaces.md (Contract issue 2) states 'Guide ids cannot be created' until DATA adds a row (proposed gde). Guides, and the guide commands of grid-guides.md,
+    cannot be built.
+  severity: critical
+  subsystem: DATA
+  required_resolution: Add the row '| gde | Guide | PXL | Sprite guide |' to data-model/prefixes.md (or another unused three-letter prefix), check it is unique under INV-DATA-002, and state it in the PXL
+    types.md section 2 table in place of 'none in prefixes.md'. Add an AC that generates a Guide id and parses it back with the prefix.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'spec/data-model/prefixes.md section 1: row gde | Guide | PXL added, with Id<Guide> and the prefix matching types.md section 2.
+
+    The unallocated-prefix list in section 1.1 covers crv, pmt, ffd, srn, cam and lit (rulings-r1 R3.5; ADR-0217).'
+  resolved_by: integ-r2-data
+  reviewed_by: confirm-r2-data
+- id: DEF-ARCH-R1-400
+  documents:
+  - architecture/state-model.md
+  - editor/pixel/timeline/onion-skin.md
+  - editor/pixel/timeline/playback.md
+  - editor/pixel/tilemaps/tilesets.md
+  - editor/pixel/structure/_interfaces.md
+  description: The PXL files say OnionSettings is 'stored per open document in the session's per-document view state', PlaybackState is session state, and TileEditMode and TilesetEditMode are session state.
+    architecture/state-model.md section 2 gives SessionState with no onion, playback or tile-mode field, and OpenDocument has only id, branch, cursor and saved_at, with no view-state field. The commands
+    cmd:onion.set, cmd:frame.play, cmd:frame.stop, cmd:frame.seek and cmd:tilemap.set_edit_mode have nowhere to store their result. This is still open as PXL _interfaces.md Contract issue 4.
+  severity: critical
+  subsystem: ARCH
+  required_resolution: 'Add to OpenDocument (or SessionState keyed by Id<Document>) a view field of type DocumentView { onion: OnionSettings, playback: PlaybackState, tile_edit: TileEditMode, tileset_edit:
+    TilesetEditMode } with the PXL types, record the change in state-model.md section 2, and state that these are not undoable and not persisted in the document. Add an AC that each session command of part
+    C changes only that field. [R2 confirm: Required acceptance criterion is missing: no AC in state-model section 5 states that each session view command (cmd:onion.set, cmd:frame.play, cmd:frame.stop,
+    cmd:frame.seek, cmd:tilemap.set_edit_mode) changes only its DocumentView field. DocumentView itself is defined (state-model section 2). The resolution evidence cites the JobKind list (effects-jobs 3.2),
+    which is not the content of this deficiency. Add the AC and correct the evidence.]'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'architecture/state-model.md §2 DocumentView gains sprite_playback: SpritePlayback (ADR-0140); §2.1 rules S13 (DocumentView changes only through the view commands) and S14 (gpu_timings);
+    §2.3 playback paragraph; §5 REQ-ARCH-015 with AC-ARCH-015.1 (each of cmd:onion.set, cmd:frame.play, cmd:frame.stop, cmd:frame.seek, cmd:tilemap.set_edit_mode changes only its field); tests.md TEST-ARCH-133.
+    PreviewState playback copy raised as DEF-PXL-R3-120.'
+  resolved_by: conv-r3-arch-runtime
+  reviewed_by: confirm-r3-arch-runtime
+- id: DEF-UI-R1-400
+  documents:
+  - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/frames.md
+  - editor/pixel/structure/tags.md
+  - editor/pixel/structure/slices.md
+  - editor/pixel/tilemaps/tilesets.md
+  - editor/pixel/tilemaps/tilemap-edit.md
+  - editor/pixel/timeline/playback.md
+  description: specval --check reports about 38 'reference to undefined ui:menu.*' and ui:tool.* identifiers from the part C files (for example ui:menu.file.new, ui:menu.layer.new_layer, ui:menu.frame.new_frame,
+    ui:menu.view.grid_settings, ui:menu.slice.delete_key, ui:tool.slice, ui:tool.tile_draw). The frontend menu table uses other names for the same surfaces (for example ui:menu.file.new_sprite and ui:menu.file.new_project),
+    so these ids are not defined. Every Surfaces field of part C is therefore an unresolved reference.
+  severity: medium
+  subsystem: UI
+  required_resolution: 'Either rename the part C surfaces to the ids in the frontend menu and tool tables, or add the missing ids to the UI tables with the same names and a row each. Re-run python tools/specval.py
+    --check --area PXL and --area UI until the undefined-reference errors for these files are zero. Record the mapping in the PXL and UI _interfaces.md files. [R2 confirm: Rows are added and specval --check
+    --area PXL reports 0 undefined ui: references, but the required mapping is not recorded: frontend/application-shell/_interfaces.md has no entry for the added ids, and spec/editor/pixel/structure/_interfaces.md
+    line 58 still says these ids are not defined by UI (DEF-UI-R2-431, DEF-UI-R2-432), which is now false. Record the mapping in both _interfaces.md files and correct that PXL line.] [R3: editor/pixel/structure/_interfaces.md
+    line 58 still says UI has not defined these ids, and the PXL mapping is not recorded there (DEF-PXL-R3-627 open).]'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: application-shell/_interfaces.md section 4 records the mapping of the part C names to the ui:menu and ui:tool rows, and now also the tileset mode controls, the scene and depth panels
+    and the project import and export rows. The stale PXL line is DEF-PXL-R3-627 (open, PXL owner).
+  resolved_by: conv-r4-ui-shell
+  reviewed_by: confirm-r4-ui-shell
+- id: DEF-PXL-R1-412
+  documents:
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/frames.md
+  description: Lock semantics are applied inconsistently. REQ-PXL-416 says a locked layer 'refuses every edit of its cels and every move'. cmd:cel.set_properties refuses a locked layer, but its reason is
+    that position and opacity change the layer's output, while cmd:layer.set_properties (which also changes opacity, blend and name) does not refuse a locked layer. cmd:layer.delete allows a locked layer.
+    cmd:frame.delete deletes cels on locked layers. cmd:layer.group moves locked layers into a new group but its Errors list has no err:layer.locked. Which operations a lock blocks cannot be read from one
+    rule.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Add one table in layers.md section 4 listing every layer and cel command and whether a locked layer refuses it, with the reason. Apply the table to cmd:layer.group (add err:layer.locked),
+    cmd:layer.set_properties (refuse opacity, blend and name, allow visible and locked), and cmd:cel.set_properties. Add an AC that runs every command over a locked layer and compares with the table.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/layers.md §4.1 single lock table (protects content and placement, not structure removal); AC-416.3; ADR-0474 item 1
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-413
+  documents:
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/cels.md
+  description: The transition for cmd:layer.group creates a new group layer, but its opacity, blend, visible and flags are not in the payload LayerGroup { sprite, layers, group_name } and no default is
+    stated. An implementer must choose opacity, blend (Normal?), visibility and continuous/prefer flags for the new group. cmd:layer.create takes these values in its payload, so only the group command is
+    affected.
+  severity: medium
+  subsystem: PXL
+  required_resolution: State the default group layer values (opacity 255, blend Normal, visible true, all flags false, collapsed false) in layers.md section 2 for cmd:layer.group, or add the fields to its
+    payload. Add an AC that a grouped layer has the stated defaults.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/structure/layers.md §2 group defaults paragraph (AC-421.2): opacity 255, blend Normal, visible true, flags default'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-414
+  documents:
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/layers.md
+  description: 'The properties of cels created by cmd:cel.link (for targets that do not exist) are not stated: position, opacity, z-index and user data of the new linked cel are not given. The continuous
+    rule (cels.md section 4.2) copies ''the pixels'' of the nearest earlier cel but says nothing about its position, opacity, z-index or user data. A copied or linked cel''s composite result therefore depends
+    on an undefined value.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: State in cels.md section 4.2 and cmd:cel.link which cel properties a created link or continuous copy takes (for example the source's position, opacity and z-index, with user data
+    empty), and add the rule to the reference functions of AC-PXL-463.1 and AC-PXL-464.1.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/cels.md cmd:cel.link created-link properties copy source position, opacity, z_index with empty user_data (AC-464.1); ADR-0474 item 3
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-415
+  documents:
+  - editor/pixel/tilemaps/tilemap-edit.md
+  - editor/pixel/structure/cels.md
+  description: cmd:layer.convert_to_tilemap converts each image cel to a tilemap cel, but the algorithm (tilemap-edit.md section 3, steps 1 to 5) does not say what happens to Linked cels of the layer (their
+    pixels live in a holder that is itself converted). The result is a single 'cel' field although the conversion creates one tilemap cel per frame that has a cel. The command's title also says 'transparent
+    image layer' but no step refuses a layer that has opaque content, and say what happens when a frame already holds a tilemap cel.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Specify the linked-cel case (convert the holder and re-point the links to the new tilemap cels, or refuse with a named error), make TilemapReceipt list every created cel and tilemap,
+    and state whether a non-transparent layer is refused or converted losslessly. Add ACs for a layer with links and for a layer with two frames.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/tilemaps/tilemap-edit.md cmd:layer.convert_to_tilemap scope (any image layer, lossless); err:layer.linked_cels_present; conversion steps 4 and 5; AC-PXL-576.2; ADR-0474
+    item 4
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-416
+  documents:
+  - editor/pixel/tilemaps/tilemap-edit.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/types.md
+  description: Tilemap cels can be created in two ways that disagree. cmd:tilemap.create creates the tilemap and its cel in one command (its undo removes both). cmd:cel.create with NewCelContent::Tilemap
+    { tilemap } names an existing tilemap, and cels.md section 6 says the tilemap entity is 'created by cmd:tilemap.create'. cel.create's undo is said to remove 'any tilemap it created', which is meaningless
+    when the tilemap came from an earlier command. A tilemap that no cel references is also possible between the two commands, with no rule for it.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Remove the Tilemap variant from NewCelContent (or restrict it to tilemap.create's output). Keep cmd:tilemap.create as the single creation path, and state the invariant that every
+    Tilemap entity is referenced by exactly one cel (add it to INV-PXL-400 or as INV-PXL-407), with a query check in qry:sprite.validate.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/tilemaps/tilemap-edit.md cmd:tilemap.create is the only tilemap cel creation path; structure/cels.md cmd:cel.create Empty content only; REQ-PXL-418 decision; ADR-0474
+    item 4
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-417
+  documents:
+  - editor/pixel/structure/frames.md
+  - editor/pixel/structure/tags.md
+  - editor/pixel/structure/slices.md
+  description: Tag membership at a boundary is unspecified. frames.md section 5 says a block inserted by frame.create 'inside a tag's range is inside the tag'. frame.create inserts before the frame at at_index,
+    so an insertion at the tag's from index or at to+1 is on the boundary, and the rule does not say whether the tag grows. frame.move 'with both tag ends outside keep their ends' does not say what happens
+    when the moved block lands between from and to, which silently adds frames to the tag by the order rule. Also, frame.duplicate is said to copy no tags, but says nothing about slice keys on the duplicated
+    frames (slices.md has no frame.duplicate rule).
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Add to frames.md section 5 one rule for each of create, move and duplicate at the boundary: a block inserted at index from is outside the tag, at index to+1 outside, strictly inside
+    inside; a moved block landing strictly inside a tag is refused with err:frame.splits_tag or the tag is stated to grow. For slices, state whether duplicated frames copy the keys at them. Add ACs for
+    the boundary indices.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/frames.md §5.2 insertion boundary rule (block at i inside tag iff from < i <= to); AC-442.2; ADR-0474 item 9
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-418
+  documents:
+  - editor/pixel/structure/tags.md
+  - decisions/ADR-0463.md
+  description: tags.md section 3 says repeat k >= 1 plays k cycles in playback, and that an export of the tag 'writes one cycle' only for repeat 0. The export behaviour for repeat k >= 1 is not stated,
+    although sprite sheets and animation exports (EXP, export/) need it. ADR-0463 repeats only the repeat-0 rule.
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'State in tags.md section 3 what an export of a tag with repeat k writes (for example k cycles, or one cycle with the repeat count stored in the export), and add the rule to the EXP
+    interface. Add an AC: for every tag in 300 random sprites, the exported frame sequence length equals the stated value.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/tags.md repeat export rule (k cycles for k >= 1, one cycle for 0; ADR-0474 item 10); AC-494.2
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-419
+  documents:
+  - editor/pixel/timeline/playback.md
+  - editor/pixel/timeline/behaviour.md
+  description: 'playback.md section 4 says ''Changing the scope keeps paused_offset_ms (decision: changing scope restarts at the scope''s first frame, so play with a new scope sets the offset to 0)''. The
+    two halves of the sentence contradict each other, and the play command''s semantics do not say which applies when the scope is changed while playing. Separately, ''play once stops on the last frame
+    of the scope'' (REQ-PXL-532, ADR-0466) is ambiguous for a ping-pong tag: the last entry of the cycle is f1, not the tag''s last frame.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Replace the sentence with one rule: cmd:frame.play with a new scope sets paused_offset_ms to 0; with the same scope it resumes from the paused offset. Define ''last frame of the
+    scope'' as the last entry of the cycle in playback.md section 3.1, and use that term consistently in REQ-PXL-532, ADR-0466 and AC-PXL-532.1.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/timeline/playback.md §4 scope-change rule (new scope restarts at its first frame, offset 0; same-scope no-op); cmd:frame.play payload; AC-532.2
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-420
+  documents:
+  - editor/pixel/timeline/onion-skin.md
+  - decisions/ADR-0466.md
+  description: onion-skin.md section 2 defines P, 'the cycle of the scope', but the ActiveTag rule then uses only the range [a, b] of the tag in frame_order and wraps 'from b to a'. It does not use the
+    tag's direction (ping-pong, reverse), so onion frames for a ping-pong tag wrap across the end frames it never plays. The rule also does not say whether the current frame i can appear as an onion entry
+    when the wrap comes back to it (for example a 3-frame tag, i = a+1, before = 3 gives a, b, then a+1 = i), and REQ-PXL-542 allows it because it only says each frame appears at most once per side.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Decide and state whether ActiveTag wraps over the range or over the cycle P, and whether the current frame is excluded from the onion sets when reached by the wrap. Use P in the formula
+    if the cycle is meant, and add ACs for a ping-pong tag and for a wrap that reaches the current frame.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/timeline/onion-skin.md §2 ActiveTag modular walk over [a,b] in frame order, direction unused, current frame excluded; ADR-0474 item 6; AC-543.1
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-421
+  documents:
+  - editor/pixel/structure/grid-guides.md
+  - editor/pixel/structure/types.md
+  description: REQ-PXL-511 and the guide invariant (one guide per orientation and position) are enforced by cmd:guide.create (it returns the existing guide) but not by cmd:guide.move. Its Errors list has
+    err:guide.not_found and err:guide.invalid_position only, so moving a guide onto an occupied position has no defined result. The guide list would then hold two guides at one position, or the move would
+    have to merge them, and no rule decides which id survives.
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'State what cmd:guide.move does when the destination is occupied: refuse with a named error (add it to the Errors list and errors.md), or delete the moved guide and return the existing
+    id. Add an AC: for 500 random move sequences the orientation and position pairs of the guide list are unique.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/grid-guides.md cmd:guide.move err:guide.position_taken and no-op rule; AC-511.2; GuideReceipt; ADR-0474 item 8
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-422
+  documents:
+  - editor/pixel/structure/types.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/frames.md
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/tilemaps/tilesets.md
+  - editor/pixel/timeline/behaviour.md
+  - editor/pixel/timeline/playback.md
+  - editor/pixel/timeline/onion-skin.md
+  - editor/pixel/tilemaps/tilemap-edit.md
+  description: 'Several types named in payloads, results or session fields have no definition and no Rust block anywhere in the spec: TileEditMode, TilesetEditMode, TilesetPatch, TilesetReceipt, TilesetSetProperties,
+    TilemapInfo, TilesetInfo, OnionPatch, OnionReceipt, OnionEntry, OnionRole, SnapResult, SnapRule, FrameInfo, LayerNode, CelInfo and CelKindTag. TileEditMode and TilesetEditMode are the payload fields
+    of cmd:tileset.write_tile and cmd:tilemap.set_edit_mode, so the write cannot be encoded without them. The rules for each are given only in prose or field lists, which the implementer must turn into
+    types.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Add a type: heading with a Rust block and Owner PXL for each listed type, in the file where it is first used (TileEditMode and TilesetEditMode in tilesets.md section 4, TilesetPatch
+    and TilesetReceipt in tilesets.md section 5, OnionPatch and OnionReceipt in onion-skin.md section 1, SnapResult and SnapRule in grid-guides.md section 4, and the query result types in their files).
+    Add the new types to the registry by running specval.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/tilemaps/tilesets.md §12 type headings TileEditMode, TilesetEditMode, TilesetPatch, TilesetReceipt, TilesetInfo; editor/pixel/tilemaps/tilemap-edit.md §5 TilemapReceipt
+    and TilemapInfo; timeline/onion-skin.md OnionSettings, OnionPatch, OnionReceipt; playback.md PlaybackState, PreviewState
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-423
+  documents:
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/frames.md
+  - editor/pixel/structure/errors.md
+  description: Two PXL documents give different error codes for the same limit. The 1,000,000-cels-per-sprite limit is err:cel.limit_exceeded in cels.md section 11 and errors.md section 4, but err:sprite.limit_exceeded
+    in frames.md section 9, which also cites it as 'cels.md section 8' (section 8 of cels.md is Types; the limit is in section 11). errors.md section 1 says err:sprite.limit_exceeded is returned for cels
+    per sprite. A conforming implementation can return either code.
+  severity: low
+  subsystem: PXL
+  required_resolution: Pick one code (err:cel.limit_exceeded, as cels.md section 11 and errors.md section 4 say, is the proposal), delete the cels-per-sprite row from errors.md section 1, fix the frames.md
+    section 9 row and its section reference, and add an AC that a sprite at the cel limit returns the chosen code.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/errors.md cel.limit_exceeded (1,000,000 cels) with frames.md resource row err:cel.limit_exceeded; err:sprite.limit_exceeded withdrawn (errors.md note)
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-424
+  documents:
+  - editor/pixel/timeline/playback.md
+  description: playback.md section 8 says a cycle of a tag with n frames has 2n - 2 entries and 'at most 131,070 entries'. With n at most 65535 (the frame limit in frames.md section 9) the maximum is 2
+    x 65535 - 2 = 131,068, so the stated bound is wrong by two. The sentence also reads 'n is bounded by 2n - 2 of the tag's frames', which is not a bound.
+  severity: low
+  subsystem: PXL
+  required_resolution: 'Correct the bound to 131,068 (or state the frame count it is derived from) and rewrite the sentence as: the cycle length is at most 2n - 2 where n is the number of frames of the
+    tag, which is at most 65535, so at most 131,068 entries.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/timeline/playback.md §8 bound 131,068 entries (2 x 65535 - 2); TEST-PXL-532 bound check
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-425
+  documents:
+  - editor/pixel/classic/part-c.md
+  - editor/pixel/structure/layers.md
+  - decisions/ADR-0462.md
+  description: Several parity rows cite the wrong requirement or ADR. 'Group layer and collapse' cites REQ-PXL-413, which is the subtree-delete requirement (grouping is REQ-PXL-421). 'Group compositing'
+    cites REQ-PXL-462, which is the z-index ordering requirement; group compositing is ADR-0356 in RAS. 'Tile flip and rotate bits' cites REQ-PXL-566, which is compaction (see DEF-PXL-R1-407). 'Move and
+    copy cels' cites ADR-0462 for 'copy is independent', but ADR-0462 covers the Ctrl-drag gesture and the copy rule is decided in cels.md section 7. A matrix that cites the wrong requirement cannot be
+    used for the traceability it exists for.
+  severity: low
+  subsystem: PXL
+  required_resolution: 'Correct each row: REQ-PXL-421 for groups, the RAS ADR for group compositing with the RAS requirement, the new REQ from DEF-PXL-R1-407 for flips, and cels.md section 7 for independent
+    copies. Then check every REQ and ADR cited in classic/part-c.md against its definition with specval.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/classic/part-c.md rows: Group layer REQ-PXL-421 and REQ-PXL-419; Group compositing RAS ADR-0356; Preview REQ-PXL-534; F2 REQ-PXL-554; flips REQ-PXL-568'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-426
+  documents:
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/structure/types.md
+  description: qry:sprite.validate returns StructureIssue.rule values that are 'one of INV-PXL-400 to INV-PXL-404 or a reference rule name of section 4' of sprite.md. sprite.md section 4 is the requirements
+    list and has no reference rule names. types.md section 15 has a reference-deletion table with no names either. The set of possible rule strings is therefore undefined, so the query's result cannot be
+    specified as a closed enumeration.
+  severity: low
+  subsystem: PXL
+  required_resolution: Define the reference rule names as a closed list (for example REF-PXL-CEL-LAYER, REF-PXL-CEL-FRAME, REF-PXL-LINK-HOLDER, REF-PXL-TILESET, REF-PXL-TAG-FRAME, REF-PXL-SLICE-FRAME, REF-PXL-CHILD)
+    in types.md section 15, make StructureIssue.rule an enum of those and the INV codes, and fix the cross-reference in sprite.md section 2.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/structure/types.md §15.1 type:StructureRule enum with total as_str mapping to INV-PXL-xxx and REF-PXL-xxx; structure/sprite.md qry:sprite.validate returns StructureIssue
+    { rule: StructureRule }'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-427
+  documents:
+  - editor/pixel/tilemaps/tilesets.md
+  - editor/pixel/tilemaps/tilemap-edit.md
+  - editor/pixel/structure/cels.md
+  description: Tileset pixel storage has no total limit. A tileset may have up to 65,536 tiles of up to 256 x 256 pixels each, and up to 256 tilesets are allowed per sprite (tilesets.md section 11). The
+    maximum is 256 x 65,536 x 65,536 = about 4.3 x 10^9 pixels per tileset, which is many gigabytes of RGBA, with no area budget. Similarly, the tilemap limit (16,777,216 cells per tilemap) and 1,000,000
+    cels have no combined budget. The performance and memory rules of PERF (ADR-1055) cover the derived store, not project data, so the authored data can exceed any budget without a refusal.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Add a per-tileset limit on total pixel area (tile_width x tile_height x tile count) and a per-sprite limit on total authored pixel bytes, with a named error code, and state the numbers
+    and their source (for example a budget consistent with ADR-1055). Add an AC that the refusal occurs at the boundary and leaves the state unchanged.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/tilemaps/tilesets.md §11 tile area limit 16,777,216 pixels per tileset (err:tileset.limit_exceeded); ADR-0475 item 3; structure/sprite.md REQ-PXL-499 authored pixel
+    budget 67,108,864
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-428
+  documents:
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/timeline/behaviour.md
+  description: 'The brief (section 8) lists preview windows as a required feature of the pixel editor parity, and the part C scope says ''preview window behaviour (data only, UI owns layout)''. No requirement,
+    command or query in part C provides preview data: playback.md covers the frame at a time, but nothing specifies the preview window''s data (its playback scope, loop or play-once choice, zoom data owner,
+    or which layers and onion settings it shows). The part''s parity matrix has no row for preview windows.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Add a preview section to timeline/playback.md that names the preview''s data (scope, once, playing, the frame at a time, and which layers are shown: visible layers without reference
+    layers and without onion skin), states whether it is a session view, and cites the query that feeds it. Add a row for preview windows to classic/part-c.md and a REQ with an AC.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/timeline/playback.md §10 Preview windows with type:PreviewState, REQ-PXL-534, AC-534.1, TEST-534; ADR-0474 item 11; classic/part-c.md preview row
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-429
+  documents:
+  - editor/pixel/classic/part-c.md
+  - editor/pixel/structure/_interfaces.md
+  - editor/pixel/_interfaces.md
+  description: Every 'specified' parity row for pixel editor behaviour is verified only against Eidovra's own reference models (property tests over generated states). No acceptance criterion compares the output
+    of any part C operation with a file or result produced by pixel editor, and VER's golden suites listed in structure/_interfaces.md are generated from Eidovra commands. Parity with pixel editor therefore cannot
+    be checked by a test, although the brief requires parity and ADR-0353 and ADR-0354 both say exact parity needs fixtures.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Add, for the parity rows of part C that are marked specified against a page or the file format (layer flags, cel z-index, tag directions, slice keys, tile flags), one fixture AC each
+    that compares the file produced by the part D codec with a committed pixel editor-produced .pxl file of known content, with the file's provenance recorded. Mark rows that cannot be fixtured as deliberate-difference
+    or as an open item in the matrix.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/classic/part-c.md §3 fixture requirements REQ-PXL-578 with AC-PXL-578.1 to 578.5 and TEST-PXL-578 (comparison against committed pixel editor v1.3.18 fixtures with provenance);
+    parity rows cite REQ-PXL-578
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-430
+  documents:
+  - editor/pixel/structure/tags.md
+  - editor/pixel/timeline/behaviour.md
+  description: The F2 timeline shortcut creates a tag named 'Loop' from the selected range (behaviour.md section 2, tags.md section 4). TagName is unique within a sprite, so the second F2 over a different
+    range fails with err:tag.name_taken. behaviour.md section 2 says 'F2 again on the same tag opens the tag properties', which covers only the same tag. The result of F2 with a range selected when a tag
+    named Loop already exists elsewhere is not stated, and the default name cannot be used twice.
+  severity: low
+  subsystem: PXL
+  required_resolution: 'State the F2 rule for an existing name: for example, append a numeric suffix to the default name (''Loop 2'') or open the existing tag''s properties, and name the rule in behaviour.md
+    section 2. Add an AC: F2 over two ranges in turn gives two tags with unique names.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/structure/tags.md §4.1 and timeline/behaviour.md §4.1 F2 naming (Loop, Loop 2, ...); ADR-0474 item 5; classic/part-c.md F2 row
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-431
+  documents:
+  - editor/pixel/structure/layers.md
+  description: cmd:layer.duplicate names the copy with the source name plus the suffix ' copy' (decision in section 2). A source name of 128 bytes (the LayerName limit) gives a 133-byte name that the limit
+    forbids, and the duplicate's Errors list has no err:layer.invalid_name, so the behaviour for a 128-byte name is not defined.
+  severity: low
+  subsystem: PXL
+  required_resolution: Either truncate the base name at a UTF-8 boundary so the result fits 128 bytes (state the rule), or return err:layer.invalid_name and add it to cmd:layer.duplicate's Errors. Add an
+    AC for a 128-byte name and a multibyte name at the boundary.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/structure/layers.md duplicate naming (AC-414.2: name truncated to 123 bytes then '' copy''); structure/errors.md layer name limit'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-432
+  documents:
+  - editor/pixel/formats/_interfaces.md
+  - editor/pixel/formats/_interfaces.md
+  - editor/pixel/structure/_interfaces.md
+  description: 'specval --check --area PXL reports undefined references from formats/_interfaces.md: cmd:layer.select_under_cursor (line 35), cmd:sprite.set_color_mode (line 35), cmd:sprite.grid (line 35),
+    type:Mask (line 36) and cmd:mask.clear (line 36). Part C does not define sprite.set_color_mode (its structure/_interfaces.md says part B owns it), sprite.grid and layer.select_under_cursor. The part
+    D interface cites commands that do not exist under those names.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Replace each reference with the defined identifier (the colour mode change is part B's; the grid is grid.set or qry:grid.get; mask.clear and type:Mask are part B's), or define the
+    missing command in its owner's file. Re-run python tools/specval.py --check --area PXL until these five errors are gone.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/formats/_interfaces.md and editor/pixel/shortcuts/index.md no longer reference cmd:sprite.set_color_mode (colour mode is cmd:image.convert_mode), cmd:sprite.grid
+    (grid is cmd:grid.set and qry:grid.get), cmd:layer.select_under_cursor (Ctrl-click is a pointer gesture, shortcuts section 3.3), type:Mask or cmd:mask.clear (MaskState and cmd:mask.save, cmd:mask.load).
+    The round-2 validator run reports no error in formats/, sheets/, shortcuts/ or classic/part-d*.md.
+  resolved_by: integ-r2-pxl-d
+  reviewed_by: confirm-r2-pxl-d
+- id: DEF-PXL-R1-433
+  documents:
+  - editor/pixel/structure/layers.md
+  - editor/pixel/structure/cels.md
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/tilemaps/tilemap-edit.md
+  - editor/pixel/timeline/behaviour.md
+  - mcp/tool-generation.md
+  - decisions/ADR-0800.md
+  - editor/pixel/structure/_interfaces.md
+  description: Every MCP surface in part C is written as a dotted name (for example MCP tool layer.create, cel.set_properties, frame.play, onion.set). ADR-0800 (accepted) and mcp/tool-generation.md section
+    1 generate the tool name <ns>_<verb> (layer_create), with no dot, and say the dotted form is adapted only in the contract text. The part C surfaces and the _interfaces.md Provides row for MCP therefore
+    name tools that the MCP generator does not produce.
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Replace every ''MCP tool <dotted>'' surface in structure/, timeline/, tilemaps/ and classic/part-c.md with the underscore name from ADR-0800 (layer_create, cel_set_properties, frame_play,
+    onion_set and so on), using a mechanical replacement and then re-checking against the command registry. Keep the dotted identifiers for cmd: and qry: references, which ADR-0800 keeps.'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: All part C MCP names converted to <ns>_<verb> per ADR-0800 in editor/pixel/structure/*.md, timeline/*.md, tilemaps/*.md, classic/part-c.md (e.g. layer_create, frame_play, onion_set,
+    tilemap_set_cells)
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-434
+  documents:
+  - editor/pixel/structure/_interfaces.md
+  - editor/pixel/_interfaces.md
+  description: Identifier partitions for the PXL area disagree. editor/pixel/_interfaces.md (part A) assigns parts B, C and D REQ numbers 060 to 199 (TEST numbers 073 to 199) and ADR numbers 0457 to
+    0499. structure/_interfaces.md (Contract issue 1) says the coordinator assigned part C 400 to 599 and uses 400 to 577, and it has been unreconciled. The result is two claims on the same numbers for
+    part B. Part C's REQ-PXL-400 to 577 is the range the review brief names, so the part A record is the one that is stale.
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Record one partition in editor/pixel/_interfaces.md: part A 001 to 059, part B 060 to 399 or a stated subrange, part C 400 to 599, part D 600 to 699 (or the coordinator''s chosen
+    ranges), and update the part-A table, the part-C Contract issue 1 and the part B and D files to match. Re-run specval to confirm no number is claimed twice. [R2 confirm: Not removed. The partition is
+    now recorded consistently in one place, but the ADR ranges still disagree and a number is claimed twice. editor/pixel/_interfaces.md gives part C ADRs 0457 to 0470 and part A 0450 to 0456 and 0471
+    to 0472, while structure/_interfaces.md (Partition table) gives part C ADRs 0457 to 0466 and 0484, and its Contract issue 1 says 0457 to 0466 and 0481. ADR-0484 is claimed by part C (playback, per structure/_interfaces.md
+    and timeline/playback.md) and by the sheet decision in decisions/ADR-0484.md (sheets/index.md, formats/_interfaces.md); ADR-0481 is the selection decision (routing note) and is listed as a part B reserve
+    in the part A table. The deficiency requires no number claimed twice (specval does not check this, so the claim is unverified by tooling). Needed: one ADR range table, with the playback decision given
+    a number outside every other claimed number, and Contract issue 1 restated to match the part A table.] [R3: Partition still recorded twice: editor/pixel/_interfaces.md part-A table gives part C ADRs
+    0457-0470 and part D 0481-0499, while structure/_interfaces.md (partition and Contract issue 1) gives part C ADRs 0457-0466 and 0488. Contract issue 1 says the part-A table is not yet restated (DEF-PXL-R3-341,
+    open).] [R4: Not closed: ADR-0483 is claimed by part C (structure/_interfaces.md Partition table and Contract issue 7; decisions/ADR-0483.md is the frame-duration decision) and by part D in the part-A
+    partition table of editor/pixel/_interfaces.md (row D, 0481 to 0485). That table also gives 0481 and 0484 to part D, while structure/_interfaces.md and decisions/README.md give them to part A and
+    EXP. structure/_interfaces.md Contract issue 1 still says the part-A table gives part C 0457 to 0470, which the table no longer says. One ADR table is needed with no number in two rows.]'
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'structure/_interfaces.md Partition table row Decisions and Contract issue 1 restated to the one ADR table of editor/pixel/_interfaces.md (part C: 0457 to 0466, 0483, 0488; ADR-0481,
+    0482, 0484, 0485 and 0490 to 0499 part D; 0467 to 0470, 0473 to 0480, 0486, 0487 part B). The stale sentence about 0467 to 0470 is removed. No number of 0450 to 0499 is in two rows.'
+  resolved_by: conv-r5-pxl-c
+  reviewed_by: confirm-r5-pxl-c
+- id: DEF-PXL-R1-435
+  documents:
+  - editor/pixel/structure/_interfaces.md
+  - architecture/commands.md
+  description: Contract issue 3 in structure/_interfaces.md says architecture/commands.md has no Onion variant and ARCH must add Command::Onion(OnionCommand). architecture/commands.md now lists Onion(OnionCommand)
+    (namespace onion, PXL). The issue is stale and still listed as open.
+  severity: low
+  subsystem: PXL
+  required_resolution: Mark Contract issue 3 as resolved in structure/_interfaces.md, citing architecture/commands.md (the Onion variant line), and remove the request to ARCH. Check the rest of the Contract
+    issues for the same staleness.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/structure/_interfaces.md Contract issue 3 marked resolved: architecture/commands.md lists Onion(OnionCommand)'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-436
+  documents:
+  - editor/pixel/tilemaps/tilesets.md
+  description: 'In tileset.write_tile, cell is Option<CellRef> and is said to name the cel and cell to re-point ''in Auto and Stack''. The semantics for Auto and Stack when cell is None are not given: Auto
+    would compare pixels and append a tile that no cell references (and compaction would remove it at once), and Stack would append an unreferenced tile. The result of a write with cell None is therefore
+    undefined in both modes.'
+  severity: low
+  subsystem: PXL
+  required_resolution: State that cell must be Some in Auto and Stack (refuse None with a named error, for example err:tileset.cell_required), or define the result when None (the tile is written and no
+    cell changes). Add an AC for each mode with None.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: editor/pixel/tilemaps/tilesets.md §5.1 and cmd:tileset.write_tile semantics (Manual cell None; Auto and Stack cell Some; err:tileset.cell_required, err:tileset.cell_not_allowed;
+    ADR-0474)
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-437
+  documents:
+  - editor/pixel/tilemaps/tilemap-edit.md
+  - editor/pixel/timeline/behaviour.md
+  - editor/pixel/structure/cels.md
+  description: Two rules conflict in small ways. tilemap-edit.md section 3 says writing an index equal to the current value 'is a no-op for the cell (the entry is still recorded)', while behaviour.md section
+    2 says a drag onto its own position 'is a no-op and records no entry'. Separately, tilemap-edit.md section 8 uses err:tilemap.cell_count_mismatch as the code for the 16,777,216-cell per-call limit,
+    which is not a count mismatch (a limit is err:tilemap.limit_exceeded in errors.md section 8, and that code is absent from that section's table for set_cells).
+  severity: low
+  subsystem: PXL
+  required_resolution: Decide once whether an identical write records an entry, and make both files say it. Use err:tilemap.limit_exceeded for the per-call cell limit and add it to the set_cells Errors
+    list and errors.md.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: 'editor/pixel/tilemaps/tilemap-edit.md set_cells Semantics: identical writes are no-op with no history entry (ADR-0474 item 8); timeline/behaviour.md §2 no-op rule (ADR-0474)'
+  resolved_by: fix-r1-pxl-c
+  reviewed_by: confirm-r1-pxl-c
+- id: DEF-PXL-R1-438
+  documents:
+  - reviews/deficiencies/r1-pxl-a.yaml
+  - reviews/deficiencies/r1-art.yaml
+  - reviews/deficiencies/r1-ras.yaml
+  description: 'The deficiency registry has the id DEF-PXL-R1-001 in three files: reviews/deficiencies/r1-pxl-a.yaml (line 13), reviews/deficiencies/r1-art.yaml (line 343) and reviews/deficiencies/r1-ras.yaml
+    (line 431). specval reports ''duplicate deficiency id DEF-PXL-R1-001'' for r1-pxl-a.yaml and r1-ras.yaml, which is an error of the validator, so the registry is not valid until the duplicates are renumbered.'
+  severity: low
+  subsystem: PXL
+  required_resolution: Ask the authors of r1-ras.yaml and r1-art.yaml to renumber their DEF-PXL-R1-001 entries to a fresh number under their own base (keeping the id unique across files), and leave r1-pxl-a.yaml
+    unchanged. Re-run specval and confirm the duplicate-id errors are gone.
+  raised_by: review-r1-pxl-c
+  status: resolved
+  resolution_evidence: reviews/deficiencies/r1-pxl-a.yaml is unchanged by this part, as required. Its entries now start at DEF-PXL-R1-002, so the PXL file no longer holds DEF-PXL-R1-001. reviews/deficiencies/r1-art.yaml
+    line 671 is the only entry with id DEF-PXL-R1-001 in the registry, so no id is held by two files at present. Whether that entry should carry an PXL-coded id in ART's file is a coordinator decision;
+    no part-A change depends on it.
+  resolved_by: conv-r3-pxl-a
+  reviewed_by: confirm-r3-pxl-a

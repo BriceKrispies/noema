@@ -1,6 +1,6 @@
 # Resampling for transforms: Nearest and RotSprite
 
-Owner: ASE (Part B). This file defines how a transform of `transform.md` §4 reads its source pixels. The RotSprite
+Owner: PXL (Part B). This file defines how a transform of `transform.md` §4 reads its source pixels. The RotSprite
 algorithm itself is owned by RAS (`raster/scaling-rotation.md`, consumed; `_interfaces.md`). Part B decides which
 method applies to which operation, the region RotSprite works on, and the limits.
 
@@ -26,12 +26,12 @@ Nearest is the default for every transform (ADR-0469).
 
 ### 3.1 Applicability
 
-`ResampleMethod::RotSprite` is valid for every op list (REQ-ASE-235, ADR-1208). This section defines it for a list of `Rotate` and
-`Translate` only, through the RAS call; a list that contains a `Scale` or a `Skew` uses the general form of `parity-gaps/resize-rotate.md`
+`ResampleMethod::RotSprite` is valid for every op list (REQ-PXL-235, ADR-1208). This section defines it for a list of `Rotate` and
+`Translate` only, through the RAS call; a list that contains a `Scale` or a `Skew` uses the general form of `classic-gaps/resize-rotate.md`
 §3.1. For a list of `Rotate` and `Translate` the rotation angle is the sum of the `Rotate` angles, reduced to `(−π, π]` by eidovra-math.
 Translations never change the sampling: the RAS output depends on the rotation angle and the source region only.
 Translations move the destination box through the centre `c′ = M(c)` of §3.4, whose origin is a `⌊·⌋` of a real number, so
-a fractional translation is rounded toward minus infinity by that floor and needs no refusal (AC-ASE-235.4).
+a fractional translation is rounded toward minus infinity by that floor and needs no refusal (AC-PXL-235.4).
 
 ### 3.2 Region and call
 
@@ -44,7 +44,7 @@ its centre, then a block vote back to the source resolution) is called with:
 - the output: a buffer in the same mode, of the size and placement of §3.4.
 
 The mask follows the method of the content (ADR-1208): under `RotSprite` it is put through the same pipeline as a buffer of the
-values 0 and 1, with ties of the vote going to 0 (`parity-gaps/resize-rotate.md` §3.2); under `Nearest` it is the Nearest image
+values 0 and 1, with ties of the vote going to 0 (`classic-gaps/resize-rotate.md` §3.2); under `Nearest` it is the Nearest image
 of §1 and `transform.md` §4.3.
 
 ### 3.3 Limits
@@ -78,7 +78,7 @@ region and `θ` the total rotation. Part B places that buffer so that its centre
 
 This is the RotSprite destination box of `transform.md` §4.2 step 2; it replaces the corner box for RotSprite. The mask under
 RotSprite is placed the same way about the centre of the mask bounds (§3.2), so content and mask of one region share a box
-(ADR-1208). AC-ASE-231.3 compares a 45-degree result with this placement.
+(ADR-1208). AC-PXL-231.3 compares a 45-degree result with this placement.
 
 ### 3.5 Determinism
 
@@ -91,7 +91,7 @@ the rotation by the same `eidovra-math` sine and cosine on every platform (contr
 |---|---|---|---|
 | Any, including scale and skew | `Nearest` | Nearest | Nearest |
 | Rotate and Translate only | `RotSprite` | RotSprite (RAS call, §3.2 to §3.4) | RotSprite (the same call on the mask as a 0 and 1 buffer) |
-| Any containing Scale or Skew | `RotSprite` | general form (`parity-gaps/resize-rotate.md` §3.1) | general form on the mask |
+| Any containing Scale or Skew | `RotSprite` | general form (`classic-gaps/resize-rotate.md` §3.1) | general form on the mask |
 
 ## 5. Invariants
 
@@ -101,8 +101,8 @@ the rotation by the same `eidovra-math` sine and cosine on every platform (contr
 
 ## 6. Testing
 
-Golden images of Nearest are part of TEST-ASE-215 (`transform.md` §8). RotSprite is tested against RAS's own RotSprite
-golden suite for the same source and angle; Part B adds only the region, placement and mask rules of §3.2 to §3.4 and the general form of `parity-gaps/resize-rotate.md` §3.
+Golden images of Nearest are part of TEST-PXL-215 (`transform.md` §8). RotSprite is tested against RAS's own RotSprite
+golden suite for the same source and angle; Part B adds only the region, placement and mask rules of §3.2 to §3.4 and the general form of `classic-gaps/resize-rotate.md` §3.
 
 ## 7. References
 

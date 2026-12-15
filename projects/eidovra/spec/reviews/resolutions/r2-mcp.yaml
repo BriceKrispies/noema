@@ -282,11 +282,11 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R2-682
-  documents: [spec/editor/pixel-editor/shortcuts/index.md]
-  description: spec/editor/pixel-editor/shortcuts/index.md is not valid UTF-8 (byte 0xa7 at offset 8916). tools/specval.py fails with UnicodeDecodeError while reading it, so no area can pass --check.
+- id: DEF-PXL-R2-682
+  documents: [spec/editor/pixel/shortcuts/index.md]
+  description: spec/editor/pixel/shortcuts/index.md is not valid UTF-8 (byte 0xa7 at offset 8916). tools/specval.py fails with UnicodeDecodeError while reading it, so no area can pass --check.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Re-encode the file as UTF-8 (replace the byte with the intended character), then re-run specval --check for every area.
   raised_by: integ-r2-mcp
   status: open

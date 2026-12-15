@@ -1,27 +1,27 @@
 - id: DEF-EXP-R1-669
   documents:
   - export/atlas-sheet.md
-  - editor/pixel-editor/sheets/index.md
+  - editor/pixel/sheets/index.md
   - decisions/ADR-0752.md
   - decisions/ADR-0495.md
   - export/_interfaces.md
   description: Two accepted and incompatible algorithms define the Packed sprite sheet. export/atlas-sheet.md section 4 says Packed is MaxRects with BSSF (section 2, ADR-0752), and export/_interfaces.md
-    Contract issue 3 proposes that EXP own the packing. editor/pixel-editor/sheets/index.md section 2.4 and ADR-0495 define Packed as shelf packing in decreasing height with its own tie order, with padding
+    Contract issue 3 proposes that EXP own the packing. editor/pixel/sheets/index.md section 2.4 and ADR-0495 define Packed as shelf packing in decreasing height with its own tie order, with padding
     0..=1024 and a one-pixel extrude ring. atlas-sheet.md uses padding 0..=64 and extrusion 0..=8 with clamp-to-edge rings. The same Packed sheet request therefore has two different placements and two different
     size rules.
   severity: critical
   subsystem: EXP
-  required_resolution: 'Choose one owner and one packing algorithm for sprite sheets. If EXP owns it, replace editor/pixel-editor/sheets/index.md section 2.4 and ADR-0495 Packed with a reference to atlas-sheet.md
-    section 2, supersede ADR-0495 for Packed, and reconcile padding and extrude ranges and semantics. If ASE owns it, remove Packed from atlas-sheet.md section 4. Either way add one placement fixture trace
-    for Packed that both documents must reproduce. Confirm r1: editor/pixel-editor/sheets/index.md section 2.4 still defines Packed as shelf packing with its own tie order and is still presented as the reference
-    layout, and ADR-0495 still carries status accepted with its one-pixel extrude ring and no supersession note; export/_interfaces.md records the ASE side as open. Replace section 2.4 with a reference
+  required_resolution: 'Choose one owner and one packing algorithm for sprite sheets. If EXP owns it, replace editor/pixel/sheets/index.md section 2.4 and ADR-0495 Packed with a reference to atlas-sheet.md
+    section 2, supersede ADR-0495 for Packed, and reconcile padding and extrude ranges and semantics. If PXL owns it, remove Packed from atlas-sheet.md section 4. Either way add one placement fixture trace
+    for Packed that both documents must reproduce. Confirm r1: editor/pixel/sheets/index.md section 2.4 still defines Packed as shelf packing with its own tie order and is still presented as the reference
+    layout, and ADR-0495 still carries status accepted with its one-pixel extrude ring and no supersession note; export/_interfaces.md records the PXL side as open. Replace section 2.4 with a reference
     to atlas-sheet.md section 2, mark ADR-0495 as superseded for Packed, and reconcile the extrude semantics.'
   raised_by: review-r1-exp
   status: resolved
   resolution_evidence: 'EXP side: atlas-sheet.md section 1 states that Packed uses the EXP ranges padding 0..=64 and extrusion 0..=8 and reconciles ADR-0495 for Packed (one-pixel extrude ring = extrusion
     1 with clamp-to-edge pixels, padding range 0..=1024 replaced by 0..=64); atlas-sheet.md section 4 names section 2 as the only Packed placement; the worked check of section 2.9 (placements (0,0), (4,0),
-    (4,2)) is the single placement fixture of AC-EXP-020.2 that both documents must reproduce; ADR-0760 (accepted) supersedes ADR-0495 for Packed. The remaining ASE-side changes (replace editor/pixel-editor/sheets/index.md
-    section 2.4 and mark ADR-0495 superseded for Packed) cannot be made from the export area and are raised as DEF-ASE-R2-642 and DEF-EXP-R2-644.'
+    (4,2)) is the single placement fixture of AC-EXP-020.2 that both documents must reproduce; ADR-0760 (accepted) supersedes ADR-0495 for Packed. The remaining PXL-side changes (replace editor/pixel/sheets/index.md
+    section 2.4 and mark ADR-0495 superseded for Packed) cannot be made from the export area and are raised as DEF-PXL-R2-642 and DEF-EXP-R2-644.'
   resolved_by: integ-r2-exp
   reviewed_by: confirm-r2-exp
 - id: DEF-EXP-R1-002
@@ -609,7 +609,7 @@
   documents:
   - export/raster-maps.md
   - export/compile-pipeline.md
-  description: raster-maps.md section 10 says animated images use the ASE ScaleFactor (ASE 6.3), not ZoomLevel. ExportTarget::Gif and ExportTarget::Apng in compile-pipeline.md section 2 have no scale or
+  description: raster-maps.md section 10 says animated images use the PXL ScaleFactor (PXL 6.3), not ZoomLevel. ExportTarget::Gif and ExportTarget::Apng in compile-pipeline.md section 2 have no scale or
     zoom field, and no rule passes a scale to the encoder. The export scale of animated images is therefore fixed or unspecified, while REQ-EXP-018 covers raster outputs only.
   severity: medium
   subsystem: EXP
@@ -660,20 +660,20 @@
 - id: DEF-EXP-R1-038
   documents:
   - export/atlas-sheet.md
-  - editor/pixel-editor/sheets/index.md
+  - editor/pixel/sheets/index.md
   - decisions/ADR-0463.md
   - decisions/ADR-0496.md
   - export/runtime-format.md
-  description: atlas-sheet.md section 5.1 gives the frameTags entries as name, from, to and direction only. editor/pixel-editor/sheets/index.md section 4.1 also emits repeat, and ADR-0463 defines tag repeat
+  description: atlas-sheet.md section 5.1 gives the frameTags entries as name, from, to and direction only. editor/pixel/sheets/index.md section 4.1 also emits repeat, and ADR-0463 defines tag repeat
     semantics (repeat 0 unbounded, one cycle on export). ADR-0496 says the JSON keeps the pixel editor key set, which the two documents read differently. The ERF TagDecl has no repeat field either, so tag repeat
     is lost in the engine package.
   severity: medium
   subsystem: EXP
-  required_resolution: Agree one frameTags key set with ASE, add repeat to the ERF TagDecl with its meaning, and restate the pixel editor-compatibility claim for exactly the keys listed.
+  required_resolution: Agree one frameTags key set with PXL, add repeat to the ERF TagDecl with its meaning, and restate the pixel editor-compatibility claim for exactly the keys listed.
   raised_by: review-r1-exp
   status: resolved
   resolution_evidence: 'export/atlas-sheet.md section 5.1: frameTags keys name, from, to, direction and optional repeat; directions forward, reverse, pingpong, pingpong_reverse; export/rig-physics-scene.md
-    TagDecl.repeat; ASE consumption recorded in export/_interfaces.md. ADR-0496 cited for the key set.'
+    TagDecl.repeat; PXL consumption recorded in export/_interfaces.md. ADR-0496 cited for the key set.'
   resolved_by: fix-r1-exp
   reviewed_by: confirm-r1-exp
 - id: DEF-EXP-R1-039
@@ -724,7 +724,7 @@
   required_resolution: Select the layer by its index (or an id) in MaskSource, or require unique layer names in the sprite validation and cite that rule.
   raised_by: review-r1-exp
   status: resolved
-  resolution_evidence: 'export/raster-maps.md section 8: MaskSource::Layer{index} selects the layer by index (the ASE layer index, compile-pipeline.md section 2 comment); no name-based selection.'
+  resolution_evidence: 'export/raster-maps.md section 8: MaskSource::Layer{index} selects the layer by index (the PXL layer index, compile-pipeline.md section 2 comment); no name-based selection.'
   resolved_by: fix-r1-exp
   reviewed_by: confirm-r1-exp
 - id: DEF-EXP-R1-042
@@ -858,15 +858,15 @@
 - id: DEF-EXP-R1-050
   documents:
   - export/compile-pipeline.md
-  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel/formats/png-gif.md
   description: The compile errors of cmd:export.compile list err:export.colour_mode_unsupported (compile-pipeline.md section 8 and section 10), while the GIF rule in section 2 says the same condition is
-    raised as err:sprite.export_colour_mode_unsupported by ASE. Two codes name one condition.
+    raised as err:sprite.export_colour_mode_unsupported by PXL. Two codes name one condition.
   severity: low
   subsystem: EXP
-  required_resolution: Pick one code for the condition (the ASE code, re-exported under the export namespace if needed) and use it in both places.
+  required_resolution: Pick one code for the condition (the PXL code, re-exported under the export namespace if needed) and use it in both places.
   raised_by: review-r1-exp
   status: resolved
-  resolution_evidence: export/compile-pipeline.md sections 8 and 10 no longer list err:export.colour_mode_unsupported; the GIF rule in section 2 uses err:sprite.export_colour_mode_unsupported (ASE), one
+  resolution_evidence: export/compile-pipeline.md sections 8 and 10 no longer list err:export.colour_mode_unsupported; the GIF rule in section 2 uses err:sprite.export_colour_mode_unsupported (PXL), one
     code for the condition.
   resolved_by: fix-r1-exp
   reviewed_by: confirm-r1-exp
@@ -906,12 +906,12 @@
   - export/index.md
   - export/compile-pipeline.md
   - decisions/ADR-0493.md
-  - editor/pixel-editor/formats/png-gif.md
-  description: ADR-0493 puts BMP, JPEG, TGA, PCX, ICO and SVG export in the ASE format set, and ADR-0494 fixes their flattening and quality rules. No ExportTarget variant can request these formats, so an
+  - editor/pixel/formats/png-gif.md
+  description: ADR-0493 puts BMP, JPEG, TGA, PCX, ICO and SVG export in the PXL format set, and ADR-0494 fixes their flattening and quality rules. No ExportTarget variant can request these formats, so an
     export profile cannot produce them and the brief scope of export formats is not covered by the EXP targets. The gap is not stated in export/index.md.
   severity: low
   subsystem: EXP
-  required_resolution: Either add targets for the in-scope ASE formats that reference ASE encoders, or state in export/index.md that these formats are sprite-level exports outside profiles, with the command
+  required_resolution: Either add targets for the in-scope PXL formats that reference PXL encoders, or state in export/index.md that these formats are sprite-level exports outside profiles, with the command
     that produces them.
   raised_by: review-r1-exp
   status: resolved
@@ -973,63 +973,63 @@
   resolution_evidence: contracts.md section 5 lists Effect::WriteFiles and eff:WriteFiles (rulings R2.6, ADR-0126, ADR-0017).
   resolved_by: principal
   reviewed_by: coordinator-check
-- id: DEF-ASE-R1-701
+- id: DEF-PXL-R1-701
   documents:
-  - editor/pixel-editor/sheets/index.md
+  - editor/pixel/sheets/index.md
   - export/compile-pipeline.md
   - export/_interfaces.md
   - architecture/contracts.md
-  description: cmd:sheet.export in editor/pixel-editor/sheets/index.md runs its own JobKind::SheetExport and emits two Effect::Store writes per sheet through PER. compile-pipeline.md section 8 and REQ-EXP-001
-    say files leave the system only through cmd:export.write and Effect::WriteFiles, with the request hash, write protocol and export.write capability. contracts.md section 9.1 assigns sheet to ASE and
+  description: cmd:sheet.export in editor/pixel/sheets/index.md runs its own JobKind::SheetExport and emits two Effect::Store writes per sheet through PER. compile-pipeline.md section 8 and REQ-EXP-001
+    say files leave the system only through cmd:export.write and Effect::WriteFiles, with the request hash, write protocol and export.write capability. contracts.md section 9.1 assigns sheet to PXL and
     export to EXP. Sheet export therefore has a second compile job and a second write path that bypass the export profile, the content hash and the capability check.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Make cmd:sheet.export a command that builds an ExportTarget::Atlas (or a one-target profile) and calls cmd:export.compile and cmd:export.write, or remove it. Remove the Effect::Store
     sheet writes and the JobKind::SheetExport. Record the ownership split in both files. [R2 confirm: Remnants of the removed sheet job remain: sheets/index.md section 11 (line 483) says sheet rendering
-    is the CanonicalRender job; sheets/requirements.md REQ-ASE-667 (line 214) says rendered by the CanonicalRender job; formats/index.md line 45 says the sprite export writes bytes through Effect::Store,
-    while ase-chunks.md section 8 uses Effect::WriteFiles; formats/_interfaces.md line 39 lists Effect::Store for encoded file writes. Change each to cmd:export.compile and cmd:export.write.]'
+    is the CanonicalRender job; sheets/requirements.md REQ-PXL-667 (line 214) says rendered by the CanonicalRender job; formats/index.md line 45 says the sprite export writes bytes through Effect::Store,
+    while pxl-chunks.md section 8 uses Effect::WriteFiles; formats/_interfaces.md line 39 lists Effect::Store for encoded file writes. Change each to cmd:export.compile and cmd:export.write.]'
   raised_by: review-r1-exp
   status: resolved
   resolution_evidence: 'cmd:sheet.export (sheets/index.md section 3, Build line) builds ExportTarget::Atlas and calls cmd:export.compile
 
     and cmd:export.write; it owns no JobKind and no Effect::Store (ruling R6.1, R2.6). sheets/index.md section 11 names
 
-    the EXP compile job and cmd:export.write instead of CanonicalRender. sheets/requirements.md REQ-ASE-667 statement and
+    the EXP compile job and cmd:export.write instead of CanonicalRender. sheets/requirements.md REQ-PXL-667 statement and
 
-    AC-ASE-667.1 state the compile and write path and that no Effect::Store is emitted. formats/index.md (cmd:sheet.export
+    AC-PXL-667.1 state the compile and write path and that no Effect::Store is emitted. formats/index.md (cmd:sheet.export
 
     row, cmd:sprite.export_file row and the paragraph after the table) routes every file write through cmd:export.write
 
     and Effect::WriteFiles. formats/_interfaces.md Consumes (ARCH rows) drops Effect::Store and JobKind::CanonicalRender
 
     for part D and states that no part-D JobKind is defined.'
-  resolved_by: conv-r3-ase-d
-  reviewed_by: confirm-r3-ase-d
-- id: DEF-ASE-R1-702
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-702
   documents:
-  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel/formats/png-gif.md
   - export/raster-maps.md
   - decisions/ADR-0355.md
   - export/_interfaces.md
-  description: editor/pixel-editor/formats/png-gif.md sections 3.1 and 3.2 and export/raster-maps.md section 2 both define the PNG encoder rules. export/_interfaces.md Contract issue 2 proposes that EXP own
-    the codec and that ASE sections 3.1 and 3.2 become references, but the ASE owner has not confirmed it, so the two copies can diverge. ADR-0355 names EXP as the PNG codec owner.
+  description: editor/pixel/formats/png-gif.md sections 3.1 and 3.2 and export/raster-maps.md section 2 both define the PNG encoder rules. export/_interfaces.md Contract issue 2 proposes that EXP own
+    the codec and that PXL sections 3.1 and 3.2 become references, but the PXL owner has not confirmed it, so the two copies can diverge. ADR-0355 names EXP as the PNG codec owner.
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Replace ASE png-gif.md sections 3.1 and 3.2 with references to raster-maps.md section 2, and record the confirmation from the ASE owner. [R2 confirm: REQ-ASE-622 (png-gif.md line
+  subsystem: PXL
+  required_resolution: 'Replace PXL png-gif.md sections 3.1 and 3.2 with references to raster-maps.md section 2, and record the confirmation from the PXL owner. [R2 confirm: REQ-PXL-622 (png-gif.md line
     338) still says PNG export uses ''the filter rule of section 3.3'', but section 3.3 is now the output mode and the filter rule is in export/raster-maps.md section 2. Remove that reference.]'
   raised_by: review-r1-exp
   status: resolved
-  resolution_evidence: 'ASE accepts the EXP ownership of the PNG encoder rules (ruling R6.2, ADR-0355; export/_interfaces.md contract issue 2).
+  resolution_evidence: 'PXL accepts the EXP ownership of the PNG encoder rules (ruling R6.2, ADR-0355; export/_interfaces.md contract issue 2).
 
     formats/png-gif.md section 3.1 references export/raster-maps.md section 2 and keeps no copy of the encoder rules;
 
-    REQ-ASE-622 statement now names the encoder rules of section 3.1 (raster-maps.md section 2) and the stale reference to
+    REQ-PXL-622 statement now names the encoder rules of section 3.1 (raster-maps.md section 2) and the stale reference to
 
-    section 3.3 for the filter rule is removed. section 3.2 keeps only the contract ASE places on the encoder (the tRNS
+    section 3.3 for the filter rule is removed. section 3.2 keeps only the contract PXL places on the encoder (the tRNS
 
-    round trip, AC-ASE-622.2). formats/_interfaces.md item 12 states the same ownership.'
-  resolved_by: conv-r3-ase-d
-  reviewed_by: confirm-r3-ase-d
+    round trip, AC-PXL-622.2). formats/_interfaces.md item 12 states the same ownership.'
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
 - id: DEF-RIG-R1-003
   documents:
   - export/reference-consumer.md
@@ -1129,16 +1129,16 @@
 - id: DEF-EXP-R1-055
   documents:
   - export/compile-pipeline.md
-  - editor/pixel-editor/formats/png-gif.md
-  description: The export of the Eidovra-only data check in ASE decisions (ADR-0490) fails with err:sprite.export_would_drop_data unless allow_drop is passed, while EXP targets for PNG, layered PNG, atlas
+  - editor/pixel/formats/png-gif.md
+  description: The export of the Eidovra-only data check in PXL decisions (ADR-0490) fails with err:sprite.export_would_drop_data unless allow_drop is passed, while EXP targets for PNG, layered PNG, atlas
     and sheet have no equivalent rule that lists the dropped categories. An export profile does not say whether they read Eidovra-only sprite data, so the drop rule of that decision is not carried into
     the export targets.
   severity: low
   subsystem: EXP
-  required_resolution: State in compile-pipeline.md section 4.1 that EXP targets never drop data, or that they use the ASE rule and list dropped categories as diagnostics.
+  required_resolution: State in compile-pipeline.md section 4.1 that EXP targets never drop data, or that they use the PXL rule and list dropped categories as diagnostics.
   raised_by: review-r1-exp
   status: resolved
-  resolution_evidence: 'export/compile-pipeline.md: Compile sets allow_drop = false for the ASE encode (ADR-0490), so err:sprite.export_would_drop_data propagates as the compile error and EXP targets never
+  resolution_evidence: 'export/compile-pipeline.md: Compile sets allow_drop = false for the PXL encode (ADR-0490), so err:sprite.export_would_drop_data propagates as the compile error and EXP targets never
     drop data silently.'
   resolved_by: fix-r1-exp
   reviewed_by: confirm-r1-exp

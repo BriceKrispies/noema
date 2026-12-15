@@ -1,0 +1,27 @@
+# Round-6 convergence resolutions for PXL part B (ids 200-399), author label conv-r6-pxl-b.
+
+- id: DEF-PXL-R4-467
+  status: open
+  confirm_note: "Two contradictions remain. (1) selection/_interfaces.md contract issue 6 (line 126) still says Part B records the pixel editor's Shift, Alt+Shift, Ctrl+Shift and right-button modifiers as boundary defaults; that contradicts ADR-0018 and selection/state.md section 3.2, which say Eidovra does not use the Alt+Shift and Ctrl+Shift chords. Issue 6 must name ADR-0018 as the boundary rule and state the difference from pixel editor. (2) ADR-0018 Context says 'Ctrl moves the selection', but tools/navigation-picking.md section 5 says the temporary Ctrl Move moves the cel under the pointer; correct the wording. Also decisions/README.md does not list ADR-0018 although identifiers.md section 1.1 requires every ADR to be listed there (principal-owned file, outside this resolution's edit scope). The ADR itself, its citations in state.md section 3.2 and the classic/part-b.md row 'Add, subtract, intersect modes' and ADR-0473 item 2 are otherwise sound."
+  resolution_evidence: "New decisions/ADR-0018.md records the combine-modifier rule (primary drag Replace, Shift Add, secondary drag Subtract, Shift+secondary Intersect; Alt and Ctrl are tool switches) and supersedes the modifier sentence of ADR-0473 item 2; decisions/ADR-0473.md item 2 carries a pointer to it. Cited from selection/state.md section 3.2, the 'Add, subtract, intersect modes' row of classic/part-b.md, and selection/_interfaces.md (ADR table and contract issue 12). The number is in the principal range because 0450 to 0499 is full (R11.3). the pixel editor's Alt+Shift and Ctrl+Shift chords verified at pixel-editor.org/docs/selecting/ on 2026-12-07."
+  resolution_evidence: "New decisions/ADR-0018.md records the combine-modifier rule (primary drag Replace, Shift Add, secondary drag Subtract, Shift+secondary Intersect; Alt and Ctrl are tool switches) and supersedes the modifier sentence of ADR-0473 item 2; decisions/ADR-0473.md item 2 carries a pointer to it. Cited from selection/state.md section 3.2, the 'Add, subtract, intersect modes' row of classic/part-b.md, and selection/_interfaces.md (ADR table and contract issue 12). The number is in the principal range because 0450 to 0499 is full (R11.3). the pixel editor's Alt+Shift and Ctrl+Shift chords verified at pixel-editor.org/docs/selecting/ on 2026-12-07."
+  resolved_by: conv-r6-pxl-b
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-301
+  status: resolved
+  resolution_evidence: "Every part B decision now has its own ADR: 0473 to 0480 (earlier), 0486 and 0487 (derived layers, clipboard limits) and ADR-0018 (combine modifiers). No file of part B cites ADR-0481, ADR-0482 or ADR-0483 for a part B rule (grep of selection/, transform/, color-image/, classic/part-b.md; the only mention is selection/_interfaces.md section 4 saying they are not part B decisions). Remaining ADR-0457 to ADR-0462 citations (ADR-0460 background layer, ADR-0461 reference layers) name decisions whose title matches the subject. python tools/specval.py --check --area PXL reports 0 errors. selection/_interfaces.md table updated with ADR-0018."
+  resolved_by: conv-r6-pxl-b
+  reviewed_by: confirm-r6-pxl-b
+
+- id: DEF-PXL-R3-912
+  status: resolved
+  resolution_evidence: "Part B side complete: classic/part-b.md row 'Canvas size, anchor by offsets' names cmd:image.canvas_size (REQ-PXL-252) as the one user command, delegating to cmd:sprite.resize_canvas (REQ-PXL-496), undo class Edit 'Canvas Size' stated once in color-image/canvas-and-size.md section 2.2; classic/part-c.md row 25 already agrees. The remaining edit, merging rows 129 and 130 of traceability/pixel-editor.md, is outside part B's files and is tracked by DEF-PXL-R5-437 (routed to the parity owner in round 6)."
+  resolved_by: conv-r6-pxl-b
+  reviewed_by: confirm-r6-pxl-b
+
+- id: DEF-PXL-R4-421
+  status: resolved
+  resolution_evidence: "selection/derived-layers.md defines the derived flag, the layer shape, cmd:image.create_derived_layer, err:image.derived_layer_exists, REQ-PXL-262 with AC-PXL-262.1 to AC-PXL-262.3 and TEST-PXL-227 (round 5). The two contradictions named by the round-5 confirmation are in part C's files and are tracked by DEF-PXL-R5-435 (LayerFlags.derived in structure/types.md) and DEF-PXL-R5-436 (structure/sprite.md sentence that a derived layer exists only on a bound sprite), both routed to the part C owner in round 6; part B states the rule once in derived-layers.md section 2 ('Existence is not tied to a binding')."
+  resolved_by: conv-r6-pxl-b
+  reviewed_by: confirm-r6-pxl-b

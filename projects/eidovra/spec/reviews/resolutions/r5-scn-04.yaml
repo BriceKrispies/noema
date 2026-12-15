@@ -5,6 +5,6 @@
   reviewed_by: confirm-r5-scn-04
 - id: DEF-SCN-R4-499
   status: resolved
-  resolution_evidence: "reference-scenarios/SCN-04-traditional-pixel-art-3.md step 36: base_name is the literal stem traditional_pixel_art in the cmd:sheet.export payload; the expected-result cell now states that no token expansion occurs and the files are traditional_pixel_art.png and traditional_pixel_art.json under editor/pixel-editor/sheets/index.md section 6.2."
+  resolution_evidence: "reference-scenarios/SCN-04-traditional-pixel-art-3.md step 36: base_name is the literal stem traditional_pixel_art in the cmd:sheet.export payload; the expected-result cell now states that no token expansion occurs and the files are traditional_pixel_art.png and traditional_pixel_art.json under editor/pixel/sheets/index.md section 6.2."
   resolved_by: conv-r5-scn-04
   reviewed_by: confirm-r5-scn-04

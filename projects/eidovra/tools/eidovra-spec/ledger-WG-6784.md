@@ -1,6 +1,6 @@
 # Ledger WG-6784: setting the drawing colour from the palette panel
 
-The app could not set the drawing colour: `cmd:color.set_foreground` names its surface as "the colour bar in the palette panel (click on a swatch, left button)" (`editor/pixel-editor/colour.md`) and the pixel-edit walkthrough step 4 says "the user clicks a palette swatch: `cmd:color.set_foreground`", but the palette body drew its swatches as plain fills and no click reached the command. These rows are the obvious readings taken to route it; all are reversible UI choices.
+The app could not set the drawing colour: `cmd:color.set_foreground` names its surface as "the colour bar in the palette panel (click on a swatch, left button)" (`editor/pixel/colour.md`) and the pixel-edit walkthrough step 4 says "the user clicks a palette swatch: `cmd:color.set_foreground`", but the palette body drew its swatches as plain fills and no click reached the command. These rows are the obvious readings taken to route it; all are reversible UI choices.
 
 | Row | Point | Choice | Basis |
 |---|---|---|---|

@@ -29,17 +29,17 @@
   reviewed_by: verify-r7-arch
 
 - id: DEF-ARCH-R7-102
-  documents: [architecture/state-model-requirements.md, architecture/tests.md, architecture/state-model.md, editor/pixel-editor/tilemaps/tilemap-edit.md]
+  documents: [architecture/state-model-requirements.md, architecture/tests.md, architecture/state-model.md, editor/pixel/tilemaps/tilemap-edit.md]
   description: >-
-    state-model-requirements.md REQ-ARCH-015 says the five session view commands "change exactly one DocumentView field of one document", and that cmd:tilemap.set_edit_mode changes "tile_edit" only. AC-ARCH-015.1 allows no other DocumentView field to differ, and TEST-ARCH-133 checks the same. editor/pixel-editor/tilemaps/tilemap-edit.md (cmd:tilemap.set_edit_mode) gives the payload "TilemapSetEditMode { document, mode: TileEditMode, tileset_mode: TilesetEditMode }", so the command sets two session fields, tile_edit and tileset_edit (state-model.md section 1, DocumentView). The ARCH requirement cannot hold for the ASE command as specified.
+    state-model-requirements.md REQ-ARCH-015 says the five session view commands "change exactly one DocumentView field of one document", and that cmd:tilemap.set_edit_mode changes "tile_edit" only. AC-ARCH-015.1 allows no other DocumentView field to differ, and TEST-ARCH-133 checks the same. editor/pixel/tilemaps/tilemap-edit.md (cmd:tilemap.set_edit_mode) gives the payload "TilemapSetEditMode { document, mode: TileEditMode, tileset_mode: TilesetEditMode }", so the command sets two session fields, tile_edit and tileset_edit (state-model.md section 1, DocumentView). The ARCH requirement cannot hold for the PXL command as specified.
   severity: high
   subsystem: ARCH
   required_resolution: >-
-    Either state in REQ-ARCH-015, AC-ARCH-015.1 and TEST-ARCH-133 that cmd:tilemap.set_edit_mode changes exactly tile_edit and tileset_edit, or change the ASE payload so that it writes one field only and move the other to its own command. Align the ASE command text with whichever is chosen.
+    Either state in REQ-ARCH-015, AC-ARCH-015.1 and TEST-ARCH-133 that cmd:tilemap.set_edit_mode changes exactly tile_edit and tileset_edit, or change the PXL payload so that it writes one field only and move the other to its own command. Align the PXL command text with whichever is chosen.
   raised_by: final-r7-arch
   status: resolved
   resolution_evidence: >-
-    Option 1 chosen: state-model-requirements.md REQ-ARCH-015 and AC-ARCH-015.1 and tests.md TEST-ARCH-133 now state that cmd:tilemap.set_edit_mode changes exactly tile_edit and tileset_edit; the ASE command text is unchanged and already matches.
+    Option 1 chosen: state-model-requirements.md REQ-ARCH-015 and AC-ARCH-015.1 and tests.md TEST-ARCH-133 now state that cmd:tilemap.set_edit_mode changes exactly tile_edit and tileset_edit; the PXL command text is unchanged and already matches.
   resolved_by: fixer-r7-arch
   reviewed_by: verify-r7-arch
 
@@ -181,7 +181,7 @@
 - id: DEF-ARCH-R7-112
   documents: [architecture/seeds.md, architecture/index.md, architecture/tests.md, architecture/crate-graph.md, contracts.md]
   description: >-
-    rulings-r1 R7.8 (and contracts section 16) say an area owns the err: namespaces equal to its command namespaces, plus the extra namespaces platform (PLAT), store (PER), keymap (ASE), grm (GRM) and format (ASE). seeds.md section 2 defines err:seed.invalid_key, index.md section 14 and TEST-ARCH-088 use it, and ARCH owns the seed crate. The seed namespace is neither an ARCH command namespace nor one of the listed extras, so ARCH defines an err: namespace that the ruling does not give it.
+    rulings-r1 R7.8 (and contracts section 16) say an area owns the err: namespaces equal to its command namespaces, plus the extra namespaces platform (PLAT), store (PER), keymap (PXL), grm (GRM) and format (PXL). seeds.md section 2 defines err:seed.invalid_key, index.md section 14 and TEST-ARCH-088 use it, and ARCH owns the seed crate. The seed namespace is neither an ARCH command namespace nor one of the listed extras, so ARCH defines an err: namespace that the ruling does not give it.
   severity: medium
   subsystem: ARCH
   required_resolution: >-
@@ -312,7 +312,7 @@
 - id: DEF-ARCH-R4-871
   status: resolved
   resolution_evidence: >-
-    traceability/identifiers.md section 1.1 already has the row 1150-1159 ASE (overflow), so ADR-1150 to ADR-1154 sit in an allocated range; checked in the file. No ARCH change is needed.
+    traceability/identifiers.md section 1.1 already has the row 1150-1159 PXL (overflow), so ADR-1150 to ADR-1154 sit in an allocated range; checked in the file. No ARCH change is needed.
   resolved_by: fixer-r7-arch
   reviewed_by: verify-r7-arch
 

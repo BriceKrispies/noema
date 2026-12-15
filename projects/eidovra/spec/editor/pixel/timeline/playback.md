@@ -1,6 +1,6 @@
 # Playback: scopes, play once, loop, tag repeats, timing
 
-Owner: ASE (part C). Defines the sprite playback record (session), the commands `cmd:frame.play`, `cmd:frame.stop`,
+Owner: PXL (part C). Defines the sprite playback record (session), the commands `cmd:frame.play`, `cmd:frame.stop`,
 `cmd:frame.seek`, and the pure query `qry:frame.playback_at`, which gives the frame shown at a time. The tag cycle is in
 `structure/tags.md` §2; the played sequence of a tag with a repeat count is the sequence of `animation/drivers.md` §5.1, which
 ANI owns (ADR-0488). Frame durations are in `structure/frames.md` §2. The state type `type:PlaybackState` is ANI's
@@ -21,7 +21,7 @@ command is needed per frame change, and replaying a command log reproduces the s
 
 ### type:SpritePlayback
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct SpritePlayback {
@@ -43,7 +43,7 @@ Mapping of `PlaybackState` (ANI) to the sprite playback:
 
 ### type:PlaybackScope
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum PlaybackScope {
@@ -67,7 +67,7 @@ for `Whole` the frame at the last index of `frame_order`; for `Tag(t)` with `onc
 | `PingPong` (cycle `0..n-1, n-2..1`) | 0 | 1 | 1 |
 | `PingPongReverse` (cycle `n-1..0, 1..n-2`) | 0 | 0 | n-2 |
 
-Every use of "last frame of the scope" in part C means this entry, which is not the last frame of the tag for `PingPong` and `PingPongReverse` when n >= 3 (AC-ASE-532.3).
+Every use of "last frame of the scope" in part C means this entry, which is not the last frame of the tag for `PingPong` and `PingPongReverse` when n >= 3 (AC-PXL-532.3).
 
 ## 3. Playback timeline
 
@@ -79,7 +79,7 @@ The played sequence `S` of a scope is chosen as follows (ADR-0488):
 - `once` true: `S = E`, played once (bounded, one cycle). `once` overrides the repeat count.
 - `once` false and the repeat count `r` is 0 (`Whole`, and `Tag(t)` with `repeat = 0`): `S = E`, played without bound.
 - `once` false and `r >= 1` (`Tag(t)` only): `S = S_r`, the sequence of `animation/drivers.md` §5.1 for the tag's direction and repeat,
-  played once (bounded). ANI owns this table; ASE does not restate it (contracts §17 rule 2).
+  played once (bounded). ANI owns this table; PXL does not restate it (contracts §17 rule 2).
 
 `S_r` is written by ANI as `E_pingpong` (or `E_forward`, `E_reverse`, `E_pingpongrev`) repeated `q` times followed by an optional tail `T`:
 for `Forward` and `Reverse`, `q = r` and `T` is empty; for `PingPong` and `PingPongReverse`, `q = floor(r / 2)` and `T` is the tag's frames
@@ -109,8 +109,8 @@ block is always `E`.
 
 ### qry:frame.playback_at — Frame shown at a time
 
-- **Satisfies:** REQ-ASE-530, REQ-ASE-531
-- **Gating:** REQ-ASE-530, REQ-ASE-531
+- **Satisfies:** REQ-PXL-530, REQ-PXL-531
+- **Gating:** REQ-PXL-530, REQ-PXL-531
 - **Limits:** none
 - **Parameters:** `{ sprite: Id<Sprite>, playback: SpritePlayback, now: Timestamp }`.
 - **Result:** `PlaybackFrame { frame: Id<Frame>, index: u32, cycle: u64, finished: bool, next_change_at: Option<Timestamp> }` where `cycle` is `c` for an unbounded `S` and 0 otherwise, and `next_change_at` is the time of the next frame change (`None` when finished or not playing, because nothing changes).
@@ -124,10 +124,10 @@ The query is paused-aware: when `state` is not `Playing`, the frame is the one a
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ map.has(sprites(State), Sprite)` | `err:sprite.not_found` | `REQ-ASE-530` |
-| 2 | `scope_is_tag(Playback) and \+ map.has(tags(sprite_of(State, Sprite)), scope_tag(Playback))` | `err:tag.not_found` | `REQ-ASE-531` |
-| 3 | `scope_length(State, Sprite, Playback) == 0` | `err:frame.empty_scope` | `REQ-ASE-531` |
-| 4 | `true` | `ok(playback.frame_at(State, Sprite, Playback, Now))` | `REQ-ASE-530`, `REQ-ASE-531` |
+| 1 | `\+ map.has(sprites(State), Sprite)` | `err:sprite.not_found` | `REQ-PXL-530` |
+| 2 | `scope_is_tag(Playback) and \+ map.has(tags(sprite_of(State, Sprite)), scope_tag(Playback))` | `err:tag.not_found` | `REQ-PXL-531` |
+| 3 | `scope_length(State, Sprite, Playback) == 0` | `err:frame.empty_scope` | `REQ-PXL-531` |
+| 4 | `true` | `ok(playback.frame_at(State, Sprite, Playback, Now))` | `REQ-PXL-530`, `REQ-PXL-531` |
 
 The parameters are `Sprite`, `Playback` (a `SpritePlayback`) and `Now`. The result is `PlaybackFrame` of section 3.2. The query is paused-aware: when `state` is not `Playing` the frame is at `paused_offset_ms` (section 3.3).
 
@@ -161,8 +161,8 @@ The formulas are those of section 3.2 and 3.3 on the offset `O` in milliseconds,
 
 ### cmd:frame.play — Start playback
 
-- **Satisfies:** REQ-ASE-532
-- **Gating:** REQ-ASE-497, REQ-ASE-530, REQ-ASE-531, REQ-ASE-532
+- **Satisfies:** REQ-PXL-532
+- **Gating:** REQ-PXL-497, REQ-PXL-530, REQ-PXL-531, REQ-PXL-532
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `FramePlay { document: Id<Document>, sprite: Id<Sprite>, scope: PlaybackScope, once: bool, now: Timestamp }`.
@@ -185,22 +185,22 @@ Every row that writes the record (rows 6 to 8) also writes `sprite` as `Some(Spr
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-ASE-532` |
-| 3 | `scope_is_tag(Scope) and \+ tag.exists(State, Document, Sprite, scope_tag(Scope))` | `err:tag.not_found` | `REQ-ASE-532` |
-| 4 | `scope_length(State, Document, Sprite, Scope) == 0` | `err:frame.empty_scope` | `REQ-ASE-532` |
-| 5 | `playback_same_scope(State, Document, Scope) and playback_is_playing(State, Document)` | `ok(State, playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-ASE-532` |
-| 6 | `playback_same_scope(State, Document, Scope) and playback_is_paused(State, Document)` | `ok(playback.resumed_state(State, Document, Scope, Now), playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-ASE-532`, `AC-ASE-532.2` |
-| 7 | `playback_same_scope(State, Document, Scope) and playback_is_stopped(State, Document)` | `ok(playback.restarted_state(State, Document, Scope, Now), playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-ASE-532` |
-| 8 | `true` | `ok(playback.scope_changed_state(State, Document, Scope, Now), playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-ASE-532`, `AC-ASE-532.2` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ sprite.exists(State, Document, Sprite)` | `err:sprite.not_found` | `REQ-PXL-532` |
+| 3 | `scope_is_tag(Scope) and \+ tag.exists(State, Document, Sprite, scope_tag(Scope))` | `err:tag.not_found` | `REQ-PXL-532` |
+| 4 | `scope_length(State, Document, Sprite, Scope) == 0` | `err:frame.empty_scope` | `REQ-PXL-532` |
+| 5 | `playback_same_scope(State, Document, Scope) and playback_is_playing(State, Document)` | `ok(State, playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-PXL-532` |
+| 6 | `playback_same_scope(State, Document, Scope) and playback_is_paused(State, Document)` | `ok(playback.resumed_state(State, Document, Scope, Now), playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-PXL-532`, `AC-PXL-532.2` |
+| 7 | `playback_same_scope(State, Document, Scope) and playback_is_stopped(State, Document)` | `ok(playback.restarted_state(State, Document, Scope, Now), playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-PXL-532` |
+| 8 | `true` | `ok(playback.scope_changed_state(State, Document, Scope, Now), playback.receipt(State, Document, Sprite, Scope, Once, Now), [])` | `REQ-PXL-532`, `AC-PXL-532.2` |
 
-The payload fields are `Document`, `Sprite`, `Scope`, `Once` and `Now`; the document checks come first (AC-ASE-497.2). Playback is session state, so no row has an effect and no history entry is made (Undo: none). Rows 5 to 8 are the cases of the Semantics paragraph, tested in order: the same scope while playing changes nothing; the same scope while paused resumes from the paused offset (origin `now - paused_offset_ms`); the same scope after the finish point starts again from offset 0; any other scope starts at its first entry with `paused_offset_ms` 0.
+The payload fields are `Document`, `Sprite`, `Scope`, `Once` and `Now`; the document checks come first (AC-PXL-497.2). Playback is session state, so no row has an effect and no history entry is made (Undo: none). Rows 5 to 8 are the cases of the Semantics paragraph, tested in order: the same scope while playing changes nothing; the same scope while paused resumes from the paused offset (origin `now - paused_offset_ms`); the same scope after the finish point starts again from offset 0; any other scope starts at its first entry with `paused_offset_ms` 0.
 
 
 ### cmd:frame.stop — Pause playback
 
-- **Satisfies:** REQ-ASE-532
-- **Gating:** REQ-ASE-497, REQ-ASE-532
+- **Satisfies:** REQ-PXL-532
+- **Gating:** REQ-PXL-497, REQ-PXL-532
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `FrameStop { document: Id<Document>, now: Timestamp }`. The sprite and scope are those of the document's stored `SpritePlayback`.
@@ -216,18 +216,18 @@ Stopping a `Paused` or `Stopped` playback changes nothing. `now` is an explicit 
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ playback_sprite_known(State, Document)` | `err:sprite.not_found` | `REQ-ASE-532` |
-| 3 | `playback_is_paused(State, Document) or playback_is_stopped(State, Document)` | `ok(State, playback.receipt(State, Document, playback_sprite_id(State, Document), playback_scope(State, Document), playback_once(State, Document), Now), [])` | `REQ-ASE-532` |
-| 4 | `true` | `ok(playback.paused_state(State, Document, Now), playback.receipt(State, Document, playback_sprite_id(State, Document), playback_scope(State, Document), playback_once(State, Document), Now), [])` | `REQ-ASE-532` |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ playback_sprite_known(State, Document)` | `err:sprite.not_found` | `REQ-PXL-532` |
+| 3 | `playback_is_paused(State, Document) or playback_is_stopped(State, Document)` | `ok(State, playback.receipt(State, Document, playback_sprite_id(State, Document), playback_scope(State, Document), playback_once(State, Document), Now), [])` | `REQ-PXL-532` |
+| 4 | `true` | `ok(playback.paused_state(State, Document, Now), playback.receipt(State, Document, playback_sprite_id(State, Document), playback_scope(State, Document), playback_once(State, Document), Now), [])` | `REQ-PXL-532` |
 
 The payload fields are `Document` and `Now`; the sprite and scope are those of the stored record. `playback_sprite_known(State, Document)` holds when the stored `sprite` is `Some(Sp)` and `Sp` is a key of the document's sprites; `playback_sprite_id(State, Document)` is that `Sp`, and the rows that read it come after row 2, so it is only read when the sprite is known. A record with no sprite (never played) is refused by row 2 with `err:sprite.not_found`. Stopping a paused or finished playback changes nothing (row 3). Otherwise the paused offset becomes `now - origin`, clamped to the finish point `D_S` of section 3.1 when the scope is bounded (row 4). The result depends on `now` only, so it does not depend on the clock.
 
 
 ### cmd:frame.seek — Show a frame
 
-- **Satisfies:** REQ-ASE-533
-- **Gating:** REQ-ASE-497, REQ-ASE-530, REQ-ASE-533
+- **Satisfies:** REQ-PXL-533
+- **Gating:** REQ-PXL-497, REQ-PXL-530, REQ-PXL-533
 - **Effects:** none
 - **Limits:** none
 - **Payload:** `FrameSeek { document: Id<Document>, frame: Id<Frame> }`. The sprite is the document's stored `SpritePlayback.sprite`, which must be `Some` (row 2).
@@ -243,11 +243,11 @@ stored `once` and scope. A frame that does not occur in `S` is `err:frame.not_in
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-ASE-497.2` |
-| 2 | `\+ playback_sprite_known(State, Document)` | `err:sprite.not_found` | `REQ-ASE-533` |
-| 3 | `\+ frame.exists(State, Document, playback_sprite_id(State, Document), Frame)` | `err:frame.not_found` | `REQ-ASE-533` |
-| 4 | `\+ frame_in_played_sequence(State, Document, Frame)` | `err:frame.not_in_scope` | `REQ-ASE-533`, `AC-ASE-533.1` |
-| 5 | `true` | `ok(active.after_seek(playback.seeked_state(State, Document, Frame), Actor, Document, Frame), playback.receipt(State, Document, playback_sprite_id(State, Document), playback_scope(State, Document), playback_once(State, Document), playback_now(State, Document)), [])` | `REQ-ASE-533`, `AC-ASE-533.1`, ADR-1163 |
+| 1 | `\+ open_document.exists(State, Document)` | `err:document.not_found` | `AC-PXL-497.2` |
+| 2 | `\+ playback_sprite_known(State, Document)` | `err:sprite.not_found` | `REQ-PXL-533` |
+| 3 | `\+ frame.exists(State, Document, playback_sprite_id(State, Document), Frame)` | `err:frame.not_found` | `REQ-PXL-533` |
+| 4 | `\+ frame_in_played_sequence(State, Document, Frame)` | `err:frame.not_in_scope` | `REQ-PXL-533`, `AC-PXL-533.1` |
+| 5 | `true` | `ok(active.after_seek(playback.seeked_state(State, Document, Frame), Actor, Document, Frame), playback.receipt(State, Document, playback_sprite_id(State, Document), playback_scope(State, Document), playback_once(State, Document), playback_now(State, Document)), [])` | `REQ-PXL-533`, `AC-PXL-533.1`, ADR-1163 |
 
 The payload fields are `Document` and `Frame`. The state becomes paused at the offset of the first occurrence of `Frame` in the played sequence (`frame_in_played_sequence` is true when that occurrence exists; under `Whole` every frame has one). Row 5 is the Semantics paragraph of this command. `Actor` is the actor of the command envelope. When it is `user` (`security/capabilities.md` section 3.1), the command also writes the current frame of the document: `active.after_seek` writes `active[Document].frame` to `Frame`, and `sprite`, `layer` are unchanged (ADR-1163, item 4; `state-model.md` section 2.3). No other frame command writes `active` (`frame.play` and `frame.stop` do not show a frame).
 
@@ -261,7 +261,7 @@ active.after_seek(State, A, D, F) := ( actor.is_user(A) -> active.written_frame(
 
 ### type:PlaybackReceipt
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct PlaybackReceipt { pub playing: bool, pub first: Option<Id<Frame>> }   // playing: state is Playing; first: the frame shown at the command's now
@@ -271,38 +271,38 @@ pub struct PlaybackReceipt { pub playing: bool, pub first: Option<Id<Frame>> }  
 
 ## 6. Requirements
 
-### REQ-ASE-530 — Playback is a pure function of time
+### REQ-PXL-530 — Playback is a pure function of time
 
 - **Statement:** The frame shown is a function of the playback record, the sprite and `now`, and nothing else.
 - **Priority:** must
 
-#### AC-ASE-530.1 — Determinism
+#### AC-PXL-530.1 — Determinism
 
 - **Criterion:** For 1000 random states and times, two calls return equal results, and a call with the same inputs after a command log replay returns an equal result, zero tolerance.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_playback_time_case,
+statement := all(S, pxl_playback_time_case,
         holds(qry:frame.playback_at(sprite(S), playback(S), now(S), state(S)) == qry:frame.playback_at(sprite(S), playback(S), now(S), state_other(S))
               and qry:frame.playback_at(sprite(S), playback(S), now(S), state(S)) == qry:frame.playback_at(sprite(S), playback(S), now(S), state_replayed(S)))).
 evidence := sampled(gen.PlaybackTimeCase, 1000).
 ```
 
-### REQ-ASE-531 — Frame at offset follows the played sequence
+### REQ-PXL-531 — Frame at offset follows the played sequence
 
 - **Statement:** The frame at offset `o` is the entry of `S` at the local time of §3.2 for unbounded and bounded playback, and the rules of §3.3 apply to the end. The
   played sequence of a tag equals the frame sequence of the clip made from the tag (ANI `clip.create_from_tag`).
 - **Priority:** must
 
-#### AC-ASE-531.1 — Reference timing
+#### AC-PXL-531.1 — Reference timing
 
 - **Criterion:** For 1000 random sequences of durations and offsets, the frame and cycle equal those of a reference that walks the durations one by one, zero tolerance; offsets at `D_S - 1` and `D_S` behave as §3.3 states.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_playback_offset_case,
+statement := all(R, pxl_playback_offset_case,
         holds(frame(playback.frame_at_offset(state(R), sprite(R), playback(R), offset(R))) == frame(playback.walk(state(R), sprite(R), playback(R), offset(R)))
               and cycle(playback.frame_at_offset(state(R), sprite(R), playback(R), offset(R))) == cycle(playback.walk(state(R), sprite(R), playback(R), offset(R))))
         & (holds(playback.is_bounded(state(R), sprite(R), playback(R)))
@@ -314,7 +314,7 @@ statement := all(R, ase_playback_offset_case,
 evidence := sampled(gen.PlaybackOffsetCase, 1000).
 ```
 
-#### AC-ASE-531.2 — Agreement with the ANI clip of the same tag
+#### AC-PXL-531.2 — Agreement with the ANI clip of the same tag
 
 - **Criterion:** For 1000 random tags (all four directions, frame counts 1 to 8, repeat counts 0 to 4, durations 1 to 1000 ms, every `once` value), the frame of
   `qry:frame.playback_at` at 1000 random offsets equals the value of the key at the local time of the clip made by `clip.create_from_tag` from the same tag with the
@@ -324,7 +324,7 @@ evidence := sampled(gen.PlaybackOffsetCase, 1000).
 - **Class:** exact
 
 ```formal
-statement := all(T, ase_tag_clip_case,
+statement := all(T, pxl_tag_clip_case,
         holds(tag.expanded_key_count(state(T), document(T), sprite(T), tag(T)) =< limit.max_keys_per_channel)
         => holds(array.all(offsets(T),
                            O => frame(playback.frame_at_offset(state(T), sprite(T), playback(T), O))
@@ -333,19 +333,19 @@ statement := all(T, ase_tag_clip_case,
 evidence := sampled(gen.TagClipCase, 1000).
 ```
 
-### REQ-ASE-532 — Play, stop and once
+### REQ-PXL-532 — Play, stop and once
 
 - **Statement:** Play starts from the paused offset; stop pauses at the current offset; play once stops on the last entry of the scope.
 - **Priority:** must
 
-#### AC-ASE-532.1 — Play once finishes on the last entry
+#### AC-PXL-532.1 — Play once finishes on the last entry
 
 - **Criterion:** For 300 random scopes with `once = true`, the frame at every offset at or after `L` equals the last entry and `finished` is true; stop followed by play resumes at the stopped frame (zero tolerance).
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_once_scope_case,
+statement := all(S, pxl_once_scope_case,
         holds(array.all(offsets(S),
                         O => (O < playback.cycle_ms(state(S), sprite(S), scope(S)))
                              or (frame(playback.frame_at_offset(state(S), sprite(S), playback(S), O))
@@ -358,7 +358,7 @@ statement := all(S, ase_once_scope_case,
 evidence := sampled(gen.OnceScope, 300).
 ```
 
-#### AC-ASE-532.2 — Stop clamps to the finish point, scope change restarts
+#### AC-PXL-532.2 — Stop clamps to the finish point, scope change restarts
 
 - **Criterion:** For 300 random bounded playbacks, a stop at a `now` after the finish point leaves `paused_offset_ms` equal to `D_S` (the finish offset, §3.3); for 300
   random `play` commands with a different scope, the stored `paused_offset_ms` is 0; with the same scope and a paused state at offset `p`, `play` leaves the origin at
@@ -367,24 +367,24 @@ evidence := sampled(gen.OnceScope, 300).
 - **Class:** exact
 
 ```formal
-statement := all(P, ase_bounded_playback_case,
+statement := all(P, pxl_bounded_playback_case,
         holds(paused_offset_ms(playback.record(playback.paused_state(state(P), document(P), now(P)), document(P))) == playback.finish_ms(state(P), sprite(P), playback.record(state(P), document(P)))))
-    & all(P, ase_play_different_scope_case,
+    & all(P, pxl_play_different_scope_case,
         holds(paused_offset_ms(playback.record(playback.scope_changed_state(state(P), document(P), scope(P), now(P)), document(P))) == 0))
-    & all(P, ase_play_same_scope_paused_case,
+    & all(P, pxl_play_same_scope_paused_case,
         holds(origin(playback.record(playback.resumed_state(state(P), document(P), scope(P), now(P)), document(P)))
               == now(P) - paused_offset_ms(playback.record(state(P), document(P))))).
 evidence := [sampled(gen.BoundedPlayback, 300), sampled(gen.PlayDifferentScope, 300), sampled(gen.PlaySameScopePaused, 300)].
 ```
 
-#### AC-ASE-532.3 — The last entry of each direction
+#### AC-PXL-532.3 — The last entry of each direction
 
 - **Criterion:** For each of the four directions and n = 1, 2, 3, 4 and 7, the last entry of a `once` playback of a tag of n frames equals the table of §2 (zero tolerance), and the frame shown at an offset after the finish point is that entry.
 - **Verification:** exhaustive
 - **Class:** exact
 
 ```formal
-statement := all(D, ase_direction_and_length_case,
+statement := all(D, pxl_direction_and_length_case,
         holds(array.get(anim.tag_cycle(direction(D), n(D)), array.len(anim.tag_cycle(direction(D), n(D))) - 1) == playback.last_index(playback.direction_of(direction(D)), n(D))
               and frame(playback.frame_at_offset(state(D), sprite(D), playback(D), playback.finish_ms(state(D), sprite(D), playback(D))))
                   == array.get(tag.frames(state(D), document(D), sprite(D), tag(D)), playback.last_index(playback.direction_of(direction(D)), n(D)))
@@ -393,19 +393,19 @@ statement := all(D, ase_direction_and_length_case,
 evidence := exhaustive.
 ```
 
-### REQ-ASE-533 — Seek shows the frame
+### REQ-PXL-533 — Seek shows the frame
 
 - **Statement:** Seek makes the given frame the shown frame, at its first occurrence in the played sequence, and pauses.
 - **Priority:** must
 
-#### AC-ASE-533.1 — Seek then query
+#### AC-PXL-533.1 — Seek then query
 
 - **Criterion:** For 500 random seeks, `qry:frame.playback_at` at the paused state returns the sought frame and `next_change_at` is `None`.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_seek_case,
+statement := all(S, pxl_seek_case,
         holds(array.all([playback.seeked_state(state(S), document(S), frame(S))],
                         S1 => frame(playback.frame_at(S1, sprite(S), playback.record(S1, document(S)), now(S))) == frame(S)
                               and next_change_at(playback.frame_at(S1, sprite(S), playback.record(S1, document(S)), now(S))) == None()))).
@@ -414,39 +414,39 @@ evidence := sampled(gen.SeekCase, 500).
 
 ## 7. Tests
 
-### TEST-ASE-530 — Determinism of playback
-- **Verifies:** AC-ASE-530.1
+### TEST-PXL-530 — Determinism of playback
+- **Verifies:** AC-PXL-530.1
 - **Method:** 1000 random states, repeated and replayed.
 
-### TEST-ASE-531 — Reference timing and agreement with ANI
-- **Verifies:** AC-ASE-531.1, AC-ASE-531.2
+### TEST-PXL-531 — Reference timing and agreement with ANI
+- **Verifies:** AC-PXL-531.1, AC-PXL-531.2
 - **Method:** Walk-the-durations reference for 1000 random sequences; boundary offsets; 1000 random tags compared with the ANI clip of the same tag. The clip side is
-  ANI's; the shared comparison is one check run by both areas (DEF-ASE-R2 raised to ANI, see `_interfaces.md` Contract issue 9).
+  ANI's; the shared comparison is one check run by both areas (DEF-PXL-R2 raised to ANI, see `_interfaces.md` Contract issue 9).
 
-### TEST-ASE-532 — Play once and resume
-- **Verifies:** AC-ASE-532.1, AC-ASE-532.2, AC-ASE-532.3
+### TEST-PXL-532 — Play once and resume
+- **Verifies:** AC-PXL-532.1, AC-PXL-532.2, AC-PXL-532.3
 - **Method:** 300 random scopes with the finish checks and the stop-play round trip; 300 bounded playbacks stopped after the finish point; 300 scope changes with the offset check.
 
-### TEST-ASE-533 — Seek
-- **Verifies:** AC-ASE-533.1
+### TEST-PXL-533 — Seek
+- **Verifies:** AC-PXL-533.1
 - **Method:** 500 random seeks.
 
-### TEST-ASE-534 — Preview equals the flatten of the visible layers
-- **Verifies:** AC-ASE-534.1
+### TEST-PXL-534 — Preview equals the flatten of the visible layers
+- **Verifies:** AC-PXL-534.1
 - **Method:** 300 random sprites with reference layers, hidden layers and onion settings, comparing each preview frame with the flatten of the sprite with those layers removed.
 
 ## 8. Resource limits
 
 - Binary search over the prefix sums is O(log n) for a block of n entries. A cycle of a tag of n frames has `2n - 2` entries when n >= 2; with n at most
   65535 (`structure/frames.md` §9) the cycle has at most 131,068 entries.
-- Playback never expands `S_r` (§3.1), so its length is not bounded by `MAX_KEYS_PER_CHANNEL`; the clip of ANI refuses longer expansions, and AC-ASE-531.2
+- Playback never expands `S_r` (§3.1), so its length is not bounded by `MAX_KEYS_PER_CHANNEL`; the clip of ANI refuses longer expansions, and AC-PXL-531.2
   excludes them.
 - Offsets are `u64` milliseconds; the products `q × L` are computed in `u128` and compared with the offset (decision), so no product overflows.
 
 ## 9. Platform notes
 
 Playback uses only the `now` value from the boundary. Browser and native timers differ in precision; the core is unaffected, and the viewport may
-show a frame late by one timer period (UI concern, PLAT). Offsets and the preview are bounded by the sprite's limits (`structure/sprite.md` REQ-ASE-498).
+show a frame late by one timer period (UI concern, PLAT). Offsets and the preview are bounded by the sprite's limits (`structure/sprite.md` REQ-PXL-498).
 
 ## 10. Preview windows
 
@@ -455,7 +455,7 @@ never changes the document, it is not exported, and its layout, zoom and window 
 
 ### type:PreviewState
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct PreviewState {
@@ -479,12 +479,12 @@ Onion skin is not part of a preview (`show_onion` is false in the type; a previe
 - A preview of a frame equals the export flatten of that frame with the same visibility rules (the same function of `structure/layers.md` §5). Zero tolerance.
 - The preview reads the sprite and its playback record only; it adds no history entry and changes no cel.
 
-### REQ-ASE-534 — The preview shows the playing frame with the visible layers
+### REQ-PXL-534 — The preview shows the playing frame with the visible layers
 
 - **Statement:** A preview window shows the frame of §10.1 at the clock time, composed of visible non-reference layers, and changes nothing.
 - **Priority:** must
 
-#### AC-ASE-534.1 — Preview equals the export flatten of the same frame
+#### AC-PXL-534.1 — Preview equals the export flatten of the same frame
 
 - **Criterion:** For 300 random sprites with reference and hidden layers and random playback states, the preview flatten of each frame equals the flatten of the sprite with
   reference and hidden layers removed, at the same frame (zero tolerance); the history length is unchanged.
@@ -492,11 +492,11 @@ Onion skin is not part of a preview (`show_onion` is false in the type; a previe
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_reference_and_hidden_sprite_case,
+statement := all(S, pxl_reference_and_hidden_sprite_case,
         holds(array.all(frame_order(sprite_of(state(S), document(S), sprite(S))),
                         F => playback.preview_flatten(state(S), sprite(S), F)
                              == image.ras_flatten_frame(sprite_of(state(S), document(S), sprite(S)), F, true))
-              and ase.history_length(playback.previewed_state(state(S), document(S), sprite(S)), document(S)) == ase.history_length(state(S), document(S)))).
+              and pxl.history_length(playback.previewed_state(state(S), document(S), sprite(S)), document(S)) == pxl.history_length(state(S), document(S)))).
 evidence := sampled(gen.SpriteWithReferenceAndHidden, 300).
 ```
 
@@ -504,13 +504,13 @@ evidence := sampled(gen.SpriteWithReferenceAndHidden, 300).
 
 The records the generators of the criteria of this file produce; each is one generated case, drawn by the `gen.*` named in the criterion.
 
-### type:AsePlaybackTimeCase
+### type:PxlPlaybackTimeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A playback record read at a time in three states that differ only in what the query does not read (AC-ASE-530.1).
-pub struct AsePlaybackTimeCase {
+/// A playback record read at a time in three states that differ only in what the query does not read (AC-PXL-530.1).
+pub struct PxlPlaybackTimeCase {
     pub sprite: Id<Sprite>,
     pub playback: SpritePlayback,
     pub now: Timestamp,
@@ -520,13 +520,13 @@ pub struct AsePlaybackTimeCase {
 }
 ```
 
-### type:AsePlaybackOffsetCase
+### type:PxlPlaybackOffsetCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A playback record read at an offset (AC-ASE-531.1).
-pub struct AsePlaybackOffsetCase {
+/// A playback record read at an offset (AC-PXL-531.1).
+pub struct PxlPlaybackOffsetCase {
     pub state: AppState,
     pub sprite: Id<Sprite>,
     pub playback: SpritePlayback,
@@ -534,13 +534,13 @@ pub struct AsePlaybackOffsetCase {
 }
 ```
 
-### type:AseTagClipCase
+### type:PxlTagClipCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A tag converted to a clip and read at offsets (AC-ASE-531.2).
-pub struct AseTagClipCase {
+/// A tag converted to a clip and read at offsets (AC-PXL-531.2).
+pub struct PxlTagClipCase {
     pub state: AppState,
     pub replica: ReplicaId,
     pub document: Id<Document>,
@@ -553,13 +553,13 @@ pub struct AseTagClipCase {
 }
 ```
 
-### type:AseOnceScopeCase
+### type:PxlOnceScopeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A once playback of a scope, paused and resumed (AC-ASE-532.1).
-pub struct AseOnceScopeCase {
+/// A once playback of a scope, paused and resumed (AC-PXL-532.1).
+pub struct PxlOnceScopeCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -571,13 +571,13 @@ pub struct AseOnceScopeCase {
 }
 ```
 
-### type:AseBoundedPlaybackCase
+### type:PxlBoundedPlaybackCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A bounded playback that is paused (AC-ASE-532.2).
-pub struct AseBoundedPlaybackCase {
+/// A bounded playback that is paused (AC-PXL-532.2).
+pub struct PxlBoundedPlaybackCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -585,13 +585,13 @@ pub struct AseBoundedPlaybackCase {
 }
 ```
 
-### type:AsePlayDifferentScopeCase
+### type:PxlPlayDifferentScopeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// `cmd:frame.play` on a scope other than the paused one (AC-ASE-532.2).
-pub struct AsePlayDifferentScopeCase {
+/// `cmd:frame.play` on a scope other than the paused one (AC-PXL-532.2).
+pub struct PxlPlayDifferentScopeCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub scope: PlaybackScope,
@@ -599,13 +599,13 @@ pub struct AsePlayDifferentScopeCase {
 }
 ```
 
-### type:AsePlaySameScopePausedCase
+### type:PxlPlaySameScopePausedCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// `cmd:frame.play` on the scope that is paused (AC-ASE-532.2).
-pub struct AsePlaySameScopePausedCase {
+/// `cmd:frame.play` on the scope that is paused (AC-PXL-532.2).
+pub struct PxlPlaySameScopePausedCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub scope: PlaybackScope,
@@ -613,13 +613,13 @@ pub struct AsePlaySameScopePausedCase {
 }
 ```
 
-### type:AseDirectionAndLengthCase
+### type:PxlDirectionAndLengthCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A tag direction and a tag length (AC-ASE-532.3).
-pub struct AseDirectionAndLengthCase {
+/// A tag direction and a tag length (AC-PXL-532.3).
+pub struct PxlDirectionAndLengthCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -630,13 +630,13 @@ pub struct AseDirectionAndLengthCase {
 }
 ```
 
-### type:AseSeekCase
+### type:PxlSeekCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A `cmd:frame.seek` (AC-ASE-533.1).
-pub struct AseSeekCase {
+/// A `cmd:frame.seek` (AC-PXL-533.1).
+pub struct PxlSeekCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -645,13 +645,13 @@ pub struct AseSeekCase {
 }
 ```
 
-### type:AseReferenceAndHiddenSpriteCase
+### type:PxlReferenceAndHiddenSpriteCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A sprite with reference and hidden layers (AC-ASE-534.1).
-pub struct AseReferenceAndHiddenSpriteCase {
+/// A sprite with reference and hidden layers (AC-PXL-534.1).
+pub struct PxlReferenceAndHiddenSpriteCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,

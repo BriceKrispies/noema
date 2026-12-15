@@ -1,0 +1,28 @@
+id: eraser-tool
+title: Draw a filled rectangle, then rub part of it out with the eraser
+primary: [cap:pxl.part-a.eraser]
+driver: intent
+needs: ["@tool-strip/tool[label='Rectangle']", "@palettes/swatch[label='Index 3']", "@viewport/canvas", "@tool-strip/tool[label='Eraser']"]
+screen: 1920x1080
+seed: 111
+start: startup
+intent: |
+  click @tool-strip/tool[label='Rectangle']
+  click @palettes/swatch[label='Index 3']
+  key U
+  stroke @viewport/canvas 6,5 22,17
+  click @tool-strip/tool[label='Eraser']
+  stroke @viewport/canvas 9,11 15,11
+checks:
+  - id: erased
+    kind: canvas
+    canvas: 60000
+    proves: [cap:pxl.part-a.eraser]
+    because: the eraser makes the pixels it passed transparent and leaves the rest of the filled rectangle as it was
+    assert:
+      - transparent: [[9, 11], [12, 11], [15, 11]]
+      - set: [{at: [6, 5], rgba: "333333ff"}, {at: [22, 17], rgba: "333333ff"}, {at: [12, 14], rgba: "333333ff"}]
+      - bbox: [6, 5, 22, 17]
+mutants:
+  - {id: no-gesture, delete: [6], fails: [erased]}
+  - {id: pencil-instead, replace: {5: "click @tool-strip/tool[label='Pencil']"}, fails: [erased]}

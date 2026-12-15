@@ -33,7 +33,7 @@ ERROR err:effect.unknown_effect: defined 2 times (architecture/effects-jobs.md:6
 ERROR err:effect.result_mismatch: defined 2 times (architecture/effects-jobs.md:665, architecture/effects-jobs.md:692)
 ERROR err:effect.invalid_result: defined 2 times (architecture/effects-jobs.md:666, architecture/effects-jobs.md:694)
 ERROR err:effect.in_flight_limit: defined 2 times (architecture/effects-jobs.md:667, architecture/effects-jobs.md:695)
-ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel-editor/structure/errors.md:133, editor/pixel-editor/structure/errors.md:137)
+ERROR err:tilemap.limit_exceeded: defined 2 times (editor/pixel/structure/errors.md:133, editor/pixel/structure/errors.md:137)
 ERROR ui:menu.file.export: defined 2 times (export/_interfaces.md:74, frontend/application-shell/menus-file-edit-view-image-layer-select.md:52)
 ERROR ui:menu.file.export_as: defined 2 times (export/_interfaces.md:75, frontend/application-shell/menus-file-edit-view-image-layer-select.md:53)
 ERROR ui:menu.file.export_profile_new: defined 2 times (export/_interfaces.md:76, frontend/application-shell/menus-file-edit-view-image-layer-select.md:54)

@@ -26,7 +26,7 @@ Stages:
 | Stage | Interval | Work | Owner |
 |---|---|---|---|
 | S1 event to command | `t1 − t0` | Translate the pointer sample to a `qry:draw.preview` payload fragment (UI handler, no domain logic, contracts §2 rule 9) | UI |
-| S2 preview | `t2 − t1` | `qry:draw.preview` of the dab (section 2.1): validate the dab and flatten the touched tiles inline when there are at most `INLINE_FLATTEN_TILES_MAX` of them (§2) | ASE, RAS, REN |
+| S2 preview | `t2 − t1` | `qry:draw.preview` of the dab (section 2.1): validate the dab and flatten the touched tiles inline when there are at most `INLINE_FLATTEN_TILES_MAX` of them (§2) | PXL, RAS, REN |
 | S3 upload | `t3 − t2` | Upload the flattened touched tiles to the atlas (techniques-gpu.md §2) | eidovra-gpu (REN) |
 | S4 present | `t4 − t3` | Paint the rest of the frame and present | UI, eidovra-gpu |
 
@@ -38,7 +38,7 @@ Stages:
 
 ### 2.1 Live stroke model
 
-While the pointer is down, each dab is computed by `qry:draw.preview` (ASE), issued as a `QueryEnvelope` that carries the session's actor (rulings R2.2), of the stroke's `StrokeInput` so far, against the committed state. The query changes no state (ASE REQ-ASE-042), so no dab is a command and no dab adds a history entry, and the query writes no `DerivedStore` entry: `query` returns the flattened preview tiles in its `QueryResult`, each keyed by its `FlattenedTileKey`. The runtime's dispatch loop then places those tiles in the viewport's preview slot, which is boundary display state of the viewport adapter of `eidovra-runtime`, outside `AppState` and outside every core crate. Transition and query never read that slot, it is not persisted, and it is cleared when the stroke commits or is cancelled. The S3 stage uploads the tiles from that slot, and the stamps of section 1 are unchanged. On pointer release, one `cmd:draw.stroke` commits the whole `StrokeInput`; it writes the pixels of the last preview and makes one history entry (ADR-1062, ASE stroke model step 10). The S2 stage of section 1 is the cost of the preview query. Until ASE provides an incremental preview of the new segment, the S2 bound is measured on strokes of at most 1000 points (AC-PERF-051.3). A gesture longer than 1000 points is previewed as follows. From its 1001st point the boundary issues no `qry:draw.preview` for that gesture (navigation-picking.md §4 rule 10; the query refuses a payload of more than 1000 points with `err:draw.too_many_points`, stroke-model.md §6). The viewport keeps the last accepted preview until the commit at release replaces it with the pixels of the whole stroke. S1 still translates each sample, S2 and S3 do not run for those samples, and the frame cost of those frames is the S4 stage alone (AC-PERF-051.5 and AC-PERF-051.6).
+While the pointer is down, each dab is computed by `qry:draw.preview` (PXL), issued as a `QueryEnvelope` that carries the session's actor (rulings R2.2), of the stroke's `StrokeInput` so far, against the committed state. The query changes no state (PXL REQ-PXL-042), so no dab is a command and no dab adds a history entry, and the query writes no `DerivedStore` entry: `query` returns the flattened preview tiles in its `QueryResult`, each keyed by its `FlattenedTileKey`. The runtime's dispatch loop then places those tiles in the viewport's preview slot, which is boundary display state of the viewport adapter of `eidovra-runtime`, outside `AppState` and outside every core crate. Transition and query never read that slot, it is not persisted, and it is cleared when the stroke commits or is cancelled. The S3 stage uploads the tiles from that slot, and the stamps of section 1 are unchanged. On pointer release, one `cmd:draw.stroke` commits the whole `StrokeInput`; it writes the pixels of the last preview and makes one history entry (ADR-1062, PXL stroke model step 10). The S2 stage of section 1 is the cost of the preview query. Until PXL provides an incremental preview of the new segment, the S2 bound is measured on strokes of at most 1000 points (AC-PERF-051.3). A gesture longer than 1000 points is previewed as follows. From its 1001st point the boundary issues no `qry:draw.preview` for that gesture (navigation-picking.md §4 rule 10; the query refuses a payload of more than 1000 points with `err:draw.too_many_points`, stroke-model.md §6). The viewport keeps the last accepted preview until the commit at release replaces it with the pixels of the whole stroke. S1 still translates each sample, S2 and S3 do not run for those samples, and the frame cost of those frames is the S4 stage alone (AC-PERF-051.5 and AC-PERF-051.6).
 
 ## 3. Bound and frame alignment
 
@@ -159,7 +159,7 @@ evidence := universal.
 
 ## 9. Security considerations
 
-Pointer samples are user input and carry no code. Their numeric fields are validated by the stroke payload rules before use (ASE stroke model §4, step 1), so a malformed sample is rejected at S2 and never reaches the upload.
+Pointer samples are user input and carry no code. Their numeric fields are validated by the stroke payload rules before use (PXL stroke model §4, step 1), so a malformed sample is rejected at S2 and never reaches the upload.
 
 ## 10. Interaction behaviour
 

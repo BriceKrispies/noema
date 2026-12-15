@@ -10,7 +10,7 @@ Each section links to the focused file that holds its detail.
 | `colour-modes.md` | Value types, canonical values, colour mode conversion, OKLab nearest colour |
 | `palette.md` | `Palette`, entries, `palette.*` commands and queries, index maps |
 | `palette-criteria.md` | Acceptance criteria of REQ-RAS-020 to REQ-RAS-024 (moved from `palette.md` section 20) |
-| `palette-formats.md` | Palette file formats `.gpl`, `.pal`, `.act`, `.hex`, `.png`, `.ase-palette` |
+| `palette-formats.md` | Palette file formats `.gpl`, `.pal`, `.act`, `.hex`, `.png`, `.pxl-palette` |
 | `compositing.md` | Layer and cel opacity, the per-pixel composite pipeline, source-over |
 | `blend-modes.md` | Exact integer formulas for the 19 blend modes |
 | `dithering.md` | Ordered (Bayer) dithering, error diffusion, `ConvertOptions` |
@@ -28,7 +28,7 @@ RAS defines the pixel data that every raster document holds and the pure functio
 it: storage of 2D pixel grids in three colour modes, exact conversions between modes, palettes and
 palette files, the integer compositing of layers with pixel editor-compatible blend modes, and the
 raster algorithms that drawing, selection and transform tools call. RAS is the single place where
-pixel arithmetic is defined. ASE (tools, cels, layers), EDIT (overrides), REN (canonical renderer)
+pixel arithmetic is defined. PXL (tools, cels, layers), EDIT (overrides), REN (canonical renderer)
 and EXP (export) call RAS; none of them re-implement a blend formula, a conversion or a line.
 
 ## 2. Scope
@@ -46,9 +46,9 @@ In scope:
 - Flood fill, magic wand, `RasterMask`, boolean mask operations (`fill-and-masks.md`).
 - Nearest scaling, Scale2x, RotSprite (`scaling-rotation.md`).
 
-Out of scope: the document model that holds cels and layers (ASE), tool dispatch and tool
-settings (ASE), the cel-level history (PER, EDIT), GPU display (REN, UI), and file container
-formats other than palette files (ASE, EXP, PER).
+Out of scope: the document model that holds cels and layers (PXL), tool dispatch and tool
+settings (PXL), the cel-level history (PER, EDIT), GPU display (REN, UI), and file container
+formats other than palette files (PXL, EXP, PER).
 
 ## 3. Responsibilities
 
@@ -62,7 +62,7 @@ formats other than palette files (ASE, EXP, PER).
 
 ## 4. Explicit non-responsibilities
 
-- RAS does not decide which tool runs, what the user's brush is, or where a stroke starts (ASE).
+- RAS does not decide which tool runs, what the user's brush is, or where a stroke starts (PXL).
 - RAS does not store undo history; undo of a pixel change is a PER revision (`pixel-buffer.md` §10).
 - RAS does not apply colour profiles; every value is a sRGB-encoded number (`colour-modes.md` §16).
 - RAS does not render to a screen or GPU texture; REN consumes RAS output.
@@ -75,7 +75,7 @@ Consumed from other areas (full list in `_interfaces.md`):
 
 - DATA: `Id`, `ContentHash`, canonical encoding and schema version rules (ADR-0006).
 - ARCH: `Command`, `CommandError`, `Transaction` semantics, `SessionState` (contracts.md §4, §16).
-- ASE: `Sprite`, `Cel`, `Layer`, `LayerKind` and `Brush`, where raster algorithms are called.
+- PXL: `Sprite`, `Cel`, `Layer`, `LayerKind` and `Brush`, where raster algorithms are called.
 - PER: revisions and content hashes, which provide undo for pixel changes.
 - VER: the fixture set that captures pixel editor 1.3.18 outputs for the parity checks.
 - MCP and AUTO: command surfaces are generated from the registry (ADR-0010).
@@ -207,7 +207,7 @@ of §15 before reading payloads (`pixel-buffer.md` §17, `palette-formats.md` §
 ## 18. Interaction behaviour
 
 RAS defines no user interface. Surfaces of RAS commands are listed in `palette.md` §6. Interaction
-with tools (stroke, fill click, wand drag) is owned by ASE.
+with tools (stroke, fill click, wand drag) is owned by PXL.
 
 ## 19. Testing requirements
 
@@ -261,7 +261,7 @@ integer bound `|C - N/D| <= 1/2` exactly, so the colour rounding is checked with
 RAS functions are pure and bounded synchronous calls (ADR-0360). Each file states the cost of its functions in its §9 and
 the limit that bounds it in its §15. No RAS function is a `JobKind`. Callers run them inside jobs: the canonical render
 (REN) calls `flatten`, `composite_buffer`, `convert_buffer` and the dither functions, and checks cancellation between
-layers; the transform command (ASE) calls `rotate_rotsprite` inline in its transition, a bounded synchronous call with no job step.
+layers; the transform command (PXL) calls `rotate_rotsprite` inline in its transition, a bounded synchronous call with no job step.
 A sprite-target palette command remaps every cel buffer and Indexed payload inline, bounded by `PALETTE_REMAP_BUFFERS_MAX` and
 `PALETTE_REMAP_TILES_MAX` (`palette.md` §8.4, §15; ADR-0364). Every allocation is checked against its limit
 before it is made (`pixel-buffer.md` §8.3, §8.5; `raster-algorithms.md` §8.6; `fill-and-masks.md` §8.2 step 0, §8.5, §8.6).
@@ -283,5 +283,5 @@ RotSprite constants.
 - Floyd, R. W. and Steinberg, L. (1976), error diffusion; Atkinson, B., Macintosh dithering weights.
 - Zingl, A. (2012), A Rasterizing Algorithm for Drawing Curves, https://zingl.github.io/bresenham.html.
 - pixel editor documentation, https://www.pixel-editor.org/docs/ (layers and color mode pages, read 2026-12-07).
-- pixel editor file specification, https://github.com/pixel-editor/pixel-editor/blob/main/docs/ase-file-specs.md (palette chunk).
+- pixel editor file specification, https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (palette chunk).
 - Decisions: ADR-0008, ADR-0009, ADR-0010, ADR-0350..0359 in `spec/decisions/`.

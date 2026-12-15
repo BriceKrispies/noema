@@ -1,12 +1,12 @@
 # Selection properties
 
 Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-395 to REQ-UI-399. The pixel selection is a
-mask (`mask.*`, ASE, `editor/pixel-editor/selection/`); the object selection is `selection.*` (UI). This panel shows
+mask (`mask.*`, PXL, `editor/pixel/selection/`); the object selection is `selection.*` (UI). This panel shows
 both, and the saved mask slots.
 
 ## ui:panel.selection_properties — Selection properties
 
-Two sections. **Pixel selection** shows the sprite's mask (ASE `RasterMask`): bounds, pixel count, and the
+Two sections. **Pixel selection** shows the sprite's mask (PXL `RasterMask`): bounds, pixel count, and the
 modify, invert, deselect, reselect and saved-slot actions. **Object selection** shows the count and kinds of
 the items in `selection.items` (ARCH `SelectionTarget`), and the common properties of the selection go to the
 properties inspector.
@@ -35,7 +35,7 @@ properties inspector.
 
 | Control | Command |
 |---|---|
-| Expand, Contract, Border | `cmd:mask.modify { kind, amount }` with `kind` one of `ModifyKind::Expand`, `Contract`, `Border`; the amount field takes the range of `amount` in `editor/pixel-editor/selection/modify-and-slots.md` §2.1 (it is not restated here). pixel editor has no Feather, so none is offered (`editor/pixel-editor/parity-gaps/paste-reference.md` §6) |
+| Expand, Contract, Border | `cmd:mask.modify { kind, amount }` with `kind` one of `ModifyKind::Expand`, `Contract`, `Border`; the amount field takes the range of `amount` in `editor/pixel/selection/modify-and-slots.md` §2.1 (it is not restated here). pixel editor has no Feather, so none is offered (`editor/pixel/classic-gaps/paste-reference.md` §6) |
 | Invert | `cmd:mask.invert` |
 | Deselect | `cmd:mask.deselect` |
 | Reselect | `cmd:mask.reselect` |
@@ -44,8 +44,8 @@ properties inspector.
 | Delete slot | `cmd:mask.delete_saved` |
 
 Pixel-selection commands are undoable document edits (one history entry each). This applies to `cmd:mask.save` and
-`cmd:mask.delete_saved` too: both are `mask.*` commands and each is one undoable history entry (ASE
-`editor/pixel-editor/selection/commands.md`, undo of `mask.save` and `mask.delete_saved`; DEF-UI-R1-353). Object selection
+`cmd:mask.delete_saved` too: both are `mask.*` commands and each is one undoable history entry (PXL
+`editor/pixel/selection/commands.md`, undo of `mask.save` and `mask.delete_saved`; DEF-UI-R1-353). Object selection
 changes are not undoable (session).
 
 The footer "Pixels N of T" (DEF-UI-R1-353): N is the count of set pixels of the mask (`qry:mask.get`); T is the sprite's

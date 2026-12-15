@@ -188,29 +188,29 @@
     Note: the deficiency cites ADR-0137 for the selection storage; the record is ADR-0148 (ADR-0137 is crate-graph corrections).'
   resolved_by: conv-r4-ui-viewport
   reviewed_by: confirm-r4-ui-viewport
-- id: DEF-ASE-R3-120
+- id: DEF-PXL-R3-120
   documents:
-  - editor/pixel-editor/timeline/playback.md
-  - editor/pixel-editor/structure/_interfaces.md
+  - editor/pixel/timeline/playback.md
+  - editor/pixel/structure/_interfaces.md
   description: timeline/playback.md §4 puts a SpritePlayback inside PreviewState and says it is the same value the timeline uses. Storing a second copy inside PreviewState lets the two diverge. ADR-0140
     stores the one record in DocumentView.sprite_playback.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Remove the playback field from PreviewState (or make it a read of DocumentView.sprite_playback), and state that the preview reads sprite_playback of its document.
   raised_by: conv-r3-arch-runtime
   status: resolved
   resolution_evidence: 'timeline/playback.md section 10 (type:PreviewState): the playback field is removed; PreviewState holds only show_onion. The preview reads the document''s DocumentView.sprite_playback
     (section 2, ADR-0140) in section 10.1 and keeps no copy.'
-  resolved_by: conv-r4-ase-c
-  reviewed_by: confirm-r4-ase-c
-- id: DEF-ASE-R3-121
+  resolved_by: conv-r4-pxl-c
+  reviewed_by: confirm-r4-pxl-c
+- id: DEF-PXL-R3-121
   documents:
-  - editor/pixel-editor/selection/_interfaces.md
-  - editor/pixel-editor/color-image/adjustments.md
+  - editor/pixel/selection/_interfaces.md
+  - editor/pixel/color-image/adjustments.md
   description: ScopeReceipt is named as the result of commands under CommandReceipt::Image in some files and as CommandReceipt::Transform in others, so the variant of a command is ambiguous. ADR-0141 gives
     Transform(ScopeReceipt) and Image(ImageReceipt).
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Name one CommandReceipt variant per command (Transform(ScopeReceipt) or Image(ImageReceipt)) in each command's Result field, consistent with ADR-0141.
   raised_by: conv-r3-arch-runtime
   status: resolved
@@ -218,8 +218,8 @@
     all Result fields); image.* commands return CommandReceipt::Image(ImageReceipt), with the scope form written ImageReceipt::Scope(ScopeReceipt) and the whole-sprite form ImageReceipt::Convert(ConvertReceipt).
     color-image/adjustments.md (Result fields of the seven scope commands, lines 182, 195, 206, 216) and color-image/filters.md (Result fields at lines 101, 167, 200) now name ImageReceipt::Scope(ScopeReceipt)
     under CommandReceipt::Image. selection/_interfaces.md section 3 row ARCH states the variant of each namespace.'
-  resolved_by: conv-r4-ase-b
-  reviewed_by: confirm-r4-ase-b
+  resolved_by: conv-r4-pxl-b
+  reviewed_by: confirm-r4-pxl-b
 - id: DEF-ANI-R3-120
   documents:
   - animation/time.md
@@ -471,86 +471,86 @@
 - id: DEF-PERF-R3-300
   documents:
   - performance/input-to-photon.md
-  - editor/pixel-editor/tools/stroke-model.md
-  - editor/pixel-editor/tools/navigation-picking.md
-  description: input-to-photon.md section 2 computes each dab with qry:draw.preview of the stroke so far. ASE now limits qry:draw.preview to 1,000 points (stroke-model.md section 5 and section 6, err:draw.too_many_points),
+  - editor/pixel/tools/stroke-model.md
+  - editor/pixel/tools/navigation-picking.md
+  description: input-to-photon.md section 2 computes each dab with qry:draw.preview of the stroke so far. PXL now limits qry:draw.preview to 1,000 points (stroke-model.md section 5 and section 6, err:draw.too_many_points),
     and navigation-picking.md section 4 rule 10 says the viewport keeps the last preview after the 1,000th point until the committed stroke replaces it at release. input-to-photon.md does not state this
     behaviour, and AC-PERF-051.3 covers strokes of up to 1,000 points only.
   severity: medium
   subsystem: PERF
   required_resolution: State in input-to-photon.md section 2 and section 4 what the viewport shows for a stroke longer than 1,000 points (the rule of navigation-picking.md section 4 rule 10, or a replacement
-    that PERF measures), and name the acceptance criterion that bounds the frame cost of that path. If PERF needs a live incremental preview instead, it must request a new ASE query with the prior state
+    that PERF measures), and name the acceptance criterion that bounds the frame cost of that path. If PERF needs a live incremental preview instead, it must request a new PXL query with the prior state
     passed by value.
-  raised_by: conv-r3-ase-a
+  raised_by: conv-r3-pxl-a
   status: resolved
   resolution_evidence: 'performance/input-to-photon.md section 2 (new paragraph on gestures longer than 1000 points): from the 1001st point the boundary issues no qry:draw.preview (navigation-picking.md
     section 4 rule 10; stroke-model.md section 6, err:draw.too_many_points), the viewport keeps the last accepted preview until the commit at release replaces it, S1 still runs per sample and S2 and S3
     do not run. New criteria in section 4: AC-PERF-051.5 (zero preview calls for samples 1001 to 10 000 of 10 gestures of 10 000 points on WL-STK, unit, TEST-PERF-037) and AC-PERF-051.6 (S4 p95 at most
     8.0 ms and frame interval p95 at most 16.7 ms on HW-A for those frames, perf-regression, TEST-PERF-006). Section 11 and section 12 cite them. performance/tests.md TEST-PERF-006 and TEST-PERF-037 list
-    the new criteria. ASE documents are unchanged; PERF needs no incremental preview.'
+    the new criteria. PXL documents are unchanged; PERF needs no incremental preview.'
   resolved_by: conv-r4-perf
   reviewed_by: confirm-r4-perf
-- id: DEF-ASE-R3-301
+- id: DEF-PXL-R3-301
   documents:
-  - editor/pixel-editor/selection/state.md
-  - editor/pixel-editor/selection/shapes-and-wand.md
-  - editor/pixel-editor/selection/errors.md
-  - editor/pixel-editor/selection/index.md
-  - editor/pixel-editor/selection/clipboard.md
-  - editor/pixel-editor/selection/_interfaces.md
-  - editor/pixel-editor/parity/part-b.md
-  - editor/pixel-editor/color-image/canvas-and-size.md
-  - editor/pixel-editor/transform/transform.md
+  - editor/pixel/selection/state.md
+  - editor/pixel/selection/shapes-and-wand.md
+  - editor/pixel/selection/errors.md
+  - editor/pixel/selection/index.md
+  - editor/pixel/selection/clipboard.md
+  - editor/pixel/selection/_interfaces.md
+  - editor/pixel/classic/part-b.md
+  - editor/pixel/color-image/canvas-and-size.md
+  - editor/pixel/transform/transform.md
   - decisions/ADR-0481.md
   - decisions/ADR-0482.md
   - decisions/ADR-0483.md
-  description: Part B cites ADR-0481 (combine modifiers, selection/state.md, shapes-and-wand.md, parity/part-b.md E-204), ADR-0482 (derived layers, selection/index.md section 13, selection/errors.md, transform.md,
-    canvas-and-size.md) and ADR-0483 (clipboard size, selection/errors.md and clipboard.md section 5.2) for decisions. Those numbers are part D's range (0481 to 0499, editor/pixel-editor/_interfaces.md Partition),
+  description: Part B cites ADR-0481 (combine modifiers, selection/state.md, shapes-and-wand.md, classic/part-b.md E-204), ADR-0482 (derived layers, selection/index.md section 13, selection/errors.md, transform.md,
+    canvas-and-size.md) and ADR-0483 (clipboard size, selection/errors.md and clipboard.md section 5.2) for decisions. Those numbers are part D's range (0481 to 0499, editor/pixel/_interfaces.md Partition),
     and decisions/ADR-0481.md to ADR-0483.md state other decisions (the Steam in-game flag, the keyboard decisions, zero frame duration on import). Part B has no ADR of its own for these subjects, although
     0486 to 0489 are unallocated.
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Record each part-B decision in its own ADR in the free range 0486 to 0489 (editor/pixel-editor/_interfaces.md Partition), and change every citation listed in documents to the number
-    that records the decision. Then run python tools/specval.py --check --area ASE and confirm no citation names an ADR whose title is a different subject. [R4: Reopened: the combine-modifier decision (selection/state.md
-    section 3.2) still has no ADR of its own, although this item required each part-B decision to have one; the rule also conflicts with accepted ADR-0473 item 2. Tracked by DEF-ASE-R4-467 (open). Stays
+  subsystem: PXL
+  required_resolution: 'Record each part-B decision in its own ADR in the free range 0486 to 0489 (editor/pixel/_interfaces.md Partition), and change every citation listed in documents to the number
+    that records the decision. Then run python tools/specval.py --check --area PXL and confirm no citation names an ADR whose title is a different subject. [R4: Reopened: the combine-modifier decision (selection/state.md
+    section 3.2) still has no ADR of its own, although this item required each part-B decision to have one; the rule also conflicts with accepted ADR-0473 item 2. Tracked by DEF-PXL-R4-467 (open). Stays
     open until that ADR is written or ADR-0473 is amended.]'
-  raised_by: conv-r3-ase-a
+  raised_by: conv-r3-pxl-a
   status: resolved
   resolution_evidence: 'Every part B decision now has its own ADR: 0473 to 0480 (earlier), 0486 and 0487 (derived layers, clipboard limits) and ADR-0018 (combine modifiers). No file of part B cites ADR-0481,
-    ADR-0482 or ADR-0483 for a part B rule (grep of selection/, transform/, color-image/, parity/part-b.md; the only mention is selection/_interfaces.md section 4 saying they are not part B decisions).
-    Remaining ADR-0457 to ADR-0462 citations (ADR-0460 background layer, ADR-0461 reference layers) name decisions whose title matches the subject. python tools/specval.py --check --area ASE reports 0 errors.
+    ADR-0482 or ADR-0483 for a part B rule (grep of selection/, transform/, color-image/, classic/part-b.md; the only mention is selection/_interfaces.md section 4 saying they are not part B decisions).
+    Remaining ADR-0457 to ADR-0462 citations (ADR-0460 background layer, ADR-0461 reference layers) name decisions whose title matches the subject. python tools/specval.py --check --area PXL reports 0 errors.
     selection/_interfaces.md table updated with ADR-0018.'
-  resolved_by: conv-r6-ase-b
-  reviewed_by: confirm-r6-ase-b
-- id: DEF-ASE-R3-302
+  resolved_by: conv-r6-pxl-b
+  reviewed_by: confirm-r6-pxl-b
+- id: DEF-PXL-R3-302
   documents:
   - decisions/ADR-0464
-  - editor/pixel-editor/_interfaces.md
+  - editor/pixel/_interfaces.md
   description: decisions/ADR-0464 is a zero-byte file with no extension, next to decisions/ADR-0464.md (the tile-reference decision). A tool that lists ADR files by number reads two entries for 0464, one
     empty. Part A may not write to decisions/.
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Confirm that no citation names the file without its .md extension, then delete decisions/ADR-0464 (zero bytes). This is a coordinator action, not a part-A edit. [R7: attempted: Coordinator
     action, not a document edit. Checked in this round: no citation names ADR-0464 without .md, and decisions/ADR-0464 (0 bytes, no extension) still exists. A fixer may not delete files outside its area;
-    the coordinator deletes it.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-ASE-R8-455 (open).]'
-  raised_by: conv-r3-ase-a
+    the coordinator deletes it.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-455 (open).]'
+  raised_by: conv-r3-pxl-a
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R3-320
+- id: DEF-PXL-R3-320
   documents:
-  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel/shortcuts/index.md
   description: The Delete key has no binding for the selection. Part B now defines cmd:image.clear (selection/commands.md section 5a) with the surface Edit > Delete (Del). shortcuts/index.md section 5 still
     has no Delete row for it, its paragraph at line 100 states that no command clears the selection by key, and its mask row for cmd:mask.delete_saved (line 178) states that the Delete key does not clear
     the selection.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Add a row to the default table of shortcuts/index.md section 5 that binds cmd:image.clear to Delete in the canvas (viewport) context, with Source or reason citing selection/commands.md
     section 5a and the pixel editor Edit-menu page (its Delete command deletes the selected content). State how that binding and the Timeline binding of cmd:cel.delete to Delete are resolved by the context
     rule of section 2, so that the two do not collide. Replace the sentence at line 100 and the mask row at line 178 so that they match the new row. Keep every surface of cmd:image.clear in its Surfaces
     list reflected in the table.
-  raised_by: conv-r3-ase-b
+  raised_by: conv-r3-pxl-b
   status: resolved
   resolution_evidence: 'shortcuts/index.md section 5 gains the row cmd:image.clear, context Canvas, chord Delete, source selection/commands.md
 
@@ -565,114 +565,114 @@
     cmd:mask.delete_saved row now point to the Canvas row. Surfaces of cmd:image.clear (menu, MCP image_clear, CLI image clear)
 
     are all reflected in the table.'
-  resolved_by: conv-r4-ase-d
-  reviewed_by: confirm-r4-ase-d
-- id: DEF-ASE-R3-321
+  resolved_by: conv-r4-pxl-d
+  reviewed_by: confirm-r4-pxl-d
+- id: DEF-PXL-R3-321
   documents:
-  - editor/pixel-editor/structure/sprite.md
-  - editor/pixel-editor/selection/index.md
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/selection/index.md
   description: cmd:sprite.resize_canvas (structure/sprite.md) has no derived-layer refusal. Its Errors do not list err:image.derived_layer and no sentence refuses a canvas change of a bound sprite. selection/index.md
     section 13 and ADR-0486 item 3 require that refusal for every whole-sprite writing command. Part B's image.canvas_size, image.crop and image.trim refuse before the call, but a direct call through sprite_resize_canvas
     on a bound sprite would move the canvas over read-only derived layers, and no file states what happens.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'In structure/sprite.md, add err:image.derived_layer to the Errors of cmd:sprite.resize_canvas, state that a sprite with a derived layer of a bound sprite is refused with that code
-    and changes nothing (selection/index.md section 13, ADR-0486 item 3), and add an acceptance criterion under REQ-ASE-496 on a bound sprite: for 300 random bound sprites with a derived layer, the command
+    and changes nothing (selection/index.md section 13, ADR-0486 item 3), and add an acceptance criterion under REQ-PXL-496 on a bound sprite: for 300 random bound sprites with a derived layer, the command
     returns err:image.derived_layer and the state is unchanged.'
-  raised_by: conv-r3-ase-b
+  raised_by: conv-r3-pxl-b
   status: resolved
   resolution_evidence: 'structure/sprite.md section 1, cmd:sprite.resize_canvas: Errors list err:image.derived_layer (already present) and the rule rewritten to refuse any sprite with a derived layer, unchanged
-    state, citing ADR-0486 item 3, selection/index.md section 13 and selection/state.md REQ-ASE-213. AC-ASE-496.6 now states: for 300 random bound sprites with a derived layer, the command returns err:image.derived_layer
-    and the state is unchanged; 150 unbound sprites succeed. TEST-ASE-496 Verifies AC-ASE-496.6 and AC-ASE-496.7.'
-  resolved_by: conv-r4-ase-c
-  reviewed_by: confirm-r4-ase-c
-- id: DEF-ASE-R3-322
+    state, citing ADR-0486 item 3, selection/index.md section 13 and selection/state.md REQ-PXL-213. AC-PXL-496.6 now states: for 300 random bound sprites with a derived layer, the command returns err:image.derived_layer
+    and the state is unchanged; 150 unbound sprites succeed. TEST-PXL-496 Verifies AC-PXL-496.6 and AC-PXL-496.7.'
+  resolved_by: conv-r4-pxl-c
+  reviewed_by: confirm-r4-pxl-c
+- id: DEF-PXL-R3-322
   documents:
-  - editor/pixel-editor/structure/sprite.md
-  - editor/pixel-editor/color-image/canvas-and-size.md
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/color-image/canvas-and-size.md
   description: structure/sprite.md states that cmd:sprite.resize_canvas is the only command that changes the canvas size of a sprite. Part B's cmd:image.sprite_size (canvas-and-size.md section 3) changes
     the canvas to width by height with the Nearest cel mapping and does not call it. The two statements conflict, and no file states which owner records a sprite-size change of the canvas.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Part C narrows its only-command sentence to the canvas offset change, or names the command of part C that records a content resize of the canvas, and says so in structure/sprite.md.
     canvas-and-size.md section 3 then names that command for image.sprite_size, and both files cite each other for the single owner of each kind of canvas change. Add an acceptance criterion to whichever
     command is named that checks the new canvas size against the sprite size request.
-  raised_by: conv-r3-ase-b
+  raised_by: conv-r3-pxl-b
   status: resolved
   resolution_evidence: 'structure/sprite.md section 1 (cmd:sprite.resize_canvas) narrows its only-command sentence to the canvas change by offset and crop or extension without resampling; a resampling size
-    change is named as part B''s image.sprite_size (color-image/canvas-and-size.md section 3, ADR-0479), which does not call this command. AC-ASE-496.7 added: the new width and height equal the requested
-    size (Anchor size, or w + left + right by h + top + bottom for Insets), zero tolerance. TEST-ASE-496 Verifies and Method updated. Part B''s own citation back to sprite.md section 1 is raised as DEF-ASE-R4-481.'
-  resolved_by: conv-r4-ase-c
-  reviewed_by: confirm-r4-ase-c
-- id: DEF-ASE-R3-323
+    change is named as part B''s image.sprite_size (color-image/canvas-and-size.md section 3, ADR-0479), which does not call this command. AC-PXL-496.7 added: the new width and height equal the requested
+    size (Anchor size, or w + left + right by h + top + bottom for Insets), zero tolerance. TEST-PXL-496 Verifies and Method updated. Part B''s own citation back to sprite.md section 1 is raised as DEF-PXL-R4-481.'
+  resolved_by: conv-r4-pxl-c
+  reviewed_by: confirm-r4-pxl-c
+- id: DEF-PXL-R3-323
   documents:
-  - editor/pixel-editor/formats/_interfaces.md
-  description: formats/_interfaces.md (line 95) cites ADR-0489 for the one export-options type. No file decisions/ADR-0489.md exists, and python tools/specval.py --check --area ASE reports reference to
+  - editor/pixel/formats/_interfaces.md
+  description: formats/_interfaces.md (line 95) cites ADR-0489 for the one export-options type. No file decisions/ADR-0489.md exists, and python tools/specval.py --check --area PXL reports reference to
     undefined ADR-0489.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Either write decisions/ADR-0489.md in the 0450 to 0499 range with Status, Context, Decision and Consequences, or change the citation to the accepted ADR that records the export-options
-    type. Then re-run python tools/specval.py --check --area ASE and confirm no error remains for this file.
-  raised_by: conv-r3-ase-b
+    type. Then re-run python tools/specval.py --check --area PXL and confirm no error remains for this file.
+  raised_by: conv-r3-pxl-b
   status: resolved
-  resolution_evidence: 'Same evidence as DEF-ASE-R3-348: formats/_interfaces.md no longer cites ADR-0489 for the export-options type, and
+  resolution_evidence: 'Same evidence as DEF-PXL-R3-348: formats/_interfaces.md no longer cites ADR-0489 for the export-options type, and
 
-    python tools/specval.py --check --area ASE reports 0 errors.'
-  resolved_by: conv-r4-ase-d
-  reviewed_by: confirm-r4-ase-d
-- id: DEF-ASE-R3-340
+    python tools/specval.py --check --area PXL reports 0 errors.'
+  resolved_by: conv-r4-pxl-d
+  reviewed_by: confirm-r4-pxl-d
+- id: DEF-PXL-R3-340
   documents:
-  - editor/pixel-editor/color-image/canvas-and-size.md
-  - editor/pixel-editor/structure/sprite.md
-  - editor/pixel-editor/structure/slices.md
+  - editor/pixel/color-image/canvas-and-size.md
+  - editor/pixel/structure/sprite.md
+  - editor/pixel/structure/slices.md
   description: Part B image.canvas_size still defines its own CanvasSize payload and its own undo in canvas-and-size.md section 2 instead of delegating to cmd:sprite.resize_canvas; its section 2.1 states
     the mask and slice rules in a form that must match sprite.md section 1 and slices.md section 5.4.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Remove the CanvasSize payload and the whole-sprite undo from canvas-and-size.md section 2 and make image.canvas_size delegate to cmd:sprite.resize_canvas with CanvasPlacement::Insets
     (left and top are the offset, right and bottom the insets); keep only the trim_outside step and its refusal codes in part B. State in section 2.1 that slice keys and guides are kept and not clipped
     (slices.md section 5.4, grid-guides.md section 2.1) and that the pixel selection is translated by the offset and clipped to the new canvas by the trim step only. Close structure/_interfaces.md Contract
     issue 6 by this change.
-  raised_by: conv-r3-ase-c
+  raised_by: conv-r3-pxl-c
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/color-image/canvas-and-size.md section 2.1 and 2.2: the image.canvas_size payload is ImageCanvasSize { document, sprite, placement: CanvasPlacement, trim_outside
+  resolution_evidence: 'editor/pixel/color-image/canvas-and-size.md section 2.1 and 2.2: the image.canvas_size payload is ImageCanvasSize { document, sprite, placement: CanvasPlacement, trim_outside
     } with no separate size type; step 1 is the delegated cmd:sprite.resize_canvas with CanvasPlacement::Insets (left and top the offset, right and bottom the insets); part B keeps only step 2 (the trim_outside
-    deletion and the selection clip) and its refusal codes; the undo is restated as the delegated undo plus the pixels step 2 deleted, in one entry (REQ-ASE-257), with Undo class Edit named Canvas Size.
-    Slice keys and guides are kept and not clipped (slices.md section 5.4, grid-guides.md section 2.1). The closing note in structure/_interfaces.md Contract issue 6 is part C text and is raised as DEF-ASE-R4-466.'
-  resolved_by: conv-r4-ase-b
-  reviewed_by: confirm-r4-ase-b
-- id: DEF-ASE-R3-341
+    deletion and the selection clip) and its refusal codes; the undo is restated as the delegated undo plus the pixels step 2 deleted, in one entry (REQ-PXL-257), with Undo class Edit named Canvas Size.
+    Slice keys and guides are kept and not clipped (slices.md section 5.4, grid-guides.md section 2.1). The closing note in structure/_interfaces.md Contract issue 6 is part C text and is raised as DEF-PXL-R4-466.'
+  resolved_by: conv-r4-pxl-b
+  reviewed_by: confirm-r4-pxl-b
+- id: DEF-PXL-R3-341
   documents:
-  - editor/pixel-editor/_interfaces.md
-  - editor/pixel-editor/structure/_interfaces.md
-  description: The part A table in editor/pixel-editor/_interfaces.md gives part C ADRs 0457 to 0470 and part A ADRs 0450 to 0456 and 0471 to 0472, which disagree with the part C partition (ADRs 0457 to 0466
+  - editor/pixel/_interfaces.md
+  - editor/pixel/structure/_interfaces.md
+  description: The part A table in editor/pixel/_interfaces.md gives part C ADRs 0457 to 0470 and part A ADRs 0450 to 0456 and 0471 to 0472, which disagree with the part C partition (ADRs 0457 to 0466
     and 0488) and with the ADR files on disk (0486 and 0487 are part B, 0488 is part C playback); the partition is not one table.
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Restate the ADR ranges in editor/pixel-editor/_interfaces.md as one table that matches structure/_interfaces.md (part C 0457 to 0466 and 0488, part B 0467 to 0470 and 0486 to 0487 as
+  subsystem: PXL
+  required_resolution: 'Restate the ADR ranges in editor/pixel/_interfaces.md as one table that matches structure/_interfaces.md (part C 0457 to 0466 and 0488, part B 0467 to 0470 and 0486 to 0487 as
     they are used, part A 0450 to 0456 and 0471 to 0472 and 0481, 0489 free). Re-run tools/specval.py to confirm no number is claimed twice. [R4: Reopened. The part A table now matches the disk and the
-    citations of parts B to D, and keeping ADR-0481 and ADR-0482 with part D is supported by parity/part-d.md. But structure/_interfaces.md (part C) still assigns ADR-0481 and ADR-0482 to part A (its line
+    citations of parts B to D, and keeping ADR-0481 and ADR-0482 with part D is supported by classic/part-d.md. But structure/_interfaces.md (part C) still assigns ADR-0481 and ADR-0482 to part A (its line
     17 and line 87), so the statement that the table matches structure/_interfaces.md is false and ADR-0481 is claimed by two parts. Correct structure/_interfaces.md through a part C deficiency, then re-check.]'
-  raised_by: conv-r3-ase-c
+  raised_by: conv-r3-pxl-c
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/_interfaces.md partition table restated as one table with no number claimed twice: A 0450-0456, 0471-0472, 0489; B 0467-0470, 0473-0480, 0486-0487; C 0457-0466, 0483,
-    0488; D 0481-0482, 0484-0485, 0490-0499, with the citation basis of each. The one disagreement left (structure/_interfaces.md assigns ADR-0481 and ADR-0482 to part A) is raised as DEF-ASE-R5-420.'
-  resolved_by: conv-r5-ase-a
-  reviewed_by: confirm-r5-ase-a
-- id: DEF-ASE-R3-342
+  resolution_evidence: 'editor/pixel/_interfaces.md partition table restated as one table with no number claimed twice: A 0450-0456, 0471-0472, 0489; B 0467-0470, 0473-0480, 0486-0487; C 0457-0466, 0483,
+    0488; D 0481-0482, 0484-0485, 0490-0499, with the citation basis of each. The one disagreement left (structure/_interfaces.md assigns ADR-0481 and ADR-0482 to part A) is raised as DEF-PXL-R5-420.'
+  resolved_by: conv-r5-pxl-a
+  reviewed_by: confirm-r5-pxl-a
+- id: DEF-PXL-R3-342
   documents:
-  - editor/pixel-editor/decisions/ADR-0463.md
+  - editor/pixel/decisions/ADR-0463.md
   - decisions/ADR-0463.md
   - decisions/ADR-0466.md
   description: ADR-0463 still states the repeat rule that ADR-0488 supersedes (repeat k plays k cycles), and ADR-0466 does not record the amendment that a bounded tag plays the sequence S_r of ADR-0488.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a Status note to decisions/ADR-0463.md that its repeat sentence is superseded by ADR-0488 and add an amendment note to decisions/ADR-0466.md that the played sequence of a bounded
-    tag is ADR-0488''s S_r. Owner of the decision files records the change; no part C file depends on the wording. [R4: Reopened. Same defect as DEF-ASE-R2-439: decisions/ADR-0463.md has no supersession
-    note and decisions/ADR-0466.md has no amendment note. Both changes are raised as DEF-ASE-R4-450 (open), so this item is not resolved.] [R7: attempted: Not in this fixer''s write scope (decisions/ADR-0463.md,
-    decisions/ADR-0466.md); same unresolved state as DEF-ASE-R2-439, owner part C.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-ASE-R8-450
+    tag is ADR-0488''s S_r. Owner of the decision files records the change; no part C file depends on the wording. [R4: Reopened. Same defect as DEF-PXL-R2-439: decisions/ADR-0463.md has no supersession
+    note and decisions/ADR-0466.md has no amendment note. Both changes are raised as DEF-PXL-R4-450 (open), so this item is not resolved.] [R7: attempted: Not in this fixer''s write scope (decisions/ADR-0463.md,
+    decisions/ADR-0466.md); same unresolved state as DEF-PXL-R2-439, owner part C.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-450
     (open).]'
-  raised_by: conv-r3-ase-c
+  raised_by: conv-r3-pxl-c
   status: open
   resolution_evidence: ''
   resolved_by: ''
@@ -681,31 +681,31 @@
   documents:
   - animation/_interfaces.md
   - animation/drivers.md
-  description: ANI refers to the ASE enum TagDirection by name only; the identifier type:TagDirection now exists in editor/pixel-editor/structure/types.md section 9, so ANI cannot cite it.
+  description: ANI refers to the PXL enum TagDirection by name only; the identifier type:TagDirection now exists in editor/pixel/structure/types.md section 9, so ANI cannot cite it.
   severity: medium
   subsystem: ANI
-  required_resolution: Cite type:TagDirection (owner ASE, structure/types.md section 9) in animation/_interfaces.md and in drivers.md section 5 wherever it names the tag direction, and confirm that tools/specval.py
+  required_resolution: Cite type:TagDirection (owner PXL, structure/types.md section 9) in animation/_interfaces.md and in drivers.md section 5 wherever it names the tag direction, and confirm that tools/specval.py
     --check --area ANI reports no undefined type:TagDirection reference.
-  raised_by: conv-r3-ase-c
+  raised_by: conv-r3-pxl-c
   status: resolved
-  resolution_evidence: 'animation/_interfaces.md ASE row: type:TagDirection cited with owner ASE at editor/pixel-editor/structure/types.md section 9, its four variants named as the Tags chunk codes; ANI defines
-    no direction type. animation/drivers.md section 5.1: ''Let E be the entry of the tag''s direction (Tag::direction, of type:TagDirection, owner ASE, editor/pixel-editor/structure/types.md section 9; the
+  resolution_evidence: 'animation/_interfaces.md PXL row: type:TagDirection cited with owner PXL at editor/pixel/structure/types.md section 9, its four variants named as the Tags chunk codes; ANI defines
+    no direction type. animation/drivers.md section 5.1: ''Let E be the entry of the tag''s direction (Tag::direction, of type:TagDirection, owner PXL, editor/pixel/structure/types.md section 9; the
     four rows of the table below are its four variants)''. tools/specval.py --check --area ANI reports 0 errors, so type:TagDirection resolves.'
   resolved_by: conv-r4-ani
   reviewed_by: confirm-r4-ani
-- id: DEF-ASE-R3-344
+- id: DEF-PXL-R3-344
   documents:
-  - editor/pixel-editor/shortcuts/index.md
-  - editor/pixel-editor/timeline/behaviour.md
-  - editor/pixel-editor/tilemaps/tilesets.md
+  - editor/pixel/shortcuts/index.md
+  - editor/pixel/timeline/behaviour.md
+  - editor/pixel/tilemaps/tilesets.md
   description: 'The default keymap rows of part C commands do not match the part C decisions: cmd:tag.set_properties has no chord row, the F2 chord is listed for the properties dialog, cmd:slice.delete
     has no Delete row, and cmd:tilemap.set_edit_mode and cmd:tileset.create are marked unbound without the pointer controls.'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: In shortcuts/index.md section 5 bind F2 to cmd:tag.create only and show cmd:tag.set_properties as unbound with the double-click gesture of timeline/behaviour.md section 4.2; bind
     Delete with a slice selected to cmd:slice.delete (timeline/behaviour.md section 2); show cmd:tilemap.set_edit_mode and cmd:tileset.create as unbound with the pointer controls of tilemaps/tilesets.md
     section 4.3 and no Space chord.
-  raised_by: conv-r3-ase-c
+  raised_by: conv-r3-pxl-c
   status: resolved
   resolution_evidence: 'shortcuts/index.md section 5: cmd:tag.set_properties is unbound with the double-click gesture of timeline/behaviour.md
 
@@ -713,125 +713,125 @@
 
     section 2). cmd:tilemap.set_edit_mode and cmd:tileset.create are unbound with the pointer controls of
 
-    tilemaps/tilesets.md section 4.3 and no Space chord. AC-ASE-701.2 covers the new rows.'
-  resolved_by: conv-r4-ase-d
-  reviewed_by: confirm-r4-ase-d
+    tilemaps/tilesets.md section 4.3 and no Space chord. AC-PXL-701.2 covers the new rows.'
+  resolved_by: conv-r4-pxl-d
+  reviewed_by: confirm-r4-pxl-d
 - id: DEF-UI-R3-345
   documents:
-  - editor/pixel-editor/tilemaps/tilesets.md
-  - editor/pixel-editor/tilemaps/tilemap-edit.md
+  - editor/pixel/tilemaps/tilesets.md
+  - editor/pixel/tilemaps/tilemap-edit.md
   description: The tileset panel mode controls (a two-state control for Draw Pixels or Draw Tiles and a three-state control for Manual, Auto and Stack) are named in the Surfaces of cmd:tilemap.set_edit_mode
     and cmd:tileset.create only by panel name; UI defines no identifiers for them, so the pointer surfaces that replace the Space chords cannot be referenced.
   severity: medium
   subsystem: UI
   required_resolution: 'Define the two mode controls of ui:panel.tilesets as ui: identifiers in the panel''s file, with their states mapped to the TileEditMode and TilesetEditMode values of tilemaps/tilesets.md
     sections 4.1 and 4.2, and the keyboard operation of the controls; then part C can reference them by identifier.'
-  raised_by: conv-r3-ase-c
+  raised_by: conv-r3-pxl-c
   status: resolved
   resolution_evidence: 'panel-registry.md new section 1.3 defines ui:panel.tilesets.tile_edit_mode (two states, TileEditMode DrawPixels and DrawTiles) and ui:panel.tilesets.tileset_edit_mode (three states,
-    TilesetEditMode Manual, Auto, Stack) with their keyboard operation and command cmd:tilemap.set_edit_mode. The ASE Surfaces fields must cite them: raised as DEF-ASE-R4-697.'
+    TilesetEditMode Manual, Auto, Stack) with their keyboard operation and command cmd:tilemap.set_edit_mode. The PXL Surfaces fields must cite them: raised as DEF-PXL-R4-697.'
   resolved_by: conv-r4-ui-shell
   reviewed_by: confirm-r4-ui-shell
-- id: DEF-ASE-R3-346
+- id: DEF-PXL-R3-346
   documents:
-  - editor/pixel-editor/color-image/canvas-and-size.md
-  - editor/pixel-editor/color-image/convert-replace.md
-  - editor/pixel-editor/selection/clipboard.md
-  - editor/pixel-editor/selection/index.md
-  - editor/pixel-editor/selection/_interfaces.md
+  - editor/pixel/color-image/canvas-and-size.md
+  - editor/pixel/color-image/convert-replace.md
+  - editor/pixel/selection/clipboard.md
+  - editor/pixel/selection/index.md
+  - editor/pixel/selection/_interfaces.md
   - decisions/ADR-0482.md
   - decisions/ADR-0486.md
   description: Part B cites decisions/ADR-0482 for the derived-layer rule of bound sprites, but ADR-0482 on disk is the keyboard-rows decision; the derived-layer decision file is ADR-0486, and selection/_interfaces.md
     lists 0482 as the derived decision. The citations of the rule therefore point to the wrong decision.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Change every part B citation of the derived-layer rule from ADR-0482 to ADR-0486 (or state one mapping), and correct the decision table in selection/_interfaces.md so that 0482 is
     the keyboard decision it is on disk.
-  raised_by: conv-r3-ase-c
+  raised_by: conv-r3-pxl-c
   status: resolved
-  resolution_evidence: No part B file cites decisions/ADR-0482 for the derived-layer rule (checked by search of editor/pixel-editor/selection, transform and color-image). The rule is cited as decisions/ADR-0486
+  resolution_evidence: No part B file cites decisions/ADR-0482 for the derived-layer rule (checked by search of editor/pixel/selection, transform and color-image). The rule is cited as decisions/ADR-0486
     in selection/index.md section 13, selection/clipboard.md section 3.4, selection/errors.md (err:clipboard.derived_layer, err:transform.derived_layer, err:image.derived_layer rows), color-image/canvas-and-size.md
     section 2.1, color-image/convert-replace.md, color-image/adjustments.md, color-image/filters.md and transform/transform.md. selection/_interfaces.md section 4 and its note at line 98 record ADR-0482
     as the keyboard decision (part D, PD-KEY-03).
-  resolved_by: conv-r4-ase-b
-  reviewed_by: confirm-r4-ase-b
-- id: DEF-ASE-R3-347
+  resolved_by: conv-r4-pxl-b
+  reviewed_by: confirm-r4-pxl-b
+- id: DEF-PXL-R3-347
   documents:
-  - editor/pixel-editor/color-image/adjustments.md
-  - editor/pixel-editor/color-image/filters.md
-  - editor/pixel-editor/selection/errors.md
-  - editor/pixel-editor/selection/index.md
-  description: 'The ASE validator reports errors in part B files that part C cannot fix: err:image.mode_unsupported is referenced in adjustments.md line 64, filters.md line 156 and selection/errors.md line
-    73 without a definition, and AC-ASE-226.2, TEST-ASE-226 and REQ-ASE-226 are referenced in selection/index.md lines 179, 244 and 268 without definitions.'
+  - editor/pixel/color-image/adjustments.md
+  - editor/pixel/color-image/filters.md
+  - editor/pixel/selection/errors.md
+  - editor/pixel/selection/index.md
+  description: 'The PXL validator reports errors in part B files that part C cannot fix: err:image.mode_unsupported is referenced in adjustments.md line 64, filters.md line 156 and selection/errors.md line
+    73 without a definition, and AC-PXL-226.2, TEST-PXL-226 and REQ-PXL-226 are referenced in selection/index.md lines 179, 244 and 268 without definitions.'
   severity: high
-  subsystem: ASE
-  required_resolution: Define err:image.mode_unsupported in the part B error catalogue (selection/errors.md or color-image's errors section) or replace the references with an existing code; define REQ-ASE-226
-    with AC-ASE-226.2 and TEST-ASE-226, or remove the references. Re-run tools/specval.py --check --area ASE and confirm zero errors.
-  raised_by: conv-r3-ase-c
+  subsystem: PXL
+  required_resolution: Define err:image.mode_unsupported in the part B error catalogue (selection/errors.md or color-image's errors section) or replace the references with an existing code; define REQ-PXL-226
+    with AC-PXL-226.2 and TEST-PXL-226, or remove the references. Re-run tools/specval.py --check --area PXL and confirm zero errors.
+  raised_by: conv-r3-pxl-c
   status: resolved
-  resolution_evidence: err:image.mode_unsupported is defined as a table row in editor/pixel-editor/selection/errors.md section 4 (the row whose first cell is the identifier, line 74) and is referenced without
-    a second definition by color-image/adjustments.md (lines 64, 185, 197, 208, 218, 303) and color-image/filters.md (lines 156, 169, 202). REQ-ASE-226 is defined in editor/pixel-editor/selection/commands.md
-    section 8, AC-ASE-226.1 and AC-ASE-226.2 under it (lines 454 to 473), and TEST-ASE-226 in section 9 (line 505); the references in selection/index.md (lines 179, 244, 268) resolve to them. python tools/specval.py
-    --check --area ASE reports 0 errors.
-  resolved_by: conv-r4-ase-b
-  reviewed_by: confirm-r4-ase-b
-- id: DEF-ASE-R3-348
+  resolution_evidence: err:image.mode_unsupported is defined as a table row in editor/pixel/selection/errors.md section 4 (the row whose first cell is the identifier, line 74) and is referenced without
+    a second definition by color-image/adjustments.md (lines 64, 185, 197, 208, 218, 303) and color-image/filters.md (lines 156, 169, 202). REQ-PXL-226 is defined in editor/pixel/selection/commands.md
+    section 8, AC-PXL-226.1 and AC-PXL-226.2 under it (lines 454 to 473), and TEST-PXL-226 in section 9 (line 505); the references in selection/index.md (lines 179, 244, 268) resolve to them. python tools/specval.py
+    --check --area PXL reports 0 errors.
+  resolved_by: conv-r4-pxl-b
+  reviewed_by: confirm-r4-pxl-b
+- id: DEF-PXL-R3-348
   documents:
-  - editor/pixel-editor/formats/_interfaces.md
+  - editor/pixel/formats/_interfaces.md
   description: formats/_interfaces.md line 95 cites ADR-0489 for the one export-options rule, but decisions/ADR-0489.md does not exist, so the validator reports an undefined reference.
   severity: high
-  subsystem: ASE
-  required_resolution: Write the ADR-0489 decision file in the ASE range (part D's decision, since the citation is part D's), or change the citation to the ADR that records the rule. Confirm tools/specval.py
-    --check --area ASE reports no undefined ADR-0489.
-  raised_by: conv-r3-ase-c
+  subsystem: PXL
+  required_resolution: Write the ADR-0489 decision file in the PXL range (part D's decision, since the citation is part D's), or change the citation to the ADR that records the rule. Confirm tools/specval.py
+    --check --area PXL reports no undefined ADR-0489.
+  raised_by: conv-r3-pxl-c
   status: resolved
   resolution_evidence: 'formats/_interfaces.md section 4 item 4 no longer cites ADR-0489 for the export-options rule; it cites
 
-    formats/types.md section 2.1 and DEF-ASE-R1-607 and takes no ADR number. grep of editor/pixel-editor/formats/ finds no
+    formats/types.md section 2.1 and DEF-PXL-R1-607 and takes no ADR number. grep of editor/pixel/formats/ finds no
 
-    ADR-0489 reference. ADR-0489 exists in decisions/ (Tiled Mode, owned by part A, cited by parity/part-a.md). python
+    ADR-0489 reference. ADR-0489 exists in decisions/ (Tiled Mode, owned by part A, cited by classic/part-a.md). python
 
-    tools/specval.py --check --area ASE reports 0 errors.'
-  resolved_by: conv-r4-ase-d
-  reviewed_by: confirm-r4-ase-d
+    tools/specval.py --check --area PXL reports 0 errors.'
+  resolved_by: conv-r4-pxl-d
+  reviewed_by: confirm-r4-pxl-d
 - id: DEF-EXP-R3-360
   documents:
   - export/atlas-sheet.md
-  - editor/pixel-editor/sheets/index.md
-  - editor/pixel-editor/sheets/requirements.md
-  description: The sprite sheet metadata key set of export/atlas-sheet.md section 5.1 has slice keys with frame and bounds only. editor/pixel-editor/sheets/index.md section 4.2 and REQ-ASE-663.1 and REQ-ASE-670
+  - editor/pixel/sheets/index.md
+  - editor/pixel/sheets/requirements.md
+  description: The sprite sheet metadata key set of export/atlas-sheet.md section 5.1 has slice keys with frame and bounds only. editor/pixel/sheets/index.md section 4.2 and REQ-PXL-663.1 and REQ-PXL-670
     require the nine-patch centre and the pivot of each slice key, in the pixel editor form, so that import of an export returns them. Without a layout for them, the sheet round trip loses data that the model
     holds.
   severity: medium
   subsystem: EXP
   required_resolution: Add the optional center ({x, y, w, h}) and pivot ({x, y}) keys to the slice key entries of export/atlas-sheet.md section 5.1 (present only when the key has them, key order as in pixel editor),
-    with an AC in REQ-EXP-023 that the round trip of a generated sheet keeps both. Then ASE section 4.2 can cite the EXP layout directly.
-  raised_by: conv-r3-ase-d
+    with an AC in REQ-EXP-023 that the round trip of a generated sheet keeps both. Then PXL section 4.2 can cite the EXP layout directly.
+  raised_by: conv-r3-pxl-d
   status: resolved
   resolution_evidence: 'export/atlas-sheet.md section 5.1: slice key entries gain the optional center ({x, y, w, h}, only when non-empty) and pivot ({x, y}, only when present) in pixel editor key order (rule
-    7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. ASE citing the EXP layout is raised as DEF-ASE-R4-588.'
+    7, example JSON). New AC-EXP-023.2 checks the round trip of a generated sheet keeps both; TEST-EXP-022 verifies it. PXL citing the EXP layout is raised as DEF-PXL-R4-588.'
   resolved_by: conv-r4-exp
   reviewed_by: confirm-r4-exp
-- id: DEF-ASE-R3-361
+- id: DEF-PXL-R3-361
   documents:
-  - editor/pixel-editor/selection/index.md
-  - editor/pixel-editor/selection/requirements.md
+  - editor/pixel/selection/index.md
+  - editor/pixel/selection/requirements.md
   - decisions/ADR-0482.md
   - decisions/ADR-0489.md
-  description: selection/index.md section 13 and REQ-ASE-213 cite ADR-0482 for the bound-sprite decision. decisions/ADR-0482.md is the keyboard decision cited by parity/part-d.md (PD-KEY-03). The free-number
+  description: selection/index.md section 13 and REQ-PXL-213 cite ADR-0482 for the bound-sprite decision. decisions/ADR-0482.md is the keyboard decision cited by classic/part-d.md (PD-KEY-03). The free-number
     rule of ruling R6.3 requires one number per decision. The ADR range 0450..0499 has one free number left (ADR-0489, no file present); that number is not allocated.
   severity: medium
-  subsystem: ASE
-  required_resolution: Give the bound-sprite decision its own ADR number from 0450..0499 (ADR-0489 is the only free number; a principal decision to extend the ASE range may be needed) and change every citation
-    in selection/ and the color-image files that cites ADR-0482 for it. Re-run tools/specval.py --check --area ASE.
-  raised_by: conv-r3-ase-d
+  subsystem: PXL
+  required_resolution: Give the bound-sprite decision its own ADR number from 0450..0499 (ADR-0489 is the only free number; a principal decision to extend the PXL range may be needed) and change every citation
+    in selection/ and the color-image files that cites ADR-0482 for it. Re-run tools/specval.py --check --area PXL.
+  raised_by: conv-r3-pxl-d
   status: resolved
-  resolution_evidence: 'The bound-sprite decision has its number: decisions/ADR-0486.md (accepted, in the ASE range 0450 to 0499), so no new number is needed. selection/index.md section 13 (Bound sprites
-    paragraph and Checks), selection/state.md REQ-ASE-213 and selection/_interfaces.md section 4 cite ADR-0486 for the bound-sprite rule. Part B cites no ADR-0482 for it. ADR-0489 is not claimed by part
-    B; part A cites it for Tiled Mode, which is raised as DEF-ASE-R4-468. selection/requirements.md named in the deficiency does not exist; REQ-ASE-213 is defined in selection/state.md section 6.'
-  resolved_by: conv-r4-ase-b
-  reviewed_by: confirm-r4-ase-b
-- id: DEF-ASE-R3-362
+  resolution_evidence: 'The bound-sprite decision has its number: decisions/ADR-0486.md (accepted, in the PXL range 0450 to 0499), so no new number is needed. selection/index.md section 13 (Bound sprites
+    paragraph and Checks), selection/state.md REQ-PXL-213 and selection/_interfaces.md section 4 cite ADR-0486 for the bound-sprite rule. Part B cites no ADR-0482 for it. ADR-0489 is not claimed by part
+    B; part A cites it for Tiled Mode, which is raised as DEF-PXL-R4-468. selection/requirements.md named in the deficiency does not exist; REQ-PXL-213 is defined in selection/state.md section 6.'
+  resolved_by: conv-r4-pxl-b
+  reviewed_by: confirm-r4-pxl-b
+- id: DEF-PXL-R3-362
   documents:
   - decisions/README.md
   - decisions/ADR-0481.md
@@ -839,39 +839,39 @@
   - decisions/ADR-0483.md
   - decisions/ADR-0484.md
   - decisions/ADR-0485.md
-  description: decisions/README.md does not list ADR-0481 to ADR-0485, although ruling R6.3 and identifiers.md section 1.1 say the ASE ADRs are listed there. ADR-0760 supersedes ADR-0495 for Packed only,
+  description: decisions/README.md does not list ADR-0481 to ADR-0485, although ruling R6.3 and identifiers.md section 1.1 say the PXL ADRs are listed there. ADR-0760 supersedes ADR-0495 for Packed only,
     and the ADR-0495 status line does not yet say so (DEF-EXP-R2-644 is open).
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'List ADR-0481 to ADR-0485 in decisions/README.md with their titles and areas, and list the supersession of ADR-0495 for Packed by ADR-0760 in the README status column. Re-run specval.
     [R4: Reopened. The ADR-0481 to ADR-0485 rows are in decisions/README.md (lines 227 to 231). The ADR-0495 supersession by ADR-0760 is not in the README status column (line 240) and not in decisions/ADR-0495.md
-    (status accepted, no note). That remaining change is raised as DEF-ASE-R4-451 (open), so this item is not resolved.] [R7: attempted: Not in this fixer''s write scope. decisions/README.md lists ADR-0481
+    (status accepted, no note). That remaining change is raised as DEF-PXL-R4-451 (open), so this item is not resolved.] [R7: attempted: Not in this fixer''s write scope. decisions/README.md lists ADR-0481
     to ADR-0485 and ADR-0489; the status column of ADR-0495 still lacks the supersession for Packed by ADR-0760 (ADR-0773 records it, README line 384), and decisions/ADR-0495.md reads accepted. Owner: ARCH
-    (README) and EXP; see DEF-ASE-R6-422.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-ASE-R8-451 (open).]'
-  raised_by: conv-r3-ase-d
+    (README) and EXP; see DEF-PXL-R6-422.] [R8: Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-451 (open).]'
+  raised_by: conv-r3-pxl-d
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R3-363
+- id: DEF-PXL-R3-363
   documents:
-  - editor/pixel-editor/parity/part-b.md
-  - editor/pixel-editor/selection/state.md
+  - editor/pixel/classic/part-b.md
+  - editor/pixel/selection/state.md
   - decisions/ADR-0481.md
-  description: parity/part-b.md line 27 cites ADR-0481 as the deliberate-difference decision for the combine modifiers (Shift Add, secondary-drag Subtract, Shift with secondary Intersect). ADR-0481 is the
+  description: classic/part-b.md line 27 cites ADR-0481 as the deliberate-difference decision for the combine modifiers (Shift Add, secondary-drag Subtract, Shift with secondary Intersect). ADR-0481 is the
     --noinapp decision (the Steam flag). The combine modifiers are stated in selection/state.md (MaskCombine), and no ADR in part B records them.
   severity: medium
-  subsystem: ASE
-  required_resolution: Either record the combine-modifier decision in an ADR of the ASE range (free numbers as listed in decisions/README.md) and cite it in part-b.md, or cite selection/state.md as the
+  subsystem: PXL
+  required_resolution: Either record the combine-modifier decision in an ADR of the PXL range (free numbers as listed in decisions/README.md) and cite it in part-b.md, or cite selection/state.md as the
     source. Remove the ADR-0481 citation for the combine modifiers.
-  raised_by: conv-r3-ase-d
+  raised_by: conv-r3-pxl-d
   status: resolved
-  resolution_evidence: editor/pixel-editor/parity/part-b.md section 2 row Add, subtract, intersect modes now cites selection/state.md section 3.2 as the source of the combine modifiers and no longer cites ADR-0481.
+  resolution_evidence: editor/pixel/classic/part-b.md section 2 row Add, subtract, intersect modes now cites selection/state.md section 3.2 as the source of the combine modifiers and no longer cites ADR-0481.
     selection/state.md section 3.2 boundary paragraph (ADR-0481 citation removed; the section is named as the source). selection/shapes-and-wand.md section 6 (ADR-0481 citation removed). selection/_interfaces.md
-    section 4 row 0481 replaced by a row stating that the rule is state.md section 3.2 and not an ADR, and its note in Contract issue 12 changed to match. The missing ADR for this rule is raised as DEF-ASE-R4-467.
+    section 4 row 0481 replaced by a row stating that the rule is state.md section 3.2 and not an ADR, and its note in Contract issue 12 changed to match. The missing ADR for this rule is raised as DEF-PXL-R4-467.
     decisions/ADR-0481.md (the Steam flag) is not cited by any part B file.
-  resolved_by: conv-r4-ase-b
-  reviewed_by: confirm-r4-ase-b
+  resolved_by: conv-r4-pxl-b
+  reviewed_by: confirm-r4-pxl-b
 - id: DEF-ARCH-R3-140
   documents:
   - architecture/contracts.md
@@ -1282,8 +1282,8 @@
   - implementation/work-packages-2.md
   - implementation/work-packages-3.md
   - implementation/dependency-graph.md
-  description: '24 requirements defined in the spec are listed in no work package: REQ-ARCH-015, REQ-ARCH-069, REQ-ARCH-126, REQ-ASE-226, REQ-ENV-014, REQ-GEO-007, REQ-GEO-009, REQ-GEO-055, REQ-GRM-565
-    to REQ-GRM-568, REQ-PERF-053, REQ-PERF-054, REQ-PERF-065, REQ-PERF-066, REQ-PHY-061 to REQ-PHY-065, REQ-SYN-036, REQ-UI-141, REQ-VER-023. Their verifying tests (TEST-ARCH-133 to 135, TEST-ASE-226, TEST-ENV-110,
+  description: '24 requirements defined in the spec are listed in no work package: REQ-ARCH-015, REQ-ARCH-069, REQ-ARCH-126, REQ-PXL-226, REQ-ENV-014, REQ-GEO-007, REQ-GEO-009, REQ-GEO-055, REQ-GRM-565
+    to REQ-GRM-568, REQ-PERF-053, REQ-PERF-054, REQ-PERF-065, REQ-PERF-066, REQ-PHY-061 to REQ-PHY-065, REQ-SYN-036, REQ-UI-141, REQ-VER-023. Their verifying tests (TEST-ARCH-133 to 135, TEST-PXL-226, TEST-ENV-110,
     TEST-ENV-111 (partly), TEST-GEO-007, TEST-GEO-009, TEST-GEO-055, TEST-GRM-595 to 598, TEST-PERF-042 to 045, TEST-PHY-121 to 131, TEST-SYN-096, TEST-VER-069) therefore belong to no completion gate. The
     count in dependency-graph section 12 (1834 requirements, every one assigned) is wrong: 1858 requirements are defined outside PRD and SCN, and 1834 are assigned.'
   severity: high
@@ -1294,7 +1294,7 @@
   status: resolved
   resolution_evidence: 'Each of the 24 requirements now has one owner package and its tests are in that package''s gate: REQ-ARCH-015 in WP-02 (TEST-ARCH-133); REQ-ARCH-069 and REQ-ARCH-126 in WP-03 (TEST-ARCH-134,
     TEST-ARCH-135); REQ-GEO-007, REQ-GEO-009 and REQ-GEO-055 in WP-06 (TEST-GEO-007, TEST-GEO-009, TEST-GEO-055); REQ-SYN-036 in WP-11 (TEST-SYN-096); REQ-GRM-565 to REQ-GRM-568 in WP-13 (TEST-GRM-595 to
-    TEST-GRM-598); REQ-PHY-061 to REQ-PHY-065 in WP-15 (TEST-PHY-121 to TEST-PHY-131); REQ-ENV-014 in WP-17 (TEST-ENV-110, TEST-ENV-111); REQ-ASE-226 in WP-23 (TEST-ASE-226); REQ-UI-141 in WP-29; REQ-PERF-053,
+    TEST-GRM-598); REQ-PHY-061 to REQ-PHY-065 in WP-15 (TEST-PHY-121 to TEST-PHY-131); REQ-ENV-014 in WP-17 (TEST-ENV-110, TEST-ENV-111); REQ-PXL-226 in WP-23 (TEST-PXL-226); REQ-UI-141 in WP-29; REQ-PERF-053,
     REQ-PERF-065 and REQ-PERF-066 in WP-46 (TEST-PERF-042, TEST-PERF-043, TEST-PERF-045); REQ-PERF-054 in WP-47 (TEST-PERF-044); REQ-VER-023 in WP-48 (TEST-VER-069). Requirement total 1858 and the per-package
     requirement and gate counts are corrected in dependency-graph sections 5 and 12. Files: implementation/work-packages.md, work-packages-2.md, work-packages-3.md, dependency-graph.md. The acceptance criteria
     of REQ-UI-141 name no TEST identifier yet; the UI owner adds them and the WP-29 gate takes them then.'
@@ -1507,45 +1507,45 @@
   - implementation/dependency-graph.md
   - implementation/work-packages.md
   - implementation/work-packages-2.md
-  description: ADR-0015 names the vertical slice as the palette model (RAS, WP-07) and one sprite command (ASE). Gate G2 lists WP-05, WP-06, WP-07 and WG-6579 but not WP-20 (sprite structure and layers),
+  description: ADR-0015 names the vertical slice as the palette model (RAS, WP-07) and one sprite command (PXL). Gate G2 lists WP-05, WP-06, WP-07 and WG-6579 but not WP-20 (sprite structure and layers),
     which owns the sprite command. Gate G2 can therefore pass without the sprite command that the slice is meant to prove.
   severity: high
   subsystem: IMPL
   required_resolution: Add WP-20 to G2, or name in G2 the specific sprite command that the slice uses and its owning package, and state the Noema emitter packages the slice needs (WP-02 and WP-04).
   raised_by: review-r3-impl
   status: resolved
-  resolution_evidence: Gate G2 of dependency-graph section 10 now contains WP-20 (sprite structure), and names the sprite command cmd:sprite.create (editor/pixel-editor/structure/sprite.md) as the sprite command
+  resolution_evidence: Gate G2 of dependency-graph section 10 now contains WP-20 (sprite structure), and names the sprite command cmd:sprite.create (editor/pixel/structure/sprite.md) as the sprite command
     of the slice, with the palette model of WP-07. The slice is emitted by the Rust emitter for the crates of WP-02 and WP-04 (WG-6291).
   resolved_by: fix-r3-impl
   reviewed_by: verify-r3-impl
-- id: DEF-ASE-R3-970
+- id: DEF-PXL-R3-970
   documents:
-  - traceability/pixel-editor-parity-tools.md
-  - traceability/pixel-editor-parity.md
+  - traceability/pixel-editor-tools.md
+  - traceability/pixel-editor.md
   description: 'The parity matrix omits command-line options that the pixel editor CLI page lists (https://www.pixel-editor.org/docs/cli/, fetched 2026-12-07) and that have no row in either file: --dithering-algorithm,
     --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding,
     --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method.'
   severity: high
-  subsystem: ASE
-  required_resolution: Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-ASE identifier in part D, and
+  subsystem: PXL
+  required_resolution: Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-PXL identifier in part D, and
     add a gap entry for any option with no requirement.
   raised_by: review-r3-impl
   status: resolved
-  resolution_evidence: 'New file traceability/pixel-editor-parity-cli.md has one row for each of the 53 option rows of the pixel editor CLI page,
+  resolution_evidence: 'New file traceability/pixel-editor-cli.md has one row for each of the 53 option rows of the pixel editor CLI page,
 
     including the 18 named (--dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height,
 
     --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid,
 
-    --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop), each with a REQ-ASE (REQ-ASE-650 to
+    --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop), each with a REQ-PXL (REQ-PXL-650 to
 
-    REQ-ASE-692 and the new REQ-ASE-819 and REQ-ASE-820) and a status. --crop and --slice had no requirement: REQ-ASE-820
+    REQ-PXL-692 and the new REQ-PXL-819 and REQ-PXL-820) and a status. --crop and --slice had no requirement: REQ-PXL-820
 
-    (editor/pixel-editor/parity-gaps/sequence-cli.md section 5, AC-ASE-820.1, TEST-ASE-820) now states them. pixel-editor-
+    (editor/pixel/classic-gaps/sequence-cli.md section 5, AC-PXL-820.1, TEST-PXL-820) now states them. pixel-editor-
 
-    parity.md sections 1 to 3 and pixel-editor-parity-tools.md section 7 point to the new file; counts recomputed (315 rows).'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
+    parity.md sections 1 to 3 and pixel-editor-tools.md section 7 point to the new file; counts recomputed (315 rows).'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
 - id: DEF-UI-R3-500
   documents:
   - frontend/panels/mcp-operations.md
@@ -1631,10 +1631,10 @@
     2.1) were already correct and are unchanged. No `mcd_` text remains in security/.'
   resolved_by: conv-r5-sec
   reviewed_by: confirm-r5-sec
-- id: DEF-ASE-R3-905
+- id: DEF-PXL-R3-905
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/parity/part-d-session.md
+  - traceability/pixel-editor.md
+  - editor/pixel/classic/part-d-session.md
   description: 'The pixel editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
 
     sprite stays in memory with its undo information for 15 minutes by default. No Eidovra requirement or command covers
@@ -1643,29 +1643,29 @@
 
     recent files. Gap G1 of the parity matrix.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement, a command and an undo class for reopening a closed document, including the retention of the closed
 
     document''s undo information and its stated time limit, and a requirement that defines the order and the limit of the
 
-    Open Recent submenu. [R4: Reopened by confirm-r4-parity. REQ-ASE-800 rule 1, AC-ASE-800.1 and the dirty-head semantics of type:ClosedDocumentRecord close a dirty document with a force flag and keep
+    Open Recent submenu. [R4: Reopened by confirm-r4-classic. REQ-PXL-800 rule 1, AC-PXL-800.1 and the dirty-head semantics of type:ClosedDocumentRecord close a dirty document with a force flag and keep
     its unsaved head. persistence/commands-project-document.md gives cmd:document.close the payload {document, confirmed} with no force flag (ADR-0869), resets a dirty head to its saved head when confirmed,
     and refuses an unconfirmed dirty close with err:document.unsaved_changes. The dirty-restore rule is therefore unreachable or contradicts PER as written. The PER and ARCH sides remain open as DEF-PER-R4-870
-    and DEF-ARCH-R4-870.] [R5: AC-ASE-801.1 (session-help.md) requires the closed record to be absent at t + 900000 ms, but section 2.3 and persistence/closed-documents.md section 1 (rule 3) remove expired
+    and DEF-ARCH-R4-870.] [R5: AC-PXL-801.1 (session-help.md) requires the closed record to be absent at t + 900000 ms, but section 2.3 and persistence/closed-documents.md section 1 (rule 3) remove expired
     records only in the Tick handler on Command::App(AppCommand::Tick { now }). A query made at t + 900000 without a Tick at or after that time still lists the record, so the criterion cannot be evaluated
-    as written. AC-ASE-801.1 must state that the absence is checked after a Tick with now >= t + 900000 (or that the tick is delivered by the test harness).]'
-  raised_by: write-r3-parity
+    as written. AC-PXL-801.1 must state that the absence is checked after a Tick with now >= t + 900000 (or that the tick is delivered by the test harness).]'
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/parity-gaps/session-help.md: AC-ASE-801.1 now states that absence at t + 900000 ms is checked after a Command::App(AppCommand::Tick { now }) with now >= t + 900000
-    (expiry runs only in the Tick handler, section 2.3 and persistence/closed-documents.md section 1 rule 3), and that a query without such a Tick still lists the record. REQ-ASE-800, AC-ASE-800.1 (dirty
-    close only with confirmed, saved head restored, err:document.unsaved_changes without confirmed), REQ-ASE-801, REQ-ASE-802 (Open Recent order and limit) and cmd:sprite.reopen_closed are unchanged and
+  resolution_evidence: 'editor/pixel/classic-gaps/session-help.md: AC-PXL-801.1 now states that absence at t + 900000 ms is checked after a Command::App(AppCommand::Tick { now }) with now >= t + 900000
+    (expiry runs only in the Tick handler, section 2.3 and persistence/closed-documents.md section 1 rule 3), and that a query without such a Tick still lists the record. REQ-PXL-800, AC-PXL-800.1 (dirty
+    close only with confirmed, saved head restored, err:document.unsaved_changes without confirmed), REQ-PXL-801, REQ-PXL-802 (Open Recent order and limit) and cmd:sprite.reopen_closed are unchanged and
     agree with cmd:document.close of persistence/commands-project-document.md. The PER and ARCH sides stay with DEF-PER-R4-870 and DEF-ARCH-R4-870.'
-  resolved_by: conv-r6-parity
-  reviewed_by: confirm-r6-parity
-- id: DEF-ASE-R3-906
+  resolved_by: conv-r6-classic
+  reviewed_by: confirm-r6-classic
+- id: DEF-PXL-R3-906
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/parity/part-d-preferences.md
+  - traceability/pixel-editor.md
+  - editor/pixel/classic/part-d-preferences.md
   - persistence/autosave-recovery.md
   description: 'The pixel editor Data Recovery page documents a Recover Files tab, a Recover Files button after a crash, and the double-click
 
@@ -1673,147 +1673,147 @@
 
     but no requirement or UI command lists the recoverable sessions or recovers one from the list. Gap G2 of the parity matrix.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement that lists the autosave sessions left by a crash and recovers one into a document, with the command that
 
     does it (owned by PER''s autosave commands, with the UI panel named by UI), and an acceptance criterion that a session
 
     left after a simulated crash is listed and recovers to the last committed batch.'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'REQ-ASE-803 (list of recoverable sessions: projects with recovery_pending) and REQ-ASE-804 (recovery to the last
+  resolution_evidence: 'REQ-PXL-803 (list of recoverable sessions: projects with recovery_pending) and REQ-PXL-804 (recovery to the last
 
-    committed batch, Keep action of REQ-PER-072) with AC-ASE-803.1 and AC-ASE-804.1 (simulated crash from AC-PER-073.1),
+    committed batch, Keep action of REQ-PER-072) with AC-PXL-803.1 and AC-PXL-804.1 (simulated crash from AC-PER-073.1),
 
-    TEST-ASE-803, in editor/pixel-editor/parity-gaps/session-help.md section 3. The PER list and recover commands and the UI
+    TEST-PXL-803, in editor/pixel/classic-gaps/session-help.md section 3. The PER list and recover commands and the UI
 
     panel are requested as DEF-PER-R4-870 and DEF-UI-R4-871; the requirement states the behaviour and names the existing
 
-    recovery path (cmd:project.open with the Keep action). Matrix row in pixel-editor-parity.md section 4.1.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-907
+    recovery path (cmd:project.open with the Keep action). Matrix row in pixel-editor.md section 4.1.'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-907
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/parity/part-d.md
+  - traceability/pixel-editor.md
+  - editor/pixel/classic/part-d.md
   description: 'The Help menu entries of the pixel editor documentation (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known
 
     Issues, Bug Report, the Troubleshooting and Data Recovery references, and Reset Preferences, which deletes the configuration
 
-    file) have no requirement. REQ-ASE-722 resets one preference group only, so the full reset that deletes the whole configuration
+    file) have no requirement. REQ-PXL-722 resets one preference group only, so the full reset that deletes the whole configuration
 
     file is not specified. Gap G3 of the parity matrix.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement for the Help menu entries (each one either a stated external link or a stated refusal with a reason) and
 
     a requirement for a full preferences reset that restores every group to the defaults of part-d-preferences.md, with its
 
     acceptance criterion on a fresh profile.'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'REQ-ASE-805 (every Help entry mapped to a ui:menu.help row or refused with a reason; table in session-help.md section
+  resolution_evidence: 'REQ-PXL-805 (every Help entry mapped to a ui:menu.help row or refused with a reason; table in session-help.md section
 
-    4) and REQ-ASE-806 (full reset restores every group and the keymap and rewrites the preferences file; AC-ASE-806.1 on
+    4) and REQ-PXL-806 (full reset restores every group and the keymap and rewrites the preferences file; AC-PXL-806.1 on
 
-    a fresh profile), TEST-ASE-805, TEST-ASE-806, ADR-1150. Narrowed per DEF-ASE-R3-944: the existing rows ui:menu.help.*
+    a fresh profile), TEST-PXL-805, TEST-PXL-806, ADR-1150. Narrowed per DEF-PXL-R3-944: the existing rows ui:menu.help.*
 
     and ui:menu.settings.reset_preferences are cited, and only the Quick Reference, FAQ, Tutorial, Troubleshooting and
 
     Data Recovery decisions and the file effect of the reset are new.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-908
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-908
   documents:
-  - traceability/pixel-editor-parity.md
-  - traceability/pixel-editor-parity-tools.md
-  - editor/pixel-editor/tools/navigation-picking.md
+  - traceability/pixel-editor.md
+  - traceability/pixel-editor-tools.md
+  - editor/pixel/tools/navigation-picking.md
   description: 'The pixel editor Zoom page lists keys 1 to 6 for zoom levels 100, 200, 400, 800, 1600 and 3200 percent, and a hold-key zoom
 
     that is bound through Drag Value (v1.3-beta12 and later). No Eidovra requirement or shortcut row names either. Part A covers
 
-    the Zoom tool (REQ-ASE-021) and the display range (ruling R5.3) only. Gap G4 of the parity matrix.'
+    the Zoom tool (REQ-PXL-021) and the display range (ruling R5.3) only. Gap G4 of the parity matrix.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement for the six zoom presets (keys 1 to 6 bound in shortcuts/index.md, with the level set by each) and a
 
-    requirement for hold-key zoom, with the Drag Value binding that drives it, and acceptance criteria for the level after each key. [R4: Reopened by confirm-r4-parity. The keys 1 to 6 are not bound in
-    editor/pixel-editor/shortcuts/index.md section 5 (open as DEF-ASE-R4-870), so REQ-ASE-807 (keys bound) conflicts with the default-table completeness of REQ-ASE-701. The required Drag Value binding is not
-    named: REQ-ASE-808 substitutes Hold:<chord> and does not say how the pixel editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification.] [R5: REQ-ASE-808 (parity-gaps/view.md
-    section 4) still states the gesture as vertical pointer movement with one ladder step per 24 logical points, while section 2.2 and AC-ASE-808.1 use the configurable DragValueSetup (4 directions, points_per_unit
+    requirement for hold-key zoom, with the Drag Value binding that drives it, and acceptance criteria for the level after each key. [R4: Reopened by confirm-r4-classic. The keys 1 to 6 are not bound in
+    editor/pixel/shortcuts/index.md section 5 (open as DEF-PXL-R4-870), so REQ-PXL-807 (keys bound) conflicts with the default-table completeness of REQ-PXL-701. The required Drag Value binding is not
+    named: REQ-PXL-808 substitutes Hold:<chord> and does not say how the pixel editor Drag Value setup maps onto it, and Drag Value is not defined anywhere in the specification.] [R5: REQ-PXL-808 (classic-gaps/view.md
+    section 4) still states the gesture as vertical pointer movement with one ladder step per 24 logical points, while section 2.2 and AC-PXL-808.1 use the configurable DragValueSetup (4 directions, points_per_unit
     4 to 200). The statement must name the setup and the default (Up, 24) instead of fixing vertical movement and 24 points. The Drag Value mapping itself, the keys 1 to 6 rows and the matrix row are otherwise
     confirmed.]'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/parity-gaps/view.md: REQ-ASE-808 statement now names the chord''s DragValueSetup (direction default Up, points_per_unit default 24, range 4 to 200) instead of fixing
-    vertical movement and 24 points, matching section 2.2, ADR-1155 and AC-ASE-808.1. Keys 1 to 6 (REQ-ASE-807, AC-ASE-807.1) and the matrix row of traceability/pixel-editor-parity.md are unchanged.'
-  resolved_by: conv-r6-parity
-  reviewed_by: confirm-r6-parity
-- id: DEF-ASE-R3-909
+  resolution_evidence: 'editor/pixel/classic-gaps/view.md: REQ-PXL-808 statement now names the chord''s DragValueSetup (direction default Up, points_per_unit default 24, range 4 to 200) instead of fixing
+    vertical movement and 24 points, matching section 2.2, ADR-1155 and AC-PXL-808.1. Keys 1 to 6 (REQ-PXL-807, AC-PXL-807.1) and the matrix row of traceability/pixel-editor.md are unchanged.'
+  resolved_by: conv-r6-classic
+  reviewed_by: confirm-r6-classic
+- id: DEF-PXL-R3-909
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/parity/part-c.md
-  - editor/pixel-editor/selection/clipboard.md
+  - traceability/pixel-editor.md
+  - editor/pixel/classic/part-c.md
+  - editor/pixel/selection/clipboard.md
   description: 'The pixel editor Animation page lists copy and move of frames and cels, and copy of layers, frames and cels between files.
 
-    Part B''s clipboard copies pixels between documents (REQ-ASE-744), and part C''s cel and frame moves act inside one sprite.
+    Part B''s clipboard copies pixels between documents (REQ-PXL-744), and part C''s cel and frame moves act inside one sprite.
 
     No requirement or command copies a frame, a layer or a cel set into another open document, with its undo class.
 
     Gap G5 of the parity matrix.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement and a command for transferring frames, layers and cels from a source document into a target document as
 
     one transition, with the target''s undo class, the id remapping rule for the transferred entities, and acceptance criteria for
 
     the copy result and the history entry.'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'REQ-ASE-811 (transfer of frames, layers or cels into another document), REQ-ASE-812 (id remapping order and link
+  resolution_evidence: 'REQ-PXL-811 (transfer of frames, layers or cels into another document), REQ-PXL-812 (id remapping order and link
 
-    handling), REQ-ASE-813 (one target history entry labelled Transfer, source unchanged) and cmd:sprite.transfer,
+    handling), REQ-PXL-813 (one target history entry labelled Transfer, source unchanged) and cmd:sprite.transfer,
 
-    type:TransferItems, type:TransferReceipt, eight err:sprite.transfer_* codes, in editor/pixel-editor/parity-gaps/transfer-
+    type:TransferItems, type:TransferReceipt, eight err:sprite.transfer_* codes, in editor/pixel/classic-gaps/transfer-
 
-    profile.md section 2; ADR-1153; TEST-ASE-811 to TEST-ASE-813. Matrix row in pixel-editor-parity.md section 4.5.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-910
+    profile.md section 2; ADR-1153; TEST-PXL-811 to TEST-PXL-813. Matrix row in pixel-editor.md section 4.5.'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-910
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/selection/clipboard.md
+  - traceability/pixel-editor.md
+  - editor/pixel/selection/clipboard.md
   description: 'The pixel editor Selecting page documents New Sprite from Selection (Ctrl+Alt+N) in the Edit menu. Eidovra has paste as new
 
     sprite (cmd:clipboard.paste_as_new_sprite) and new layer from selection (cmd:clipboard.layer_from_selection), but no command
 
     that creates a new document holding the selected pixels. Gap G6 of the parity matrix.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a command and a requirement for creating a new sprite from the selection in one transition, sharing the constructor of
 
     clipboard.md section 4.3, with the default size and colour mode rule, the undo class of the new document, and a
 
-    shortcut row in shortcuts/index.md. [R4: Reopened by confirm-r4-parity. The required shortcut row for Mod+Alt+N is not in editor/pixel-editor/shortcuts/index.md section 5 (open as DEF-ASE-R4-870). frontend/application-shell/menus-predicates.md
+    shortcut row in shortcuts/index.md. [R4: Reopened by confirm-r4-classic. The required shortcut row for Mod+Alt+N is not in editor/pixel/shortcuts/index.md section 5 (open as DEF-PXL-R4-870). frontend/application-shell/menus-predicates.md
     binds Mod+Alt+N to cmd:project.new on the web, and the requirement defers that conflict to DEF-UI-R4-870 without resolving it in its own text.]'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'The row Mod+Alt+N for cmd:clipboard.new_sprite_from_selection is in editor/pixel-editor/shortcuts/index.md section 5
+  resolution_evidence: 'The row Mod+Alt+N for cmd:clipboard.new_sprite_from_selection is in editor/pixel/shortcuts/index.md section 5
 
-    (DEF-ASE-R4-870). The conflict is now decided in the requirement itself: editor/pixel-editor/parity-gaps/transfer-profile.md
+    (DEF-PXL-R4-870). The conflict is now decided in the requirement itself: editor/pixel/classic-gaps/transfer-profile.md
 
     section 3, "Chord resolution": native profiles bind Mod+Alt+N to this command and New project is Mod+N; on the web the chord
 
-    stays cmd:project.new and the Edit menu entry is the only surface. New AC-ASE-814.3 (chord lookup per profile, exact),
+    stays cmd:project.new and the Edit menu entry is the only surface. New AC-PXL-814.3 (chord lookup per profile, exact),
 
-    verified by TEST-ASE-814; ADR-1155; matrix row of REQ-ASE-814 updated.'
-  resolved_by: conv-r5-parity
-  reviewed_by: confirm-r5-parity
-- id: DEF-ASE-R3-911
+    verified by TEST-PXL-814; ADR-1155; matrix row of REQ-PXL-814 updated.'
+  resolved_by: conv-r5-classic
+  reviewed_by: confirm-r5-classic
+- id: DEF-PXL-R3-911
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/parity/part-c.md
-  - editor/pixel-editor/parity/part-d-session.md
+  - traceability/pixel-editor.md
+  - editor/pixel/classic/part-c.md
+  - editor/pixel/classic/part-d-session.md
   description: 'The pixel editor Color Profile page documents assigning a colour profile to the sprite and converting the sprite to another
 
     profile, through Sprite Properties. Part D''s undo table lists a Color Profile edit class, and the preference color.colour_management
@@ -1822,18 +1822,18 @@
 
     is not named. Gap G7 of the parity matrix.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add the command and requirement for assigning and converting a colour profile, naming the PLAT boundary that performs the
 
-    conversion (formats/ase-chunks.md section 3), the rule for pixel values after a conversion, and an acceptance criterion. [R4: Reopened by confirm-r4-parity. Stored gamma representation conflicts: editor/pixel-editor/formats/ase-chunks.md
-    (key table) defines eidovra.colour_profile.gamma as Float, while parity-gaps/transfer-profile.md type:ColourProfile uses a 16.16 u32 and REQ-ASE-815 AC-ASE-815.1 requires the stored key to equal the
-    payload. The stored value type and its conversion (for example Float equal to gamma/65536) must be stated in ase-chunks.md or in the requirement. The profile-of-none case also cannot carry a gamma,
+    conversion (formats/pxl-chunks.md section 3), the rule for pixel values after a conversion, and an acceptance criterion. [R4: Reopened by confirm-r4-classic. Stored gamma representation conflicts: editor/pixel/formats/pxl-chunks.md
+    (key table) defines eidovra.colour_profile.gamma as Float, while classic-gaps/transfer-profile.md type:ColourProfile uses a 16.16 u32 and REQ-PXL-815 AC-PXL-815.1 requires the stored key to equal the
+    payload. The stored value type and its conversion (for example Float equal to gamma/65536) must be stated in pxl-chunks.md or in the requirement. The profile-of-none case also cannot carry a gamma,
     so the err:sprite.profile_invalid_gamma row ''or is given with a profile that has none'' is unreachable.]'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/parity-gaps/transfer-profile.md section 4: the stored form is stated (eidovra.colour_profile.gamma is the
+  resolution_evidence: 'editor/pixel/classic-gaps/transfer-profile.md section 4: the stored form is stated (eidovra.colour_profile.gamma is the
 
-    Float q / 65536 of the 16.16 payload q, exact in f64, absent without a gamma, and reads back to q), AC-ASE-815.1 checks that
+    Float q / 65536 of the 16.16 payload q, exact in f64, absent without a gamma, and reads back to q), AC-PXL-815.1 checks that
 
     equality; type:ColourProfile None has no gamma, and the external form {kind, gamma} is refused at decode with
 
@@ -1841,40 +1841,40 @@
 
     section 7 is reworded). The converting boundary is stated (core tables, no PLAT boundary, ADR-1153). ADR-1155. Raised
 
-    DEF-ASE-R5-825 for the ase-chunks key table to cite this rule.'
-  resolved_by: conv-r5-parity
-  reviewed_by: confirm-r5-parity
-- id: DEF-ASE-R3-912
+    DEF-PXL-R5-825 for the pxl-chunks key table to cite this rule.'
+  resolved_by: conv-r5-classic
+  reviewed_by: confirm-r5-classic
+- id: DEF-PXL-R3-912
   documents:
-  - editor/pixel-editor/parity/part-b.md
-  - editor/pixel-editor/parity/part-c.md
-  description: 'Two commands claim the Canvas Size row. Part B lists cmd:image.canvas_size with REQ-ASE-252 (anchor by offsets, default
+  - editor/pixel/classic/part-b.md
+  - editor/pixel/classic/part-c.md
+  description: 'Two commands claim the Canvas Size row. Part B lists cmd:image.canvas_size with REQ-PXL-252 (anchor by offsets, default
 
-    trim_outside false). Part C lists cmd:sprite.resize_canvas with REQ-ASE-496 and says it is "the only canvas-size command".
+    trim_outside false). Part C lists cmd:sprite.resize_canvas with REQ-PXL-496 and says it is "the only canvas-size command".
 
     An implementer cannot tell which command changes the canvas, whether the two differ in undo class, or which one the
 
     CLI and MCP surfaces use. Both rows are status specified.'
   severity: high
-  subsystem: ASE
-  required_resolution: 'Keep one canvas-size command. Either name cmd:sprite.resize_canvas as the command and make REQ-ASE-252 cite it, or the
+  subsystem: PXL
+  required_resolution: 'Keep one canvas-size command. Either name cmd:sprite.resize_canvas as the command and make REQ-PXL-252 cite it, or the
 
     reverse, and remove the other command''s row; state the undo class (Edit, "Canvas Size") once. Update the matrix row in
 
-    traceability/pixel-editor-parity.md (section 4.3). [R4: not handled] [R5: The required matrix update is not done: traceability/pixel-editor-parity.md rows 129 and 130 still name two commands for the Canvas
-    Size row (row 130 says ''conflicts with the row above, DEF-ASE-R3-912''). The resolution defers this to DEF-ASE-R5-437, but this deficiency explicitly required the matrix row to be updated, so the conflict
+    traceability/pixel-editor.md (section 4.3). [R4: not handled] [R5: The required matrix update is not done: traceability/pixel-editor.md rows 129 and 130 still name two commands for the Canvas
+    Size row (row 130 says ''conflicts with the row above, DEF-PXL-R3-912''). The resolution defers this to DEF-PXL-R5-437, but this deficiency explicitly required the matrix row to be updated, so the conflict
     an implementer reads is still present. Part B and sprite.md now agree on the single delegation.]'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'Part B side complete: parity/part-b.md row ''Canvas size, anchor by offsets'' names cmd:image.canvas_size (REQ-ASE-252) as the one user command, delegating to cmd:sprite.resize_canvas
-    (REQ-ASE-496), undo class Edit ''Canvas Size'' stated once in color-image/canvas-and-size.md section 2.2; parity/part-c.md row 25 already agrees. The remaining edit, merging rows 129 and 130 of traceability/pixel-editor-parity.md,
-    is outside part B''s files and is tracked by DEF-ASE-R5-437 (routed to the parity owner in round 6).'
-  resolved_by: conv-r6-ase-b
-  reviewed_by: confirm-r6-ase-b
-- id: DEF-ASE-R3-913
+  resolution_evidence: 'Part B side complete: classic/part-b.md row ''Canvas size, anchor by offsets'' names cmd:image.canvas_size (REQ-PXL-252) as the one user command, delegating to cmd:sprite.resize_canvas
+    (REQ-PXL-496), undo class Edit ''Canvas Size'' stated once in color-image/canvas-and-size.md section 2.2; classic/part-c.md row 25 already agrees. The remaining edit, merging rows 129 and 130 of traceability/pixel-editor.md,
+    is outside part B''s files and is tracked by DEF-PXL-R5-437 (routed to the parity owner in round 6).'
+  resolved_by: conv-r6-pxl-b
+  reviewed_by: confirm-r6-pxl-b
+- id: DEF-PXL-R3-913
   documents:
-  - editor/pixel-editor/shortcuts/index.md
-  - editor/pixel-editor/parity/part-b.md
+  - editor/pixel/shortcuts/index.md
+  - editor/pixel/classic/part-b.md
   description: 'The pixel editor Flip page documents Flip Horizontal on Shift+H and Flip Vertical on Shift+V (Edit menu). The default keymap row
 
     for cmd:transform.flip in shortcuts/index.md says "no default chord", and part B''s flip row cites no key. The documented
@@ -1883,26 +1883,26 @@
 
     an official default).'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Either bind Shift+H and Shift+V to cmd:transform.flip in the default keymap of shortcuts/index.md, with the target rule
 
     of its payload, or record in shortcuts/index.md that the keys are left unbound and why, citing an ADR. Add the key to the
 
     keymap acceptance criterion.'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
   resolution_evidence: 'shortcuts/index.md section 5: two rows of cmd:transform.flip, Shift+H with axis Horizontal and Shift+V with axis Vertical,
 
     cited to pixel editor Edit > Flip Horizontal and Flip Vertical (pixel-editor.org/docs/flip/, verified 2026-12-07). Section 5 rules
 
-    record the two keys. AC-ASE-701.2 requires each key once. The part B flip row (parity/part-b.md) is outside this writer''s
+    record the two keys. AC-PXL-701.2 requires each key once. The part B flip row (classic/part-b.md) is outside this writer''s
 
-    write set and is raised as DEF-ASE-R4-497.'
-  resolved_by: conv-r4-ase-d
-  reviewed_by: confirm-r4-ase-d
-- id: DEF-ASE-R3-914
+    write set and is raised as DEF-PXL-R4-497.'
+  resolved_by: conv-r4-pxl-d
+  reviewed_by: confirm-r4-pxl-d
+- id: DEF-PXL-R3-914
   documents:
-  - editor/pixel-editor/parity/part-d-preferences.md
+  - editor/pixel/classic/part-d-preferences.md
   - persistence/autosave-recovery.md
   description: 'Three values disagree for the autosave interval. The pixel editor Data Recovery page documents a default of 2 minutes. Part D''s
 
@@ -1912,34 +1912,34 @@
 
     value governs the autosave.'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Make the preference the source of the autosave interval default, and align its default with PER''s constant or with a
 
-    stated decision citing an ADR, and state the 2-minute pixel editor default as a stated difference if it is kept. [R4: Still missing: traceability/pixel-editor-parity.md line 83 still says ''the preference default
+    stated decision citing an ADR, and state the 2-minute pixel editor default as a stated difference if it is kept. [R4: Still missing: traceability/pixel-editor.md line 83 still says ''the preference default
     is 300 s (files.recover_interval_s)''. It must say 60 s to match part-d-preferences.md section 1.3. The 60 s decision is cited to ADR-0498, but ADR-0498 records only the category mapping and the cel
     content format, so the cited ADR does not state the value. PER still has to read the preference (DEF-PER-R4-496, open).]'
-  raised_by: write-r3-parity
+  raised_by: write-r3-classic
   status: resolved
-  resolution_evidence: 'parity/part-d-preferences.md section 1.3 files.recover_interval_s: default 60 s equals AUTOSAVE_INTERVAL_DEFAULT_MS, range
+  resolution_evidence: 'classic/part-d-preferences.md section 1.3 files.recover_interval_s: default 60 s equals AUTOSAVE_INTERVAL_DEFAULT_MS, range
 
     equals the PER minimum and maximum, the pixel editor default of 2 minutes is a stated difference, and the Basis cell now cites
 
     the table itself as the decision (ADR-0498 only delegates unstated defaults to the per-option table) instead of citing
 
-    ADR-0498 for the value. parity/part-d-session.md section 2.3 gains the row files.recover_interval_s = 60. The line of
+    ADR-0498 for the value. classic/part-d-session.md section 2.3 gains the row files.recover_interval_s = 60. The line of
 
-    traceability/pixel-editor-parity.md that said 300 s now says 60 s (verified in this round). PER reading the preference stays
+    traceability/pixel-editor.md that said 300 s now says 60 s (verified in this round). PER reading the preference stays
 
     DEF-PER-R4-496.'
-  resolved_by: conv-r5-ase-d
-  reviewed_by: confirm-r5-ase-d
-- id: DEF-ASE-R3-944
+  resolved_by: conv-r5-pxl-d
+  reviewed_by: confirm-r5-pxl-d
+- id: DEF-PXL-R3-944
   documents:
-  - traceability/pixel-editor-parity.md
-  - traceability/pixel-editor-parity-tools.md
-  - reviews/resolutions/r3-parity.yaml
+  - traceability/pixel-editor.md
+  - traceability/pixel-editor-tools.md
+  - reviews/resolutions/r3-classic.yaml
   - frontend/application-shell/menus-tools-window-settings-help.md
-  description: 'Gap G3 and DEF-ASE-R3-907 say a full preferences reset that deletes the configuration file is not specified, and that the
+  description: 'Gap G3 and DEF-PXL-R3-907 say a full preferences reset that deletes the configuration file is not specified, and that the
 
     Help menu entries have no requirement. The UI menu specification already has ui:menu.settings.reset_preferences (cmd:prefs.reset
 
@@ -1953,32 +1953,32 @@
 
     that is already specified in part.'
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Correct the G3 rows in pixel-editor-parity.md (section 4.8) and the Reset Preferences row of pixel-editor-parity-tools.md (section 8) to
+  subsystem: PXL
+  required_resolution: 'Correct the G3 rows in pixel-editor.md (section 4.8) and the Reset Preferences row of pixel-editor-tools.md (section 8) to
 
     cite ui:menu.settings.reset_preferences and the ui:menu.help.* rows. Narrow G3 to what is still missing: the Troubleshooting and
 
     Data Recovery reference links, and the stated effect of the full reset on the configuration file (state whether the file is
 
-    deleted or rewritten with defaults, and cite the owner). Amend DEF-ASE-R3-907 to match.'
-  raised_by: review-r3-parity
+    deleted or rewritten with defaults, and cite the owner). Amend DEF-PXL-R3-907 to match.'
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'pixel-editor-parity.md section 4.8 now cites ui:menu.help.documentation, report_issue, changelog, licenses, keyboard,
+  resolution_evidence: 'pixel-editor.md section 4.8 now cites ui:menu.help.documentation, report_issue, changelog, licenses, keyboard,
 
-    about and show_log and ui:menu.settings.reset_preferences, one row per Help entry; pixel-editor-parity-tools.md section 8
+    about and show_log and ui:menu.settings.reset_preferences, one row per Help entry; pixel-editor-tools.md section 8
 
-    reset row cites ui:menu.settings.reset_preferences and REQ-ASE-806. G3 is narrowed and then closed by REQ-ASE-805 and
+    reset row cites ui:menu.settings.reset_preferences and REQ-PXL-806. G3 is narrowed and then closed by REQ-PXL-805 and
 
-    REQ-ASE-806, which state the remaining decisions (Quick Reference, FAQ, Tutorial and Data Recovery refused with
+    REQ-PXL-806, which state the remaining decisions (Quick Reference, FAQ, Tutorial and Data Recovery refused with
 
     reasons; the full reset rewrites the preferences file with defaults and does not delete it; owner UI cmd:prefs.reset
 
-    with PLAT writing the file). DEF-ASE-R3-907 is resolved on that basis (see its entry).'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-945
+    with PLAT writing the file). DEF-PXL-R3-907 is resolved on that basis (see its entry).'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-945
   documents:
-  - traceability/pixel-editor-parity.md
+  - traceability/pixel-editor.md
   - frontend/application-shell/menus-file-edit-view-image-layer-select.md
   - frontend/application-shell/commands-queries.md
   description: 'The matrix row "Open Recent submenu and Reopen Closed File, Ctrl+Shift+T" is marked gap G1 as a whole. The UI menu specification
@@ -1987,31 +1987,31 @@
 
     ShellLimits::RECENT_MAX. Only Reopen Closed File, and the retention of a closed document''s undo information, is missing. The row,
 
-    and DEF-ASE-R3-905, describe the whole Open Recent menu as absent.'
+    and DEF-PXL-R3-905, describe the whole Open Recent menu as absent.'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Split the row: cite ui:menu.file.open_recent and cmd:prefs.recent_add as specified, and keep only Reopen Closed File (and its
 
-    retention) as gap G1. Amend DEF-ASE-R3-905 so its required resolution covers only the reopen command, undo retention and its
+    retention) as gap G1. Amend DEF-PXL-R3-905 so its required resolution covers only the reopen command, undo retention and its
 
     time limit.'
-  raised_by: review-r3-parity
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'pixel-editor-parity.md section 4.1 splits the row: Open Recent cites ui:menu.file.open_recent, cmd:prefs.recent_add,
+  resolution_evidence: 'pixel-editor.md section 4.1 splits the row: Open Recent cites ui:menu.file.open_recent, cmd:prefs.recent_add,
 
-    cmd:prefs.recent_clear and REQ-ASE-802 as specified; Reopen Closed File and the retention are their own row citing
+    cmd:prefs.recent_clear and REQ-PXL-802 as specified; Reopen Closed File and the retention are their own row citing
 
-    REQ-ASE-800 and REQ-ASE-801. Gap G1 in section 5 covers only the reopen command, the undo retention and its time
+    REQ-PXL-800 and REQ-PXL-801. Gap G1 in section 5 covers only the reopen command, the undo retention and its time
 
-    limit, closed by session-help.md. DEF-ASE-R3-905 is resolved on that narrowed basis.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-946
+    limit, closed by session-help.md. DEF-PXL-R3-905 is resolved on that narrowed basis.'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-946
   documents:
-  - traceability/pixel-editor-parity.md
+  - traceability/pixel-editor.md
   - frontend/application-shell/menus-file-edit-view-image-layer-select.md
   - shortcuts/index.md
-  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel/shortcuts/index.md
   description: 'Gap G4 (zoom presets on keys 1 to 6 and hold-key zoom) lists no Eidovra row, but the UI menu specification already binds
 
     ui:menu.view.zoom_actual to Mod+1 (display zoom 1), ui:menu.view.zoom_fit to Mod+0, and a zoom-level submenu with
@@ -2024,31 +2024,31 @@
 
     missing from the submenu. The hold-key zoom is not mentioned in the UI rows either.'
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Cite ui:menu.view.zoom_actual, zoom_fit and the zoom-level rows in the G4 rows of pixel-editor-parity.md (section 4.7). Split G4
+  subsystem: PXL
+  required_resolution: 'Cite ui:menu.view.zoom_actual, zoom_fit and the zoom-level rows in the G4 rows of pixel-editor.md (section 4.7). Split G4
 
     into the presets (specified-with-difference, stating the chord each preset uses and the two missing presets 16 and 32, or a
 
     requirement that adds them) and hold-key zoom (still a gap). Name the decision for the bare keys 1 to 6 in shortcuts/index.md
 
-    with an ADR number, since ADR-0497 covers only the verified tool keys. [R4: Reopened by confirm-r4-parity. The required naming of the decision for keys 1 to 6 in shortcuts/index.md is not done: editor/pixel-editor/shortcuts/index.md
-    does not bind keys 1 to 6 or cite ADR-1151 (open as DEF-ASE-R4-870). The matrix split and the view.md presets are resolved.]'
-  raised_by: review-r3-parity
+    with an ADR number, since ADR-0497 covers only the verified tool keys. [R4: Reopened by confirm-r4-classic. The required naming of the decision for keys 1 to 6 in shortcuts/index.md is not done: editor/pixel/shortcuts/index.md
+    does not bind keys 1 to 6 or cite ADR-1151 (open as DEF-PXL-R4-870). The matrix split and the view.md presets are resolved.]'
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'traceability/pixel-editor-parity.md section 4.7: the preset row cites ui:menu.view.zoom_actual, zoom_level_2, _4, _8 and
+  resolution_evidence: 'traceability/pixel-editor.md section 4.7: the preset row cites ui:menu.view.zoom_actual, zoom_level_2, _4, _8 and
 
-    zoom_fit, names the missing 16 and 32 menu rows, and states that the six Canvas rows are in editor/pixel-editor/shortcuts/index.md
+    zoom_fit, names the missing 16 and 32 menu rows, and states that the six Canvas rows are in editor/pixel/shortcuts/index.md
 
     section 5 and cite ADR-1151 (the decision for bare keys 1 to 6, now present there); the hold-key row (split from the
 
     presets, specified-with-difference) states the Drag Value mapping with ADR-1155.'
-  resolved_by: conv-r5-parity
-  reviewed_by: confirm-r5-parity
-- id: DEF-ASE-R3-947
+  resolved_by: conv-r5-classic
+  reviewed_by: confirm-r5-classic
+- id: DEF-PXL-R3-947
   documents:
-  - traceability/pixel-editor-parity.md
-  - traceability/pixel-editor-parity-tools.md
-  - editor/pixel-editor/tools/navigation-picking.md
+  - traceability/pixel-editor.md
+  - traceability/pixel-editor-tools.md
+  - editor/pixel/tools/navigation-picking.md
   description: 'The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry. No requirement, command, ui row or
 
     matrix row in the specification names Tiled Mode (a search for "tiled mode", "tile mode" and "tiled preview" across editor/,
@@ -2057,66 +2057,66 @@
 
     incomplete against the Drawing page.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a matrix row for Tiled Mode and either a requirement with commands and acceptance criteria (the display-only tiling of the
 
     canvas, its scope in the viewport and its exclusion from every export and from the canonical renderer, stated in an ADR) or an
 
-    excluded row with its reason and ADR number. Recount the totals in pixel-editor-parity.md section 3.'
-  raised_by: review-r3-parity
+    excluded row with its reason and ADR number. Recount the totals in pixel-editor.md section 3.'
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'Tiled Mode specified: REQ-ASE-809 (state, display rule, copies within 8 of the canvas, pointer in a copy is outside
+  resolution_evidence: 'Tiled Mode specified: REQ-PXL-809 (state, display rule, copies within 8 of the canvas, pointer in a copy is outside
 
-    the canvas) and REQ-ASE-810 (never reaches an export, a sheet, a file, a revision or the canonical renderer; AC-
+    the canvas) and REQ-PXL-810 (never reaches an export, a sheet, a file, a revision or the canonical renderer; AC-
 
-    ASE-810.1), cmd:tool.set_tiled_mode, qry:tool.tiled_mode, type:TiledMode in editor/pixel-editor/parity-gaps/view.md
+    PXL-810.1), cmd:tool.set_tiled_mode, qry:tool.tiled_mode, type:TiledMode in editor/pixel/classic-gaps/view.md
 
-    section 3; decision ADR-1152. The matrix row of pixel-editor-parity-tools.md section 1 is specified-with-difference, the
+    section 3; decision ADR-1152. The matrix row of pixel-editor-tools.md section 1 is specified-with-difference, the
 
-    totals of pixel-editor-parity.md section 3 are recounted, and gap G8 is closed in section 5.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-948
+    totals of pixel-editor.md section 3 are recounted, and gap G8 is closed in section 5.'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-948
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/formats/other-formats.md
-  - editor/pixel-editor/formats/png-gif.md
+  - traceability/pixel-editor.md
+  - editor/pixel/formats/other-formats.md
+  - editor/pixel/formats/png-gif.md
   description: 'The pixel editor Open page documents image sequence loading: opening the first file of a numbered series (frame0.png through
 
     frameN.png) with File > Open raises a dialog, and answering Yes loads the series as one animation. The matrix has no row for
 
-    it, and the requirements that the matrix cites for opening (REQ-ASE-600 header recognition and REQ-ASE-619 reserved keys) do not
+    it, and the requirements that the matrix cites for opening (REQ-PXL-600 header recognition and REQ-PXL-619 reserved keys) do not
 
-    cover numbered image series. A search for "image sequence" and "numbered series" in editor/pixel-editor finds no definition. This
+    cover numbered image series. A search for "image sequence" and "numbered series" in editor/pixel finds no definition. This
 
     is a missing pixel editor feature and a missing requirement, not a difference.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement and a command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one sprite
 
     with one frame per file, with the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI surface, and
 
-    acceptance criteria for the frame count and order. Add the matrix row to section 4.1 of pixel-editor-parity.md.'
-  raised_by: review-r3-parity
+    acceptance criteria for the frame count and order. Add the matrix row to section 4.1 of pixel-editor.md.'
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'REQ-ASE-817 (numbering rule), REQ-ASE-818 (load as one sprite, one frame per file), REQ-ASE-819 (confirmation surface
+  resolution_evidence: 'REQ-PXL-817 (numbering rule), REQ-PXL-818 (load as one sprite, one frame per file), REQ-PXL-819 (confirmation surface
 
     and batch behaviour) with cmd:sprite.import_sequence, qry:sprite.sequence, type:SequenceFile,
 
     err:sprite.sequence_invalid_name, err:sprite.sequence_not_consecutive, err:sprite.sequence_mismatch in
 
-    editor/pixel-editor/parity-gaps/sequence-cli.md; ADR-1154. Matrix row added to pixel-editor-parity.md section 4.1 and gap G9
+    editor/pixel/classic-gaps/sequence-cli.md; ADR-1154. Matrix row added to pixel-editor.md section 4.1 and gap G9
 
     closed in section 5.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-949
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-949
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/formats/ase-chunks-requirements.md
+  - traceability/pixel-editor.md
+  - editor/pixel/formats/pxl-chunks-requirements.md
   description: 'The matrix row "Color profile assign and convert (Color Profile)" cites no requirement, and gap G7 says no requirement covers
 
-    the feature. REQ-ASE-609 ("Colour profile", ase-chunks-requirements.md) already covers the colour-profile chunk: it maps the
+    the feature. REQ-PXL-609 ("Colour profile", pxl-chunks-requirements.md) already covers the colour-profile chunk: it maps the
 
     chunk to reserved keys and requires round-trip for none and sRGB with gamma, with ICC profiles marked lossy and warned. That is
 
@@ -2126,55 +2126,55 @@
 
     the chunk mapping.'
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Cite REQ-ASE-609 in the Color Profile row of pixel-editor-parity.md (section 4.3) as partial coverage (stored profile chunk), and
+  subsystem: PXL
+  required_resolution: 'Cite REQ-PXL-609 in the Color Profile row of pixel-editor.md (section 4.3) as partial coverage (stored profile chunk), and
 
-    restate G7 to cover only assignment and conversion of a sprite''s profile. Amend DEF-ASE-R3-911 so its required resolution names
+    restate G7 to cover only assignment and conversion of a sprite''s profile. Amend DEF-PXL-R3-911 so its required resolution names
 
     the stored-profile requirement as already present.'
-  raised_by: review-r3-parity
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'pixel-editor-parity.md section 4.3 colour profile row cites REQ-ASE-609 as the stored-profile chunk (partial coverage) and
+  resolution_evidence: 'pixel-editor.md section 4.3 colour profile row cites REQ-PXL-609 as the stored-profile chunk (partial coverage) and
 
-    REQ-ASE-815 and REQ-ASE-816 for assignment and conversion; G7 covers only assignment and conversion and is closed by
+    REQ-PXL-815 and REQ-PXL-816 for assignment and conversion; G7 covers only assignment and conversion and is closed by
 
-    transfer-profile.md section 4. DEF-ASE-R3-911 is resolved on that basis and names REQ-ASE-609 as already present.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-950
+    transfer-profile.md section 4. DEF-PXL-R3-911 is resolved on that basis and names REQ-PXL-609 as already present.'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-950
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/timeline/onion-skin.md
-  description: 'The matrix row "Onion skin opacity and blend mode (Onion Skinning)" cites REQ-ASE-542 and REQ-ASE-543. Their titles are "Frame
+  - traceability/pixel-editor.md
+  - editor/pixel/timeline/onion-skin.md
+  description: 'The matrix row "Onion skin opacity and blend mode (Onion Skinning)" cites REQ-PXL-542 and REQ-PXL-543. Their titles are "Frame
 
-    selection follows §2" and "Loop-tag wrap". The opacity bounds are REQ-ASE-541 ("Range and opacity bounds") and the tint and
+    selection follows §2" and "Loop-tag wrap". The opacity bounds are REQ-PXL-541 ("Range and opacity bounds") and the tint and
 
-    blend composition rule is REQ-ASE-545 ("Tint and blend composition rule"). The row therefore points a test author at the
+    blend composition rule is REQ-PXL-545 ("Tint and blend composition rule"). The row therefore points a test author at the
 
     frame-selection and wrap requirements for the opacity and blend behaviour, which those requirements do not state.'
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Change the row''s cited requirements to REQ-ASE-541 and REQ-ASE-545 in pixel-editor-parity.md (section 4.5). Check every other
+  subsystem: PXL
+  required_resolution: 'Change the row''s cited requirements to REQ-PXL-541 and REQ-PXL-545 in pixel-editor.md (section 4.5). Check every other
 
     matrix row against the requirement title, since this mismatch shows the cited ids were not checked against their statements.'
-  raised_by: review-r3-parity
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'pixel-editor-parity.md section 4.5 onion rows cite REQ-ASE-540, REQ-ASE-541 and REQ-ASE-545. Every cited requirement of
+  resolution_evidence: 'pixel-editor.md section 4.5 onion rows cite REQ-PXL-540, REQ-PXL-541 and REQ-PXL-545. Every cited requirement of
 
     the three matrix files was checked against its registry title in round 4; mismatches corrected: the Export As row now
 
-    cites REQ-ASE-626 (GIF export), REQ-ASE-623 (GIF timing) and REQ-ASE-629 (sequence names) in place of REQ-ASE-627
+    cites REQ-PXL-626 (GIF export), REQ-PXL-623 (GIF timing) and REQ-PXL-629 (sequence names) in place of REQ-PXL-627
 
-    (direction); the Open row adds REQ-ASE-640 (format set); the Open Recent row cites REQ-ASE-802 in place of REQ-
+    (direction); the Open row adds REQ-PXL-640 (format set); the Open Recent row cites REQ-PXL-802 in place of REQ-
 
-    ASE-721; the Files preference row adds REQ-ASE-801 and REQ-ASE-802.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-951
+    PXL-721; the Files preference row adds REQ-PXL-801 and REQ-PXL-802.'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-951
   documents:
-  - traceability/pixel-editor-parity-tools.md
-  - editor/pixel-editor/tools/navigation-picking.md
-  description: 'The row "Trackpad input (silent)" cites REQ-ASE-031, whose statement is "The Primary button uses the foreground colour and the
+  - traceability/pixel-editor-tools.md
+  - editor/pixel/tools/navigation-picking.md
+  description: 'The row "Trackpad input (silent)" cites REQ-PXL-031, whose statement is "The Primary button uses the foreground colour and the
 
     Secondary button uses the background colour for every painting tool" (title "Pointer button selects colour"). No requirement
 
@@ -2184,78 +2184,78 @@
 
     or a removal with a stated reason.'
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Either cite the requirement that defines the trackpad gesture mapping (REQ-ASE-030 or a new one, with an acceptance criterion
+  subsystem: PXL
+  required_resolution: 'Either cite the requirement that defines the trackpad gesture mapping (REQ-PXL-030 or a new one, with an acceptance criterion
 
-    for a two-finger or pen-less gesture), or delete the row and record the reason in pixel-editor-parity-tools.md section 1. Do not
+    for a two-finger or pen-less gesture), or delete the row and record the reason in pixel-editor-tools.md section 1. Do not
 
-    cite REQ-ASE-031 for it.'
-  raised_by: review-r3-parity
+    cite REQ-PXL-031 for it.'
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'traceability/pixel-editor-parity-tools.md section 1: the row "Trackpad input (silent)" is removed. A paragraph after that
+  resolution_evidence: 'traceability/pixel-editor-tools.md section 1: the row "Trackpad input (silent)" is removed. A paragraph after that
 
     table records the reason: the pixel editor pages used as sources do not describe trackpad gestures, and no requirement states
 
-    a trackpad gesture mapping. REQ-ASE-031 is not cited for it.'
-  resolved_by: fix-r3-parity
-  reviewed_by: verify-r3-parity
-- id: DEF-ASE-R3-952
+    a trackpad gesture mapping. REQ-PXL-031 is not cited for it.'
+  resolved_by: fix-r3-classic
+  reviewed_by: verify-r3-classic
+- id: DEF-PXL-R3-952
   documents:
-  - traceability/pixel-editor-parity-tools.md
-  - editor/pixel-editor/tilemaps/tilesets.md
-  description: 'The rows "Tileset Auto, Space+2" and "Tileset Stack, Space+3" cite REQ-ASE-565 ("Tile zero is never written"). The write-mode rules
+  - traceability/pixel-editor-tools.md
+  - editor/pixel/tilemaps/tilesets.md
+  description: 'The rows "Tileset Auto, Space+2" and "Tileset Stack, Space+3" cite REQ-PXL-565 ("Tile zero is never written"). The write-mode rules
 
-    of Manual, Auto and Stack are stated under REQ-ASE-564 ("Write modes produce the rules of §4.2"), which the Manual row already
+    of Manual, Auto and Stack are stated under REQ-PXL-564 ("Write modes produce the rules of §4.2"), which the Manual row already
 
     cites. The Auto and Stack rows should cite the same requirement as the Manual row, or cite both.'
   severity: low
-  subsystem: ASE
-  required_resolution: 'In pixel-editor-parity-tools.md section 5, cite REQ-ASE-564 for the Auto and Stack rows, with REQ-ASE-565 kept only where the
+  subsystem: PXL
+  required_resolution: 'In pixel-editor-tools.md section 5, cite REQ-PXL-564 for the Auto and Stack rows, with REQ-PXL-565 kept only where the
 
     zero-tile rule is the subject of the row.'
-  raised_by: review-r3-parity
+  raised_by: review-r3-classic
   status: resolved
-  resolution_evidence: 'traceability/pixel-editor-parity-tools.md section 5: the rows "Tileset Auto, Space+2" and "Tileset Stack, Space+3" cite
+  resolution_evidence: 'traceability/pixel-editor-tools.md section 5: the rows "Tileset Auto, Space+2" and "Tileset Stack, Space+3" cite
 
-    REQ-ASE-564. REQ-ASE-565 stays on the row "Tileset with tile 0 as the empty tile", where the zero-tile rule is the subject.'
-  resolved_by: fix-r3-parity
-  reviewed_by: verify-r3-parity
-- id: DEF-ASE-R3-953
+    REQ-PXL-564. REQ-PXL-565 stays on the row "Tileset with tile 0 as the empty tile", where the zero-tile rule is the subject.'
+  resolved_by: fix-r3-classic
+  reviewed_by: verify-r3-classic
+- id: DEF-PXL-R3-953
   documents:
-  - traceability/pixel-editor-parity.md
-  - traceability/pixel-editor-parity-tools.md
+  - traceability/pixel-editor.md
+  - traceability/pixel-editor-tools.md
   description: 'The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry (fetched 2026-12-07; the page
 
     gives no description of its behaviour). No Eidovra requirement, command or UI row covers it, so the matrix row is gap G8.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement and commands for the display-only tiled preview of the canvas, stating its scope in the viewport and its
 
     exclusion from every export and from the canonical renderer, with acceptance criteria. If the feature is not wanted, record
 
-    an excluded row with its reason and an ADR number instead. Update gap G8 in pixel-editor-parity.md section 5 and the Tiled Mode row
+    an excluded row with its reason and an ADR number instead. Update gap G8 in pixel-editor.md section 5 and the Tiled Mode row
 
-    in pixel-editor-parity-tools.md section 1.'
-  raised_by: fix-r3-parity
+    in pixel-editor-tools.md section 1.'
+  raised_by: fix-r3-classic
   status: resolved
-  resolution_evidence: 'Same change as DEF-ASE-R3-947: REQ-ASE-809, REQ-ASE-810, cmd:tool.set_tiled_mode, ADR-1152, view.md; gap G8 in
+  resolution_evidence: 'Same change as DEF-PXL-R3-947: REQ-PXL-809, REQ-PXL-810, cmd:tool.set_tiled_mode, ADR-1152, view.md; gap G8 in
 
-    pixel-editor-parity.md section 5 is closed and the Tiled Mode row of pixel-editor-parity-tools.md section 1 cites the
+    pixel-editor.md section 5 is closed and the Tiled Mode row of pixel-editor-tools.md section 1 cites the
 
     requirements.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
-- id: DEF-ASE-R3-954
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
+- id: DEF-PXL-R3-954
   documents:
-  - traceability/pixel-editor-parity.md
-  - editor/pixel-editor/formats/png-gif.md
+  - traceability/pixel-editor.md
+  - editor/pixel/formats/png-gif.md
   description: 'The pixel editor Open page documents loading a numbered image series as one animation: the first file of the series
 
     (frame0.png through frameN.png) is opened from File > Open, and answering Yes to the load-sequence confirmation loads the
 
-    series. No Eidovra requirement or command covers it, and REQ-ASE-600 and REQ-ASE-619 do not cover numbered series.'
+    series. No Eidovra requirement or command covers it, and REQ-PXL-600 and REQ-PXL-619 do not cover numbered series.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add a requirement and command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one
 
     sprite with one frame per file. State the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI
@@ -2263,17 +2263,17 @@
     surface, and acceptance criteria for the frame count and order. The pixel editor page does not state the naming rule, so the
 
     requirement must decide it.'
-  raised_by: fix-r3-parity
+  raised_by: fix-r3-classic
   status: resolved
-  resolution_evidence: 'Same change as DEF-ASE-R3-948. The naming rule the pixel editor page does not state is decided in sequence-cli.md section
+  resolution_evidence: 'Same change as DEF-PXL-R3-948. The naming rule the pixel editor page does not state is decided in sequence-cli.md section
 
     2 (trailing digit run, zero-padded or plain form of the picked name, ascending, no gap bridged, series from the picked
 
-    file) and recorded in ADR-1154; the confirmation is a UI surface (section 4); acceptance criteria AC-ASE-817.1, AC-
+    file) and recorded in ADR-1154; the confirmation is a UI surface (section 4); acceptance criteria AC-PXL-817.1, AC-
 
-    ASE-818.1, AC-ASE-818.2 and AC-ASE-819.1 check frame count and order.'
-  resolved_by: conv-r4-parity
-  reviewed_by: confirm-r4-parity
+    PXL-818.1, AC-PXL-818.2 and AC-PXL-819.1 check frame count and order.'
+  resolved_by: conv-r4-classic
+  reviewed_by: confirm-r4-classic
 - id: DEF-ARCH-R3-540
   documents:
   - spec/architecture/state-model.md
@@ -2534,23 +2534,23 @@
     and AC-EXP-048.5 checks the order.'
   resolved_by: conv-r5-exp
   reviewed_by: confirm-r5-exp
-- id: DEF-ASE-R3-520
+- id: DEF-PXL-R3-520
   documents:
-  - editor/pixel-editor/tools/navigation-picking.md
+  - editor/pixel/tools/navigation-picking.md
   - platforms/types.md
   description: navigation-picking.md section 4 names pointer phases Press, Drag and Release for the eyedropper, and section 4 of the same file consumes phase from PointerSample. PLAT's PointerPhase (platforms/types.md
-    section 5) is Down, Move, Up and Cancel. The mapping of the four PLAT phases to the ASE tool behaviour, and the behaviour on Cancel (no colour assigned, last colour kept), are not stated.
+    section 5) is Down, Move, Up and Cancel. The mapping of the four PLAT phases to the PXL tool behaviour, and the behaviour on Cancel (no colour assigned, last colour kept), are not stated.
   severity: medium
-  subsystem: ASE
-  required_resolution: State in editor/pixel-editor/tools/navigation-picking.md section 4 the mapping Down to Press, Move to Drag, Up to Release, and Cancel to the defined behaviour, and cite platforms/types.md
+  subsystem: PXL
+  required_resolution: State in editor/pixel/tools/navigation-picking.md section 4 the mapping Down to Press, Move to Drag, Up to Release, and Cancel to the defined behaviour, and cite platforms/types.md
     section 5 PointerPhase by name.
   raised_by: conv-r3-plat
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/tools/navigation-picking.md section 2 (Eyedropper): new ''Phase mapping'' item naming platforms/types.md section 5 PointerPhase: Down is Press, Move is Drag, Up is
+  resolution_evidence: 'editor/pixel/tools/navigation-picking.md section 2 (Eyedropper): new ''Phase mapping'' item naming platforms/types.md section 5 PointerPhase: Down is Press, Move is Drag, Up is
     Release, and Cancel ends the gesture with no colour assigned; the colour assigned last is kept, as after a Release. Section 2 items Press, Drag and Release are relabelled with their phase. Section 4
     rule 9 already names Down, Move, Up and Cancel for strokes.'
-  resolved_by: conv-r4-ase-a
-  reviewed_by: confirm-r4-ase-a
+  resolved_by: conv-r4-pxl-a
+  reviewed_by: confirm-r4-pxl-a
 - id: DEF-SCN-R3-800
   documents:
   - reference-scenarios/
@@ -2592,10 +2592,10 @@
     in exactly one package, plus REQ-IMPL-001 in WP-49), gate ordering (no violation of AC-IMPL-001.2, no cycle) and the gate tests (all defined) were checked and are sound. Still missing: either the packages
     name the AC identifiers of each requirement, or PRD amends AC-PRD-116.1 and the rule is recorded as the binding reading of brief section 22 (closing DEF-PRD-R4-885).] [R5: Reopened by confirm-r5-impl.
     The PRD side is closed: DEF-PRD-R4-885 is resolved and AC-PRD-116.1 states the requirement-implies-criteria rule, so the rule is binding. The completeness claim that rests on it does not hold in the
-    current spec. (1) Single owner: 22 REQs defined in the source headings have no Requirements field: REQ-ARCH-129, REQ-ART-035, REQ-ASE-262, REQ-AUTO-016, REQ-EXP-070, REQ-EXP-071, REQ-GRM-569, REQ-PER-120
+    current spec. (1) Single owner: 22 REQs defined in the source headings have no Requirements field: REQ-ARCH-129, REQ-ART-035, REQ-PXL-262, REQ-AUTO-016, REQ-EXP-070, REQ-EXP-071, REQ-GRM-569, REQ-PER-120
     to REQ-PER-123, REQ-SYN-040, REQ-UI-097, REQ-UI-142 to REQ-UI-145, REQ-UI-460 to REQ-UI-463, REQ-UI-520 (each is added this round by its area; traceability/registry.json predates them, so the check
     reads the headings). (2) AC-IMPL-001.1 is violated by seven verifying tests missing from the owning Completion gate: TEST-UI-133 and TEST-UI-128 (WP-29, for REQ-UI-013, REQ-UI-015 and REQ-UI-050), TEST-UI-754
-    (WP-35, REQ-UI-756), TEST-PER-116 (WP-38, REQ-PER-118), TEST-PERF-008 (WP-47, REQ-PERF-054), TEST-ANI-050 (WP-21, REQ-ASE-531). The resolution''s statement ''no verifying test missing from a gate''
+    (WP-35, REQ-UI-756), TEST-PER-116 (WP-38, REQ-PER-118), TEST-PERF-008 (WP-47, REQ-PERF-054), TEST-ANI-050 (WP-21, REQ-PXL-531). The resolution''s statement ''no verifying test missing from a gate''
     is therefore not true. Still missing: add the 22 REQs to exactly one Requirements field, add the six tests to the named gates, and re-run the registry check with the regenerated registry.] [R6: Reopened
     by confirm-r6-impl. (1) Single owner fails: REQ-UI-146 (frontend/application-shell/panel-registry.md, section 1.6, terrain panel) and REQ-UI-147 (frontend/application-shell/window-and-chrome.md, start-up
     probes) are defined in the spec but appear in no work package Requirements field; the resolution''s check missed them. Their verifying tests TEST-UI-135 (AC-UI-146.1) and TEST-UI-136 (AC-UI-147.1) are
@@ -2662,27 +2662,27 @@
     tolerance is removed. AC-PRD-124.1 adds equal canonical render bytes (REQ-REN-012) on native and wasm32. REQ-REN-072 is added to Realised by.'
   resolved_by: fix-r3-prd
   reviewed_by: verify-r3-prd
-- id: DEF-ASE-R3-867
+- id: DEF-PXL-R3-867
   documents:
-  - editor/pixel-editor/parity/part-a.md
-  - editor/pixel-editor/baseline.md
-  - requirements/product-pixel-editor-editing.md
+  - editor/pixel/classic/part-a.md
+  - editor/pixel/baseline.md
+  - requirements/product-pixel-editing.md
   description: The pixel editor Drawing documentation page (https://www.pixel-editor.org/docs/drawing/) lists Tiled Mode as a drawing helper alongside Symmetry and the Preview Window. Part A of the parity matrix
     has rows for Symmetry and drawing preview but no row for Tiled Mode, and no requirement or refusal names it. The matrix therefore has an unmapped option, which breaks REQ-PRD-031 and AC-PRD-031.1, and
     Tiled Mode appears in no spec file.
   severity: high
-  subsystem: ASE
-  required_resolution: 'Add a parity row for Tiled Mode to parity/part-a.md with its pixel editor source (the Drawing page, S2) and either a specified REQ-ASE identifier with its cmd or qry, or a deliberate-difference
-    status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there. [R4: Reopened. Part A''s parity row, REQ-ASE-053, AC-ASE-053.1, ADR-0489 and baseline S2 are in
-    place. traceability/pixel-editor-parity.md (row G8, line 254) and traceability/pixel-editor-parity-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts
-    the part A matrix. Update both aggregate matrices to cite REQ-ASE-053 and ADR-0489, or raise that for their owner.]'
+  subsystem: PXL
+  required_resolution: 'Add a parity row for Tiled Mode to classic/part-a.md with its pixel editor source (the Drawing page, S2) and either a specified REQ-PXL identifier with its cmd or qry, or a deliberate-difference
+    status with an ADR. Record the baseline source row in baseline.md section 2 if it is not already there. [R4: Reopened. Part A''s parity row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in
+    place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts
+    the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner.]'
   raised_by: review-r3-prd
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/parity/part-a.md: the Tiled Mode row of section 2, REQ-ASE-053 and AC-ASE-053.1 now cite REQ-ASE-809, REQ-ASE-810 (parity-gaps/view.md, cmd:tool.set_tiled_mode, qry:tool.tiled_mode),
-    ADR-0489 and ADR-1152 and no longer claim that no command exists. The aggregate matrices traceability/pixel-editor-parity.md (row G8) and traceability/pixel-editor-parity-tools.md (line 40) now map Tiled Mode
-    to REQ-ASE-809 and REQ-ASE-810, so the unmapped gap recorded in R4 is gone. baseline.md S2 already lists Tiled Mode.'
-  resolved_by: conv-r5-ase-a
-  reviewed_by: confirm-r5-ase-a
+  resolution_evidence: 'editor/pixel/classic/part-a.md: the Tiled Mode row of section 2, REQ-PXL-053 and AC-PXL-053.1 now cite REQ-PXL-809, REQ-PXL-810 (classic-gaps/view.md, cmd:tool.set_tiled_mode, qry:tool.tiled_mode),
+    ADR-0489 and ADR-1152 and no longer claim that no command exists. The aggregate matrices traceability/pixel-editor.md (row G8) and traceability/pixel-editor-tools.md (line 40) now map Tiled Mode
+    to REQ-PXL-809 and REQ-PXL-810, so the unmapped gap recorded in R4 is gone. baseline.md S2 already lists Tiled Mode.'
+  resolved_by: conv-r5-pxl-a
+  reviewed_by: confirm-r5-pxl-a
 - id: DEF-PRD-R3-862
   documents:
   - requirements/product-rig-physics-anim.md
@@ -2706,16 +2706,16 @@
 - id: DEF-PRD-R3-863
   documents:
   - requirements/product-synthesis-render.md
-  - requirements/product-pixel-editor-editing.md
-  description: REQ-PRD-122 (traditional pixel art scenario) requires creating a sprite using palettes, but its Realised by field lists no palette realiser. Palette editing (ASE-240) and palette types (RAS-013,
+  - requirements/product-pixel-editing.md
+  description: REQ-PRD-122 (traditional pixel art scenario) requires creating a sprite using palettes, but its Realised by field lists no palette realiser. Palette editing (PXL-240) and palette types (RAS-013,
     RAS-021) are missing. The pixel art scenario therefore has a step with no realiser, and the same gap affects AC-PRD-122.1.
   severity: medium
   subsystem: PRD
-  required_resolution: Add the palette area requirements (for example ASE-240 and RAS-013) to the Realised by field of REQ-PRD-122, and check that each scenario step named in the statement (brushes, selections,
+  required_resolution: Add the palette area requirements (for example PXL-240 and RAS-013) to the Realised by field of REQ-PRD-122, and check that each scenario step named in the statement (brushes, selections,
     palettes, layers, frame animation, onion skinning, sprite sheet export) maps to a listed realiser.
   raised_by: review-r3-prd
   status: resolved
-  resolution_evidence: 'Changed spec/requirements/product-platform-quality.md REQ-PRD-122 Realised by: adds REQ-ASE-243, REQ-ASE-415, REQ-ASE-540, REQ-RAS-020, REQ-RAS-021 and REQ-RAS-022 (palette operations,
+  resolution_evidence: 'Changed spec/requirements/product-platform-quality.md REQ-PRD-122 Realised by: adds REQ-PXL-243, REQ-PXL-415, REQ-PXL-540, REQ-RAS-020, REQ-RAS-021 and REQ-RAS-022 (palette operations,
     layers and onion settings). AC-PRD-122.1 adds the palette-index check of REQ-RAS-021. Each scenario step named in the statement now maps to a listed realiser.'
   resolved_by: fix-r3-prd
   reviewed_by: verify-r3-prd
@@ -2740,7 +2740,7 @@
   - requirements/product.md
   - requirements/product-foundations.md
   - requirements/product-synthesis-render.md
-  - requirements/product-pixel-editor-editing.md
+  - requirements/product-pixel-editing.md
   - requirements/product-rig-physics-anim.md
   - requirements/product-environment-frontend.md
   - requirements/product-surfaces-export.md
@@ -2754,7 +2754,7 @@
     files with tools/specval.py --check.
   raised_by: review-r3-prd
   status: resolved
-  resolution_evidence: 'Rewrote every Realised by token and every cited area identifier to the REQ- AC- TEST- form in spec/requirements/product.md, product-foundations.md, product-synthesis-render.md, product-pixel-editor-editing.md,
+  resolution_evidence: 'Rewrote every Realised by token and every cited area identifier to the REQ- AC- TEST- form in spec/requirements/product.md, product-foundations.md, product-synthesis-render.md, product-pixel-editing.md,
     product-rig-physics-anim.md, product-environment-frontend.md, product-surfaces-export.md and product-platform-quality.md. Checked: python tools/specval.py --check --area PRD reports 0 errors, and no
     reported error names a requirements file.'
   resolved_by: fix-r3-prd
@@ -3120,14 +3120,14 @@
   - reference-scenarios/SCN-01-creature-synthesis.md
   - reference-scenarios/SCN-01-creature-synthesis-2.md
   - rendering/camera.md
-  - editor/pixel-editor/_interfaces.md
+  - editor/pixel/_interfaces.md
   description: No step creates the sprite that a RenderBinding must reference (RenderBinding.sprite in camera.md section 5); err:render.sprite_not_found is in the owner's error list but the scenario never
     reaches it. Step 27 asks for 8 frames at 125000 µs spacing. FrameRange is an inclusive range of sprite frame indices (type:FrameRange). Each frame's time is the frame's start time in the sprite timeline,
     and the animation enters through RenderSource::Asset { clip, time }. No field expresses a time spacing, the sprite frames with durations for 125 ms steps are never created, and the scenario does not
     say how the playhead set by anim.seek reaches the render.
   severity: high
   subsystem: REN
-  required_resolution: Add steps before step 11 that create the sprite and its frames (using the ASE sprite and frame commands with their identifiers and durations). State the walk binding as a frame range
+  required_resolution: Add steps before step 11 that create the sprite and its frames (using the PXL sprite and frame commands with their identifiers and durations). State the walk binding as a frame range
     over those frames, each frame carrying its RenderSource::Asset clip and time value, or name the owner rule that maps frame start time to clip time. Remove the statement that anim.seek feeds the render
     unless REN defines that link.
   raised_by: review-r3-scn-01
@@ -4125,10 +4125,10 @@
   raised_by: write-r3-scn-03
   status: resolved
   resolution_evidence: 'New rendering/camera.md section 5.4 (sprite contract, both source kinds): (1) the sprite canvas width and height equal Camera.view_width and view_height, else err:render.invalid_view
-    reason sprite_size; (2) the sprite has every frame of frame_range, else err:render.invalid_view reason frames_missing; (3) the sprite holds at least one ASE image layer with the derived flag (REQ-ASE-213),
+    reason sprite_size; (2) the sprite has every frame of frame_range, else err:render.invalid_view reason frames_missing; (3) the sprite holds at least one PXL image layer with the derived flag (REQ-PXL-213),
     else err:render.sprite_layer_missing. A scene render writes to the sprite exactly as an asset render. Matching AC-REN-053.2 added to camera.md section 7 (four refusal and acceptance cases for each source
     kind). New error row err:render.sprite_layer_missing in rendering/commands.md section 4, and cmd:render.binding_create errors list it. RenderBindingValue comment in commands.md section 1 cites section
-    5.4. The derived-flag creation is ASE''s: DEF-ASE-R4-421.'
+    5.4. The derived-flag creation is PXL''s: DEF-PXL-R4-421.'
   resolved_by: conv-r4-ren
   reviewed_by: confirm-r4-ren
 - id: DEF-ENV-R3-848
@@ -4281,7 +4281,7 @@
 - id: DEF-RAS-R3-860
   documents:
   - raster/palette.md
-  - editor/pixel-editor/structure/sprite.md
+  - editor/pixel/structure/sprite.md
   description: 'SCN-04 step 3 creates an Indexed sprite with transparent index 0, whose palette is ''the RAS default palette for the colour mode''. raster/palette.md does not define that default palette:
     no entry count, no entry colours, no statement that index 0 is the transparent entry for the chosen transparent index, and no statement whether palette.resize keeps the transparent entry when it shrinks
     the palette to four entries (step 5). An implementer must choose these values, so the scenario cannot be replayed to a fixed result.'
@@ -4296,17 +4296,17 @@
     flag; ColorMode::Indexed carries the transparent index. Section 8.8 states that cmd:palette.resize with new_len 4 keeps index 0 (identity on 0..4, None on 4..16) and that with transparent index 5 it
     returns palette.entry_is_transparent. palette.md section 6.2 names default_palette in the limits list. raster/palette-criteria.md AC-RAS-020.4 (default values, exhaustive, exact) and AC-RAS-021.9 (resize
     of the default, unit, exact). raster/testing.md TEST-RAS-028 verifies AC-RAS-020.4 and TEST-RAS-029 verifies AC-RAS-021.9. raster/_interfaces.md Provides row default_palette(mode) to palette.md section
-    8.8. SCN-04 steps 3 and 5 now replay to fixed values. editor/pixel-editor/structure/sprite.md section 2 cites raster/palette.md for the default and is not changed.'
+    8.8. SCN-04 steps 3 and 5 now replay to fixed values. editor/pixel/structure/sprite.md section 2 cites raster/palette.md for the default and is not changed.'
   resolved_by: conv-r4-ras
   reviewed_by: confirm-r4-ras
-- id: DEF-ASE-R3-861
+- id: DEF-PXL-R3-861
   documents:
-  - editor/pixel-editor/sheets/index.md
+  - editor/pixel/sheets/index.md
   description: 'SheetExportRequest (cmd:sheet.export) carries base_name: SmolStr in its payload, but no rule in sheets/index.md or in its requirements uses it. The file names written for the PNG and the
     JSON are therefore not derived from any stated input: §6 filename tokens use the document title, and the base name is never read. SCN-04 step 36 names base_name traditional_pixel_art and the golden
     file names depend on the rule.'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Define how base_name forms the PNG and JSON file names of a sheet, including the split case with one sheet per output, or remove base_name from the payload and state that filename_pattern
     alone names the files. Add an acceptance criterion with the exact file names for the default options.
   raised_by: write-r3-scn-04
@@ -4319,11 +4319,11 @@
 
     and section 2.1 SheetOutput.png_name refer to it, and section 2.8 names {cell} for Grid. sheets/index.md section 6 adds
 
-    the {cell} token. sheets/requirements.md AC-ASE-667.3 (new, under REQ-ASE-667, TEST-ASE-667 verifies it) gives the exact
+    the {cell} token. sheets/requirements.md AC-PXL-667.3 (new, under REQ-PXL-667, TEST-PXL-667 verifies it) gives the exact
 
     file names for the default options, a Tags split and an unsaved document.'
-  resolved_by: conv-r4-ase-d
-  reviewed_by: confirm-r4-ase-d
+  resolved_by: conv-r4-pxl-d
+  reviewed_by: confirm-r4-pxl-d
 - id: DEF-ARCH-R3-862
   documents:
   - architecture/contracts.md
@@ -4343,13 +4343,13 @@
 - id: DEF-SCN-R3-924
   documents:
   - reference-scenarios/SCN-04-traditional-pixel-art.md
-  - editor/pixel-editor/timeline/playback.md
+  - editor/pixel/timeline/playback.md
   - architecture/state-model.md
   description: Step 29 sends cmd:frame.seek before any playback has started (playback starts at step 31). The payload is { document, frame } and the sprite is 'the document's stored SpritePlayback.sprite'.
     No spec rule says when a SpritePlayback record is created (playback.md §2 defines the type only; state-model.md says one record per open document but not its initial value). The step therefore has no
     defined sprite, initial state or result, and frame.seek sets state to Paused, which step 29 does not state.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Define the initial SpritePlayback of a document (created when the document is opened or when its first sprite is created, with its scope, state, origin and paused offset), or state
     that frame.seek is refused with a named code before any playback record exists. Then state the effect on the record in step 29 (state Paused, paused_offset_ms of frame 2) in the scenario.
   raised_by: review-r3-scn-04
@@ -4361,7 +4361,7 @@
 - id: DEF-SCN-R3-925
   documents:
   - reference-scenarios/SCN-04-traditional-pixel-art.md
-  - editor/pixel-editor/timeline/playback.md
+  - editor/pixel/timeline/playback.md
   description: 'Step 32 passes ''the stored SpritePlayback of step 31'' as the playback parameter of qry:frame.playback_at, which takes a SpritePlayback value (playback.md Parameters: { sprite, playback:
     SpritePlayback, now }). The scenario gives no value. The record after step 31 is not written out: state Playing, scope Whole, once false, origin 1796601600000 and paused_offset_ms 0.'
   severity: medium
@@ -4376,7 +4376,7 @@
 - id: DEF-SCN-R3-926
   documents:
   - reference-scenarios/SCN-04-traditional-pixel-art.md
-  - editor/pixel-editor/sheets/index.md
+  - editor/pixel/sheets/index.md
   - export/compile-pipeline.md
   - platforms/types.md
   description: 'Step 36 is not executable as written. sheet.export is said to call cmd:export.compile, whose payload is { profile: Id<ExportProfile>, include_unaccepted } and cmd:export.write, whose payload
@@ -4384,7 +4384,7 @@
     creates a profile. The destination folder is never chosen: no FilePickRequest::PickDirectory effect and no FileToken appear, though the expected result says ''the chosen folder'' and precondition 5
     says the folder is ''named by the actor''.'
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Define in sheets/index.md how cmd:sheet.export obtains its profile (a transient ExportProfile with an Atlas target, its id allocation, and whether it is stored) and how it obtains
     ExportDestination::Directory (the PickDirectory request and the FileToken). In SCN-04 add the folder pick step with its Effect::PickFile(FilePickRequest::PickDirectory) and the resulting FileToken,
     and align precondition 5 with it.
@@ -4452,9 +4452,9 @@
   documents:
   - reference-scenarios/SCN-04-traditional-pixel-art.md
   - data-model/operations.md
-  - editor/pixel-editor/selection/commands.md
+  - editor/pixel/selection/commands.md
   - raster/palette.md
-  - editor/pixel-editor/structure/tags.md
+  - editor/pixel/structure/tags.md
   description: 'Several query rows are not written with their Parameters. qry:validate.document (step 37) is sent with { document } only, but its Parameters are ValidateQuery::Document (project, document).
     qry:mask.get (steps 14 and 16) is written ''for the sprite'' with no document, though its Parameters are { document, sprite }. qry:palette.usage (steps 13, 15 and AC-SCN-402.2) is written ''for the
     sprite'' with no target, though its Parameters are { target: PaletteTarget }, so it needs {"Sprite": id}. qry:tag.get (step 30) takes a tag identifier, but the fixed-identifier table gives no tag identifier
@@ -4472,7 +4472,7 @@
 - id: DEF-SCN-R3-931
   documents:
   - reference-scenarios/SCN-04-traditional-pixel-art-2.md
-  - editor/pixel-editor/selection/commands.md
+  - editor/pixel/selection/commands.md
   description: 'AC-SCN-402.1 and step 14 say qry:mask.get ''reports an area of 64 pixels'', and AC-SCN-402.4 says ''an area of 0 pixels''. MaskInfo has no area field: it has bounds (Option<RasterRect>),
     pixel_count (u64) and previous_available. The criterion names a field that does not exist, so the check cannot be written as stated.'
   severity: medium
@@ -4509,7 +4509,7 @@
 - id: DEF-SCN-R3-933
   documents:
   - reference-scenarios/SCN-04-traditional-pixel-art.md
-  - editor/pixel-editor/structure/types.md
+  - editor/pixel/structure/types.md
   description: 'The layer creation payload of step 17 gives flags as { visible: true, locked: false }, but LayerFlags has seven fields (visible, locked, background, reference, prefer_linked_cels, continuous,
     collapsed). The other flags are omitted without a stated default in the step.'
   severity: low
@@ -4526,7 +4526,7 @@
   documents:
   - reference-scenarios/SCN-04-traditional-pixel-art-2.md
   description: Traceability rows do not match the steps they cite. Steps 9 and 19 cite AC 401.4, which concerns the shading stroke of step 20. Steps 8 and 12 cite REQ-SCN-401, which has no criterion for
-    colour selection. AC-SCN-404.1 cites REQ-ASE-446, which bounds frame durations, but the criterion checks the frame count of 2 as well. The step 36 row omits cmd:export.compile and cmd:export.write,
+    colour selection. AC-SCN-404.1 cites REQ-PXL-446, which bounds frame durations, but the criterion checks the frame count of 2 as well. The step 36 row omits cmd:export.compile and cmd:export.write,
     which the step calls.
   severity: low
   subsystem: SCN
@@ -4994,7 +4994,7 @@
     it needs.
   severity: medium
   subsystem: IMPL
-  required_resolution: Name TEST-SCN-601 to TEST-SCN-612 in the completion gates of the work packages that deliver their subsystems (PER, PLAT, ASE and the conformance harness), with each test's owner package,
+  required_resolution: Name TEST-SCN-601 to TEST-SCN-612 in the completion gates of the work packages that deliver their subsystems (PER, PLAT, PXL and the conformance harness), with each test's owner package,
     and cite the AC-SCN identifiers in the same entries.
   raised_by: review-r3-scn-06
   status: resolved
@@ -5046,11 +5046,11 @@
 - id: DEF-SCN-R3-953
   documents:
   - reference-scenarios/SCN-06-cross-platform.md
-  - editor/pixel-editor/formats/types.md
+  - editor/pixel/formats/types.md
   description: The export options of step 9 cannot be fully written from the owner's text. The step says every ExportOptions field not given takes its default of formats/types.md section 2. That section
     states defaults for most fields, but gives none for filename_pattern, which is a SmolStr with no Option, so the payload cannot be completed for PNG output.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'State the default of filename_pattern in formats/types.md section 2 (for example the empty pattern, if it means a single file, or the default pattern of png-gif.md section 6.4),
     and state for each other field whether the default is the value written in its type comment. [R4: Still missing: formats/types.md section 2 now fixes the default of filename_pattern as {title}, but
     sheets/index.md section 4.4 gives the default of sheet frame entries as {title} {frame}, and sheets/index.md line 56 gives {title} for SpriteSheetOptions.filename_pattern. The appended-token rule of
@@ -5071,8 +5071,8 @@
     {title} {frame} by that rule; the SpriteSheetOptions comment (line 56) already said {title}. Default entries are unique, so
 
     err:sheet.filename_conflict is raised only by a user pattern that repeats a name.'
-  resolved_by: conv-r5-ase-d
-  reviewed_by: confirm-r5-ase-d
+  resolved_by: conv-r5-pxl-d
+  reviewed_by: confirm-r5-pxl-d
 - id: DEF-PER-R3-580
   documents:
   - spec/persistence/store-api.md
@@ -5485,16 +5485,16 @@
 - id: DEF-UI-R3-624
   documents:
   - frontend/viewport/_interfaces.md
-  description: CI-UI-06 and CI-UI-07 ask ASE to rename PointerSample and InputDevice. ASE now uses StrokeSample and PLAT's PointerKind (rulings-r1 R5.5), and the active tool is ToolState.active (editor/pixel-editor/colour.md
+  description: CI-UI-06 and CI-UI-07 ask PXL to rename PointerSample and InputDevice. PXL now uses StrokeSample and PLAT's PointerKind (rulings-r1 R5.5), and the active tool is ToolState.active (editor/pixel/colour.md
     section 3). The viewport's _interfaces.md still lists both as open.
   severity: medium
   subsystem: UI
-  required_resolution: Close CI-UI-06 and CI-UI-07, citing editor/pixel-editor/tools/navigation-picking.md section 4 and StrokeSample, and state that the active tool is ToolState.active.
+  required_resolution: Close CI-UI-06 and CI-UI-07, citing editor/pixel/tools/navigation-picking.md section 4 and StrokeSample, and state that the active tool is ToolState.active.
   raised_by: conv-r3-ui-shell
   status: resolved
-  resolution_evidence: 'viewport/_interfaces.md CI-UI-06 and CI-UI-07 are closed, citing editor/pixel-editor/tools/navigation-picking.md section 4,
+  resolution_evidence: 'viewport/_interfaces.md CI-UI-06 and CI-UI-07 are closed, citing editor/pixel/tools/navigation-picking.md section 4,
 
-    StrokeSample, PLAT''s PointerKind (rulings-r1 R5.5), and ToolState.active (editor/pixel-editor/colour.md section 3).'
+    StrokeSample, PLAT''s PointerKind (rulings-r1 R5.5), and ToolState.active (editor/pixel/colour.md section 3).'
   resolved_by: conv-r4-ui-viewport
   reviewed_by: confirm-r4-ui-viewport
 - id: DEF-UI-R3-625
@@ -5531,15 +5531,15 @@
     (c) export/compile-pipeline.md cmd:export.write Errors lists err:permission.path_refused and the Effects bullet states the SEC filesystem scope check (ruling R7.3).'
   resolved_by: conv-r4-exp
   reviewed_by: confirm-r4-exp
-- id: DEF-ASE-R3-627
+- id: DEF-PXL-R3-627
   documents:
-  - editor/pixel-editor/structure/_interfaces.md
+  - editor/pixel/structure/_interfaces.md
   description: Line 58 states that UI has not defined ui:menu.cel.link, ui:menu.cel.unlink, ui:menu.cel.new_cel, ui:menu.cel.clear, ui:menu.slice.new_key, ui:menu.slice.delete_key, ui:menu.slice.delete,
     ui:menu.tileset.remove_unused, ui:menu.view.grid_settings, ui:menu.view.grid_reset, ui:menu.view.clear_guides, ui:tool.slice and ui:tool.tile_draw (DEF-UI-R2-431, DEF-UI-R2-432). These are now defined
     in the shell's menu files (application-shell/_interfaces.md section 4), so the line is false.
   severity: medium
-  subsystem: ASE
-  required_resolution: 'Correct line 58 to cite application-shell/_interfaces.md section 4 and the menu and tool rows. The Surfaces fields of the ASE files stay as they are. [R4: Not closed: the Consumes
+  subsystem: PXL
+  required_resolution: 'Correct line 58 to cite application-shell/_interfaces.md section 4 and the menu and tool rows. The Surfaces fields of the PXL files stay as they are. [R4: Not closed: the Consumes
     row of structure/_interfaces.md is corrected, but Contract issue 8 in the same file still says ui:panel.preview, ui:tool.slice, ui:tool.tile_draw and the cel, slice, tileset, grid and guide items are
     absent from the menu tables, and timeline/playback.md section 10 still says ui:panel.preview is to be defined by UI. The rows exist (menus-sprite-generate-geometry-rig.md lines 32 to 39, menus-file-edit-view-image-layer-select.md
     lines 98 to 100, menus-tools-window-settings-help.md lines 36 to 37, panel-registry.md lines 51 and 104). Restate Contract issue 8 and the playback sentence to match.]'
@@ -5547,8 +5547,8 @@
   status: resolved
   resolution_evidence: structure/_interfaces.md Contract issue 8 restated as resolved and cites panel-registry.md section 1 and 1.3, menus-sprite-generate-geometry-rig.md, menus-file-edit-view-image-layer-select.md
     and menus-tools-window-settings-help.md. timeline/playback.md section 10 now says ui:panel.preview is defined in frontend/application-shell/panel-registry.md section 1.
-  resolved_by: conv-r5-ase-c
-  reviewed_by: confirm-r5-ase-c
+  resolved_by: conv-r5-pxl-c
+  reviewed_by: confirm-r5-pxl-c
 - id: DEF-SEC-R3-628
   documents:
   - security/permission-commands.md
@@ -5898,7 +5898,7 @@
   - security/untrusted-input.md
   - verification/fuzzing.md
   - decisions/ADR-1113.md
-  description: SEC section 4 of untrusted-input.md names 17 harnesses. Its list is not the target list of fuzzing.md section 2, which has 29 targets. The six format readers of editor/pixel-editor/formats (fuzz_bmp_decode,
+  description: SEC section 4 of untrusted-input.md names 17 harnesses. Its list is not the target list of fuzzing.md section 2, which has 29 targets. The six format readers of editor/pixel/formats (fuzz_bmp_decode,
     fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode, fuzz_fli_decode) and the six function and text targets (fuzz_mcp_frame, fuzz_canonical_decode, fuzz_id_text, fuzz_cli_args, fuzz_replay_log,
     fuzz_transaction_sequence) are not named in SEC section 4, and SEC's fixed count of 17 is text that ADR-1113 removes from the criteria. The R1 confirm of DEF-VER-R1-803 still applies to SEC.
   severity: high

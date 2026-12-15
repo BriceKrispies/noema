@@ -2,26 +2,26 @@
   status: resolved
   resolution_evidence: >-
     cmd:bake.raster_detach mechanism stated in editor/non-destructive/bake.md section 6.2: one command, one handler, one undo
-    step, two pure ASE functions called inside the transition (ADR-0520 as amended by ADR-0521; transition.md section 2.2 owner
-    functions; ADR-0101 forbids nesting). The call forms are the ASE signatures of editor/pixel-editor/structure/pure-functions.md
+    step, two pure PXL functions called inside the transition (ADR-0520 as amended by ADR-0521; transition.md section 2.2 owner
+    functions; ADR-0101 forbids nesting). The call forms are the PXL signatures of editor/pixel/structure/pure-functions.md
     sections 3 and 4 (replica argument; frame_id is Id<Frame> at the binding frame index of Sprite.frame_order; origin is
     ViewSpec.origin). The validations of each function, the codes that the handler's own steps make impossible (layer.not_found,
     cel.wrong_layer_kind, layer.locked, cel.exists, frame.not_found, raster.mode_mismatch) with their reasons, and the id
     allocation are stated in bake.md section 6.2. The Errors line of cmd:bake.raster_detach in bake.md section 6 lists all fourteen
-    codes of type:AseError returned unchanged, plus the gate codes. Decision recorded in the new ADR-0521
-    (decisions/ADR-0521.md). ASE-3 row of editor/non-destructive/_interfaces.md states the same forms.
+    codes of type:PxlError returned unchanged, plus the gate codes. Decision recorded in the new ADR-0521
+    (decisions/ADR-0521.md). PXL-3 row of editor/non-destructive/_interfaces.md states the same forms.
   resolved_by: conv-r9-edit
   reviewed_by: confirm-r9-edit
 - id: DEF-EDIT-R8-480
   status: resolved
   resolution_evidence: >-
-    editor/non-destructive/bake.md section 6 (cmd:bake.raster_detach, Errors line) lists every code of editor/pixel-editor/structure/pure-functions.md
+    editor/non-destructive/bake.md section 6 (cmd:bake.raster_detach, Errors line) lists every code of editor/pixel/structure/pure-functions.md
     sections 3 and 4 as returned unchanged: err:sprite.not_found, err:layer.not_found, err:frame.not_found, err:layer.invalid_name,
     err:layer.limit_exceeded, err:layer.locked, err:cel.exists, err:cel.wrong_layer_kind, err:cel.invalid_size,
     err:cel.invalid_position, err:cel.limit_exceeded, err:sprite.pixel_budget_exceeded, err:raster.mode_mismatch and
     err:validate.id_exhausted. bake.md section 6.2 passes replica as the second argument of sprite_add_raster_layer and
-    sprite_write_cel, matching the ASE definition. The ASE-3 row of editor/non-destructive/_interfaces.md uses the same signatures
-    and names the fourteen AseError codes. ADR-0521 records the amendment of ADR-0520 (decisions/ADR-0521.md).
+    sprite_write_cel, matching the PXL definition. The PXL-3 row of editor/non-destructive/_interfaces.md uses the same signatures
+    and names the fourteen PxlError codes. ADR-0521 records the amendment of ADR-0520 (decisions/ADR-0521.md).
   resolved_by: conv-r9-edit
   reviewed_by: confirm-r9-edit
 - id: DEF-EDIT-R8-693

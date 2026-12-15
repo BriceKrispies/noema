@@ -41,26 +41,26 @@ pub enum Command {
     Variation(VariationCommand),      // variation.*                      SYN
     Geometry(GeometryCommand),        // geometry.*                       GEO
     Palette(PaletteCommand),          // palette.*                        RAS
-    Sprite(SpriteCommand),            // sprite.*                         ASE
-    Frame(FrameCommand),              // frame.*                          ASE
-    Layer(LayerCommand),              // layer.*                          ASE
-    Cel(CelCommand),                  // cel.*                            ASE
-    Tag(TagCommand),                  // tag.*                            ASE
-    Slice(SliceCommand),              // slice.*                          ASE
-    Tileset(TilesetCommand),          // tileset.*                        ASE
-    Tilemap(TilemapCommand),          // tilemap.*                        ASE
-    Mask(MaskCommand),                // mask.*                           ASE
-    Draw(DrawCommand),                // draw.*                           ASE
-    Brush(BrushCommand),              // brush.*                          ASE
-    Transform(TransformCommand),      // transform.*                      ASE
-    Clipboard(ClipboardCommand),      // clipboard.*                      ASE
-    Image(ImageCommand),              // image.*                          ASE
-    Grid(GridCommand),                // grid.*                           ASE
-    Guide(GuideCommand),              // guide.*                          ASE
-    Tool(ToolCommand),                // tool.*                           ASE
-    Color(ColorCommand),              // color.*                          ASE
-    Onion(OnionCommand),              // onion.*                          ASE
-    Sheet(SheetCommand),              // sheet.*                          ASE
+    Sprite(SpriteCommand),            // sprite.*                         PXL
+    Frame(FrameCommand),              // frame.*                          PXL
+    Layer(LayerCommand),              // layer.*                          PXL
+    Cel(CelCommand),                  // cel.*                            PXL
+    Tag(TagCommand),                  // tag.*                            PXL
+    Slice(SliceCommand),              // slice.*                          PXL
+    Tileset(TilesetCommand),          // tileset.*                        PXL
+    Tilemap(TilemapCommand),          // tilemap.*                        PXL
+    Mask(MaskCommand),                // mask.*                           PXL
+    Draw(DrawCommand),                // draw.*                           PXL
+    Brush(BrushCommand),              // brush.*                          PXL
+    Transform(TransformCommand),      // transform.*                      PXL
+    Clipboard(ClipboardCommand),      // clipboard.*                      PXL
+    Image(ImageCommand),              // image.*                          PXL
+    Grid(GridCommand),                // grid.*                           PXL
+    Guide(GuideCommand),              // guide.*                          PXL
+    Tool(ToolCommand),                // tool.*                           PXL
+    Color(ColorCommand),              // color.*                          PXL
+    Onion(OnionCommand),              // onion.*                          PXL
+    Sheet(SheetCommand),              // sheet.*                          PXL
     Override(OverrideCommand),        // override.*                       EDIT
     Conflict(ConflictCommand),        // conflict.*                       EDIT
     Bake(BakeCommand),                // bake.*                           EDIT
@@ -342,7 +342,7 @@ The codes of `transition` are in [transition.md](transition.md) §7.
 
 **Gate codes of registered steps** (ADR-0092 item 5). A code that a registered post-transition step returns (transition.md §2.5) is a gate of every command and is not repeated in each command's `Errors` line. The registered steps and their codes at this revision: `edit.reconcile` returns `err:validate.id_exhausted` (DATA; the counter of the envelope's replica is exhausted). The project gate (transition.md §3.1) is a gate in the same sense: `err:project.not_found` and `err:validate.project_not_open` need not be listed by a command whose payload names a project, although the DATA and ANI commands list them for the reader.
 
-**Session writes outside the namespace.** A command may write the session field of another owner only where state-model.md §2.1 allows it: `cmd:brush.delete` (ASE) resets `SessionState.tool_settings` entries in the same transition as the library change, and that write is not undone (rule S21). `cmd:agent.open` (MCP) calls `evict_actor` (state-model.md §2.5). No other command writes a field outside its owner's namespace except through the rules S10, S20 and the project and document close commands of PER.
+**Session writes outside the namespace.** A command may write the session field of another owner only where state-model.md §2.1 allows it: `cmd:brush.delete` (PXL) resets `SessionState.tool_settings` entries in the same transition as the library change, and that write is not undone (rule S21). `cmd:agent.open` (MCP) calls `evict_actor` (state-model.md §2.5). No other command writes a field outside its owner's namespace except through the rules S10, S20 and the project and document close commands of PER.
 
 ### 4.2 Command receipts
 
@@ -363,26 +363,26 @@ namespaces (data-model/operations.md §2) is a different concept and is not regi
 pub enum CommandReceipt {
     Data(DataReceipt),              // asset.*, node.*, component.* (DATA)
     Edit(EditReceipt),              // override.*, conflict.*, bake.* (EDIT)
-    Sprite(SpriteReceipt),          // sprite.* (ASE)
-    Frame(FrameReceipt),            // frame.*, including playback (ASE)
-    Layer(LayerReceipt),            // layer.* (ASE)
-    Cel(CelReceipt),                // cel.* (ASE)
-    Tag(TagReceipt),                // tag.* (ASE)
-    Slice(SliceReceipt),            // slice.* (ASE)
-    Grid(GridReceipt),              // grid.* (ASE)
-    Guide(GuideReceipt),            // guide.* (ASE)
-    Tilemap(TilemapReceipt),        // tilemap.* (ASE)
-    Tileset(TilesetReceipt),        // tileset.* (ASE)
-    Onion(OnionReceipt),            // onion.* (ASE)
-    Draw(DrawReceipt),              // draw.* (ASE)
+    Sprite(SpriteReceipt),          // sprite.* (PXL)
+    Frame(FrameReceipt),            // frame.*, including playback (PXL)
+    Layer(LayerReceipt),            // layer.* (PXL)
+    Cel(CelReceipt),                // cel.* (PXL)
+    Tag(TagReceipt),                // tag.* (PXL)
+    Slice(SliceReceipt),            // slice.* (PXL)
+    Grid(GridReceipt),              // grid.* (PXL)
+    Guide(GuideReceipt),            // guide.* (PXL)
+    Tilemap(TilemapReceipt),        // tilemap.* (PXL)
+    Tileset(TilesetReceipt),        // tileset.* (PXL)
+    Onion(OnionReceipt),            // onion.* (PXL)
+    Draw(DrawReceipt),              // draw.* (PXL)
     Physics(PhysicsReceipt),        // physics.* only (PHY); sim.* has the one variant Sim below
     Render(RenderReceipt),          // render.* (REN)
     Camera(CameraReceipt),          // camera.* (REN)
     Sim(SimReceipt),                // sim.* (PHY)
-    Mask(MaskInfo),                 // mask.* (ASE; editor/pixel-editor/selection/commands.md)
-    Clipboard(ClipboardReceipt),    // clipboard.* (ASE; editor/pixel-editor/selection/clipboard.md)
-    Transform(ScopeReceipt),        // transform.* (ASE; editor/pixel-editor/selection/)
-    Image(ImageReceipt),            // image.* (ASE; editor/pixel-editor/color-image/, incl. ConvertReceipt and ScopeReceipt)
+    Mask(MaskInfo),                 // mask.* (PXL; editor/pixel/selection/commands.md)
+    Clipboard(ClipboardReceipt),    // clipboard.* (PXL; editor/pixel/selection/clipboard.md)
+    Transform(ScopeReceipt),        // transform.* (PXL; editor/pixel/selection/)
+    Image(ImageReceipt),            // image.* (PXL; editor/pixel/color-image/, incl. ConvertReceipt and ScopeReceipt)
     Geometry(GeometryReceipt),      // geometry.* (GEO): None, VertexMap or VertexMaps; geometry/commands.md §1 (triangles_add, remove_triangles, extrude_triangles, subdivide)
     Generator(GeneratorReceipt),    // generator.* (SYN): graph_edit gives version, new_version and allocated keys (synthesis/commands.md §3)
     Variation(VariationReceipt),    // variation.* (SYN): materialize gives the created instance ids (synthesis/commands.md)
@@ -391,7 +391,7 @@ pub enum CommandReceipt {
 
 Each payload type is defined by its owner. The namespaces that return a receipt are those whose owner's
 specification names one; a namespace whose command returns no value uses `CommandReceipt::None` of its
-owner. A namespace missing from the enum with a receipt is a defect found by review. Each namespace has at most one variant: `sim.*` is `Sim(SimReceipt)` only, and the `physics.*` row never lists it (DEF-ASE-R2-400).
+owner. A namespace missing from the enum with a receipt is a defect found by review. Each namespace has at most one variant: `sim.*` is `Sim(SimReceipt)` only, and the `physics.*` row never lists it (DEF-PXL-R2-400).
 
 ## 5. The app namespace
 
@@ -486,7 +486,7 @@ app.quit_state(State) := app_state.with_session(State, session_state.with_quit_r
 ### cmd:app.tick — Deliver a clock tick
 
 - **Satisfies:** REQ-ARCH-033
-- **Gating:** REQ-ARCH-033, REQ-ARCH-040, REQ-ARCH-047, REQ-SEC-002, REQ-ASE-801
+- **Gating:** REQ-ARCH-033, REQ-ARCH-040, REQ-ARCH-047, REQ-SEC-002, REQ-PXL-801
 - **Effects:** eff:Emit, eff:Effect
 - **Limits:** none
 - **Payload:** `{ now: Timestamp }` (supplied by the host from its monotonic-to-epoch clock, contracts §8).
@@ -594,7 +594,7 @@ Algorithm (E3 for the transition form):
 2. Let `due = [key for (key, t) in timers if t <= now']` in key order (`OrdMap` iteration order).
 3. For each `key` in `due`: remove it from `timers` and append `Effect::Emit(DomainEvent::TimerFired { key })`.
 4. For each `TickSubscriber` of `TICK_SUBSCRIBERS` in name order (ADR-0116), call `on_tick(state, now')` with the state returned by the previous subscriber, take the new state it returns and append its effects in that order; an `Err` from `on_tick` fails the transition (state-model §2.4) (the registry and its dispatch by name are fixed by ADR-0116 and ADR-0149). The registered subscribers are `anim`, `sim`, `ui.nudge_burst` and `ui.pending_eval` (state-model §2.4). Owners' playback advances here. The live physics sandbox converts `now'` into an owed step count, `steps_owed = f(now', prev, step_rate)` with `f` defined by PHY, and steps its simulation by that count, as core logic (rulings-r1 R2.5, ADR-0122). Only the count is stored in a recording.
-4a. Expire closed documents (REQ-ASE-801, state-model S17): let `limit = session.closed_retention_min * 60_000` (milliseconds). Remove from `session.closed_documents.records` every record with `now' - closed_at >= limit` (all records when `closed_retention_min` is 0), and release the retained undo information of each removed record through PER's `UndoStack` release of that document. The step reads only `now'` and state, never `issued_at` or a wall clock, and it emits no effect.
+4a. Expire closed documents (REQ-PXL-801, state-model S17): let `limit = session.closed_retention_min * 60_000` (milliseconds). Remove from `session.closed_documents.records` every record with `now' - closed_at >= limit` (all records when `closed_retention_min` is 0), and release the retained undo information of each removed record through PER's `UndoStack` release of that document. The step reads only `now'` and state, never `issued_at` or a wall clock, and it emits no effect.
 5. The wake time is recomputed by finalisation (transition.md §2.3 step 1), which emits `Effect::Timer(TimerRequest::WakeAt(e))` or `Cancel` when it changed (runtime.md §5).
 
 ### cmd:app.timer_set — Schedule a keyed timer

@@ -1,24 +1,24 @@
 # Base definitions
 
-### REQ-ASE-001 — Requirement 1
+### REQ-PXL-001 — Requirement 1
 
 - **Statement:** The fixture requirement 1 holds.
 - **Priority:** must
 
-#### AC-ASE-001.1 — Criterion 1
+#### AC-PXL-001.1 — Criterion 1
 
 - **Criterion:** The fixture criterion holds.
 - **Verification:** unit
 - **Class:** exact
 
-### INV-ASE-001 — Invariant 1
+### INV-PXL-001 — Invariant 1
 
 - **Statement:** The fixture invariant holds.
 - **Verification:** unit
 
 ### cmd:layer.create — Command
 
-- **Satisfies:** REQ-ASE-001
+- **Satisfies:** REQ-PXL-001
 - **Payload:** none
 - **Result:** type:LayerId
 - **Errors:** err:layer.not_found
@@ -27,14 +27,14 @@
 
 ### qry:layer.list — Query
 
-- **Satisfies:** REQ-ASE-001
+- **Satisfies:** REQ-PXL-001
 - **Parameters:** none
 - **Result:** type:LayerId
 - **Errors:** err:layer.not_found
 
 ### type:LayerId — Layer id
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct LayerId(u32);

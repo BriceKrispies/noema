@@ -1,6 +1,6 @@
 # Frame and cel management
 
-Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-410 to REQ-UI-414. The frame and cel commands are ASE's
+Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-410 to REQ-UI-414. The frame and cel commands are PXL's
 (`frame.*`, `cel.*`, ADR-0462 for duration, drag and lock rules). This panel is the table form of the same data,
 for keyboard and screen-reader use and for exact numeric entry; the timeline is the spatial form.
 
@@ -55,7 +55,7 @@ here selects frames for the timeline through `selection.items` (`SelectionTarget
 ### Selection
 
 Row selection in the frames table is `SelectionTarget::Frame(Id<Frame>)` and row selection in the cels table is
-`SelectionTarget::Cel { layer, frame }`; both use `selection.items` with the gestures of `common.md` §5 rule 2 (ASE
+`SelectionTarget::Cel { layer, frame }`; both use `selection.items` with the gestures of `common.md` §5 rule 2 (PXL
 `behaviour.md` §1 defines the timeline gestures). Tag rows are `SelectionTarget::Tag(Id<Tag>)` items of `selection.items`, with the same gestures; the footer counts the
 selected items of the kind the focus is in ("2 selected").
 
@@ -75,7 +75,7 @@ Frames: Insert, Duplicate, Delete, Reverse, Set duration (dialog). Cels: Create,
 ### Keyboard
 
 Tab moves across cells in row order; Enter commits the draft; Up and Down move rows; Ctrl+Up and Ctrl+Down move the
-selected frame within the frames table (`cmd:frame.move` by one place; refused when it would split a tag, ASE).
+selected frame within the frames table (`cmd:frame.move` by one place; refused when it would split a tag, PXL).
 
 ### Accessibility
 

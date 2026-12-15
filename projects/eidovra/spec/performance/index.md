@@ -70,7 +70,7 @@ canonical output (ADR-0016).
 ## 5. Dependencies
 
 PERF depends on ARCH (derived store, job protocol, runtime loop, crate graph), DATA (hashes, tree limits),
-RAS (tiles), ASE (commands and stroke model), REN (canonical flatten, GPU adapter), ENV (instances, regeneration,
+RAS (tiles), PXL (commands and stroke model), REN (canonical flatten, GPU adapter), ENV (instances, regeneration,
 spatial index), PHY (scenes and step model), SYN (generator graphs and fuel), EDIT, EXP, ANI, PER, PLAT, MCP,
 UI, VER, SEC and AUTO. The list and what is needed from each is in [_interfaces.md](_interfaces.md) (Consumes).
 PERF depends on no other owner's measured numbers beyond the budgets it adopts.

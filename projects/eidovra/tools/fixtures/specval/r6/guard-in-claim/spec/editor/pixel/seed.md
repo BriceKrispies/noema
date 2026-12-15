@@ -2,8 +2,8 @@
 
 ### cmd:layer.nest — Nest a layer
 
-- **Satisfies:** REQ-ASE-001
-- **Gating:** REQ-ASE-001
+- **Satisfies:** REQ-PXL-001
+- **Gating:** REQ-PXL-001
 - **Effects:** none
 - **Limits:** none
 - **Payload:** none
@@ -16,15 +16,15 @@
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `layer.too_deep(State)` | `err:layer.not_found` | REQ-ASE-001 |
-| 2 | `true` | `ok(State, 0, [])` | REQ-ASE-001 |
+| 1 | `layer.too_deep(State)` | `err:layer.not_found` | REQ-PXL-001 |
+| 2 | `true` | `ok(State, 0, [])` | REQ-PXL-001 |
 
-### REQ-ASE-002 — Seeded requirement
+### REQ-PXL-002 — Seeded requirement
 
 - **Statement:** The seeded requirement holds.
 - **Priority:** must
 
-#### AC-ASE-002.1 — Criterion 1
+#### AC-PXL-002.1 — Criterion 1
 
 - **Criterion:** The fixture criterion holds.
 - **Verification:** unit
@@ -35,8 +35,8 @@ statement := all(N, range(int, 0, 3), holds(layer.too_deep(N)) => holds(cmd:laye
 evidence := exhaustive.
 ```
 
-### TEST-ASE-002 — Test 2
+### TEST-PXL-002 — Test 2
 
-- **Verifies:** AC-ASE-002.1
+- **Verifies:** AC-PXL-002.1
 - **Method:** unit
 

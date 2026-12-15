@@ -790,8 +790,8 @@ The first row is the project gate of rule 1, which runs before dispatch; the oth
 - **Result:** `()`. The `OpenDocument`, the resident values of its branches (except those of open agent sessions) and its entry of
   `SessionState.active` (ADR-1163, item 3; `state-model.md` rule S10) are removed. When the closed document is `SessionState.active_document`, the same transition sets `active_document` to `None` (rule S1 of ARCH `state-model.md`); a close of another document leaves it unchanged. With `confirmed`, a dirty checked-out head is first reset to its saved head (`RefUpdate` reason `Recovery`), as in
   `project.close`. The close then retains the document for reopening (`closed-documents.md`) only when the preference
-  `files.closed_retention_min` (ASE) is greater than 0: it then appends one `ClosedDocumentRecord` (type of ASE,
-  `editor/pixel-editor/parity-gaps/session-help.md` §2.1) to `SessionState::closed_documents` and moves the document's `UndoCursor`
+  `files.closed_retention_min` (PXL) is greater than 0: it then appends one `ClosedDocumentRecord` (type of PXL,
+  `editor/pixel/classic-gaps/session-help.md` §2.1) to `SessionState::closed_documents` and moves the document's `UndoCursor`
   into the session of its project under the record's `serial`, so the undo stack is not dropped while the record exists. With
   `files.closed_retention_min` equal to 0 the close appends no record, drops the `UndoCursor` and creates no `closed_undo` entry
   (AC-PER-121.1).
@@ -2753,4 +2753,4 @@ REQ-PER-050 to REQ-PER-060 (§4), and REQ-PER-121 (`closed-documents.md`).
 
 - ARCH `architecture/commands.md` for the command envelope and error model (this repository).
 - pixel editor document commands and dirty behaviour, https://www.pixel-editor.org/docs/ (user behaviour; the parity matrix in
-  `editor/pixel-editor/parity/part-d-session.md` §3 is normative for this specification).
+  `editor/pixel/classic/part-d-session.md` §3 is normative for this specification).

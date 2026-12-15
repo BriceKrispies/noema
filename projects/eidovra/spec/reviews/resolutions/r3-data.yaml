@@ -113,7 +113,7 @@
   status: resolved
   resolution_evidence: |-
     spec/domain/concepts.md: the Sprite entry no longer defines term:sprite; it refers to term:sprite in
-    editor/pixel-editor/structure/types.md section 14 (the one definition). The validator reports one definition for term:sprite.
+    editor/pixel/structure/types.md section 14 (the one definition). The validator reports one definition for term:sprite.
   resolved_by: conv-r3-data
   reviewed_by: confirm-r3-data
 - id: DEF-ARCH-R3-140

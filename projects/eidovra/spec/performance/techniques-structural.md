@@ -16,7 +16,7 @@ for any value with a `Large` bound in [workloads.md](workloads.md).
 
 | Container | Owner | Sharing unit | Copy on write unit | Why |
 |---|---|---|---|---|
-| `imbl::OrdMap` / `OrdSet` / `Vector` in `ProjectState`, `Document`, `Asset`, `Sprite` | DATA, ASE | Map node (up to 64 entries) | Path from root to the changed entry | Node count per asset up to 65 536 (`MAX_NODES_PER_ASSET`) |
+| `imbl::OrdMap` / `OrdSet` / `Vector` in `ProjectState`, `Document`, `Asset`, `Sprite` | DATA, PXL | Map node (up to 64 entries) | Path from root to the changed entry | Node count per asset up to 65 536 (`MAX_NODES_PER_ASSET`) |
 | `OrdMap<TileCoord, Arc<Tile>>` in `PixelBuffer` | RAS | `Arc<Tile>` payload of 64 × 64 pixels | One tile payload plus the map path | ADR-0350 |
 | `Arc<[T]>` for mesh vertex, index and surface buffers | GEO | The whole buffer | The whole buffer is replaced when an edit changes it; unchanged buffers are shared | Meshes are edited by `VertexMap`-returning operations (ADR-0308) |
 | `DerivedValue::Bytes(Arc<[u8]>)` | ARCH | The whole encoded value | Never written; values are immutable | `incremental-computation.md` §1 |

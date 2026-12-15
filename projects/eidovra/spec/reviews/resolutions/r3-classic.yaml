@@ -1,0 +1,495 @@
+# Round 3 deficiencies raised by the pixel editor parity matrix writer (write-r3-classic), for the PXL area.
+# Source matrix: traceability/pixel-editor.md and traceability/pixel-editor-tools.md. Ids DEF-PXL-R3-905..914.
+
+- id: DEF-PXL-R3-905
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/classic/part-d-session.md
+  description: |-
+    The pixel editor File menu has Open Recent and Reopen Closed File (Ctrl+Shift+T), and the Data Recovery page says a closed
+    sprite stays in memory with its undo information for 15 minutes by default. No Eidovra requirement or command covers
+    reopening a closed document. Part D keeps only a recent-file list (files.recent_limit) and the DocumentTab rule of
+    recent files. Gap G1 of the parity matrix.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement, a command and an undo class for reopening a closed document, including the retention of the closed
+    document's undo information and its stated time limit, and a requirement that defines the order and the limit of the
+    Open Recent submenu.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-906
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/classic/part-d-preferences.md
+    - persistence/autosave-recovery.md
+  description: |-
+    The pixel editor Data Recovery page documents a Recover Files tab, a Recover Files button after a crash, and the double-click
+    or Recover Sprite action on a session item. Eidovra has autosave (PER autosave.* commands) and the files.recover_* preferences,
+    but no requirement or UI command lists the recoverable sessions or recovers one from the list. Gap G2 of the parity matrix.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement that lists the autosave sessions left by a crash and recovers one into a document, with the command that
+    does it (owned by PER's autosave commands, with the UI panel named by UI), and an acceptance criterion that a session
+    left after a simulated crash is listed and recovers to the last committed batch.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-907
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/classic/part-d.md
+  description: |-
+    The Help menu entries of the pixel editor documentation (Documentation, Quick Reference, FAQ, Tutorial, Feedback, Known
+    Issues, Bug Report, the Troubleshooting and Data Recovery references, and Reset Preferences, which deletes the configuration
+    file) have no requirement. REQ-PXL-722 resets one preference group only, so the full reset that deletes the whole configuration
+    file is not specified. Gap G3 of the parity matrix.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement for the Help menu entries (each one either a stated external link or a stated refusal with a reason) and
+    a requirement for a full preferences reset that restores every group to the defaults of part-d-preferences.md, with its
+    acceptance criterion on a fresh profile.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-908
+  documents:
+    - traceability/pixel-editor.md
+    - traceability/pixel-editor-tools.md
+    - editor/pixel/tools/navigation-picking.md
+  description: |-
+    The pixel editor Zoom page lists keys 1 to 6 for zoom levels 100, 200, 400, 800, 1600 and 3200 percent, and a hold-key zoom
+    that is bound through Drag Value (v1.3-beta12 and later). No Eidovra requirement or shortcut row names either. Part A covers
+    the Zoom tool (REQ-PXL-021) and the display range (ruling R5.3) only. Gap G4 of the parity matrix.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement for the six zoom presets (keys 1 to 6 bound in shortcuts/index.md, with the level set by each) and a
+    requirement for hold-key zoom, with the Drag Value binding that drives it, and acceptance criteria for the level after each key.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-909
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/classic/part-c.md
+    - editor/pixel/selection/clipboard.md
+  description: |-
+    The pixel editor Animation page lists copy and move of frames and cels, and copy of layers, frames and cels between files.
+    Part B's clipboard copies pixels between documents (REQ-PXL-744), and part C's cel and frame moves act inside one sprite.
+    No requirement or command copies a frame, a layer or a cel set into another open document, with its undo class.
+    Gap G5 of the parity matrix.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement and a command for transferring frames, layers and cels from a source document into a target document as
+    one transition, with the target's undo class, the id remapping rule for the transferred entities, and acceptance criteria for
+    the copy result and the history entry.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-910
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/selection/clipboard.md
+  description: |-
+    The pixel editor Selecting page documents New Sprite from Selection (Ctrl+Alt+N) in the Edit menu. Eidovra has paste as new
+    sprite (cmd:clipboard.paste_as_new_sprite) and new layer from selection (cmd:clipboard.layer_from_selection), but no command
+    that creates a new document holding the selected pixels. Gap G6 of the parity matrix.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a command and a requirement for creating a new sprite from the selection in one transition, sharing the constructor of
+    clipboard.md section 4.3, with the default size and colour mode rule, the undo class of the new document, and a
+    shortcut row in shortcuts/index.md.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-911
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/classic/part-c.md
+    - editor/pixel/classic/part-d-session.md
+  description: |-
+    The pixel editor Color Profile page documents assigning a colour profile to the sprite and converting the sprite to another
+    profile, through Sprite Properties. Part D's undo table lists a Color Profile edit class, and the preference color.colour_management
+    exists, but no command or requirement performs the assignment or the conversion, and the boundary that does the ICC conversion
+    is not named. Gap G7 of the parity matrix.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add the command and requirement for assigning and converting a colour profile, naming the PLAT boundary that performs the
+    conversion (formats/pxl-chunks.md section 3), the rule for pixel values after a conversion, and an acceptance criterion.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-912
+  documents:
+    - editor/pixel/classic/part-b.md
+    - editor/pixel/classic/part-c.md
+  description: |-
+    Two commands claim the Canvas Size row. Part B lists cmd:image.canvas_size with REQ-PXL-252 (anchor by offsets, default
+    trim_outside false). Part C lists cmd:sprite.resize_canvas with REQ-PXL-496 and says it is "the only canvas-size command".
+    An implementer cannot tell which command changes the canvas, whether the two differ in undo class, or which one the
+    CLI and MCP surfaces use. Both rows are status specified.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Keep one canvas-size command. Either name cmd:sprite.resize_canvas as the command and make REQ-PXL-252 cite it, or the
+    reverse, and remove the other command's row; state the undo class (Edit, "Canvas Size") once. Update the matrix row in
+    traceability/pixel-editor.md (section 4.3).
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-913
+  documents:
+    - editor/pixel/shortcuts/index.md
+    - editor/pixel/classic/part-b.md
+  description: |-
+    The pixel editor Flip page documents Flip Horizontal on Shift+H and Flip Vertical on Shift+V (Edit menu). The default keymap row
+    for cmd:transform.flip in shortcuts/index.md says "no default chord", and part B's flip row cites no key. The documented
+    defaults are therefore unbound without a recorded decision (ADR-0482 requires Eidovra decisions to be marked, and this key has
+    an official default).
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Either bind Shift+H and Shift+V to cmd:transform.flip in the default keymap of shortcuts/index.md, with the target rule
+    of its payload, or record in shortcuts/index.md that the keys are left unbound and why, citing an ADR. Add the key to the
+    keymap acceptance criterion.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-914
+  documents:
+    - editor/pixel/classic/part-d-preferences.md
+    - persistence/autosave-recovery.md
+  description: |-
+    Three values disagree for the autosave interval. The pixel editor Data Recovery page documents a default of 2 minutes. Part D's
+    preference files.recover_interval_s defaults to 300 seconds, stated as a decision. PER's autosave-recovery.md section 2 sets
+    AUTOSAVE_INTERVAL_DEFAULT_MS to 60,000. The preference is not read by PER's autosave, so an implementer cannot tell which
+    value governs the autosave.
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Make the preference the source of the autosave interval default, and align its default with PER's constant or with a
+    stated decision citing an ADR, and state the 2-minute pixel editor default as a stated difference if it is kept.
+  raised_by: write-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+# Round 3 parity review (review-r3-classic). Ids DEF-PXL-R3-944..952.
+
+- id: DEF-PXL-R3-944
+  documents:
+    - traceability/pixel-editor.md
+    - traceability/pixel-editor-tools.md
+    - reviews/resolutions/r3-classic.yaml
+    - frontend/application-shell/menus-tools-window-settings-help.md
+  description: |-
+    Gap G3 and DEF-PXL-R3-907 say a full preferences reset that deletes the configuration file is not specified, and that the
+    Help menu entries have no requirement. The UI menu specification already has ui:menu.settings.reset_preferences (cmd:prefs.reset
+    with scope All, "Restores every preference after confirmation") and the Help rows ui:menu.help.documentation,
+    ui:menu.help.keyboard, ui:menu.help.report_issue, ui:menu.help.changelog and ui:menu.help.licenses (cmd:ui.open_external
+    for the external targets). The matrix rows for Reset Preferences and the Help menu cite none of them. An implementer reading
+    the matrix would build a duplicate reset and miss the existing Help rows, and DEF-907's required resolution asks for work
+    that is already specified in part.
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Correct the G3 rows in pixel-editor.md (section 4.8) and the Reset Preferences row of pixel-editor-tools.md (section 8) to
+    cite ui:menu.settings.reset_preferences and the ui:menu.help.* rows. Narrow G3 to what is still missing: the Troubleshooting and
+    Data Recovery reference links, and the stated effect of the full reset on the configuration file (state whether the file is
+    deleted or rewritten with defaults, and cite the owner). Amend DEF-PXL-R3-907 to match.
+  raised_by: review-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-945
+  documents:
+    - traceability/pixel-editor.md
+    - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+    - frontend/application-shell/commands-queries.md
+  description: |-
+    The matrix row "Open Recent submenu and Reopen Closed File, Ctrl+Shift+T" is marked gap G1 as a whole. The UI menu specification
+    already has ui:menu.file.open_recent ("Recently opened projects, most recent first") and cmd:prefs.recent_add with
+    ShellLimits::RECENT_MAX. Only Reopen Closed File, and the retention of a closed document's undo information, is missing. The row,
+    and DEF-PXL-R3-905, describe the whole Open Recent menu as absent.
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Split the row: cite ui:menu.file.open_recent and cmd:prefs.recent_add as specified, and keep only Reopen Closed File (and its
+    retention) as gap G1. Amend DEF-PXL-R3-905 so its required resolution covers only the reopen command, undo retention and its
+    time limit.
+  raised_by: review-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-946
+  documents:
+    - traceability/pixel-editor.md
+    - frontend/application-shell/menus-file-edit-view-image-layer-select.md
+    - shortcuts/index.md
+    - editor/pixel/shortcuts/index.md
+  description: |-
+    Gap G4 (zoom presets on keys 1 to 6 and hold-key zoom) lists no Eidovra row, but the UI menu specification already binds
+    ui:menu.view.zoom_actual to Mod+1 (display zoom 1), ui:menu.view.zoom_fit to Mod+0, and a zoom-level submenu with
+    ui:menu.view.zoom_level_1, _2, _4 and _8 (the text says 1, 2, 4 and 8 of the levels 1 to 64). the pixel editor's presets are 100, 200, 400,
+    800, 1600 and 3200 percent on keys 1 to 6, which is display zoom 1, 2, 4, 8, 16 and 32. The matrix does not state which pixel editor
+    key or preset is replaced by Mod+1, does not say that keys 2 to 6 have no binding, and does not mention the 16 and 32 levels
+    missing from the submenu. The hold-key zoom is not mentioned in the UI rows either.
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Cite ui:menu.view.zoom_actual, zoom_fit and the zoom-level rows in the G4 rows of pixel-editor.md (section 4.7). Split G4
+    into the presets (specified-with-difference, stating the chord each preset uses and the two missing presets 16 and 32, or a
+    requirement that adds them) and hold-key zoom (still a gap). Name the decision for the bare keys 1 to 6 in shortcuts/index.md
+    with an ADR number, since ADR-0497 covers only the verified tool keys.
+  raised_by: review-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-947
+  documents:
+    - traceability/pixel-editor.md
+    - traceability/pixel-editor-tools.md
+    - editor/pixel/tools/navigation-picking.md
+  description: |-
+    The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry. No requirement, command, ui row or
+    matrix row in the specification names Tiled Mode (a search for "tiled mode", "tile mode" and "tiled preview" across editor/,
+    frontend/ and raster/ finds nothing for it). The feature is neither specified nor excluded with a decision, so the matrix is
+    incomplete against the Drawing page.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a matrix row for Tiled Mode and either a requirement with commands and acceptance criteria (the display-only tiling of the
+    canvas, its scope in the viewport and its exclusion from every export and from the canonical renderer, stated in an ADR) or an
+    excluded row with its reason and ADR number. Recount the totals in pixel-editor.md section 3.
+  raised_by: review-r3-classic
+  status: open
+  resolution_evidence: |-
+    traceability/pixel-editor-tools.md section 1: new row "Tiled Mode" with status gap G8, and a paragraph on the
+    trackpad row. traceability/pixel-editor.md section 5: gap G8 with deficiency DEF-PXL-R3-953 (new entry in this file,
+    raised_by fix-r3-classic). No requirement can be written from this write set and no ADR number exists for an exclusion,
+    so the row is a gap with its own deficiency rather than an excluded row. Totals recounted in
+    traceability/pixel-editor.md section 3 (137 menu rows, 121 tools rows, 258 in all).
+  resolved_by: fix-r3-classic
+  reviewed_by: ""
+  confirm_note: |-
+    Reopened by verify-r3-classic. The matrix now has a Tiled Mode row (gap G8) and the totals were recounted, but the feature is
+    still neither specified nor excluded. The required resolution asked for a requirement with commands and acceptance criteria,
+    or an excluded row with its reason and an ADR number. The gap is handed to DEF-PXL-R3-953, which is open, so this
+    requirement is not met here.
+
+- id: DEF-PXL-R3-948
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/formats/other-formats.md
+    - editor/pixel/formats/png-gif.md
+  description: |-
+    The pixel editor Open page documents image sequence loading: opening the first file of a numbered series (frame0.png through
+    frameN.png) with File > Open raises a dialog, and answering Yes loads the series as one animation. The matrix has no row for
+    it, and the requirements that the matrix cites for opening (REQ-PXL-600 header recognition and REQ-PXL-619 reserved keys) do not
+    cover numbered image series. A search for "image sequence" and "numbered series" in editor/pixel finds no definition. This
+    is a missing pixel editor feature and a missing requirement, not a difference.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement and a command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one sprite
+    with one frame per file, with the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI surface, and
+    acceptance criteria for the frame count and order. Add the matrix row to section 4.1 of pixel-editor.md.
+  raised_by: review-r3-classic
+  status: open
+  resolution_evidence: |-
+    traceability/pixel-editor.md section 4.1 (File): new row "Open a numbered image series as one animation" with status
+    gap G9, checked against the pixel editor Open page (https://www.pixel-editor.org/docs/open/, fetched 2026-12-07: the first file
+    is opened from File > Open and the load-sequence confirmation is answered Yes; the page gives no naming rule). Gap G9 in
+    section 5 with deficiency DEF-PXL-R3-954 (new entry in this file, raised_by fix-r3-classic), which carries the requirement
+    and command. Totals recounted in section 3.
+  resolved_by: fix-r3-classic
+  reviewed_by: ""
+  confirm_note: |-
+    Reopened by verify-r3-classic. The matrix row (gap G9) and the totals are in place, but the required resolution asked for a
+    requirement and a command for loading a numbered PNG series. Neither exists in editor/pixel: there is no REQ-PXL-954
+    heading, and REQ-PXL-600 and REQ-PXL-619 do not cover series. The work is deferred to DEF-PXL-R3-954, which is open.
+
+- id: DEF-PXL-R3-949
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/formats/pxl-chunks-requirements.md
+  description: |-
+    The matrix row "Color profile assign and convert (Color Profile)" cites no requirement, and gap G7 says no requirement covers
+    the feature. REQ-PXL-609 ("Colour profile", pxl-chunks-requirements.md) already covers the colour-profile chunk: it maps the
+    chunk to reserved keys and requires round-trip for none and sRGB with gamma, with ICC profiles marked lossy and warned. That is
+    import and export of stored profile data, which is partial coverage of the Color Profile page. The gap is the assignment and
+    conversion command only. Reporting the whole feature as absent overstates G7 and would send an implementer to re-specify
+    the chunk mapping.
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Cite REQ-PXL-609 in the Color Profile row of pixel-editor.md (section 4.3) as partial coverage (stored profile chunk), and
+    restate G7 to cover only assignment and conversion of a sprite's profile. Amend DEF-PXL-R3-911 so its required resolution names
+    the stored-profile requirement as already present.
+  raised_by: review-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-950
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/timeline/onion-skin.md
+  description: |-
+    The matrix row "Onion skin opacity and blend mode (Onion Skinning)" cites REQ-PXL-542 and REQ-PXL-543. Their titles are "Frame
+    selection follows §2" and "Loop-tag wrap". The opacity bounds are REQ-PXL-541 ("Range and opacity bounds") and the tint and
+    blend composition rule is REQ-PXL-545 ("Tint and blend composition rule"). The row therefore points a test author at the
+    frame-selection and wrap requirements for the opacity and blend behaviour, which those requirements do not state.
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Change the row's cited requirements to REQ-PXL-541 and REQ-PXL-545 in pixel-editor.md (section 4.5). Check every other
+    matrix row against the requirement title, since this mismatch shows the cited ids were not checked against their statements.
+  raised_by: review-r3-classic
+  status: open
+  resolution_evidence: |-
+    traceability/pixel-editor.md section 4.5: the onion opacity and blend row cites REQ-PXL-541 and REQ-PXL-545. The other
+    rows were checked against the titles of the PXL requirements and corrected: section 4.4 Delete layer REQ-PXL-413 (was
+    401 and 420), New Tilemap Layer REQ-PXL-570 (was 571); section 4.5 Duplicate frame REQ-PXL-443 and Remove frame
+    REQ-PXL-442 (the two were swapped), Tag colour REQ-PXL-403 (494 is the repeat count); traceability/pixel-editor-tools.md
+    section 3 New layer and new frame keys REQ-PXL-410 and REQ-PXL-440 (was 551, the drag mapping). Rows whose title only
+    loosely matches were kept, for example the tileset base index (REQ-PXL-563).
+  resolved_by: fix-r3-classic
+  reviewed_by: ""
+  confirm_note: |-
+    Reopened by verify-r3-classic. The onion row now cites REQ-PXL-541 and REQ-PXL-545, and the other rows named in the evidence
+    were corrected. The row "Tag colour, default black" still cites REQ-PXL-403, whose title is "User data is present on every
+    entity that carries it" and whose statement does not mention colour. The colour is stated in structure/tags.md (cmd:tag.create
+    satisfies REQ-PXL-490 and REQ-PXL-491; cmd:tag.set_properties satisfies REQ-PXL-493 and REQ-PXL-494). The row should cite
+    those, so a cited id still does not match its statement.
+
+- id: DEF-PXL-R3-951
+  documents:
+    - traceability/pixel-editor-tools.md
+    - editor/pixel/tools/navigation-picking.md
+  description: |-
+    The row "Trackpad input (silent)" cites REQ-PXL-031, whose statement is "The Primary button uses the foreground colour and the
+    Secondary button uses the background colour for every painting tool" (title "Pointer button selects colour"). No requirement
+    in the specification states trackpad behaviour, and the row's status "specified" is therefore not supported by its cited
+    requirement. The pixel editor pages used as sources do not describe trackpad input either, so the row needs either a requirement
+    or a removal with a stated reason.
+  severity: medium
+  subsystem: PXL
+  required_resolution: |-
+    Either cite the requirement that defines the trackpad gesture mapping (REQ-PXL-030 or a new one, with an acceptance criterion
+    for a two-finger or pen-less gesture), or delete the row and record the reason in pixel-editor-tools.md section 1. Do not
+    cite REQ-PXL-031 for it.
+  raised_by: review-r3-classic
+  status: resolved
+  resolution_evidence: |-
+    traceability/pixel-editor-tools.md section 1: the row "Trackpad input (silent)" is removed. A paragraph after that
+    table records the reason: the pixel editor pages used as sources do not describe trackpad gestures, and no requirement states
+    a trackpad gesture mapping. REQ-PXL-031 is not cited for it.
+  resolved_by: fix-r3-classic
+  reviewed_by: verify-r3-classic
+
+- id: DEF-PXL-R3-952
+  documents:
+    - traceability/pixel-editor-tools.md
+    - editor/pixel/tilemaps/tilesets.md
+  description: |-
+    The rows "Tileset Auto, Space+2" and "Tileset Stack, Space+3" cite REQ-PXL-565 ("Tile zero is never written"). The write-mode rules
+    of Manual, Auto and Stack are stated under REQ-PXL-564 ("Write modes produce the rules of §4.2"), which the Manual row already
+    cites. The Auto and Stack rows should cite the same requirement as the Manual row, or cite both.
+  severity: low
+  subsystem: PXL
+  required_resolution: |-
+    In pixel-editor-tools.md section 5, cite REQ-PXL-564 for the Auto and Stack rows, with REQ-PXL-565 kept only where the
+    zero-tile rule is the subject of the row.
+  raised_by: review-r3-classic
+  status: resolved
+  resolution_evidence: |-
+    traceability/pixel-editor-tools.md section 5: the rows "Tileset Auto, Space+2" and "Tileset Stack, Space+3" cite
+    REQ-PXL-564. REQ-PXL-565 stays on the row "Tileset with tile 0 as the empty tile", where the zero-tile rule is the subject.
+  resolved_by: fix-r3-classic
+  reviewed_by: verify-r3-classic
+
+# Round 3 parity fixer (fix-r3-classic). Entries 953 and 954 are the gaps G8 and G9 added to the matrix in this round.
+
+- id: DEF-PXL-R3-953
+  documents:
+    - traceability/pixel-editor.md
+    - traceability/pixel-editor-tools.md
+  description: |-
+    The pixel editor Drawing page lists Tiled Mode as a helper beside Preview Window and Symmetry (fetched 2026-12-07; the page
+    gives no description of its behaviour). No Eidovra requirement, command or UI row covers it, so the matrix row is gap G8.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement and commands for the display-only tiled preview of the canvas, stating its scope in the viewport and its
+    exclusion from every export and from the canonical renderer, with acceptance criteria. If the feature is not wanted, record
+    an excluded row with its reason and an ADR number instead. Update gap G8 in pixel-editor.md section 5 and the Tiled Mode row
+    in pixel-editor-tools.md section 1.
+  raised_by: fix-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-954
+  documents:
+    - traceability/pixel-editor.md
+    - editor/pixel/formats/png-gif.md
+  description: |-
+    The pixel editor Open page documents loading a numbered image series as one animation: the first file of the series
+    (frame0.png through frameN.png) is opened from File > Open, and answering Yes to the load-sequence confirmation loads the
+    series. No Eidovra requirement or command covers it, and REQ-PXL-600 and REQ-PXL-619 do not cover numbered series.
+  severity: high
+  subsystem: PXL
+  required_resolution: |-
+    Add a requirement and command (or a documented extension of cmd:sprite.import) for loading a numbered PNG series as one
+    sprite with one frame per file. State the numbering rule (trailing number, ordering, gaps), the confirmation step as a UI
+    surface, and acceptance criteria for the frame count and order. The pixel editor page does not state the naming rule, so the
+    requirement must decide it.
+  raised_by: fix-r3-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

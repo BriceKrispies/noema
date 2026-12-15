@@ -38,7 +38,7 @@ data and of geometry and transform overrides; destructive raster editing; undo o
 
 Out of scope: the generator language and its semantic keys (SYN), the stored asset model (DATA), the mesh and surface
 parameterization (GEO), raster arithmetic (RAS), the art direction model (ART), the canonical and GPU renderers (REN), the
-skeleton and skinning (RIG), scenes (ENV), sprite and cel commands (ASE), persistence (PER), platform hosting (PLAT).
+skeleton and skinning (RIG), scenes (ENV), sprite and cel commands (PXL), persistence (PER), platform hosting (PLAT).
 
 ## 3. Responsibilities
 
@@ -66,7 +66,7 @@ skeleton and skinning (RIG), scenes (ENV), sprite and cel commands (ASE), persis
 
 Depends on: DATA (identity, stored tree, provenance, bindings, canonical encoding), SYN (instances, outputs, semantic keys),
 GEO (meshes, surface parameters, transforms), RAS (pixel buffers, masks, palette index maps), ART (ramps, materials, palette),
-REN (views, frames, renders), RIG (bones, deformation), ENV (scene objects), ASE (sprites, layers, cels), ARCH (commands,
+REN (views, frames, renders), RIG (bones, deformation), ENV (scene objects), PXL (sprites, layers, cels), ARCH (commands,
 transitions, the post-transition hook), PER (undo). Full list with what each provides: `_interfaces.md`.
 
 ## 6. Data structures
@@ -108,7 +108,7 @@ Every command and query has MCP and CLI names (overrides-commands.md §4, confli
 3. `reconcile_document`: anchor resolution, candidate search, conflict upsert and closure (reconciliation.md §1 to §4).
 4. `bake.node` and `bake.instance`: generated closure copied to stored nodes with `Baked` provenance (bake.md §2).
 5. `bake.layer`: geometry and transform entries replayed on stored nodes in precedence order (bake.md §4).
-6. `bake.raster_detach`: composed pixels written to a plain ASE cel and the binding frame detached (bake.md §6).
+6. `bake.raster_detach`: composed pixels written to a plain PXL cel and the binding frame detached (bake.md §6).
 
 ## 9. Algorithms
 
@@ -188,7 +188,7 @@ functions in the same wasm module through the worker pool (ADR-0005). EDIT has n
 ## 18. Interaction behaviour
 
 - The viewport and the surface editor create entries (`entry_add`) from the current tool; the inspector edits values (`entry_set`).
-- The pixel editor's draw target can be an override layer (ASE-2); each stroke is one `pixel_paint`.
+- The pixel editor's draw target can be an override layer (PXL-2); each stroke is one `pixel_paint`.
 - The conflicts panel lists conflicts (`conflict_list`), shows previews (`conflict_preview`), and offers keep, reanchor (candidate
   list with thumbnails), discard (confirmation) and bake (only for bakeable kinds, model.md §7.1).
 - A dry run of any EDIT command shows the same receipt and preview as its execution (REQ-EDIT-012).
@@ -224,7 +224,7 @@ reconciliation, colour, bake, destructive raster, geometry fields, pixel view id
 ADR-0510 centres on the tier-0 mesh and rest-pose offsets; ADR-0511 stretch baseline and keep; ADR-0512 pixel identity,
 colour mode payloads and palette remap; ADR-0513 Affine3 transforms, negative scale refused (its bake clause is superseded by
 ADR-0515); ADR-0514 conflict.bake baseline, bake refusals and asset deletion rule; ADR-0515 transform bakes as NodeTransform;
-ADR-0516 the palette remap caller; ADR-0517 raw-value resolution of Mesh-bodied surfaces; ADR-0518 reconciliation against the base tree, trigger on job completion, id allocation and no conflict limit; ADR-0519 deletion of hosts and anchored nodes parks entries, and host identity; ADR-0520 raster detach as one command over ASE pure functions.
+ADR-0516 the palette remap caller; ADR-0517 raw-value resolution of Mesh-bodied surfaces; ADR-0518 reconciliation against the base tree, trigger on job completion, id allocation and no conflict limit; ADR-0519 deletion of hosts and anchored nodes parks entries, and host identity; ADR-0520 raster detach as one command over PXL pure functions.
 
 ## References
 

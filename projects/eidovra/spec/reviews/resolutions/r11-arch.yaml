@@ -111,7 +111,7 @@
   resolution_evidence: "The status lines of the listed ADR files are outside this fixer's write set (ADR-0093 is the binding ledger meanwhile). Carried as DEF-ARCH-R11-703."
   resolved_by: fixer-r11-arch
   reviewed_by: ""
-- id: DEF-ASE-R8-455
+- id: DEF-PXL-R8-455
   status: open
   resolution_evidence: "The zero-byte file decisions/ADR-0464 still exists beside ADR-0464.md; deleting it is a coordinator action outside this fixer's write set. Carried as DEF-ARCH-R11-703."
   resolved_by: fixer-r11-arch
@@ -126,7 +126,7 @@
   resolution_evidence: "architecture/index.md line 13 reads The 47 workspace members."
   resolved_by: fixer-r11-arch
   reviewed_by: verify-r11-arch
-- id: DEF-ASE-R9-436
+- id: DEF-PXL-R9-436
   status: resolved
   resolution_evidence: "decisions/README.md now has the row for ADR-1158 (line 612); nothing remains in architecture/."
   resolved_by: fixer-r11-arch

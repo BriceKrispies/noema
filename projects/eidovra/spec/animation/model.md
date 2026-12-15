@@ -284,8 +284,8 @@ pub enum ChannelTarget {
     NodeTransform { node: Id<Node>, part: TransformPart },                                  // DATA node of the binding's asset
     BoneTransform { bone: BoneId, part: BonePart },                                         // RIG bone of the asset's skeleton
     ComponentParameter { node: Id<Node>, component: ComponentKey, param: ChannelParamName },// DATA component payload parameter
-    SpriteFrame { sprite: Id<Sprite> },                                                     // ASE: key values are frame ids (Id<Frame>) of the sprite; step only
-    SpriteLayerProperty { sprite: Id<Sprite>, layer: Id<Layer>, property: LayerProperty },  // ASE layer visibility or opacity
+    SpriteFrame { sprite: Id<Sprite> },                                                     // PXL: key values are frame ids (Id<Frame>) of the sprite; step only
+    SpriteLayerProperty { sprite: Id<Sprite>, layer: Id<Layer>, property: LayerProperty },  // PXL layer visibility or opacity
     MaterialParameter { material: Id<Material>, param: ChannelParamName },                  // ART material parameter
     GeneratorParameter { instance: Id<GeneratorInstance>, param: ChannelParamName },        // SYN generator parameter
     IkTarget { chain: Id<IkChain>, part: IkTargetPart },                                    // RIG IK chain target position or weight

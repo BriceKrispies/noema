@@ -8,7 +8,7 @@ mass), ADR-0769 (optional keys, element types). Encodings of ERF core: `runtime-
 Consumes: RIG (`Skeleton`, `Bone`, `BoneId`, `JointLimit`, `Pose`, `SkinWeights`, `IkChain`, `IkTarget`, `PoleTarget`,
 `Socket`, `ContactPoint`), PHY (`PhysicsBody`, `Collider`, `Constraint`, `PhysicalMaterial`, `SimRecording`), ANI (`Clip`,
 `Channel`, `ChannelTarget`, `Keyframe`, `AnimCurve`, `AnimEvent`, `TimeUs`), ENV (`Scene`, `SceneObject`, `Terrain`,
-`LayerPartition`), GEO (`Mesh3`, `Transform`, `Aabb3`, `SurfaceParam`), ASE (sprite frames, layers, tags, slices), REN
+`LayerPartition`), GEO (`Mesh3`, `Transform`, `Aabb3`, `SurfaceParam`), PXL (sprite frames, layers, tags, slices), REN
 (`Projection`, `RenderOutput`), ART (`pixels_per_metre`, materials).
 
 Every element here is a value copied from its owner. EXP does not compute rig, physics or animation results; it
@@ -44,7 +44,7 @@ meshes (section 5).
 ```rust
 pub struct SpriteDecl {
     pub name: SmolStr,
-    pub source_id: SmolStr,                  // ASE sprite id, traceability only
+    pub source_id: SmolStr,                  // PXL sprite id, traceability only
     pub canvas: [u32; 2],                    // canvas width and height, pixels
     pub format: SpriteFormat,
     pub palette: Option<u32>,                // index into ErfManifest.palettes; required for Indexed
@@ -69,7 +69,7 @@ pub struct ProjectionDecl {
 
 pub struct FrameDecl {
     pub index: u32,
-    pub duration_ms: u32,                    // ASE frame duration
+    pub duration_ms: u32,                    // PXL frame duration
     pub texture: Option<u32>,                // composite texture; None when the frame has no visible pixels
     pub rect: [u32; 4],                      // [x, y, w, h] of the content inside the texture
     pub trim_offset: [u32; 2],               // content origin inside the untrimmed source frame
@@ -85,7 +85,7 @@ pub struct TagDecl {
     pub from: u32,
     pub to: u32,
     pub direction: PlayDirection,
-    pub repeat: u32,                         // ASE tag repeat count; 0 = unbounded in playback (engine-interop.md section 2.4)
+    pub repeat: u32,                         // PXL tag repeat count; 0 = unbounded in playback (engine-interop.md section 2.4)
 }
 pub enum PlayDirection { Forward, Reverse, PingPong, PingPongReverse }   // cycles of engine-interop.md section 2.4
 
@@ -117,7 +117,7 @@ Rules:
 1. `FrameDecl.rect` lies inside the texture (INV-EXP-006 of atlas placement); `trim_offset + rect size <= source_size`.
 2. `pivot_px` and attachment origins are in untrimmed source-frame pixels. The engine adds `trim_offset` only when it
    places a trimmed content rectangle (engine-interop.md section 2).
-3. `tags` are the ASE frame tags; `from <= to < frames.len()`.
+3. `tags` are the PXL frame tags; `from <= to < frames.len()`.
 4. The pixel-to-metre mapping of a sprite is `1 / pixels_per_metre` along the projection axes (`runtime-format.md` section 3).
 
 ## 3. Assets
@@ -427,7 +427,7 @@ the frame indices of the sprite (F64Le, integer values), Interpolation is `Step`
   therefore plays identically to its tag in engine-interop.md section 2.4.
 - `ClipDecl.duration_us` of a sprite clip is the value above, never a derived sum over several tags.
 
-ASE frame durations are the only source of timing for these clips (ANI converts them to `TimeUs`).
+PXL frame durations are the only source of timing for these clips (ANI converts them to `TimeUs`).
 
 ### 7.5 Sampling
 

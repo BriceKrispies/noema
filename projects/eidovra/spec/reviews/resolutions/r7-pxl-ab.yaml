@@ -1,0 +1,626 @@
+- id: DEF-PXL-R7-260
+  documents: [editor/pixel/index.md, editor/pixel/tools/stroke-model.md, editor/pixel/tools/errors.md]
+  description: >-
+    index.md section 15 (Resource constraints) states "Stroke points 200,000 (1,000 per qry:draw.preview)". stroke-model.md
+    section 6 sets "Points per stroke" to 65,536, enforced by err:draw.too_many_points. errors.md section 1.1 returns
+    err:draw.too_many_points for "More than 65,536 points", and AC-PXL-043.1 requires a 65,537-point stroke to be refused and a
+    65,536-point stroke to be accepted. The area summary and the normative limit disagree by a factor of about three.
+  severity: high
+  subsystem: PXL
+  required_resolution: >-
+    Make index.md section 15 state 65,536 points per committed stroke (1,000 per qry:draw.preview), matching stroke-model.md
+    section 6. If 200,000 is the intended limit, change stroke-model.md section 6, errors.md section 1.1 and AC-PXL-043.1 together.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    editor/pixel/index.md section 15 now states 65,536 points per committed stroke (1,000 per qry:draw.preview) and cites tools/stroke-model.md section 6; the 200,000-point case is named as the err:draw.payload_too_large refusal that precedes the point-count check, as AC-PXL-043.1 and AC-PXL-043.2 already state.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-261
+  documents: [editor/pixel/tools/shapes.md, editor/pixel/tools/symmetry-dynamics.md, editor/pixel/tools/stroke-model.md]
+  description: >-
+    shapes.md section 4 (Pipeline) says "Filled shapes skip stroke-model §4 steps 3 to 8 and go straight to the ink and clip
+    steps". Step 5 of stroke-model.md section 4 is Symmetry. shapes.md section 5 says "Filled shapes are mirrored by the copies
+    of the input points too: the cells of each copy are written", and symmetry-dynamics.md section 2.4 lists filled shapes as
+    mirrored. The same file therefore disagrees on whether a filled rectangle or filled ellipse draws its mirror copies.
+  severity: high
+  subsystem: PXL
+  required_resolution: >-
+    State in shapes.md section 4 which of stroke-model.md section 4 steps 3 to 8 a filled shape runs, and whether step 5 is one of
+    them. Make shapes.md sections 4 and 5 and symmetry-dynamics.md section 2.4 agree, and add an AC that fixes the mirrored
+    cell set of a filled shape.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/shapes.md section 4 Pipeline now lists steps 1, 2, 5, 9 and 10 of stroke-model section 4 as run by a filled shape and steps 3, 4, 6, 7 and 8 as skipped, and defines step 5 as the mirrored copies of the shape (centre, rotation of symmetry-dynamics.md section 2.6, copy order, one ink application per copy per cell); section 5 and symmetry-dynamics.md section 2.4 agree; new AC-PXL-011.4 fixes the mirrored cell set, added to TEST-PXL-042.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-262
+  documents: [editor/pixel/transform/transform.md, editor/pixel/transform/resampling.md]
+  description: >-
+    transform.md section 4.2 orders the per-cel steps as "1. Clear. Every stored pixel of c is set to the transparent value of the
+    mode" and "3. Sample. ... takes the value of c at (floor u, floor v)". Read in that order, step 3 samples pixels that step 1
+    has already cleared, so every transform would write transparency. The text never says that sampling reads a snapshot of c taken
+    before step 1. resampling.md section 1 defines the source value as the value of the cel without naming a snapshot.
+  severity: high
+  subsystem: PXL
+  required_resolution: >-
+    State in transform.md section 4.2 that step 3 reads the pre-transform values of c (a snapshot taken before step 1), or move the
+    clear after the sampling. Add an AC that a Nearest identity transform returns the input cel unchanged.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    transform/transform.md section 4.2 takes a snapshot S_c before step 1 and step 3 samples S_c; transform/resampling.md section 1 says the same; new AC-PXL-231.4 (Nearest identity returns the cel unchanged, in TEST-PXL-215).
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-263
+  documents: [editor/pixel/tools/stroke-model.md, editor/pixel/tools/shapes.md, editor/pixel/tools/pencil-eraser-spray.md, editor/pixel/_interfaces.md, raster/_interfaces.md, raster/raster-algorithms.md]
+  description: >-
+    contracts.md section 17 rule 2 forbids a second representation of a concept that already has an owner. raster/_interfaces.md
+    (PXL row) says "stroke tools call pixel_perfect and line_pixels", and raster-algorithms.md defines line_pixels (section 8.1)
+    and pixel_perfect (section 8.2). PXL defines its own line rasteriser, ALG-BRESENHAM (stroke-model.md section 4 step 6,
+    shapes.md section 3.1), and its own pixel-perfect algorithm (pencil-eraser-spray.md section 2.2, "Eidovra decision, ADR-0454").
+    The PXL Consumes table in _interfaces.md does not list line_pixels or pixel_perfect. The spec does not show that the two line
+    definitions agree, so the Line tool and pixel-perfect strokes may be specified twice with different outputs.
+  severity: high
+  subsystem: PXL
+  required_resolution: >-
+    Keep one owner for each of the two algorithms. Either PXL cites RAS line_pixels and pixel_perfect and removes ALG-BRESENHAM and
+    section 2.2, or RAS removes its definitions and its _interfaces.md row is corrected. Show agreement with an AC, and update the
+    PXL Consumes table and the ACs that cite each algorithm.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    RAS is the single owner. tools/stroke-model.md section 4 step 6 replaces the PXL integer loop of ALG-BRESENHAM by RAS line_pixels in a canonical direction (golden cells follow from the RAS rounding) and step 7 calls RAS pixel_perfect; tools/pencil-eraser-spray.md section 2.2 and 2.3 drop the second pixel-perfect algorithm; new limit row in stroke-model section 6 for the 2^20 path entries; editor/pixel/_interfaces.md Consumes lists line_pixels and pixel_perfect; index.md section 9 and classic/part-a.md rows updated; AC-PXL-008.3 compares with line_pixels, AC-PXL-027.1 restated as the RAS removal test, new AC-PXL-027.5 (TEST-PXL-034 and TEST-PXL-036 updated).
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-264
+  documents: [editor/pixel/tools/fill-gradient-effects.md, editor/pixel/selection/shapes-and-wand.md, raster/fill-and-masks.md]
+  description: >-
+    fill-gradient-effects.md section 1.3 gives the Indexed distance as "0 if the indices are equal, else 256 (tolerance is ignored in
+    Indexed mode)", so a paint bucket with tolerance 255 never fills a different index. selection/shapes-and-wand.md section 4.2 says
+    that for Indexed the distance is "255 otherwise" and that "tolerance 255 matches every index". raster/fill-and-masks.md section
+    8.1 gives the same value of 255, and the bucket section does not cite it. The paint bucket therefore disagrees with the RAS
+    metric and with the magic wand on the same input.
+  severity: high
+  subsystem: PXL
+  required_resolution: >-
+    Make fill-gradient-effects.md section 1.3 use the RAS section 8.1 Indexed distance (0 or 255) and remove the sentence that tolerance
+    is ignored. Add an AC that a paint bucket and a magic wand with tolerance 255 on Indexed pixels select the same set.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/fill-gradient-effects.md section 1.3 uses the RAS distance 0 or 255 for Indexed and drops the sentence that tolerance is ignored; section 2 cites raster/fill-and-masks.md section 8.1 and the wand; new AC-PXL-014.6 (bucket and wand select the same set at tolerance 254 and 255, in TEST-PXL-046).
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-265
+  documents: [editor/pixel/selection/state.md, editor/pixel/tools/stroke-model.md, editor/pixel/selection/commands.md, editor/pixel/selection/errors.md, editor/pixel/selection/_interfaces.md]
+  description: >-
+    selection/state.md section 2 defines OpScope::Cels(Vec<DrawTarget>) and says "All DrawTarget.sprite values of a Cels list must
+    equal the command's sprite id". stroke-model.md section 2 defines DrawTarget as an enum of Cel(CelTarget) and
+    Override { layer, binding, frame }, and only CelTarget has a sprite field, so DrawTarget.sprite does not exist. Part A's
+    _interfaces.md asked Part B's integrator to change this to Vec<CelTarget> or DrawTarget::Cel, and the request is still open in
+    state.md. Override targets in a Cels scope are not covered by any Part B rule, and cmd:mask.magic_wand and
+    cmd:mask.select_by_color also take DrawTarget.
+  severity: high
+  subsystem: PXL
+  required_resolution: >-
+    Change OpScope::Cels to Vec<CelTarget>, or define the Override case with its refusal code. State the sprite check on the CelTarget
+    sprite field. Update every Part B command and error row that takes DrawTarget.
+  raised_by: final-r7-pxl-ab
+  status: open
+  resolution_evidence: >-
+    OpScope::Cels is Vec<CelTarget> in selection/state.md section 2, with the sprite check stated on CelTarget.sprite; every Part B command that took DrawTarget (selection/commands.md wand, select_by_color, select_by_content; selection/clipboard.md paste, copy cel, paste into, layer_from_selection) takes CelTarget; selection/errors.md, selection/index.md, selection/_interfaces.md and editor/pixel/_interfaces.md updated; DrawTarget::Override is stated to exist only in draw.* commands. Residual in ADR-0473 item 4: DEF-PXL-R7-781.
+  resolved_by: fixer-r7-pxl-ab
+  confirm_note: >-
+    Reopened by verify-r7-pxl-ab. state.md section 2 now types OpScope::Cels as Vec<CelTarget>, but decisions/ADR-0473.md item 4 (line 17) still reads Cels(Vec<DrawTarget>). The spec departs from an accepted ADR with no recorded change, so the contradiction the defect describes is still live. Closing it needs an amending ADR; DEF-PXL-R7-781 tracks it and is still open.
+  reviewed_by: ""
+
+- id: DEF-PXL-R7-266
+  documents: [editor/pixel/tools/stroke-model.md]
+  description: >-
+    stroke-model.md section 4 (final paragraph) says "For qry:draw.preview steps 1 to 9 run and the output is DrawPreview". Section
+    4.2 says "Preview (qry:draw.preview) runs steps 1 to 3 and 9 for either target". Steps 4 to 8 (dynamics, symmetry, centre path,
+    pixel-perfect and stamp) produce the visits that step 9 clips, so the two sentences cannot both hold.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Correct section 4.2 to say that preview runs steps 1 to 9 for either target, and keep AC-PXL-042.1 consistent with that.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/stroke-model.md section 4.2 now says preview runs steps 1 to 9 for either target and skips only the commit of step 10, matching the final paragraph of section 4 and AC-PXL-042.1.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-267
+  documents: [editor/pixel/colour.md, editor/pixel/tools/errors.md]
+  description: >-
+    colour.md section 6, cmd:color.set_foreground, takes sprite: Option<Id<Sprite>>. The rule table gives no outcome when the named
+    sprite does not exist, and the Errors field lists only err:color.index_out_of_range and err:color.sprite_required. errors.md
+    section 1.1 returns err:draw.target_not_found for draw commands, brush.create_custom and color.sample, but not for
+    color.set_foreground or color.set_background. A session command with a dangling sprite id therefore has no defined error.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Add err:draw.target_not_found (or a colour-owned code) to the Errors of cmd:color.set_foreground and cmd:color.set_background, add a
+    row to their rule tables, and list both commands under that code in errors.md.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    colour.md section 6: cmd:color.set_foreground and cmd:color.set_background gain err:draw.target_not_found (a named sprite that does not exist) in Errors and in the rule table; tools/errors.md section 1.1 lists both under that code; AC-PXL-035.2 covers it.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-268
+  documents: [editor/pixel/tools/shapes.md, editor/pixel/tools/stroke-model.md, editor/pixel/colour.md]
+  description: >-
+    shapes.md AC-PXL-011.1 uses "1,000 random ellipses with radii up to 128 and rotations in [0, 2 pi)". stroke-model.md section 2 rule
+    4 and section 6 restrict StrokeInput.rotation to [-pi, pi] and refuse other values with err:draw.invalid_settings, and colour.md
+    section 3 rule 6 applies the same range to shape_rotation. About half of the rotations this AC samples would be refused, so the
+    criterion cannot be met by valid payloads.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Change the rotation sample range in AC-PXL-011.1 to [-pi, pi], and check that AC-PXL-010.2 and AC-PXL-028.4 use the same range.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/shapes.md AC-PXL-011.1 and AC-PXL-010.2 sample rotations from [-pi, pi]; AC-PXL-028.4 already used that range; new AC-PXL-011.4 uses it as well.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-269
+  documents: [editor/pixel/tools/navigation-picking.md, editor/pixel/tools/fill-gradient-effects.md]
+  description: >-
+    navigation-picking.md section 4A.4 says "Ctrl has no effect on either tool" (Paint Bucket and Gradient). Section 5.2 makes Ctrl at
+    press a temporary Move on "every tool except Rectangle, FilledRectangle, Ellipse and FilledEllipse", which includes both. AC-PXL-032.3
+    requires that "for the other tools, the same press records a temporary switch to Move". A Ctrl press on the bucket or the gradient
+    is therefore either a tool switch (section 5.2 and AC-PXL-032.3) or no effect (section 4A.4).
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Remove the sentence in section 4A.4, or add the bucket and gradient to the Ctrl rule of section 5.2 with the outcome stated in the
+    section 4A.4 table. Make AC-PXL-032.3 match the chosen rule.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/navigation-picking.md section 4A.4 now says a Ctrl press on the bucket or the gradient is the temporary Move of section 5.2 (no fill, no gradient, release restores), consistent with section 5.2 and AC-PXL-032.3.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-270
+  documents: [editor/pixel/tools/navigation-picking.md, editor/pixel/colour.md]
+  description: >-
+    cmd:tool.select with temporary = true stores the active tool in ToolState.previous (colour.md section 6). previous is a single
+    Option value. navigation-picking.md section 5.2 defines press-time switches for Alt, Space and Ctrl but says nothing about a second
+    temporary switch while one is held, for example Alt held and then Space pressed. The specified effect overwrites previous, so the
+    first release restores the wrong tool and the second release returns err:tool.no_previous (AC-PXL-032.2). No rule covers this
+    sequence, and the boundary cannot be built from the spec alone.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Define in navigation-picking.md section 5.2 what a temporary switch does when previous is already set (refuse, ignore, or keep a
+    stack of previous tools). Add an AC for the chosen behaviour, and state its error code if it refuses.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/navigation-picking.md section 5.2 defines that temporary switches do not nest: a second modifier press while previous is Some is ignored by the boundary and the core refuses cmd:tool.select with temporary = true with new err:tool.temporary_active (tools/errors.md section 1.4, colour.md section 6); new AC-PXL-032.5 in TEST-PXL-068.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-271
+  documents: [editor/pixel/brushes.md, editor/pixel/tools/errors.md]
+  description: >-
+    brushes.md section 4 defines cmd:brush.create_custom with cut: bool, and creation rule 6 says "cut = true clears the intersection
+    pixels in the same command". Its Errors are err:brush.source_empty, err:brush.too_large, err:brush.name_conflict,
+    err:brush.invalid_name, err:brush.library_full, err:draw.target_not_found and err:draw.layer_not_paintable. A cut on a locked image
+    layer writes pixels, but no locked-layer code is listed for this command, and tools/errors.md section 1.1 does not list
+    brush.create_custom under err:draw.layer_locked.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Add err:draw.layer_locked to the Errors of cmd:brush.create_custom and to its Returned by entry in tools/errors.md. State whether a
+    create without cut is refused on a locked layer.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    brushes.md section 4: cmd:brush.create_custom Errors gain err:draw.layer_locked, returned only when cut is true; creation rule 6 states that a create without cut is accepted on a locked layer; tools/errors.md lists brush.create_custom under err:draw.layer_locked; new AC-PXL-025.5 in TEST-PXL-020.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-272
+  documents: [editor/pixel/brushes.md, raster/colour-modes.md]
+  description: >-
+    brushes.md section 2 types BrushImage.pixels as "PixelBuffer, RGBA8 straight alpha", and Silhouette.alpha as Vec<u8>. The create
+    rules of section 4 take the content as "the pixels of the intersection" and say a Pattern "copies the pixels as they are". Neither
+    says how a cel in Indexed or Grayscale mode becomes RGBA8 content, how the transparent index becomes alpha 0, or how Silhouette alpha is
+    read from an Indexed cel. cmd:brush.create_custom has no colour-mode error code. Creating a brush from an Indexed or Grayscale
+    sprite is therefore undefined.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Add a creation rule that converts the cel content with the RAS indexed_to_rgba and gray_to_rgba functions (transparent index to alpha
+    0), or refuse such sources with a named code. Add an AC for each mode.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    brushes.md section 4 creation rule 7 converts cel content to RGBA8 with RAS gray_to_rgba and indexed_to_rgba (transparent index gives alpha 0) before the source-empty test and the Silhouette alpha; no colour-mode error exists; new AC-PXL-025.4 for the three modes in TEST-PXL-019.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-273
+  documents: [editor/pixel/transform/transform.md, editor/pixel/selection/errors.md]
+  description: >-
+    transform.md section 2 defines TransformOp::Translate with the comment "canvas units; each finite, |dx|, |dy| <= 65536". Section 3
+    lists the validation outcomes (scale_out_of_range, skew_out_of_range, invalid_matrix, invalid_pivot) and gives no outcome for a
+    translation beyond 65536. selection/errors.md section 3 defines no code for it, and the Errors of cmd:transform.apply and
+    qry:transform.preview do not include one. The bound is stated but its refusal is undefined.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Add a translation-range code (for example err:transform.translate_out_of_range) to selection/errors.md and to the Errors of
+    cmd:transform.apply and qry:transform.preview, or state that out-of-range translations are refused by invalid_matrix.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    New err:transform.translate_out_of_range in selection/errors.md section 3, listed in the Errors of cmd:transform.apply and cmd:transform.move and returned by qry:transform.preview; transform/transform.md section 3 states the rule and the i32 move bound; new AC-PXL-231.5 in TEST-PXL-215.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-274
+  documents: [editor/pixel/transform/resampling.md, editor/pixel/transform/transform.md, editor/pixel/color-image/canvas-and-size.md, raster/_interfaces.md]
+  description: >-
+    raster/_interfaces.md (PXL row) says "transform job step: rotate_rotsprite runs as one job step with cancellation between its
+    steps". transform.md section 5 and canvas-and-size.md (line 422) make the transform commands synchronous transitions:
+    canvas-and-size.md says Part B's commands "run inside transition as pure work whose bound is a named constant" (ADR-0471,
+    ADR-1063). resampling.md section 3.3 gives limits but no job. contracts.md section 14 requires expensive pure work to run as an
+    Effect::Job unless its bound is a named constant. The RotSprite path is therefore executed in two different ways by the two
+    specifications.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Decide one execution model for rotate_rotsprite. If it runs inline, remove the job step from raster/_interfaces.md and cite the
+    named constants that bound the work in resampling.md section 3.3. If it runs as a job, state that in transform.md section 5 and in
+    the transition model.
+  raised_by: final-r7-pxl-ab
+  status: open
+  resolution_evidence: >-
+    Decided: inline execution. transform/transform.md section 5 states the execution model and names ROTSPRITE_MAX_SIDE and ROTSPRITE_MAX_CELS (4 cels per command, err:transform.work_limit_exceeded); transform/resampling.md section 3.3 states the bound and the absence of a job step; new AC-PXL-235.2, AC-PXL-235.3 (perf-regression, TEST-PXL-228) and the limit text in section 4.4. RAS side (raster/_interfaces.md row, scaling-rotation.md section 9, raster/index.md) raised as DEF-RAS-R7-780; PERF budget row raised as DEF-PERF-R7-782.
+  resolved_by: fixer-r7-pxl-ab
+  confirm_note: >-
+    Reopened by verify-r7-pxl-ab. transform.md section 5 and resampling.md section 3.3 now say rotate_rotsprite runs inline with no job step, but raster/_interfaces.md line 86 (PXL row) still says it runs as one job step with cancellation, and raster/scaling-rotation.md lines 119 and 180 to 181 say the same. The required resolution removes the job step from raster/_interfaces.md, so the RotSprite path is still executed two ways. Open until the RAS side changes (DEF-RAS-R7-780).
+  reviewed_by: ""
+
+- id: DEF-PXL-R7-275
+  documents: [editor/pixel/brushes.md, editor/pixel/colour.md]
+  description: >-
+    brushes.md section 4, cmd:brush.delete, has Errors err:brush.not_found and undo "restoring the brush with the same id", and says
+    nothing about tool settings that name the brush. colour.md section 3 stores BrushChoice in ToolSettings.brush, and BrushSource::Library
+    can name a deleted brush. colour.md section 6 says only that tool.set_settings returns err:brush.not_found "when the stored BrushChoice
+    names a library brush that does not exist". After a delete the stored session value dangles. contracts.md section 6.4 requires a defined
+    rule for every reference field when its target is deleted.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Specify on delete whether tool settings that name the brush are reset to the default BuiltIn brush, recorded in the undo entry, or
+    whether the delete is refused with a named code. Add an AC for the chosen rule.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    brushes.md section 4 cmd:brush.delete: in the same transition every ToolSettings.brush naming the deleted library brush is reset to the default BrushChoice; the reset is session state and is not undone; the delete is never refused for this reason; new AC-PXL-045.4 in TEST-PXL-022. The SessionState write by a brush command is raised as DEF-ARCH-R7-783.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-276
+  documents: [editor/pixel/tools/stroke-model.md, editor/pixel/tools/fill-gradient-effects.md]
+  description: >-
+    stroke-model.md section 4 step 2 says "If no cel exists, a transparent cel is created and grows to contain the written pixels".
+    Section 8 says "A stroke entirely outside the canvas succeeds with changed_pixels = 0 and bounds = None. It creates no cel." Step 2 creates
+    the cel before the clip step has decided whether any pixel is written. The two statements disagree on whether a cel exists after an
+    off-canvas stroke, which changes the cel list and the history entry. AC-PXL-040.3 says "no cel is created when nothing is written".
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Rewrite stroke-model.md section 4 step 2 so that the absent cel is created at commit only when at least one pixel is written, matching
+    section 8 and AC-PXL-040.3. Apply the same wording to the paint bucket reference in fill-gradient-effects.md section 1.4.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/stroke-model.md section 4 step 2 now creates the absent cel at commit, only when a pixel that passed the clip has a non-transparent post-stroke value, with the bounding box of those pixels; tools/fill-gradient-effects.md sections 1.4 and 3.4 use the same wording; AC-PXL-040.3 restated.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-277
+  documents: [editor/pixel/colour.md, editor/pixel/brushes.md]
+  description: >-
+    colour.md section 4 gives the default "brush | BuiltIn { shape: Round, diameter: 1, angle: 0.0 }". ToolSettings.brush is a
+    BrushChoice, and brushes.md section 2 defines BrushChoice as { source: BrushSource, pattern_alignment: PatternAlignment }. The
+    value given is a BrushSource, not a BrushChoice, and no default is stated for pattern_alignment. AC-PXL-037.2 requires the default
+    table to match qry:tool.list field by field, so the default for the brush field is not fully specified.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    State the default as a complete BrushChoice value: source BrushSource::BuiltIn with a BuiltInBrush value, and a named default
+    PatternAlignment.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    colour.md section 4 gives the complete default BrushChoice (BrushSource::BuiltIn with Round, diameter 1, angle 0.0, and PatternAlignment::PaintBrush); AC-PXL-037.2 compares the brush field in full.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-278
+  documents: [editor/pixel/brushes.md]
+  description: >-
+    brushes.md section 4, qry:brush.list, takes parameters { project: Id<Project> } and has Errors "none". A project id that names no
+    project therefore has no defined error, although every other query of this area lists its not-found code.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Name the not-found code for a missing project in the Errors of qry:brush.list, in the same way as the other queries, or state the
+    code owned by PER that applies.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    brushes.md section 4 qry:brush.list Errors name err:project.not_found (owned by PER, persistence/errors.md).
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-279
+  documents: [editor/pixel/brushes.md]
+  description: >-
+    brushes.md uses two identifiers that this specification does not define. Section 4, under cmd:brush.set_active, says "returns the same
+    codes for the same conditions (DEF-046)". Section 3.7 says "no unused offset exists in this alignment (DEF-003)". A DEF identifier
+    is a deficiency-registry entry, not a reference inside a requirement body, and neither matches the form DEF-<AREA>-R<round>-<NNN>.
+  severity: low
+  subsystem: PXL
+  required_resolution: >-
+    Remove both parenthesised identifiers, or replace them with the identifiers that the text is meant to cite.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    Both parenthesised identifiers (DEF-046 and DEF-003) removed from brushes.md.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-280
+  documents: [editor/pixel/transform/transform.md]
+  description: >-
+    REQ-PXL-232 states "the default pivot is chosen by the boundary as the centre of the scope bounds". Its only acceptance criterion,
+    AC-PXL-232.1, checks that a Scale about a given pivot fixes that pivot. No criterion checks the default pivot or the centre rule, so
+    the requirement's default-pivot statement has no verifiable acceptance.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Add an AC that, for random scopes, the boundary-built default pivot equals the centre of the scope bounds, and name its verification
+    method and class.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    transform/transform.md section 3 defines the default pivot (centre of the scope bounds of section 4.1, mask bounds or canvas centre when the scope bounds are empty); new AC-PXL-232.3 (property, exact) in TEST-PXL-215.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-281
+  documents: [editor/pixel/transform/resampling.md, editor/pixel/transform/transform.md]
+  description: >-
+    resampling.md section 3.1 says "Translations are applied after the rotation as exact integer-grid shifts of the destination box, so
+    they never change the sampling". transform.md section 2 defines TransformOp::Translate with dx: f64, and section 3.4 of resampling.md
+    computes the RotSprite centre from the full matrix M, including fractional translations. A fractional dx has no defined integer-grid
+    shift, so the RotSprite placement of a fractional translation is not defined by the text.
+  severity: low
+  subsystem: PXL
+  required_resolution: >-
+    Restrict RotSprite translations to integer values with a named refusal, or state the rounding rule that turns a fractional translation
+    into a grid shift.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    transform/resampling.md section 3.1 no longer says translations are integer-grid shifts; it says translations move the destination box through c' of section 3.4 and a fractional translation is rounded toward minus infinity by that floor; new AC-PXL-235.4 in TEST-PXL-217.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R7-282
+  documents: [editor/pixel/tools/symmetry-dynamics.md]
+  description: >-
+    DynamicsSettings (section 3.1) has the field ink_alpha, which the text calls the pixel editor "Gradient" row. The defaults of section 3.4
+    and the validation range of section 3.2 refer to a row named gradient ("gradient: low = 0.0, high = 1.0, min = 1.0, max = 1.0" and
+    "gradient 0.0..=1.0"). No field of that name exists, so the row a default refers to is ambiguous.
+  severity: low
+  subsystem: PXL
+  required_resolution: >-
+    Use the field name ink_alpha in sections 3.2 and 3.4 wherever the row is meant, or state the mapping once and use it consistently.
+  raised_by: final-r7-pxl-ab
+  status: resolved
+  resolution_evidence: >-
+    tools/symmetry-dynamics.md sections 3.2 and 3.4 use the field name ink_alpha for the row that was called gradient.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R4-467
+  status: resolved
+  resolution_evidence: >-
+    Both residual contradictions fixed: editor/pixel/selection/_interfaces.md contract issue 6 now names ADR-0018 as the boundary rule and states the difference from pixel editor (no Alt+Shift or Ctrl+Shift chord); decisions/ADR-0018.md Context now says Ctrl is the temporary Move that moves the cel under the pointer (tools/navigation-picking.md section 5.2). decisions/README.md already lists ADR-0018 (line 24); selection/state.md section 3.2, the classic/part-b.md row and the note in ADR-0473 item 2 were already correct.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R5-840
+  status: resolved
+  resolution_evidence: >-
+    TEST-PXL-075 exists in editor/pixel/classic/part-a.md (Verifies AC-PXL-053.1) and is now listed in the WP-27 Completion gate of implementation/work-packages-2.md (line 81), so a completion gate names a verifying test for REQ-PXL-053. Nothing further in part A files.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: verify-r7-pxl-ab
+
+- id: DEF-PXL-R5-600
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (editor/pixel/classic-gaps/ belongs to part D). Read in this round: classic-gaps/session-help.md lines 46 to 66 and 85 already describe the confirmed close of ADR-0869 with saved true and an empty retained undo stack and carry no force flag. Closing it belongs to the part D fixer; see DEF-PXL-R6-421.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R6-421
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope. Current state read: session-help.md carries the confirmed close, qry:autosave.recoverable, cmd:autosave.recover with REQ-PER-120 and AC-PER-120.1, and SessionState.closed_retention_min; the words 'requested from UI' remain at classic-gaps/sequence-cli.md line 82, transfer-profile.md line 64 and view.md line 88. Owner of classic-gaps (part D) must finish and close this item.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R5-318
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (classic-gaps). session-help.md lines 97 to 98 now store files.closed_retention_min in SessionState.closed_retention_min; the SessionState.tiled_mode citation in view.md 3.1 was not checked by this fixer because the file is part D's. Remains with DEF-PXL-R6-421.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R5-601
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (classic-gaps). session-help.md lines 154 to 178 already name qry:autosave.recoverable, cmd:autosave.probe, cmd:autosave.recover, REQ-PER-120 and AC-PER-120.1; confirmation and closing belong to the part D fixer.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R5-668
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (classic-gaps). session-help.md already cites ui:menu.file.reopen_closed and ui:panel.recovery; the wording 'requested from UI' remains at sequence-cli.md line 82, transfer-profile.md line 64 and view.md line 88. Remains with DEF-PXL-R6-421.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R2-439
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope: decisions/ADR-0463.md and decisions/ADR-0466.md are decision files that part A and part B may not edit (new ADRs only). decisions/ADR-0463.md still reads status accepted with the k-cycle sentence. Owner of part C (ADR-0488) must add the Status note and the amendment note; see DEF-PXL-R6-422 and DEF-PXL-R4-450.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-342
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (decisions/ADR-0463.md, decisions/ADR-0466.md); same unresolved state as DEF-PXL-R2-439, owner part C.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-362
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope. decisions/README.md lists ADR-0481 to ADR-0485 and ADR-0489; the status column of ADR-0495 still lacks the supersession for Packed by ADR-0760 (ADR-0773 records it, README line 384), and decisions/ADR-0495.md reads accepted. Owner: ARCH (README) and EXP; see DEF-PXL-R6-422.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R4-450
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (decisions/ADR-0463.md, decisions/ADR-0466.md). Owner of part C: add the Status note (repeat sentence superseded by ADR-0488) and the amendment note for the sequence S_r.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R4-451
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (decisions/README.md). The row for ADR-0489 is present (line 250); the ADR-0495 supersession for Packed by ADR-0760 is still missing from the status column. Owner: ARCH.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R6-422
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope: these are status notes and README rows in decisions/, where part A and part B may add new ADRs only. Unchanged and routed to the owners named in the entry.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R1-242
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope. The partition text of editor/pixel/_interfaces.md names the zero-byte file; decisions/ADR-0464 (0 bytes) still exists next to decisions/ADR-0464.md and its deletion is a coordinator action (DEF-PXL-R3-302).
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R3-302
+  status: open
+  resolution_evidence: >-
+    Coordinator action, not a document edit. Checked in this round: no citation names ADR-0464 without .md, and decisions/ADR-0464 (0 bytes, no extension) still exists. A fixer may not delete files outside its area; the coordinator deletes it.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R5-317
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (decisions/ADR-0495.md). Status line still reads accepted; owner EXP or ARCH adds 'superseded for Packed by ADR-0760' (ADR-0773 records it).
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R5-421
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (decisions/ADR-0489.md, decisions/ADR-1152.md). Owner of the decision files adds the refinement note to ADR-0489 and the reciprocal citation in ADR-1152; no part A text depends on it.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-PXL-R6-315
+  status: open
+  resolution_evidence: >-
+    Not in this fixer's write scope (decisions/ADR-0483.md). Part C owns it: add the 'Superseded in part by ADR-0146 item 12' note.
+  resolved_by: fixer-r7-pxl-ab
+  reviewed_by: ""
+
+- id: DEF-RAS-R7-780
+  documents: [raster/_interfaces.md, raster/scaling-rotation.md, raster/index.md]
+  description: >-
+    PXL decided in round 7 (DEF-PXL-R7-274) that rotate_rotsprite runs inline in the transition of cmd:transform.apply, bounded by ROTSPRITE_MAX_SIDE (256), ROTSPRITE_MAX_CELS (4) and the per-cel sample bound of scaling-rotation.md section 9, with no job step (editor/pixel/transform/transform.md section 5, resampling.md section 3.3). raster/_interfaces.md (PXL row, transform job step), raster/scaling-rotation.md section 9 and raster/index.md (line 263) still say the transform command runs it as one job step with cancellation between its steps and that PXL names a JobKind. PXL also now consumes line_pixels and pixel_perfect as the only line and pixel-perfect algorithms (stroke-model.md section 4 steps 6 and 7) with a canonical direction wrapper, and applies the 2^20 limits of LINE_MAX_PIXELS and PATH_MAX_ENTRIES before the call.
+  severity: medium
+  subsystem: RAS
+  required_resolution: >-
+    Replace the three job-step statements by the inline model (a bounded synchronous call, no JobKind for rotate_rotsprite), and add to the PXL row of raster/_interfaces.md that PXL checks LINE_MAX_PIXELS and PATH_MAX_ENTRIES before calling line_pixels and pixel_perfect. Re-run python tools/specval.py --check --area RAS.
+  raised_by: fixer-r7-pxl-ab
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PXL-R7-781
+  documents: [decisions/ADR-0473.md]
+  description: >-
+    decisions/ADR-0473.md item 4 still reads OpScope is Cels(Vec<DrawTarget>) or Sprite { sprite }. Round 7 (DEF-PXL-R7-265) changed OpScope::Cels to Vec<CelTarget> in selection/state.md section 2 and made every Part B command that names a target take a CelTarget, because DrawTarget::Override has no meaning in Part B. The accepted ADR contradicts the specification.
+  severity: low
+  subsystem: PXL
+  required_resolution: >-
+    Owner of ADR-0473 (part B decisions): add a Status note to ADR-0473 that item 4 reads Cels(Vec<CelTarget>) as selection/state.md section 2 states, or record the change in a new ADR of the part B range. Re-run python tools/specval.py --check --area PXL.
+  raised_by: fixer-r7-pxl-ab
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-PERF-R7-782
+  documents: [performance/budgets.md]
+  description: >-
+    editor/pixel/transform/transform.md AC-PXL-235.3 is a perf-regression criterion for the largest admitted RotSprite workload (4 cels of 256 x 256 at 45 degrees, p95 at most 2,000 ms on HW-A) and names the bound ROTSPRITE_MAX_CELS (4) and ROTSPRITE_MAX_SIDE (256) under ADR-1063. ADR-1063 says each inline rule has a constant that appears once in performance/budgets.md section 2.
+  severity: low
+  subsystem: PERF
+  required_resolution: >-
+    Add ROTSPRITE_MAX_CELS (4 cels) and ROTSPRITE_MAX_SIDE (256 px) to the constants table of performance/budgets.md section 2 with the reference to AC-PXL-235.3 and TEST-PXL-228, and list the RotSprite transform among the inline rules of ADR-1063.
+  raised_by: fixer-r7-pxl-ab
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+
+- id: DEF-ARCH-R7-783
+  documents: [architecture/state-model.md, architecture/commands.md]
+  description: >-
+    cmd:brush.delete (editor/pixel/brushes.md section 4, DEF-PXL-R7-275) is a project command that also rewrites session state in the same transition: every ToolSettings.brush in SessionState.tool_settings that names the deleted library brush becomes the default BrushChoice. The reset is not part of the undo entry. architecture/commands.md and state-model.md do not list a brush command as a writer of SessionState.tool_settings.
+  severity: low
+  subsystem: ARCH
+  required_resolution: >-
+    State in architecture/state-model.md (rules for SessionState.tool_settings) and architecture/commands.md that cmd:brush.delete may write SessionState.tool_settings in the same transition and that this write is not undone, as contracts.md section 6.4 requires for a reference to a deleted target.
+  raised_by: fixer-r7-pxl-ab
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

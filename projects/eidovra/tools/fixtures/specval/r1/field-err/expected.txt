@@ -1,1 +1,1 @@
-editor/pixel-editor/seed.md:8: AC-VER-023.1
+editor/pixel/seed.md:8: AC-VER-023.1

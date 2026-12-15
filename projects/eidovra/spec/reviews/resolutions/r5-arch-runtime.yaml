@@ -108,25 +108,25 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R5-317
+- id: DEF-PXL-R5-317
   documents:
   - decisions/ADR-0495.md
   description: ADR-0495 is superseded for Packed by ADR-0760 but its Status line reads accepted with no supersession note (DEF-ARCH-R4-587).
   severity: low
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add the status note: superseded for Packed by ADR-0760.'
   raised_by: conv-r5-arch-runtime
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R5-318
+- id: DEF-PXL-R5-318
   documents:
-  - editor/pixel-editor/parity-gaps/session-help.md
-  - editor/pixel-editor/parity-gaps/view.md
-  description: 'ARCH now stores SessionState.closed_documents: ClosedDocuments, SessionState.closed_retention_min: u32 and SessionState.tiled_mode: OrdMap<TiledKey, TiledMode> with TiledKey = (Id<Document>, Id<Sprite>) (state-model.md 2, rules S16 to S18) and expires closed records at cmd:app.tick step 4a. The two ASE documents still describe these as fields requested from ARCH, and files.closed_retention_min has no stated writer for the stored field.'
+  - editor/pixel/classic-gaps/session-help.md
+  - editor/pixel/classic-gaps/view.md
+  description: 'ARCH now stores SessionState.closed_documents: ClosedDocuments, SessionState.closed_retention_min: u32 and SessionState.tiled_mode: OrdMap<TiledKey, TiledMode> with TiledKey = (Id<Document>, Id<Sprite>) (state-model.md 2, rules S16 to S18) and expires closed records at cmd:app.tick step 4a. The two PXL documents still describe these as fields requested from ARCH, and files.closed_retention_min has no stated writer for the stored field.'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: State in session-help.md 2.3 that the preference files.closed_retention_min is stored in SessionState.closed_retention_min (range 0..=1440, default 15) by its preference command, cite commands.md 5 step 4a for the expiry, and in view.md 3.1 cite SessionState.tiled_mode keyed by (document, sprite).
   raised_by: conv-r5-arch-runtime
   status: open

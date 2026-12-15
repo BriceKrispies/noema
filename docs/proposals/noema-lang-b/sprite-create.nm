@@ -104,12 +104,12 @@ def $test.create_default :: $SpriteSize -> $ColorMode -> $Option($Rgba8) -> $Spr
 $test.create_default(Size, Mode, Bg) :=
     $sprite.create(Document(10, []), SpriteCreate(SpriteName("s"), Size, Mode, PixelRatio(1, 1), Bg)).
 
-contract $'AC-ASE-498.1' ::
+contract $'AC-PXL-498.1' ::
     $test.size_case(0, 1, false) and $test.size_case(1, 0, false)
     and $test.size_case(65536, 1, false) and $test.size_case(65535, 256, true)
     and $test.size_case(4096, 4096, true) and $test.size_case(4097, 4096, false).
 
-contract $'AC-ASE-498.2' ::
+contract $'AC-PXL-498.2' ::
     case($test.create_default(SpriteSize(4096, 4096), Rgba(), Some(Rgba8(0, 0, 0, 255))),
          [Created(_, _) => true, Refused(_) => false]).
 
@@ -119,17 +119,17 @@ $test.gen_args(Seed) := hole($SpriteCreate).
 def $test.sprite_valid :: $Document -> bool.
 $test.sprite_valid(D) := hole(bool).
 
-contract $'AC-ASE-497.1' ::
+contract $'AC-PXL-497.1' ::
     all(Seed: u16, Seed < 300 =>
         case($sprite.create(Document(0, []), $test.gen_args(Seed)),
              [Created(D, _) => $test.sprite_valid(D), Refused(_) => true])).
 
-note $sprite.create :: satisfies(['REQ-ASE-400', 'REQ-ASE-401', 'REQ-ASE-404', 'REQ-ASE-497', 'REQ-ASE-498', 'REQ-ASE-499']).
-note $sprite.create :: gate(['TEST-ASE-400', 'TEST-ASE-403', 'TEST-ASE-406', 'TEST-ASE-497', 'TEST-ASE-498', 'TEST-ASE-499']).
+note $sprite.create :: satisfies(['REQ-PXL-400', 'REQ-PXL-401', 'REQ-PXL-404', 'REQ-PXL-497', 'REQ-PXL-498', 'REQ-PXL-499']).
+note $sprite.create :: gate(['TEST-PXL-400', 'TEST-PXL-403', 'TEST-PXL-406', 'TEST-PXL-497', 'TEST-PXL-498', 'TEST-PXL-499']).
 note $sprite.create :: assumes(['create-check-order', 'create-id-order', 'create-background-colour-mode', 'create-budget-unreachable']).
-note $'AC-ASE-498.1' :: verifies(['TEST-ASE-498']).
-note $'AC-ASE-498.2' :: verifies(['TEST-ASE-498']).
-note $'AC-ASE-497.1' :: verifies(['TEST-ASE-497']).
-evidence($'TEST-ASE-498@AC-ASE-498.1', $'AC-ASE-498.1', decide(1000000)).
-evidence($'TEST-ASE-498@AC-ASE-498.2', $'AC-ASE-498.2', decide(1000000)).
-evidence($'TEST-ASE-497@AC-ASE-497.1', $'AC-ASE-497.1', decide(100000000)).
+note $'AC-PXL-498.1' :: verifies(['TEST-PXL-498']).
+note $'AC-PXL-498.2' :: verifies(['TEST-PXL-498']).
+note $'AC-PXL-497.1' :: verifies(['TEST-PXL-497']).
+evidence($'TEST-PXL-498@AC-PXL-498.1', $'AC-PXL-498.1', decide(1000000)).
+evidence($'TEST-PXL-498@AC-PXL-498.2', $'AC-PXL-498.2', decide(1000000)).
+evidence($'TEST-PXL-497@AC-PXL-497.1', $'AC-PXL-497.1', decide(100000000)).

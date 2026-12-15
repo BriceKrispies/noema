@@ -4,7 +4,7 @@ Owner: EDIT. Identifiers: REQ-EDIT-150 to REQ-EDIT-153, TEST-EDIT-150 to TEST-ED
 
 Reference behaviour (own terms): Figma and Inkscape-style anchors, handles and parametric shapes; Photoshop shape and type layers; the result is always pixels on the sprite's grid.
 
-Parity note: `editor/pixel-editor/tools/text-tool.md` §4B (the Text tool keeps no text, writes pixels) is unchanged. A text layer is a different, additional layer kind that keeps its text and renders with the same engine; the Text tool never creates one unless the user chooses `cmd:vector.text_create` (the tool's "Text layer" option is request row 4 to ASE and is off by default).
+Parity note: `editor/pixel/tools/text-tool.md` §4B (the Text tool keeps no text, writes pixels) is unchanged. A text layer is a different, additional layer kind that keeps its text and renders with the same engine; the Text tool never creates one unless the user chooses `cmd:vector.text_create` (the tool's "Text layer" option is request row 4 to PXL and is off by default).
 
 **Limits table.**
 
@@ -161,24 +161,24 @@ pub struct VStroke {
 
 ```rust
 pub struct TextDoc {
-    pub text: String,                   // limit.text_chars_min to limit.text_chars_max (ASE) scalar values; U+000A separates lines
-    pub settings: TextSettings,         // ASE type, as in the Text tool
+    pub text: String,                   // limit.text_chars_min to limit.text_chars_max (PXL) scalar values; U+000A separates lines
+    pub settings: TextSettings,         // PXL type, as in the Text tool
     pub fill_colour: ColourRef,         // the form of the sprite's colour mode
     pub stroke_colour: ColourRef,
     pub origin: (i32, i32),
-    pub anchor: TextAnchor,             // ASE type
+    pub anchor: TextAnchor,             // PXL type
     pub box_width: Option<u32>,
 }
 ```
 
 ## 3. Rules
 
-1. **Pure integer rasterisation (INV-EDIT-150).** Rendering a `VectorDoc` is `raster(doc, size, mode, palette, overrides)`, a pure function that uses only integer arithmetic (the Q8 coordinates, `i64` intermediates, `isqrt` as in `editor/pixel-editor/tools/text-tool.md` §4A) and the rules below; it produces the same pixels on every platform.
+1. **Pure integer rasterisation (INV-EDIT-150).** Rendering a `VectorDoc` is `raster(doc, size, mode, palette, overrides)`, a pure function that uses only integer arithmetic (the Q8 coordinates, `i64` intermediates, `isqrt` as in `editor/pixel/tools/text-tool.md` §4A) and the rules below; it produces the same pixels on every platform.
 2. **Flattening.** Every curve is flattened to a polyline in Q8: a cubic segment `(p0, c1, c2, p3)` is split by midpoint (de Casteljau, each coordinate `div_floor(a + b + 1, 2)` of the sum) until `max(|cross(c1 - p0, p3 - p0)|, |cross(c2 - p0, p3 - p0)|) <= 16 * length(p3 - p0)` in `i64` with the length replaced by `isqrt` of the squared length (flatness 1/16 pixel), or the depth reaches 10. An `Ellipse` is the 4-segment cubic approximation with the constant 36195/65536 (kappa); a `Rect` with radius is 4 lines and 4 such quarter arcs; a `Polygon` and a `Star` are closed polylines whose vertices are `centre + radius * (cos, sin)(angle)` from `libm::cos` and `libm::sin` (`contracts.md` §10 rule 3) of the angle (step `368640 / sides` in 1/1024 degree), the product rounded half even to Q8.
 3. **Fill.** `Aliased`: pixel `(x, y)` is on when the point `(256x + 128, 256y + 128)` is inside the flattened outline under `fill_rule`, with edges owning their top and left boundary (a crossing exactly at the pixel centre counts for the pixel to the right and below). `Dithered` and `Coverage` take 16 sample points at `(256x + 32 + 64i, 256y + 32 + 64j)` for `i, j` in 0..4; `cover = count` in 0..=16; `Dithered` sets the pixel on when the 4 by 4 Bayer rank of the tile at the pixel is below `cover * 16` (`raster/dither-brush.md` §3); `Coverage` is rejected for an indexed sprite (`err:vector.edge_needs_rgba`).
 4. **Stroke.** For `width = 1` and `pixel_perfect`: the flattened polyline is drawn with the line algorithm and the pixel-perfect filter of `raster/raster-algorithms.md`, vertices rounded to the pixel containing them (`floor(v / 256)`). Otherwise the stroke polygon is built from convex pieces, each with positive orientation, and filled with `NonZero` so that their union is the stroke: for each flattened segment the rectangle of half-width `w/2` about it (normal `n = (-dy, dx) * (w * 128) / isqrt(dx*dx + dy*dy)` rounded half even per axis, in Q8), for each interior vertex the join piece (Bevel: the triangle of the two outer corners and the vertex; Miter: the bevel triangle extended to the miter point when `miter_length / (w/2) <= limit_q8 / 256`, otherwise a bevel; Round: a fan of `max(4, min(32, w))` triangles on the circle of radius `w/2`), at each open end the cap piece (Square: the rectangle extended by `w/2`; Round: the half fan; Butt: none). `align = Inside` keeps only the stroke pixels that the shape's fill covers, `Outside` only those it does not cover; `Centre` keeps all.
 5. **Painting order and colour.** Shapes render in list order, bottom first; for each shape the fill, then the stroke over it. Each `on` pixel takes the colour (Rgba: with the colour's alpha, source-over by `raster/compositing.md` §8.3; Indexed: the index, the indexed rules of `raster/compositing.md` §8.6 do not apply inside a layer: the later write wins). A gradient fill resolves its colour per pixel by `t = clamp(round_half_even(dot / len2 * 255), 0, 255)` for `Linear` and `t = clamp(round_half_even(255 * dist / radius), 0, 255)` for `Radial`, then the stops as the gradient map (`fx-model.md` §4.3).
-6. **Text.** A `TextDoc` renders as `cmd:draw.text` would with the same payload fields into an empty buffer (the rendering rule and engine of `editor/pixel-editor/tools/text-tool.md` §4 and §4A), colours converted from `ColourRef`; the font reference must resolve (`err:vector.font_unresolved` is reported by `qry:vector.get`, and the layer then renders nothing).
+6. **Text.** A `TextDoc` renders as `cmd:draw.text` would with the same payload fields into an empty buffer (the rendering rule and engine of `editor/pixel/tools/text-tool.md` §4 and §4A), colours converted from `ColourRef`; the font reference must resolve (`err:vector.font_unresolved` is reported by `qry:vector.get`, and the layer then renders nothing).
 7. **Bounds.** The rendered buffer covers the union of the shapes' pixel bounds (stroke included) clipped to `limit.fx_eval_area_max` (`fx-model.md`); content outside the canvas is retained and cropped only by the canvas.
 8. **Editing keeps the document.** Every vector command works on the `VectorDoc` value; nothing is rasterised into cels except by `cmd:fx.bake`.
 

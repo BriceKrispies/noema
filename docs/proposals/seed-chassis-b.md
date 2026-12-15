@@ -68,7 +68,7 @@ From the kernel and store (cited by name and path):
 From the Eidovra specification (`spec/` of the Eidovra repository): `README.md`, `architecture/contracts.md` (sections 2 to
 5, 9, 14 to 16), `architecture/state-model.md`, `architecture/transition.md`, `architecture/commands.md`,
 `architecture/effects-jobs.md`, `architecture/queries.md`, `decisions/ADR-0015.md`, and for the slice
-`raster/palette.md`, `editor/pixel-editor/structure/sprite.md`, `persistence/history-undo.md`, `persistence/migration.md`,
+`raster/palette.md`, `editor/pixel/structure/sprite.md`, `persistence/history-undo.md`, `persistence/migration.md`,
 `frontend/application-shell/view-models.md`, `frontend/application-shell/panel-registry.md`.
 
 ## 2. The model
@@ -139,7 +139,7 @@ A manifest is a value object (`SemObject.value`, type `seed.Manifest@1`, a libra
 
 | Field | Contents | Checked |
 |---|---|---|
-| `id`, `version` | Stable name (`ase.sprite`), semantic version, content id of the seed's object set | Name syntax like `Layer2.keyProblem`; content id recomputed |
+| `id`, `version` | Stable name (`pxl.sprite`), semantic version, content id of the seed's object set | Name syntax like `Layer2.keyProblem`; content id recomputed |
 | `provides` | For each provided structure: signature `S@v`, the type assignment, the definition that builds it | Kernel typing of the builder against the dictionary type |
 | `requires` | For each requirement: local name, signature `S@v`, multiplicity (`one`, `optional`, `list`), sharing constraints | Signatures exist; constraints well-formed |
 | `params` | Name, `Ty` (first-order, so a `DataVal`), default, constraint (the `Noema.Gate.Cons` vocabulary: `intRange`, `strIn`, `strMaxLen`, or a closed boolean `PropExpr.holds` predicate), `settable` (runtime setting or fixed at assembly) | Default satisfies constraint (`Evidence.decide`) |
@@ -580,7 +580,7 @@ committer role whose `Role.prefixes` is `["seed."]`, with evidence required at c
 
 ## 17. Example 1: the Eidovra slice
 
-Scope (ADR-0015 build order item 2, extended by the task): the RAS palette model, one ASE sprite command
+Scope (ADR-0015 build order item 2, extended by the task): the RAS palette model, one PXL sprite command
 (`sprite.create`), the palette commands that remap cels (`palette.add` as the representative), the Palettes panel
 (`ui:panel.palettes`), undo, and persistence.
 
@@ -591,13 +591,13 @@ Scope (ADR-0015 build order item 2, extended by the task): the RAS palette model
 | `prim.ordmap@1` | primitive | none | `KeyedMap[k, v]` (get/put/remove laws, ordered iteration) | none |
 | `prim.idalloc@1` | primitive | `KeyedMap` | `IdAlloc[ι]`; law `fresh`: never returns an id twice per replica | `counters` (project, undo excluded) |
 | `ras.palette@1` | primitive | none | `PaletteOps`: the `Palette` type (1 to 256 canonical entries), `add`, `remove`, `move`, `edit` each returning `(Palette, IndexMap)`; laws `len_bounds`, `canonicalise_idem`, `map_preserves_colour` (`∀ i. colour p' (m i) = colour p i` for every mapped `i`), `map_valid` (every image index `< len p'`) | none |
-| `ase.sprite@1` | capability | `PaletteOps`, `IdAlloc`, `KeyedMap`, `DiagCap`, `EmitCap` | `Component` (namespace `sprite`), `PaletteHost[σ]`, `PaletteRead[σ]`, `Codec` for its slot | `sprites : KeyedMap[Id Sprite, Sprite]` (project) |
+| `pxl.sprite@1` | capability | `PaletteOps`, `IdAlloc`, `KeyedMap`, `DiagCap`, `EmitCap` | `Component` (namespace `sprite`), `PaletteHost[σ]`, `PaletteRead[σ]`, `Codec` for its slot | `sprites : KeyedMap[Id Sprite, Sprite]` (project) |
 | `ras.palette-commands@1` | capability over a host | `PaletteOps`, `PaletteHost[σ]` | `Component[σ, PaletteCmd, ...]` (namespace `palette`) | none (writes the host's slot through `PaletteHost`) |
 | `chassis.history@1`, `chassis.persist@1`, `chassis.diag@1`, `chassis.settings@1`, `chassis.permissions@1`, `chassis.jobs@1` | chassis services | as sections 8 to 12 | as sections 8 to 12 | their own |
 | `ui.panel.palette@1` | panel | `PaletteRead[σ]`, `inj : PaletteCmd → msg` | `Panel` | none |
 | `ui.shell.desktop@1` | assembly seed | `list Panel` | shell, dock tree, view | `dock`, `workspace` (ui) |
 
-The host signature, provided by `ase.sprite`:
+The host signature, provided by `pxl.sprite`:
 
 ```
 signature PaletteHost@1 [σ, Target, E]
@@ -617,10 +617,10 @@ colour (`raster/palette.md`, `cmd:palette.add`). No assembly-specific proof is n
 ### 17.2 The wiring the agent writes
 
 ```
-assembly eidovra.slice                                      -- links: REQ-RAS-020, REQ-RAS-021, REQ-ASE-400, REQ-ASE-401
+assembly eidovra.slice                                      -- links: REQ-RAS-020, REQ-RAS-021, REQ-PXL-400, REQ-PXL-401
   instance palette  = ras.palette@1
   instance ids      = prim.idalloc@1
-  instance sprites  = ase.sprite@1 { limits = value eidovra.limits }      -- SPRITE_AREA_MAX etc., one value object
+  instance sprites  = pxl.sprite@1 { limits = value eidovra.limits }      -- SPRITE_AREA_MAX etc., one value object
   instance palcmd   = ras.palette-commands@1 (host = sprites)
   instance history  = chassis.history@1 { undo_limit = 256 }
   instance store    = chassis.persist@1 (codec.sprites = eidovra.pack.sprites)
@@ -673,7 +673,7 @@ Eidovra.
 ### 18.1 Seeds reused unchanged (same content ids as example 1)
 
 `prim.ordmap`, `prim.idalloc`, `chassis.history`, `chassis.persist`, `chassis.diag`, `chassis.settings`,
-`chassis.permissions`, `chassis.jobs`, `ui.shell.desktop`. None of `ras.palette`, `ase.sprite`, `ras.palette-commands`
+`chassis.permissions`, `chassis.jobs`, `ui.shell.desktop`. None of `ras.palette`, `pxl.sprite`, `ras.palette-commands`
 or `ui.panel.palette` is pulled in: nothing in Tabula requires `PaletteHost` or `PaletteOps`, so the resolver never
 reaches them.
 

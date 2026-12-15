@@ -110,7 +110,7 @@ pub enum FrameMap {
 pub enum LoopMode { Loop, PingPong, Hold }
 ```
 
-`SmartRef::Linked` content is a flattened picture sequence (a `.pixel-editor`, `.ase`, `.gif`, `.png` or sprite-sheet file imported by the ASE import functions of `editor/pixel-editor/formats/`): the cache holds the per-frame flattened `PixelBuffer`s, the frame durations and the palette, so evaluation reads only the cache (INV-EDIT-141).
+`SmartRef::Linked` content is a flattened picture sequence (a `.pixel-editor`, `.pxl`, `.gif`, `.png` or sprite-sheet file imported by the PXL import functions of `editor/pixel/formats/`): the cache holds the per-frame flattened `PixelBuffer`s, the frame durations and the palette, so evaluation reads only the cache (INV-EDIT-141).
 
 ## 3. Rules
 
@@ -134,11 +134,11 @@ pub enum LoopMode { Loop, PingPong, Hold }
 
 ### 3.3 Linked smart objects
 
-1. `cmd:smart.link_create` receives the bytes of the file read by the boundary adapter (the UI, CLI, SDK or MCP host reads the file; the core never touches files, ADR-1356), decodes them with the ASE import functions, stores the bytes and the decoded frames in the object store under their BLAKE3-256 hash, and creates a smart layer whose `LinkRef.hash` is that hash. The same bytes imported twice share one cache entry.
+1. `cmd:smart.link_create` receives the bytes of the file read by the boundary adapter (the UI, CLI, SDK or MCP host reads the file; the core never touches files, ADR-1356), decodes them with the PXL import functions, stores the bytes and the decoded frames in the object store under their BLAKE3-256 hash, and creates a smart layer whose `LinkRef.hash` is that hash. The same bytes imported twice share one cache entry.
 2. `cmd:smart.link_refresh` takes the current bytes of the file; if the hash is equal nothing changes (`changed: false`); otherwise the cache and `hash` are replaced and every instance evaluates the new content on the next evaluation. The previous cache entry stays in the store until `cmd:project.compact`, so undo restores it.
 3. A missing or unreadable file never blocks evaluation: the cache is used and `qry:smart.status` reports `Stale` (file hash differs), `Missing` or `Current`; an automatic refresh on file change is a host setting (`editor.smart_auto_refresh`, off by default) that issues `cmd:smart.link_refresh` itself.
 4. `cmd:smart.link_relink` changes the locator and imports the new bytes; instances keep their transforms and stacks. `cmd:smart.embed` converts a linked object into an embedded one: a new content sprite is created from the cached frames (one Image layer per file layer where the file has layers, otherwise one layer), the link is dropped.
-5. A locator that is absolute, that contains `..`, a backslash or a NUL, or whose scheme is not `https`, is `err:smart.locator_invalid` (SEC: no path outside the project is addressed; a user who wants a file elsewhere imports it). A file larger than `limit.smart_link_bytes_max` is `err:smart.link_too_large`. A file the ASE import cannot decode is `err:smart.link_undecodable` with the import's code in the details.
+5. A locator that is absolute, that contains `..`, a backslash or a NUL, or whose scheme is not `https`, is `err:smart.locator_invalid` (SEC: no path outside the project is addressed; a user who wants a file elsewhere imports it). A file larger than `limit.smart_link_bytes_max` is `err:smart.link_too_large`. A file the PXL import cannot decode is `err:smart.link_undecodable` with the import's code in the details.
 6. **Export.** Linked and embedded content is flattened on export; exports of the `.pixel-editor` format report the loss (the smart layer is exported as an Image layer with the evaluated cels) in the export report, never silently (`fx-bake.md` §4).
 
 ## 4. Commands

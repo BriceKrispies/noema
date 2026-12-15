@@ -39,7 +39,7 @@ Columns: authoritative spec ids, frontend behaviour id, MCP command or query (to
 
 | # | Brief bullet | Spec | Frontend | MCP | Acceptance |
 |---|---|---|---|---|---|
-| 1 | Traditional frame-by-frame animation | existing `ase` frames and cels; REQ-ANI-100 (frame sources), REQ-ANI-140 | `ui:panel.timeline` (REQ-UI-400..404), `ui:panel.anim_dopesheet` (REQ-UI-1303) | `cmd:frame.create`, `qry:anim.frame_sources`, `qry:anim.frame_plan` | AC-ANI-100.1, AC-UI-1303.1 |
+| 1 | Traditional frame-by-frame animation | existing `pxl` frames and cels; REQ-ANI-100 (frame sources), REQ-ANI-140 | `ui:panel.timeline` (REQ-UI-400..404), `ui:panel.anim_dopesheet` (REQ-UI-1303) | `cmd:frame.create`, `qry:anim.frame_sources`, `qry:anim.frame_plan` | AC-ANI-100.1, AC-UI-1303.1 |
 | 2 | Skeletal rigging and hierarchical bones | REQ-RIG-001.. (data-structures), REQ-RIG-010 | `ui:ws.skeletal_rigging` (REQ-UI-700..), `ui:panel.skeleton` | `cmd:bone.create`, `cmd:rig.generate_skeleton`, `qry:rig.evaluate` | existing AC-RIG-010.x |
 | 3 | Bone constraints | REQ-RIG-100, REQ-RIG-101, INV-RIG-004, ADR-1306 | `ui:panel.anim_constraints` (REQ-UI-1320, 1321) | `cmd:bone.constraint_add`, `cmd:bone.constraint_update`, `cmd:bone.constraint_remove`, `qry:bone.constraint_status` | AC-RIG-100.x, AC-RIG-101.x, AC-UI-1320.1 |
 | 4 | Forward and inverse kinematics | REQ-RIG-010, REQ-RIG-011 (order E1..E5, E2c added), REQ-RIG-020..022 | `ui:panel.ik_targets`, `ui:ws.skeletal_rigging` (REQ-UI-701) | `cmd:pose.set_bone`, `cmd:pose.set_ik_target`, `cmd:ik.chain_create` | existing AC-RIG-020.x, AC-RIG-101.x |

@@ -90,7 +90,7 @@ rule (§4).
 | R35 | `ObjectOverride::content` naming an asset or a generator instance | `Asset` (project scope, as R17) or `GeneratorInstance` (same document) | 0..1 | as stated | Reject | Not copied | Keep for assets, Remap for instances |
 | R36 | `Provenance::Baked.key.root`, variant `ScatterRule` (identity.md §3; rulings-r1 R3.2) | `ScatterRule` (ENV) | 1 | same document | Reject | Not applicable (copies are Authored) | Remap |
 | R37 | `RenderSource::Scene::scene` (REN; the scene a binding renders) | `Scene` (ENV) | 1 | same document | Reject (REN refuses the deletion while a binding names the scene) | Not copied | Remap |
-| R38 | `ExportSources::sprites` (EXP compile-pipeline.md §2; ADR-0778; DEF-DATA-R8-585). An `ExportProfile` is project-level, not document content | `Sprite` (ASE) | 0..n | project (any document; the R17 scope) | Reject (the target type's `in_use` error lists the profile among `details.referrers`; ADR-0778) | Keep | Keep; must resolve in the destination project |
+| R38 | `ExportSources::sprites` (EXP compile-pipeline.md §2; ADR-0778; DEF-DATA-R8-585). An `ExportProfile` is project-level, not document content | `Sprite` (PXL) | 0..n | project (any document; the R17 scope) | Reject (the target type's `in_use` error lists the profile among `details.referrers`; ADR-0778) | Keep | Keep; must resolve in the destination project |
 | R39 | `ExportSources::clips` (as R38) | `Clip` (ANI) | 0..n | project (any document) | Reject (the target type's `in_use` error lists the profile among `details.referrers`; ADR-0778) | Keep | Keep; must resolve in the destination project |
 | R40 | `ExportSources::generators` (as R38) | `GeneratorInstance` (SYN) | 0..n | project (any document) | Reject (the target type's `in_use` error lists the profile among `details.referrers`; ADR-0778) | Keep | Keep; must resolve in the destination project |
 | R41 | `ExportSources::scatters` (as R38) | `ScatterRule` (ENV) | 0..n | project (any document) | Reject (the target type's `in_use` error lists the profile among `details.referrers`; ADR-0778) | Keep | Keep; must resolve in the destination project |
@@ -101,7 +101,7 @@ rule (§4).
 | R46 | `PropValue::Layer` | `OverrideLayer` | 0..1 | same document | Reject | Not copied (duplicate copies the layer) | Remap |
 | R47 | `PropScalar::Ref` | `AnyId` | 0..n | project | Nullify | Keep | as R45 |
 | R48 | `TileLayer::kit` | `TileKit` | 1 | project (any document) | Reject | Keep | Keep; must resolve in the destination project |
-| R49 | `TileKit::tileset` | `Tileset` (ASE) | 1 | project (any document, via its sprite) | Reject | Keep | as R48 |
+| R49 | `TileKit::tileset` | `Tileset` (PXL) | 1 | project (any document, via its sprite) | Reject | Keep | as R48 |
 | R50 | `SceneTrack::clip` | `Clip` | 1 | project (any document) | Reject | Keep | Keep; must resolve in the destination project |
 | R51 | `SceneTrack::target` (variant `Object`) | `SceneObject` | 1 | same scene | Cascade (the track is removed with its object, in the same undo step) | Remap | Remap |
 | R52 | `Scene::active_camera` | `SceneObject` | 0..1 | same scene | Nullify | Remap | Remap |
@@ -113,11 +113,11 @@ rule (§4).
 | R58 | `Attachment` target node or asset (RIG `outfits.md` §2) | `Node` or `Asset` | 1 | project (asset, R17) or same asset | Reject | Remap | Keep for assets, Remap for nodes |
 | R59 | `SkinSet` include and slot assignment (RIG `outfits.md` §3) | `SkinSet`, `Slot` (RIG) | 0..n | same asset | Reject | Remap | Remap |
 | R60 | `ChannelTarget` of kind `LayerTransform`, `EffectParameter`, `SlotAttachment`, `ConstraintInfluence` (ANI `model.md`) | `Layer`, `LayerEffect`, `Slot`, `BoneConstraint` | 1 | same document | Reject | Remap | Remap |
-| R61 | `SpriteMesh::source` sprite, layer and frame (RIG `mesh2d.md` §2) | `Sprite`, `Layer`, `Frame` (ASE) | 1 | same document | Reject | Remap | Remap |
+| R61 | `SpriteMesh::source` sprite, layer and frame (RIG `mesh2d.md` §2) | `Sprite`, `Layer`, `Frame` (PXL) | 1 | same document | Reject | Remap | Remap |
 | R62 | `BakeLink::source` (SYN `bake.md` §1; REQ-SYN-1406) | `GeneratorInstance` (SYN) or `LightingPreset` (REN) | 1 | same document (instance) or project (preset) | Reject | Remap | Remap for instances; Keep for presets |
 | R63 | `DirectionalSet::asset`, `::sprite`, `::clip` (REN `pixel-3d.md` §4) | `Asset`, `Sprite`, `Clip` | 1 | project (asset, R17) or same document | Reject | Remap | as R58 |
-| R64 | `RenderReference::sprite` (REN `pixel-3d.md` §6) | `Sprite` (ASE) | 1 | same document | Cascade | Remap | Remap |
-| R65 | `MaterialGroup` member layers (REN `material-lighting.md` §2) | `Layer` (ASE) | 1..n | same sprite | Cascade (a deleted channel layer leaves the group; a group with no layer is deleted) | Remap | Remap |
+| R64 | `RenderReference::sprite` (REN `pixel-3d.md` §6) | `Sprite` (PXL) | 1 | same document | Cascade | Remap | Remap |
+| R65 | `MaterialGroup` member layers (REN `material-lighting.md` §2) | `Layer` (PXL) | 1..n | same sprite | Cascade (a deleted channel layer leaves the group; a group with no layer is deleted) | Remap | Remap |
 
 Rows whose source types belong to other areas (R05, R08 to R12, R13, R14, R16, R17 to R24, R27 to R41) are declared
 by those areas in their own documents; this table is binding for DATA's validator. Every reference field an

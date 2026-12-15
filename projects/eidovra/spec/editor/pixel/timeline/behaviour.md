@@ -1,6 +1,6 @@
 # Timeline behaviour: selection, drag to move or copy, shortcuts and tags
 
-Owner: ASE (part C) for the data rules and command mapping. The layout of the timeline panel, its scroll, its
+Owner: PXL (part C) for the data rules and command mapping. The layout of the timeline panel, its scroll, its
 colours and its pointer handling belong to UI (`ui:panel.timeline`); this file states what each interaction does
 to the document, and which command carries it. A timeline interaction never has its own command namespace.
 
@@ -40,12 +40,12 @@ set of frame ids plus cel crossings. It is not undoable and not stored in the sp
 | F2 with a frame range selected | Create a tag over the range, named by §4.1 (the first unused name of `Loop`, `Loop 2`, `Loop 3`, ...), direction Forward, repeat 0 | `cmd:tag.create` | one entry |
 | Double-click the tag header | Opens the tag properties dialog (UI only, `timeline/behaviour.md` §4.2; no keyboard chord) | none | none |
 | Delete with a slice selected | Remove the slice and all its keys | `cmd:slice.delete` | one entry |
-| Copy with slices selected (`Mod+C`, context `Timeline:slice`) | Copy the keys resolved at the current frame into the slice clipboard (`parity-gaps/slice-ops.md`) | `cmd:slice.copy` | none |
+| Copy with slices selected (`Mod+C`, context `Timeline:slice`) | Copy the keys resolved at the current frame into the slice clipboard (`classic-gaps/slice-ops.md`) | `cmd:slice.copy` | none |
 | Paste with a slice clipboard (`Mod+V`, context `Timeline:slice`) | Create one slice per copied slice, with one key at the current frame | `cmd:slice.paste` | one entry |
 | Duplicate slices (menu) | Copy each selected slice with all its keys | `cmd:slice.duplicate` | one entry |
 | Drag the selected slices with the slice tool | Move the keys at the current frame, and the cel pixels under them when Transform is on | `cmd:slice.move` | one entry |
-| Drag an end of a tag in the tag band (`ui:control.timeline.tag_handle`) | Resize the tag at the dragged end; one command on release (`parity-gaps/timeline-marks.md` §3) | `cmd:tag.set_properties` with `frames` only | one entry |
-| Click the layer mode indicator (`ui:control.timeline.layer_mode`) | Cycle Normal, Continuous, Linked (`parity-gaps/timeline-marks.md` §2) | `cmd:layer.set_properties` | one entry |
+| Drag an end of a tag in the tag band (`ui:control.timeline.tag_handle`) | Resize the tag at the dragged end; one command on release (`classic-gaps/timeline-marks.md` §3) | `cmd:tag.set_properties` with `frames` only | one entry |
+| Click the layer mode indicator (`ui:control.timeline.layer_mode`) | Cycle Normal, Continuous, Linked (`classic-gaps/timeline-marks.md` §2) | `cmd:layer.set_properties` | one entry |
 | Escape with the timeline focused | Stop playback (default chord of `shortcuts/index.md` §5, context `Timeline`) | `cmd:frame.stop` | none |
 | Play, Stop, click a frame number | Playback and seek | `cmd:frame.play`, `cmd:frame.stop`, `cmd:frame.seek` | none |
 | F3, onion icon | Onion skin on and off | `cmd:onion.set` | none |
@@ -93,30 +93,30 @@ changes no document data and records no history entry.
 
 ## 5. Requirements
 
-### REQ-ASE-550 — Selection is never document state
+### REQ-PXL-550 — Selection is never document state
 
 - **Statement:** Selecting frames, layers or cels changes no document value and adds no history entry.
 - **Priority:** must
 
-#### AC-ASE-550.1 — Selection changes no document
+#### AC-PXL-550.1 — Selection changes no document
 
 - **Criterion:** For 300 random selections, the sprite value and the history length are equal before and after, zero tolerance.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_selection_case,
+statement := all(S, pxl_selection_case,
         holds(sprite_of(timeline.select(state(S), selection(S)), document(S), sprite(S)) == sprite_of(state(S), document(S), sprite(S))
-              and ase.history_length(timeline.select(state(S), selection(S)), document(S)) == ase.history_length(state(S), document(S)))).
+              and pxl.history_length(timeline.select(state(S), selection(S)), document(S)) == pxl.history_length(state(S), document(S)))).
 evidence := sampled(gen.SelectionCase, 300).
 ```
 
-### REQ-ASE-551 — Drag and drop map to the commands of §2
+### REQ-PXL-551 — Drag and drop map to the commands of §2
 
 - **Statement:** Every drag or key interaction of §2 issues exactly the command named in its row, with the selection as its arguments.
 - **Priority:** must
 
-#### AC-ASE-551.1 — Command mapping
+#### AC-PXL-551.1 — Command mapping
 
 - **Criterion:** For each row of §2, a scripted interaction in the UI test harness produces the named command with the expected payload and one history entry (or none), zero tolerance.
 - **Verification:** ui-interaction
@@ -142,12 +142,12 @@ expect := [issued(row(1), "cmd:frame.create", entries(1)), issued(row(2), "cmd:l
            payload(row(16), name == first_unused_loop_name and direction == Forward() and repeat == 0)].
 ```
 
-### REQ-ASE-552 — Refused drops leave the document unchanged
+### REQ-PXL-552 — Refused drops leave the document unchanged
 
 - **Statement:** A drop refused by a command error leaves the document and history unchanged and shows the error code.
 - **Priority:** must
 
-#### AC-ASE-552.1 — Refusal is a no-op
+#### AC-PXL-552.1 — Refusal is a no-op
 
 - **Criterion:** For 200 random refused drops (tag split, cycle, occupied crossing), the document and history are equal before and after, zero tolerance.
 - **Verification:** ui-interaction
@@ -160,12 +160,12 @@ do := [drop_refused_item()].
 expect := [document_after == document_before, history_length_after == history_length_before].
 ```
 
-### REQ-ASE-553 — Loop sections play their cycle
+### REQ-PXL-553 — Loop sections play their cycle
 
 - **Statement:** Playing a tag scope plays the played sequence of `timeline/playback.md` §3.1 for the tag's repeat count and the `once` flag.
 - **Priority:** must
 
-#### AC-ASE-553.1 — Section playback equals the played sequence
+#### AC-PXL-553.1 — Section playback equals the played sequence
 
 - **Criterion:** For 300 random tags, the frames played for `once = true` equal one cycle of `tags.md` §2, and the frames played with `once = false` equal the sequence
   of `timeline/playback.md` §3.1 (the cycle for repeat 0, `drivers.md` §5.1 otherwise), zero tolerance.
@@ -173,7 +173,7 @@ expect := [document_after == document_before, history_length_after == history_le
 - **Class:** exact
 
 ```formal
-statement := all(T, ase_tag_playback_case,
+statement := all(T, pxl_tag_playback_case,
         holds(array.all([tag_of(state(T), document(T), sprite(T), tag(T))],
                         G => array.all([tag.frames(state(T), document(T), sprite(T), tag(T))],
                                        Fs => playback.sequence(state(T), sprite(T), Tag(tag(T)), true)
@@ -185,12 +185,12 @@ statement := all(T, ase_tag_playback_case,
 evidence := sampled(gen.TagPlaybackCase, 300).
 ```
 
-### REQ-ASE-554 — F2 names are unique
+### REQ-PXL-554 — F2 names are unique
 
 - **Statement:** A tag created by the F2 interaction has a name no other tag of the sprite has, and the interaction never fails on a name clash.
 - **Priority:** must
 
-#### AC-ASE-554.1 — F2 over two ranges
+#### AC-PXL-554.1 — F2 over two ranges
 
 - **Criterion:** For 300 random sprites with 0 to 20 existing tags, the F2 interaction creates a tag named by §4.1 with a name that is not used, and two
   successive F2 interactions over different ranges give two tags with different names, both as in §4.1 (zero tolerance).
@@ -198,7 +198,7 @@ evidence := sampled(gen.TagPlaybackCase, 300).
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_f2_case,
+statement := all(S, pxl_f2_case,
         holds(array.all([timeline.f2_created_name(state(S), document(S), sprite(S), range_a(S))],
                         N => N == timeline.first_unused_loop_name(tag.names(state(S), document(S), sprite(S)))
                              and (\+ array.any(tag.names(state(S), document(S), sprite(S)), M => M == N)))
@@ -212,37 +212,37 @@ evidence := sampled(gen.F2Case, 300).
 
 ## 6. Tests
 
-### TEST-ASE-550 — Selection purity
-- **Verifies:** AC-ASE-550.1
+### TEST-PXL-550 — Selection purity
+- **Verifies:** AC-PXL-550.1
 - **Method:** 300 random selections with equality checks.
 
-### TEST-ASE-551 — Interaction mapping
-- **Verifies:** AC-ASE-551.1
+### TEST-PXL-551 — Interaction mapping
+- **Verifies:** AC-PXL-551.1
 - **Method:** Scripted UI harness run of every row of §2.
 
-### TEST-ASE-552 — Refused drops
-- **Verifies:** AC-ASE-552.1
+### TEST-PXL-552 — Refused drops
+- **Verifies:** AC-PXL-552.1
 - **Method:** 200 random refused drops with equality checks.
 
-### TEST-ASE-553 — Section playback
-- **Verifies:** AC-ASE-553.1
+### TEST-PXL-553 — Section playback
+- **Verifies:** AC-PXL-553.1
 - **Method:** 300 random tags against the cycle reference.
 
-### TEST-ASE-554 — F2 unique names
-- **Verifies:** AC-ASE-554.1
+### TEST-PXL-554 — F2 unique names
+- **Verifies:** AC-PXL-554.1
 - **Method:** 300 random sprites with existing tags; two F2 interactions over different ranges.
 
 ## 7. Generated cases of the criteria
 
 The records the generators of the criteria of this file produce; each is one generated case, drawn by the `gen.*` named in the criterion.
 
-### type:AseTagPlaybackCase
+### type:PxlTagPlaybackCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A tag of a sprite (AC-ASE-553.1).
-pub struct AseTagPlaybackCase {
+/// A tag of a sprite (AC-PXL-553.1).
+pub struct PxlTagPlaybackCase {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,
@@ -250,13 +250,13 @@ pub struct AseTagPlaybackCase {
 }
 ```
 
-### type:AseF2Case
+### type:PxlF2Case
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// Two frame ranges named in turn by F2 (AC-ASE-554.1).
-pub struct AseF2Case {
+/// Two frame ranges named in turn by F2 (AC-PXL-554.1).
+pub struct PxlF2Case {
     pub state: AppState,
     pub document: Id<Document>,
     pub sprite: Id<Sprite>,

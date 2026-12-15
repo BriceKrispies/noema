@@ -1,0 +1,143 @@
+- id: DEF-PXL-R7-660
+  documents: [traceability/pixel-editor.md, editor/pixel/shortcuts/index.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/application-shell/menus-predicates.md]
+  description: 'The matrix row "New sprite, Ctrl+N (New Sprite)" (pixel-editor.md section 4.1 and section 4.3) maps Ctrl+N to cmd:sprite.create with status specified and no difference. The shortcut table says otherwise: shortcuts/index.md row "| `cmd:sprite.create` | - | Global | unbound | no default chord; reached by menu, panel, MCP, CLI |" and the Mod+N chord is bound to cmd:document.create ("| `cmd:document.create` | - | Global | `Mod+N` | Eidovra decision (§5.3) |"). The menus disagree too: menus-file-edit-view-image-layer-select.md binds Mod+N to "cmd:ui.modal_open { kind: NewProject }" for ui:menu.file.new_project, and menus-predicates.md binds "`Mod+N` | `Mod+Alt+N` | `cmd:project.new` (File › New project)". An implementer cannot tell which command Ctrl+N runs, and the matrix row is not a faithful parity row for it.'
+  severity: high
+  subsystem: PXL
+  required_resolution: Choose one command for Ctrl+N (cmd:sprite.create, cmd:document.create or cmd:project.new, with its owner and namespace stated), make the shortcut table, the menu rows and the matrix row agree on it, and record a specified-with-difference status with its ADR if the pixel editor behaviour (new sprite) differs from the Eidovra binding.
+  raised_by: final-r7-classic
+  status: open
+  resolution_evidence: 'Matrix side done: traceability/pixel-editor.md section 4.1, row New sprite Ctrl+N, is now specified-with-difference and names the conflicting bindings (shortcuts/index.md line 167 cmd:document.create; menus cmd:project.new). The matrix maps the pixel editor New Sprite command to cmd:sprite.create. The shortcut table and the menus are other areas: raised as DEF-PXL-R7-980 and DEF-UI-R7-981, so this entry stays open until they agree.'
+  resolved_by: fixer-r7-classic
+  reviewed_by: ""
+- id: DEF-PXL-R7-661
+  documents: [traceability/pixel-editor.md, decisions/ADR-0495.md, export/atlas-sheet.md, decisions/ADR-0484.md]
+  description: 'The matrix row "| Export Sprite Sheet (Sprite Sheet) | REQ-PXL-650, REQ-PXL-667 | cmd:sheet.export | specified (ADR-0495, ADR-0496) |" names ADR-0495 as the deciding record. ADR-0495 still has Status accepted and its Decision says "packed uses shelf packing in decreasing height". But ruling R6.1 gives packing to EXP, ADR-0484 says the shelf construction is withdrawn, and export/atlas-sheet.md line 5 says "ADR-0760 (EXP owns every packed sheet; supersedes ADR-0495 for `Packed`)". ADR-0495 does not record its own supersession, which identifiers.md section 4 requires through the status field, and the matrix row cites neither ADR-0760 nor ADR-0484 for the Packed placement.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Mark ADR-0495 as superseded for the Packed layout by ADR-0760 (status and a pointer in the ADR text), and change the matrix row to cite ADR-0484, ADR-0760 and ADR-0496 for sheet export and packing, keeping ADR-0495 only for the non-packed arrangements it still decides.
+  raised_by: final-r7-classic
+  status: open
+  resolution_evidence: 'traceability/pixel-editor.md section 4.1, row Export Sprite Sheet: now cites ADR-0760 for packing with ADR-0484 and ADR-0496, and ADR-0495 only for the non-packed arrangements. ADR-0495 itself is not edited in this round (outside the write scope); its status change is raised as DEF-PXL-R7-982, so this entry stays open.'
+  resolved_by: fixer-r7-classic
+  reviewed_by: ""
+- id: DEF-PXL-R7-662
+  documents: [traceability/pixel-editor.md, editor/pixel/shortcuts/index.md]
+  description: 'The matrix row "| Flip Horizontal and Vertical, Shift+H and Shift+V (Flip) | REQ-PXL-233 | cmd:transform.flip | specified-with-difference: no default chord is bound (shortcuts/index.md §5 for cmd:transform.flip); the documented keys are unbound ... |" states that no chord is bound. shortcuts/index.md binds them: "| `cmd:transform.flip` | axis = Horizontal, target = Mask | Global | `Shift+H` |" and "| `cmd:transform.flip` | axis = Vertical, target = Mask | Global | `Shift+V` |". Its prose at line 118 also says "`Shift+H` and `Shift+V` flip the content horizontally and vertically". The row therefore records a difference that does not exist.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Correct the Flip row to state the bound keys Shift+H and Shift+V with no difference, and remove the reference to the unbound-keys deficiency once that deficiency is resolved in its own file.
+  raised_by: final-r7-classic
+  status: resolved
+  resolution_evidence: 'traceability/pixel-editor.md section 4.2, row Flip Horizontal and Vertical: status changed to specified; the row states Shift+H (axis Horizontal) and Shift+V (axis Vertical), target Mask, as shortcuts/index.md section 5 lines 296 and 297 bind them. The DEF-PXL-R3-913 reference is removed from the row. Section 3 counts updated to match (menu groups 99 specified, 34 specified-with-difference).'
+  resolved_by: fixer-r7-classic
+  reviewed_by: verify-r7-classic
+- id: DEF-PXL-R7-663
+  documents: [decisions/ADR-0489.md, decisions/ADR-1152.md, editor/pixel/classic/part-a.md, editor/pixel/classic-gaps/view.md]
+  description: 'Two accepted ADRs decide Tiled Mode differently on the command surface. ADR-0489 consequence 2 says "No `cmd:` or `qry:` identifier of part A carries a tiled setting", and its decision 1 says the UI owner draws the copies. ADR-1152 decides a setting "set by `cmd:tool.set_tiled_mode`", with a query in the tool namespace (pixel-editor-tools.md section 1 repeats this as cmd:tool.set_tiled_mode and qry:tool.tiled_mode). The tool namespace belongs to PXL part A (editor/pixel/_interfaces.md lists cmd:tool.set_settings and cmd:tool.set_symmetry as part A surfaces). ADR-0489 is not marked superseded or amended, and REQ-PXL-053 in classic/part-a.md cites ADR-1152 while its own statement repeats the no-tiled-identifier rule. An implementer cannot tell whether the tiled setting is a part A tool command.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: State in ADR-0489 that ADR-1152 amends its consequence 2, or move the setting to a view namespace owned by UI. Make REQ-PXL-053, ADR-0489 and the matrix rows agree, and keep draw.* payloads without a tiling member.
+  raised_by: final-r7-classic
+  status: open
+  resolution_evidence: 'traceability/pixel-editor-tools.md section 1, row Tiled Mode: now states that ADR-1152 amends consequence 2 of ADR-0489. ADR-0489, ADR-1152 and REQ-PXL-053 are not edited in this round (ADR-0489 is outside the write scope); the amendment is raised as DEF-PXL-R7-983, so this entry stays open.'
+  resolved_by: fixer-r7-classic
+  reviewed_by: ""
+- id: DEF-PXL-R7-664
+  documents: [traceability/pixel-editor.md, editor/pixel/classic-gaps/session-help.md, persistence/autosave-recovery.md]
+  description: 'The matrix row "| Recover Files tab and Recover Sprite after a crash (Data Recovery) | REQ-PXL-803, REQ-PXL-804 ... | cmd:project.open with the Keep action; the PER list and recover commands are requested |" says the PER commands are only requested. persistence/autosave-recovery.md defines them: "### qry:autosave.recoverable - List the recoverable projects" (line 174) and "### cmd:autosave.recover - Recover one listed project with the Keep action" (line 181). REQ-PXL-803 and REQ-PXL-804 (session-help.md lines 152 to 166) name no identifier for the list or the recover operation.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Replace "the PER list and recover commands are requested" in the matrix row with qry:autosave.recoverable and cmd:autosave.recover, and add those identifiers to REQ-PXL-803 and REQ-PXL-804. Keep cmd:project.discard_recovery for the discard path.
+  raised_by: final-r7-classic
+  status: open
+  resolution_evidence: 'traceability/pixel-editor.md section 4.1, row Recover Files: now names qry:autosave.recoverable (list), cmd:autosave.recover (Keep, one project) and cmd:project.discard_recovery (discard), replacing the requested wording. The identifiers are not yet on REQ-PXL-803 and REQ-PXL-804 in editor/pixel/classic-gaps/session-help.md (outside the write scope): raised as DEF-PXL-R7-984, so this entry stays open.'
+  resolved_by: fixer-r7-classic
+  reviewed_by: ""
+- id: DEF-PXL-R7-665
+  documents: [traceability/pixel-editor.md, traceability/pixel-editor-tools.md, traceability/pixel-editor-cli.md]
+  description: 'The counts in pixel-editor.md section 3 do not match the rows of the three files. Section 3 states "141 rows in the menu groups of this file", "315 in all" and "specified (including those with a trailing note) | 252". Counting the status rows of section 4 gives 140 rows (99 specified, 34 specified-with-difference, 7 excluded). pixel-editor-tools.md has 121 rows (105, 10, 6) and pixel-editor-cli.md has 53 rows (47, 2, 4). The total is 314 rows, with 251 specified, 46 specified-with-difference and 17 excluded. The stated menu-group count, total and specified count are each one too high.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Recompute the counts from the status column of the three files and correct section 3 (141 to 140, 252 to 251, 315 to 314), or add the missing row, and state the recount method so the figures can be re-derived.
+  raised_by: final-r7-classic
+  status: resolved
+  resolution_evidence: 'traceability/pixel-editor.md section 3 recounted from the status column of the three files with a status-cell match, method stated in the section: menu groups 99 specified, 34 specified-with-difference, 7 excluded, 1 gap (the new Merge Down row); tools 105, 10, 6; CLI 47, 2, 4. Totals: specified 251, specified-with-difference 46, excluded 17, gap 1, total 315.'
+  resolved_by: fixer-r7-classic
+  reviewed_by: verify-r7-classic
+- id: DEF-PXL-R7-666
+  documents: [traceability/pixel-editor.md, editor/pixel/classic-gaps/index.md, requirements/source-brief.md]
+  description: 'The Layer menu section of the matrix (pixel-editor.md section 4.4) has no row for Merge Down, and no requirement, command or identifier in the specification names a layer merge. A search for "merge" across editor/pixel finds only copy merged, merged composite and duplicate merging. pixel editor''s Layer menu includes Merge Down, but the baseline (editor/pixel/baseline.md section 2) does not list the Layers page, so this row was not checked against a fetched source. The brief requires full pixel editor feature parity (source-brief sections 1 and 8), and section 23 requires that every pixel editor parity requirement is accounted for. The matrix claim that no feature of the fetched pages lacks a requirement does not cover menu entries outside those pages.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Fetch the pixel editor Layers page or Layer menu reference into baseline.md. Then either add a requirement, command and matrix row for layer merge down (with its composite rule, layer-kind limits and undo class), or record the exclusion with a reason and an ADR. Make the same check for every other Layer menu entry of that reference.
+  raised_by: final-r7-classic
+  status: open
+  resolution_evidence: 'traceability/pixel-editor.md section 4.4 gained row Merge Down with status gap G10, and section 5 lists G10 as open, so the claim that no feature lacks a requirement is withdrawn for it. The baseline fetch and the requirement are not done: editor/pixel/baseline.md is outside this round write scope. Raised as DEF-PXL-R7-985, so this entry stays open.'
+  resolved_by: fixer-r7-classic
+  reviewed_by: ""
+- id: DEF-PXL-R7-980
+  documents: [editor/pixel/shortcuts/index.md, traceability/pixel-editor.md]
+  description: 'The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to pixel editor New Sprite, is unbound (line 250). An implementer cannot tell which command the New sprite chord runs (see DEF-PXL-R7-660).'
+  severity: high
+  subsystem: PXL
+  required_resolution: Bind Mod+N to cmd:sprite.create in the Global context, the pixel editor New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497 why cmd:document.create keeps it. Then the matrix row for New sprite becomes specified.
+  raised_by: fixer-r7-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R7-981
+  documents: [frontend/application-shell/menus-file-edit-view-image-layer-select.md, frontend/application-shell/menus-predicates.md]
+  description: 'The menus bind Mod+N to ui:menu.file.new_project (cmd:ui.modal_open with kind NewProject) in one file and to cmd:project.new in the predicate table of the other. Neither is cmd:sprite.create (see DEF-PXL-R7-660).'
+  severity: high
+  subsystem: UI
+  required_resolution: Bind ui:menu.file.new_sprite to cmd:sprite.create (REQ-PXL-497) on Mod+N, move New project to a chord that the shortcut table also names, and make both menu files agree with shortcuts/index.md once DEF-PXL-R7-980 is resolved.
+  raised_by: fixer-r7-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R7-982
+  documents: [decisions/ADR-0495.md, export/atlas-sheet.md]
+  description: 'ADR-0495 still has status accepted and decides shelf packing in decreasing height for the packed layout, while ADR-0760 supersedes it for Packed (see DEF-PXL-R7-661). ADR-0495 does not record its own supersession.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Set the status of ADR-0495 to superseded for the Packed layout by ADR-0760, with a pointer in its text, and keep it only for the non-packed arrangements it still decides.
+  raised_by: fixer-r7-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R7-983
+  documents: [decisions/ADR-0489.md, decisions/ADR-1152.md, editor/pixel/classic/part-a.md]
+  description: 'ADR-0489 consequence 2 forbids a tiled setting on any part A identifier, while ADR-1152 places cmd:tool.set_tiled_mode and qry:tool.tiled_mode in the tool namespace of part A (see DEF-PXL-R7-663). ADR-0489 is not amended.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Amend ADR-0489 consequence 2 in its own text to name ADR-1152 as the amendment, keeping the draw.* payloads without a tiling member as AC-PXL-053.1 already requires. Or move the setting to a UI view namespace and update ADR-1152, REQ-PXL-809 and the matrix row together.
+  raised_by: fixer-r7-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R7-984
+  documents: [editor/pixel/classic-gaps/session-help.md, persistence/autosave-recovery.md]
+  description: 'REQ-PXL-803 and REQ-PXL-804 name no identifier for the recoverable list and the recover operation, which persistence/autosave-recovery.md defines as qry:autosave.recoverable and cmd:autosave.recover (see DEF-PXL-R7-664).'
+  severity: medium
+  subsystem: PXL
+  required_resolution: Add qry:autosave.recoverable to the statement of REQ-PXL-803 and cmd:autosave.recover to the statement of REQ-PXL-804, and state cmd:project.discard_recovery for the discard path.
+  raised_by: fixer-r7-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R7-985
+  documents: [editor/pixel/baseline.md, editor/pixel/classic-gaps/index.md, traceability/pixel-editor.md]
+  description: 'The Layer menu entry Merge Down has no requirement, command or matrix row beyond gap G10, and the fetched baseline does not list the Layers page (see DEF-PXL-R7-666). The other Layer menu entries have not been checked against a fetched source.'
+  severity: high
+  subsystem: PXL
+  required_resolution: Fetch the pixel editor Layers page into baseline.md, then add a requirement, a command and a matrix row for Merge Down (composite rule, layer-kind limits, undo class) or record an excluded row with a reason and an ADR. Check every other Layer menu entry the same way and close G10 in section 5 of pixel-editor.md.
+  raised_by: fixer-r7-classic
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

@@ -22,11 +22,11 @@ in those files.
 | REN | `qry:render.inspect_pixel`, `qry:render.cache_status`, `qry:camera.get` | Probe values, cache state, and the camera (rendering/commands.md §3) |
 | REN | `type:PixelDiffInput`, `type:PixelDiffOutput` (job `JobKind::PixelDiffCount`) | Compare difference count (`rendering/commands.md` §1) |
 | ART | `ArtDirection`, `ArtDirection.light`, `cmd:artdir.*`, `ShadingBands`, `pixels_per_metre` | Key light and its editing command (CI-UI-14); band count of the band ramp (`viewport/overlays-inspection.md` §3.3.3) |
-| ASE | `Sprite`, `Layer`, `Frame`, `Cel`, `Grid`, `Guide`, `Orientation`, `ToolId`, `tool.select` | Document content shown and tools (editor/pixel-editor) |
-| ASE | `grid.set`, `guide.create`, `guide.move`, `guide.delete`, `mask.move`, `mask.select_all`, `mask.deselect` | Commands named by manipulations and the grid |
-| ASE | `Modifiers`, `KeyChord`, `KeyCode`, `Keymap`, `BindingKind`, `HoldRelease` | Keyboard and modifier types (editor/pixel-editor/shortcuts/index.md §2) |
-| ASE | `RasterMask`, `RasterRect` | Pixel selection outline source (editor/pixel-editor/selection/state.md) |
-| ASE | `StrokeSample`, `PointerButton` (Primary, Secondary) | Drawing-tool press mapping (editor/pixel-editor/tools/navigation-picking.md §4); CI-UI-06 |
+| PXL | `Sprite`, `Layer`, `Frame`, `Cel`, `Grid`, `Guide`, `Orientation`, `ToolId`, `tool.select` | Document content shown and tools (editor/pixel) |
+| PXL | `grid.set`, `guide.create`, `guide.move`, `guide.delete`, `mask.move`, `mask.select_all`, `mask.deselect` | Commands named by manipulations and the grid |
+| PXL | `Modifiers`, `KeyChord`, `KeyCode`, `Keymap`, `BindingKind`, `HoldRelease` | Keyboard and modifier types (editor/pixel/shortcuts/index.md §2) |
+| PXL | `RasterMask`, `RasterRect` | Pixel selection outline source (editor/pixel/selection/state.md) |
+| PXL | `StrokeSample`, `PointerButton` (Primary, Secondary) | Drawing-tool press mapping (editor/pixel/tools/navigation-picking.md §4); CI-UI-06 |
 | PER | `RevisionId`, revision snapshots, `Branch`, document-close event | Compare view and clearing rules (persistence/) |
 | DATA | `Node`, `Asset`, `Transform`, `Id<T>`, `node.set_transform` | Node manipulation and hit results (data-model/commands-node.md) |
 | EDIT | `cmd:override.entry_set`, `cmd:override.entry_add` | Commit of a generated node's transform (editor/non-destructive/overrides-commands.md) (DEF-UI-R1-507) |
@@ -86,8 +86,8 @@ Status after round 2 (integrator `integ-r2-ui-viewport`; the entries below keep 
 1. **CI-UI-01 — Display zoom range (closed).** The display zoom range is `[0.0625, 64.0]` (rulings-r1 R5.3), with the 68-entry
    `DISPLAY_ZOOM_STEPS` of `viewport/state.md` §3.2. ADR-0974 is amended by ADR-0146 items 1 and 7 (restated in `viewport/index.md`, section
    "Amendment to ADR-0974"). ADR-0414 still limits the export zoom `ZoomLevel` to 1..8.
-2. **CI-UI-02 — Eraser end of the stylus (closed, DEF-UI-R7-605).** ASE's `InputDevice` table maps the stylus eraser end to
-   Secondary (editor/pixel-editor/tools/navigation-picking.md §4). PLAT's `PointerSample` carries the field `eraser: bool`
+2. **CI-UI-02 — Eraser end of the stylus (closed, DEF-UI-R7-605).** PXL's `InputDevice` table maps the stylus eraser end to
+   Secondary (editor/pixel/tools/navigation-picking.md §4). PLAT's `PointerSample` carries the field `eraser: bool`
    (rulings-r1 R5.5; `interactions/input-mapping.md` §2.3, REQ-UI-552), and this area reads that field. The earlier name `barrel_or_eraser`
    is withdrawn.
 3. **CI-UI-03 — Attachment release for body drags (closed).** PHY provides `cmd:sim.drag_release { anchor, at_step }`
@@ -101,13 +101,13 @@ Status after round 2 (integrator `integ-r2-ui-viewport`; the entries below keep 
 5. **CI-UI-05 — Frame and cel selection targets (closed).** `Frame` and `Cel` are variants of `SelectionTarget` defined in
    `interactions/selection-commands.md` §1, and ARCH accepts them as stored items of the per-`(actor, document)` set
    (ADR-0148 item 2).
-6. **CI-UI-06 — Two `PointerSample` types (closed).** ASE's sample type is `StrokeSample`
-   (`editor/pixel-editor/tools/navigation-picking.md` §4); `PointerSample` is PLAT's alone (`platforms/types.md` §5)
-   (rulings-r1 R5.5). The active tool is `ToolState.active` (`editor/pixel-editor/colour.md` §3).
-7. **CI-UI-07 — Two `InputDevice` enums (closed).** ASE uses PLAT's `PointerKind { Mouse, Touch, Pen, Trackpad }`
-   (`editor/pixel-editor/tools/navigation-picking.md` §4, rulings-r1 R5.5); this area uses the same type.
-8. **CI-UI-08 — `viewport.set_zoom` naming.** ASE's keymap names `viewport.set_zoom` for zoom keys
-   (editor/pixel-editor/shortcuts/index.md §5.3). This area defines `cmd:viewport.set_zoom` with the stepping rules of
+6. **CI-UI-06 — Two `PointerSample` types (closed).** PXL's sample type is `StrokeSample`
+   (`editor/pixel/tools/navigation-picking.md` §4); `PointerSample` is PLAT's alone (`platforms/types.md` §5)
+   (rulings-r1 R5.5). The active tool is `ToolState.active` (`editor/pixel/colour.md` §3).
+7. **CI-UI-07 — Two `InputDevice` enums (closed).** PXL uses PLAT's `PointerKind { Mouse, Touch, Pen, Trackpad }`
+   (`editor/pixel/tools/navigation-picking.md` §4, rulings-r1 R5.5); this area uses the same type.
+8. **CI-UI-08 — `viewport.set_zoom` naming.** PXL's keymap names `viewport.set_zoom` for zoom keys
+   (editor/pixel/shortcuts/index.md §5.3). This area defines `cmd:viewport.set_zoom` with the stepping rules of
    `viewport/state.md` §3 and the same function as REN's `camera.set_zoom` for a Viewport target (commands.md §2).
    The implementation shares one function, `apply_display_zoom`.
 9. **CI-UI-09 — Canvas-cursor state.** The keyboard canvas cursor is keyed by `PanelId`

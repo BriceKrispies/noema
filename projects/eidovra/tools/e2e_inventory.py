@@ -33,20 +33,20 @@ JOURNEYS = (
     ("native-project-save", "Native project: new, save, close, open, edit, save", "persistence/project-operations.md"),
     ("native-project-save-as", "Native project saved under a second name", "persistence/project-operations.md"),
     ("single-document-file", "One document as a single file", "persistence/import-export.md"),
-    ("pixel-editor-file", ".pixel-editor write and read", "editor/pixel-editor/formats/ase-chunks.md"),
-    ("png-flat", "PNG export of the flattened sprite and import", "editor/pixel-editor/formats/png-gif.md"),
-    ("gif-animation", "GIF animation export and import", "editor/pixel-editor/formats/png-gif.md"),
-    ("modern-formats", "The formats of modern-formats.md", "editor/pixel-editor/formats/modern-formats.md"),
-    ("other-formats", "The formats of other-formats.md", "editor/pixel-editor/formats/other-formats.md"),
-    ("sprite-sheet", "Sprite sheet export and import", "editor/pixel-editor/sheets/index.md"),
+    ("pixel-editor-file", ".pixel-editor write and read", "editor/pixel/formats/pxl-chunks.md"),
+    ("png-flat", "PNG export of the flattened sprite and import", "editor/pixel/formats/png-gif.md"),
+    ("gif-animation", "GIF animation export and import", "editor/pixel/formats/png-gif.md"),
+    ("modern-formats", "The formats of modern-formats.md", "editor/pixel/formats/modern-formats.md"),
+    ("other-formats", "The formats of other-formats.md", "editor/pixel/formats/other-formats.md"),
+    ("sprite-sheet", "Sprite sheet export and import", "editor/pixel/sheets/index.md"),
     ("runtime-package", "Runtime package compile and read-back", "export/compile-pipeline.md"),
     ("atlas-export", "Atlas export", "export/atlas-sheet.md"),
     ("autosave-recovery", "Autosave, forced close, relaunch, recovery", "persistence/autosave-recovery.md"),
     ("linked-external-asset", "Linked external file changed on disk, relaunch", "persistence/external-changes.md"),
 )
-# files of editor/pixel-editor/formats that are not a format of their own
-FORMAT_FILES_NOT_FORMATS = {"_interfaces.md", "index.md", "types.md", "ase-chunks-requirements.md"}
-JOURNEY_FORMAT_FILES = {"ase-chunks.md", "png-gif.md", "modern-formats.md", "other-formats.md"}
+# files of editor/pixel/formats that are not a format of their own
+FORMAT_FILES_NOT_FORMATS = {"_interfaces.md", "index.md", "types.md", "pxl-chunks-requirements.md"}
+JOURNEY_FORMAT_FILES = {"pxl-chunks.md", "png-gif.md", "modern-formats.md", "other-formats.md"}
 
 CAP_RE = re.compile(r"^cap:[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$")
 
@@ -91,22 +91,22 @@ def inventory(defs, spec: Path) -> list[dict]:
     # 1. pixel editor parity: one capability per feature row of the four matrix parts; the two session and preference
     #    tables of part D and each parity-gap file are one capability each (they are lists of settings and gaps).
     for part in PARITY_PARTS:
-        f = spec / "editor" / "pixel-editor" / "parity" / f"{part}.md"
+        f = spec / "editor" / "pixel" / "classic" / f"{part}.md"
         if not f.exists():
             continue
         for n, head, cells in _table_rows(f.read_text(encoding="utf-8").splitlines()):
             if head[:1] == ["Feature"] and "Status" in head and len(cells) == len(head):
-                add(f"cap:ase.{part}.{slug(cells[0])}", "parity-row", re.sub(r"`", "", cells[0]), f"editor/pixel-editor/parity/{part}.md", n)
+                add(f"cap:pxl.{part}.{slug(cells[0])}", "classic-row", re.sub(r"`", "", cells[0]), f"editor/pixel/classic/{part}.md", n)
             elif head[:2] == ["Row", "Feature"] and "Status" in head and len(cells) == len(head):
-                add(f"cap:ase.{part}.{slug(cells[1])}", "parity-row", re.sub(r"`", "", cells[1]), f"editor/pixel-editor/parity/{part}.md", n)
+                add(f"cap:pxl.{part}.{slug(cells[1])}", "classic-row", re.sub(r"`", "", cells[1]), f"editor/pixel/classic/{part}.md", n)
     for stem, title in (("part-d-preferences", "Preferences"), ("part-d-session", "Session state")):
-        if (spec / "editor" / "pixel-editor" / "parity" / f"{stem}.md").exists():
-            add(f"cap:ase.{stem}", "parity-file", title, f"editor/pixel-editor/parity/{stem}.md", 1)
-    gaps = spec / "editor" / "pixel-editor" / "parity-gaps"
+        if (spec / "editor" / "pixel" / "classic" / f"{stem}.md").exists():
+            add(f"cap:pxl.{stem}", "classic-file", title, f"editor/pixel/classic/{stem}.md", 1)
+    gaps = spec / "editor" / "pixel" / "classic-gaps"
     if gaps.exists():
         for f in sorted(gaps.glob("*.md")):
             if f.name != "index.md":
-                add(f"cap:ase.gap.{slug(f.stem)}", "parity-gap-file", f.stem.replace("-", " "), f"editor/pixel-editor/parity-gaps/{f.name}", 1)
+                add(f"cap:pxl.gap.{slug(f.stem)}", "classic-gap-file", f.stem.replace("-", " "), f"editor/pixel/classic-gaps/{f.name}", 1)
 
     # 2. Product requirements of the brief sections in PRD_SECTIONS that some criterion shows by a driven method
     prod = spec / "requirements" / "product.md"
@@ -139,11 +139,11 @@ def inventory(defs, spec: Path) -> list[dict]:
     # 4. Journey variants (section 2.3)
     for slug_, title, path in JOURNEYS:
         add(f"cap:journey.{slug_}", "journey-variant", title, path, 1)
-    fdir = spec / "editor" / "pixel-editor" / "formats"
+    fdir = spec / "editor" / "pixel" / "formats"
     if fdir.is_dir():
         for f in sorted(fdir.glob("*.md")):
             if f.name not in FORMAT_FILES_NOT_FORMATS and f.name not in JOURNEY_FORMAT_FILES:
-                add(f"cap:journey.format-{slug(f.stem)}", "journey-variant", f"Format file {f.name} has no journey row", f"editor/pixel-editor/formats/{f.name}", 1)
+                add(f"cap:journey.format-{slug(f.stem)}", "journey-variant", f"Format file {f.name} has no journey row", f"editor/pixel/formats/{f.name}", 1)
     rows.sort(key=lambda r: r["id"])
     return rows
 

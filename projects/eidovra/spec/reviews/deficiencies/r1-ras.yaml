@@ -65,7 +65,7 @@
   - raster/pixel-buffer.md
   - raster/palette-formats.md
   description: 'palette.md 8.4 says every index-moving palette command on a Sprite target applies remap_indices to every cel buffer of the sprite. pixel-buffer.md 7 and palette.md 6.4 say remap_indices
-    on an Rgba or Grayscale buffer returns raster.mode_mismatch. A sprite in RGBA or Grayscale mode can still hold a palette (ASE Sprite field palette: Palette), so palette.add, remove, move, resize and
+    on an Rgba or Grayscale buffer returns raster.mode_mismatch. A sprite in RGBA or Grayscale mode can still hold a palette (PXL Sprite field palette: Palette), so palette.add, remove, move, resize and
     sort on such a sprite fail with mode_mismatch, an error that appears in none of those commands'' Errors lists. The spec does not say whether the palette is changed without any cel remap, whether the
     command is rejected, or with which code.'
   severity: high
@@ -169,18 +169,18 @@
   - decisions/ADR-0355.md
   - requirements/source-brief.md
   description: Brief section 8 requires verifying the pixel editor's supported palette formats from official documentation and the palette chunk from the file specification. ADR-0355 records that the pixel editor palette-format
-    page could not be retrieved (HTTP 404) and that the supported set is an Eidovra decision. palette-formats.md 7 and 8.5 state the .ase-palette layout was 'not fetched in this specification pass'. The
-    .ase-palette file is described as holding only the chunk content, which is not the pixel editor file layout, and no source fixes that choice. The brief's research requirement is therefore not met, and the
-    .ase-palette parity status is unknown.
+    page could not be retrieved (HTTP 404) and that the supported set is an Eidovra decision. palette-formats.md 7 and 8.5 state the .pxl-palette layout was 'not fetched in this specification pass'. The
+    .pxl-palette file is described as holding only the chunk content, which is not the pixel editor file layout, and no source fixes that choice. The brief's research requirement is therefore not met, and the
+    .pxl-palette parity status is unknown.
   severity: high
   subsystem: RAS
-  required_resolution: Fetch and cite the pixel editor palette-format list and the ase-file-specs palette chunk (or record the failed fetch as a tracked task with the exact unresolved items), state which pixel editor
-    file extensions are verified and which are not, and justify the standalone .ase-palette layout against the chunk definition. Mark each format's parity state in palette-formats.md 7.
+  required_resolution: Fetch and cite the pixel editor palette-format list and the pxl-file-specs palette chunk (or record the failed fetch as a tracked task with the exact unresolved items), state which pixel editor
+    file extensions are verified and which are not, and justify the standalone .pxl-palette layout against the chunk definition. Mark each format's parity state in palette-formats.md 7.
   raised_by: review-r1-ras
   status: resolved
-  resolution_evidence: 'Fetched and cited in palette-formats.md References (ase-file-specs Palette Chunk 0x2019, read 2026-12-07: DWORD size, first, last, BYTE[8], WORD flags with bit 0 ''Has name'', RGBA,
-    STRING name). palette-formats.md §8.5 now states the .ase-palette file is an Eidovra container of one chunk body, not an pixel editor extension, with the layout checked against the spec; flags bits 1..15
-    and reserved bytes are rejected. §7 has a parity-state column per format: AsePalette verified against the spec; Gpl, JascPal, Act, Hex recorded as community/third-party sources only and marked not yet
+  resolution_evidence: 'Fetched and cited in palette-formats.md References (pxl-file-specs Palette Chunk 0x2019, read 2026-12-07: DWORD size, first, last, BYTE[8], WORD flags with bit 0 ''Has name'', RGBA,
+    STRING name). palette-formats.md §8.5 now states the .pxl-palette file is an Eidovra container of one chunk body, not an pixel editor extension, with the layout checked against the spec; flags bits 1..15
+    and reserved bytes are rejected. §7 has a parity-state column per format: PxlPalette verified against the spec; Gpl, JascPal, Act, Hex recorded as community/third-party sources only and marked not yet
     fixture-verified. Official palette-format page still not located; recorded as an open VER item in index.md ''Parity status''.'
   resolved_by: fix-r1-ras
   reviewed_by: confirm-r1-ras
@@ -325,7 +325,7 @@
 - id: DEF-RAS-R1-019
   documents:
   - raster/palette-formats.md
-  description: 8.5 (AsePalette) gives the flags word with bit 0 meaning 'name follows' and the 8 reserved bytes as 'zero', but does not say what happens when any other flag bit is set or when a reserved
+  description: 8.5 (PxlPalette) gives the flags word with bit 0 meaning 'name follows' and the 8 reserved bytes as 'zero', but does not say what happens when any other flag bit is set or when a reserved
     byte is non-zero. The parser's strictness claim (17, 'strict parsing') and the round-trip property (AC-RAS-025.1) depend on this. A non-zero reserved byte in a file written by another tool is either
     accepted (and lost) or rejected, and the text does not decide which.
   severity: medium
@@ -371,19 +371,19 @@
   documents:
   - raster/palette.md
   - raster/_interfaces.md
-  description: 'palette.md 8.4 requires one transition that remaps every cel of the sprite. _interfaces.md contract issue 5 says that if ASE chooses per-cel commands instead, ''each palette command would
-    need a transaction of remap commands ... this choice belongs to ASE''. So the observable behaviour of cmd:palette.add, remove, move, resize and sort (a single revision and atomic failure) is left to
-    another area''s decision. This contradicts ADR-0352, which RAS accepted: ''applied to every cel buffer ... in the same transition, atomically''. The RAS spec cannot be implemented as written until ASE
+  description: 'palette.md 8.4 requires one transition that remaps every cel of the sprite. _interfaces.md contract issue 5 says that if PXL chooses per-cel commands instead, ''each palette command would
+    need a transaction of remap commands ... this choice belongs to PXL''. So the observable behaviour of cmd:palette.add, remove, move, resize and sort (a single revision and atomic failure) is left to
+    another area''s decision. This contradicts ADR-0352, which RAS accepted: ''applied to every cel buffer ... in the same transition, atomically''. The RAS spec cannot be implemented as written until PXL
     decides, although the RAS decision is already made in ADR-0352.'
   severity: medium
   subsystem: RAS
-  required_resolution: 'Decide in RAS: the palette command produces one transaction with the cel remaps as commands, or it requires the ASE cel enumeration as a named interface. Record the consumed interface
-    in _interfaces.md as a requirement on ASE, and remove the ''belongs to ASE'' sentence.'
+  required_resolution: 'Decide in RAS: the palette command produces one transaction with the cel remaps as commands, or it requires the PXL cel enumeration as a named interface. Record the consumed interface
+    in _interfaces.md as a requirement on PXL, and remove the ''belongs to PXL'' sentence.'
   raised_by: review-r1-ras
   status: resolved
-  resolution_evidence: 'palette.md §8.4: RAS decides one transition producing the new palette and new cel buffers (pure remap functions, ASE write inside the same transition as one revision, ADR-0352);
-    no per-cel cmd. _interfaces.md Consumes row ''cel buffer enumeration and write'' names cel_buffers(sprite) and set_cel_buffers(sprite, buffers) as the requirement on ASE; contract issue 5 rewritten
-    as a RAS decision; the ''belongs to ASE'' sentence removed.'
+  resolution_evidence: 'palette.md §8.4: RAS decides one transition producing the new palette and new cel buffers (pure remap functions, PXL write inside the same transition as one revision, ADR-0352);
+    no per-cel cmd. _interfaces.md Consumes row ''cel buffer enumeration and write'' names cel_buffers(sprite) and set_cel_buffers(sprite, buffers) as the requirement on PXL; contract issue 5 rewritten
+    as a RAS decision; the ''belongs to PXL'' sentence removed.'
   resolved_by: fix-r1-ras
   reviewed_by: confirm-r1-ras
 - id: DEF-RAS-R1-023
@@ -410,16 +410,16 @@
   documents:
   - raster/_interfaces.md
   - raster/palette.md
-  description: 'python tools/specval.py --check --area RAS reports 3 errors, so the RAS area is not complete under identifiers.md 1: raster/_interfaces.md:61 references undefined type:DrawColor (ASE colour.md
-    defines no DrawColor; it uses ColorState and PixelValue); raster/_interfaces.md:67 and raster/palette.md:475 reference undefined ui:menu.file.import (UI does not define it; the ASE formats part uses
+  description: 'python tools/specval.py --check --area RAS reports 3 errors, so the RAS area is not complete under identifiers.md 1: raster/_interfaces.md:61 references undefined type:DrawColor (PXL colour.md
+    defines no DrawColor; it uses ColorState and PixelValue); raster/_interfaces.md:67 and raster/palette.md:475 reference undefined ui:menu.file.import (UI does not define it; the PXL formats part uses
     ui:menu.file.open and ui:menu.file.save_as).'
   severity: medium
   subsystem: RAS
-  required_resolution: Replace type:DrawColor with the ASE type that exists (ColorState or the DrawColor type once ASE defines it) and replace ui:menu.file.import with an identifier that UI defines, or
+  required_resolution: Replace type:DrawColor with the PXL type that exists (ColorState or the DrawColor type once PXL defines it) and replace ui:menu.file.import with an identifier that UI defines, or
     ask UI to define it. Re-run specval --check --area RAS until it reports no errors.
   raised_by: review-r1-ras
   status: resolved
-  resolution_evidence: '_interfaces.md Consumes: type:DrawColor replaced by type:ColorState (editor/pixel-editor/colour.md §2, §5); ui:menu.file.import replaced by ui:menu.file.import_palette, which UI defines
+  resolution_evidence: '_interfaces.md Consumes: type:DrawColor replaced by type:ColorState (editor/pixel/colour.md §2, §5); ui:menu.file.import replaced by ui:menu.file.import_palette, which UI defines
     (frontend/application-shell/menus-file-edit-view-image-layer-select.md). palette.md cmd:palette.import Surfaces uses ui:menu.file.import_palette. python tools/specval.py --check --area RAS reports no
     error for these references (its one remaining error is a duplicate deficiency id held by another area''s file, reported to the coordinator).'
   resolved_by: fix-r1-ras
@@ -477,8 +477,8 @@
   raised_by: review-r1-ras
   status: resolved
   resolution_evidence: 'ADR-0360 (new): RAS functions are bounded synchronous calls with stated cost bounds; callers run them in jobs (REN render job for flatten, composite_buffer, convert_buffer and dither
-    functions, checking cancellation between layers; ASE transform job for rotate_rotsprite, one job step with cancellation between upscale, rotation and vote). index.md ''Cost model and job boundary'';
-    compositing.md §15; raster-algorithms.md §9; scaling-rotation.md §9; dithering.md notes the render job. JobKind names are consumed from ARCH and named by REN/ASE in _interfaces.md (Consumes: ARCH JobKind
+    functions, checking cancellation between layers; PXL transform job for rotate_rotsprite, one job step with cancellation between upscale, rotation and vote). index.md ''Cost model and job boundary'';
+    compositing.md §15; raster-algorithms.md §9; scaling-rotation.md §9; dithering.md notes the render job. JobKind names are consumed from ARCH and named by REN/PXL in _interfaces.md (Consumes: ARCH JobKind
     row). Cancellation AC (a cancelled job discards its result) is owned by ARCH''s job contract; RAS states its calls return no partial result (errors.md §13).'
   resolved_by: fix-r1-ras
   reviewed_by: confirm-r1-ras
@@ -632,7 +632,7 @@
   status: resolved
   resolution_evidence: 'colour-modes.md §7 and §8.7: convert_colour takes the source mode from (value, from, to, palette); Indexed to Indexed with a different transparent index returns raster.use_remap
     (step 2); same index returns the value (step 1). The source mode is an explicit argument because PixelValue::Indexed does not carry its transparent index. AC-RAS-015.4 checks both. _interfaces.md Functions
-    row updated; ASE must pass its sprite''s mode (Consumes row for ASE colour payloads).'
+    row updated; PXL must pass its sprite''s mode (Consumes row for PXL colour payloads).'
   resolved_by: fix-r1-ras
   reviewed_by: confirm-r1-ras
 - id: DEF-RAS-R1-038
@@ -641,7 +641,7 @@
   - raster/_interfaces.md
   - architecture/contracts.md
   description: 'CompositeLayer is defined in compositing.md 8.5 as a Rust struct, but without a type: heading, and it is not listed in _interfaces.md''s Types. contracts.md 9.2 and identifiers.md 2 require
-    RAS types to be defined with type: and listed as RAS-owned so that ASE and REN can reference them. ASE and REN both consume it (compositing.md ''Provides / depends'').'
+    RAS types to be defined with type: and listed as RAS-owned so that PXL and REN can reference them. PXL and REN both consume it (compositing.md ''Provides / depends'').'
   severity: low
   subsystem: RAS
   required_resolution: 'Give CompositeLayer a type: heading with Owner RAS and a fenced rust block, and add it to the _interfaces.md Provides list.'
@@ -653,34 +653,34 @@
 - id: DEF-RAS-R1-039
   documents:
   - raster/_interfaces.md
-  - editor/pixel-editor/colour.md
-  - editor/pixel-editor/_interfaces.md
-  description: _interfaces.md 'Contract issues' items 1 and 2 say that ASE colour.md 5 uses round_half_even((R+G+B)/3) and an alpha-0-only transparency rule. The current colour.md 5 defers all conversions
-    to RAS and contains neither rule, so items 1 and 2 record a conflict that no longer exists and should be closed as resolved, with evidence. Separately, editor/pixel-editor/_interfaces.md line 30 names a
+  - editor/pixel/colour.md
+  - editor/pixel/_interfaces.md
+  description: _interfaces.md 'Contract issues' items 1 and 2 say that PXL colour.md 5 uses round_half_even((R+G+B)/3) and an alpha-0-only transparency rule. The current colour.md 5 defers all conversions
+    to RAS and contains neither rule, so items 1 and 2 record a conflict that no longer exists and should be closed as resolved, with evidence. Separately, editor/pixel/_interfaces.md line 30 names a
     RAS function 'composite' for the eyedropper and paint bucket sample, but RAS defines composite_buffer and flatten, not composite.
   severity: low
   subsystem: RAS
-  required_resolution: Update _interfaces.md items 1 and 2 to state that ASE now defers to RAS (naming the colour.md 5 text), and correct the function name in the ASE interface to flatten or composite_buffer.
-    Where the ASE name is the cause, file the ASE correction under ASE.
+  required_resolution: Update _interfaces.md items 1 and 2 to state that PXL now defers to RAS (naming the colour.md 5 text), and correct the function name in the PXL interface to flatten or composite_buffer.
+    Where the PXL name is the cause, file the PXL correction under PXL.
   raised_by: review-r1-ras
   status: resolved
-  resolution_evidence: raster/_interfaces.md contract issues 1 and 2 closed as resolved, naming editor/pixel-editor/colour.md §5 (defers to RAS). The ASE name correction (editor/pixel-editor/_interfaces.md line
-    30) is filed as DEF-ASE-R1-001 under ASE in this file's sibling entry and is left open for ASE (_interfaces.md 'Deficiencies raised against other areas'). RAS's own names are corrected to flatten(mode,
+  resolution_evidence: raster/_interfaces.md contract issues 1 and 2 closed as resolved, naming editor/pixel/colour.md §5 (defers to RAS). The PXL name correction (editor/pixel/_interfaces.md line
+    30) is filed as DEF-PXL-R1-001 under PXL in this file's sibling entry and is left open for PXL (_interfaces.md 'Deficiencies raised against other areas'). RAS's own names are corrected to flatten(mode,
     ...) and composite_buffer.
   resolved_by: fix-r1-ras
   reviewed_by: confirm-r1-ras
-- id: DEF-ASE-R1-706
+- id: DEF-PXL-R1-706
   documents:
-  - editor/pixel-editor/_interfaces.md
+  - editor/pixel/_interfaces.md
   - raster/compositing.md
-  description: editor/pixel-editor/_interfaces.md line 30 names 'composite of visible layers (raster/compositing.md)' as the RAS function used for the eyedropper and paint bucket sample. compositing.md defines
-    no function called composite; the visible-composite operation is flatten (7, 8.5), and the sample image needs its mode argument (for example for an Indexed sprite) which the ASE name does not carry.
+  description: editor/pixel/_interfaces.md line 30 names 'composite of visible layers (raster/compositing.md)' as the RAS function used for the eyedropper and paint bucket sample. compositing.md defines
+    no function called composite; the visible-composite operation is flatten (7, 8.5), and the sample image needs its mode argument (for example for an Indexed sprite) which the PXL name does not carry.
   severity: low
-  subsystem: ASE
-  required_resolution: Replace 'composite' in editor/pixel-editor/_interfaces.md line 30 with the RAS function that exists (flatten with the mode given by the sprite), and state the arguments ASE passes.
+  subsystem: PXL
+  required_resolution: Replace 'composite' in editor/pixel/_interfaces.md line 30 with the RAS function that exists (flatten with the mode given by the sprite), and state the arguments PXL passes.
   raised_by: review-r1-ras
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/_interfaces.md Consumes (RAS row): ''composite'' is replaced by flatten(mode, layers, rect, palette) of raster/compositing.md section 8.5, with the arguments ASE
-    passes (sprite colour mode, visible layers bottom to top, canvas rectangle, sprite palette when Indexed). editor/pixel-editor/tools/fill-gradient-effects.md section 1.2 states the same call for SampleSource::VisibleComposite.'
-  resolved_by: integ-r2-ase-a
-  reviewed_by: confirm-r2-ase-a
+  resolution_evidence: 'editor/pixel/_interfaces.md Consumes (RAS row): ''composite'' is replaced by flatten(mode, layers, rect, palette) of raster/compositing.md section 8.5, with the arguments PXL
+    passes (sprite colour mode, visible layers bottom to top, canvas rectangle, sprite palette when Indexed). editor/pixel/tools/fill-gradient-effects.md section 1.2 states the same call for SampleSource::VisibleComposite.'
+  resolved_by: integ-r2-pxl-a
+  reviewed_by: confirm-r2-pxl-a

@@ -161,7 +161,7 @@ pub struct Project {
 pub struct Libraries {
     pub palettes: OrdMap<Id<LibraryPalette>, LibraryPalette>, // RAS: the library palette carries the id (`pal`)
     pub materials: OrdMap<Id<Material>, Material>,     // ART
-    pub brushes: OrdMap<Id<Brush>, Brush>,             // ASE
+    pub brushes: OrdMap<Id<Brush>, Brush>,             // PXL
     pub generators: OrdMap<Id<Generator>, Generator>,  // SYN: generator definitions
     pub colour_ramps: OrdMap<Id<ColorRamp>, ColorRamp>,// ART
     pub patterns: OrdMap<Id<Pattern>, Pattern>,        // ART
@@ -169,7 +169,7 @@ pub struct Libraries {
     pub easings: OrdMap<EasingName, CubicEasing>,      // ANI: named custom easings, at most MAX_EASING_PRESETS (WG-6849-anim-2)
     pub camera_presets: OrdMap<Id<CameraPreset>, CameraPreset>,     // REN: rendering/pixel-3d.md (WG-6849-gen-6)
     pub lighting_presets: OrdMap<Id<LightingPreset>, LightingPreset>, // REN: rendering/material-lighting.md (WG-6849-gen-6)
-    pub fonts: OrdMap<ContentHash, EmbeddedFont>,      // ASE: fonts embedded by explicit import, keyed by the BLAKE3-256 of the file (`editor/pixel-editor/tools/text-tool.md` section 7)
+    pub fonts: OrdMap<ContentHash, EmbeddedFont>,      // PXL: fonts embedded by explicit import, keyed by the BLAKE3-256 of the file (`editor/pixel/tools/text-tool.md` section 7)
 }
 ```
 
@@ -192,7 +192,7 @@ pub struct Document {
     pub id: Id<Document>,
     pub kind: DocumentKind,                                   // hint only; §2.2
     pub assets: OrdMap<Id<Asset>, Asset>,                     // asset-node.md §2
-    pub sprites: OrdMap<Id<Sprite>, Sprite>,                  // ASE: frame/layer/cel stacks
+    pub sprites: OrdMap<Id<Sprite>, Sprite>,                  // PXL: frame/layer/cel stacks
     pub generators: OrdMap<Id<GeneratorInstance>, GeneratorInstance>, // SYN: authored instances
     pub scenes: OrdMap<Id<Scene>, Scene>,                     // ENV
     pub clips: OrdMap<Id<Clip>, Clip>,                        // ANI
@@ -213,7 +213,7 @@ pub struct Document {
 }
 ```
 
-Fields added by WG-6849 (ADR-1507) are listed with their owner files in the struct comments. Sprite-level additions (`Sprite.fx`, `cycles`, `palette_policy`, `hardware`, the `BakeLink`, `MaterialGroup`, `DirectionalSet` and `RenderReference` records) are owned by ASE and REN and stay inside `Sprite`; their saved form is pending OQ-int-A3. `NodeDef` records live in the generator document of `synthesis/procedural/custom-nodes.md`.
+Fields added by WG-6849 (ADR-1507) are listed with their owner files in the struct comments. Sprite-level additions (`Sprite.fx`, `cycles`, `palette_policy`, `hardware`, the `BakeLink`, `MaterialGroup`, `DirectionalSet` and `RenderReference` records) are owned by PXL and REN and stay inside `Sprite`; their saved form is pending OQ-int-A3. `NodeDef` records live in the generator document of `synthesis/procedural/custom-nodes.md`.
 
 Field added beyond contracts §3.1: `render_bindings` (rulings-r1 R4.5). A binding's camera is a value stored inside it
 (`rendering/camera.md` §1), and the key light is the `LightConvention` of `ArtDirection.light` (ART); neither is a document table
@@ -233,7 +233,7 @@ ancestor. A command addresses a document by its id alone, so the primary home of
 the document value of an open document, which is the value the `OpenDocument`'s branch names in its project
 (`view.branch_document`, `frontend/application-shell/view-models.md` section 1), and `None()` when the document is not open.
 `document.view` is total: it never fails. The `stored` home reads `projects[P].documents[D]` (it is also what the
-unique-key search of `sprite.find` enumerates, `editor/pixel-editor/structure/sprite.md`), and the `head` home is the head of the
+unique-key search of `sprite.find` enumerates, `editor/pixel/structure/sprite.md`), and the `head` home is the head of the
 checked-out branch (`active.head_of_entry`, `architecture/state-model.md` section 2.3). The two resolvers return Noema's
 `option`, not the specification's `Option`, which is the type of a resolver.
 
@@ -271,7 +271,7 @@ entity override_layer :: [of(override_layer), in(document, [overrides]), code("o
 entity conflict :: [of(conflict), in(document, [conflicts]), code("conflict.not_found")].
 
 note unique(sprite) :: satisfies(["INV-DATA-029"]).
-note unique(sprite) :: doc("Sprite ids are unique in a state (`editor/pixel-editor/structure/sprite.md`, the lookup of a sprite by its id alone). INV-DATA-029 states this within one project only; uniqueness across projects is the assumption of that lookup, and ADR-0152 tolerates ids that coincide across projects, so no invariant yet covers the cross-project part (open).").
+note unique(sprite) :: doc("Sprite ids are unique in a state (`editor/pixel/structure/sprite.md`, the lookup of a sprite by its id alone). INV-DATA-029 states this within one project only; uniqueness across projects is the assumption of that lookup, and ADR-0152 tolerates ids that coincide across projects, so no invariant yet covers the cross-project part (open).").
 ```
 
 Asset and scene ids are unique within a project (INV-DATA-024). The clauses for `asset` and `scene` do not state `unique(project)` yet:
@@ -279,7 +279,7 @@ the entity generator takes an ancestor of the primary chain, and the primary hom
 on the chain of an asset. When the generator enumerates an ancestor through the named `stored` home, the two clauses gain
 `unique(project)` and a `note unique(asset) :: satisfies(["INV-DATA-024"])`. `sprite.known(S, Sp)` holds when the sprite id `Sp` is held by a document of any project, and
 `sprite.find(S, Sp)` is the first holder in key order of projects, then of documents (the search of
-`editor/pixel-editor/structure/sprite.md`, the lookup of a sprite by its id alone); the uniqueness of sprite ids is INV-DATA-029. The hand-written
+`editor/pixel/structure/sprite.md`, the lookup of a sprite by its id alone); the uniqueness of sprite ids is INV-DATA-029. The hand-written
 `sprite.exists(S, Sp)` of that file, which took the sprite alone, is `sprite.known`; `sprite.exists(S, D, Sp)` is the derived
 member that takes the document too.
 
@@ -394,8 +394,8 @@ expect := [canon.decode(canon.encode(given)) == given, validation.issue_count(va
 `RenderBinding`, `RenderSource` and `FrameRange` are defined by REN (`rendering/camera.md` §5 and §1,
 `rendering/pipeline.md` §2). `Document::render_bindings` stores bindings by their `rbd_` ids. DATA defines no frame
 range type. REN's `FrameRange { first, last }` is **inclusive** and at most `MAX_FRAMES_PER_BINDING` frames long
-(rulings-r1 R4.5). Editor payloads that name a run of sprite frames by index (ASE frame, tag and cel commands) use
-REN's type or an ASE-owned type with a stated bound; DATA does not supply a half-open alternative (DEF-DATA-R1-400).
+(rulings-r1 R4.5). Editor payloads that name a run of sprite frames by index (PXL frame, tag and cel commands) use
+REN's type or an PXL-owned type with a stated bound; DATA does not supply a half-open alternative (DEF-DATA-R1-400).
 DATA fixes the rules that apply to every reference inside a binding:
 
 - Every reference inside a render binding lies in the same document (INV-DATA-023): its sprite (`RenderBinding::sprite`),

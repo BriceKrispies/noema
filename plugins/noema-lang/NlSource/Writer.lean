@@ -108,7 +108,7 @@ private def diagnostic (bytes : ByteArray) (checker : String) : Except String Se
   let root := "eid.spec.root"
   let seed := Snapshot.ofList [(root, .defn ⟨0,.unit,.lit .unit⟩),
     (specNoteId "cmd:sprite.create", .note root "sprite.create")]
-  let tok := "REQ-ASE-99999"
+  let tok := "REQ-PXL-99999"
   let id := specNoteId tok
   let rule := "lang.dangling_id"
   let .error err := elabFile {store := some seed} text | throw "expected the missing requirement to be rejected"
@@ -129,7 +129,7 @@ def negativeFixture (sources : List (String × String)) : NoemaShell.SourceElabo
      let evidence ← diagnostic rebuilt checker
      let ty := SemObject.type ⟨0,[⟨"Expected",List.replicate 6 .str⟩]⟩
      return {objects := types ++ [(sourceKey fixtureDigest,.value model), (receiptId,ty), (receiptKey fixtureDigest checker,evidence)],
-             level := .meaning, reason := "Reconstructed fixture reproduced lang.dangling_id for REQ-ASE-99999"}
+             level := .meaning, reason := "Reconstructed fixture reproduced lang.dangling_id for REQ-PXL-99999"}
    writer := fun snap _ sha => do
      let receipt ← snap.get? (receiptKey sha checker)
      let result ← format.writer snap fixturePath sha

@@ -1,0 +1,29 @@
+id: tool-keys-line
+title: Press L to select the Line tool from the keyboard and drag a line
+primary: [cap:pxl.part-a.tool-keys]
+driver: intent
+needs: ["@palettes/swatch[label='Index 3']", "@viewport/canvas"]
+screen: 1920x1080
+seed: 112
+start: startup
+intent: |
+  click @palettes/swatch[label='Index 3']
+  key L
+  stroke @viewport/canvas 5,20 25,8
+checks:
+  - id: line-by-key
+    kind: canvas
+    canvas: 60000
+    proves: [cap:pxl.part-a.tool-keys]
+    because: the key L selects the Line tool (tool keys of the parity matrix), so a two-point drag draws the Bresenham line, which the start-up Pencil could not do
+    assert:
+      - exactly: {oracle: line, from: [5, 20], to: [25, 8], rgba: "333333ff"}
+  - id: line-tool-selected
+    kind: view
+    proves: [cap:pxl.part-a.tool-keys]
+    because: the key L selects the Line tool, so its button in the tool strip is drawn selected; a drag of the start-up Pencil also draws the line of the check above, so the selection is what proves the key
+    assert:
+      - selected: "@tool-strip/tool[label='Line']"
+mutants:
+  - {id: no-gesture, delete: [3], fails: [line-by-key]}
+  - {id: no-key, delete: [2], fails: [line-by-key, line-tool-selected]}

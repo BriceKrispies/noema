@@ -41,7 +41,7 @@ layout (UI); the capability model itself (SEC).
 
 - MCP does not define domain behaviour. A tool's effect is the effect of its command, defined by its owner.
 - MCP does not hold application state. The only state MCP writes is through commands (agent sessions live in `SessionState`).
-- MCP does not run a scripting runtime of its own: scripts run in the application through `cmd:script.run` (ADR-1237), and an agent session may call it only when a user has granted it `write.script` (`editor/pixel-editor/parity-gaps/scripting.md` §1.5).
+- MCP does not run a scripting runtime of its own: scripts run in the application through `cmd:script.run` (ADR-1237), and an agent session may call it only when a user has granted it `write.script` (`editor/pixel/classic-gaps/scripting.md` §1.5).
 - MCP does not prompt a human for consent in version 1; consent is the configured capability policy (security.md §3). The one human confirmation in the design is the native app's dialog before a `user` manual grant of `export.unaccepted` (security.md §3.3, REQ-MCP-050), which the app owns, not MCP.
 - MCP does not implement branch merging; version 1 promotion is fast-forward only (agent-sessions.md §7.2).
 - MCP does not implement the MCP prompts, sampling or logging features (protocol.md §3).

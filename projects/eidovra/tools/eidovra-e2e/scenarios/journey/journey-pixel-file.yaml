@@ -2,7 +2,7 @@ id: journey-pixel-editor-file
 kind: journey
 title: Draw a rectangle, export it as an .pixel-editor file, relaunch, import the file, edit, export again
 primary: [cap:journey.pixel-editor-file]
-shares: [cap:ase.part-a.rectangle]
+shares: [cap:pxl.part-a.rectangle]
 unrun: true
 requires_host: [pick-script, read-file, binary-write]
 screen: 1920x1080
@@ -18,12 +18,12 @@ phases:
       wait 400
       menu @file/quit
     checks:
-      - id: ase-file
+      - id: pxl-file
         kind: file
         path: box.pixel-editor
         decoder: pixel-editor
         proves: [cap:journey.pixel-editor-file]
-        because: the .pixel-editor file decodes by editor/pixel-editor/formats/ase-chunks.md to a 64 x 64 RGBA sprite with one frame whose single cel holds the rectangle outline
+        because: the .pixel-editor file decodes by editor/pixel/formats/pxl-chunks.md to a 64 x 64 RGBA sprite with one frame whose single cel holds the rectangle outline
         assert:
           - sprite_size: [64, 64]
           - frames: 1
@@ -48,7 +48,7 @@ phases:
         assert:
           - count: {rgba: "333333ff", min: 56, max: 56}
           - count: {rgba: "bbbbbbff", min: 165, max: 165}
-      - id: ase-file-after
+      - id: pxl-file-after
         kind: file
         path: box.pixel-editor
         decoder: pixel-editor

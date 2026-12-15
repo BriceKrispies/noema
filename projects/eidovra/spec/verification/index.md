@@ -81,7 +81,7 @@ specification validator (the principal's `tools/specval.py`).
 
 - ARCH: the transition, query, seeds, effects, `eidovra-macros` registry, `eidovra-archlint` (see [_interfaces.md](_interfaces.md)).
 - DATA, PER: canonical encoding, hashes, identifiers, history grouping, pack records.
-- Domain owners (SYN, GEO, RAS, REN, ART, ASE, EDIT, RIG, PHY, ANI, ENV, EXP): the functions and entry points their properties test.
+- Domain owners (SYN, GEO, RAS, REN, ART, PXL, EDIT, RIG, PHY, ANI, ENV, EXP): the functions and entry points their properties test.
 - MCP, AUTO, UI: the surfaces tested by [ui-mcp-tests.md](ui-mcp-tests.md) and the CLI parser of [fuzzing.md](fuzzing.md).
 - PLAT: pinned toolchains, reference runner, browser versions. PERF: budgets. SEC: denied crate list.
 - Principal: the specification validator, which runs Stage A of the traceability check.

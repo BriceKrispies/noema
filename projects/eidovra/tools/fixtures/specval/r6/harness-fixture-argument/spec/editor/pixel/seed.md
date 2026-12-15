@@ -1,11 +1,11 @@
 # Seeded fixture
 
-### REQ-ASE-002 — Seeded requirement
+### REQ-PXL-002 — Seeded requirement
 
 - **Statement:** The seeded requirement holds.
 - **Priority:** must
 
-#### AC-ASE-002.1 — Criterion 1
+#### AC-PXL-002.1 — Criterion 1
 
 - **Criterion:** The fixture criterion holds.
 - **Verification:** unit
@@ -16,8 +16,8 @@ statement := holds((F is fixture.sprite(SpriteSize(4, 4)), draw.bounds_after(F) 
 evidence := concrete.
 ```
 
-### TEST-ASE-002 — Test 2
+### TEST-PXL-002 — Test 2
 
-- **Verifies:** AC-ASE-002.1
+- **Verifies:** AC-PXL-002.1
 - **Method:** unit
 

@@ -6,7 +6,7 @@
   confirm_note: "Cycle fix in crate-graph.md confirmed. Still missing: the required placement note in frontend/interactions/selection-commands.md section 1 (naming eidovra-ui-model for SelectionTarget and SelectionScope); that file names no crate (grep finds no eidovra-ui-model). Deferred to DEF-UI-R9-300, which is open, so the original deficiency is not complete."
 - id: DEF-ARCH-R8-498
   status: resolved
-  resolution_evidence: "architecture/crate-graph.md section 4 miniz_oxide row now lists eidovra-export and eidovra-pixel-editor (direct, ADR-1156 item 2); architecture/enforcement-lints.md section 5 deny.toml wrappers for miniz_oxide now [eidovra-export, eidovra-pixel-editor, png, flate2]."
+  resolution_evidence: "architecture/crate-graph.md section 4 miniz_oxide row now lists eidovra-export and eidovra-pixel (direct, ADR-1156 item 2); architecture/enforcement-lints.md section 5 deny.toml wrappers for miniz_oxide now [eidovra-export, eidovra-pixel, png, flate2]."
   resolved_by: conv-r9-arch-graph
   reviewed_by: confirm-r9-arch-graph
 - id: DEF-ARCH-R7-890

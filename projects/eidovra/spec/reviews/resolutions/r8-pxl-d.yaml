@@ -1,0 +1,55 @@
+- id: DEF-PXL-R7-980
+  status: resolved
+  resolution_evidence: "editor/pixel/shortcuts/index.md section 5 table: cmd:sprite.create now bound to Mod+N (Global), cmd:document.create unbound with the reason; decision recorded in decisions/ADR-1156.md. The matrix row of traceability/pixel-editor.md is another owner's file, raised as DEF-PXL-R8-495."
+  resolved_by: conv-r8-pxl-d
+  reviewed_by: confirm-r8-pxl-d
+- id: DEF-PXL-R7-872
+  status: open
+  resolution_evidence: "decisions/ADR-1156.md decision (2) makes eidovra-pixel a direct miniz_oxide dependent for cel zlib; editor/pixel/formats/pxl-chunks.md new section 5.6 states the route; the ARCH allow-list and deny.toml edits are raised as DEF-ARCH-R8-498."
+  resolved_by: conv-r8-pxl-d
+  reviewed_by: ""
+  confirm_note: "Not gone. ADR-1156 is accepted, but the allow-list still forbids the route: crate-graph.md section 4 miniz_oxide row (line 232) and enforcement-lints.md section 5 wrapper list (line 347) do not name eidovra-pixel, and platforms/technology-baseline.md line 51 still says the pixel editor zlib deflate has no allowed route. The stated route depends on DEF-ARCH-R8-498, which is open, so the spec cannot be built as written. Re-check when the ARCH rows land."
+- id: DEF-PXL-R8-495
+  documents: [traceability/pixel-editor.md, editor/pixel/shortcuts/index.md]
+  description: The parity matrix row "New sprite, Ctrl+N" still says Mod+N runs cmd:document.create and cmd:project.new and is specified-with-difference. Since ADR-1156 Mod+N is bound to cmd:sprite.create in shortcuts/index.md section 5.
+  severity: medium
+  subsystem: PXL
+  required_resolution: Change the row status to specified and cite shortcuts/index.md section 5 and ADR-1156; drop the DEF-PXL-R7-980 note.
+  raised_by: conv-r8-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-UI-R8-496
+  documents: [frontend/application-shell/menus-predicates.md, frontend/application-shell/menus-file-edit-view-image-layer-select.md]
+  description: The menus bind Mod+N to cmd:project.new (ui:menu.file.new_project) while ADR-1156 binds Mod+N to cmd:sprite.create in the keymap default table; two commands cannot share a default chord.
+  severity: high
+  subsystem: UI
+  required_resolution: Give New project a chord that does not collide (for example Mod+Alt+N is taken by cmd:clipboard.new_sprite_from_selection on native; choose another) or leave it unbound, and show Mod+N on ui:menu.file.new_sprite; update the two chord tables in menus-predicates.md.
+  raised_by: conv-r8-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PLAT-R8-497
+  documents: [platforms/browser-host.md]
+  description: browser-host.md section 9 lists Mod+N as New document with the web alternative Mod+Alt+N; the keymap default Mod+N is now New sprite (ADR-1156), and shortcuts/index.md 4.3 treats Mod+Alt+N as taken by New project on the web.
+  severity: medium
+  subsystem: PLAT
+  required_resolution: Restate the Mod+N row as the chord of cmd:sprite.create and name the web alternative chord that the redirect uses, consistent with the UI decision on New project.
+  raised_by: conv-r8-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-ARCH-R8-498
+  documents: [architecture/crate-graph.md, architecture/enforcement-lints.md]
+  description: ADR-1156 makes eidovra-pixel a direct dependent of miniz_oxide for the pixel editor cel zlib codec; crate-graph section 4 allows miniz_oxide only in eidovra-export and through png and flate2, and the deny.toml wrapper list does not name eidovra-pixel.
+  severity: high
+  subsystem: ARCH
+  required_resolution: Add eidovra-pixel to the miniz_oxide row of crate-graph section 4 and to its wrapper list in enforcement-lints section 5 (ADR-0143 item 1), or reject ADR-1156 item (2) with another route.
+  raised_by: conv-r8-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

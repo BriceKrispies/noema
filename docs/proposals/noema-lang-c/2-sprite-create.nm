@@ -1,6 +1,6 @@
 :- scope(eid).
 
-%% editor/pixel-editor/structure/types.md sections 3 and 3.2, narrowed to what cmd:sprite.create touches.
+%% editor/pixel/structure/types.md sections 3 and 3.2, narrowed to what cmd:sprite.create touches.
 type:SpriteName :- mk(text: str).
 type:SpriteSize :- mk(width: u32, height: u32).
 type:PixelRatio :- mk(x: u8, y: u8).
@@ -27,20 +27,20 @@ type:AppState :- mk(documents: array(type:DocumentId), next_id: u64, sprites: ar
 type:Transition :- mk(state: type:AppState, effects: array(type:Effect), receipt: type:SpriteReceipt).
 type:CommandResult :- ok(transition: type:Transition) ; refused(code: std.err_code).
 
-%% editor/pixel-editor/structure/errors.md
+%% editor/pixel/structure/errors.md
 err:document.not_found.
 err:sprite.invalid_size.
 err:sprite.invalid_name.
 err:sprite.invalid_pixel_ratio.
 err:sprite.pixel_budget_exceeded.
 
-%% sprite.md and types.md section 3.2: 1..=65535 each side, area at most 16_777_216 (REQ-ASE-498).
+%% sprite.md and types.md section 3.2: 1..=65535 each side, area at most 16_777_216 (REQ-PXL-498).
 sprite.size_ok(Z: type:SpriteSize) -> bool :-
     W = u32.to_int(Z.width), H = u32.to_int(Z.height),
     bool.and(bool.and(int.le(1, W), int.le(W, 65535)),
              bool.and(bool.and(int.le(1, H), int.le(H, 65535)),
                       int.le(int.mul(W, H), 16777216))).
-implements(sprite.size_ok, [REQ-ASE-498]).
+implements(sprite.size_ok, [REQ-PXL-498]).
 
 %% types.md: 1..=128 bytes, no control character U+0000..U+001F or U+007F.
 sprite.name_ok(N: type:SpriteName) -> bool :-
@@ -94,7 +94,7 @@ cmd:sprite.create(S: type:AppState, P: type:SpriteCreate) -> type:CommandResult 
     ; bool.not(sprite.name_ok(P.name)) -> command.refuse(err:sprite.invalid_name)
     ; bool.not(sprite.ratio_ok(P.pixel_ratio)) -> command.refuse(err:sprite.invalid_pixel_ratio)
     ; sprite.install(S, P) ).
-implements(cmd:sprite.create, [REQ-ASE-400, REQ-ASE-401, REQ-ASE-404]).
+implements(cmd:sprite.create, [REQ-PXL-400, REQ-PXL-401, REQ-PXL-404]).
 errors(cmd:sprite.create, [err:document.not_found, err:sprite.invalid_size, err:sprite.invalid_name,
                            err:sprite.invalid_pixel_ratio, err:sprite.pixel_budget_exceeded]).
 undo(cmd:sprite.create, entry(1), "removes the sprite").
@@ -102,7 +102,7 @@ surface(cmd:sprite.create, ui, ui:menu.file.new_sprite).
 surface(cmd:sprite.create, mcp, "sprite_create").
 surface(cmd:sprite.create, cli, "eidovra sprite create").
 refused(err:sprite.pixel_budget_exceeded, unreachable,
-        "a sprite holds at most one canvas-sized cel here (REQ-ASE-498): at most 16_777_216 pixels, under the 67_108_864 of REQ-ASE-499").
+        "a sprite holds at most one canvas-sized cel here (REQ-PXL-498): at most 16_777_216 pixels, under the 67_108_864 of REQ-PXL-499").
 
 %% INV-RAS-020, as a machine invariant over every reachable state (palette.md 12).
 app.palettes_valid(S: type:AppState) -> bool :-
@@ -114,24 +114,24 @@ INV-RAS-020 :- invariant(eid.app, app.palettes_valid).
 
 %% ---- the gating tests, then the claims they verify ----
 %% Derived rule (section 7.3): REQ in Satisfies -> its ACs -> their TESTs; plus TESTs whose AC text names the id;
-%% plus REQ-ASE-497/498/499, which constrain the command but are missing from its Satisfies (clarification 2).
-gates(cmd:sprite.create, [TEST-ASE-401, TEST-ASE-402, TEST-ASE-403, TEST-ASE-406,
-                          TEST-ASE-497, TEST-ASE-498, TEST-ASE-499, TEST-RAS-028]).
+%% plus REQ-PXL-497/498/499, which constrain the command but are missing from its Satisfies (clarification 2).
+gates(cmd:sprite.create, [TEST-PXL-401, TEST-PXL-402, TEST-PXL-403, TEST-PXL-406,
+                          TEST-PXL-497, TEST-PXL-498, TEST-PXL-499, TEST-RAS-028]).
 
-AC-ASE-498.1 :-
+AC-PXL-498.1 :-
     and(sprite.size_ok(type:SpriteSize:mk(65535u32, 256u32)),
     and(sprite.size_ok(type:SpriteSize:mk(4096u32, 4096u32)),
     and(bool.not(sprite.size_ok(type:SpriteSize:mk(65536u32, 1u32))),
     and(bool.not(sprite.size_ok(type:SpriteSize:mk(4097u32, 4096u32))),
     and(bool.not(sprite.size_ok(type:SpriteSize:mk(0u32, 1u32))),
         bool.not(sprite.size_ok(type:SpriteSize:mk(1u32, 0u32)))))))).
-evidence(AC-ASE-498.1, decide(1000)).
+evidence(AC-PXL-498.1, decide(1000)).
 
-%% AC-ASE-498.2: 4096 x 4096 with a background creates; the cel is full canvas size.
-AC-ASE-498.2 :-
+%% AC-PXL-498.2: 4096 x 4096 with a background creates; the cel is full canvas size.
+AC-PXL-498.2 :-
     and(test.created(test.create(type:SpriteSize:mk(4096u32, 4096u32))),
         obs_eq(test.cel_area(test.create(type:SpriteSize:mk(4096u32, 4096u32))), std.option:some(16777216))).
-evidence(AC-ASE-498.2, decide(100000)).
+evidence(AC-PXL-498.2, decide(100000)).
 
 test.state0 : type:AppState :-
     type:AppState:mk(array.push(array.empty, type:DocumentId:mk(1u64)), 10u64, array.empty).
@@ -152,19 +152,19 @@ test.cel_area(R: type:CommandResult) -> std.option(int) :-
     ; refused(_) = R -> std.option:none ).
 
 %% The other gating tests, with the ACs the spec lists under them (Verifies, copied by rule).
-TEST-ASE-401 :- verifies(AC-ASE-400.1).
-TEST-ASE-402 :- verifies(AC-ASE-400.2).
-TEST-ASE-403 :- verifies(AC-ASE-401.1).
-TEST-ASE-406 :- verifies(AC-ASE-404.1).
-TEST-ASE-497 :- verifies(AC-ASE-497.1, AC-ASE-497.2).
-TEST-ASE-498 :- verifies(AC-ASE-498.1, AC-ASE-498.2).
-TEST-ASE-499 :- verifies(AC-ASE-499.1).
+TEST-PXL-401 :- verifies(AC-PXL-400.1).
+TEST-PXL-402 :- verifies(AC-PXL-400.2).
+TEST-PXL-403 :- verifies(AC-PXL-401.1).
+TEST-PXL-406 :- verifies(AC-PXL-404.1).
+TEST-PXL-497 :- verifies(AC-PXL-497.1, AC-PXL-497.2).
+TEST-PXL-498 :- verifies(AC-PXL-498.1, AC-PXL-498.2).
+TEST-PXL-499 :- verifies(AC-PXL-499.1).
 TEST-RAS-028 :- verifies(AC-RAS-020.4).    % its claim is in the palette slice
-%% No clause yet for AC-ASE-400.1, 400.2, 401.1, 404.1, 497.1, 497.2, 499.1: each is a named refusal.
-refused(AC-ASE-400.1, needs_codec, "encode/decode of a Sprite: no codec is specified at the type level (DATA serialization is bytes)").
-refused(AC-ASE-400.2, needs_generator, "100 generated states per command: a generator over AppState is not a kernel form").
-refused(AC-ASE-401.1, needs_generator, "500 random create-and-undo sequences: needs undo history and a seeded generator").
-refused(AC-ASE-404.1, needs_table, "every limit of part C: the limits are prose, not a table").
-refused(AC-ASE-497.1, needs_generator, "300 random creates and duplicates plus qry:sprite.validate").
-refused(AC-ASE-497.2, needs_commands, "one command of every part C class: only sprite.create is written in this slice").
-refused(AC-ASE-499.1, needs_generator, "random command sequences near the 67_108_864 pixel budget").
+%% No clause yet for AC-PXL-400.1, 400.2, 401.1, 404.1, 497.1, 497.2, 499.1: each is a named refusal.
+refused(AC-PXL-400.1, needs_codec, "encode/decode of a Sprite: no codec is specified at the type level (DATA serialization is bytes)").
+refused(AC-PXL-400.2, needs_generator, "100 generated states per command: a generator over AppState is not a kernel form").
+refused(AC-PXL-401.1, needs_generator, "500 random create-and-undo sequences: needs undo history and a seeded generator").
+refused(AC-PXL-404.1, needs_table, "every limit of part C: the limits are prose, not a table").
+refused(AC-PXL-497.1, needs_generator, "300 random creates and duplicates plus qry:sprite.validate").
+refused(AC-PXL-497.2, needs_commands, "one command of every part C class: only sprite.create is written in this slice").
+refused(AC-PXL-499.1, needs_generator, "random command sequences near the 67_108_864 pixel budget").

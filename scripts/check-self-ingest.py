@@ -63,7 +63,7 @@ def check_source_files(tmp, dist, lang):
     failure = subprocess.run(["lake", "--no-build", "env", lang, "commit", "--db", store, "--in", dest / "negative.nl"],
                              capture_output=True)
     diagnostic = failure.stdout + failure.stderr
-    if failure.returncode != 1 or b"REQ-ASE-99999" not in diagnostic or b"lang.dangling_id" not in diagnostic:
+    if failure.returncode != 1 or b"REQ-PXL-99999" not in diagnostic or b"lang.dangling_id" not in diagnostic:
         raise ValueError(f"unexpected diagnostic for reconstructed program: {diagnostic!r}")
 
     # Ingest the versioned fixture under its repository path, with the checker's
@@ -111,7 +111,7 @@ def check_source_files(tmp, dist, lang):
             rpc("object.get", {"id": current})["object"] != current_object):
         raise ValueError("re-ingestion did not preserve both checker results")
     fixture = tree / name
-    fixture.write_bytes(program.replace(b"REQ-ASE-99999", b"REQ-ASE-99998"))
+    fixture.write_bytes(program.replace(b"REQ-PXL-99999", b"REQ-PXL-99998"))
     rc, report = ingest_revision()
     if rc != 1 or "fixture changed" not in report["belowDepth"][0]["reason"]:
         raise ValueError(report)

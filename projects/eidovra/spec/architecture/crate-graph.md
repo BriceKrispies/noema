@@ -41,7 +41,7 @@ Each crate records which it is: `[package.metadata.eidovra] source = "noema"` fo
 | `eidovra-raster` | RAS | `PixelBuffer`, colour modes, `Rgba8`, `Palette`, compositing, `RasterMask`. |
 | `eidovra-design` | DS | `ThemeTokens` as plain data. No egui types. |
 | `eidovra-art` | ART | `ArtDirection`, `ColorRamp`, `DitherPattern`, `OutlinePolicy`, `ShadingBands`, `Material`, `Pattern`. |
-| `eidovra-pixel-editor` | ASE | `Sprite`, `Frame`, `Layer`, `Cel`, `Tag`, `Slice`, `Tileset`, `Tilemap`, `Brush`, `ToolSettings`, all `ASE` command enums and their pure operations. |
+| `eidovra-pixel` | PXL | `Sprite`, `Frame`, `Layer`, `Cel`, `Tag`, `Slice`, `Tileset`, `Tilemap`, `Brush`, `ToolSettings`, all `PXL` command enums and their pure operations. |
 | `eidovra-edit` | EDIT | `OverrideLayer`, `EditSpace`, `EditAnchor`, `Conflict`, bake. |
 | `eidovra-synth` | SYN | Synthesis language, kernel, `SemanticKey` (ADR-0017) and the grammars module (GRM). |
 | `eidovra-rig` | RIG | `Skeleton`, `Bone`, `Pose`, `SkinWeights`, IK. |
@@ -113,8 +113,8 @@ listed is forbidden. The archlint check (REQ-ARCH-003, [archlint.md](archlint.md
 | `eidovra-raster` | `eidovra-math`, `eidovra-base`, `eidovra-geometry` |
 | `eidovra-design` | none |
 | `eidovra-art` | `eidovra-math`, `eidovra-base`, `eidovra-raster` |
-| `eidovra-pixel-editor` | `eidovra-math`, `eidovra-base`, `eidovra-geometry`, `eidovra-raster` |
-| `eidovra-edit` | `eidovra-base`, `eidovra-raster`, `eidovra-pixel-editor` |
+| `eidovra-pixel` | `eidovra-math`, `eidovra-base`, `eidovra-geometry`, `eidovra-raster` |
+| `eidovra-edit` | `eidovra-base`, `eidovra-raster`, `eidovra-pixel` |
 | `eidovra-synth` | `eidovra-math`, `eidovra-seed`, `eidovra-base`, `eidovra-geometry`, `eidovra-raster`, `eidovra-art`, `eidovra-rig` (`joint_chain`, ADR-0262) |
 | `eidovra-rig` | `eidovra-math`, `eidovra-base`, `eidovra-geometry` |
 | `eidovra-physics` | `eidovra-math`, `eidovra-seed`, `eidovra-base`, `eidovra-geometry` |
@@ -125,8 +125,8 @@ listed is forbidden. The archlint check (REQ-ARCH-003, [archlint.md](archlint.md
 | `eidovra-export` | `eidovra-base`, `eidovra-geometry`, `eidovra-raster`, `eidovra-rig`, `eidovra-anim`, `eidovra-render-core` |
 | `eidovra-security` | `eidovra-base` |
 | `eidovra-store` | `eidovra-base`, `eidovra-data` |
-| `eidovra-data` | `eidovra-base`, `eidovra-geometry`, `eidovra-raster`, `eidovra-render-core`, `eidovra-art`, `eidovra-pixel-editor`, `eidovra-edit`, `eidovra-synth`, `eidovra-rig`, `eidovra-physics`, `eidovra-anim`, `eidovra-env`, `eidovra-export`, `eidovra-security` |
-| `eidovra-ui-model` | `eidovra-base`, `eidovra-design`, `eidovra-render-core`, `eidovra-geometry`, `eidovra-raster`, `eidovra-art`, `eidovra-pixel-editor`, `eidovra-rig`, `eidovra-physics`, `eidovra-anim`, `eidovra-env`, `eidovra-synth`, `eidovra-data` (the id types that the variants of `SelectionTarget` name, ADR-0022 item 1; no edge to `eidovra-core`) |
+| `eidovra-data` | `eidovra-base`, `eidovra-geometry`, `eidovra-raster`, `eidovra-render-core`, `eidovra-art`, `eidovra-pixel`, `eidovra-edit`, `eidovra-synth`, `eidovra-rig`, `eidovra-physics`, `eidovra-anim`, `eidovra-env`, `eidovra-export`, `eidovra-security` |
+| `eidovra-ui-model` | `eidovra-base`, `eidovra-design`, `eidovra-render-core`, `eidovra-geometry`, `eidovra-raster`, `eidovra-art`, `eidovra-pixel`, `eidovra-rig`, `eidovra-physics`, `eidovra-anim`, `eidovra-env`, `eidovra-synth`, `eidovra-data` (the id types that the variants of `SelectionTarget` name, ADR-0022 item 1; no edge to `eidovra-core`) |
 | `eidovra-view` | `eidovra-model`, `eidovra-base`, `eidovra-design`, `eidovra-core`, `eidovra-ui-model`, `eidovra-render-core` (for `ViewModel` types of render results), `eidovra-agent` |
 | `eidovra-model` | none |
 | `eidovra-agent` | `eidovra-base`, `eidovra-security` |
@@ -187,7 +187,7 @@ above and enforced by ARCH-LINT-010 ([archlint.md](archlint.md)).
 | `eidovra-fixtures` | `eidovra-core` (fixtures are checked against the rules, they do not run them) |
 | `eidovra-macros` | external proc-macro crates only (`syn`, `quote`, `proc-macro2`); named as a procedural macro dependency by core crates under §3.5 |
 | `eidovra-conformance` | every core and boundary crate (dev-dependency only) |
-| `eidovra-workloads` | `eidovra-core`, `eidovra-base`, `eidovra-math`, `eidovra-seed`, `eidovra-geometry`, `eidovra-raster`, `eidovra-art`, `eidovra-pixel-editor`, `eidovra-rig`, `eidovra-physics`, `eidovra-anim`, `eidovra-env`, `eidovra-synth`, `eidovra-render-core`, `eidovra-export`, `eidovra-data`, `eidovra-store` (the domain constructors and the store writer that build each workload; no boundary crate, no `eidovra-bench`; ADR-0023) |
+| `eidovra-workloads` | `eidovra-core`, `eidovra-base`, `eidovra-math`, `eidovra-seed`, `eidovra-geometry`, `eidovra-raster`, `eidovra-art`, `eidovra-pixel`, `eidovra-rig`, `eidovra-physics`, `eidovra-anim`, `eidovra-env`, `eidovra-synth`, `eidovra-render-core`, `eidovra-export`, `eidovra-data`, `eidovra-store` (the domain constructors and the store writer that build each workload; no boundary crate, no `eidovra-bench`; ADR-0023) |
 | `eidovra-bench` | `eidovra-workloads`, and every core and boundary crate it measures (normal dependency of the tool), except `eidovra-security` and the connection code `eidovra-runtime` and `eidovra-mcp-host`: the tool is not a connection and has no edge to them (AC-SEC-004.4, rulings-r1 R7.4) |
 
 ### 3.4 Dev-dependencies
@@ -224,13 +224,13 @@ name at all.
 | `wgpu`, `naga` | boundary (`eidovra-gpu` only) | ADR-0001 |
 | `egui`, `eframe`, `egui-wgpu` | boundary (`eidovra-ui`, `eidovra-app-*`) | ADR-0001 |
 | `wasm-bindgen`, `web-sys`, `js-sys` | boundary (`eidovra-app-web`, `eidovra-platform-web`, `eidovra-store-opfs`, `eidovra-jobs`, `eidovra-mcp-bridge`) | ADR-0002 |
-| `wasmi` | boundary (`eidovra-script-host`, native only) | hosts the Lua module of the scripting engine (`editor/pixel-editor/parity-gaps/scripting.md` §1.1, ADR-1237); the crate `eidovra-script-host` is requested from ARCH |
+| `wasmi` | boundary (`eidovra-script-host`, native only) | hosts the Lua module of the scripting engine (`editor/pixel/classic-gaps/scripting.md` §1.1, ADR-1237); the crate `eidovra-script-host` is requested from ARCH |
 | `tungstenite` | boundary (`eidovra-mcp-host`, `eidovra-mcp-bridge`) | localhost WebSocket (ADR-0010) |
 | `crossbeam-channel` | boundary | host channels |
 | `clap` | boundary (`eidovra-cli`) | argument parsing |
 | `syn`, `proc-macro2`, `quote`, `toml`, `walkdir`, `cargo_metadata` | tool | archlint and macros |
-| `png`, `gif` | core (`eidovra-export`, `eidovra-pixel-editor`); `png` also tool (`eidovra-conformance`) | pure image codecs; PNG rules owned by EXP, GIF by ASE (ADR-0120, ADR-0134, rulings-r1 R6.2) |
-| `miniz_oxide` | core (`eidovra-export` and `eidovra-pixel-editor`); reached by the `png` codec route, directly or through `flate2` | pure deflate for PNG and pixel editor zlib cels; `eidovra-pixel-editor` depends on it directly for the cel codec (ADR-1156 item 2, ADR-0120); the `png` route is ADR-0143 |
+| `png`, `gif` | core (`eidovra-export`, `eidovra-pixel`); `png` also tool (`eidovra-conformance`) | pure image codecs; PNG rules owned by EXP, GIF by PXL (ADR-0120, ADR-0134, rulings-r1 R6.2) |
+| `miniz_oxide` | core (`eidovra-export` and `eidovra-pixel`); reached by the `png` codec route, directly or through `flate2` | pure deflate for PNG and pixel editor zlib cels; `eidovra-pixel` depends on it directly for the cel codec (ADR-1156 item 2, ADR-0120); the `png` route is ADR-0143 |
 | `sha2` | core (`eidovra-export`); tool (`eidovra-conformance`) | SHA-256 of exported files (ADR-0914, ADR-0134) |
 | `schemars` | core (`eidovra-mcp` only) | JSON schema of tool descriptors (ADR-0120) |
 | `rmcp` | boundary (`eidovra-mcp-host` only) | MCP transport SDK; `eidovra-mcp` keeps its own JSON-RPC value model (ADR-0120) |

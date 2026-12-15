@@ -99,15 +99,15 @@
 - id: DEF-IMPL-R7-686
   documents: [implementation/dependency-graph.md, traceability/registry.json]
   description: >-
-    The acceptance-test status in dependency-graph.md section 12 is stale and sends owners to write tests that exist. The text reads: "The criteria of REQ-ASE-053, REQ-PER-116 to REQ-PER-119, REQ-PHY-066 to REQ-PHY-068 and REQ-UI-018 have no verifying test yet; DEF-ASE-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 ask their owners for one, and the gate of the package that owns each takes the test when it is added." The registry verifies each of these criteria: AC-ASE-053.1 by TEST-ASE-075 (editor/pixel-editor/parity/part-a.md, "### TEST-ASE-075 — Verification of AC-ASE-053.1"), AC-PER-116.1 to AC-PER-119.1 by TEST-PER-116 to TEST-PER-119 (persistence/tests.md), AC-PHY-066.1 to AC-PHY-068.3 by TEST-PHY-066 to TEST-PHY-068 (physics/tests.md), and AC-UI-018.1 by TEST-UI-134. TEST-ASE-075 is in the WP-27 gate, and TEST-PHY-066 to TEST-PHY-068 are in the WP-15 gate. Only TEST-UI-134 is missing from a gate (DEF-IMPL-R7-683). The section therefore misstates the verification state and asks for duplicate tests.
+    The acceptance-test status in dependency-graph.md section 12 is stale and sends owners to write tests that exist. The text reads: "The criteria of REQ-PXL-053, REQ-PER-116 to REQ-PER-119, REQ-PHY-066 to REQ-PHY-068 and REQ-UI-018 have no verifying test yet; DEF-PXL-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 ask their owners for one, and the gate of the package that owns each takes the test when it is added." The registry verifies each of these criteria: AC-PXL-053.1 by TEST-PXL-075 (editor/pixel/classic/part-a.md, "### TEST-PXL-075 — Verification of AC-PXL-053.1"), AC-PER-116.1 to AC-PER-119.1 by TEST-PER-116 to TEST-PER-119 (persistence/tests.md), AC-PHY-066.1 to AC-PHY-068.3 by TEST-PHY-066 to TEST-PHY-068 (physics/tests.md), and AC-UI-018.1 by TEST-UI-134. TEST-PXL-075 is in the WP-27 gate, and TEST-PHY-066 to TEST-PHY-068 are in the WP-15 gate. Only TEST-UI-134 is missing from a gate (DEF-IMPL-R7-683). The section therefore misstates the verification state and asks for duplicate tests.
   severity: medium
   subsystem: IMPL
   required_resolution: >-
-    Rewrite the paragraph to name the verifying tests and gates from the registry, and withdraw or re-target DEF-ASE-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 according to the actual gaps (for example, the missing gate membership of TEST-UI-134 and the gate placement of TEST-PER-116 and TEST-PER-117).
+    Rewrite the paragraph to name the verifying tests and gates from the registry, and withdraw or re-target DEF-PXL-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 according to the actual gaps (for example, the missing gate membership of TEST-UI-134 and the gate placement of TEST-PER-116 and TEST-PER-117).
   raised_by: final-r7-impl
   status: resolved
   resolution_evidence: >-
-    dependency-graph.md section 12 paragraph on acceptance criteria rewritten: names the verifying tests and gates from the area files (TEST-ASE-075 in WP-27, TEST-PER-116 to TEST-PER-124 split between WP-36 and WP-38, TEST-PHY-132 to TEST-PHY-139 in WP-15, TEST-UI-134 to TEST-UI-137 in WP-29) and no longer asks owners for tests that exist. The only criteria without a test, AC-UI-141.1 to AC-UI-141.3, are raised as DEF-UI-R7-992. DEF-ASE-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 are not edited here (other areas' files); their gaps no longer exist except as re-targeted in DEF-UI-R7-992.
+    dependency-graph.md section 12 paragraph on acceptance criteria rewritten: names the verifying tests and gates from the area files (TEST-PXL-075 in WP-27, TEST-PER-116 to TEST-PER-124 split between WP-36 and WP-38, TEST-PHY-132 to TEST-PHY-139 in WP-15, TEST-UI-134 to TEST-UI-137 in WP-29) and no longer asks owners for tests that exist. The only criteria without a test, AC-UI-141.1 to AC-UI-141.3, are raised as DEF-UI-R7-992. DEF-PXL-R5-840, DEF-PER-R5-841, DEF-PHY-R5-842 and DEF-UI-R5-843 are not edited here (other areas' files); their gaps no longer exist except as re-targeted in DEF-UI-R7-992.
   resolved_by: fixer-r7-impl
   reviewed_by: verify-r7-impl
 
@@ -187,7 +187,7 @@
 - id: DEF-IMPL-R6-420
   status: resolved
   resolution_evidence: >-
-    TEST-ASE-075 (Verifies AC-ASE-053.1) is in the WP-27 Completion gate, which owns REQ-ASE-053 (work-packages-2.md, WP-27).
+    TEST-PXL-075 (Verifies AC-PXL-053.1) is in the WP-27 Completion gate, which owns REQ-PXL-053 (work-packages-2.md, WP-27).
   resolved_by: fixer-r7-impl
   reviewed_by: verify-r7-impl
 

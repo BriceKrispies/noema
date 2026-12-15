@@ -40,7 +40,7 @@ CRITERION_LINE = ""
 AREAS = {
     "PRD": "requirements/", "ARCH": "architecture/", "DOM": "domain/", "DATA": "data-model/",
     "SYN": "synthesis/", "GRM": "synthesis/grammars/", "GEO": "geometry/", "RAS": "raster/",
-    "REN": "rendering/", "ART": "rendering/art-direction/", "ASE": "editor/pixel-editor/",
+    "REN": "rendering/", "ART": "rendering/art-direction/", "PXL": "editor/pixel/",
     "EDIT": "editor/non-destructive/", "RIG": "rigging/", "PHY": "physics/", "ANI": "animation/",
     "ENV": "environments/", "EXP": "export/", "MCP": "mcp/", "AUTO": "automation/",
     "PER": "persistence/", "PLAT": "platforms/", "UI": "frontend/", "DS": "frontend/design-system/",

@@ -1,6 +1,6 @@
 - id: DEF-UI-R7-981
   status: resolved
-  resolution_evidence: "frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.new_sprite is cmd:sprite.create on Mod+N (browser Mod+Alt+N), ui:menu.file.new_project has no default chord (ADR-0024 item 2), and AC-UI-144.1 no longer says Mod+Alt+N is bound to cmd:project.new (it is cmd:clipboard.new_sprite_from_selection on the native profile and cmd:sprite.create on the browser profile); frontend/application-shell/menus-predicates.md section 4.2 and the reserved-chord table agree. The two cross-area texts named by the R8 note are raised as DEF-SCN-R9-630 (SCN-04 step 1) and DEF-ASE-R9-631 (parity-gaps/transfer-profile.md)."
+  resolution_evidence: "frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.new_sprite is cmd:sprite.create on Mod+N (browser Mod+Alt+N), ui:menu.file.new_project has no default chord (ADR-0024 item 2), and AC-UI-144.1 no longer says Mod+Alt+N is bound to cmd:project.new (it is cmd:clipboard.new_sprite_from_selection on the native profile and cmd:sprite.create on the browser profile); frontend/application-shell/menus-predicates.md section 4.2 and the reserved-chord table agree. The two cross-area texts named by the R8 note are raised as DEF-SCN-R9-630 (SCN-04 step 1) and DEF-PXL-R9-631 (classic-gaps/transfer-profile.md)."
   resolved_by: conv-r9-ui-shell
   reviewed_by: confirm-r9-ui-shell
 - id: DEF-UI-R8-496
@@ -15,7 +15,7 @@
   reviewed_by: confirm-r9-ui-shell
 - id: DEF-UI-R7-791
   status: resolved
-  resolution_evidence: "frontend/application-shell/types.md type:Chord: the count is corrected to 16 keys (10 digits Num0 to Num9, 4 arrows, Equals and Backquote), matching the listed mapping of editor/pixel-editor/shortcuts/index.md sections 1 and 1.1; the stored and displayed text, the one-to-one mapping and the parsing of any modifier order and case were already stated."
+  resolution_evidence: "frontend/application-shell/types.md type:Chord: the count is corrected to 16 keys (10 digits Num0 to Num9, 4 arrows, Equals and Backquote), matching the listed mapping of editor/pixel/shortcuts/index.md sections 1 and 1.1; the stored and displayed text, the one-to-one mapping and the parsing of any modifier order and case were already stated."
   resolved_by: conv-r9-ui-shell
   reviewed_by: confirm-r9-ui-shell
 - id: DEF-UI-R7-941
@@ -64,11 +64,11 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R9-631
-  documents: [editor/pixel-editor/parity-gaps/transfer-profile.md]
+- id: DEF-PXL-R9-631
+  documents: [editor/pixel/classic-gaps/transfer-profile.md]
   description: 'The paragraph "Chord resolution (decision, ADR-1155)" (lines 101-102) gives New project the chord Mod+N and the web Mod+Alt+N. ADR-0024 item 2 and shortcuts/index.md section 5 bind Mod+N to cmd:sprite.create (browser Mod+Alt+N) and leave cmd:project.new unbound; on the web Mod+Alt+N is cmd:sprite.create and cmd:clipboard.new_sprite_from_selection is unbound there.'
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Rewrite the chord resolution so that on the native profiles Mod+Alt+N is cmd:clipboard.new_sprite_from_selection, on the web profile it is not bound to that command (Mod+Alt+N is cmd:sprite.create, the browser alternative of Mod+N), and New project has no default chord, citing ADR-0024 item 2.'
   raised_by: conv-r9-ui-shell
   status: open

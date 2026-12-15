@@ -6,7 +6,7 @@ Owner: PRD. Source: `requirements/source-brief.md` sections 8 and 9. See `produc
 
 - **Statement:** The pixel editor feature-parity baseline is versioned, every option of the baseline is mapped to a requirement or refused with a stated reason, and the traceability matrix is exhaustive and free of unmapped rows.
 - **Priority:** must
-- **Realised by:** REQ-ASE-720, REQ-ASE-680, REQ-AUTO-006
+- **Realised by:** REQ-PXL-720, REQ-PXL-680, REQ-AUTO-006
 
 #### AC-PRD-031.1 — Matrix has no unmapped row
 
@@ -24,7 +24,7 @@ expect := [every_option_listed == true, rows_with_neither_requirement_nor_refusa
 
 - **Statement:** The product provides drawing and painting tools, pixel-perfect drawing, erasers, built-in and custom brushes, and pressure-sensitive input, each with its specified pixel result.
 - **Priority:** must
-- **Realised by:** REQ-ASE-002, REQ-ASE-005, REQ-ASE-020, REQ-ASE-023, REQ-RAS-051, REQ-PLAT-005, REQ-PLAT-033
+- **Realised by:** REQ-PXL-002, REQ-PXL-005, REQ-PXL-020, REQ-PXL-023, REQ-RAS-051, REQ-PLAT-005, REQ-PLAT-033
 
 #### AC-PRD-032.1 — Stroke and brush fixtures produce their stated pixels
 
@@ -45,7 +45,7 @@ expect := [stroke_output == expected_output("REQ-RAS-051"), each_rendered_image 
 
 - **Statement:** The product provides lines, geometric shapes, fill tools, gradients, shading tools and symmetry tools, each producing the exact pixels its specification states.
 - **Priority:** must
-- **Realised by:** REQ-RAS-050, REQ-RAS-052, REQ-RAS-053, REQ-RAS-055, REQ-ASE-008, REQ-ASE-010, REQ-ASE-011, REQ-ASE-014, REQ-ASE-018, REQ-ASE-028
+- **Realised by:** REQ-RAS-050, REQ-RAS-052, REQ-RAS-053, REQ-RAS-055, REQ-PXL-008, REQ-PXL-010, REQ-PXL-011, REQ-PXL-014, REQ-PXL-018, REQ-PXL-028
 
 #### AC-PRD-033.1 — Shape and fill fixtures match their golden images
 
@@ -66,7 +66,7 @@ expect := [each_rendered_image == golden_image, symmetry_pixels == mirrored_gold
 
 - **Statement:** The product provides selection tools, a magic wand, masks, clipboard operations, pixel transformations, rotation and scaling, and RotSprite-compatible rotation.
 - **Priority:** must
-- **Realised by:** REQ-ASE-200, REQ-ASE-201, REQ-ASE-220, REQ-ASE-230, REQ-RAS-056, REQ-RAS-057, REQ-RAS-060, REQ-RAS-062
+- **Realised by:** REQ-PXL-200, REQ-PXL-201, REQ-PXL-220, REQ-PXL-230, REQ-RAS-056, REQ-RAS-057, REQ-RAS-060, REQ-RAS-062
 
 #### AC-PRD-034.1 — Magic wand and RotSprite fixtures match exactly
 
@@ -87,11 +87,11 @@ expect := [selected_mask == expected_mask("REQ-RAS-056"), rotated_pixels == stat
 
 - **Statement:** The product provides colour replacement, palette editing and indexed-colour operations, with the Indexed colour rules of pixel editor where pixel editor is the parity baseline.
 - **Priority:** must
-- **Realised by:** REQ-ASE-035, REQ-ASE-240, REQ-RAS-013, REQ-RAS-021, REQ-RAS-015
+- **Realised by:** REQ-PXL-035, REQ-PXL-240, REQ-RAS-013, REQ-RAS-021, REQ-RAS-015
 
 #### AC-PRD-035.1 — Indexed conversion and replacement produce stated indices
 
-- **Criterion:** Each colour replacement and indexed conversion fixture yields exactly the palette indices stated by REQ-RAS-021 and REQ-ASE-240, and nearest-colour selection equals the REQ-RAS-013 fixture results.
+- **Criterion:** Each colour replacement and indexed conversion fixture yields exactly the palette indices stated by REQ-RAS-021 and REQ-PXL-240, and nearest-colour selection equals the REQ-RAS-013 fixture results.
 - **Verification:** unit
 - **Class:** exact
 
@@ -107,7 +107,7 @@ evidence := [exhaustive, exhaustive].
 
 - **Statement:** The product provides layer types, layer groups, layer blending with the pixel editor blend modes, and reference layers.
 - **Priority:** must
-- **Realised by:** REQ-ASE-415, REQ-ASE-422, REQ-RAS-030, REQ-RAS-031, REQ-RAS-033, REQ-RAS-034, REQ-RAS-035
+- **Realised by:** REQ-PXL-415, REQ-PXL-422, REQ-RAS-030, REQ-RAS-031, REQ-RAS-033, REQ-RAS-034, REQ-RAS-035
 
 #### AC-PRD-036.1 — Each blend mode composites to its stated value
 
@@ -128,11 +128,11 @@ expect := [composited_pixels == golden_8_bit_result, layer_tree_composition == e
 
 - **Statement:** The product provides animation frames, cels, linked cels, frame tags, onion skinning and the animation timeline with playback, as specified by the pixel editor-parity requirements.
 - **Priority:** must
-- **Realised by:** REQ-ASE-440, REQ-ASE-460, REQ-ASE-461, REQ-ASE-465, REQ-ASE-490, REQ-ASE-530, REQ-ASE-544, REQ-ASE-550
+- **Realised by:** REQ-PXL-440, REQ-PXL-460, REQ-PXL-461, REQ-PXL-465, REQ-PXL-490, REQ-PXL-530, REQ-PXL-544, REQ-PXL-550
 
 #### AC-PRD-037.1 — Linked cels and tags behave as specified
 
-- **Criterion:** After an edit to one link of a linked cel, the pixels of every linked cel are equal, and each tag fixture resolves to exactly the contiguous frame range stated by REQ-ASE-490.
+- **Criterion:** After an edit to one link of a linked cel, the pixels of every linked cel are equal, and each tag fixture resolves to exactly the contiguous frame range stated by REQ-PXL-490.
 - **Verification:** integration
 - **Class:** exact
 
@@ -140,18 +140,18 @@ expect := [composited_pixels == golden_8_bit_result, layer_tree_composition == e
 kind := integration.
 given := [fixture("linked_cel_group"), fixture("tag_fixtures")].
 do := [edit(one_link_of_linked_cel), resolve_tag(each_tag_fixture)].
-expect := [pixels_of_every_linked_cel_equal == true, tag_frame_range == frame_range_stated_by("REQ-ASE-490")].
+expect := [pixels_of_every_linked_cel_equal == true, tag_frame_range == frame_range_stated_by("REQ-PXL-490")].
 ```
 
 ### REQ-PRD-038 — Tilemaps, tilesets, slices, guides, grids and preview
 
 - **Statement:** The product provides tilemaps, tilesets, slices, guides, grid systems and preview windows as specified.
 - **Priority:** must
-- **Realised by:** REQ-ASE-500, REQ-ASE-510, REQ-ASE-530, REQ-ASE-560, REQ-ASE-570
+- **Realised by:** REQ-PXL-500, REQ-PXL-510, REQ-PXL-530, REQ-PXL-560, REQ-PXL-570
 
 #### AC-PRD-038.1 — Tile references and slice keys hold under edits
 
-- **Criterion:** Every tilemap cell resolves to the tile stated by REQ-ASE-560 and REQ-ASE-570 for each fixture, and slice keys follow REQ-ASE-500 under frame duplication exactly.
+- **Criterion:** Every tilemap cell resolves to the tile stated by REQ-PXL-560 and REQ-PXL-570 for each fixture, and slice keys follow REQ-PXL-500 under frame duplication exactly.
 - **Verification:** unit
 - **Class:** exact
 
@@ -167,7 +167,7 @@ evidence := [exhaustive, exhaustive].
 
 - **Statement:** The product generates sprite sheets, imports and exports the pixel editor-compatible formats, and provides PNG import and export, each with exact pixel and metadata results.
 - **Priority:** must
-- **Realised by:** REQ-ASE-650, REQ-ASE-600, REQ-ASE-620, REQ-ASE-640, REQ-EXP-010, REQ-EXP-023, REQ-RAS-006
+- **Realised by:** REQ-PXL-650, REQ-PXL-600, REQ-PXL-620, REQ-PXL-640, REQ-EXP-010, REQ-EXP-023, REQ-RAS-006
 
 #### AC-PRD-039.1 — Format round trips are exact
 
@@ -187,7 +187,7 @@ expect := [reimported_pixels == original_pixels, reimported_frame_durations == o
 
 - **Statement:** The product provides keyboard shortcuts, undo and redo, preferences, and multiple open documents, with each shortcut chord resolving as specified and each undo step restoring the exact prior state.
 - **Priority:** must
-- **Realised by:** REQ-ASE-700, REQ-PER-040, REQ-PER-041, REQ-PER-059, REQ-UI-100, REQ-UI-040, REQ-PLAT-012
+- **Realised by:** REQ-PXL-700, REQ-PER-040, REQ-PER-041, REQ-PER-059, REQ-UI-100, REQ-UI-040, REQ-PLAT-012
 
 #### AC-PRD-040.1 — Undo then redo restores the exact state
 

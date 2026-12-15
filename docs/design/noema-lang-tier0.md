@@ -17,7 +17,7 @@ One clause per object, in object-id order, one line each:
 
 ```
 object(eid.palette.len, defn(defDecl(0, arrow(adt(eid.Palette, []), [], int), fn(adt(eid.Palette, []), [], int, ...)))).
-object('eid.spec.REQ-ASE-400', note('eid.spec.REQ-ASE-400', "...")).
+object('eid.spec.REQ-PXL-400', note('eid.spec.REQ-PXL-400', "...")).
 ```
 
 The term grammar is the subset of Prolog of `docs/proposals/noema-lang-b.md` section 3.1 that the canonical form needs:
@@ -56,7 +56,7 @@ store.
   are not touched. Text that is the printer's output is a fixed point; any other accepted text normalises to the
   same objects and the same ids (synthesis D8 option a).
 * **Ids are atoms, not strings** (readability; `native-seed` writes ids as strings). A quoted atom is used for ids that
-  are not of the bare shape (`'eid.spec.REQ-ASE-400'`). A string is never accepted where an id is expected.
+  are not of the bare shape (`'eid.spec.REQ-PXL-400'`). A string is never accepted where an id is expected.
 * Reading is **all or nothing**: a refusal returns one `line:column` and no objects; the tool commits nothing at all
   (committing parsed objects through `txn.commit` is build step 2).
 * **Duplicate ids** in one text are refused (position of the second).

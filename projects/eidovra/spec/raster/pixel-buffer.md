@@ -514,7 +514,7 @@ that could overflow; `RasterRect` end coordinates are computed in `i64`.
 
 ## 18. Interaction behaviour
 
-Not applicable: RAS defines no user interface. Pixel buffers reach the user through ASE tools and the
+Not applicable: RAS defines no user interface. Pixel buffers reach the user through PXL tools and the
 viewport (UI, REN).
 
 ## 19. Testing requirements

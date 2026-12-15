@@ -1,12 +1,12 @@
 # Loss reports: exporting richer documents to formats that cannot represent everything
 
 Owner: EXP. Decisions: ADR-1473 (loss is a value computed before writing, never an after-the-fact log), ADR-1474 (refuse by default, report on consent; one policy for every target).
-Requirements: REQ-EXP-150 to REQ-EXP-154. Generalises the `allow_drop` rule of ADR-0490 (`editor/pixel-editor/formats/ase-chunks.md` §6.1) from the pixel editor format to every export target.
+Requirements: REQ-EXP-150 to REQ-EXP-154. Generalises the `allow_drop` rule of ADR-0490 (`editor/pixel/formats/pxl-chunks.md` §6.1) from the pixel editor format to every export target.
 
 ## 1. Terms
 
 - **Loss** (`term:export-loss`): A piece of authored data of the exported sources that the output cannot represent, so a reader of the output cannot recover it.
-- **Loss category** (`term:loss-category`): A named kind of loss with a stable id, for example `scene.structure_flattened`, `ase.tile_layers`, `gif.partial_alpha`.
+- **Loss category** (`term:loss-category`): A named kind of loss with a stable id, for example `scene.structure_flattened`, `pxl.tile_layers`, `gif.partial_alpha`.
 - **Loss policy** (`term:loss-policy`): The decision a request carries for what to do when a loss exists: refuse, or report and write.
 
 ## 2. Types
@@ -24,7 +24,7 @@ pub enum LossPolicy {
 }
 ```
 
-`ExportRequest` gains `loss: LossPolicy` (appended; request CR-EXP-1), default `Refuse`. `ExportProfile` gains `loss: LossPolicy` as the profile's stored default. The pixel editor-specific `allow_drop` of ASE is the `Report` policy with every `ase.` category accepted: ASE's `ExportReport.dropped` is this file's `LossReport` restricted to the `ase.` categories (request CR-ASE-1 asks ASE to take its categories from the table of §3).
+`ExportRequest` gains `loss: LossPolicy` (appended; request CR-EXP-1), default `Refuse`. `ExportProfile` gains `loss: LossPolicy` as the profile's stored default. The pixel editor-specific `allow_drop` of PXL is the `Report` policy with every `pxl.` category accepted: PXL's `ExportReport.dropped` is this file's `LossReport` restricted to the `pxl.` categories (request CR-PXL-1 asks PXL to take its categories from the table of §3).
 
 ### type:LossReport
 
@@ -65,8 +65,8 @@ The table is the closed set. A target adds a category only through this table.
 
 | Category id | Target kinds | Lost data | Weight |
 |---|---|---|---|
-| `ase.eidovra_only` | `.pixel-editor` sprite export | the Eidovra-only categories of ADR-0490 | one per category present |
-| `ase.tile_layers` | `.pixel-editor` | environment tile layers of a scene (sprite tilemaps map to Tilemap chunks and are not lost) | cells |
+| `pxl.eidovra_only` | `.pixel-editor` sprite export | the Eidovra-only categories of ADR-0490 | one per category present |
+| `pxl.tile_layers` | `.pixel-editor` | environment tile layers of a scene (sprite tilemaps map to Tilemap chunks and are not lost) | cells |
 | `png.layers_flattened` | `Png`, `Atlas` | layers, blend modes and layer effects flattened into one image | layers |
 | `png.animation_dropped` | `Png` | frames beyond the selection | frames |
 | `gif.partial_alpha` | `Gif` | partial transparency (GIF has 1-bit transparency) | pixels |
@@ -187,16 +187,16 @@ expect := [error_categories(1) == ["gif.palette_reduced"], error_code(2) == "exp
 ```
 
 ### REQ-EXP-153 — Omission only, and the pixel editor path is unchanged
-- **Statement:** Loss omits data and never alters represented data; the pixel editor `allow_drop` behaviour of ADR-0490 is the `ase.*` categories of this table with identical bytes and errors.
+- **Statement:** Loss omits data and never alters represented data; the pixel editor `allow_drop` behaviour of ADR-0490 is the `pxl.*` categories of this table with identical bytes and errors.
 - **Priority:** must
 
 #### AC-EXP-153.1 — Represented data identical
-- **Criterion:** For 1,000 generated documents, the bytes of every output with `Report` accepting all categories equal the bytes of the same output from the sources with the lossy data removed beforehand, and the `.pixel-editor` output with all `ase.*` accepted equals the output of ADR-0490's `allow_drop = true`.
+- **Criterion:** For 1,000 generated documents, the bytes of every output with `Report` accepting all categories equal the bytes of the same output from the sources with the lossy data removed beforehand, and the `.pixel-editor` output with all `pxl.*` accepted equals the output of ADR-0490's `allow_drop = true`.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(E, export_loss_case, holds(exp.output_bytes(E) == exp.output_bytes_of_stripped_sources(E)) & holds(exp.ase_output_bytes(E) == exp.ase_allow_drop_bytes(E))).
+statement := all(E, export_loss_case, holds(exp.output_bytes(E) == exp.output_bytes_of_stripped_sources(E)) & holds(exp.pxl_output_bytes(E) == exp.pxl_allow_drop_bytes(E))).
 evidence := sampled(gen.ExportLossCase, 1000).
 ```
 

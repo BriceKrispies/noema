@@ -257,7 +257,7 @@ ras.cmix(Backdrop, Source, Mode, K) :=
 
 ### 8.5 Flatten a frame
 
-`flatten(mode, layers, rect, palette)` takes the list in bottom-to-top order (ASE orders layers; RAS does not
+`flatten(mode, layers, rect, palette)` takes the list in bottom-to-top order (PXL orders layers; RAS does not
 reorder). It runs these steps in order:
 
 1. If `mode` is Indexed and `palette` is `None`, return `raster.palette_required`.
@@ -322,7 +322,7 @@ change the blended colour.
 
 ### 8.7 Groups
 
-A layer group is composited by ASE as follows. For an Rgba or Grayscale sprite, its children are flattened into
+A layer group is composited by PXL as follows. For an Rgba or Grayscale sprite, its children are flattened into
 an intermediate buffer over a transparent backdrop with `flatten(mode, children, rect, palette)`, and that
 intermediate buffer is composited over the parent with the group's `CompositeParams` through `composite_buffer`.
 For an Indexed sprite, the intermediate buffer is contributed to the parent's stack as one layer whose
@@ -411,7 +411,7 @@ returns no partial buffer.
 ## 15. Resource constraints
 
 `flatten` allocates one buffer per call and one tile per tile that changes, bounded by `MAX_TILES_PER_BUFFER`. The
-number of layers per flatten is bounded by the sprite's layer limit (ASE), not by RAS. The per-call costs of §9 are
+number of layers per flatten is bounded by the sprite's layer limit (PXL), not by RAS. The per-call costs of §9 are
 bounded synchronous calls. A flatten is driven by REN's canonical render job, which runs it between layers and checks
 cancellation there (ADR-0360).
 
@@ -431,7 +431,7 @@ compositing. Opacity values are `u8`, so no input can overflow `mul255`.
 
 ## 18. Interaction behaviour
 
-Not applicable: RAS defines no user interface. Opacity and blend controls are ASE layer properties and UI.
+Not applicable: RAS defines no user interface. Opacity and blend controls are PXL layer properties and UI.
 
 ## 19. Testing requirements
 
@@ -698,7 +698,7 @@ evidence := [concrete, concrete].
 
 ## Provides / depends
 
-See `_interfaces.md`. `CompositeLayer` and `IndexedContribution` are consumed by ASE and REN; the flatten of a frame
+See `_interfaces.md`. `CompositeLayer` and `IndexedContribution` are consumed by PXL and REN; the flatten of a frame
 is REN's canonical render input.
 
 ## References

@@ -1,0 +1,300 @@
+# Round 3 resolutions for area PXL part D (ids 600-799). Written only by conv-r3-pxl-d.
+# Part B: the 20 open deficiencies of the work list. Part C: new deficiencies for other owners.
+
+- id: DEF-PXL-R1-604
+  status: resolved
+  resolution_evidence: |-
+    Frame duration is u32 1..=65535 ms everywhere in part D. formats/types.md section 6 states the model type, the
+    range and the three zero rules. pxl-chunks.md section 4.1 rule 11 now stores a zero file duration as 1 ms with
+    FrameDurationRaised(i) whatever the header speed is (the header-speed path is removed); section 5.2 and the
+    speed_ms and duration_ms comments of section 3 are aligned. pxl-chunks-requirements.md REQ-PXL-614 and AC-PXL-614.1
+    and AC-PXL-614.3 (renamed Zero-duration rule) state the same rule; TEST-PXL-614 names the zero-duration test.
+    png-gif.md section 4.1 (no-GCE descriptor, delay 0, stored 1 ms with GifZeroDelay) and its pseudo-code
+    (f.duration_ms = max(1, delay_cs * 10)), and AC-PXL-624.2 (duration 1 ms, both diagnostics, no stored 0), match
+    section 4.3. sheets/index.md section 7.2 reads duration as u32, stores 0 as 1 ms with FrameDurationRaised and
+    refuses above 65,535; section 7 payload duration_ms is 1..=65,535. structure/types.md and frames.md are part C's.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-607
+  status: open
+  resolution_evidence: |-
+    formats/types.md section 2 keeps one ExportOptions type (fields crop, trim, trim_by_grid, ignore_empty,
+    merge_duplicates, split, quality, background, loop_count, scale); section 2.1 is the honour matrix per output.
+    The R2 confirm is closed: the scale row's Sheet column is now refused unless None (SpriteSheetOptions has no scale
+    field, sheets/index.md section 4.2 and the meta.scale rule). The split row now honours Png and Gif single images
+    (one file per unit, png-gif.md section 6.4), so --split-layers has a command path for PNG and GIF; SplitMode
+    Layers, Tags, Slices and Grid are the --split-* and --split-grid options. classic/part-d.md section 3.2 gains the
+    paragraph after the option table that states the --save-as honour rule (exit 1, err:sprite.export_option_unsupported,
+    default values ignored). png-gif.md has no ImageExportOptions type (none to fix). other-formats.md sections 4.1 and
+    4.2 use ExportOptions.quality and ExportOptions.background only.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: ""
+  confirm_note: "Honour matrix (formats/types.md 2.1) row filename_pattern says 'not used' for Png and Gif single image, but split Layers, Tags, Slices or Grid writes one Png or Gif per unit named by png-gif.md 6.4, which expands filename_pattern. Make the cell honoured for split outputs, or state that split names ignore filename_pattern, so a split Png has one naming rule."
+- id: DEF-PXL-R1-621
+  status: resolved
+  resolution_evidence: |-
+    classic/part-d-session.md section 4.1 has the default class rule (any document-changing command not in the table is
+    Edit) and rows for layer visibility, layer properties, canvas size, colour profile, pixel ratio, grid and guide,
+    user data, palette from file, tilemap and tileset properties and document rename. The palette row now names RAS
+    (raster/palette.md) as owner. New AC-PXL-760.2 (Every registered command has a class) covers the namespaces
+    cmd:sprite, cmd:layer, cmd:cel, cmd:frame, cmd:tag, cmd:slice, cmd:tileset, cmd:palette and cmd:document; TEST-PXL-760
+    names it.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-701
+  status: resolved
+  resolution_evidence: |-
+    cmd:sheet.export (sheets/index.md section 3, Build line) builds ExportTarget::Atlas and calls cmd:export.compile
+    and cmd:export.write; it owns no JobKind and no Effect::Store (ruling R6.1, R2.6). sheets/index.md section 11 names
+    the EXP compile job and cmd:export.write instead of CanonicalRender. sheets/requirements.md REQ-PXL-667 statement and
+    AC-PXL-667.1 state the compile and write path and that no Effect::Store is emitted. formats/index.md (cmd:sheet.export
+    row, cmd:sprite.export_file row and the paragraph after the table) routes every file write through cmd:export.write
+    and Effect::WriteFiles. formats/_interfaces.md Consumes (ARCH rows) drops Effect::Store and JobKind::CanonicalRender
+    for part D and states that no part-D JobKind is defined.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-404
+  status: resolved
+  resolution_evidence: |-
+    shortcuts/index.md section 3.5 (new) states the selection combine modifiers of editor/pixel/selection/state.md
+    (Shift Add, secondary drag Subtract, secondary drag with Shift Intersect) and that Alt and Ctrl at a canvas press are
+    the temporary switches of section 3.1 and never combine modifiers, citing tools/navigation-picking.md section 5 and
+    section 5.2. The row cmd:mask.select_layer_content is unbound with that reason (Ctrl at a canvas press is the temporary
+    Move). The rules of section 5 gain a bullet on modifiers at a canvas press. AC-PXL-701.4 (new) checks that every row
+    with an Alt chord is Alt+N or a Hold row and that no row is a combine modifier; TEST-PXL-701 names it. Note: the
+    deficiency cited ADR-0481 as the combine-modifier decision; ADR-0481 is the --noinapp decision, so the citation is the
+    selection state file.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-440
+  status: open
+  resolution_evidence: |-
+    sheets/index.md section 7.2 (duration bullet) and section 7 payload (duration_ms) state the 1..=65,535 range and the
+    stored-1 ms rule with FrameDurationRaised. formats/types.md section 6 names the three import paths (PXL, GIF, sheet
+    data). png-gif.md section 4.3 keeps 1 ms for GIF delay 0. AC-PXL-614.1, AC-PXL-614.3 (pxl-chunks-requirements.md) and
+    AC-PXL-623.1 and AC-PXL-624.2 (png-gif.md) use the same rule. No part-D file keeps a stored zero.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: ""
+  confirm_note: "The claim 'No part-D file keeps a stored zero' is false. other-formats.md section 5 (FLI) and AC-PXL-647.2 give every FLI frame duration round_half_even(S*1000/70) for S in 0..=65,535, so FLI header speed 0 stores 0 ms. Add to the FLI paragraph of section 5 the rule the FLC paragraph has (a still-zero effective duration is stored as 1 ms with FrameDurationRaised) and state it in AC-PXL-647.2."
+- id: DEF-PXL-R2-936
+  status: open
+  resolution_evidence: |-
+    Ruling R6.4 is applied literally, without a new ADR. pxl-chunks.md section 4.1 rule 11 no longer takes the header
+    speed for a zero frame duration; a zero stores 1 ms with FrameDurationRaised(i). AC-PXL-614.3 (renamed Zero-duration
+    rule) and AC-PXL-614.1 (pxl-chunks-requirements.md) check 1 ms with the warning for header speeds 0 and 7 and for S in
+    1..=65,535. formats/types.md section 6 and FrameDurationRaised (section 4) state the same rule. The header speed is
+    read and validated only (pxl-chunks.md section 3 speed_ms comment). other-formats.md section 5 (FLC) keeps the FLIC
+    timing rule and adds that a still-zero effective duration is stored as 1 ms.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: ""
+  confirm_note: "Accepted ADR-0483 (decisions/ADR-0483.md, Decision) still says a .pixel-editor frame with duration 0 takes the header speed when non-zero. Rule 11 now removes that path, so the accepted decision and the rule contradict. Amend ADR-0483 Decision and Consequences to the literal R6.4 rule (or record a new ADR that changes it). Also open: the FLI speed-0 path in other-formats.md section 5 (see DEF-PXL-R2-440)."
+- id: DEF-PXL-R2-937
+  status: resolved
+  resolution_evidence: |-
+    export/atlas-sheet.md section 5.1 (ADR-0757) is the single owner of the pixel editor-compatible key set, key order and
+    bytes. sheets/index.md section 4 is reduced to 4.1 (owner statement: ADR-0757 owns the key set, ADR-0496 owns only the
+    import rules of section 7.2 and the editor rules) and 4.2 (mapping table from SheetCell and SheetPlan to the layout).
+    The sheets index header names ADR-0757 as the key-set ADR. sheets/requirements.md REQ-PXL-669 and AC-PXL-667.1 refer to
+    the layout of atlas-sheet.md section 5.1. One gap is left on the EXP side (slice center and pivot keys), raised as
+    DEF-EXP-R3-360 below; PXL section 4.2 names it.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-642
+  status: resolved
+  resolution_evidence: |-
+    sheets/index.md section 2.4 is the mapping only: Packed builds AtlasLayout kind Packed (export/atlas-sheet.md section 2,
+    ADR-0760, ADR-0761) and takes the ranges of atlas-sheet.md sections 1 and 3.2 (padding 0..=64, extrusion 0..=8,
+    clamp-to-edge). The header and the section 2.4 text name ADR-0760 and state that the shelf construction of ADR-0495
+    is not used. The shelf placement and its tie order are not in part D. section 2.3 table row Packed points to 2.4.
+    part-d.md section 9 row (algorithms) names the EXP placement instead of the shelf. sheets/index.md section 13 names
+    the EXP packing (ADR-0760). The ADR-0495 status line is owned by EXP (not changed here).
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-682
+  status: resolved
+  resolution_evidence: |-
+    editor/pixel/shortcuts/index.md was rewritten as valid UTF-8 (the section sign and all other characters are
+    encoded in UTF-8; the stray byte of offset 8916 is gone). python tools/specval.py --check --area PXL completes with 0
+    errors, and the full --check completes without UnicodeDecodeError (32 errors remain, all in other areas).
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-231
+  status: resolved
+  resolution_evidence: |-
+    formats/_interfaces.md Consumes PART B row (line 52) lists type:MaskState with its saved slots, cmd:mask.save, cmd:mask.load,
+    cmd:mask.select_rect, cmd:mask.select_all, cmd:mask.deselect and the clipboard commands; cmd:clear, cmd:clipboard.paste_in_place
+    and the palette commands are removed, and the palette commands are not in part B. classic/part-d-session.md section 4.1
+    palette row now names RAS (raster/palette.md) and not part B (the R2 confirm). The Delete clear command is raised as
+    DEF-PXL-R2-461 (part B owner).
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-632
+  status: open
+  resolution_evidence: |-
+    pxl-chunks-requirements.md REQ-PXL-615 names the release claim (v1.3.18 only, from the VER manifest, AC-PXL-616.1) and
+    states that a known chunk with unknown flag bits warns UnknownFlagBits and ignores those bits (AC-PXL-615.3).
+    AC-PXL-615.4 now states the same rule for an unmanifested release: accepted by the same rules, no conformance claim,
+    no release branch in decoding. The two statements agree.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: ""
+  confirm_note: "REQ-PXL-615 says files of other releases are accepted only if the VER manifest names their version. AC-PXL-615.4 says a file of a release not in the manifest is accepted by the same rules. The two still disagree. State one rule in both statements."
+- id: DEF-PXL-R1-702
+  status: resolved
+  resolution_evidence: |-
+    PXL accepts the EXP ownership of the PNG encoder rules (ruling R6.2, ADR-0355; export/_interfaces.md contract issue 2).
+    formats/png-gif.md section 3.1 references export/raster-maps.md section 2 and keeps no copy of the encoder rules;
+    REQ-PXL-622 statement now names the encoder rules of section 3.1 (raster-maps.md section 2) and the stale reference to
+    section 3.3 for the filter rule is removed. section 3.2 keeps only the contract PXL places on the encoder (the tRNS
+    round trip, AC-PXL-622.2). formats/_interfaces.md item 12 states the same ownership.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-703
+  status: resolved
+  resolution_evidence: |-
+    formats/png-gif.md section 2.3 is the closed PNG ancillary-chunk table (every chunk of the PNG specification and the
+    named ones; a skipped chunk changes no pixel or document, or is a warned, reported loss; refused chunks cICP, mDCv,
+    cLLi, sTER). Section 4.4 (new) is the closed GIF extension-label table: image descriptor, 0xF9 graphic control, 0xFE
+    comment, NETSCAPE2.0, other application extensions, 0x01 plain text (refused), other labels (skipped), trailer, other
+    introducers (refused). AC-PXL-620.3 covers PNG chunks; new AC-PXL-624.3 (png-gif.md section 7) covers skipped GIF
+    labels and the refused 0x01 label; TEST-PXL-624 names it.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-402
+  status: resolved
+  resolution_evidence: |-
+    cmd:clipboard.paste_in_place is no longer named in formats/_interfaces.md or any other part-D file. The Consumes row
+    (PART B) states that cmd:clipboard.paste without a position gives the clipboard origin, and that there is no
+    paste-in-place command.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-403
+  status: resolved
+  resolution_evidence: |-
+    formats/_interfaces.md Consumes PART B row maps the legacy 0x2016 mask record to type:MaskState saved slots (pxl-chunks.md
+    section 3) and the save, load and select commands; type:Mask, cmd:mask.clear and cmd:clear are removed; the palette
+    commands are attributed to RAS, not part B. The clear is raised as DEF-PXL-R2-461 (part B).
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-436
+  status: resolved
+  resolution_evidence: |-
+    A search of editor/pixel/formats, sheets, shortcuts and parity finds no use of cmd:layer.select_under_cursor,
+    cmd:sprite.set_color_mode, cmd:sprite.grid, type:Mask or cmd:mask.clear. Colour mode is cmd:image.convert_mode (part A);
+    grid is cmd:grid.set and cmd:grid.reset (structure/grid-guides.md, part C); the mask identifiers are part B's
+    MaskState and cmd:mask.* commands.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R2-437
+  status: resolved
+  resolution_evidence: |-
+    formats/_interfaces.md and shortcuts/index.md use cmd:layer.create (structure/layers.md) and qry:sprite.info is not
+    named as qry:sprite.get anywhere in part D. The view commands are the viewport's, the UI namespace of contracts.md
+    section 9.1: shortcuts/index.md section 5 rows and the formats/_interfaces.md Consumes row name cmd:viewport.set_zoom,
+    cmd:viewport.fit and cmd:viewport.set_overlay (frontend/viewport/commands.md); cmd:view.* and cmd:clipboard.paste_in_place
+    are not named. The clipboard paste is cmd:clipboard.paste.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-639
+  status: resolved
+  resolution_evidence: |-
+    other-formats.md AC-PXL-640.1 lists the 11 format ids of the table in section 1 and gives 22 checks (11 x import and
+    export). Class fields: AC-PXL-641.2 is approximate with the 35 dB and 45 dB thresholds in the Criterion; AC-PXL-646.2 is
+    approximate with the one-level alpha tolerance in the Criterion (the Class text is now only approximate). AC-PXL-641.2
+    names the reference encoder: libjpeg-turbo 3.2.1, the official release tagged 3.2.1 at github.com/libjpeg-turbo/libjpeg-turbo
+    (quality 90, 4:2:0, standard IJG tables); the date claim is removed. The PLAT pin is raised as DEF-PLAT-R2-460.
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-PXL-R1-643
+  status: resolved
+  resolution_evidence: |-
+    classic/part-d.md section 2 cites ADR-0481 for PD-CLI-03 (--noinapp, decisions/ADR-0481.md, accepted) and ADR-0482 for
+    PD-KEY-03; PD-FMT-07 maps to REQ-PXL-630; the identifier range statement at the head of part-d.md states REQ-PXL-650..674
+    for sheets and REQ-PXL-600..649 for formats. classic/part-d-session.md section 2.1 has no Reset row (Reset is an operation,
+    REQ-PXL-722), and AC-PXL-720.1 counts 17 categories. The remaining parts of this deficiency are in other areas and are
+    raised: ADR-0482 is cited for bound sprites by selection/index.md (DEF-PXL-R3-361), part-b.md cites ADR-0481 for the
+    combine modes (DEF-PXL-R3-363), and decisions/README.md does not list ADR-0481 to ADR-0485 (DEF-PXL-R3-362).
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
+- id: DEF-EXP-R3-360
+  documents:
+  - export/atlas-sheet.md
+  - editor/pixel/sheets/index.md
+  - editor/pixel/sheets/requirements.md
+  description: >-
+    The sprite sheet metadata key set of export/atlas-sheet.md section 5.1 has slice keys with frame and bounds only.
+    editor/pixel/sheets/index.md section 4.2 and REQ-PXL-663.1 and REQ-PXL-670 require the nine-patch centre and the
+    pivot of each slice key, in the pixel editor form, so that import of an export returns them. Without a layout for them,
+    the sheet round trip loses data that the model holds.
+  severity: medium
+  subsystem: EXP
+  required_resolution: >-
+    Add the optional center ({x, y, w, h}) and pivot ({x, y}) keys to the slice key entries of export/atlas-sheet.md
+    section 5.1 (present only when the key has them, key order as in pixel editor), with an AC in REQ-EXP-023 that the round
+    trip of a generated sheet keeps both. Then PXL section 4.2 can cite the EXP layout directly.
+  raised_by: conv-r3-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R3-361
+  documents:
+  - editor/pixel/selection/index.md
+  - editor/pixel/selection/requirements.md
+  - decisions/ADR-0482.md
+  - decisions/ADR-0489.md
+  description: >-
+    selection/index.md section 13 and REQ-PXL-213 cite ADR-0482 for the bound-sprite decision. decisions/ADR-0482.md is the
+    keyboard decision cited by classic/part-d.md (PD-KEY-03). The free-number rule of ruling R6.3 requires one number per
+    decision. The ADR range 0450..0499 has one free number left (ADR-0489, no file present); that number is not allocated.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Give the bound-sprite decision its own ADR number from 0450..0499 (ADR-0489 is the only free number; a principal decision
+    to extend the PXL range may be needed) and change every citation in selection/ and the color-image files that cites
+    ADR-0482 for it. Re-run tools/specval.py --check --area PXL.
+  raised_by: conv-r3-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R3-362
+  documents:
+  - decisions/README.md
+  - decisions/ADR-0481.md
+  - decisions/ADR-0482.md
+  - decisions/ADR-0483.md
+  - decisions/ADR-0484.md
+  - decisions/ADR-0485.md
+  description: >-
+    decisions/README.md does not list ADR-0481 to ADR-0485, although ruling R6.3 and identifiers.md section 1.1 say the PXL
+    ADRs are listed there. ADR-0760 supersedes ADR-0495 for Packed only, and the ADR-0495 status line does not yet say so
+    (DEF-EXP-R2-644 is open).
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    List ADR-0481 to ADR-0485 in decisions/README.md with their titles and areas, and list the supersession of ADR-0495 for
+    Packed by ADR-0760 in the README status column. Re-run specval.
+  raised_by: conv-r3-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""
+- id: DEF-PXL-R3-363
+  documents:
+  - editor/pixel/classic/part-b.md
+  - editor/pixel/selection/state.md
+  - decisions/ADR-0481.md
+  description: >-
+    classic/part-b.md line 27 cites ADR-0481 as the deliberate-difference decision for the combine modifiers (Shift Add,
+    secondary-drag Subtract, Shift with secondary Intersect). ADR-0481 is the --noinapp decision (the Steam flag). The
+    combine modifiers are stated in selection/state.md (MaskCombine), and no ADR in part B records them.
+  severity: medium
+  subsystem: PXL
+  required_resolution: >-
+    Either record the combine-modifier decision in an ADR of the PXL range (free numbers as listed in decisions/README.md) and
+    cite it in part-b.md, or cite selection/state.md as the source. Remove the ADR-0481 citation for the combine modifiers.
+  raised_by: conv-r3-pxl-d
+  status: open
+  resolution_evidence: ""
+  resolved_by: ""
+  reviewed_by: ""

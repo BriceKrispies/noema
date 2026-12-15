@@ -6,8 +6,8 @@
 - id: DEF-PER-R4-870
   status: open
   confirm_note: "Reopened by confirm-r5-per. The record, the retained cursor, the probe and the recover command are specified, but cmd:document.close in persistence/commands-project-document.md (section 3, Result) appends the ClosedDocumentRecord unconditionally. closed-documents.md (section 1 preamble, rule 1) and ADR-0874 (1) make the append conditional on files.closed_retention_min above 0, and AC-PER-121.1 requires that with retention 0 no record and no cursor exists. Still missing: state the retention-0 condition in the cmd:document.close Result (and that with 0 the cursor is dropped), so the command and its criterion agree."
-  resolution_evidence: 'persistence/commands-project-document.md cmd:document.close (appends the ClosedDocumentRecord of ASE and moves the UndoCursor into PersistenceSession::closed_undo) and the new persistence/closed-documents.md (rules 1 to 4: record fields, retained undo cursor, release in the transition that removes the record, reopen gates; REQ-PER-121, AC-PER-121.1); persistence/revisions-branches.md section 12 (PersistenceSession::closed_undo); persistence/dependencies-cache-gc.md section 2 root 3; persistence/autosave-recovery.md section 4.1 and 4.2 (type:RecoverableProject, type:RecoveryList, cmd:autosave.probe, qry:autosave.recoverable, cmd:autosave.recover with undo class NoEntry; REQ-PER-120, AC-PER-120.1 for a simulated crash listed and recovered to the last committed batch, AC-PER-120.2); persistence/store-api.md StorePurpose::Probe and routing row; persistence/errors.md err:autosave.not_recoverable and err:autosave.probe_too_many; decisions/ADR-0874.md; TEST-PER-117 and TEST-PER-118.
-    Raised for the owners of the other sides: DEF-ASE-R5-600, DEF-ASE-R5-601, DEF-ARCH-R5-600, DEF-UI-R5-600, DEF-AUTO-R5-601, DEF-MCP-R5-602, DEF-PLAT-R5-600.'
+  resolution_evidence: 'persistence/commands-project-document.md cmd:document.close (appends the ClosedDocumentRecord of PXL and moves the UndoCursor into PersistenceSession::closed_undo) and the new persistence/closed-documents.md (rules 1 to 4: record fields, retained undo cursor, release in the transition that removes the record, reopen gates; REQ-PER-121, AC-PER-121.1); persistence/revisions-branches.md section 12 (PersistenceSession::closed_undo); persistence/dependencies-cache-gc.md section 2 root 3; persistence/autosave-recovery.md section 4.1 and 4.2 (type:RecoverableProject, type:RecoveryList, cmd:autosave.probe, qry:autosave.recoverable, cmd:autosave.recover with undo class NoEntry; REQ-PER-120, AC-PER-120.1 for a simulated crash listed and recovered to the last committed batch, AC-PER-120.2); persistence/store-api.md StorePurpose::Probe and routing row; persistence/errors.md err:autosave.not_recoverable and err:autosave.probe_too_many; decisions/ADR-0874.md; TEST-PER-117 and TEST-PER-118.
+    Raised for the owners of the other sides: DEF-PXL-R5-600, DEF-PXL-R5-601, DEF-ARCH-R5-600, DEF-UI-R5-600, DEF-AUTO-R5-601, DEF-MCP-R5-602, DEF-PLAT-R5-600.'
   resolved_by: conv-r5-per
   reviewed_by: ''
 - id: DEF-PER-R4-540
@@ -23,7 +23,7 @@
   reviewed_by: ''
 - id: DEF-PER-R4-496
   status: resolved
-  resolution_evidence: persistence/autosave-recovery.md section 2 (the interval default is the value of files.recover_interval_s in milliseconds, 60 s and 60,000 ms with the default preference; AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS equal the preference range 5 s to 3600 s; the pixel editor default of 2 minutes stays a stated difference), REQ-PER-123 and AC-PER-123.1, TEST-PER-120. The preference table editor/pixel-editor/parity/part-d-preferences.md section 1.3 already names PER as reader.
+  resolution_evidence: persistence/autosave-recovery.md section 2 (the interval default is the value of files.recover_interval_s in milliseconds, 60 s and 60,000 ms with the default preference; AUTOSAVE_INTERVAL_MIN_MS and AUTOSAVE_INTERVAL_MAX_MS equal the preference range 5 s to 3600 s; the pixel editor default of 2 minutes stays a stated difference), REQ-PER-123 and AC-PER-123.1, TEST-PER-120. The preference table editor/pixel/classic/part-d-preferences.md section 1.3 already names PER as reader.
   resolved_by: conv-r5-per
   reviewed_by: confirm-r5-per
 - id: DEF-PER-R4-855
@@ -31,27 +31,27 @@
   resolution_evidence: persistence/commands-project-document.md cmd:project.save_as Errors (err:store.locked, err:platform.storage_quota_exceeded, err:platform.storage_unavailable, each with its condition and whether the source or saved heads change) and cmd:project.import Errors (err:store.locked for an Opfs source refused by the browser, err:platform.storage_quota_exceeded for the scratch copy); persistence/store-api.md section 6 (two platform rows); persistence/layouts.md section 3.2 (quota pre-check refusal) and section 4 (browser read-only refusal reported as err:store.locked). The codes are owner-listed now, so SCN-06 steps 12 and 18 keep their codes unchanged; removal of the notes that say they are outside the Errors list is DEF-SCN-R5-603.
   resolved_by: conv-r5-per
   reviewed_by: confirm-r5-per
-- id: DEF-ASE-R5-600
+- id: DEF-PXL-R5-600
   documents:
-  - editor/pixel-editor/parity-gaps/session-help.md
+  - editor/pixel/classic-gaps/session-help.md
   - decisions/ADR-1150.md
   - persistence/closed-documents.md
-  description: 'REQ-ASE-800 rule 1, AC-ASE-800.1 and ADR-1150 close a dirty document with a force flag and keep its dirty head in the ClosedDocumentRecord. ADR-0869 removed the force flag: cmd:document.close with confirmed = true resets a dirty head to its saved head, so a record made by it has saved = true and an empty retained undo stack (persistence/closed-documents.md rules 1 and 2). The dirty-flag equality of AC-ASE-800.1 cannot hold for a dirty close.'
+  description: 'REQ-PXL-800 rule 1, AC-PXL-800.1 and ADR-1150 close a dirty document with a force flag and keep its dirty head in the ClosedDocumentRecord. ADR-0869 removed the force flag: cmd:document.close with confirmed = true resets a dirty head to its saved head, so a record made by it has saved = true and an empty retained undo stack (persistence/closed-documents.md rules 1 and 2). The dirty-flag equality of AC-PXL-800.1 cannot hold for a dirty close.'
   severity: high
-  subsystem: ASE
-  required_resolution: 'Restate REQ-ASE-800, AC-ASE-800.1 and the ClosedDocumentRecord comments for the confirmed close of ADR-0869: a dirty document closed with confirmed reopens clean at its saved head, with no retained undo entries; the round-trip of dirty flag and undo count applies to clean closes. Remove the word force from ASE close text and cite persistence/closed-documents.md.'
+  subsystem: PXL
+  required_resolution: 'Restate REQ-PXL-800, AC-PXL-800.1 and the ClosedDocumentRecord comments for the confirmed close of ADR-0869: a dirty document closed with confirmed reopens clean at its saved head, with no retained undo entries; the round-trip of dirty flag and undo count applies to clean closes. Remove the word force from PXL close text and cite persistence/closed-documents.md.'
   raised_by: conv-r5-per
   status: open
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R5-601
+- id: DEF-PXL-R5-601
   documents:
-  - editor/pixel-editor/parity-gaps/session-help.md
-  description: 'REQ-ASE-803 and REQ-ASE-804 do not name the PER commands that now implement them: cmd:autosave.probe, qry:autosave.recoverable and cmd:autosave.recover (persistence/autosave-recovery.md section 4).'
+  - editor/pixel/classic-gaps/session-help.md
+  description: 'REQ-PXL-803 and REQ-PXL-804 do not name the PER commands that now implement them: cmd:autosave.probe, qry:autosave.recoverable and cmd:autosave.recover (persistence/autosave-recovery.md section 4).'
   severity: medium
-  subsystem: ASE
-  required_resolution: Make REQ-ASE-803 satisfied through qry:autosave.recoverable (after cmd:autosave.probe at host start) and REQ-ASE-804 through cmd:autosave.recover, and cite REQ-PER-120 and AC-PER-120.1 in the criteria.
+  subsystem: PXL
+  required_resolution: Make REQ-PXL-803 satisfied through qry:autosave.recoverable (after cmd:autosave.probe at host start) and REQ-PXL-804 through cmd:autosave.recover, and cite REQ-PER-120 and AC-PER-120.1 in the criteria.
   raised_by: conv-r5-per
   status: open
   resolution_evidence: ''
@@ -88,7 +88,7 @@
   - frontend/application-shell/window-and-chrome.md
   - frontend/application-shell/workspaces-presets.md
   - frontend/panels/index.md
-  description: 'The Home view needs a Recover Files control bound to qry:autosave.recoverable and cmd:autosave.recover (REQ-ASE-803, REQ-ASE-804), and the shell host-start sequence must issue cmd:autosave.probe; no ui: identifier and no panel row exists for them.'
+  description: 'The Home view needs a Recover Files control bound to qry:autosave.recoverable and cmd:autosave.recover (REQ-PXL-803, REQ-PXL-804), and the shell host-start sequence must issue cmd:autosave.probe; no ui: identifier and no panel row exists for them.'
   severity: medium
   subsystem: UI
   required_resolution: 'Add the Recover Files list to an existing registry panel (or a registry row and a panel document), with ui: identifiers for the list, the Recover button and the double-click action, and state that start-up issues cmd:autosave.probe.'

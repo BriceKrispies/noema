@@ -122,12 +122,12 @@ here are by passage. "Agree" counts how many of the three raised it independentl
 
 | Passage and ids | Gap | Raised by |
 |---|---|---|
-| `sprite.md` section 1, `cmd:sprite.create` Errors; REQ-ASE-404, AC-ASE-404.1 | Order of validation when several checks fail; the slices follow the Errors line | B, C (A: error ordering held as holes). Agree: 2 |
-| REQ-ASE-401, AC-ASE-401.1, ADR-0152, `identity.md`, `types.md` section 3 and 3.2, `contracts.md` 6.2 | Which ids are allocated and in what order; counter increments (stated only in an example); the background layer's name | A, B, C. Agree: 3 |
-| REQ-ASE-497, 498, 499 versus `Satisfies` of `cmd:sprite.create` (REQ-ASE-400, 401, 404) | Gating by `Satisfies` misses the REQs that constrain creation without naming it; B lists all six by hand; A asks whether error-only REQs gate | A, B, C. Agree: 3 |
-| REQ-ASE-498, REQ-ASE-499; `err:sprite.pixel_budget_exceeded` | Listed for create but unreachable (at most 16,777,216 pixels against a 67,108,864 budget) | B, C. Agree: 2 |
+| `sprite.md` section 1, `cmd:sprite.create` Errors; REQ-PXL-404, AC-PXL-404.1 | Order of validation when several checks fail; the slices follow the Errors line | B, C (A: error ordering held as holes). Agree: 2 |
+| REQ-PXL-401, AC-PXL-401.1, ADR-0152, `identity.md`, `types.md` section 3 and 3.2, `contracts.md` 6.2 | Which ids are allocated and in what order; counter increments (stated only in an example); the background layer's name | A, B, C. Agree: 3 |
+| REQ-PXL-497, 498, 499 versus `Satisfies` of `cmd:sprite.create` (REQ-PXL-400, 401, 404) | Gating by `Satisfies` misses the REQs that constrain creation without naming it; B lists all six by hand; A asks whether error-only REQs gate | A, B, C. Agree: 3 |
+| REQ-PXL-498, REQ-PXL-499; `err:sprite.pixel_budget_exceeded` | Listed for create but unreachable (at most 16,777,216 pixels against a 67,108,864 budget) | B, C. Agree: 2 |
 | `sprite.md` Semantics, ADR-0453 | What an `Option<Rgba8>` background means for Grayscale and Indexed | B |
-| AC-ASE-497.1, 400.2, 401.1, 499.1, AC-RAS-013.2, 020.2, 020.3, TEST-ARCH-135; `architecture/seeds.md`, `contracts.md` 12 | "N random cases" and "every limit" have no generator, seed convention or limits table, so no evidence form is derivable | A, B, C. Agree: 3 |
+| AC-PXL-497.1, 400.2, 401.1, 499.1, AC-RAS-013.2, 020.2, 020.3, TEST-ARCH-135; `architecture/seeds.md`, `contracts.md` 12 | "N random cases" and "every limit" have no generator, seed convention or limits table, so no evidence form is derivable | A, B, C. Agree: 3 |
 | `panel-registry.md` section 2 (`ui:statusbar.app`); `view-models.md` 3.3; `palette-remap.md`; REQ-UI-824, 825, AC-UI-824.1; `qry:app.status` | Status text has four strings and no precedence and no source for `Saving...`; reason text for four predicates is missing; the "used by 14 pixels in 3 cels" sentence needs a cel count and a plural rule; no view-model types exist, only layouts | A, B, C. Agree: 3 |
 | ADR-0015, `data-model/identity.md`, `contracts.md` numerics | Kernel image of `OrdMap`, `Vector`, `Id<T>` (64 or 128 bits), `[T; N]`, `usize` and `isize` width; `qry:job.list` needs an ordered job table | B, C (A narrows the data). Agree: 2 |
 | INV-RAS-010, INV-RAS-020, `Palette::new`, `PaletteName::new` | "Every value" invariants rely on Rust privacy; the kernel has none. Restate as invariants of reachable states | B, C. Agree: 2 |
@@ -150,7 +150,7 @@ only a spec edit can.** That edit may be made because it changes no decision:
 | Decision table | every `cmd:` and `qry:` | Ordered rows `# \| when \| outcome`; `when` is a boolean formula over payload and state; `outcome` is an `err:` id or the new state, receipt and effects as a constructor expression; first matching row wins | check order, the whole handler body |
 | Text table | every `ui:` surface | Rows `precedence \| condition \| text template`; a plural rule per template; the typed view-model variant list per `States` table | view-model functions (status bar, palette remap) |
 | Formula block | numeric and shader passages | A fenced block tagged `noema`, self-contained with a signature and types, beside the existing Rust or pseudo-formula (`colour-modes.md` 8.2 and 8.4, `compositing.md` 8.1 to 8.3, `palette.md` 8.8, `gpu-shaders` section 5 steps 4 to 7) | `colour.oklab`, over, luma, `divr`, shader bands |
-| `Gating` field | every `cmd:` | The REQs whose ACs constrain the command, including those that only constrain its class | gating without the miss shown for REQ-ASE-497, 498, 499 |
+| `Gating` field | every `cmd:` | The REQs whose ACs constrain the command, including those that only constrain its class | gating without the miss shown for REQ-PXL-497, 498, 499 |
 | `Effects` field | every `cmd:` | The `eff:` ids the command may emit | the step function's effect list |
 | `Limits` table and `Generator` | per area, per type used in a property test | Numeric limits; `gen_T: Seed -> u64 -> T` with the seed convention of `seeds.md` | sampled ACs become `bounded` evidence with generated rows |
 | Totality notes | `Id<T>`, `OrdMap`, `usize`, fixed arrays | One stated kernel image each | the type mapping with no refusal |

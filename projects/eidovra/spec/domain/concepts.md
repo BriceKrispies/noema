@@ -14,7 +14,7 @@ what the concepts mean, how they contain and reference one another, and which re
 - **Asset**: the concept is the one defined by `term:asset` in `data-model/components.md` §7; DOM
   does not restate it. In DOM's use, an asset is the semantic unit of a creature, a character, a plant, a terrain
   patch, a structure, an object, an effect or an environment part, and an asset is not an image.
-- **Sprite**: the concept is the one defined by `term:sprite` in `editor/pixel-editor/structure/types.md` §14; DOM does not
+- **Sprite**: the concept is the one defined by `term:sprite` in `editor/pixel/structure/types.md` §14; DOM does not
   restate it. In DOM's use, a sprite can be a plain pixel-art document or the target of render bindings.
 - **Scene** (`term:scene`): A set of placed asset instances in world space. A placement names an asset of the same project.
 - **Render binding** (`term:render-binding`): The connection of one asset view (asset, view, camera, clip, frame range) to

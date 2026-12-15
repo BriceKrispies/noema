@@ -31,7 +31,7 @@ Terrain here is a 2D height field raster for sprites, tiles and backdrops. The e
 | `terrain_erode_thermal` | `(h: F, iterations: Int, talus: Real) -> F` | W | fixed `iterations` of the 8-neighbour thermal rule in row-major order with a double buffer; at most 256 iterations |
 | `terrain_erode_hydraulic` | `(h: F, droplets: Int, stream: Str, params: ErodeParams) -> F` | W | droplets are simulated in index order, each with its own draw `draw_u64(stream, i)`; sequential by definition (no parallel result differs); at most 200 000 droplets |
 | `terrain_terrace` | `(h: F, steps: Int, sharp: Real) -> F` | P | quantises heights into `steps` plateaus |
-| `terrain_to_tiles` | `(h: F, rules: TileRuleSet) -> TileMap` | W | assigns tile ids by height bands and slope with the auto-tiling rules of the tileset (ASE tilemap values); bake target `Tileset` |
+| `terrain_to_tiles` | `(h: F, rules: TileRuleSet) -> TileMap` | W | assigns tile ids by height bands and slope with the auto-tiling rules of the tileset (PXL tilemap values); bake target `Tileset` |
 | `terrain_shade` | `(h: F, light: Vec2, ramp: Str) -> R` | T(1) | hill-shading by the sprite-space normal and a flat 2D light direction, quantised to the ramp |
 
 ## 4. Vegetation

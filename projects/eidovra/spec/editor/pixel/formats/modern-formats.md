@@ -1,6 +1,6 @@
-# QOI, WebP, CSS, FLI and FLC export, SVG options, Export for Twitter (ASE part D)
+# QOI, WebP, CSS, FLI and FLC export, SVG options, Export for Twitter (PXL part D)
 
-Owner: ASE (part D). Identifiers: REQ-ASE-980..986, 989, 990, AC-ASE-980.1 onward, TEST-ASE-980..986, 989, 990. REQ-ASE-987 (power-of-two sheet size) is in `sheets/requirements.md`, REQ-ASE-988 (`--noinapp`) is in `parity/part-d.md`. Decisions: ADR-1229 (format set; supersedes ADR-0493), ADR-1230 (Export for Twitter), ADR-1233 (SVG options). Shared types: `formats/types.md`.
+Owner: PXL (part D). Identifiers: REQ-PXL-980..986, 989, 990, AC-PXL-980.1 onward, TEST-PXL-980..986, 989, 990. REQ-PXL-987 (power-of-two sheet size) is in `sheets/requirements.md`, REQ-PXL-988 (`--noinapp`) is in `classic/part-d.md`. Decisions: ADR-1229 (format set; supersedes ADR-0493), ADR-1230 (Export for Twitter), ADR-1233 (SVG options). Shared types: `formats/types.md`.
 
 This file closes the audit rows F05 to F09 and F14 of `docs/pixel-editor-coverage.md` (WG-6836). It adds to `other-formats.md`; the rules of `other-formats.md` §2 (common rules), §4.2 (flattening) and §7 (errors) apply here unchanged.
 
@@ -23,7 +23,7 @@ SVG import is not an pixel editor feature. The format table keeps SVG import as 
 
 Import and export. Specification: the QOI format version 1.0 (https://qoiformat.org/qoi-specification.pdf).
 
-**Import.** Header: magic `qoif`, width and height (u32 big-endian, both at least 1), channels (3 or 4), colour space byte. The chunk stream is decoded as the specification states and must end with the 8-byte end marker (seven `0x00` bytes and `0x01`); a decoded pixel count different from `width * height`, a missing end marker, a header value outside range, or a size above the limits of `ase-chunks.md` §10 is `err:sprite.format_qoi_invalid`. Bytes after the end marker are ignored with `TrailingBytes(n)`.
+**Import.** Header: magic `qoif`, width and height (u32 big-endian, both at least 1), channels (3 or 4), colour space byte. The chunk stream is decoded as the specification states and must end with the 8-byte end marker (seven `0x00` bytes and `0x01`); a decoded pixel count different from `width * height`, a missing end marker, a header value outside range, or a size above the limits of `pxl-chunks.md` §10 is `err:sprite.format_qoi_invalid`. Bytes after the end marker are ignored with `TrailingBytes(n)`.
 
 The sprite is RGBA, one layer, one frame. With 3 channels every pixel has alpha 255; with 4 channels alpha is read. Colour space byte 0 gives colour profile `Srgb { gamma: None }`, byte 1 gives `None`, any other value leaves the profile `None` (as pixel editor does; the QOI specification calls the byte informative).
 
@@ -50,17 +50,17 @@ Options (`WebpOptions`, `formats/types.md` §2.2). The image of each selected fr
 - Lossy encoding stores alpha losslessly (`ALPH` chunk) and RGB as VP8 at `quality`.
 - One selected frame gives a still image (no `ANIM` or `ANMF`). Several give `VP8X` with `ANIM` and one `ANMF` per frame; the animation loop count is 0 (forever) when `webp.loop_forever` is true and 1 when false.
 - A canvas side above 16,383 is `err:sprite.export_size_limit`.
-- The bytes of the `Lossy` type are produced by the VP8 encoder of §3.3, a pure deterministic encoder written in Noema and emitted as Rust (decided by the owner 2026-12-12 as recommended; ADR-1229). The criteria of §3 compare decoded pixels and container fields, not bytes, except AC-ASE-982.5, which fixes the bytes for one input.
+- The bytes of the `Lossy` type are produced by the VP8 encoder of §3.3, a pure deterministic encoder written in Noema and emitted as Rust (decided by the owner 2026-12-12 as recommended; ADR-1229). The criteria of §3 compare decoded pixels and container fields, not bytes, except AC-PXL-982.5, which fixes the bytes for one input.
 
 ### 3.3 The lossy VP8 encoder
 
 The encoder is a Noema definition set in the codec crate of the core (`formats/index.md`: pure, no I/O, no clock, no random source, integer arithmetic only, so it builds for native and wasm32 and needs no native library). It writes the `VP8 ` bitstream of RFC 9649 (RFC 6386) for the colour of each frame and a lossless `ALPH` chunk for its alpha. The decoder side is the pinned WebP decoder; the encoder shares no code with it.
 
-**Determinism rule.** The output bytes are a function of (the RGBA pixels of the frame, `webp.quality`, `webp.preset`) alone. Every choice below is by integer arithmetic; ties are resolved to the lowest mode number, the lowest coefficient position and the lowest segment index; macroblocks are visited in raster order; there is no search that depends on thread timing, no floating point, no hash-map iteration order. The same input gives the same bytes on every target (AC-ASE-982.5).
+**Determinism rule.** The output bytes are a function of (the RGBA pixels of the frame, `webp.quality`, `webp.preset`) alone. Every choice below is by integer arithmetic; ties are resolved to the lowest mode number, the lowest coefficient position and the lowest segment index; macroblocks are visited in raster order; there is no search that depends on thread timing, no floating point, no hash-map iteration order. The same input gives the same bytes on every target (AC-PXL-982.5).
 
 **Pipeline.**
 
-1. Colour. Pixels with alpha 0 take, for the purpose of coding, the rounded mean RGB of the pixels of their 16 by 16 macroblock with alpha above 0 (128, 128, 128 when there is none); the decoded RGB of alpha-0 pixels is not compared by any criterion. RGB is converted to YUV 4:2:0 with the integer BT.601 limited-range formulas of RFC 6386 usage (`Y = (16839 R + 33059 G + 6420 B + 1,081,344 + 32,768) >> 16`, `U = (-9719 R - 19081 G + 28800 B + 8,421,376 + 32,768) >> 16`, `V = (28800 R - 24116 G - 4684 B + 8,421,376 + 32,768) >> 16`). Each chroma sample starts as the rounded mean of the 2 by 2 source samples (edge pixels replicated). When `quality >= 90`, two refinement passes follow: for each chroma sample in raster order, `U` then `V` is moved by at most 4 steps of 1, to the value that minimises the sum of squared RGB errors of its four pixels (alpha above 0 only) after the inverse conversion, ties to the smaller value. The refinement is part of the encoder and is what lets quality 100 meet AC-ASE-982.2 on hard-edged pixel art.
+1. Colour. Pixels with alpha 0 take, for the purpose of coding, the rounded mean RGB of the pixels of their 16 by 16 macroblock with alpha above 0 (128, 128, 128 when there is none); the decoded RGB of alpha-0 pixels is not compared by any criterion. RGB is converted to YUV 4:2:0 with the integer BT.601 limited-range formulas of RFC 6386 usage (`Y = (16839 R + 33059 G + 6420 B + 1,081,344 + 32,768) >> 16`, `U = (-9719 R - 19081 G + 28800 B + 8,421,376 + 32,768) >> 16`, `V = (28800 R - 24116 G - 4684 B + 8,421,376 + 32,768) >> 16`). Each chroma sample starts as the rounded mean of the 2 by 2 source samples (edge pixels replicated). When `quality >= 90`, two refinement passes follow: for each chroma sample in raster order, `U` then `V` is moved by at most 4 steps of 1, to the value that minimises the sum of squared RGB errors of its four pixels (alpha above 0 only) after the inverse conversion, ties to the smaller value. The refinement is part of the encoder and is what lets quality 100 meet AC-PXL-982.2 on hard-edged pixel art.
 2. Quantiser. `qidx = (127 (100 - quality) + 50) / 100` (integer division), the base index of the 128-entry `dc_qlookup` and `ac_qlookup` tables of RFC 6386 §14.1. This linear map is Eidovra's, not libwebp's curve; quality 100 gives index 0 (step 4), quality 0 gives index 127. The chroma DC index is the same, with the RFC limit of 132 on the chroma DC step; the second-order (Y2) steps use the RFC factors (DC times 2, AC times 155 / 100 with a minimum of 8).
 3. Presets. `preset` sets four numbers: `sns` (segment spread), `filter` (loop-filter strength), `sharp` (filter sharpness) and `segments`.
 
@@ -83,7 +83,7 @@ The encoder is a Noema definition set in the codec crate of the core (`formats/i
 
 **Bounds.** The frame side is at most 16,383 (`err:sprite.export_size_limit` above, §3.2); the macroblock count is `ceil(w / 16) * ceil(h / 16)`; the token partition must stay below 2^19 bytes per macroblock row of 16,383 pixels by the VP8 limit, and the first partition below 2^19 bytes (the format's limit); the encoder allocates at most 40 bytes per pixel of the frame plus 1 MiB, in one pass of work proportional to the macroblock count times a constant (no iterative rate-control loop: one encoding pass per frame, no retry for a target size). A frame whose first partition would exceed the format limit is refused with `err:sprite.export_size_limit`.
 
-**What the criteria bind.** AC-ASE-982.2 (PSNR at least 40 dB at quality 100 over the pixels with alpha above 0, exact alpha) is the acceptance bar of this encoder; it is not relaxed, and a stratum it cannot meet is a defect of the parameters above, to be changed here. The numbers above are Eidovra's own; no criterion requires equality with libwebp's bytes.
+**What the criteria bind.** AC-PXL-982.2 (PSNR at least 40 dB at quality 100 over the pixels with alpha above 0, exact alpha) is the acceptance bar of this encoder; it is not relaxed, and a stratum it cannot meet is a defect of the parameters above, to be changed here. The numbers above are Eidovra's own; no criterion requires equality with libwebp's bytes.
 
 ## 4. CSS (export only)
 
@@ -144,7 +144,7 @@ Header (128 bytes, little-endian): file size (u32), magic `0xAF12`, frame count 
 
 Speed `P` (decision of the pixel editor's encoder): when every selected frame has the same duration, `P` is that duration; otherwise `P` is the greatest of 1000, 100, 10 and 1 that is at most the shortest duration. A frame of duration `d` is written `max(1, d div P)` times in a row. A frame whose `d` is not a multiple of `P` records `FlcDurationQuantised(frame)`, because its written duration `copies * P` differs. The header frame count is the sum of the copies and must be at most 65,535, else `err:sprite.export_size_limit`.
 
-Frame records (type `0xF1FA`): the first frame carries one colour chunk (type 4, `COLOR_256`, 256 entries, the palette padded with `(0, 0, 0)`, one packet of 256 colours, 8-bit values) and one byte-run chunk (type 15). Every later frame carries one delta chunk (type 7, `DELTA_FLC`) that turns the previous displayed frame into the frame, or a byte-run chunk when that is shorter (ties: delta); a frame equal to the previous one has a delta chunk with zero lines. After the last frame one more frame record, the ring frame, is written; it is the delta back to the first frame and is not counted in the header. Byte-run lines use packets of at most 127 with a repeat packet for any run of 3 or more equal bytes. Delta lines use, per changed line, packets of a skip count and a signed pixel count, with an unchanged gap of 3 pixels or fewer joined into the packet. The choice of packets is an Eidovra decision (the pixel editor's encoder differs in detail); the criterion is the decoded frames (AC-ASE-984.1).
+Frame records (type `0xF1FA`): the first frame carries one colour chunk (type 4, `COLOR_256`, 256 entries, the palette padded with `(0, 0, 0)`, one packet of 256 colours, 8-bit values) and one byte-run chunk (type 15). Every later frame carries one delta chunk (type 7, `DELTA_FLC`) that turns the previous displayed frame into the frame, or a byte-run chunk when that is shorter (ties: delta); a frame equal to the previous one has a delta chunk with zero lines. After the last frame one more frame record, the ring frame, is written; it is the delta back to the first frame and is not counted in the header. Byte-run lines use packets of at most 127 with a repeat packet for any run of 3 or more equal bytes. Delta lines use, per changed line, packets of a skip count and a signed pixel count, with an unchanged gap of 3 pixels or fewer joined into the packet. The choice of packets is an Eidovra decision (the pixel editor's encoder differs in detail); the criterion is the decoded frames (AC-PXL-984.1).
 
 ## 6. SVG export options and SVG import
 
@@ -173,26 +173,26 @@ Codes used from other files: `err:sprite.format_unsupported` (CSS import, SVG im
 
 ## 9. Requirements and acceptance criteria
 
-### REQ-ASE-980 — QOI
+### REQ-PXL-980 — QOI
 
 - **Statement:** QOI files import as RGBA with the colour profile of their colour space byte, export is the reference encoding of the composite, and bad files return `err:sprite.format_qoi_invalid`.
 - **Priority:** must
 
-#### AC-ASE-980.1 — Import mapping
+#### AC-PXL-980.1 — Import mapping
 
 - **Criterion:** For 1,000 generated QOI files over channels 3 and 4 and colour space bytes 0 and 1, the imported pixels equal the pixels of the reference decoder of the QOI specification, alpha is 255 for 3 channels, and the colour profile is `Srgb` for byte 0 and `None` for byte 1. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(F, ase_qoi_file_case,
-        holds(ase.flat_pixels(fmt.imported_sprite(Qoi(), bytes(F))) == qoi.reference_decode(bytes(F)))
+statement := all(F, pxl_qoi_file_case,
+        holds(pxl.flat_pixels(fmt.imported_sprite(Qoi(), bytes(F))) == qoi.reference_decode(bytes(F)))
         & (holds(qoi.channels(bytes(F)) == 3) => holds(qoi.all_alpha_255(fmt.imported_sprite(Qoi(), bytes(F)))))
         & holds(colour_profile(fmt.imported_sprite(Qoi(), bytes(F))) == qoi.profile_of_byte(qoi.colour_space(bytes(F))))).
 evidence := sampled(gen.QoiFile, 1000).
 ```
 
-#### AC-ASE-980.2 — Export bytes
+#### AC-PXL-980.2 — Export bytes
 
 - **Criterion:** For 500 generated sprites over the three colour modes, the export bytes equal the bytes of the reference encoder of the QOI specification applied to the composite, with 4 channels exactly when a pixel has alpha below 255 and the colour space byte 0 exactly when the sprite profile is `Srgb`. Zero differing bytes.
 - **Verification:** golden-image
@@ -202,12 +202,12 @@ evidence := sampled(gen.QoiFile, 1000).
 kind := golden_image.
 given := [generated(500, sprites(colour_mode_any()))].
 do := [fmt.export_bytes(Qoi(), S)].
-golden := qoi.reference_encode(ase.flattened(S), qoi.channels_for(ase.flattened(S)), qoi.space_byte_for(S)).
+golden := qoi.reference_encode(pxl.flattened(S), qoi.channels_for(pxl.flattened(S)), qoi.space_byte_for(S)).
 tolerance := exact.
-expect := [fmt.export_bytes(Qoi(), S) == qoi.reference_encode(ase.flattened(S), qoi.channels_for(ase.flattened(S)), qoi.space_byte_for(S))].
+expect := [fmt.export_bytes(Qoi(), S) == qoi.reference_encode(pxl.flattened(S), qoi.channels_for(pxl.flattened(S)), qoi.space_byte_for(S))].
 ```
 
-#### AC-ASE-980.3 — Round trip
+#### AC-PXL-980.3 — Round trip
 
 - **Criterion:** For 500 RGBA sprites, import(export(s)) equals s on every pixel, including the RGB values of pixels with alpha 0. Zero differences.
 - **Verification:** round-trip
@@ -218,27 +218,27 @@ kind := round_trip.
 given := [generated(500, sprites(colour_mode(Rgba())))].
 forward := [fmt.export(Qoi(), S)].
 backward := [fmt.roundtrip(Qoi(), S)].
-expect := [ase.flat_pixels(fmt.roundtrip(Qoi(), S)) == ase.flat_pixels(S)].
+expect := [pxl.flat_pixels(fmt.roundtrip(Qoi(), S)) == pxl.flat_pixels(S)].
 ```
 
-#### AC-ASE-980.4 — Refusal
+#### AC-PXL-980.4 — Refusal
 
 - **Criterion:** For 1,000 mutated QOI files that break the magic, a header value, the stream length or the end marker, the import returns `err:sprite.format_qoi_invalid`. Zero successes.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_qoi_refusal_case,
+statement := all(R, pxl_qoi_refusal_case,
         holds(fmt.import(Qoi(), bytes(R)) == Err("sprite.format_qoi_invalid"))).
 evidence := sampled(gen.QoiRefusal, 1000).
 ```
 
-### REQ-ASE-981 — WebP import
+### REQ-PXL-981 — WebP import
 
 - **Statement:** WebP files import as RGBA with one frame per animation frame, durations in milliseconds, and the kind of the file recorded.
 - **Priority:** must
 
-#### AC-ASE-981.1 — Frames
+#### AC-PXL-981.1 — Frames
 
 - **Criterion:** For 200 generated WebP files (still and animated; lossy and lossless; with and without alpha) the imported frames equal the frames of the reference animation decoder, canvas size and frame count equal the container's. Zero differing pixels.
 - **Verification:** golden-image
@@ -253,40 +253,40 @@ tolerance := exact.
 expect := [fmt.decoded_frames(WebP(), F) == webp.reference_decode_frames(F), canvas_size(fmt.imported_sprite(WebP(), F)) == webp.canvas_size(F)].
 ```
 
-#### AC-ASE-981.2 — Durations
+#### AC-PXL-981.2 — Durations
 
 - **Criterion:** For 1,000 generated animations with frame durations 0 to 16,777,215 ms, every stored duration is the container duration, 1 with `FrameDurationRaised` for 0, and 65,535 with `WebpDelayClamped` for a value above 65,535. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(A, ase_webp_animation_case,
+statement := all(A, pxl_webp_animation_case,
         holds(fmt.frame_durations(WebP(), bytes(A)) == array.map(webp.durations(bytes(A)), D => (D == 0 -> 1 ; (D > 65535 -> 65535 ; D))))
         & holds(array.count(warnings(fmt.import_report(WebP(), bytes(A))), W => W == FrameDurationRaised(0)) == array.count(webp.durations(bytes(A)), D => D == 0))
         & holds(array.count(warnings(fmt.import_report(WebP(), bytes(A))), W => W == WebpDelayClamped(0)) == array.count(webp.durations(bytes(A)), D => D > 65535))).
 evidence := sampled(gen.WebpAnimation, 1000).
 ```
 
-#### AC-ASE-981.3 — Kind and refusal
+#### AC-PXL-981.3 — Kind and refusal
 
 - **Criterion:** For 300 generated files the recorded kind is `Lossy` when all image data are VP8, `Lossless` when all are VP8L and `Simple` otherwise; for 1,000 mutated files that break the container, a bitstream or the canvas size (0 or above 16,383) the import returns `err:sprite.format_webp_invalid`. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(F, ase_webp_file_case,
+statement := all(F, pxl_webp_file_case,
         holds(webp_kind(fmt.import_report(WebP(), bytes(F))) == webp.kind_of_chunks(bytes(F))))
-    & all(R, ase_webp_refusal_case,
+    & all(R, pxl_webp_refusal_case,
         holds(fmt.import(WebP(), bytes(R)) == Err("sprite.format_webp_invalid"))).
 evidence := [sampled(gen.WebpFile, 300), sampled(gen.WebpRefusal, 1000)].
 ```
 
-### REQ-ASE-982 — WebP export
+### REQ-PXL-982 — WebP export
 
 - **Statement:** WebP export writes a still image for one frame and an animation for several, lossless types reproduce the pixels, the lossy type is within a stated fidelity, and options outside their range are refused.
 - **Priority:** must
 
-#### AC-ASE-982.1 — Lossless round trip
+#### AC-PXL-982.1 — Lossless round trip
 
 - **Criterion:** For 500 sprites over the three colour modes, 1 to 16 frames, exported as `Simple` and as `Lossless` at every compression 0 to 9, the import equals the composite of each frame on every pixel with alpha above 0 and in alpha for every pixel; pixels with alpha 0 decode to `(0, 0, 0, 0)`; frame durations are equal in milliseconds. Zero differences.
 - **Verification:** round-trip
@@ -297,10 +297,10 @@ kind := round_trip.
 given := [generated(500, sprites(colour_mode_any(), frame_count(1, 16))), webp_types(Simple(), Lossless()), compression(0, 9)].
 forward := [fmt.export(WebP(), S)].
 backward := [fmt.roundtrip(WebP(), S)].
-expect := [webp.pixels_equal_except_rgb_at_alpha_0(fmt.roundtrip(WebP(), S), ase.flattened_frames(S)), webp.alpha_0_decodes_to_zero(fmt.roundtrip(WebP(), S)), fmt.frame_durations_of(fmt.roundtrip(WebP(), S)) == ase.frame_durations(S)].
+expect := [webp.pixels_equal_except_rgb_at_alpha_0(fmt.roundtrip(WebP(), S), pxl.flattened_frames(S)), webp.alpha_0_decodes_to_zero(fmt.roundtrip(WebP(), S)), fmt.frame_durations_of(fmt.roundtrip(WebP(), S)) == pxl.frame_durations(S)].
 ```
 
-#### AC-ASE-982.2 — Lossy fidelity
+#### AC-PXL-982.2 — Lossy fidelity
 
 - **Criterion:** For 200 generated sprites exported as `Lossy` at quality 100, the peak signal-to-noise ratio of the decoded RGB over the pixels with alpha above 0 against the composite is at least 40 dB, and the decoded alpha equals the composite alpha on every pixel. Zero images below the threshold or with an alpha difference.
 - **Verification:** golden-image
@@ -310,29 +310,29 @@ expect := [webp.pixels_equal_except_rgb_at_alpha_0(fmt.roundtrip(WebP(), S), ase
 kind := golden_image.
 given := [generated(200, sprites(colour_mode_any())), webp_type(Lossy()), quality(100)].
 do := [fmt.export(WebP(), S)].
-golden := ase.flattened(S).
+golden := pxl.flattened(S).
 tolerance := psnr_db_at_least(40.0).
-expect := [image.psnr_db_opaque_rgb(fmt.decoded_pixels(WebP(), S), ase.flattened(S)) >= 40.0, image.alpha_equal(fmt.decoded_pixels(WebP(), S), ase.flattened(S))].
+expect := [image.psnr_db_opaque_rgb(fmt.decoded_pixels(WebP(), S), pxl.flattened(S)) >= 40.0, image.alpha_equal(fmt.decoded_pixels(WebP(), S), pxl.flattened(S))].
 ```
 
-#### AC-ASE-982.3 — Container
+#### AC-PXL-982.3 — Container
 
 - **Criterion:** For 500 generated exports, one selected frame gives a file with no `ANIM` and no `ANMF`; `n > 1` frames give `ANIM` with loop count 0 when `webp.loop_forever` is true and 1 when false, and `n` `ANMF` chunks whose durations equal the frame durations in order of direction; a canvas side of 16,384 returns `err:sprite.export_size_limit`, and 16,383 succeeds. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(E, ase_webp_export_case,
+statement := all(E, pxl_webp_export_case,
         (holds(frame_count(E) == 1) => holds(\+ webp.has_animation_chunks(fmt.export_bytes(WebP(), sprite(E)))))
         & (holds(frame_count(E) > 1)
            => (holds(webp.loop_count(fmt.export_bytes(WebP(), sprite(E))) == (loop_forever(E) -> 0 ; 1))
-               & holds(webp.anmf_durations(fmt.export_bytes(WebP(), sprite(E))) == ase.frame_durations_in_order(sprite(E)))))
+               & holds(webp.anmf_durations(fmt.export_bytes(WebP(), sprite(E))) == pxl.frame_durations_in_order(sprite(E)))))
         & holds(fmt.export_side_result(WebP(), 16384) == Err("sprite.export_size_limit"))
         & holds(fmt.succeeds_export_side(WebP(), 16383))).
 evidence := sampled(gen.WebpExport, 500).
 ```
 
-#### AC-ASE-982.4 — Options
+#### AC-PXL-982.4 — Options
 
 - **Criterion:** `webp.compression` 0 to 9 and `webp.quality` 0 to 100 succeed, and every value above returns `err:sprite.export_webp_range`; a non-default `compression` or `image_hint` with a type other than `Lossless`, or a non-default `quality` or `preset` with a type other than `Lossy`, returns `err:sprite.export_option_unsupported`. Zero exceptions over the full range of each value.
 - **Verification:** unit
@@ -344,30 +344,30 @@ statement := all(V, u8,
         & (holds(V > 9) => holds(fmt.export_webp_compression_result(V) == Err("sprite.export_webp_range")))
         & (holds(V =< 100) => holds(fmt.succeeds_export_webp_quality(V)))
         & (holds(V > 100) => holds(fmt.export_webp_quality_result(V) == Err("sprite.export_webp_range"))))
-    & all(T, ase_webp_option_mismatch_case,
+    & all(T, pxl_webp_option_mismatch_case,
         holds(fmt.export(WebP(), sprite(T), options(T)) == Err("sprite.export_option_unsupported"))).
 evidence := [exhaustive, sampled(gen.WebpOptionMismatch, 500)].
 ```
 
-#### AC-ASE-982.5 — Lossy determinism
+#### AC-PXL-982.5 — Lossy determinism
 
 - **Criterion:** For 200 generated exports as `Lossy`, the bytes written on the native target and on the wasm32 target are equal, and two exports of the same sprite with the same options are equal; the bytes of the frame depend on no option other than `quality` and `preset`. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(E, ase_webp_export_case,
+statement := all(E, pxl_webp_export_case,
         holds(fmt.export_bytes_on(Native(), WebP(), sprite(E), options(E)) == fmt.export_bytes_on(Wasm32(), WebP(), sprite(E), options(E)))
         & holds(fmt.export_bytes(WebP(), sprite(E)) == fmt.export_bytes(WebP(), sprite(E)))).
 evidence := sampled(gen.WebpExport, 200).
 ```
 
-### REQ-ASE-983 — CSS export
+### REQ-PXL-983 — CSS export
 
 - **Statement:** CSS export writes the text of §4 exactly, with the options of §4, and CSS import is refused.
 - **Priority:** must
 
-#### AC-ASE-983.1 — Text
+#### AC-PXL-983.1 — Text
 
 - **Criterion:** For 200 generated sprites over the three colour modes with pixel alpha 0 or 255 only, at `pixel_scale` 1, 2 and 10, with and without variables, the export bytes equal the text of §4 and equal the CSS written by pixel editor 1.3.18 for the same sprite and options. Zero differing bytes.
 - **Verification:** golden-image
@@ -382,7 +382,7 @@ tolerance := exact.
 expect := [fmt.export_bytes(Css(), S) == css.pixel-editor_reference_text(S), fmt.export_bytes(Css(), S) == css.reference_text(S)].
 ```
 
-#### AC-ASE-983.2 — Translucent colours
+#### AC-PXL-983.2 — Translucent colours
 
 - **Criterion:** For every alpha 1 to 254, the text of `A` has exactly six decimal digits and is within `2.6e-4` of `a / 255` in the sense that `round_half_even(A * 255)` returns `a`; alpha 255 gives `#RRGGBB`. Zero exceptions.
 - **Verification:** exhaustive
@@ -396,14 +396,14 @@ statement := all(A, u8,
 evidence := exhaustive.
 ```
 
-#### AC-ASE-983.3 — HTML file and import
+#### AC-PXL-983.3 — HTML file and import
 
 - **Criterion:** With `css_generate_html` true the export has two outputs, the second named `{css name}.html` with the content of §4 and the name escaped as stated, for 200 generated names containing `&`, `<`, `>` and `"`; with it false there is one output. An import of CSS returns `err:sprite.format_unsupported`. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(N, ase_css_name_case,
+statement := all(N, pxl_css_name_case,
         holds(css.outputs(N, true) == [css.name(N), str.concat(css.name(N), ".html")])
         & holds(css.html_text(N) == str.concat("<html><head><link rel=\"stylesheet\" media=\"all\" href=\"", str.concat(css.escaped_name(N), "\"></head><body><div class=\"pixel-art\"></div></body></html>")))
         & holds(array.len(css.outputs(N, false)) == 1)
@@ -411,12 +411,12 @@ statement := all(N, ase_css_name_case,
 evidence := sampled(gen.CssName, 200).
 ```
 
-### REQ-ASE-984 — FLI and FLC export
+### REQ-PXL-984 — FLI and FLC export
 
 - **Statement:** FLI and FLC export writes the FLC file of §5 for an Indexed sprite, with the speed and frame repetition of §5, and refuses other sprites.
 - **Priority:** must
 
-#### AC-ASE-984.1 — Decoded frames
+#### AC-PXL-984.1 — Decoded frames
 
 - **Criterion:** For 500 Indexed sprites with 1 to 64 frames, import(export(s)) has, for every written frame, the composite colours of the sprite frame, in order, each frame repeated `max(1, d div P)` times. Zero differing pixels.
 - **Verification:** round-trip
@@ -427,17 +427,17 @@ kind := round_trip.
 given := [generated(500, sprites(colour_mode(Indexed()), palette_entries(1, 256), frame_count(1, 64)))].
 forward := [fmt.export(Flc(), S)].
 backward := [fmt.roundtrip(Flc(), S)].
-expect := [ase.flat_frames(fmt.roundtrip(Flc(), S)) == flc.expanded_frames(S), fmt.export_bytes(Fli(), S) == fmt.export_bytes(Flc(), S)].
+expect := [pxl.flat_frames(fmt.roundtrip(Flc(), S)) == flc.expanded_frames(S), fmt.export_bytes(Fli(), S) == fmt.export_bytes(Flc(), S)].
 ```
 
-#### AC-ASE-984.2 — Header and speed
+#### AC-PXL-984.2 — Header and speed
 
 - **Criterion:** For 1,000 generated duration lists of 1 to 64 durations of 1 to 65,535 ms, the header speed is the common duration when all are equal and otherwise the greatest of 1000, 100, 10 and 1 that is at most the shortest duration; the header frame count is the sum of `max(1, d div P)`; the magic is `0xAF12`; the file holds one more frame record than the header counts; `FlcDurationQuantised` is recorded for exactly the frames with `d` not a multiple of `P`. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(L, ase_flc_duration_case,
+statement := all(L, pxl_flc_duration_case,
         holds(flc.header_speed(fmt.export_bytes(Flc(), sprite(L))) == flc.speed_rule(durations(L)))
         & holds(flc.header_frames(fmt.export_bytes(Flc(), sprite(L))) == flc.copy_total(durations(L)))
         & holds(flc.magic(fmt.export_bytes(Flc(), sprite(L))) == 44818)
@@ -446,7 +446,7 @@ statement := all(L, ase_flc_duration_case,
 evidence := sampled(gen.FlcDurations, 1000).
 ```
 
-#### AC-ASE-984.3 — Refusals
+#### AC-PXL-984.3 — Refusals
 
 - **Criterion:** For 500 RGBA and Grayscale sprites the export returns `err:sprite.export_colour_mode_unsupported`; an Indexed sprite with 257 palette entries returns `err:sprite.export_palette_size`; a width or height of 65,536 and a copy total of 65,536 return `err:sprite.export_size_limit`. Zero successes.
 - **Verification:** unit
@@ -456,49 +456,49 @@ evidence := sampled(gen.FlcDurations, 1000).
 statement := all(S, sprite,
         holds(colour_mode(S) == Rgba() or colour_mode(S) == Grayscale())
         => holds(fmt.export(Flc(), S) == Err("sprite.export_colour_mode_unsupported")))
-    & holds(fmt.export(Flc(), ase.indexed_sprite_with_palette(257)) == Err("sprite.export_palette_size")
-            and fmt.export(Flc(), ase.indexed_sprite_of_size(65536, 1)) == Err("sprite.export_size_limit")
-            and fmt.export(Flc(), ase.indexed_sprite_with_copy_total(65536)) == Err("sprite.export_size_limit")).
+    & holds(fmt.export(Flc(), pxl.indexed_sprite_with_palette(257)) == Err("sprite.export_palette_size")
+            and fmt.export(Flc(), pxl.indexed_sprite_of_size(65536, 1)) == Err("sprite.export_size_limit")
+            and fmt.export(Flc(), pxl.indexed_sprite_with_copy_total(65536)) == Err("sprite.export_size_limit")).
 evidence := [sampled(gen.RgbaOrGrayscaleSprite, 500), concrete].
 ```
 
-### REQ-ASE-985 — SVG options
+### REQ-PXL-985 — SVG options
 
 - **Statement:** SVG export merges equal pixels into rectangles by the rule of §6 and honours `pixel_scale`; SVG import is refused because pixel editor has none.
 - **Priority:** must
 
-#### AC-ASE-985.1 — Scale and merge
+#### AC-PXL-985.1 — Scale and merge
 
-- **Criterion:** For 500 generated sprites at `pixel_scale` 1 to 8, reading the rectangles back with the rect reader of `other-formats.md` AC-ASE-646.2 (coordinates divided by the scale) gives the flattened composite, the rectangle list equals the greedy rule of §6 applied to the composite, and `width`, `height` and `viewBox` are the canvas size times the scale. Zero differences.
+- **Criterion:** For 500 generated sprites at `pixel_scale` 1 to 8, reading the rectangles back with the rect reader of `other-formats.md` AC-PXL-646.2 (coordinates divided by the scale) gives the flattened composite, the rectangle list equals the greedy rule of §6 applied to the composite, and `width`, `height` and `viewBox` are the canvas size times the scale. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(S, ase_svg_scale_case,
-        holds(svg.rect_reader_scaled(fmt.export_bytes(Svg(), sprite(S)), scale(S)) == ase.flattened(sprite(S)))
-        & holds(svg.rect_list(fmt.export_bytes(Svg(), sprite(S)), scale(S)) == svg.greedy_rects(ase.flattened(sprite(S))))
+statement := all(S, pxl_svg_scale_case,
+        holds(svg.rect_reader_scaled(fmt.export_bytes(Svg(), sprite(S)), scale(S)) == pxl.flattened(sprite(S)))
+        & holds(svg.rect_list(fmt.export_bytes(Svg(), sprite(S)), scale(S)) == svg.greedy_rects(pxl.flattened(sprite(S))))
         & holds(svg.document_size(fmt.export_bytes(Svg(), sprite(S))) == svg.scaled_canvas(sprite(S), scale(S)))).
 evidence := sampled(gen.SvgScale, 500).
 ```
 
-#### AC-ASE-985.2 — Import refusal
+#### AC-PXL-985.2 — Import refusal
 
 - **Criterion:** An import of `Svg` returns `err:sprite.format_unsupported` for 100 generated files. Zero successes.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(R, ase_import_request_case,
+statement := all(R, pxl_import_request_case,
         holds(cmd:sprite.import(sprite_import_request(Svg(), source(R), project(R), options(R)), state(R)) == Err("sprite.format_unsupported"))).
 evidence := sampled(gen.ImportRequestOfFormat, 100).
 ```
 
-### REQ-ASE-986 — Export for Twitter
+### REQ-PXL-986 — Export for Twitter
 
 - **Statement:** With `for_twitter`, GIF delays and the last PNG pixel follow §7, other outputs refuse the option, and the dialog hint follows §7.
 - **Priority:** must
 
-#### AC-ASE-986.1 — GIF delays
+#### AC-PXL-986.1 — GIF delays
 
 - **Criterion:** For every delay 1 to 6,553 centiseconds as `cs` of §5.3 and for animations of 1 to 20 frames, every written delay is `max(2, cs)` except the last frame, which is `max(2, cs div 4)`. Zero differences.
 - **Verification:** exhaustive
@@ -512,14 +512,14 @@ statement := all(C, u16,
 evidence := exhaustive.
 ```
 
-#### AC-ASE-986.2 — PNG pixel
+#### AC-PXL-986.2 — PNG pixel
 
 - **Criterion:** For 500 generated images, the exported PNG has an alpha channel; when every pixel has alpha 255 the bottom-right pixel has alpha 254 and every other pixel is unchanged; when some pixel has alpha below 255 no pixel changes; an Indexed sprite is encoded as `Rgba8`. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(I, ase_twitter_png_case,
+statement := all(I, pxl_twitter_png_case,
         holds(png.has_alpha(png.twitter_image(image(I))))
         & (holds(png.all_opaque(image(I)))
            => (holds(png.alpha_at(png.twitter_image(image(I)), png.last_x(image(I)), png.last_y(image(I))) == 254)
@@ -528,7 +528,7 @@ statement := all(I, ase_twitter_png_case,
 evidence := sampled(gen.TwitterPngCase, 500).
 ```
 
-#### AC-ASE-986.3 — Refusal and size hint
+#### AC-PXL-986.3 — Refusal and size hint
 
 - **Criterion:** For each output format other than `Png` and `Gif`, `for_twitter` true returns `err:sprite.export_option_unsupported`. For every canvas width and height 1 to 300 the hint factor `f` is the least integer in 1 to 10 with both sides times `f` at least 240 (10 when none), the button shows exactly when the scale is below `f`, and pressing it sets the scale to `f`. Zero differences.
 - **Verification:** exhaustive
@@ -538,24 +538,24 @@ evidence := sampled(gen.TwitterPngCase, 500).
 statement := all(F, format_id,
         holds(F \== Png() and F \== Gif() and fmt.table_says_yes(F, OpExport()))
         => holds(fmt.export_with_for_twitter(F) == Err("sprite.export_option_unsupported")))
-    & all(D, ase_canvas_size_case,
+    & all(D, pxl_canvas_size_case,
         holds(export_dialog.twitter_factor(width(D), height(D)) == export_dialog.twitter_factor_rule(width(D), height(D)))).
 evidence := [exhaustive, exhaustive].
 ```
 
-### REQ-ASE-989 — Options of the added formats
+### REQ-PXL-989 — Options of the added formats
 
 - **Statement:** `pixel_scale`, `css_gutter` and the fields of `WebpOptions` are validated as `formats/types.md` §2 states, and an option that an output does not honour with a non-default value is `err:sprite.export_option_unsupported`.
 - **Priority:** must
 
-#### AC-ASE-989.1 — Ranges and honour rule
+#### AC-PXL-989.1 — Ranges and honour rule
 
 - **Criterion:** `pixel_scale` 1 to 10,000 succeeds for `Svg` and `Css` and 0 or above 10,000 returns `err:sprite.export_pixel_scale_range`; `css_gutter` 0 to 10,000 succeeds and above returns the same code; each of `pixel_scale`, `css_gutter`, `css_with_variables`, `css_generate_html`, `webp` and `for_twitter` at a non-default value for an output that does not honour it returns `err:sprite.export_option_unsupported` with detail `option` and `format`. Zero exceptions over every pair of option and format.
 - **Verification:** exhaustive
 - **Class:** exact
 
 ```formal
-statement := all(O, ase_added_option, all(F, format_id,
+statement := all(O, pxl_added_option, all(F, format_id,
         holds(fmt.table_says_yes(F, OpExport()) and \+ fmt.honours_added_option(F, O))
         => holds(fmt.export_with_added_option(F, O) == Err("sprite.export_option_unsupported"))))
     & all(V, u32,
@@ -564,12 +564,12 @@ statement := all(O, ase_added_option, all(F, format_id,
 evidence := [exhaustive, sampled(gen.PixelScaleValue, 1000)].
 ```
 
-### REQ-ASE-990 — Export dialog fields
+### REQ-PXL-990 — Export dialog fields
 
 - **Statement:** The export dialog of `cmd:sprite.export_file` shows the option fields of §10 for the chosen format, enables the Export for Twitter box only for `Png` and `Gif`, and remembers the options of each format for the session.
 - **Priority:** should
 
-#### AC-ASE-990.1 — Fields by format
+#### AC-PXL-990.1 — Fields by format
 
 - **Criterion:** For each of the 14 format ids the dialog shows exactly the option rows of §10 for that format and no other format option. Zero mismatches.
 - **Verification:** ui-interaction
@@ -584,7 +584,7 @@ expect := [shown_option_rows(F) == export_dialog.rows_of_format(F), twitter_box_
 
 ## 10. Export dialog fields
 
-The dialog is the surface of `cmd:sprite.export_file` (`ase-chunks.md` §8.3). Fields common to every raster format are those of `png-gif.md` §6. Fields added per format:
+The dialog is the surface of `cmd:sprite.export_file` (`pxl-chunks.md` §8.3). Fields common to every raster format are those of `png-gif.md` §6. Fields added per format:
 
 | Format | Option rows |
 |---|---|
@@ -594,55 +594,55 @@ The dialog is the surface of `cmd:sprite.export_file` (`ase-chunks.md` §8.3). F
 | `WebP` | Type (Simple, Lossless, Lossy), Loop, Compression and Image hint (Lossless), Quality and Preset (Lossy) |
 | `Svg` | Pixel scale |
 | `Css` | Pixel scale, Gutter, Use variables, Generate HTML file |
-| `Qoi`, `Bmp`, `Tga`, `Ico`, `Pcx`, `Fli`, `Flc`, `Ase` | none |
+| `Qoi`, `Bmp`, `Tga`, `Ico`, `Pcx`, `Fli`, `Flc`, `Pxl` | none |
 
 The values chosen are kept for the session per format (the remembered export options of `SessionState`, `formats/_interfaces.md`) and are not stored in a project or a preference file.
 
 ## 11. Testing
 
-### TEST-ASE-980 — Verification of the QOI criteria
+### TEST-PXL-980 — Verification of the QOI criteria
 
-- **Verifies:** AC-ASE-980.1, AC-ASE-980.2, AC-ASE-980.3, AC-ASE-980.4
+- **Verifies:** AC-PXL-980.1, AC-PXL-980.2, AC-PXL-980.3, AC-PXL-980.4
 - **Method:** reference decoder and encoder of the QOI specification; round-trip property; mutation unit tests.
 
-### TEST-ASE-981 — Verification of the WebP import criteria
+### TEST-PXL-981 — Verification of the WebP import criteria
 
-- **Verifies:** AC-ASE-981.1, AC-ASE-981.2, AC-ASE-981.3
+- **Verifies:** AC-PXL-981.1, AC-PXL-981.2, AC-PXL-981.3
 - **Method:** reference animation decoder comparison; duration unit tests; mutation tests.
 
-### TEST-ASE-982 — Verification of the WebP export criteria
+### TEST-PXL-982 — Verification of the WebP export criteria
 
-- **Verifies:** AC-ASE-982.1, AC-ASE-982.2, AC-ASE-982.3, AC-ASE-982.4, AC-ASE-982.5
+- **Verifies:** AC-PXL-982.1, AC-PXL-982.2, AC-PXL-982.3, AC-PXL-982.4, AC-PXL-982.5
 - **Method:** lossless round trip, PSNR comparison, container parse, range unit tests.
 
-### TEST-ASE-983 — Verification of the CSS criteria
+### TEST-PXL-983 — Verification of the CSS criteria
 
-- **Verifies:** AC-ASE-983.1, AC-ASE-983.2, AC-ASE-983.3
+- **Verifies:** AC-PXL-983.1, AC-PXL-983.2, AC-PXL-983.3
 - **Method:** byte comparison with the reference product and the in-repo reference text; exhaustive alpha loop; name unit test.
 
-### TEST-ASE-984 — Verification of the FLI and FLC export criteria
+### TEST-PXL-984 — Verification of the FLI and FLC export criteria
 
-- **Verifies:** AC-ASE-984.1, AC-ASE-984.2, AC-ASE-984.3
+- **Verifies:** AC-PXL-984.1, AC-PXL-984.2, AC-PXL-984.3
 - **Method:** round trip through the importer of `other-formats.md` §5; header unit tests; refusal tests.
 
-### TEST-ASE-985 — Verification of the SVG option criteria
+### TEST-PXL-985 — Verification of the SVG option criteria
 
-- **Verifies:** AC-ASE-985.1, AC-ASE-985.2
+- **Verifies:** AC-PXL-985.1, AC-PXL-985.2
 - **Method:** rect reader and greedy reference; refusal test.
 
-### TEST-ASE-986 — Verification of the Export for Twitter criteria
+### TEST-PXL-986 — Verification of the Export for Twitter criteria
 
-- **Verifies:** AC-ASE-986.1, AC-ASE-986.2, AC-ASE-986.3
+- **Verifies:** AC-PXL-986.1, AC-PXL-986.2, AC-PXL-986.3
 - **Method:** exhaustive delay loop; PNG pixel unit tests; dialog factor loop.
 
-### TEST-ASE-989 — Verification of AC-ASE-989.1
+### TEST-PXL-989 — Verification of AC-PXL-989.1
 
-- **Verifies:** AC-ASE-989.1
+- **Verifies:** AC-PXL-989.1
 - **Method:** exhaustive option and format matrix; range unit tests.
 
-### TEST-ASE-990 — Verification of AC-ASE-990.1
+### TEST-PXL-990 — Verification of AC-PXL-990.1
 
-- **Verifies:** AC-ASE-990.1
+- **Verifies:** AC-PXL-990.1
 - **Method:** dialog interaction test over the 14 formats.
 
 ## 12. References
@@ -659,126 +659,126 @@ The values chosen are kept for the session per format (the remembered export opt
 ## Names of the strata of the criteria
 
 ```noema formats.modern_strata
-def ase.added_option_name :: ase_added_option -> str.
-ase.added_option_name(O) := case(O, [ OptPixelScale() => "pixel_scale", OptCssGutter() => "css_gutter", OptCssWithVariables() => "css_with_variables", OptCssGenerateHtml() => "css_generate_html", OptWebp() => "webp", OptForTwitter() => "for_twitter" ]).
+def pxl.added_option_name :: pxl_added_option -> str.
+pxl.added_option_name(O) := case(O, [ OptPixelScale() => "pixel_scale", OptCssGutter() => "css_gutter", OptCssWithVariables() => "css_with_variables", OptCssGenerateHtml() => "css_generate_html", OptWebp() => "webp", OptForTwitter() => "for_twitter" ]).
 ```
 
 ## Generated cases of the criteria
 
-### type:AseQoiFileCase
+### type:PxlQoiFileCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A QOI file (AC-ASE-980.1).
-pub struct AseQoiFileCase { pub bytes: Vec<u8> }
+/// A QOI file (AC-PXL-980.1).
+pub struct PxlQoiFileCase { pub bytes: Vec<u8> }
 ```
 
-### type:AseQoiRefusalCase
+### type:PxlQoiRefusalCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A mutated QOI file (AC-ASE-980.4).
-pub struct AseQoiRefusalCase { pub bytes: Vec<u8> }
+/// A mutated QOI file (AC-PXL-980.4).
+pub struct PxlQoiRefusalCase { pub bytes: Vec<u8> }
 ```
 
-### type:AseWebpFileCase
+### type:PxlWebpFileCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A WebP file (AC-ASE-981.3).
-pub struct AseWebpFileCase { pub bytes: Vec<u8> }
+/// A WebP file (AC-PXL-981.3).
+pub struct PxlWebpFileCase { pub bytes: Vec<u8> }
 ```
 
-### type:AseWebpRefusalCase
+### type:PxlWebpRefusalCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A mutated WebP file (AC-ASE-981.3).
-pub struct AseWebpRefusalCase { pub bytes: Vec<u8> }
+/// A mutated WebP file (AC-PXL-981.3).
+pub struct PxlWebpRefusalCase { pub bytes: Vec<u8> }
 ```
 
-### type:AseWebpAnimationCase
+### type:PxlWebpAnimationCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An animated WebP file with its frame durations (AC-ASE-981.2).
-pub struct AseWebpAnimationCase { pub bytes: Vec<u8>, pub durations: Vec<u32> }
+/// An animated WebP file with its frame durations (AC-PXL-981.2).
+pub struct PxlWebpAnimationCase { pub bytes: Vec<u8>, pub durations: Vec<u32> }
 ```
 
-### type:AseWebpExportCase
+### type:PxlWebpExportCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A sprite, its frame count and the loop flag of a WebP export (AC-ASE-982.3).
-pub struct AseWebpExportCase { pub sprite: Id<Sprite>, pub frame_count: u32, pub loop_forever: bool }
+/// A sprite, its frame count and the loop flag of a WebP export (AC-PXL-982.3).
+pub struct PxlWebpExportCase { pub sprite: Id<Sprite>, pub frame_count: u32, pub loop_forever: bool }
 ```
 
-### type:AseWebpOptionMismatchCase
+### type:PxlWebpOptionMismatchCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A WebP export whose options include a field the chosen type does not use (AC-ASE-982.4).
-pub struct AseWebpOptionMismatchCase { pub sprite: Id<Sprite>, pub options: ExportOptions }
+/// A WebP export whose options include a field the chosen type does not use (AC-PXL-982.4).
+pub struct PxlWebpOptionMismatchCase { pub sprite: Id<Sprite>, pub options: ExportOptions }
 ```
 
-### type:AseCssNameCase
+### type:PxlCssNameCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A CSS output file name (AC-ASE-983.3).
-pub struct AseCssNameCase { pub name: String, pub bytes: Vec<u8> }
+/// A CSS output file name (AC-PXL-983.3).
+pub struct PxlCssNameCase { pub name: String, pub bytes: Vec<u8> }
 ```
 
-### type:AseFlcDurationCase
+### type:PxlFlcDurationCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An Indexed sprite and its frame durations in milliseconds (AC-ASE-984.2).
-pub struct AseFlcDurationCase { pub sprite: Id<Sprite>, pub durations: Vec<u32> }
+/// An Indexed sprite and its frame durations in milliseconds (AC-PXL-984.2).
+pub struct PxlFlcDurationCase { pub sprite: Id<Sprite>, pub durations: Vec<u32> }
 ```
 
-### type:AseSvgScaleCase
+### type:PxlSvgScaleCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A sprite and a pixel scale (AC-ASE-985.1).
-pub struct AseSvgScaleCase { pub sprite: Id<Sprite>, pub scale: u32 }
+/// A sprite and a pixel scale (AC-PXL-985.1).
+pub struct PxlSvgScaleCase { pub sprite: Id<Sprite>, pub scale: u32 }
 ```
 
-### type:AseTwitterPngCase
+### type:PxlTwitterPngCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An image given to the PNG encoder under Export for Twitter (AC-ASE-986.2).
-pub struct AseTwitterPngCase { pub image: PngImage }
+/// An image given to the PNG encoder under Export for Twitter (AC-PXL-986.2).
+pub struct PxlTwitterPngCase { pub image: PngImage }
 ```
 
-### type:AseCanvasSizeCase
+### type:PxlCanvasSizeCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A canvas size (AC-ASE-986.3).
-pub struct AseCanvasSizeCase { pub width: u32, pub height: u32 }
+/// A canvas size (AC-PXL-986.3).
+pub struct PxlCanvasSizeCase { pub width: u32, pub height: u32 }
 ```
 
-### type:AseAddedOption
+### type:PxlAddedOption
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The export options added by this file (AC-ASE-989.1).
+/// The export options added by this file (AC-PXL-989.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AseAddedOption { OptPixelScale, OptCssGutter, OptCssWithVariables, OptCssGenerateHtml, OptWebp, OptForTwitter }
+pub enum PxlAddedOption { OptPixelScale, OptCssGutter, OptCssWithVariables, OptCssGenerateHtml, OptWebp, OptForTwitter }
 ```

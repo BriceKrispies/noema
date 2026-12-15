@@ -2,7 +2,7 @@
 
 ### cmd:cel.create — Command
 
-- **Satisfies:** REQ-ASE-001
+- **Satisfies:** REQ-PXL-001
 - **Payload:** none
 - **Result:** none
 - **Errors:** err:cel.not_found

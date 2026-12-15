@@ -48,7 +48,7 @@ already written as a functional core); a second, different application proves th
 Same rule for all six examples: one per line or binding of the assembly listing (each seed instance, each
 requirement or hook binding, each reaction or event binding, each layout, menu, rights, persistence-map, host-mapping
 or settings-override line, each claim); plus each definition the agent writes outside any seed; plus each evidence
-object supplied for this combination. Domain seeds (`eid.sprite`, `ase.sprite`, `txt.buffer`, `data.table`,
+object supplied for this combination. Domain seeds (`eid.sprite`, `pxl.sprite`, `txt.buffer`, `data.table`,
 `tab.grid`, codecs) are application code and are not counted. Parameters written inside a seed line are part of that
 line. Parts a proposal names but does not show (A's `eid.selected_palette`, C's join and split) are counted.
 
@@ -247,7 +247,7 @@ C's open relations are one more kind of provided structure (a contribution with 
 only the place where B's combination checker runs. Nothing from C requires its store model.
 
 **The examples under the hybrid.** Eidovra slice: B's assembly plus an active-sprite context binding, a document
-seed, and `ase.sprite` contributing to `ras.palette`'s `uses`; `PaletteHost` gains no usage operation. Second app:
+seed, and `pxl.sprite` contributing to `ras.palette`'s `uses`; `PaletteHost` gains no usage operation. Second app:
 Tabula (B and C), whose `data.table` provides `PaletteHost` for category sets and contributes to `uses`, so the
 palette is reused on a second, unrelated host at the same content id.
 
@@ -276,7 +276,7 @@ the name and the manifest form fix object ids.
 6. **Chassis service seeds**: permissions, diagnostics, settings, jobs and timers (wake as an open relation by
    `min`), history (one undoable product, `undo` attribute), persistence (slot records, `DataVal` codec). Depends on
    item 5.
-7. **Capability seeds of the slice**: `ase.sprite` (slot, `sprite.create`, provides `PaletteHost` with an error
+7. **Capability seeds of the slice**: `pxl.sprite` (slot, `sprite.create`, provides `PaletteHost` with an error
    parameter, contributes to `uses`) and `ras.palette-commands` over `PaletteHost` and `uses`; a document seed with the
    `document` payload field (J9) and an active-sprite context. Depends on items 1, 5 and 6.
 8. **Eidovra codec seed** for the fixed stored forms (S5 sprite object, postcard, BLAKE3) with per-type evidence.

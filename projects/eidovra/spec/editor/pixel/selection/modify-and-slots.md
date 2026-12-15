@@ -1,6 +1,6 @@
 # Modify selection and saved selection slots
 
-Owner: ASE (Part B). Commands: `cmd:mask.modify` (`commands.md` §5), `cmd:mask.save`, `cmd:mask.load` and
+Owner: PXL (Part B). Commands: `cmd:mask.modify` (`commands.md` §5), `cmd:mask.save`, `cmd:mask.load` and
 `cmd:mask.delete_saved` (`commands.md` §6). State: `MaskState.saved` (`state.md` §2). Decision records: ADR-0474
 (saved slots), ADR-0475 (morphology).
 
@@ -17,7 +17,7 @@ and recorded as ADR-0474 and ADR-0475.
 
 ### type:ModifyKind
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum ModifyKind {
@@ -71,7 +71,7 @@ rule 1), one history entry.
 ### 3.1 Slot model
 
 `MaskState.saved` is an ordered map from `SavedMaskSlot` (0 to 15) to a non-empty `RasterMask` (`state.md` §2).
-A sprite has at most 16 slots (INV-ASE-200).
+A sprite has at most 16 slots (INV-PXL-200).
 
 - `save(slot)`: `saved[slot] := current`. If `current` is `None`, the slot is removed (ADR-0474). Saving over an
   occupied slot replaces it.
@@ -95,22 +95,22 @@ to make it the clip.
 
 ## 4. Requirements mapping
 
-- REQ-ASE-208 (modify): AC-ASE-208.1 is the property comparison with the reference morphology of §2.2, over 1,000
+- REQ-PXL-208 (modify): AC-PXL-208.1 is the property comparison with the reference morphology of §2.2, over 1,000
   seeded random masks and amounts 1 to 64.
-- REQ-ASE-210 (saved slots): AC-ASE-210.1 is the round trip; AC-ASE-200.1 covers undo of slot changes.
+- REQ-PXL-210 (saved slots): AC-PXL-210.1 is the round trip; AC-PXL-200.1 covers undo of slot changes.
 
 ## 5. Testing requirements
 
-### TEST-ASE-208 — Verification of AC-ASE-208.1
+### TEST-PXL-208 — Verification of AC-PXL-208.1
 
-- **Verifies:** AC-ASE-208.1
+- **Verifies:** AC-PXL-208.1
 - **Method:** property comparison of the separable implementation with the direct definition of §2.2: all masks of a
   4 × 4 canvas for amounts 1 to 2 (every one of the 65,536 masks, exhaustive over the enumerated domain), and seeded random
-  masks of up to 512 × 512 for amounts 1 to 64 (the AC-ASE-208.1 sample).
+  masks of up to 512 × 512 for amounts 1 to 64 (the AC-PXL-208.1 sample).
 
-### TEST-ASE-209 — Verification of the canvas-boundary rule
+### TEST-PXL-209 — Verification of the canvas-boundary rule
 
-- **Verifies:** AC-ASE-208.1
+- **Verifies:** AC-PXL-208.1
 - **Method:** a fixed 8 × 8 canvas with a full-canvas mask: `Contract(1)` leaves a 6 × 6 block, `Expand(1)` leaves the
   full canvas, `Border(1)` leaves the outermost ring of 28 pixels. Expected values are written in the test, not computed
   by the implementation.

@@ -117,7 +117,7 @@ pub fn cursor_point(raster: (i32, i32), v: &ViewportState) -> (f64, f64);  // (C
 
 ## 6. Keyboard reach guarantee
 
-- Every registered command is reachable without a pointer through the command palette, `cmd:ui.palette_open` (chord of `editor/pixel-editor/shortcuts/index.md`
+- Every registered command is reachable without a pointer through the command palette, `cmd:ui.palette_open` (chord of `editor/pixel/shortcuts/index.md`
   §5.3), which the shell opens in every workspace and from every focus region except an open text field. A command the palette lists is run by typing its name and pressing Enter
   (AC-UI-600.1).
 - Every drawing or manipulation that a pointer performs on the canvas is performed with the canvas cursor of §3 and the Enter model of §4.1

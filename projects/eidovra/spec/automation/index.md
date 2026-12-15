@@ -33,14 +33,14 @@ the command semantics (owners), the MCP protocol (MCP), the UI.
 ## 4. Explicit non-responsibilities
 
 - No automation command of its own: the CLI and SDK add no operation outside the registry, except the mirrors of generic tools and the run controls (`mcp`, `watch`, `version`). Browser pairing is a native-app function of the `user` actor (mcp/hosting.md §8), not a CLI command.
-- No scripting engine of its own: the `script` subcommand runs `cmd:script.run` of ASE (ADR-1237, ADR-1244); the engine is the Lua 5.4 module in WebAssembly of `editor/pixel-editor/parity-gaps/scripting.md` §1.1, hosted in the application and the headless host.
+- No scripting engine of its own: the `script` subcommand runs `cmd:script.run` of PXL (ADR-1237, ADR-1244); the engine is the Lua 5.4 module in WebAssembly of `editor/pixel/classic-gaps/scripting.md` §1.1, hosted in the application and the headless host.
 - No GUI, no GPU use in headless mode.
 - No scheduling of recurring runs (external schedulers call the CLI).
 
 ## 5. Dependencies
 
 ARCH (envelopes, runtime, jobs), MCP (envelopes and result shapes, transports, pairing), PER (store, locks),
-DATA (identity, limits), REN (render), EXP (export), ASE and RAS (pixel editor option meanings), PHY (simulation),
+DATA (identity, limits), REN (render), EXP (export), PXL and RAS (pixel editor option meanings), PHY (simulation),
 PLAT (platform rules), SEC (capabilities), VER (tests). Full list in [_interfaces.md](_interfaces.md).
 
 ## 6. Data structures

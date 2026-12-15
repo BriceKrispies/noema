@@ -3,4 +3,4 @@ module eid.impl.
 def cmd:sprite.create :: arrow(int, [], int).
 cmd:sprite.create(W) := W.
 
-note cmd:sprite.create :: gate([TEST-ASE-401]).
+note cmd:sprite.create :: gate([TEST-PXL-401]).

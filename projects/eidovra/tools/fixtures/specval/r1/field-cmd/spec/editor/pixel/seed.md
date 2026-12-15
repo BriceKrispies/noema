@@ -2,7 +2,7 @@
 
 ### qry:layer.peek — Query
 
-- **Satisfies:** REQ-ASE-001, `cmd:`
+- **Satisfies:** REQ-PXL-001, `cmd:`
 - **Parameters:** none
 - **Result:** type:LayerId
 - **Errors:** none

@@ -269,7 +269,7 @@ A modal dialog of the shell (`common.md` §6 uses the shell's modal). Fields and
 | Target document | drop-down: the active document if it is a sprite document (default), any other sprite document of the project, or "New sprite document" | `document`. "New sprite document" sends `cmd:document.create` `{ project, name, kind: Sprite, description: "" }` as its own envelope first (`kind` as PER's `DocumentKind`), reads the new document id from its receipt, and then sends `cmd:sprite.create` as a second envelope (two history entries; the dialog says so) |
 | Name | text, 1 to 128 UTF-8 bytes | `name: SpriteName` |
 | Width, height | integers, 1 to 4 096 px, default 64 | `size: SpriteSize` |
-| Colour mode | RGBA, Grayscale, Indexed; default RGBA | `colour_mode: ColorMode`. For Indexed the sprite gets the default palette that ASE creates for new Indexed sprites; the dialog shows no palette field |
+| Colour mode | RGBA, Grayscale, Indexed; default RGBA | `colour_mode: ColorMode`. For Indexed the sprite gets the default palette that PXL creates for new Indexed sprites; the dialog shows no palette field |
 | Pixel ratio | 1:1 default, or the owner's list of ratios | `pixel_ratio: PixelRatio` |
 | Background | Transparent (default) or Background colour with a colour swatch | `background: None` for Transparent; `Some(rgba)` for a colour (replaces the earlier "Background layer" choice, which has no `SpriteCreate` field; DEF-UI-R1-316) |
 

@@ -16,7 +16,7 @@ different key and misses. PERF fixes the granularity of the requests the owners 
 
 | `DerivedKind` (ARCH) | Request granularity | Owner |
 |---|---|---|
-| `Render` (canonical flatten of a tile) | One raster tile of 64 × 64 pixels at zoom 1, keyed by `FlattenedTileKey` (§2), flattened by the RAS `flatten` of `raster/compositing.md` section 7 over the tile rectangle | RAS, consumed by ASE and REN |
+| `Render` (canonical flatten of a tile) | One raster tile of 64 × 64 pixels at zoom 1, keyed by `FlattenedTileKey` (§2), flattened by the RAS `flatten` of `raster/compositing.md` section 7 over the tile rectangle | RAS, consumed by PXL and REN |
 | `Render` (canonical render of a view) | One stripe of 64 raster rows of the view (the stripe rule of [techniques-structural.md](techniques-structural.md) §3), which is one 64-row band of `rendering/rasterization.md` section 7 and one step boundary of the job (`rendering/pipeline.md` section 1) | REN |
 | `Generator` | One generator instance evaluation, and one sub-request per structurally independent subgraph where SYN splits it | SYN |
 | `Simulation` | One recorded run, keyed by its configuration hash and its input state hash | PHY |
@@ -156,7 +156,7 @@ Pure work whose bound is a named constant is not a job at all and may run inside
 | `TimelapseFrame` (ADR-1510) | One pixel composited for one pinned revision (ANI `paint-timelapse.md`) | RAS's composite counter | `WL-EXP-TIMELAPSE` |
 | `HashExternal` (ADR-1510) | One chunk of 64 KiB read and hashed (PER `external-changes.md` §3) | PER's chunk counter | `WL-EXP-HASH` |
 | `FlattenTiles` (ADR-1087; pending ARCH admission, DEF-ARCH-R11-891) | One composited pixel of one layer in one 64 × 64 tile of the canonical flatten (RAS `flatten`, `raster/compositing.md` section 7), keyed by `FlattenedTileKey` (§1) | RAS's composite counter | `WL-DAB-LRG`: 30 dabs, at most 25 tiles each; the counted total of each dab is recorded in its manifest |
-| `StrokeCommit` (ADR-1087; pending ARCH admission, DEF-ARCH-R11-891) | One stamped mask cell of one stroke point (ASE `stroke-model.md` sections 3 and 4) | ASE's stamp counter | `WL-STK-MAX`: 65 536 points; the counted total is recorded in the manifest and must not exceed the stroke bound of `stroke-model.md` section 6 |
+| `StrokeCommit` (ADR-1087; pending ARCH admission, DEF-ARCH-R11-891) | One stamped mask cell of one stroke point (PXL `stroke-model.md` sections 3 and 4) | PXL's stamp counter | `WL-STK-MAX`: 65 536 points; the counted total is recorded in the manifest and must not exceed the stroke bound of `stroke-model.md` section 6 |
 
 The `Geometry` variant is one `JobKind`; its four `GeometryJob` forms (`geometry/commands.md` §5) are counted as follows (ADR-1085). A step belongs to one phase and reports that phase's units.
 

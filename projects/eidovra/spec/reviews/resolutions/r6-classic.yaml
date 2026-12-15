@@ -1,0 +1,20 @@
+- id: DEF-PXL-R3-905
+  status: resolved
+  resolution_evidence: "editor/pixel/classic-gaps/session-help.md: AC-PXL-801.1 now states that absence at t + 900000 ms is checked after a Command::App(AppCommand::Tick { now }) with now >= t + 900000 (expiry runs only in the Tick handler, section 2.3 and persistence/closed-documents.md section 1 rule 3), and that a query without such a Tick still lists the record. REQ-PXL-800, AC-PXL-800.1 (dirty close only with confirmed, saved head restored, err:document.unsaved_changes without confirmed), REQ-PXL-801, REQ-PXL-802 (Open Recent order and limit) and cmd:sprite.reopen_closed are unchanged and agree with cmd:document.close of persistence/commands-project-document.md. The PER and ARCH sides stay with DEF-PER-R4-870 and DEF-ARCH-R4-870."
+  resolved_by: conv-r6-classic
+  reviewed_by: confirm-r6-classic
+- id: DEF-PXL-R3-908
+  status: resolved
+  resolution_evidence: "editor/pixel/classic-gaps/view.md: REQ-PXL-808 statement now names the chord's DragValueSetup (direction default Up, points_per_unit default 24, range 4 to 200) instead of fixing vertical movement and 24 points, matching section 2.2, ADR-1155 and AC-PXL-808.1. Keys 1 to 6 (REQ-PXL-807, AC-PXL-807.1) and the matrix row of traceability/pixel-editor.md are unchanged."
+  resolved_by: conv-r6-classic
+  reviewed_by: confirm-r6-classic
+- id: DEF-PXL-R5-450
+  status: resolved
+  resolution_evidence: "traceability/pixel-editor.md section 4.3: the two canvas size rows are merged into one row naming cmd:image.canvas_size and REQ-PXL-252, with cmd:sprite.resize_canvas and REQ-PXL-496 as the delegated step, Undo class Edit named Canvas Size (canvas-and-size.md section 2); the conflict note and the DEF-PXL-R3-912 mention in the closing paragraph are removed."
+  resolved_by: conv-r6-classic
+  reviewed_by: confirm-r6-classic
+- id: DEF-PXL-R5-437
+  status: resolved
+  resolution_evidence: "traceability/pixel-editor.md: former rows 129 and 130 merged into one row for cmd:image.canvas_size (REQ-PXL-252) delegating to cmd:sprite.resize_canvas (REQ-PXL-496); the conflict note is dropped."
+  resolved_by: conv-r6-classic
+  reviewed_by: confirm-r6-classic

@@ -76,7 +76,7 @@ Equality is on stored cel values (RGBA or index). The new base becomes `N` every
 
 **Frames.** A frame whose `frame_index` is no longer produced (the range shortened) keeps its cel and the link entry marked `orphaned`; it is deleted only by an explicit `cmd:generator.bake_unlink` with `delete_orphans = true`, a destructive command whose `confirm_lose` must equal the orphan count (`architecture/derived-content.md` 6.7). Frames added are baked fresh.
 
-**Tilesets.** The rule runs per tile image. A tile used by tile maps keeps its id; a tile whose generated content becomes identical to another tile is not merged automatically (tile ids are stable; merging is an explicit ASE tile operation).
+**Tilesets.** The rule runs per tile image. A tile used by tile maps keeps its id; a tile whose generated content becomes identical to another tile is not merged automatically (tile ids are stable; merging is an explicit PXL tile operation).
 
 **Unlinking.** `cmd:generator.bake_unlink` removes the link and its base objects; the pixels remain as plain raster. It is the only way a cel stops regenerating.
 

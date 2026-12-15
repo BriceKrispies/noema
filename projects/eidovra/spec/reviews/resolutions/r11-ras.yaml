@@ -1,15 +1,15 @@
 - id: DEF-RAS-R11-200
-  documents: [raster/palette.md, raster/_interfaces.md, editor/pixel-editor/parity/part-a.md, editor/pixel-editor/_interfaces.md]
+  documents: [raster/palette.md, raster/_interfaces.md, editor/pixel/classic/part-a.md, editor/pixel/_interfaces.md]
   description: >-
-    raster/palette.md section 8.4 says: "Cel buffers are read through `cel_buffers(sprite) -> Result<Vec<PixelBuffer>, AseError>` and written through `set_cel_buffers(sprite, buffers) -> Result<(), AseError>`." The write function returns only a unit value, so it can change state only in place or through hidden state. editor/pixel-editor/parity/part-a.md REQ-ASE-054 confirms this: both functions "act on the working state of the transition of the calling command". contracts.md section 2 rules 2 and 3 forbid in-place mutation of domain values, and contracts.md section 4 requires transition to return the new AppState. The brief section 2 prohibition list names "In-place domain state mutation" and "Hidden dependencies". A palette command built from palette.md section 8.4 therefore cannot be written as the pure transition the architecture requires. The read function cel_buffers(sprite) takes no project or state argument, so it also depends on hidden state.
+    raster/palette.md section 8.4 says: "Cel buffers are read through `cel_buffers(sprite) -> Result<Vec<PixelBuffer>, PxlError>` and written through `set_cel_buffers(sprite, buffers) -> Result<(), PxlError>`." The write function returns only a unit value, so it can change state only in place or through hidden state. editor/pixel/classic/part-a.md REQ-PXL-054 confirms this: both functions "act on the working state of the transition of the calling command". contracts.md section 2 rules 2 and 3 forbid in-place mutation of domain values, and contracts.md section 4 requires transition to return the new AppState. The brief section 2 prohibition list names "In-place domain state mutation" and "Hidden dependencies". A palette command built from palette.md section 8.4 therefore cannot be written as the pure transition the architecture requires. The read function cel_buffers(sprite) takes no project or state argument, so it also depends on hidden state.
   severity: critical
   subsystem: RAS
   required_resolution: >-
-    Replace the pair with pure state functions that take the state and return the new state, for example cel_buffers(sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite, buffers) -> Result<Sprite, AseError> (or a project-level equivalent), and state that the palette command threads the returned value through its single transition. Update raster/palette.md section 8.4, the Consumes row for ASE in raster/_interfaces.md, editor/pixel-editor/parity/part-a.md REQ-ASE-054 and the ASE row of editor/pixel-editor/_interfaces.md to the same signatures.
+    Replace the pair with pure state functions that take the state and return the new state, for example cel_buffers(sprite) -> Result<Vec<PixelBuffer>, PxlError> and set_cel_buffers(sprite, buffers) -> Result<Sprite, PxlError> (or a project-level equivalent), and state that the palette command threads the returned value through its single transition. Update raster/palette.md section 8.4, the Consumes row for PXL in raster/_interfaces.md, editor/pixel/classic/part-a.md REQ-PXL-054 and the PXL row of editor/pixel/_interfaces.md to the same signatures.
   raised_by: final-r11-ras
   status: resolved
   resolution_evidence: >-
-    raster/palette.md section 8.4 now gives cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, AseError>, both pure, and a five-step transaction in which each step takes the value the previous step returned; raster/_interfaces.md Consumes ASE row updated to the same signatures; decision recorded in spec/decisions/ADR-0364.md decision 1. The ASE side (editor/pixel-editor/parity/part-a.md REQ-ASE-054 and the ASE row of editor/pixel-editor/_interfaces.md) is outside this area and is raised as DEF-ASE-R11-750.
+    raster/palette.md section 8.4 now gives cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, PxlError> and set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, PxlError>, both pure, and a five-step transaction in which each step takes the value the previous step returned; raster/_interfaces.md Consumes PXL row updated to the same signatures; decision recorded in spec/decisions/ADR-0364.md decision 1. The PXL side (editor/pixel/classic/part-a.md REQ-PXL-054 and the PXL row of editor/pixel/_interfaces.md) is outside this area and is raised as DEF-PXL-R11-750.
   resolved_by: fixer-r11-ras
   reviewed_by: verify-r11-ras
 - id: DEF-RAS-R11-201
@@ -23,7 +23,7 @@
   raised_by: final-r11-ras
   status: resolved
   resolution_evidence: >-
-    raster/palette.md section 6 PaletteTarget::Sprite is now `Sprite { document: Id<Document>, sprite: Id<Sprite> }`, the alternative the reviewer allows, so every sprite-target command (section 6.5) and query (section 6.6) addresses its document through its target; section 8.4 step 5 and the RAS-2 paragraph call `remap_pixel_payloads(&document, sprite, &M)`, matching the signature in editor/non-destructive/reconciliation.md line 52; raster/_interfaces.md EDIT row updated; ADR-0364 decision 2. ASE and UI construction sites are raised as DEF-ASE-R11-750.
+    raster/palette.md section 6 PaletteTarget::Sprite is now `Sprite { document: Id<Document>, sprite: Id<Sprite> }`, the alternative the reviewer allows, so every sprite-target command (section 6.5) and query (section 6.6) addresses its document through its target; section 8.4 step 5 and the RAS-2 paragraph call `remap_pixel_payloads(&document, sprite, &M)`, matching the signature in editor/non-destructive/reconciliation.md line 52; raster/_interfaces.md EDIT row updated; ADR-0364 decision 2. PXL and UI construction sites are raised as DEF-PXL-R11-750.
   resolved_by: fixer-r11-ras
   reviewed_by: verify-r11-ras
 - id: DEF-RAS-R11-202
@@ -84,9 +84,9 @@
   resolved_by: fixer-r11-ras
   reviewed_by: verify-r11-ras
 - id: DEF-RAS-R11-206
-  documents: [raster/fill-and-masks.md, editor/pixel-editor/selection/_interfaces.md, editor/pixel-editor/selection/commands.md]
+  documents: [raster/fill-and-masks.md, editor/pixel/selection/_interfaces.md, editor/pixel/selection/commands.md]
   description: >-
-    editor/pixel-editor/selection/_interfaces.md line 32 lists as RAS-provided and "present" in fill-and-masks.md: "`RasterMask` ... with: `empty()`, `from_rect(RasterRect)`, `contains(x, y)`, `bounds()`, `count()`, `union`, `subtract`, `intersect`, `shift(dx, dy)`, `clip_to(RasterRect)`". fill-and-masks.md section 7 defines no shift and no clip_to, and names the size function `area(a)`, not count(). ASE's move-selection command in editor/pixel-editor/selection/commands.md (the "Move selection edges" statement, which "shifts `current` by `(dx, dy)`", and the paragraph that clips the shifted mask to the canvas and returns an error when a coordinate leaves the coordinate range) depends on a shift of a RasterMask whose tile re-alignment for offsets that are not multiples of 64, bit-row copy, clipping and range check are defined nowhere in RAS.
+    editor/pixel/selection/_interfaces.md line 32 lists as RAS-provided and "present" in fill-and-masks.md: "`RasterMask` ... with: `empty()`, `from_rect(RasterRect)`, `contains(x, y)`, `bounds()`, `count()`, `union`, `subtract`, `intersect`, `shift(dx, dy)`, `clip_to(RasterRect)`". fill-and-masks.md section 7 defines no shift and no clip_to, and names the size function `area(a)`, not count(). PXL's move-selection command in editor/pixel/selection/commands.md (the "Move selection edges" statement, which "shifts `current` by `(dx, dy)`", and the paragraph that clips the shifted mask to the canvas and returns an error when a coordinate leaves the coordinate range) depends on a shift of a RasterMask whose tile re-alignment for offsets that are not multiples of 64, bit-row copy, clipping and range check are defined nowhere in RAS.
   severity: high
   subsystem: RAS
   required_resolution: >-
@@ -94,7 +94,7 @@
   raised_by: final-r11-ras
   status: resolved
   resolution_evidence: >-
-    raster/fill-and-masks.md section 7 adds shift(a, dx, dy) (Errors raster.coord_out_of_range, raster.tile_limit_exceeded) and clip_to(a, r) (Errors raster.invalid_rect), and states that each function whose first argument is a RasterMask is also a method, with count() the method form of area() (same value); section 8.6 defines shift (range check on bounds in i64 with no clipping, row-word re-alignment with qx, rx, qy, ry, two-pass candidate count with the tile limit, cost O(stored tiles x 4 x 64)); section 8.7 defines clip_to as intersect with from_rect without building it; AC-RAS-057.6 and AC-RAS-057.7 added and verified by TEST-RAS-057; raster/_interfaces.md Provides row names the method forms. editor/pixel-editor/selection/_interfaces.md already uses these names and needs no change.
+    raster/fill-and-masks.md section 7 adds shift(a, dx, dy) (Errors raster.coord_out_of_range, raster.tile_limit_exceeded) and clip_to(a, r) (Errors raster.invalid_rect), and states that each function whose first argument is a RasterMask is also a method, with count() the method form of area() (same value); section 8.6 defines shift (range check on bounds in i64 with no clipping, row-word re-alignment with qx, rx, qy, ry, two-pass candidate count with the tile limit, cost O(stored tiles x 4 x 64)); section 8.7 defines clip_to as intersect with from_rect without building it; AC-RAS-057.6 and AC-RAS-057.7 added and verified by TEST-RAS-057; raster/_interfaces.md Provides row names the method forms. editor/pixel/selection/_interfaces.md already uses these names and needs no change.
   resolved_by: fixer-r11-ras
   reviewed_by: verify-r11-ras
 - id: DEF-RAS-R11-207
@@ -112,9 +112,9 @@
   resolved_by: fixer-r11-ras
   reviewed_by: verify-r11-ras
 - id: DEF-RAS-R11-208
-  documents: [raster/palette.md, editor/pixel-editor/_interfaces.md, architecture/contracts.md]
+  documents: [raster/palette.md, editor/pixel/_interfaces.md, architecture/contracts.md]
   description: >-
-    palette.md section 8.4 says: "Sprite-target commands inherit from them `sprite.not_found` ... and `raster.mode_mismatch` ..., and list both in their Errors fields (§6.5)." The Errors fields of cmd:palette.add, cmd:palette.remove, cmd:palette.move, cmd:palette.resize, cmd:palette.sort and cmd:palette.import in section 6.5 list `sprite.not_found` but never `raster.mode_mismatch`. The RAS row of editor/pixel-editor/_interfaces.md says the set_cel_buffers call can return `err:sprite.buffer_set_mismatch` and that "RAS lists the three codes in the Errors of its sprite-target commands", but no RAS Errors field names that code. contracts.md section 16 requires "Every command definition lists the error codes it can return", so the command definitions in section 6.5 contradict section 8.4 and the contract.
+    palette.md section 8.4 says: "Sprite-target commands inherit from them `sprite.not_found` ... and `raster.mode_mismatch` ..., and list both in their Errors fields (§6.5)." The Errors fields of cmd:palette.add, cmd:palette.remove, cmd:palette.move, cmd:palette.resize, cmd:palette.sort and cmd:palette.import in section 6.5 list `sprite.not_found` but never `raster.mode_mismatch`. The RAS row of editor/pixel/_interfaces.md says the set_cel_buffers call can return `err:sprite.buffer_set_mismatch` and that "RAS lists the three codes in the Errors of its sprite-target commands", but no RAS Errors field names that code. contracts.md section 16 requires "Every command definition lists the error codes it can return", so the command definitions in section 6.5 contradict section 8.4 and the contract.
   severity: high
   subsystem: RAS
   required_resolution: >-
@@ -122,7 +122,7 @@
   raised_by: final-r11-ras
   status: resolved
   resolution_evidence: >-
-    raster/palette.md section 6.5: the Errors fields of cmd:palette.add, remove, move, resize, sort and import list raster.mode_mismatch, sprite.buffer_set_mismatch and palette.remap_too_large in addition to their earlier codes; section 8.4 closing paragraph states which codes sprite-target commands return and at which step (steps 1, 3 and 4), and that cmd:palette.edit lists sprite.not_found only. sprite.buffer_set_mismatch is ASE's code: its definition and the ASE row of editor/pixel-editor/_interfaces.md are raised as DEF-ASE-R11-750.
+    raster/palette.md section 6.5: the Errors fields of cmd:palette.add, remove, move, resize, sort and import list raster.mode_mismatch, sprite.buffer_set_mismatch and palette.remap_too_large in addition to their earlier codes; section 8.4 closing paragraph states which codes sprite-target commands return and at which step (steps 1, 3 and 4), and that cmd:palette.edit lists sprite.not_found only. sprite.buffer_set_mismatch is PXL's code: its definition and the PXL row of editor/pixel/_interfaces.md are raised as DEF-PXL-R11-750.
   resolved_by: fixer-r11-ras
   reviewed_by: verify-r11-ras
 - id: DEF-RAS-R7-202
@@ -137,14 +137,14 @@
     raster/scaling-rotation.md section 6 declares RotSpriteConfig::MAX_SOURCE_SIDE as `budgets::ROTSPRITE_MAX_SIDE` (alias, never a literal, ADR-1086) and section 15 names eidovra-base::budgets::ROTSPRITE_MAX_SIDE as the one definition. Checked in this pass; the text was already present.
   resolved_by: fixer-r11-ras
   reviewed_by: verify-r11-ras
-- id: DEF-ASE-R11-750
-  documents: [editor/pixel-editor/_interfaces.md, editor/pixel-editor/parity/part-a.md, raster/palette.md, decisions/ADR-0364.md]
+- id: DEF-PXL-R11-750
+  documents: [editor/pixel/_interfaces.md, editor/pixel/classic/part-a.md, raster/palette.md, decisions/ADR-0364.md]
   description: >-
-    RAS (ADR-0364) now requires ASE to provide cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, AseError> and set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, AseError>, both pure, and to return sprite.buffer_set_mismatch from the second. The ASE row of editor/pixel-editor/_interfaces.md and REQ-ASE-054 in editor/pixel-editor/parity/part-a.md still use the in-place signatures (DEF-RAS-R11-200). RAS also changed PaletteTarget::Sprite to { document: Id<Document>, sprite: Id<Sprite> } (DEF-RAS-R11-201), so ASE's call sites must construct it with the document.
+    RAS (ADR-0364) now requires PXL to provide cel_buffers(sprite: &Sprite) -> Result<Vec<PixelBuffer>, PxlError> and set_cel_buffers(sprite: Sprite, buffers: Vec<PixelBuffer>) -> Result<Sprite, PxlError>, both pure, and to return sprite.buffer_set_mismatch from the second. The PXL row of editor/pixel/_interfaces.md and REQ-PXL-054 in editor/pixel/classic/part-a.md still use the in-place signatures (DEF-RAS-R11-200). RAS also changed PaletteTarget::Sprite to { document: Id<Document>, sprite: Id<Sprite> } (DEF-RAS-R11-201), so PXL's call sites must construct it with the document.
   severity: high
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
-    Change the ASE row of editor/pixel-editor/_interfaces.md and REQ-ASE-054 in editor/pixel-editor/parity/part-a.md to the two pure signatures of raster/palette.md section 8.4; define err:sprite.buffer_set_mismatch in ASE's errors; construct PaletteTarget::Sprite { document, sprite } at every ASE call site of the palette commands.
+    Change the PXL row of editor/pixel/_interfaces.md and REQ-PXL-054 in editor/pixel/classic/part-a.md to the two pure signatures of raster/palette.md section 8.4; define err:sprite.buffer_set_mismatch in PXL's errors; construct PaletteTarget::Sprite { document, sprite } at every PXL call site of the palette commands.
   raised_by: fixer-r11-ras
   status: open
   resolution_evidence: ""

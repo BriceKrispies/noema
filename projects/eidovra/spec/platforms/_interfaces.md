@@ -23,7 +23,7 @@ Owner: PLAT. Index: [index.md](index.md).
 | VER | conformance harness conventions, golden image directory and comparison tool | The `fixtures/conformance/` layout (conformance §2) and the golden comparison method used by TEST-PLAT-019 |
 | AUTO | headless command dispatch and exit codes | Composition of `eidovra-cli` without window crates (REQ-PLAT-029) |
 | EXP | determinism rules `export/compile-pipeline.md` §6, `export/raster-maps.md` §2.2 | Use of the PLAT pins for zlib (`miniz_oxide`) and SHA-256 (`sha2 =0.11.0`, ADR-0914) |
-| EXP | PNG and GIF rules in `editor/pixel-editor/formats/png-gif.md` | Use of the `png` and `gif` pins; no PLAT behaviour beyond the codec pins |
+| EXP | PNG and GIF rules in `editor/pixel/formats/png-gif.md` | Use of the `png` and `gif` pins; no PLAT behaviour beyond the codec pins |
 | GEO | `geometry/vectors-transform.md` requirement of GEO's own f64 vector, quaternion and matrix types (rulings-r1 R1.3, ADR-0109) | No PLAT pin; the compile test TEST-PLAT-002 checks that the core links no third-party vector crate |
 | SYN | `REQ-SYN-032` (wasm32 and WebGPU notes for `rasterize`) | Statement that the platform notes live in `platforms/` (already satisfied by technology-baseline §4 and browser-host §3) |
 
@@ -42,7 +42,7 @@ Owner: PLAT. Index: [index.md](index.md).
 | MCP | loopback-only listener rule, `rmcp` pin `=3.12.1`, the `tungstenite` pin | REQ-PLAT-015; technology-baseline §2.2 |
 | PER | OPFS root path, quota check before save, atomic write rules, `navigator.storage.persist` request | browser-host §5; native-host §10 |
 | PER | filesystem roots for native autosave and preferences | native-host §10 |
-| EXP, ASE | zlib and codec pins: `miniz_oxide =0.9.1`, `png =0.18.1`, `gif =0.14.2`; SHA-256 pin `sha2 =0.11.0` | technology-baseline §2.2 |
+| EXP, PXL | zlib and codec pins: `miniz_oxide =0.9.1`, `png =0.18.1`, `gif =0.14.2`; SHA-256 pin `sha2 =0.11.0` | technology-baseline §2.2 |
 | SYN, GEO, RAS | the libm pin `=0.2.16` for `eidovra-math` (no vector-crate pin: rulings-r1 R1.3) | technology-baseline §2.2 |
 | AUTO | `eidovra-cli` host profile `Headless` and its adapter set | boundary-adapters §5 |
 | VER | host classes, state and export hash definitions, fallback tolerances | conformance §3–§5 |

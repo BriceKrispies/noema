@@ -485,18 +485,18 @@
     AC-SEC-023.1). TEST-SEC-028, TEST-SEC-031.
   resolved_by: fix-r1-sec
   reviewed_by: confirm-r1-sec
-- id: DEF-ASE-R1-703
+- id: DEF-PXL-R1-703
   documents:
   - security/untrusted-input.md
-  - editor/pixel-editor/formats/png-gif.md
+  - editor/pixel/formats/png-gif.md
   description: untrusted-input.md rule P9 says an unknown ancillary chunk is skipped 'only when it does not change the decoded pixels or the document', and an unknown chunk that could change output is refused.
     png-gif.md section 2.3 says 'an unknown ancillary chunk is skipped' with no classification, and no closed list of ancillary chunks or GIF extension labels states which ones can change output. Which
     chunks may be skipped is therefore an implementer decision for both PNG and GIF import.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: 'Add to png-gif.md a closed table of every known ancillary chunk and GIF extension label, each marked skippable or refused with the reason, and an AC that each skippable chunk produces
     identical output with and without it. Reference the table from untrusted-input.md P9. [R2 confirm: The GIF label classification is prose, not a closed table: png-gif.md section 4.3 covers 0xFE, NETSCAPE
-    2.0 and 0x01, but graphic control (0xF9) and the other labels are not classified in a table, and no AC checks that a skipped GIF extension gives identical output (AC-ASE-620.3 covers PNG chunks only).
+    2.0 and 0x01, but graphic control (0xF9) and the other labels are not classified in a table, and no AC checks that a skipped GIF extension gives identical output (AC-PXL-620.3 covers PNG chunks only).
     Add a closed GIF label table and an AC for the skipped labels.]'
   raised_by: review-r1-sec
   status: resolved
@@ -508,11 +508,11 @@
 
     comment, NETSCAPE2.0, other application extensions, 0x01 plain text (refused), other labels (skipped), trailer, other
 
-    introducers (refused). AC-ASE-620.3 covers PNG chunks; new AC-ASE-624.3 (png-gif.md section 7) covers skipped GIF
+    introducers (refused). AC-PXL-620.3 covers PNG chunks; new AC-PXL-624.3 (png-gif.md section 7) covers skipped GIF
 
-    labels and the refused 0x01 label; TEST-ASE-624 names it.'
-  resolved_by: conv-r3-ase-d
-  reviewed_by: confirm-r3-ase-d
+    labels and the refused 0x01 label; TEST-PXL-624 names it.'
+  resolved_by: conv-r3-pxl-d
+  reviewed_by: confirm-r3-pxl-d
 - id: DEF-VER-R1-843
   documents:
   - security/untrusted-input.md

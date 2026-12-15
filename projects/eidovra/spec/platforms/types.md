@@ -261,7 +261,7 @@ pub enum WindowPixelOutput { Sampled(Rgba8), OutOfFrame }          // OutOfFrame
 - **Owner:** PLAT
 
 ```rust
-/// One interactive pick of a desktop pixel outside the application window (ADR-1273). Native hosts only; the user's click is the grant. The effect is issued only when `CAP-PLAT-DESKTOP-PICK` is `Available` and the preference `color.pick_desktop` is on (`parity-gaps/colour-ui.md` section 9); a host that cannot satisfy it fails the effect with `err:platform.capability_unavailable`.
+/// One interactive pick of a desktop pixel outside the application window (ADR-1273). Native hosts only; the user's click is the grant. The effect is issued only when `CAP-PLAT-DESKTOP-PICK` is `Available` and the preference `color.pick_desktop` is on (`classic-gaps/colour-ui.md` section 9); a host that cannot satisfy it fails the effect with `err:platform.capability_unavailable`.
 pub struct DesktopPixelRequest {}
 
 pub enum DesktopPixelOutput { Sampled(Rgba8), Cancelled }           // Cancelled by Escape or a second press of the pick button; alpha is always 255
@@ -290,7 +290,7 @@ pub struct DropRejection { pub display_name: SmolStr, pub reason: DropRejectReas
 pub enum DropRejectReason { TooLarge, Unreadable, Directory }
 ```
 
-A drop is a user pick (owner decision of 2026-12-12, as recommended): the adapter reads each dropped file exactly as it reads the file of `FilePickRequest::Open` (the size check on metadata first, `err:platform.file_too_large` as `TooLarge`, no byte read for a file above the limit) and reports it as a `DroppedFile`; a directory is `Directory`, a file that cannot be read is `Unreadable`. Native: winit `DroppedFile` events of one gesture are gathered into one event; browser: the `drop` event's `DataTransfer.files`, after `preventDefault` of `dragover` and `drop` so the page does not navigate. A non-finite `pos` drops the event as for a `PointerSample`. The boundary stages each `bytes` as a blob of the store (`contracts.md` §5, the same staging as the result of a pick) and gives the UI the `ContentHash`es in drop order; the core never sees a path or a `FileToken` of a drop. Each file is then used exactly once, by the UI's command (`parity-gaps/frame-layer-tag-commands.md` §6 rule 9).
+A drop is a user pick (owner decision of 2026-12-12, as recommended): the adapter reads each dropped file exactly as it reads the file of `FilePickRequest::Open` (the size check on metadata first, `err:platform.file_too_large` as `TooLarge`, no byte read for a file above the limit) and reports it as a `DroppedFile`; a directory is `Directory`, a file that cannot be read is `Unreadable`. Native: winit `DroppedFile` events of one gesture are gathered into one event; browser: the `drop` event's `DataTransfer.files`, after `preventDefault` of `dragover` and `drop` so the page does not navigate. A non-finite `pos` drops the event as for a `PointerSample`. The boundary stages each `bytes` as a blob of the store (`contracts.md` §5, the same staging as the result of a pick) and gives the UI the `ContentHash`es in drop order; the core never sees a path or a `FileToken` of a drop. Each file is then used exactly once, by the UI's command (`classic-gaps/frame-layer-tag-commands.md` §6 rule 9).
 
 ## 3. External targets
 
@@ -395,7 +395,7 @@ pub struct PointerAuxEvent {
 }
 ```
 
-The event carries the two mouse buttons that are not drawing buttons, so `PointerSample` is unchanged. Native: winit `MouseInput` with `MouseButton::Back` or `MouseButton::Forward` (native-host §4.4). Browser: `pointerdown` and `pointerup` with `PointerEvent.button` 3 (Back) or 4 (Forward), the default action of which, the history navigation, is cancelled (browser-host §8.1). The keymap binds them as the chord keys `MouseBack` and `MouseForward` (`editor/pixel-editor/parity-gaps/input-run-command.md` §5); the capability is `CAP-PLAT-POINTER-AUX`. A non-finite `pos` drops the event with an `Effect::Log` as for a `PointerSample`.
+The event carries the two mouse buttons that are not drawing buttons, so `PointerSample` is unchanged. Native: winit `MouseInput` with `MouseButton::Back` or `MouseButton::Forward` (native-host §4.4). Browser: `pointerdown` and `pointerup` with `PointerEvent.button` 3 (Back) or 4 (Forward), the default action of which, the history navigation, is cancelled (browser-host §8.1). The keymap binds them as the chord keys `MouseBack` and `MouseForward` (`editor/pixel/classic-gaps/input-run-command.md` §5); the capability is `CAP-PLAT-POINTER-AUX`. A non-finite `pos` drops the event with an `Effect::Log` as for a `PointerSample`.
 
 ### type:PointerSourceInfo
 
@@ -432,7 +432,7 @@ impl PointerSample {
     /// Effect::Log (contracts §10.4). Otherwise the pressure is clamped to [0, 1]; a NaN or infinite
     /// pressure becomes 1.0 and sets source to Fallback. Each tilt component is clamped to [-90, 90];
     /// if either tilt component is not finite, tilt becomes (0.0, 0.0). time_us is stored as given;
-    /// the order of time_us values is checked by the consumer (ASE, DEF-ASE-R7-873).
+    /// the order of time_us values is checked by the consumer (PXL, DEF-PXL-R7-873).
     pub fn new(
         device: PointerDeviceId,
         phase: PointerPhase,

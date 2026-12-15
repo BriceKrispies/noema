@@ -6,22 +6,22 @@ Every question below was decided under owner delegation on 2026-12-14 (WG-6948) 
 
 | Row | Decision | ADR-1643 item | Check |
 |---|---|---|---|
-| `8261/11` | Rules 4, 6 and 9 of colour.md section 3 apply to a field the tool does not use; only rule 2 depends on the tool. | 1 | `AC-ASE-037.6` |
-| `8267/1` | An Indexed session colour is stored only with a sprite; without one err:color.sprite_required. Prose follows the table. | 2 | `AC-ASE-035.3` |
-| `16008/1` | errors.md says the same: a colour is stored in the mode given, an Indexed colour needs a sprite. | 2 | `AC-ASE-1420.6` |
-| `16017/1` | The condition of an error code is the When of its row in the command's decision table; the first matching row decides. | 3 | `AC-ASE-1421.1` |
+| `8261/11` | Rules 4, 6 and 9 of colour.md section 3 apply to a field the tool does not use; only rule 2 depends on the tool. | 1 | `AC-PXL-037.6` |
+| `8267/1` | An Indexed session colour is stored only with a sprite; without one err:color.sprite_required. Prose follows the table. | 2 | `AC-PXL-035.3` |
+| `16008/1` | errors.md says the same: a colour is stored in the mode given, an Indexed colour needs a sprite. | 2 | `AC-PXL-1420.6` |
+| `16017/1` | The condition of an error code is the When of its row in the command's decision table; the first matching row decides. | 3 | `AC-PXL-1421.1` |
 | `10234/7` | The three File menu rows are requested in WG-6967; the notes now reference it and are checked against Workgraph. | 4 | `PC-C1-40` |
 | `10241/7` | Same task, WG-6967. | 4 | `PC-C1-46` |
-| `10256/3` | Close All has its own modal, section 3.5 of documents-and-fullscreen.md: one list of dirty documents, Discard and close all, Cancel. | 5 | `AC-ASE-932.9` |
-| `10307/1` | The candidate chords are every default chord of the keymap, pressed in turn. | 6 | `AC-ASE-1120.14` |
-| `16036/1` | A fill seed outside the view raster of an Override target is refused with err:draw.point_out_of_canvas; row 2 has no is_cel guard. | 7 | `AC-ASE-014.5` |
-| `16306/6` | The Zoom drag rectangle is in canvas pixels; the viewport shows it at the largest DISPLAY_ZOOM_STEPS level at which it fits, centred (viewport/state.md 3.5.1). | 8 | `AC-ASE-021.7` |
-| `16340/4` | Space never changes a shape angle; Alt only as Rotate Shape on the six shape tools; on other tools neither does. | 9 | `AC-ASE-032.15` |
-| `16905/5` | An Eraser on a non-RGBA sprite returns err:draw.not_supported (the slice gate); the Eraser itself works in every mode. | 10 | `AC-ASE-006.13` |
-| `16922/1` | cmd:draw.stroke has the effect list [] for both targets and records one history entry; the Store is the transaction layer's. | 11 | `AC-ASE-1470.1` |
-| `16954/2` | The largest admitted stroke (WL-STK-MAX) raises the working set by at most 512 MiB on HW-A and HW-B and 256 MiB on HW-C-GPU. | 12 | `AC-ASE-1473.4` |
-| `17193/7` | An absent usWeightClass is 400; sxHeight U/2; sCapHeight 7U/10 rounded down. | 13 | `AC-ASE-1500.11` |
-| `17271/3` | Parse of the largest font and the largest text command raise the working set by at most 128 MiB (WL-TEXT-MAX). | 14 | `AC-ASE-1500.16` |
+| `10256/3` | Close All has its own modal, section 3.5 of documents-and-fullscreen.md: one list of dirty documents, Discard and close all, Cancel. | 5 | `AC-PXL-932.9` |
+| `10307/1` | The candidate chords are every default chord of the keymap, pressed in turn. | 6 | `AC-PXL-1120.14` |
+| `16036/1` | A fill seed outside the view raster of an Override target is refused with err:draw.point_out_of_canvas; row 2 has no is_cel guard. | 7 | `AC-PXL-014.5` |
+| `16306/6` | The Zoom drag rectangle is in canvas pixels; the viewport shows it at the largest DISPLAY_ZOOM_STEPS level at which it fits, centred (viewport/state.md 3.5.1). | 8 | `AC-PXL-021.7` |
+| `16340/4` | Space never changes a shape angle; Alt only as Rotate Shape on the six shape tools; on other tools neither does. | 9 | `AC-PXL-032.15` |
+| `16905/5` | An Eraser on a non-RGBA sprite returns err:draw.not_supported (the slice gate); the Eraser itself works in every mode. | 10 | `AC-PXL-006.13` |
+| `16922/1` | cmd:draw.stroke has the effect list [] for both targets and records one history entry; the Store is the transaction layer's. | 11 | `AC-PXL-1470.1` |
+| `16954/2` | The largest admitted stroke (WL-STK-MAX) raises the working set by at most 512 MiB on HW-A and HW-B and 256 MiB on HW-C-GPU. | 12 | `AC-PXL-1473.4` |
+| `17193/7` | An absent usWeightClass is 400; sxHeight U/2; sCapHeight 7U/10 rounded down. | 13 | `AC-PXL-1500.11` |
+| `17271/3` | Parse of the largest font and the largest text command raise the working set by at most 128 MiB (WL-TEXT-MAX). | 14 | `AC-PXL-1500.16` |
 | `28129/6` | Shift gestures send a Range envelope; the stored result is one Replace of the full range. | 15 | `AC-UI-2680.3` |
 | `28129/7` | Frames and cels may mix through Ctrl-click; a Shift range stays in the anchor's kind, a cross-kind Shift-click is refused with err:selection.range_not_in_list. | 15 | `AC-UI-2680.4` |
 | `30856/2` | The no-layers text is removed; the States row refers to REQ-UI-2432 and err:layer.last_layer. PC-C3-16 now passes. | 16 | `AC-UI-2689.2` |

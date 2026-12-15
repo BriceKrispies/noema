@@ -1,0 +1,286 @@
+- id: DEF-PXL-R6-421
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in editor/pixel/classic-gaps/ (part D), outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs).
+    The need is re-raised for its owner as DEF-PXL-R8-457 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-457 (open, medium; the original was high, and its routing named R5-600, R5-318 and R5-668 which R8-457 does not list). Part D still owes the classic-gaps edits; severity drop from high to medium is not justified.'
+- id: DEF-PXL-R7-985
+  status: open
+  resolution_evidence: 'editor/pixel/baseline.md: source S17 (Layers page, fetched 2026-12-08) added to section 2, section 2.1 and the search record of section 2.2. The page describes no Merge Down;
+    every other Layer menu entry is described on S17 or recorded as undescribed. The requirement, command and matrix row for Merge Down belong to part C and traceability/pixel-editor.md; raised as DEF-PXL-R8-456.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved. Merge Down still has no requirement, command or matrix row in part A scope; the evidence only fetches the Layers page (S17) and defers Merge Down to DEF-PXL-R8-456 (open, high). Gap G10 is not closed.'
+- id: DEF-RAS-R7-200
+  status: resolved
+  resolution_evidence: 'editor/pixel/classic/part-a.md: REQ-PXL-054, AC-PXL-054.1 to AC-PXL-054.3, TEST-PXL-076 specify cel_buffers and set_cel_buffers (order, signatures, errors, one transition); editor/pixel/_interfaces.md
+    Provides row for RAS; editor/pixel/tools/errors.md section 1.6 defines err:sprite.buffer_set_mismatch.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: confirm-r8-pxl-a
+- id: DEF-PXL-R7-750
+  status: resolved
+  resolution_evidence: 'Same change as DEF-RAS-R7-200: REQ-PXL-054 and its ACs in editor/pixel/classic/part-a.md, the Provides row in editor/pixel/_interfaces.md, err:sprite.buffer_set_mismatch in
+    editor/pixel/tools/errors.md; err:sprite.not_found and err:raster.mode_mismatch are named as the inherited codes.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: confirm-r8-pxl-a
+- id: DEF-PXL-R2-439
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0463.md and decisions/ADR-0466.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files
+    and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-450 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-450 (open).'
+- id: DEF-PXL-R3-342
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0463.md and decisions/ADR-0466.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files
+    and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-450 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-450 (open).'
+- id: DEF-PXL-R3-362
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/README.md and decisions/ADR-0495.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and
+    new ADRs). The need is re-raised for its owner as DEF-PXL-R8-451 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-451 (open).'
+- id: DEF-PXL-R4-450
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0463.md and decisions/ADR-0466.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files
+    and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-450 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-450 (open).'
+- id: DEF-PXL-R4-451
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/README.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
+    re-raised for its owner as DEF-PXL-R8-451 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-451 (open).'
+- id: DEF-PXL-R5-601
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in editor/pixel/classic-gaps/session-help.md (part D, AC-PXL-803.1), outside the write scope of conv-r8-pxl-a (part A may write
+    only its own files and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-457 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-457 (open).'
+- id: DEF-PXL-R6-422
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in the decision files named in the entry, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs).
+    The need is re-raised for its owner as DEF-PXL-R8-450, DEF-PXL-R8-451 and DEF-PXL-R8-452 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-450, DEF-PXL-R8-451 and DEF-PXL-R8-452 (open).'
+- id: DEF-PXL-R7-663
+  status: open
+  resolution_evidence: 'decisions/ADR-1156.md (new, accepted): ADR-1152 amends ADR-0489 items 1 and 2; cmd:tool.set_tiled_mode and qry:tool.tiled_mode are defined outside editor/pixel/tools/ and draw.*
+    payloads keep no tiling member. editor/pixel/classic/part-a.md: REQ-PXL-053, AC-PXL-053.1 and the Tiled Mode matrix row cite ADR-1156 and agree with ADR-0489 and ADR-1152. editor/pixel/_interfaces.md
+    partition lists ADR-1156. The reciprocal Status notes in ADR-0489 and ADR-1152 are raised as DEF-PXL-R8-452.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved. The cited decisions/ADR-1156.md is not the Tiled Mode decision: it is titled "Mod+N is New sprite, and the pixel editor cel zlib codec is a direct miniz_oxide route" and does not state that ADR-1152 amends ADR-0489 items 1 and 2. ADR-1152 does not cite the amendment either. REQ-PXL-053 and its matrix row in classic/part-a.md cite ADR-1156 for this and must be corrected, and ADR-0489 consequence 2 still forbids a tiled setting with no amendment note.'
+- id: DEF-PXL-R7-982
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0495.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
+    re-raised for its owner as DEF-PXL-R8-451 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-451 (open).'
+- id: DEF-PXL-R7-983
+  status: open
+  resolution_evidence: decisions/ADR-1156.md (new, accepted) names ADR-1152 as the amendment of ADR-0489 consequence 2 and keeps draw.* payloads without a tiling member; AC-PXL-053.1 in editor/pixel/classic/part-a.md
+    checks it. The reciprocal Status notes are raised as DEF-PXL-R8-452.
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved. It rests on decisions/ADR-1156.md, which does not record the ADR-1152 amendment of ADR-0489 consequence 2 (see DEF-PXL-R7-663). The amendment is missing.'
+- id: DEF-PXL-R7-984
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in editor/pixel/classic-gaps/session-help.md (part D), outside the write scope of conv-r8-pxl-a (part A may write only its own
+    files and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-457 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-457 (open).'
+- id: DEF-PXL-R7-873
+  status: resolved
+  resolution_evidence: 'editor/pixel/tools/navigation-picking.md section 4: t_us is defined as PointerSample.time_us minus the time_us of the Down sample, per device, monotone (rule 3, clamped and logged);
+    AC-PXL-030.1 checks the first t_us equal to 0, the formula and monotone order.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: confirm-r8-pxl-a
+- id: DEF-PXL-R1-242
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0464 (zero-byte file), outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs).
+    The need is re-raised for its owner as DEF-PXL-R8-455 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-455 (open).'
+- id: DEF-PXL-R3-302
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0464 (zero-byte file, a deletion by the coordinator), outside the write scope of conv-r8-pxl-a (part A may write
+    only its own files and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-455 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-455 (open).'
+- id: DEF-PXL-R5-317
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0495.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
+    re-raised for its owner as DEF-PXL-R8-451 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-451 (open).'
+- id: DEF-PXL-R5-421
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0489.md and decisions/ADR-1152.md (the content of the decision is recorded in the new decisions/ADR-1156.md), outside
+    the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-452 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-452 (open).'
+- id: DEF-PXL-R6-315
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0483.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
+    re-raised for its owner as DEF-PXL-R8-453 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-453 (open).'
+- id: DEF-PXL-R7-781
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in decisions/ADR-0473.md, outside the write scope of conv-r8-pxl-a (part A may write only its own files and new ADRs). The need is
+    re-raised for its owner as DEF-PXL-R8-454 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-454 (open).'
+- id: DEF-PXL-R7-294
+  status: open
+  resolution_evidence: 'Not resolvable by part A: the required change is in structure/slices.md and formats/pxl-chunks.md (parts C and D), outside the write scope of conv-r8-pxl-a (part A may write only
+    its own files and new ADRs). The need is re-raised for its owner as DEF-PXL-R8-458 in spec/reviews/resolutions/r8-pxl-a.yaml.'
+  resolved_by: conv-r8-pxl-a
+  reviewed_by: ''
+  confirm_note: 'Not resolved by part A: the defect remains. Its required change is outside part A scope and is carried by DEF-PXL-R8-458 (open).'
+- id: DEF-PXL-R8-450
+  documents:
+  - decisions/ADR-0463.md
+  - decisions/ADR-0466.md
+  description: ADR-0463 still reads status accepted with the k-cycle repeat sentence that ADR-0488 supersedes, and ADR-0466 has no note that the played sequence of a bounded tag is the sequence S_r of ADR-0488.
+    Part A may not edit these records.
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Owner of part C: add a Status note to ADR-0463 (repeat sentence superseded by ADR-0488) and an amendment note to ADR-0466 (played sequence is ADR-0488''s S_r); regenerate the decisions/README.md
+    status column.'
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-451
+  documents:
+  - decisions/ADR-0495.md
+  - decisions/README.md
+  description: ADR-0495 reads status accepted for shelf packing in decreasing height, but ADR-0760 supersedes it for the Packed layout (ADR-0773 records it); neither ADR-0495 nor the README status column
+    says so.
+  severity: medium
+  subsystem: EXP
+  required_resolution: Set the status of ADR-0495 to superseded for Packed by ADR-0760 with a pointer in its text, keep it for the non-packed arrangements, and update the README status column.
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-452
+  documents:
+  - decisions/ADR-0489.md
+  - decisions/ADR-1152.md
+  description: ADR-0489 items 1 and 2 are amended by ADR-1152, recorded in the new ADR-1156, but neither ADR-0489 nor ADR-1152 carries a note that points to it.
+  severity: low
+  subsystem: PXL
+  required_resolution: Add to ADR-0489 a Status note that items 1 and 2 are amended by ADR-1152 (see ADR-1156) and item 3 is unchanged, and add the reciprocal citation of ADR-0489 and ADR-1156 in ADR-1152.
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-453
+  documents:
+  - decisions/ADR-0483.md
+  description: ADR-0483 Decision and Consequences give a zero-duration .pixel-editor frame the header speed; ADR-0146 item 12 and rulings-r1 R6.4 supersede this, but the record has no note.
+  severity: low
+  subsystem: PXL
+  required_resolution: Add a 'Superseded in part by ADR-0146 item 12' note to ADR-0483, or amend its Decision to the literal R6.4 rule.
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-454
+  documents:
+  - decisions/ADR-0473.md
+  description: ADR-0473 item 4 reads OpScope is Cels(Vec<DrawTarget>) or Sprite { sprite }; selection/state.md section 2 now has Cels(Vec<CelTarget>) (DEF-PXL-R7-265).
+  severity: low
+  subsystem: PXL
+  required_resolution: 'Owner of part B: add a Status note to ADR-0473 that item 4 reads Cels(Vec<CelTarget>), or record the change in a new ADR of the part B range.'
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-455
+  documents:
+  - decisions/ADR-0464
+  description: A zero-byte file named decisions/ADR-0464 (no extension) sits beside decisions/ADR-0464.md; a tool that lists ADR files by number reads two entries. No citation names it without .md (checked
+    in round 8).
+  severity: low
+  subsystem: ARCH
+  required_resolution: 'Coordinator: delete the zero-byte file decisions/ADR-0464.'
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-456
+  documents:
+  - editor/pixel/structure/layers.md
+  - traceability/pixel-editor.md
+  description: Merge Down (Layer menu) has no requirement, command or matrix row beyond gap G10. The Layers page (baseline.md source S17, fetched 2026-12-08) does not describe it, so Eidovra must decide
+    the behaviour.
+  severity: high
+  subsystem: PXL
+  required_resolution: 'Part C: add a requirement, cmd:layer.merge_down (composite rule through RAS composite_buffer, layer kinds accepted and refused such as tilemap, group and background layers, hidden
+    and locked layers, blend and opacity of the merged result, linked cels, undo as one entry) and acceptance criteria in structure/layers.md. The owner of traceability/pixel-editor.md then replaces
+    row G10 with the requirement and closes G10, or records an excluded row with an ADR.'
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-457
+  documents:
+  - editor/pixel/classic-gaps/session-help.md
+  - editor/pixel/classic-gaps/view.md
+  - editor/pixel/classic-gaps/transfer-profile.md
+  - editor/pixel/classic-gaps/sequence-cli.md
+  description: 'Part D files still carry what DEF-PXL-R6-421, DEF-PXL-R5-601 and DEF-PXL-R7-984 name: AC-PXL-803.1 cites neither REQ-PER-120 nor AC-PER-120.1, the statements of REQ-PXL-803 and REQ-PXL-804
+    should name qry:autosave.recoverable, cmd:autosave.recover and cmd:project.discard_recovery, and the words ''requested from UI'' remain at sequence-cli.md line 82, transfer-profile.md line 64 and view.md
+    line 88.'
+  severity: medium
+  subsystem: PXL
+  required_resolution: 'Owner of part D: cite REQ-PER-120 and AC-PER-120.1 in AC-PXL-803.1, name the three identifiers in the statements of REQ-PXL-803 and REQ-PXL-804, and replace ''requested from UI''
+    by the ui:menu and ui:modal identifiers.'
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''
+- id: DEF-PXL-R8-458
+  documents:
+  - editor/pixel/structure/slices.md
+  - editor/pixel/formats/pxl-chunks.md
+  description: formats/_interfaces.md contract issue 8 requests the default (0, 0, 255, 255) for Slice.colour from part C; structure/slices.md cmd:slice.create takes colour as required and structure/types.md
+    Slice.colour states no default, so the request is unanswered (DEF-PXL-R7-294).
+  severity: low
+  subsystem: PXL
+  required_resolution: 'Part C: state the default of Slice.colour in structure/slices.md or record that the decoder supplies it; part D references it from formats/pxl-chunks.md section 3.3.'
+  raised_by: conv-r8-pxl-a
+  status: open
+  resolution_evidence: ''
+  resolved_by: ''
+  reviewed_by: ''

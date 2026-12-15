@@ -235,7 +235,7 @@ render calls) run inside the render job of REN, which checks cancellation betwee
 ## 10. State transitions
 
 The primitives are pure. `outline` returns a new buffer and does not mutate its input. Drawing tools apply the returned
-pixels as draw commands (ASE).
+pixels as draw commands (PXL).
 
 ## 11. Mathematical semantics
 
@@ -303,7 +303,7 @@ Coordinates from commands are range-checked before any arithmetic. The `i128` el
 
 ## 18. Interaction behaviour
 
-Not applicable: RAS defines no user interface. Shape tools and their modifier keys are ASE (`editor/pixel-editor/tools/`).
+Not applicable: RAS defines no user interface. Shape tools and their modifier keys are PXL (`editor/pixel/tools/`).
 
 ## 19. Testing requirements
 
@@ -586,7 +586,7 @@ evidence := [universal, concrete].
 
 ## Provides / depends
 
-See `_interfaces.md`. `Connectivity` and `PixelPath` are consumed by `fill-and-masks.md` and by ASE's stroke tools.
+See `_interfaces.md`. `Connectivity` and `PixelPath` are consumed by `fill-and-masks.md` and by PXL's stroke tools.
 
 ## References
 

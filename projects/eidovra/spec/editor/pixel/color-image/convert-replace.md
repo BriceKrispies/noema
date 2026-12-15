@@ -1,19 +1,19 @@
 # Colour replacement, colour mode conversion, colour quantisation, and palette-acting pixel operations
 
-Owner: ASE (Part B). Namespace `image`. Pixel arithmetic and palette structure are RAS's (`raster/colour-modes.md`,
+Owner: PXL (Part B). Namespace `image`. Pixel arithmetic and palette structure are RAS's (`raster/colour-modes.md`,
 `raster/dithering.md`, `raster/palette.md`, consumed); this file defines what each Part B command does with them, on
-which cels, and with what undo. Requirements REQ-ASE-240 to REQ-ASE-244, tests TEST-ASE-221 and TEST-ASE-222 are
+which cels, and with what undo. Requirements REQ-PXL-240 to REQ-PXL-244, tests TEST-PXL-221 and TEST-PXL-222 are
 defined here. Decisions: ADR-0476 (tolerance), ADR-0478 (conversion and quantisation; its use of a colour range is ADR-1210), ADR-0467 (Indexed rules; superseded by ADR-1211).
 
 ## 1. Identifiers defined here
 
 | Kind | Identifier | Purpose |
 |---|---|---|
-| Requirement | REQ-ASE-240 | Colour replacement with tolerance |
-| Requirement | REQ-ASE-241 | Colour mode conversion of the whole sprite |
-| Requirement | REQ-ASE-242 | Colour quantisation (palette generation) |
-| Requirement | REQ-ASE-243 | Palette-acting pixel operations go through the palette commands |
-| Requirement | REQ-ASE-244 | Indexed colour operations keep indices |
+| Requirement | REQ-PXL-240 | Colour replacement with tolerance |
+| Requirement | REQ-PXL-241 | Colour mode conversion of the whole sprite |
+| Requirement | REQ-PXL-242 | Colour quantisation (palette generation) |
+| Requirement | REQ-PXL-243 | Palette-acting pixel operations go through the palette commands |
+| Requirement | REQ-PXL-244 | Indexed colour operations keep indices |
 | Command | cmd:image.replace_color | Replace a colour |
 | Command | cmd:image.convert_mode | Convert the sprite's colour mode |
 | Command | cmd:image.quantize | Generate a palette and convert to Indexed |
@@ -24,7 +24,7 @@ defined here. Decisions: ADR-0476 (tolerance), ADR-0478 (conversion and quantisa
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.quantize_colors_max` | `256` | colours | `REQ-ASE-242` |
+| `limit.quantize_colors_max` | `256` | colours | `REQ-PXL-242` |
 
 **Decision predicates of §2 to §4.** `image.target_missing(State, Document, Sprite, Scope)` holds when a sprite, layer, frame or cel named by the payload or the scope is not in the document, and `image.target_missing(State, Document, Sprite, none())` is the same test for a sprite-level command (`err:image.target_not_found`). `image.scope_locked`, `image.scope_not_paintable` and `image.cels_scope_derived` are the predicates of `adjustments.md` §8. `image.colour_in_mode(State, Document, Sprite, Colour)` holds when the `PixelValue` `Colour` is of the colour mode of the sprite (ADR-0453; `structure/sprite.md` `pixel_value.in_mode`). `image.index_invalid(State, Document, Sprite, Colour)` holds for an Indexed sprite when the index of `Colour` is not less than the palette length and is not the transparent index (§7 rule 3); it is false for other sprites. `image.sprite_index_invalid(State, Document, Sprite)` holds when an Indexed cel of the sprite holds an index that fails the same test. `image.sprite_has_tileset(State, Document, Sprite)` and `image.sprite_has_derived(State, Document, Sprite)` are the sprite-level predicates of `canvas-and-size.md` §2 and §6. `image.scope_work`, `image.scope_cel_count`, `image.sprite_work` and `image.sprite_cel_count` are the work counts of `adjustments.md` §14 and `canvas-and-size.md` §8. `channels.none(Channels)` is the empty-set predicate of `adjustments.md` §2. The rows follow the `Errors` line of each command.
 
@@ -47,8 +47,8 @@ The working region is the cel's stored bounds. Non-matching pixels are unchanged
 
 #### cmd:image.replace_color — Replace colour
 
-- **Satisfies:** REQ-ASE-240, REQ-ASE-244, REQ-ASE-258
-- **Gating:** REQ-ASE-240, REQ-ASE-244, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260
+- **Satisfies:** REQ-PXL-240, REQ-PXL-244, REQ-PXL-258
+- **Gating:** REQ-PXL-240, REQ-PXL-244, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260
 - **Effects:** none
 - **Limits:** limit.image_work_per_cel_max
 - **Payload:** `ReplaceColor { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, from: PixelValue, to: PixelValue, tolerance: u8, channels: ChannelSet }`.
@@ -64,15 +64,15 @@ The working region is the cel's stored bounds. Non-matching pixels are unchanged
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-240` |
-| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-240` |
-| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-240` |
-| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-240` |
-| 5 | `(\+ image.colour_in_mode(State, Document, Sprite, From)) or (\+ image.colour_in_mode(State, Document, Sprite, To))` | `err:image.color_mode_mismatch` | `REQ-ASE-240`, `ADR-0453` |
-| 6 | `image.index_invalid(State, Document, Sprite, From) or image.index_invalid(State, Document, Sprite, To)` | `err:image.index_out_of_range` | `REQ-ASE-244` |
-| 7 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-240`, `REQ-ASE-244` |
-| 8 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 9 | `true` | `ok(image.replace_state(State, Document, Sprite, Scope, From, To, Tolerance, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-240`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-240` |
+| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-240` |
+| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-240` |
+| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-240` |
+| 5 | `(\+ image.colour_in_mode(State, Document, Sprite, From)) or (\+ image.colour_in_mode(State, Document, Sprite, To))` | `err:image.color_mode_mismatch` | `REQ-PXL-240`, `ADR-0453` |
+| 6 | `image.index_invalid(State, Document, Sprite, From) or image.index_invalid(State, Document, Sprite, To)` | `err:image.index_out_of_range` | `REQ-PXL-244` |
+| 7 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-240`, `REQ-PXL-244` |
+| 8 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 9 | `true` | `ok(image.replace_state(State, Document, Sprite, Scope, From, To, Tolerance, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-240`, `REQ-PXL-257` |
 
 ## 3. Colour mode conversion of the whole sprite
 
@@ -80,7 +80,7 @@ The working region is the cel's stored bounds. Non-matching pixels are unchanged
 
 ### type:ConvertTarget
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum ConvertTarget {
@@ -106,7 +106,7 @@ changes mode together). Per cel, RAS does the pixel work:
 The sprite palette for RGBA and Grayscale results is retained unchanged (it is then unused); it is replaced by the target
 palette for Indexed. Converting Indexed to RGBA keeps the source palette in the sprite (a later conversion back can use it).
 
-Conversion is one command and one history entry, covering all cels, the palette and the mode (REQ-ASE-257). Undo restores
+Conversion is one command and one history entry, covering all cels, the palette and the mode (REQ-PXL-257). Undo restores
 every cel and the previous mode and palette exactly.
 
 Dithering is requested by `ConvertOptions` of RAS (Ordered Bayer 2×2, 4×4, 8×8 or error diffusion, or none). The default is
@@ -116,8 +116,8 @@ none (ADR-0478).
 
 #### cmd:image.convert_mode — Convert colour mode
 
-- **Satisfies:** REQ-ASE-241, REQ-ASE-244, REQ-ASE-258
-- **Gating:** REQ-ASE-241, REQ-ASE-244, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260
+- **Satisfies:** REQ-PXL-241, REQ-PXL-244, REQ-PXL-258
+- **Gating:** REQ-PXL-241, REQ-PXL-244, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260
 - **Effects:** none
 - **Limits:** limit.image_work_per_cel_max
 - **Payload:** `ConvertMode { document: Id<Document>, sprite: Id<Sprite>, target: ConvertTarget, options: ConvertOptions }`
@@ -135,12 +135,12 @@ none (ADR-0478).
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, none())` | `err:image.target_not_found` | `REQ-ASE-241` |
-| 2 | `image.sprite_has_tileset(State, Document, Sprite)` | `err:image.tileset_present` | `REQ-ASE-241` |
-| 3 | `image.sprite_has_derived(State, Document, Sprite)` | `err:image.derived_layer` | `REQ-ASE-241` |
-| 4 | `image.sprite_index_invalid(State, Document, Sprite)` | `err:image.index_out_of_range` | `REQ-ASE-244` |
-| 5 | `image.sprite_work(State, Document, Sprite) > limit.image_work_per_cel_max * image.sprite_cel_count(State, Document, Sprite)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 6 | `true` | `ok(image.convert_mode_state(State, Document, Sprite, Target, Options), image.convert_receipt(State, Document, Sprite, Target, Options), [])` | `REQ-ASE-241`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, none())` | `err:image.target_not_found` | `REQ-PXL-241` |
+| 2 | `image.sprite_has_tileset(State, Document, Sprite)` | `err:image.tileset_present` | `REQ-PXL-241` |
+| 3 | `image.sprite_has_derived(State, Document, Sprite)` | `err:image.derived_layer` | `REQ-PXL-241` |
+| 4 | `image.sprite_index_invalid(State, Document, Sprite)` | `err:image.index_out_of_range` | `REQ-PXL-244` |
+| 5 | `image.sprite_work(State, Document, Sprite) > limit.image_work_per_cel_max * image.sprite_cel_count(State, Document, Sprite)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 6 | `true` | `ok(image.convert_mode_state(State, Document, Sprite, Target, Options), image.convert_receipt(State, Document, Sprite, Target, Options), [])` | `REQ-PXL-241`, `REQ-PXL-257` |
 
 A missing palette field is refused by the decoder before the command (§3.1) with no `err:` code of this specification, and is not a refusal of this command. The rows follow the `Errors` line.
 
@@ -162,7 +162,7 @@ ColorQuantization: `withAlpha`, `maxColors`, `useRange`, `algorithm` with values
 
 ### type:QuantMethod
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum QuantMethod { Octree, Rgb5a3, Default }   // Default is Octree (ADR-0478)
@@ -211,14 +211,14 @@ such entry.
 
 #### cmd:image.quantize — Quantize to an Indexed palette
 
-- **Satisfies:** REQ-ASE-242, REQ-ASE-241, REQ-ASE-258
-- **Gating:** REQ-ASE-241, REQ-ASE-242, REQ-ASE-244, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260
+- **Satisfies:** REQ-PXL-242, REQ-PXL-241, REQ-PXL-258
+- **Gating:** REQ-PXL-241, REQ-PXL-242, REQ-PXL-244, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260
 - **Effects:** none
 - **Limits:** limit.quantize_colors_max, limit.image_work_per_cel_max
 - **Payload:** `Quantize { document: Id<Document>, sprite: Id<Sprite>, max_colors: u16, method: QuantMethod, with_alpha: bool,
   options: ConvertOptions, replace: Option<Vec<u8>> }`. `max_colors` is `1..=256`. `replace` is the pixel editor `useRange`: `None` is the whole-palette
   form above; `Some(entries)` names palette indices, strictly increasing, whose colours the quantisation replaces and nothing else
-  (`../parity-gaps/filters-indexed.md` §4).
+  (`../classic-gaps/filters-indexed.md` §4).
 - **Result:** `ConvertReceipt` (`CommandReceipt::Image(ImageReceipt::Convert)`, §5).
 - **Errors:** err:image.target_not_found, err:image.invalid_parameter, err:image.index_out_of_range, err:image.derived_layer,
   err:image.work_limit_exceeded
@@ -232,21 +232,21 @@ such entry.
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, none())` | `err:image.target_not_found` | `REQ-ASE-242` |
-| 2 | `MaxColors < 1 or MaxColors > limit.quantize_colors_max or (WithAlpha == true and MaxColors == 1 and Replace == None()) or image.replace_malformed(Replace)` | `err:image.invalid_parameter` | `REQ-ASE-242`, `REQ-ASE-909` |
-| 3 | `image.replace_out_of_palette(State, Document, Sprite, Replace)` | `err:image.index_out_of_range` | `REQ-ASE-909` |
-| 4 | `Replace == None() and image.sprite_has_derived(State, Document, Sprite)` | `err:image.derived_layer` | `REQ-ASE-242` |
-| 5 | `image.sprite_work(State, Document, Sprite) > limit.image_work_per_cel_max * image.sprite_cel_count(State, Document, Sprite)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 6 | `true` | `ok(image.quantize_state(State, Document, Sprite, MaxColors, Method, WithAlpha, Options, Replace), image.convert_receipt(State, Document, Sprite, MaxColors, Method, WithAlpha, Options, Replace), [])` | `REQ-ASE-242`, `REQ-ASE-241`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, none())` | `err:image.target_not_found` | `REQ-PXL-242` |
+| 2 | `MaxColors < 1 or MaxColors > limit.quantize_colors_max or (WithAlpha == true and MaxColors == 1 and Replace == None()) or image.replace_malformed(Replace)` | `err:image.invalid_parameter` | `REQ-PXL-242`, `REQ-PXL-909` |
+| 3 | `image.replace_out_of_palette(State, Document, Sprite, Replace)` | `err:image.index_out_of_range` | `REQ-PXL-909` |
+| 4 | `Replace == None() and image.sprite_has_derived(State, Document, Sprite)` | `err:image.derived_layer` | `REQ-PXL-242` |
+| 5 | `image.sprite_work(State, Document, Sprite) > limit.image_work_per_cel_max * image.sprite_cel_count(State, Document, Sprite)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 6 | `true` | `ok(image.quantize_state(State, Document, Sprite, MaxColors, Method, WithAlpha, Options, Replace), image.convert_receipt(State, Document, Sprite, MaxColors, Method, WithAlpha, Options, Replace), [])` | `REQ-PXL-242`, `REQ-PXL-241`, `REQ-PXL-257` |
 
-`useRange` of the pixel editor API (replacing a colour range of the palette) is the payload field `replace` of §4.4 (ADR-1210; REQ-ASE-909,
-`../parity-gaps/filters-indexed.md` §4). With `replace` `None` the palette is replaced as a whole and the sprite converted, as above.
+`useRange` of the pixel editor API (replacing a colour range of the palette) is the payload field `replace` of §4.4 (ADR-1210; REQ-PXL-909,
+`../classic-gaps/filters-indexed.md` §4). With `replace` `None` the palette is replaced as a whole and the sprite converted, as above.
 
 ## 5. Receipt type
 
 ### type:ConvertReceipt
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub struct ConvertReceipt {
@@ -256,7 +256,7 @@ pub struct ConvertReceipt {
 }
 ```
 
-## 6. Palette-acting pixel operations (REQ-ASE-243)
+## 6. Palette-acting pixel operations (REQ-PXL-243)
 
 Operations that change the palette and the pixels that use it are RAS's `palette.*` commands (`raster/palette.md` §6.5):
 `palette.remove`, `palette.move`, `palette.sort`, `palette.resize`, `palette.edit`. When the target is a sprite, RAS
@@ -265,13 +265,13 @@ command and does not duplicate that behaviour. The Part B requirement is that su
 selection, are not allowed to change pixels outside the mask: palette-index maps are applied to whole cels by RAS, so a
 palette operation is never scoped to the mask (ADR-0467). Palette colour edits never move indices (RAS `palette.md` §8.2).
 
-## 7. Indexed colour rules (REQ-ASE-244)
+## 7. Indexed colour rules (REQ-PXL-244)
 
 For Indexed cels, Part B obeys these rules in every command:
 
 1. Index values are never blended. Any operation that would produce a blend of two indices is replaced by an index operation
    (Replace Color, convert, quantise) or maps its colour result to a palette index by RAS's Rgba to Indexed rule: adjustments,
-   convolution and despeckle do the latter (`../parity-gaps/filters-indexed.md` §3, ADR-1211).
+   convolution and despeckle do the latter (`../classic-gaps/filters-indexed.md` §3, ADR-1211).
 2. The transparent index is never replaced by a non-transparent value except by an explicit paint of a colour with
    alpha, which in Indexed mode is the paint of an index (Part A).
 3. Index validity: an index not less than the palette length and not the transparent index is
@@ -279,136 +279,136 @@ For Indexed cels, Part B obeys these rules in every command:
 
 ## 8. Requirements
 
-### REQ-ASE-240 — Colour replacement with tolerance
+### REQ-PXL-240 — Colour replacement with tolerance
 
 - **Statement:** Replace colour replaces every pixel matching `from` within `tolerance` by `to` in the selected channels (§2.1).
 - **Priority:** must
 
-#### AC-ASE-240.1 — Replacement set and values
+#### AC-PXL-240.1 — Replacement set and values
 
 - **Criterion:** For 1,000 random RGBA cels, colours and tolerances 0 to 255, drawn from a fixed seed recorded in the test, the changed pixels equal the match set of §2.1 and each has the `to` value in the selected channels and its original value elsewhere; zero differing pixels.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         holds(image.scope_images(cmd.after(state(K), command(K)), command(K))
               == array.map(image.scope_images(state(K), command(K)),
                            I => image.replace_rule(I, from(command(K)), to(command(K)), tolerance(command(K)), channels(command(K)))))).
 evidence := sampled(gen.ReplaceColourCase, 1000).
 ```
 
-### REQ-ASE-241 — Colour mode conversion
+### REQ-PXL-241 — Colour mode conversion
 
 - **Statement:** Convert mode converts every cel with the RAS functions of §3.2 and is one history entry.
 - **Priority:** must
 
-#### AC-ASE-241.1 — Conversion equals RAS
+#### AC-PXL-241.1 — Conversion equals RAS
 
 - **Criterion:** For 500 random sprites and each target, drawn from a fixed seed recorded in the test, every converted cel equals RAS `convert_buffer` (or the named RAS function) of the original cel with the same options, zero differing pixels.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(Kind, ase_convert_kind, all(K, ase_command_case,
+statement := all(Kind, pxl_convert_kind, all(K, pxl_command_case,
         (holds(image.target_kind(target(command(K))) == Kind))
-        => holds(array.all(map.values(cels(ase.before(K))),
-                 C => image.cel_image(map.get(cels(ase.after(K)), id(C)))
-                      == ras.convert_buffer(image.cel_image(C), colour_mode(ase.before(K)), target(command(K)), options(command(K))))))).
+        => holds(array.all(map.values(cels(pxl.before(K))),
+                 C => image.cel_image(map.get(cels(pxl.after(K)), id(C)))
+                      == ras.convert_buffer(image.cel_image(C), colour_mode(pxl.before(K)), target(command(K)), options(command(K))))))).
 evidence := sampled_each(gen.ConvertSprite, 500).
 ```
 
-#### AC-ASE-241.3 — Tileset refusal
+#### AC-PXL-241.3 — Tileset refusal
 
 - **Criterion:** For 200 random sprites with one tileset or tilemap layer, every target returns `err:image.tileset_present` and the sprite is unchanged; zero mismatches.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(Kind, ase_convert_kind, all(K, ase_command_case,
+statement := all(Kind, pxl_convert_kind, all(K, pxl_command_case,
         (holds(image.target_kind(target(command(K))) == Kind))
         => holds(cmd.apply(state(K), command(K)) == Err("image.tileset_present")
                  and cmd.after(state(K), command(K)) == state(K)))).
 evidence := sampled_each(gen.TilesetSprite, 200).
 ```
 
-#### AC-ASE-241.2 — Conversion undo
+#### AC-PXL-241.2 — Conversion undo
 
 - **Criterion:** After convert then undo, the sprite's cels, mode and palette equal the originals; zero mismatches over 500 random sprites.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
-        holds(cels(ase.undone(K)) == cels(ase.before(K))
-              and colour_mode(ase.undone(K)) == colour_mode(ase.before(K))
-              and palette(ase.undone(K)) == palette(ase.before(K)))).
+statement := all(K, pxl_command_case,
+        holds(cels(pxl.undone(K)) == cels(pxl.before(K))
+              and colour_mode(pxl.undone(K)) == colour_mode(pxl.before(K))
+              and palette(pxl.undone(K)) == palette(pxl.before(K)))).
 evidence := sampled(gen.ConvertSprite, 500).
 ```
 
-### REQ-ASE-242 — Colour quantisation
+### REQ-PXL-242 — Colour quantisation
 
 - **Statement:** Quantize produces a palette and an Indexed conversion by the methods of §4.2 and §4.3.
 - **Priority:** must
 
-#### AC-ASE-242.1 — Octree palette size and mapping
+#### AC-PXL-242.1 — Octree palette size and mapping
 
 - **Criterion:** For 500 random composites, drawn from a fixed seed recorded in the test, the octree palette has at most `max_colors` entries (`max_colors − 1` when a transparent entry is reserved), and every opaque pixel maps to the nearest entry of §4.2 step 5; zero violations.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
-        holds(palette.len(palette(ase.after(K)))
+statement := all(K, pxl_command_case,
+        holds(palette.len(palette(pxl.after(K)))
               =< max_colors(command(K))
-                 - ( with_alpha(command(K)) and array.any(image.composite_pixels(ase.before(K)), P => alpha(P) < 128) -> 1 ; 0 ))
-        & holds(array.all(array.range(0, array.len(image.composite_pixels(ase.before(K)))),
-                I => alpha(array.at(image.composite_pixels(ase.before(K)), I)) < 128
-                     or array.at(image.composite_indices(ase.after(K)), I)
-                        == image.nearest_entry(palette(ase.after(K)), array.at(image.composite_pixels(ase.before(K)), I))))).
+                 - ( with_alpha(command(K)) and array.any(image.composite_pixels(pxl.before(K)), P => alpha(P) < 128) -> 1 ; 0 ))
+        & holds(array.all(array.range(0, array.len(image.composite_pixels(pxl.before(K)))),
+                I => alpha(array.at(image.composite_pixels(pxl.before(K)), I)) < 128
+                     or array.at(image.composite_indices(pxl.after(K)), I)
+                        == image.nearest_entry(palette(pxl.after(K)), array.at(image.composite_pixels(pxl.before(K)), I))))).
 evidence := sampled(gen.Composite, 500).
 ```
 
-#### AC-ASE-242.3 — Octree transparent classes
+#### AC-PXL-242.3 — Octree transparent classes
 
 - **Criterion:** For 200 random composites with `with_alpha` true and false, and with `max_colors` 1 and 2, including an all-transparent composite: `max_colors = 1` with `with_alpha = true` returns `err:image.invalid_parameter`; an all-transparent composite with `with_alpha = true` gives a one-entry palette and index `0` everywhere; every pixel with alpha below 128 maps to index `0` when `with_alpha` is true; zero violations.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         (holds(max_colors(command(K)) == 1 and with_alpha(command(K)) == true)
          => holds(cmd.apply(state(K), command(K)) == Err("image.invalid_parameter")))
         & (holds(with_alpha(command(K)) == true
-                 and array.all(image.composite_pixels(ase.before(K)), P => alpha(P) < 128)
+                 and array.all(image.composite_pixels(pxl.before(K)), P => alpha(P) < 128)
                  and not_err(cmd.apply(state(K), command(K)), "image.invalid_parameter"))
-           => holds(palette.len(palette(ase.after(K))) == 1
-                    and array.all(image.composite_indices(ase.after(K)), I => I == PaletteIndex(0))))
+           => holds(palette.len(palette(pxl.after(K))) == 1
+                    and array.all(image.composite_indices(pxl.after(K)), I => I == PaletteIndex(0))))
         & (holds(with_alpha(command(K)) == true)
-           => holds(array.all(array.range(0, array.len(image.composite_pixels(ase.before(K)))),
-                    I => alpha(array.at(image.composite_pixels(ase.before(K)), I)) >= 128
-                         or array.at(image.composite_indices(ase.after(K)), I) == PaletteIndex(0))))).
+           => holds(array.all(array.range(0, array.len(image.composite_pixels(pxl.before(K)))),
+                    I => alpha(array.at(image.composite_pixels(pxl.before(K)), I)) >= 128
+                         or array.at(image.composite_indices(pxl.after(K)), I) == PaletteIndex(0))))).
 evidence := sampled(gen.OctreeComposite, 200).
 ```
 
-#### AC-ASE-242.2 — Rgb5a3 reduction
+#### AC-PXL-242.2 — Rgb5a3 reduction
 
 - **Criterion:** For 500 random composites, drawn from a fixed seed recorded in the test, the Rgb5a3 palette contains exactly the most frequent reduced colours of §4.3; each pixel whose reduced colour is kept maps to it, and each dropped pixel maps to the nearest kept entry by integer Q12 OKLab distance with ties to the lowest index; zero violations.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
-        holds(palette(ase.after(K)) == image.rgb5a3_palette(image.composite_pixels(ase.before(K)), max_colors(command(K)), with_alpha(command(K))))
-        & holds(array.all(array.range(0, array.len(image.composite_pixels(ase.before(K)))),
-                I => array.at(image.composite_indices(ase.after(K)), I)
-                     == ( option.is_some(image.palette_index_of(palette(ase.after(K)), image.rgb5a3_expand(array.at(image.composite_pixels(ase.before(K)), I))))
-                          -> option.value(image.palette_index_of(palette(ase.after(K)), image.rgb5a3_expand(array.at(image.composite_pixels(ase.before(K)), I))))
-                          ; image.nearest_entry(palette(ase.after(K)), image.rgb5a3_expand(array.at(image.composite_pixels(ase.before(K)), I))) )))).
+statement := all(K, pxl_command_case,
+        holds(palette(pxl.after(K)) == image.rgb5a3_palette(image.composite_pixels(pxl.before(K)), max_colors(command(K)), with_alpha(command(K))))
+        & holds(array.all(array.range(0, array.len(image.composite_pixels(pxl.before(K)))),
+                I => array.at(image.composite_indices(pxl.after(K)), I)
+                     == ( option.is_some(image.palette_index_of(palette(pxl.after(K)), image.rgb5a3_expand(array.at(image.composite_pixels(pxl.before(K)), I))))
+                          -> option.value(image.palette_index_of(palette(pxl.after(K)), image.rgb5a3_expand(array.at(image.composite_pixels(pxl.before(K)), I))))
+                          ; image.nearest_entry(palette(pxl.after(K)), image.rgb5a3_expand(array.at(image.composite_pixels(pxl.before(K)), I))) )))).
 evidence := sampled(gen.Rgb5a3Composite, 500).
 ```
 
-#### AC-ASE-242.4 — Octree mapping of partly transparent and transparent pixels
+#### AC-PXL-242.4 — Octree mapping of partly transparent and transparent pixels
 
 - **Criterion:** For 200 random composites with pixels of alpha 0 to 255, for each `with_alpha` value: a pixel with alpha below
   128 maps to index `0` when `with_alpha` is true, and to the nearest palette entry by its RGB values (as an opaque colour) when
@@ -419,92 +419,92 @@ evidence := sampled(gen.Rgb5a3Composite, 500).
 - **Class:** exact
 
 ```formal
-statement := all(W, bool, all(K, ase_command_case,
+statement := all(W, bool, all(K, pxl_command_case,
         (holds(with_alpha(command(K)) == W))
-        => holds(array.all(array.range(0, array.len(image.composite_pixels(ase.before(K)))),
-                I => ( alpha(array.at(image.composite_pixels(ase.before(K)), I)) < 128
-                       -> array.at(image.composite_indices(ase.after(K)), I)
-                          == ( W -> PaletteIndex(0) ; image.nearest_entry(palette(ase.after(K)), array.at(image.composite_pixels(ase.before(K)), I)) )
-                       ; array.at(image.composite_indices(ase.after(K)), I)
-                         == image.nearest_entry(palette(ase.after(K)), array.at(image.composite_pixels(ase.before(K)), I)) )
-                     and ( (W == true and alpha(array.at(image.composite_pixels(ase.before(K)), I)) >= 128)
-                           -> array.at(image.composite_indices(ase.after(K)), I) \== PaletteIndex(0) ; true ))))).
+        => holds(array.all(array.range(0, array.len(image.composite_pixels(pxl.before(K)))),
+                I => ( alpha(array.at(image.composite_pixels(pxl.before(K)), I)) < 128
+                       -> array.at(image.composite_indices(pxl.after(K)), I)
+                          == ( W -> PaletteIndex(0) ; image.nearest_entry(palette(pxl.after(K)), array.at(image.composite_pixels(pxl.before(K)), I)) )
+                       ; array.at(image.composite_indices(pxl.after(K)), I)
+                         == image.nearest_entry(palette(pxl.after(K)), array.at(image.composite_pixels(pxl.before(K)), I)) )
+                     and ( (W == true and alpha(array.at(image.composite_pixels(pxl.before(K)), I)) >= 128)
+                           -> array.at(image.composite_indices(pxl.after(K)), I) \== PaletteIndex(0) ; true ))))).
 evidence := sampled_each(gen.OctreeAlphaComposite, 200).
 ```
 
-### REQ-ASE-243 — Palette-acting pixel operations
+### REQ-PXL-243 — Palette-acting pixel operations
 
 - **Statement:** Palette operations that act on pixels are RAS palette commands applied to whole cels, and Part B adds no mask scope to them.
 - **Priority:** must
 
-#### AC-ASE-243.1 — Palette remove remaps every cel
+#### AC-PXL-243.1 — Palette remove remaps every cel
 
 - **Criterion:** For 500 random sprites with two cels each, `palette.remove` of an index remaps every pixel of both cels by the same map that RAS's `palette.md` §8.3 gives, with the mask set to any value; zero mismatches.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
-        holds(array.all(map.values(cels(ase.before(K))),
-                C => image.cel_image(map.get(cels(ase.after(K)), id(C)))
-                     == ras.remap_indices(image.cel_image(C), palette.remove_map(palette(ase.before(K)), index(command(K)), remap_to(command(K))))))).
+statement := all(K, pxl_command_case,
+        holds(array.all(map.values(cels(pxl.before(K))),
+                C => image.cel_image(map.get(cels(pxl.after(K)), id(C)))
+                     == ras.remap_indices(image.cel_image(C), palette.remove_map(palette(pxl.before(K)), index(command(K)), remap_to(command(K))))))).
 evidence := sampled(gen.PaletteRemoveCase, 500).
 ```
 
-### REQ-ASE-244 — Indexed colour rules
+### REQ-PXL-244 — Indexed colour rules
 
 - **Statement:** The rules of §7 hold for every Part B command on Indexed cels.
 - **Priority:** must
 
-#### AC-ASE-244.1 — No blended index
+#### AC-PXL-244.1 — No blended index
 
 - **Criterion:** For 1,000 random Indexed cels and each Part B command that writes, every output value is an index present in the input or the palette, zero violations.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(Kind, ase.writing_command_kind, all(K, ase_command_case,
+statement := all(Kind, pxl.writing_command_kind, all(K, pxl_command_case,
         (holds(command.kind(command(K)) == Kind))
         => holds(array.all(image.scope_values(cmd.after(state(K), command(K)), command(K)),
-                 V => array.any(image.scope_values(state(K), command(K)), U => U == V) or colour.index_in(ase.after(K), V))))).
+                 V => array.any(image.scope_values(state(K), command(K)), U => U == V) or colour.index_in(pxl.after(K), V))))).
 evidence := sampled_each(gen.IndexedCel, 1000).
 ```
 
 ## 9. Invariants and tests
 
-#### INV-ASE-207 — Index-only results on Indexed cels
+#### INV-PXL-207 — Index-only results on Indexed cels
 
 - **Statement:** Every Part B writing command applied to an Indexed cel produces only indices that appear in the input cel or the target palette.
 - **Verification:** property
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         holds(array.all(image.scope_values(cmd.after(state(K), command(K)), command(K)),
-                V => array.any(image.scope_values(state(K), command(K)), U => U == V) or colour.index_in(ase.after(K), V)))).
+                V => array.any(image.scope_values(state(K), command(K)), U => U == V) or colour.index_in(pxl.after(K), V)))).
 evidence := universal.
 ```
 
-### TEST-ASE-221 — Verification of AC-ASE-240.1, AC-ASE-241.1, AC-ASE-241.2, AC-ASE-243.1, AC-ASE-244.1, INV-ASE-207
+### TEST-PXL-221 — Verification of AC-PXL-240.1, AC-PXL-241.1, AC-PXL-241.2, AC-PXL-243.1, AC-PXL-244.1, INV-PXL-207
 
-- **Verifies:** AC-ASE-240.1, AC-ASE-241.1, AC-ASE-241.2, AC-ASE-241.3, AC-ASE-243.1, AC-ASE-244.1, INV-ASE-207
+- **Verifies:** AC-PXL-240.1, AC-PXL-241.1, AC-PXL-241.2, AC-PXL-241.3, AC-PXL-243.1, AC-PXL-244.1, INV-PXL-207
 - **Method:** property comparisons with the RAS references, unit test of the tileset refusal, property tests of undo, and the palette remap comparison.
 
-### TEST-ASE-222 — Verification of AC-ASE-242.1, AC-ASE-242.2, AC-ASE-242.3, AC-ASE-242.4
+### TEST-PXL-222 — Verification of AC-PXL-242.1, AC-PXL-242.2, AC-PXL-242.3, AC-PXL-242.4
 
-- **Verifies:** AC-ASE-242.1, AC-ASE-242.2, AC-ASE-242.3, AC-ASE-242.4
-- **Method:** property reference comparison of the octree and Rgb5a3 palettes and maps on seeded random composites, with the unit cases of AC-ASE-242.3.
+- **Verifies:** AC-PXL-242.1, AC-PXL-242.2, AC-PXL-242.3, AC-PXL-242.4
+- **Method:** property reference comparison of the octree and Rgb5a3 palettes and maps on seeded random composites, with the unit cases of AC-PXL-242.3.
 
 ## Generated cases of the criteria
 
 The values that the acceptance criteria and invariants of this file quantify over: a case is one generated input of a criterion, its fields are read by the accessors of the `formal` blocks.
 
-### type:AseConvertKind
+### type:PxlConvertKind
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The kind of a conversion target: the variant of `ConvertTarget` without its fields (AC-ASE-241.1, AC-ASE-241.3); the colour mode kind of a sprite (colour.md AC-ASE-036.1, AC-ASE-051.1).
-pub enum AseConvertKind {
+/// The kind of a conversion target: the variant of `ConvertTarget` without its fields (AC-PXL-241.1, AC-PXL-241.3); the colour mode kind of a sprite (colour.md AC-PXL-036.1, AC-PXL-051.1).
+pub enum PxlConvertKind {
     ToRgba,
     ToGrayscale,
     ToIndexed,
@@ -512,6 +512,6 @@ pub enum AseConvertKind {
 ```
 
 ```noema image.target_kind
-def image.target_kind :: convert_target -> ase_convert_kind.
+def image.target_kind :: convert_target -> pxl_convert_kind.
 image.target_kind(T) := case(T, [ Rgba() => ToRgba(), Grayscale() => ToGrayscale(), Indexed(_, _) => ToIndexed() ]).
 ```

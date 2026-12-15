@@ -73,7 +73,7 @@ Out of scope: domain behaviour (every other area), the UI layout and visuals (UI
 | VER | conformance harness and golden-image rules |
 | AUTO | headless binary composition |
 
-PLAT's dependents: every area that names a platform capability (SYN, GEO, RAS, ASE, EDIT, REN, RIG, PHY, ANI, ENV, EXP, PER, MCP, UI, SEC, PERF, VER).
+PLAT's dependents: every area that names a platform capability (SYN, GEO, RAS, PXL, EDIT, REN, RIG, PHY, ANI, ENV, EXP, PER, MCP, UI, SEC, PERF, VER).
 
 ## 6. Data structures
 

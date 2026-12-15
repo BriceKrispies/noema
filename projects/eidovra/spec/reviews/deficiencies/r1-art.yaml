@@ -256,7 +256,7 @@
   status: resolved
   resolution_evidence: 'Decision: the art direction palette is the only palette of the art direction (ArtDirection::palette, a value; no RAS library reference is needed, because no project palette library
     is specified). rendering/art-direction/requirements-model.md REQ-ART-003 statement and AC-ART-003.4: an Indexed render output uses the palette of the effective art direction of its request, entry for
-    entry. model.md Scope of ownership states the same. _interfaces.md CI-ART-001 (resolved) states that sprites receiving derived layers must carry the art direction entries, enforced by EDIT and ASE at
+    entry. model.md Scope of ownership states the same. _interfaces.md CI-ART-001 (resolved) states that sprites receiving derived layers must carry the art direction entries, enforced by EDIT and PXL at
     the binding, which is listed as a cross-area request for those owners. propagation.md is consistent: override indices are palette indices of the sprite palette, and derived layers use the art direction
     palette, so the binding rule makes the two agree.'
   resolved_by: fix-r1-art
@@ -677,24 +677,24 @@
     64, 256 and 1024 is removed. TEST-AUTO-009 is unchanged.'
   resolved_by: integ-r2-mcp
   reviewed_by: confirm-r2-mcp
-- id: DEF-ASE-R1-001
+- id: DEF-PXL-R1-001
   documents:
-  - editor/pixel-editor/brushes.md
+  - editor/pixel/brushes.md
   - rendering/art-direction/materials-patterns.md
   - rendering/art-direction/_interfaces.md
   - architecture/contracts.md
   - traceability/identifiers.md
-  description: 'type:Pattern is defined twice: editor/pixel-editor/brushes.md line 118 (the brush copy buffer with width, height, pixels, anchor and origin) and rendering/art-direction/materials-patterns.md
+  description: 'type:Pattern is defined twice: editor/pixel/brushes.md line 118 (the brush copy buffer with width, height, pixels, anchor and origin) and rendering/art-direction/materials-patterns.md
     line 105 (the procedural Pattern of ART). contracts.md section 9.2 gives the type name Pattern to ART, and identifiers.md section 3 requires each identifier to be defined in one place. CI-ART-003 records
     the collision and says the validator reports one duplicate definition, but python tools/specval.py --check --area ART reports 0 errors, so the gate does not catch the duplicate in the area run.'
   severity: high
-  subsystem: ASE
-  required_resolution: Rename the brush copy buffer type in editor/pixel-editor/brushes.md (for example BrushBuffer) and update every reference in ASE files. Make sure that specval reports duplicate type definitions
+  subsystem: PXL
+  required_resolution: Rename the brush copy buffer type in editor/pixel/brushes.md (for example BrushBuffer) and update every reference in PXL files. Make sure that specval reports duplicate type definitions
     in an area-scoped check as well, so that the collision is caught by the gate.
   raised_by: review-r1-art
   status: resolved
-  resolution_evidence: 'editor/pixel-editor/brushes.md: the brush copy buffer type is renamed type:BrushImage (section 2 heading, struct BrushImage, BrushBody::Pattern(BrushImage)); section 1 lists BrushImage
-    and states that type:Pattern is ART''s (rendering/art-direction/materials-patterns.md). editor/pixel-editor/index.md section 6 lists BrushImage and not Pattern. The area-scoped duplicate check that specval
+  resolution_evidence: 'editor/pixel/brushes.md: the brush copy buffer type is renamed type:BrushImage (section 2 heading, struct BrushImage, BrushBody::Pattern(BrushImage)); section 1 lists BrushImage
+    and states that type:Pattern is ART''s (rendering/art-direction/materials-patterns.md). editor/pixel/index.md section 6 lists BrushImage and not Pattern. The area-scoped duplicate check that specval
     lacks is raised as DEF-VER-R2-370 (tools/specval.py is not in this part''s write scope).'
-  resolved_by: integ-r2-ase-a
-  reviewed_by: confirm-r2-ase-a
+  resolved_by: integ-r2-pxl-a
+  reviewed_by: confirm-r2-pxl-a

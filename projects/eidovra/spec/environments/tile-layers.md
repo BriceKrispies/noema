@@ -1,7 +1,7 @@
 # Scene tile layers: orthogonal, isometric and hexagonal grids
 
 Owner: ENV. Decisions: ADR-1453 (tile layers are scene content with sparse chunks and stored intent), ADR-1454 (grid geometry in exact integer arithmetic).
-Extends `model-scene.md`: a scene gains tile layers next to its continuous objects. Sprite-level tilemaps (`editor/pixel-editor/tilemaps/`) stay what they are:
+Extends `model-scene.md`: a scene gains tile layers next to its continuous objects. Sprite-level tilemaps (`editor/pixel/tilemaps/`) stay what they are:
 the editing surface of a tileset's tile images inside a sprite. A **tile layer** places those tiles in the world of a scene.
 Terrain transitions, rule-based placement and weighted variants are in `tile-rules.md`. Requirements: REQ-ENV-140 to REQ-ENV-146.
 
@@ -168,7 +168,7 @@ pub enum Cell {
     Tile(TileRef),
 }
 
-/// As ASE `TileCell`: an index into the kit's tileset and the flip and transpose flags.
+/// As PXL `TileCell`: an index into the kit's tileset and the flip and transpose flags.
 pub struct TileRef { pub index: u32, pub flags: TileFlags }
 ```
 
@@ -177,7 +177,7 @@ pub struct TileRef { pub index: u32, pub flags: TileFlags }
 - **Owner:** ENV
 
 ```rust
-/// The flip and transpose bits of an ASE `TileCell` (editor/pixel-editor/structure/types.md), as three booleans.
+/// The flip and transpose bits of an PXL `TileCell` (editor/pixel/structure/types.md), as three booleans.
 pub struct TileFlags { pub flip_x: bool, pub flip_y: bool, pub diagonal: bool }
 ```
 
@@ -379,7 +379,7 @@ Changing only the cell size, origin or hex stagger of a grid of the **same kind*
 | Row | Field | Target | Cardinality | Scope | Delete policy | Copy | Import |
 |---|---|---|---|---|---|---|---|
 | R48 | `TileLayer::kit` | `TileKit` | 1 | project (any document) | Reject | Keep | Keep; must resolve in the destination project |
-| R49 | `TileKit::tileset` | `Tileset` (ASE) | 1 | project (any document, via its sprite) | Reject | Keep | as R48 |
+| R49 | `TileKit::tileset` | `Tileset` (PXL) | 1 | project (any document, via its sprite) | Reject | Keep | as R48 |
 
 ## 7. Evaluation and invalidation
 

@@ -73,7 +73,7 @@ The operating-system close button and `Mod+Q` (native keymap) both submit `cmd:a
 The host (native or browser) runs these steps once, in this order, before the first interactive frame is accepted; each step that issues a command issues it as the Host-trust actor with one envelope:
 
 1. Load `Preferences` and the layouts (REQ-UI-054); an unparseable file, or one whose tree violates INV-UI-001 to INV-UI-008, is renamed to `preferences.corrupt-<unix-ms>.json`, the defaults of workspaces-presets.md §5.3 step 2 are used and an `Error` notification names the renamed file (workspaces-presets.md §5.3 step 4, DEF-UI-R11-545); there is no per-workspace fallback.
-2. Convert the `locator` of each `type:RecentEntry` of `Preferences.recent` to a `StoreLocation` (PLAT; by the three locator forms of types.md §4 `RecentEntry`: `native:<key>` and `opfs:<name>` convert, a `handle:<token>` entry and any other entry are skipped), keep the first `RECOVERY_PROBE_MAX` (64) in the order of `Preferences.recent`, and issue `cmd:autosave.probe { locations }` (PER, REQ-ASE-803). With no recent entries the command is issued with an empty list and the recovery list stays empty.
+2. Convert the `locator` of each `type:RecentEntry` of `Preferences.recent` to a `StoreLocation` (PLAT; by the three locator forms of types.md §4 `RecentEntry`: `native:<key>` and `opfs:<name>` convert, a `handle:<token>` entry and any other entry are skipped), keep the first `RECOVERY_PROBE_MAX` (64) in the order of `Preferences.recent`, and issue `cmd:autosave.probe { locations }` (PER, REQ-PXL-803). With no recent entries the command is issued with an empty list and the recovery list stays empty.
 3. When the receipt reports at least one entry, `qry:autosave.recoverable` is not empty and the shell posts the one `Warning` notification of panel-registry.md §1.3 whose action opens `ui:panel.recovery`. The Recover Files list of the Home view is that panel: its list, Recover button and double-click action are `ui:control.recovery.list` and `ui:control.recovery.recover` (the double-click on a row is a gesture of that control), and its Refresh button `ui:control.recovery.refresh` issues `cmd:autosave.probe` again (panel-registry.md §1.3).
 4. Activate the saved workspace and draw the first frame.
 
@@ -125,20 +125,20 @@ platform global menu is used, and no alternative chrome (custom decorations or a
   is a toggle. A disabled row is drawn with the disabled token and cannot be activated; its tooltip gives `disabled_reason`.
 - Keyboard: `ArrowUp`/`ArrowDown` move between rows, skipping separators and disabled rows; `ArrowLeft`/`ArrowRight` move between top-level
   menus; `Enter` activates; `Escape` closes one level. Menus, rows and alert-dialog buttons have mnemonic letters as the pixel editor's do
-  (`editor/pixel-editor/parity-gaps/menu-mnemonics.md`, ADR-1249): underlined while the bar is active, plain letters inside an open menu, `Alt+letter` on the native profiles when the keymap does not bind it, and only after `F10` on the browser profile.
+  (`editor/pixel/classic-gaps/menu-mnemonics.md`, ADR-1249): underlined while the bar is active, plain letters inside an open menu, `Alt+letter` on the native profiles when the keymap does not bind it, and only after `F10` on the browser profile.
 
 ## 6. Context bar
 
-- Height `ShellMetrics::context_bar_h` (28 Compact, 32 Standard) when visible. Content is the option row of the active tool (ASE `ToolSettings`) followed by the controls of the
+- Height `ShellMetrics::context_bar_h` (28 Compact, 32 Standard) when visible. Content is the option row of the active tool (PXL `ToolSettings`) followed by the controls of the
   current selection kind, in the order of view-models.md §5.3.
 - A control's identifier is `ui:toolbar.context.<control>`; the list of controls is in panel-registry.md §4.
 - The context bar is always derived from `MenuContext` and the tool settings, never from egui memory.
 
 ## 7. Tool strip
 
-- Width `TOOL_STRIP_W = 40`; buttons 32 × 32 points with 4 points between buttons; one button per tool of `qry:tool.list` (ASE), in the
+- Width `TOOL_STRIP_W = 40`; buttons 32 × 32 points with 4 points between buttons; one button per tool of `qry:tool.list` (PXL), in the
   order the tool list returns. Activating a button issues `cmd:tool.select`.
-- Tool keys are the ADR-0497 keys owned by ASE; the button tooltip shows the chord.
+- Tool keys are the ADR-0497 keys owned by PXL; the button tooltip shows the chord.
 - The strip scrolls vertically when the tool list is longer than the height; it never wraps.
 
 ## 8. Status bar

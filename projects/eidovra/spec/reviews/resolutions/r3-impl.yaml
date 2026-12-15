@@ -1,12 +1,12 @@
 - id: DEF-IMPL-R3-956
   documents: [implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, implementation/dependency-graph.md]
-  description: "24 requirements defined in the spec are listed in no work package: REQ-ARCH-015, REQ-ARCH-069, REQ-ARCH-126, REQ-ASE-226, REQ-ENV-014, REQ-GEO-007, REQ-GEO-009, REQ-GEO-055, REQ-GRM-565 to REQ-GRM-568, REQ-PERF-053, REQ-PERF-054, REQ-PERF-065, REQ-PERF-066, REQ-PHY-061 to REQ-PHY-065, REQ-SYN-036, REQ-UI-141, REQ-VER-023. Their verifying tests (TEST-ARCH-133 to 135, TEST-ASE-226, TEST-ENV-110, TEST-ENV-111 (partly), TEST-GEO-007, TEST-GEO-009, TEST-GEO-055, TEST-GRM-595 to 598, TEST-PERF-042 to 045, TEST-PHY-121 to 131, TEST-SYN-096, TEST-VER-069) therefore belong to no completion gate. The count in dependency-graph section 12 (1834 requirements, every one assigned) is wrong: 1858 requirements are defined outside PRD and SCN, and 1834 are assigned."
+  description: "24 requirements defined in the spec are listed in no work package: REQ-ARCH-015, REQ-ARCH-069, REQ-ARCH-126, REQ-PXL-226, REQ-ENV-014, REQ-GEO-007, REQ-GEO-009, REQ-GEO-055, REQ-GRM-565 to REQ-GRM-568, REQ-PERF-053, REQ-PERF-054, REQ-PERF-065, REQ-PERF-066, REQ-PHY-061 to REQ-PHY-065, REQ-SYN-036, REQ-UI-141, REQ-VER-023. Their verifying tests (TEST-ARCH-133 to 135, TEST-PXL-226, TEST-ENV-110, TEST-ENV-111 (partly), TEST-GEO-007, TEST-GEO-009, TEST-GEO-055, TEST-GRM-595 to 598, TEST-PERF-042 to 045, TEST-PHY-121 to 131, TEST-SYN-096, TEST-VER-069) therefore belong to no completion gate. The count in dependency-graph section 12 (1834 requirements, every one assigned) is wrong: 1858 requirements are defined outside PRD and SCN, and 1834 are assigned."
   severity: high
   subsystem: IMPL
   required_resolution: "Assign each of the 24 requirements to exactly one work package whose scope covers it, add its TEST identifiers to that package's completion gate, and correct the requirement total and the per-package counts in dependency-graph sections 5 and 12."
   raised_by: review-r3-impl
   status: resolved
-  resolution_evidence: "Each of the 24 requirements now has one owner package and its tests are in that package's gate: REQ-ARCH-015 in WP-02 (TEST-ARCH-133); REQ-ARCH-069 and REQ-ARCH-126 in WP-03 (TEST-ARCH-134, TEST-ARCH-135); REQ-GEO-007, REQ-GEO-009 and REQ-GEO-055 in WP-06 (TEST-GEO-007, TEST-GEO-009, TEST-GEO-055); REQ-SYN-036 in WP-11 (TEST-SYN-096); REQ-GRM-565 to REQ-GRM-568 in WP-13 (TEST-GRM-595 to TEST-GRM-598); REQ-PHY-061 to REQ-PHY-065 in WP-15 (TEST-PHY-121 to TEST-PHY-131); REQ-ENV-014 in WP-17 (TEST-ENV-110, TEST-ENV-111); REQ-ASE-226 in WP-23 (TEST-ASE-226); REQ-UI-141 in WP-29; REQ-PERF-053, REQ-PERF-065 and REQ-PERF-066 in WP-46 (TEST-PERF-042, TEST-PERF-043, TEST-PERF-045); REQ-PERF-054 in WP-47 (TEST-PERF-044); REQ-VER-023 in WP-48 (TEST-VER-069). Requirement total 1858 and the per-package requirement and gate counts are corrected in dependency-graph sections 5 and 12. Files: implementation/work-packages.md, work-packages-2.md, work-packages-3.md, dependency-graph.md. The acceptance criteria of REQ-UI-141 name no TEST identifier yet; the UI owner adds them and the WP-29 gate takes them then."
+  resolution_evidence: "Each of the 24 requirements now has one owner package and its tests are in that package's gate: REQ-ARCH-015 in WP-02 (TEST-ARCH-133); REQ-ARCH-069 and REQ-ARCH-126 in WP-03 (TEST-ARCH-134, TEST-ARCH-135); REQ-GEO-007, REQ-GEO-009 and REQ-GEO-055 in WP-06 (TEST-GEO-007, TEST-GEO-009, TEST-GEO-055); REQ-SYN-036 in WP-11 (TEST-SYN-096); REQ-GRM-565 to REQ-GRM-568 in WP-13 (TEST-GRM-595 to TEST-GRM-598); REQ-PHY-061 to REQ-PHY-065 in WP-15 (TEST-PHY-121 to TEST-PHY-131); REQ-ENV-014 in WP-17 (TEST-ENV-110, TEST-ENV-111); REQ-PXL-226 in WP-23 (TEST-PXL-226); REQ-UI-141 in WP-29; REQ-PERF-053, REQ-PERF-065 and REQ-PERF-066 in WP-46 (TEST-PERF-042, TEST-PERF-043, TEST-PERF-045); REQ-PERF-054 in WP-47 (TEST-PERF-044); REQ-VER-023 in WP-48 (TEST-VER-069). Requirement total 1858 and the per-package requirement and gate counts are corrected in dependency-graph sections 5 and 12. Files: implementation/work-packages.md, work-packages-2.md, work-packages-3.md, dependency-graph.md. The acceptance criteria of REQ-UI-141 name no TEST identifier yet; the UI owner adds them and the WP-29 gate takes them then."
   resolved_by: fix-r3-impl
   reviewed_by: verify-r3-impl
 - id: DEF-IMPL-R3-957
@@ -144,24 +144,24 @@
   reviewed_by: verify-r3-impl
 - id: DEF-IMPL-R3-969
   documents: [implementation/dependency-graph.md, implementation/work-packages.md, implementation/work-packages-2.md]
-  description: "ADR-0015 names the vertical slice as the palette model (RAS, WP-07) and one sprite command (ASE). Gate G2 lists WP-05, WP-06, WP-07 and WG-6579 but not WP-20 (sprite structure and layers), which owns the sprite command. Gate G2 can therefore pass without the sprite command that the slice is meant to prove."
+  description: "ADR-0015 names the vertical slice as the palette model (RAS, WP-07) and one sprite command (PXL). Gate G2 lists WP-05, WP-06, WP-07 and WG-6579 but not WP-20 (sprite structure and layers), which owns the sprite command. Gate G2 can therefore pass without the sprite command that the slice is meant to prove."
   severity: high
   subsystem: IMPL
   required_resolution: "Add WP-20 to G2, or name in G2 the specific sprite command that the slice uses and its owning package, and state the Noema emitter packages the slice needs (WP-02 and WP-04)."
   raised_by: review-r3-impl
   status: resolved
-  resolution_evidence: "Gate G2 of dependency-graph section 10 now contains WP-20 (sprite structure), and names the sprite command cmd:sprite.create (editor/pixel-editor/structure/sprite.md) as the sprite command of the slice, with the palette model of WP-07. The slice is emitted by the Rust emitter for the crates of WP-02 and WP-04 (WG-6291)."
+  resolution_evidence: "Gate G2 of dependency-graph section 10 now contains WP-20 (sprite structure), and names the sprite command cmd:sprite.create (editor/pixel/structure/sprite.md) as the sprite command of the slice, with the palette model of WP-07. The slice is emitted by the Rust emitter for the crates of WP-02 and WP-04 (WG-6291)."
   resolved_by: fix-r3-impl
   reviewed_by: verify-r3-impl
-- id: DEF-ASE-R3-970
-  documents: [traceability/pixel-editor-parity-tools.md, traceability/pixel-editor-parity.md]
+- id: DEF-PXL-R3-970
+  documents: [traceability/pixel-editor-tools.md, traceability/pixel-editor.md]
   description: "The parity matrix omits command-line options that the pixel editor CLI page lists (https://www.pixel-editor.org/docs/cli/, fetched 2026-12-07) and that have no row in either file: --dithering-algorithm, --dithering-matrix, --import-layer, --sheet-width, --sheet-height, --trim-sprite, --trim-by-grid, --slice, --filename-format, --tagname-format, --oneframe, --frame-tag, --split-grid, --inner-padding, --border-padding, --shape-padding, --merge-duplicates, --crop. The matrix counts 255 rows and claims that the fetched feature list was covered, so these omissions contradict its own method."
   severity: high
-  subsystem: ASE
-  required_resolution: "Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-ASE identifier in part D, and add a gap entry for any option with no requirement."
+  subsystem: PXL
+  required_resolution: "Add one row per listed option with its status (specified, specified-with-difference or excluded with a cited ADR or rationale), tie each row to a REQ-PXL identifier in part D, and add a gap entry for any option with no requirement."
   raised_by: review-r3-impl
   status: open
-  resolution_evidence: "Rejected for this fixer. The defect is in traceability/pixel-editor-parity-tools.md and traceability/pixel-editor-parity.md, which are outside the files this round may change, and the parity matrix is not part of the IMPL packages. The missing CLI option rows are an ASE-owner item and should be routed to the ASE owner as a new deficiency. No IMPL file was changed for this entry."
+  resolution_evidence: "Rejected for this fixer. The defect is in traceability/pixel-editor-tools.md and traceability/pixel-editor.md, which are outside the files this round may change, and the parity matrix is not part of the IMPL packages. The missing CLI option rows are an PXL-owner item and should be routed to the PXL owner as a new deficiency. No IMPL file was changed for this entry."
   resolved_by: fix-r3-impl
   reviewed_by: ""
-  confirm_note: "Reopened: the rejection is correct that no IMPL file is the owner, but the defect is not gone. The option names listed (for example --dithering-algorithm, --sheet-width, --trim-by-grid) still have no row in traceability/pixel-editor-parity-tools.md or traceability/pixel-editor-parity.md. Route it to the ASE owner as a new deficiency, which the fixer has not done."
+  confirm_note: "Reopened: the rejection is correct that no IMPL file is the owner, but the defect is not gone. The option names listed (for example --dithering-algorithm, --sheet-width, --trim-by-grid) still have no row in traceability/pixel-editor-tools.md or traceability/pixel-editor.md. Route it to the PXL owner as a new deficiency, which the fixer has not done."

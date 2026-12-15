@@ -169,7 +169,7 @@ file that does not import is `err:external.reload_failed` (details `kind`, `reas
 | `Model3d` | the 3D workspace | the model reimport command | the model's geometry and animation; materials assigned by name are kept where the names persist, and the model reimport lists every assignment whose name no longer exists (`confirm_lose`, `architecture/derived-content.md` §6.7) before it drops it |
 | `Audio` | ANI | the audio track relink command | the waveform source; markers stay |
 | `ReferenceImage` | UI | the reference board reload command | the image |
-| `Font`, `PaletteFile` | ASE and RAS | the library import commands (project-scope table edits, `history-undo.md` §2.1) | the entry's content |
+| `Font`, `PaletteFile` | PXL and RAS | the library import commands (project-scope table edits, `history-undo.md` §2.1) | the entry's content |
 | `EngineProject` | EXP | none: it is the destination of `export/engine-sync.md` | nothing is reloaded |
 
 An owner that has not named a command makes `Reload` return `err:external.reload_failed` with `reason = "no_handler"`, and the table row is a gap listed in the ledger. The core of every kind keeps **source data never silently destroyed**: a reload replaces only the source the link names, never overrides, corrections or effects that sit on top of it. [checks: AC-PER-182.16]

@@ -30,7 +30,7 @@ Rules:
 2. A row with a generated submenu (Window › Panels, Window › Workspaces, Tools › Tool, Settings › Theme) lists its static rows here; the
    generated rows are created from the named registry query at run time and have ids `ui:menu.<menu>.<submenu>.<name>` where `<name>` is the
    registry name in `[a-z][a-z0-9_]*` form. The generation rule is in §6.
-3. Labels are the English strings of the table; other languages come from language packs, which replace a label by the template of its key (`editor/pixel-editor/parity-gaps/extensions.md` §4.3, ADR-1243).
+3. Labels are the English strings of the table; other languages come from language packs, which replace a label by the template of its key (`editor/pixel/classic-gaps/extensions.md` §4.3, ADR-1243).
 4. Top-level menu rows are the headers `ui:menu.file` through `ui:menu.help`; they open their menu and have no action.
 5. Separators are rows whose ID is `ui:menu.<menu>.sep_<n>`; they are not activatable.
 6. The Enabled and Checked cells name a predicate either by its identifier `ui:predicate.<name>` or by its short name `<name>`;
@@ -368,7 +368,7 @@ predicate name exists in §2; every row identifier is unique; every submenu head
 |---|---|---|---|
 | Window › Panels | `qry:panel.list` (all registry panels) | `ui:menu.window.panels.<name>` | `cmd:panel.open` when closed, `cmd:panel.close` when open; checked = `panel_open` |
 | Window › Workspaces | `qry:workspace.list` | `ui:menu.window.workspaces.<name>` | `cmd:workspace.activate`; checked = `workspace_active` |
-| Tools › Tool | `qry:tool.list` (ASE) | `ui:menu.tools.tool.<name>` | `cmd:tool.select`; checked = `tool_active` |
+| Tools › Tool | `qry:tool.list` (PXL) | `ui:menu.tools.tool.<name>` | `cmd:tool.select`; checked = `tool_active` |
 | Settings › Theme | the `ThemeSetting` values | `ui:menu.settings.theme.<name>` | `cmd:prefs.set` with `Theme`; checked by `theme_*` |
 
 Generated rows are appended in the order of their source query; the generated item names are the registry names. The static rows of the

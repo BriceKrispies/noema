@@ -16,7 +16,7 @@ It is not a specification of other areas' types; those are referenced by their o
 | PER | `cmd:project.new`, `cmd:project.open` and the close commands insert and remove the member of `SessionState.open_projects`; the `RevisionIndex` entries of ADR-0863 | The set of rule S20 and the single read path of transition.md §2.6. PER's project commands state the insert and the remove (ADR-0090 item 1) |
 | DATA | `type:Project` (the key type of `open_projects`), the codes `err:validate.project_not_open` and `err:project.not_found` (PER) | Return codes of the project gate (transition.md §3.1) |
 | MCP | `agent.open` calls `evict_actor` (state-model §2.5); `qry:agent.audit` and `qry:agent.bridge` are host-answered (queries.md §7) | Actor eviction and the host-answered query class |
-| ASE | `cmd:brush.delete` writes `SessionState.tool_settings` (rule S21) | The one cross-owner session write besides `agent.open` |
+| PXL | `cmd:brush.delete` writes `SessionState.tool_settings` (rule S21) | The one cross-owner session write besides `agent.open` |
 | UI | `TICK_SUBSCRIBERS` names `ui.nudge_burst` and `ui.pending_eval` (state-model §2.4) | UI defines each `on_tick` and the deadline field it reads |
 | PLAT, REN | `type:CapabilityReport` and `type:GpuLimits` | The fields of `RuntimeStartup` (runtime.md §1.3, ADR-0094) |
 | GEO | `type:GeometryReceipt` | The variant `CommandReceipt::Geometry` (commands.md §4.2) |
@@ -49,7 +49,7 @@ It is not a specification of other areas' types; those are referenced by their o
 | AUTO | CLI command names (`eidovra app quit`, `eidovra batch`, …) | Named in `Surfaces` fields |
 | VER | Fuzz target, conformance corpus, golden replay harness (`eidovra-conformance`) | Testing methods of tests.md |
 | PLAT | `platforms/technology-baseline.md` pinned toolchain and crate versions | `msrv` in the canonical clippy.toml (enforcement-lints §2.3) |
-| EDIT, ASE, RAS, RIG, ANI, ENV, ART, GEO, SYN | Their `cmd:` variant payload enums | Joined into `Command` by variant (commands.md §1); each owner defines its own |
+| EDIT, PXL, RAS, RIG, ANI, ENV, ART, GEO, SYN | Their `cmd:` variant payload enums | Joined into `Command` by variant (commands.md §1); each owner defines its own |
 
 ## Provides
 
@@ -66,7 +66,7 @@ It is not a specification of other areas' types; those are referenced by their o
 | PER, DATA, MCP | `SessionState.open_projects`, the project gate (transition.md §3.1), `evict_actor` | The open-set field and its gate; actor eviction |
 | MCP, AUTO | `HOST_ANSWERED_QUERIES` (queries.md §7: `agent.audit`, `agent.bridge`) | The list of `qry:` identifiers that the host answers outside `QueryRequest` |
 | MCP, UI, PERF | The off-frame turn of a `cmd:txn.apply` with more than `UI_INLINE_TXN_COMMANDS_MAX` sub-commands (runtime.md §2.1, REQ-ARCH-170) | The native app's mechanism that `mcp/hosting.md` §1.1 and AC-PERF-014.5 (c) cite |
-| PER, DATA, SYN, REN, ASE and the others | the rule "the namespace enum is `<Pascal(ns)>Command`, the query enum `<Pascal(ns)>Query`" | Mechanical mapping (commands.md §1.1) |
+| PER, DATA, SYN, REN, PXL and the others | the rule "the namespace enum is `<Pascal(ns)>Command`, the query enum `<Pascal(ns)>Query`" | Mechanical mapping (commands.md §1.1) |
 | VER | `TEST-ARCH-*` identifiers, archlint self-test | Test and enforcement artefacts |
 | MCP, AUTO | Command and query registry rule (commands.md §1.2) | Tool and CLI generation input |
 | DS | none | ARCH does not depend on DS |

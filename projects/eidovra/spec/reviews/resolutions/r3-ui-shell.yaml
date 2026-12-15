@@ -19,8 +19,8 @@
   status: resolved
   resolution_evidence: >-
     application-shell/menus-tools-window-settings-help.md section 1: one ui:tool.<serial name> row for each of the 24 ToolId variants of
-    editor/pixel-editor/tools/stroke-model.md section 2 (ui:tool.slice and ui:tool.tile_draw kept), each selecting cmd:tool.select { tool: <serial> }
-    and checked by ui:predicate.tool_active. The section states that the active tool is ToolState.active (editor/pixel-editor/colour.md section 3).
+    editor/pixel/tools/stroke-model.md section 2 (ui:tool.slice and ui:tool.tile_draw kept), each selecting cmd:tool.select { tool: <serial> }
+    and checked by ui:predicate.tool_active. The section states that the active tool is ToolState.active (editor/pixel/colour.md section 3).
     The CI-UI-06 and CI-UI-07 closure is in frontend/viewport/_interfaces.md, which this area does not edit; raised as DEF-UI-R3-624.
   resolved_by: conv-r3-ui-shell
   reviewed_by: confirm-r3-ui-shell
@@ -176,11 +176,11 @@
     The names are defined as rows: application-shell/menus-sprite-generate-geometry-rig.md (ui:menu.cel.link, unlink, new_cel, clear;
     ui:menu.slice.new_key, delete_key, delete; ui:menu.tileset.remove_unused), application-shell/menus-file-edit-view-image-layer-select.md
     section 3 (ui:menu.view.grid_settings, grid_reset, clear_guides) and application-shell/menus-tools-window-settings-help.md section 1
-    (ui:tool.slice, ui:tool.tile_draw and 22 more). The mapping is recorded in application-shell/_interfaces.md section 4. The stale ASE line is
-    raised as DEF-ASE-R3-627. specval --check --area UI reports 0 errors.
+    (ui:tool.slice, ui:tool.tile_draw and 22 more). The mapping is recorded in application-shell/_interfaces.md section 4. The stale PXL line is
+    raised as DEF-PXL-R3-627. specval --check --area UI reports 0 errors.
   resolved_by: conv-r3-ui-shell
   reviewed_by: ""
-  confirm_note: "editor/pixel-editor/structure/_interfaces.md line 58 still says UI has not defined these ids, and the ASE mapping is not recorded there (DEF-ASE-R3-627 open)."
+  confirm_note: "editor/pixel/structure/_interfaces.md line 58 still says UI has not defined these ids, and the PXL mapping is not recorded there (DEF-PXL-R3-627 open)."
 - id: DEF-UI-R1-001
   status: open
   resolution_evidence: >-
@@ -212,10 +212,10 @@
   status: open
   resolution_evidence: >-
     Same definitions as DEF-UI-R1-400 (menu rows and ui:tool.<serial name> rows). The mapping is recorded in application-shell/_interfaces.md
-    section 4 and the stale ASE line in editor/pixel-editor/structure/_interfaces.md is raised as DEF-ASE-R3-627.
+    section 4 and the stale PXL line in editor/pixel/structure/_interfaces.md is raised as DEF-PXL-R3-627.
   resolved_by: conv-r3-ui-shell
   reviewed_by: ""
-  confirm_note: "editor/pixel-editor/structure/_interfaces.md line 58 still says UI has not defined these ids (DEF-ASE-R3-627 open); the required correction and ASE-side mapping are missing."
+  confirm_note: "editor/pixel/structure/_interfaces.md line 58 still says UI has not defined these ids (DEF-PXL-R3-627 open); the required correction and PXL-side mapping are missing."
 - id: DEF-UI-R2-432
   status: open
   resolution_evidence: >-
@@ -227,7 +227,7 @@
 - id: DEF-UI-R2-460
   status: resolved
   resolution_evidence: >-
-    application-shell/commands-queries.md section 4: cmd:prefs.keymap_bind Errors add err:keymap.unsupported_key (ASE keymap namespace,
+    application-shell/commands-queries.md section 4: cmd:prefs.keymap_bind Errors add err:keymap.unsupported_key (PXL keymap namespace,
     rulings-r1 R7.8); unbinding is chord None; reset is cmd:prefs.reset with scope keymap. application-shell/focus-and-keyboard.md and the
     accessibility keyboard file contain no err:ui.keymap_* code.
   resolved_by: conv-r3-ui-shell
@@ -390,12 +390,12 @@
   documents:
     - frontend/viewport/_interfaces.md
   description: >-
-    CI-UI-06 and CI-UI-07 ask ASE to rename PointerSample and InputDevice. ASE now uses StrokeSample and PLAT's PointerKind (rulings-r1 R5.5),
-    and the active tool is ToolState.active (editor/pixel-editor/colour.md section 3). The viewport's _interfaces.md still lists both as open.
+    CI-UI-06 and CI-UI-07 ask PXL to rename PointerSample and InputDevice. PXL now uses StrokeSample and PLAT's PointerKind (rulings-r1 R5.5),
+    and the active tool is ToolState.active (editor/pixel/colour.md section 3). The viewport's _interfaces.md still lists both as open.
   severity: medium
   subsystem: UI
   required_resolution: >-
-    Close CI-UI-06 and CI-UI-07, citing editor/pixel-editor/tools/navigation-picking.md section 4 and StrokeSample, and state that the active tool
+    Close CI-UI-06 and CI-UI-07, citing editor/pixel/tools/navigation-picking.md section 4 and StrokeSample, and state that the active tool
     is ToolState.active.
   raised_by: conv-r3-ui-shell
   status: open
@@ -441,18 +441,18 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R3-627
+- id: DEF-PXL-R3-627
   documents:
-    - editor/pixel-editor/structure/_interfaces.md
+    - editor/pixel/structure/_interfaces.md
   description: >-
     Line 58 states that UI has not defined ui:menu.cel.link, ui:menu.cel.unlink, ui:menu.cel.new_cel, ui:menu.cel.clear, ui:menu.slice.new_key,
     ui:menu.slice.delete_key, ui:menu.slice.delete, ui:menu.tileset.remove_unused, ui:menu.view.grid_settings, ui:menu.view.grid_reset,
     ui:menu.view.clear_guides, ui:tool.slice and ui:tool.tile_draw (DEF-UI-R2-431, DEF-UI-R2-432). These are now defined in the shell's menu
     files (application-shell/_interfaces.md section 4), so the line is false.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
-    Correct line 58 to cite application-shell/_interfaces.md section 4 and the menu and tool rows. The Surfaces fields of the ASE files stay as
+    Correct line 58 to cite application-shell/_interfaces.md section 4 and the menu and tool rows. The Surfaces fields of the PXL files stay as
     they are.
   raised_by: conv-r3-ui-shell
   status: open

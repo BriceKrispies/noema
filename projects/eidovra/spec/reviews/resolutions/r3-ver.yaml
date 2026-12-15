@@ -5,7 +5,7 @@
     verification/fuzzing.md: the header now cites ADR-1111 as amended by ADR-1113 (rules 1 and 2) and states that the
     table of section 2 is the only target list; section 2.1 holds 23 decoder targets, one per decoder entry point of the
     registry (U1 to U14, with U1, U7 and U8 having two entry points each) and per format reader of
-    editor/pixel-editor/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode,
+    editor/pixel/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode,
     fuzz_fli_decode; fuzz_png_decode and fuzz_gif_decode cover png-gif.md); fuzz_palette covers the ADR-0355 palette
     readers inside U13; fuzz_preferences, fuzz_batch_ndjson, fuzz_file_frame and fuzz_clipboard_image cover U10, U11,
     U12 and U14. Section 2.2 holds the six function and text targets. fuzzing.md section 10 and AC-VER-013.4 now say
@@ -139,7 +139,7 @@
   reviewed_by: ""
 - id: DEF-SEC-R3-600
   documents: [security/untrusted-input.md, verification/fuzzing.md, decisions/ADR-1113.md]
-  description: SEC section 4 of untrusted-input.md names 17 harnesses. Its list is not the target list of fuzzing.md section 2, which has 29 targets. The six format readers of editor/pixel-editor/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode, fuzz_fli_decode) and the six function and text targets (fuzz_mcp_frame, fuzz_canonical_decode, fuzz_id_text, fuzz_cli_args, fuzz_replay_log, fuzz_transaction_sequence) are not named in SEC section 4, and SEC's fixed count of 17 is text that ADR-1113 removes from the criteria. The R1 confirm of DEF-VER-R1-803 still applies to SEC.
+  description: SEC section 4 of untrusted-input.md names 17 harnesses. Its list is not the target list of fuzzing.md section 2, which has 29 targets. The six format readers of editor/pixel/formats (fuzz_bmp_decode, fuzz_tga_decode, fuzz_ico_decode, fuzz_jpeg_decode, fuzz_pcx_decode, fuzz_fli_decode) and the six function and text targets (fuzz_mcp_frame, fuzz_canonical_decode, fuzz_id_text, fuzz_cli_args, fuzz_replay_log, fuzz_transaction_sequence) are not named in SEC section 4, and SEC's fixed count of 17 is text that ADR-1113 removes from the criteria. The R1 confirm of DEF-VER-R1-803 still applies to SEC.
   severity: high
   subsystem: SEC
   required_resolution: SEC section 4 names exactly the targets of verification/fuzzing.md section 2 (the 23 decoder targets, one per registry entry point and format reader, and the six function and text targets), with the same names and oracles where VER's oracle is the stronger one; AC-SEC-023.1 and AC-SEC-023.2 apply to the set of fuzzing.md section 2 without a count; the sanitizer statement follows fuzzing.md section 10. This supersedes the scope of DEF-SEC-R2-820, which tracks the same change.

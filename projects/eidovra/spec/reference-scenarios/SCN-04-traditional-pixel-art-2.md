@@ -1,6 +1,6 @@
 # Reference scenarios: SCN-04 Traditional pixel art, requirements, tests and traceability
 
-This file continues [SCN-04-traditional-pixel-art.md](SCN-04-traditional-pixel-art.md), which holds the definition of `SCN-04` (its fields, the fixed identifiers and the steps). The requirements below are this scenario's end-to-end obligations. Each acceptance criterion is exact (`Class: exact`): the scenario has no tolerance, because the pixel pipeline of the sprite editor is integer and the export is deterministic (REQ-ASE-610).
+This file continues [SCN-04-traditional-pixel-art.md](SCN-04-traditional-pixel-art.md), which holds the definition of `SCN-04` (its fields, the fixed identifiers and the steps). The requirements below are this scenario's end-to-end obligations. Each acceptance criterion is exact (`Class: exact`): the scenario has no tolerance, because the pixel pipeline of the sprite editor is integer and the export is deterministic (REQ-PXL-610).
 
 Golden files of this scenario are written under `crates/eidovra-conformance/goldens/scn-04/`, and their manifest entries (`type:GoldenManifestEntry`, VER) go in `crates/eidovra-conformance/goldens/manifest.bin`. Each entry names the file and its BLAKE3 digest (ADR-1103). The digests are recorded when the golden is blessed. The goldens are:
 
@@ -115,7 +115,7 @@ expect := [array.len(cel.cells_with_index(cel("L1", "F1"), 2)) == 196,
 
 #### AC-SCN-401.3 — One drawing command is one undo step
 
-- **Criterion:** The history length increases by exactly one after each of steps 11, 13, 14, 15, 16, 20 and 29. The entry of each drawing step restores the cel bytes of the cel it changed, with no other cel changed (REQ-ASE-004, REQ-ASE-049). Steps 14 and 16 change no cel, and their entries restore the previous `MaskState` (`selection/commands.md`, Undo lines).
+- **Criterion:** The history length increases by exactly one after each of steps 11, 13, 14, 15, 16, 20 and 29. The entry of each drawing step restores the cel bytes of the cel it changed, with no other cel changed (REQ-PXL-004, REQ-PXL-049). Steps 14 and 16 change no cel, and their entries restore the previous `MaskState` (`selection/commands.md`, Undo lines).
 - **Verification:** integration
 - **Class:** exact
 
@@ -216,7 +216,7 @@ expect := [pixel_count(result(2)) == 64,
 
 #### AC-SCN-402.2 — The fill is clipped to the selection
 
-- **Criterion:** After step 15, `qry:palette.usage` for the sprite returns `pixels` 60 for index 1, 132 for index 2 and 64 for index 3. Exactly the 64 selected pixels changed, and no cell outside `x` 10 to 17 and `y` 10 to 17 changed (REQ-ASE-212).
+- **Criterion:** After step 15, `qry:palette.usage` for the sprite returns `pixels` 60 for index 1, 132 for index 2 and 64 for index 3. Exactly the 64 selected pixels changed, and no cell outside `x` 10 to 17 and `y` 10 to 17 changed (REQ-PXL-212).
 - **Verification:** integration
 - **Class:** exact
 
@@ -285,7 +285,7 @@ expect := [pixel_count(result(2)) == 0,
 
 #### AC-SCN-403.1 — The new layer is placed above L1
 
-- **Criterion:** After step 17, the `LayerReceipt` of `cmd:layer.create` is `{ layer: L2, parent: null, index_in_parent: 1 }`, and `qry:layer.tree` for the sprite lists L1 at index 0 and L2 at index 1 (REQ-ASE-410).
+- **Criterion:** After step 17, the `LayerReceipt` of `cmd:layer.create` is `{ layer: L2, parent: null, index_in_parent: 1 }`, and `qry:layer.tree` for the sprite lists L1 at index 0 and L2 at index 1 (REQ-PXL-410).
 - **Verification:** integration
 - **Class:** exact
 
@@ -338,7 +338,7 @@ expect := [locked(flags(qry:layer.get("spr_01HZZ4Q2B6G8YP4VM9TK3XN7RD", "lay_01H
 
 #### AC-SCN-404.1 — Durations are 100 and 120 milliseconds
 
-- **Criterion:** After step 26, `qry:frame.list` reports F1 with 100 ms and F2 with 120 ms (REQ-ASE-446 for the durations), and the sprite's frame count is 2 after step 25 (REQ-ASE-440 for the insertion).
+- **Criterion:** After step 26, `qry:frame.list` reports F1 with 100 ms and F2 with 120 ms (REQ-PXL-446 for the durations), and the sprite's frame count is 2 after step 25 (REQ-PXL-440 for the insertion).
 - **Verification:** integration
 - **Class:** exact
 
@@ -356,7 +356,7 @@ expect := [array.len(result(2)) == 2,
 
 #### AC-SCN-404.2 — The shown frame follows the cycle
 
-- **Criterion:** With playback started at 1796601600000 (step 31), `qry:frame.playback_at` returns F1 at offset 0 ms, F2 at offset 100 ms and F1 at offset 250 ms, the three offsets that step 32 reads (250 modulo the 220 ms cycle is 30, inside the 100 ms of F1) (REQ-ASE-530, REQ-ASE-531).
+- **Criterion:** With playback started at 1796601600000 (step 31), `qry:frame.playback_at` returns F1 at offset 0 ms, F2 at offset 100 ms and F1 at offset 250 ms, the three offsets that step 32 reads (250 modulo the 220 ms cycle is 30, inside the 100 ms of F1) (REQ-PXL-530, REQ-PXL-531).
 - **Verification:** integration
 - **Class:** exact
 
@@ -373,7 +373,7 @@ expect := [frame(result(1)) == "frm_01HZZ4Q5E9K4BS7YR2WM6ZQ1VG",
 
 #### AC-SCN-404.3 — The tag covers frames 0 to 1
 
-- **Criterion:** After step 30, `qry:tag.get` for `idle` returns frames 0 to 1, direction Forward and repeat 0 (REQ-ASE-490, REQ-ASE-491).
+- **Criterion:** After step 30, `qry:tag.get` for `idle` returns frames 0 to 1, direction Forward and repeat 0 (REQ-PXL-490, REQ-PXL-491).
 - **Verification:** integration
 - **Class:** exact
 
@@ -396,7 +396,7 @@ expect := [name(result(2)) == "idle",
 
 #### AC-SCN-405.1 — Turning onion on leaves the document unchanged
 
-- **Criterion:** `qry:document.head` for the document is the same before and after step 28 (REQ-ASE-544).
+- **Criterion:** `qry:document.head` for the document is the same before and after step 28 (REQ-PXL-544).
 - **Verification:** integration
 - **Class:** exact
 
@@ -411,7 +411,7 @@ expect := [result(1) == result(3)].
 
 #### AC-SCN-405.2 — The onion plan is F1 only
 
-- **Criterion:** After step 29's `qry:onion.plan` for F2, the plan lists F1 as the only before-frame, with `before` 1 and `after` 0. F1 is drawn at opacity 128 (REQ-ASE-542, REQ-ASE-543).
+- **Criterion:** After step 29's `qry:onion.plan` for F2, the plan lists F1 as the only before-frame, with `before` 1 and `after` 0. F1 is drawn at opacity 128 (REQ-PXL-542, REQ-PXL-543).
 - **Verification:** integration
 - **Class:** exact
 
@@ -531,7 +531,7 @@ expect := [location(result(2)) == Some(chosen_location()),
 
 #### AC-SCN-408.1 — The strip is 64 by 32 with two cells
 
-- **Criterion:** The sheet PNG is 64 pixels wide and 32 pixels high. The cell of F1 is at `x` 0, `y` 0, 32 by 32, and the cell of F2 is at `x` 32, `y` 0, 32 by 32 (REQ-ASE-650, REQ-ASE-651).
+- **Criterion:** The sheet PNG is 64 pixels wide and 32 pixels high. The cell of F1 is at `x` 0, `y` 0, 32 by 32, and the cell of F2 is at `x` 32, `y` 0, 32 by 32 (REQ-PXL-650, REQ-PXL-651).
 - **Verification:** integration
 - **Class:** exact
 
@@ -550,7 +550,7 @@ expect := [sheet.png_width(result(1)) == 64,
 
 #### AC-SCN-408.2 — The JSON lists frames, durations and the tag
 
-- **Criterion:** The JSON data file follows REQ-ASE-669 and lists both frames with durations 100 and 120 ms, and the tag `idle` from frame 0 to frame 1. The tag `repeat` is not written, because it is 0 (REQ-ASE-669, REQ-ASE-670).
+- **Criterion:** The JSON data file follows REQ-PXL-669 and lists both frames with durations 100 and 120 ms, and the tag `idle` from frame 0 to frame 1. The tag `repeat` is not written, because it is 0 (REQ-PXL-669, REQ-PXL-670).
 - **Verification:** integration
 - **Class:** exact
 
@@ -587,7 +587,7 @@ expect := [fs.file_names(fs.chosen_folder()) == ["traditional_pixel_art.json", "
 
 #### AC-SCN-408.4 — Export is deterministic and leaves the document unchanged
 
-- **Criterion:** Two exports of the same sprite with the same options, each to an empty folder, write byte-identical PNG and JSON files (REQ-ASE-610). The document head after the export of step 36 equals HEAD35, the head read after step 35 (REQ-ASE-668).
+- **Criterion:** Two exports of the same sprite with the same options, each to an empty folder, write byte-identical PNG and JSON files (REQ-PXL-610). The document head after the export of step 36 equals HEAD35, the head read after step 35 (REQ-PXL-668).
 - **Verification:** replay
 - **Class:** exact
 
@@ -709,32 +709,32 @@ Each row lists the steps, the canonical commands and queries they send, and the 
 |---|---|---|
 | 1 | `cmd:project.new`, `qry:project.get`, `qry:project.list` | REQ-SCN-400 (AC 400.2); PER: REQ-PER-050 |
 | 2 | `cmd:document.create`, `qry:document.list` | REQ-SCN-400; PER: REQ-PER-059, REQ-PER-032 |
-| 3 | `cmd:sprite.create`, `qry:sprite.info` | REQ-SCN-400 (AC 400.2); ASE: REQ-ASE-400, REQ-ASE-401, REQ-ASE-404 |
-| 4 | `cmd:cel.create`, `qry:cel.list` | REQ-SCN-400; ASE: REQ-ASE-468, REQ-ASE-412 |
+| 3 | `cmd:sprite.create`, `qry:sprite.info` | REQ-SCN-400 (AC 400.2); PXL: REQ-PXL-400, REQ-PXL-401, REQ-PXL-404 |
+| 4 | `cmd:cel.create`, `qry:cel.list` | REQ-SCN-400; PXL: REQ-PXL-468, REQ-PXL-412 |
 | 5 to 7 | `cmd:palette.resize`, `cmd:palette.edit`, `cmd:palette.add` | REQ-SCN-402 (AC 402.3); RAS: REQ-RAS-020, REQ-RAS-021 |
-| 8 and 12 | `cmd:color.set_foreground` | ASE: REQ-ASE-035, REQ-ASE-036; no criterion checks the colour choice itself, the pixel criteria of steps 11, 13 and 15 check its effect |
-| 9 | `cmd:brush.set_active` | REQ-SCN-401 (AC 401.1 uses the brush of step 9); ASE: REQ-ASE-045, REQ-ASE-037, REQ-ASE-023, REQ-ASE-024 |
-| 19 | `cmd:brush.set_active` | REQ-SCN-401 (AC 401.4 uses the brush of step 19); ASE: REQ-ASE-045, REQ-ASE-037, REQ-ASE-023, REQ-ASE-024 |
-| 10 and 24 | `cmd:tool.select`, and `cmd:brush.set_active` in step 24 | ASE: REQ-ASE-037, REQ-ASE-038, REQ-ASE-045 |
-| 11 and 20 | `cmd:draw.stroke` | REQ-SCN-401 (AC 401.1, 401.3, 401.4); ASE: REQ-ASE-002, REQ-ASE-004, REQ-ASE-005, REQ-ASE-049 |
-| 13 and 15 | `cmd:draw.fill`, `qry:palette.usage` | REQ-SCN-401, REQ-SCN-402; ASE: REQ-ASE-014, REQ-ASE-049, REQ-ASE-051, REQ-ASE-052; RAS: REQ-RAS-022 |
-| 14 and 16 | `cmd:mask.select_rect`, `cmd:mask.deselect`, `qry:mask.get` | REQ-SCN-402; ASE: REQ-ASE-200, REQ-ASE-201, REQ-ASE-204, REQ-ASE-207, REQ-ASE-212 |
-| 17 | `cmd:layer.create`, `qry:layer.tree` | REQ-SCN-403; ASE: REQ-ASE-410, REQ-ASE-411, REQ-ASE-412 |
-| 18 and 27 | `cmd:cel.create` | REQ-SCN-400; ASE: REQ-ASE-468, REQ-ASE-441 |
-| 21 to 23 | `cmd:layer.set_properties` | REQ-SCN-403; ASE: REQ-ASE-415, REQ-ASE-416, REQ-ASE-417, REQ-ASE-418 |
-| 22 | `cmd:draw.stroke` (refused) | REQ-SCN-403 (AC 403.2); ASE: REQ-ASE-002 |
-| 25 | `cmd:frame.create` | REQ-SCN-404; ASE: REQ-ASE-440, REQ-ASE-441 |
-| 26 | `cmd:frame.set_duration`, `qry:frame.list` | REQ-SCN-404 (AC 404.1); ASE: REQ-ASE-446, REQ-ASE-440 |
-| 28 | `cmd:onion.set` | REQ-SCN-405; ASE: REQ-ASE-540, REQ-ASE-541, REQ-ASE-544 |
-| 29 | `cmd:frame.seek`, `qry:onion.plan`, `cmd:draw.stroke` | REQ-SCN-405 (AC 405.2, 405.3); ASE: REQ-ASE-533, REQ-ASE-542, REQ-ASE-543 |
-| 30 | `cmd:tag.create`, `qry:tag.get` | REQ-SCN-404 (AC 404.3); ASE: REQ-ASE-490, REQ-ASE-491, REQ-ASE-493 |
-| 31 to 33 | `cmd:frame.seek`, `cmd:frame.play`, `qry:frame.playback_at`, `cmd:frame.stop`, `cmd:frame.seek` | REQ-SCN-404 (AC 404.2); ASE: REQ-ASE-530, REQ-ASE-531, REQ-ASE-532, REQ-ASE-533 |
-| 34 | `cmd:history.undo`, `cmd:history.redo` | REQ-SCN-406; PER: REQ-PER-040, REQ-PER-041, REQ-PER-046; ASE: REQ-ASE-257 |
+| 8 and 12 | `cmd:color.set_foreground` | PXL: REQ-PXL-035, REQ-PXL-036; no criterion checks the colour choice itself, the pixel criteria of steps 11, 13 and 15 check its effect |
+| 9 | `cmd:brush.set_active` | REQ-SCN-401 (AC 401.1 uses the brush of step 9); PXL: REQ-PXL-045, REQ-PXL-037, REQ-PXL-023, REQ-PXL-024 |
+| 19 | `cmd:brush.set_active` | REQ-SCN-401 (AC 401.4 uses the brush of step 19); PXL: REQ-PXL-045, REQ-PXL-037, REQ-PXL-023, REQ-PXL-024 |
+| 10 and 24 | `cmd:tool.select`, and `cmd:brush.set_active` in step 24 | PXL: REQ-PXL-037, REQ-PXL-038, REQ-PXL-045 |
+| 11 and 20 | `cmd:draw.stroke` | REQ-SCN-401 (AC 401.1, 401.3, 401.4); PXL: REQ-PXL-002, REQ-PXL-004, REQ-PXL-005, REQ-PXL-049 |
+| 13 and 15 | `cmd:draw.fill`, `qry:palette.usage` | REQ-SCN-401, REQ-SCN-402; PXL: REQ-PXL-014, REQ-PXL-049, REQ-PXL-051, REQ-PXL-052; RAS: REQ-RAS-022 |
+| 14 and 16 | `cmd:mask.select_rect`, `cmd:mask.deselect`, `qry:mask.get` | REQ-SCN-402; PXL: REQ-PXL-200, REQ-PXL-201, REQ-PXL-204, REQ-PXL-207, REQ-PXL-212 |
+| 17 | `cmd:layer.create`, `qry:layer.tree` | REQ-SCN-403; PXL: REQ-PXL-410, REQ-PXL-411, REQ-PXL-412 |
+| 18 and 27 | `cmd:cel.create` | REQ-SCN-400; PXL: REQ-PXL-468, REQ-PXL-441 |
+| 21 to 23 | `cmd:layer.set_properties` | REQ-SCN-403; PXL: REQ-PXL-415, REQ-PXL-416, REQ-PXL-417, REQ-PXL-418 |
+| 22 | `cmd:draw.stroke` (refused) | REQ-SCN-403 (AC 403.2); PXL: REQ-PXL-002 |
+| 25 | `cmd:frame.create` | REQ-SCN-404; PXL: REQ-PXL-440, REQ-PXL-441 |
+| 26 | `cmd:frame.set_duration`, `qry:frame.list` | REQ-SCN-404 (AC 404.1); PXL: REQ-PXL-446, REQ-PXL-440 |
+| 28 | `cmd:onion.set` | REQ-SCN-405; PXL: REQ-PXL-540, REQ-PXL-541, REQ-PXL-544 |
+| 29 | `cmd:frame.seek`, `qry:onion.plan`, `cmd:draw.stroke` | REQ-SCN-405 (AC 405.2, 405.3); PXL: REQ-PXL-533, REQ-PXL-542, REQ-PXL-543 |
+| 30 | `cmd:tag.create`, `qry:tag.get` | REQ-SCN-404 (AC 404.3); PXL: REQ-PXL-490, REQ-PXL-491, REQ-PXL-493 |
+| 31 to 33 | `cmd:frame.seek`, `cmd:frame.play`, `qry:frame.playback_at`, `cmd:frame.stop`, `cmd:frame.seek` | REQ-SCN-404 (AC 404.2); PXL: REQ-PXL-530, REQ-PXL-531, REQ-PXL-532, REQ-PXL-533 |
+| 34 | `cmd:history.undo`, `cmd:history.redo` | REQ-SCN-406; PER: REQ-PER-040, REQ-PER-041, REQ-PER-046; PXL: REQ-PXL-257 |
 | 35 | `cmd:project.save`, `cmd:project.save_as`, `qry:project.get`, `qry:document.head` | REQ-SCN-407; PER: REQ-PER-052, REQ-PER-053 |
-| 36 | `cmd:sheet.export`, `cmd:export.compile`, `cmd:export.write` | REQ-SCN-408; ASE: REQ-ASE-650, REQ-ASE-651, REQ-ASE-667, REQ-ASE-668, REQ-ASE-669, REQ-ASE-670, REQ-ASE-682; EXP: REQ-EXP-001, REQ-EXP-002, REQ-EXP-003 |
-| 37 | `qry:document.head`, `qry:validate.document` | REQ-SCN-400, REQ-SCN-408 (AC 408.4); ASE: REQ-ASE-668 |
+| 36 | `cmd:sheet.export`, `cmd:export.compile`, `cmd:export.write` | REQ-SCN-408; PXL: REQ-PXL-650, REQ-PXL-651, REQ-PXL-667, REQ-PXL-668, REQ-PXL-669, REQ-PXL-670, REQ-PXL-682; EXP: REQ-EXP-001, REQ-EXP-002, REQ-EXP-003 |
+| 37 | `qry:document.head`, `qry:validate.document` | REQ-SCN-400, REQ-SCN-408 (AC 408.4); PXL: REQ-PXL-668 |
 | All | The two failures this run reaches (steps 22 and 35) | REQ-SCN-409 |
 
 ## Deficiencies raised
 
-The deficiencies of this scenario are recorded in [spec/reviews/resolutions/r3-scn-04.yaml](../reviews/resolutions/r3-scn-04.yaml) and in [spec/reviews/resolutions/r4-scn-04.yaml](../reviews/resolutions/r4-scn-04.yaml). Open and owned by RAS: the starting palette (DEF-RAS-R3-860). The sheet file names follow `editor/pixel-editor/sheets/index.md` §6.2 (DEF-ASE-R3-861), and the `eff:` identifiers are defined by contracts §5 (DEF-ARCH-R3-862).
+The deficiencies of this scenario are recorded in [spec/reviews/resolutions/r3-scn-04.yaml](../reviews/resolutions/r3-scn-04.yaml) and in [spec/reviews/resolutions/r4-scn-04.yaml](../reviews/resolutions/r4-scn-04.yaml). Open and owned by RAS: the starting palette (DEF-RAS-R3-860). The sheet file names follow `editor/pixel/sheets/index.md` §6.2 (DEF-PXL-R3-861), and the `eff:` identifiers are defined by contracts §5 (DEF-ARCH-R3-862).

@@ -81,7 +81,7 @@ pub const VIEWPORTS_MAX: usize = 8;            // viewports per workspace sessio
 pub const SYNC_GROUP_MEMBERS_MAX: usize = 4;   // views in one synchronized group
 pub const SYNC_GROUPS_MAX: usize = 4;
 pub const ISOLATION_LAYERS_MAX: usize = 256;   // layers in one LayerIsolation
-pub const GUIDES_VISIBLE_MAX: usize = 256;     // guides drawn per viewport (ASE guide limit is larger; the viewport draws the first 256 by id order and reports the rest in the status)
+pub const GUIDES_VISIBLE_MAX: usize = 256;     // guides drawn per viewport (PXL guide limit is larger; the viewport draws the first 256 by id order and reports the rest in the status)
 pub const PERSPECTIVE_DISTANCE_MIN_M: f64 = 0.05;
 pub const PERSPECTIVE_DISTANCE_MAX_M: f64 = 1000.0;
 pub const PERSPECTIVE_FOV_MIN: f64 = 0.17453292519943295;
@@ -166,7 +166,7 @@ viewport_state.default_for(Panel, Prefs) :=
 pub struct ViewportBinding {
     pub document: Id<Document>,     // DATA; the document must be open
     pub source: RenderSource,       // REN rendering/pipeline.md §2; Asset or Scene variant
-    pub frame: u32,                 // frame index of the bound sprite, 0-based, in sprite frame order (ASE)
+    pub frame: u32,                 // frame index of the bound sprite, 0-based, in sprite frame order (PXL)
 }
 ```
 
@@ -192,7 +192,7 @@ pub fn viewport_request_hash(state: &ViewportState, binding: &ViewportBinding, a
 ```
 
 - `RenderRequest.source` is `binding.source`. The frame's start time in the sprite timeline is the time
-  of `binding.frame` (ASE frame durations).
+  of `binding.frame` (PXL frame durations).
 - `RenderRequest.camera` is `state.camera` with `display_zoom` set to `DisplayZoom(1.0)`. Display zoom
   is never an input of a canonical render (INV-UI-501). The camera target is passed as it is; REN applies
   its snapping rule (`rendering/camera.md` §4.1).
@@ -219,10 +219,10 @@ tests of §1 to §7 check the emitted Rust against Noema's reference machine.
 `interactions/input-mapping.md` §2.2 for each wheel unit: `LinePixelPan` gives G-03 (`Line`, zoom) and G-07 (`Pixel`, pan), `Zoom` gives G-03 and G-31
 (`Pixel`, zoom), and `Pan` gives G-30 (`Line`, pan) and G-07. Ctrl+wheel and Shift+wheel ignore it.
 
-### 1.6 Tiled Mode (REQ-UI-520, REQ-ASE-053, ADR-1152, ADR-1201)
+### 1.6 Tiled Mode (REQ-UI-520, REQ-PXL-053, ADR-1152, ADR-1201)
 
 Tiled Mode is viewport display: the viewport shows repeated copies of the bound canvas. `ViewportState` has **no** tiled field
-(DEF-UI-R11-581). The setting is ASE's per-sprite session value (`qry:tool.tiled_mode`) and the copy count is a function of that value, of
+(DEF-UI-R11-581). The setting is PXL's per-sprite session value (`qry:tool.tiled_mode`) and the copy count is a function of that value, of
 `camera` and of the view size; `eidovra-view` computes `TiledDisplay { mode: TiledMode, copies: u32 }` from them each frame
 (`tiled-mode.md` §1). Nothing writes it, so it has no transition and no exception to REQ-UI-500. The type, the limits, the status line text
 and the rule that the copies are drawn only are in `tiled-mode.md` §1; the display rule is `overlays-inspection.md` §9.
@@ -405,7 +405,7 @@ For `fit >= 1.0` it is the largest integer level not above `fit`, capped at 64. 
 
 #### 3.5.1 Zoom rectangle
 
-The Zoom tool's drag (`editor/pixel-editor/tools/navigation-picking.md` §3) defines a rectangle in canvas (canonical raster) pixels. The viewport fits it as a fit target with `box_px = (w, h)`, the rectangle's width and height in canonical pixels rounded up: `z` is `fit_display_zoom(box_px, view_px, s)` of this section, the largest entry of `DISPLAY_ZOOM_STEPS` not above `min(W / w, H / h)`, and the target becomes the centre of the rectangle. This is the pixel editor's rule (the largest zoom level at which the rectangle fits, centred); a rectangle of 100 x 50 pixels in a view of 1000 x 600 points (view_px 968 x 568) gives `fit = 9.68` and `z = 9.0`. A rectangle larger than the view at the smallest level leaves `z = 0.0625`. [checks: AC-ASE-021.7]
+The Zoom tool's drag (`editor/pixel/tools/navigation-picking.md` §3) defines a rectangle in canvas (canonical raster) pixels. The viewport fits it as a fit target with `box_px = (w, h)`, the rectangle's width and height in canonical pixels rounded up: `z` is `fit_display_zoom(box_px, view_px, s)` of this section, the largest entry of `DISPLAY_ZOOM_STEPS` not above `min(W / w, H / h)`, and the target becomes the centre of the rectangle. This is the pixel editor's rule (the largest zoom level at which the rectangle fits, centred); a rectangle of 100 x 50 pixels in a view of 1000 x 600 points (view_px 968 x 568) gives `fit = 9.68` and `z = 9.0`. A rectangle larger than the view at the smallest level leaves `z = 0.0625`. [checks: AC-PXL-021.7]
 
 For a sprite document in the application window, which shows the active sprite without a stored binding (section 10), `Content` is the canvas of the active
 sprite, `(width, height)` of its size, also when the sprite is blank: a blank sprite has a box to fit, and the fit leaves the target at the canvas centre.
@@ -773,7 +773,7 @@ pub enum ViewportWarning {
 - `rendering/camera.md` (Camera, DisplayZoom, pan and snapping), `rendering/projection.md`,
   `rendering/commands.md` (camera and render commands), `rendering/pipeline.md` §2 (RenderSource).
 - ADR-0004, ADR-0414, ADR-0415, ADR-0416, ADR-0901, ADR-0974, ADR-0975, ADR-0987, ADR-0988.
-- `editor/pixel-editor/tools/navigation-picking.md` (Hand, Zoom and temporary tools).
+- `editor/pixel/tools/navigation-picking.md` (Hand, Zoom and temporary tools).
 - Ease-out quadratic: `e(t) = 1 - (1 - t)^2` is a closed form; no external source is cited for it.
 
 ## 10. The body as definitions (WG-6736)

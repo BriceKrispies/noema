@@ -127,7 +127,7 @@ not listed.
 ### TEST-VER-104 — Indexed conversion, tiles, slices and linked cels
 
 - **Verifies:** AC-PRD-035.1, AC-PRD-037.1, AC-PRD-038.1
-- **Method:** unit, integration. Runs each colour replacement and indexed conversion fixture against the indices of REQ-RAS-021 and REQ-ASE-240 and the nearest-colour fixtures of REQ-RAS-013; edits one link of a linked cel and requires equal pixels in every linked cel; resolves each tag fixture to the frame range of REQ-ASE-490; resolves every tilemap cell against REQ-ASE-560 and REQ-ASE-570 and duplicates a frame to check slice keys against REQ-ASE-500.
+- **Method:** unit, integration. Runs each colour replacement and indexed conversion fixture against the indices of REQ-RAS-021 and REQ-PXL-240 and the nearest-colour fixtures of REQ-RAS-013; edits one link of a linked cel and requires equal pixels in every linked cel; resolves each tag fixture to the frame range of REQ-PXL-490; resolves every tilemap cell against REQ-PXL-560 and REQ-PXL-570 and duplicates a frame to check slice keys against REQ-PXL-500.
 
 ### TEST-VER-105 — Format round trips and sheet metadata
 

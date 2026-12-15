@@ -36,7 +36,7 @@ Count of cells checked: `python tools/specval.py --check` reports no `form:` lin
 
 - `spec/frontend/application-shell/view-models.md`: the status-bar text templates use placeholders that are not view-model fields. `view_status_bar(state, now)` lists `AppState` and `now` as its inputs, and the predicate table has only booleans. The placeholders are: the document name, sprite width, height, frame, frame count and zoom (ui:statusbar.document); the pointer raster position (ui:statusbar.cursor, a boundary fact of hover); the mask size and bounds (ui:statusbar.selection); the running job count (ui:statusbar.jobs, from `qry:job.list`); the MCP session count (ui:statusbar.mcp). The view-models owner should either add these to the view function's inputs or name the queries that supply them.
 - `terrain_present(State)` and the terrain fields in ui:control.terrain.summary come from `qry:scene.get` (scene area). The `MAX_TERRAINS_PER_SCENE` value is stated in the terrain panel file, not in the registry; no limit atom is needed because the table does not use it.
-- `qry:sprite.sequence` (ASE) supplies the `names` count of ui:modal.sequence_confirm; the table relies on its count, not on a new field.
+- `qry:sprite.sequence` (PXL) supplies the `names` count of ui:modal.sequence_confirm; the table relies on its count, not on a new field.
 - `types.md` §7 `StatusSegment.text` is at most 128 bytes. The template results can exceed that for long document names; the truncation rule of panel-registry.md §2 already covers it. No change requested.
 
 ## Not converted

@@ -105,7 +105,7 @@ The icon is centred in its slot, and the slot scales.
 
 Each row defines one `ui:icon` identifier. Geometry is a primitive list (section 1.1) in grid
 coordinates. Mask grid: 16 or 12 pixels as in the Size column. The tool rows of this table map to the 29
-serial names of `ToolId` (`editor/pixel-editor/tools/stroke-model.md` section 2); the key after `tool.` is not
+serial names of `ToolId` (`editor/pixel/tools/stroke-model.md` section 2); the key after `tool.` is not
 always the serial name, and the Maps-to column is the authority for the mapping (AC-DS-017.3).
 
 **Reserved slots (ADR-1181, ADR-1552).** The two rows `ui:icon.tool.brush` and `ui:icon.tool.select_by_color` are reserved in the same way as the three rows that follow. The three rows `ui:icon.tool.select_ellipse`, `ui:icon.tool.select_polygon` and `ui:icon.tool.text` are slots for tools added after the first drawing of the icons. Each is a 16 px row in table order of the atlas (section 4), so each takes one 16 x 16 cell, and each row's mask is that of `ui:icon.missing` (the square with a centre point) until its artwork is drawn through `tools/eidovra-icon/draw_icon.py` as `icons/<serial name>.script`, when the Geometry cell is replaced by the primitive list of the drawn mask. No other change follows: the key, the size and the Maps-to cell stay. A reserved row still satisfies AC-DS-017.1 (the key resolves) and AC-DS-017.3 (one row per ToolId variant).
@@ -218,12 +218,12 @@ referenced by `color.md` REQ-DS-014.
 The command names in the right column are names of owners' namespaces (contracts.md section 9.1):
 
 - `document`, `project`, `export`: PER and EXP. `history`: PER. `clipboard`, `cel`, `guide`, `onion`,
-  `layer`, `frame`, `key`, `tool`, `sprite`: ASE, except `key` and `anim`, which are ANI.
+  `layer`, `frame`, `key`, `tool`, `sprite`: PXL, except `key` and `anim`, which are ANI.
 - `anim`: ANI. `viewport`, `ui`, `prefs`, `panel`, `selection`: UI.
 - A glyph whose command is "the bound property's reset command" takes the owner of that property,
   so it names no fixed identifier here.
 
-The `ToolId` values are ASE's. Where an owner renames a command, the column changes in the same
+The `ToolId` values are PXL's. Where an owner renames a command, the column changes in the same
 change and the glyph identifier does not change.
 
 ## 7. States of icons
@@ -823,7 +823,7 @@ expect := [generated_mask == section_5_mask, pixels_outside_live_area == 0, orth
 
 #### AC-DS-017.3 — Every ToolId variant has one icon
 
-- **Criterion:** For each of the 29 serial names of `ToolId` in `editor/pixel-editor/tools/stroke-model.md` section 2 (`pencil`, `eraser`, `spray`, `line`, `curve`, `rectangle`, `filled_rectangle`, `ellipse`, `filled_ellipse`, `contour`, `polygon`, `paint_bucket`, `gradient`, `blur`, `jumble`, `eyedropper`, `hand`, `zoom`, `move`, `rectangular_marquee`, `lasso`, `magic_wand`, `slice`, `tile_draw`, `elliptical_marquee`, `polygonal_lasso`, `text`, `brush`, `select_by_color`), exactly one non-withdrawn row of section 5 has that name in its Maps-to column. No non-withdrawn tool row maps to any other name. The name list is the one of `stroke-model.md` section 2.
+- **Criterion:** For each of the 29 serial names of `ToolId` in `editor/pixel/tools/stroke-model.md` section 2 (`pencil`, `eraser`, `spray`, `line`, `curve`, `rectangle`, `filled_rectangle`, `ellipse`, `filled_ellipse`, `contour`, `polygon`, `paint_bucket`, `gradient`, `blur`, `jumble`, `eyedropper`, `hand`, `zoom`, `move`, `rectangular_marquee`, `lasso`, `magic_wand`, `slice`, `tile_draw`, `elliptical_marquee`, `polygonal_lasso`, `text`, `brush`, `select_by_color`), exactly one non-withdrawn row of section 5 has that name in its Maps-to column. No non-withdrawn tool row maps to any other name. The name list is the one of `stroke-model.md` section 2.
 - **Verification:** unit
 - **Class:** exact
 

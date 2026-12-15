@@ -937,7 +937,7 @@
   raised_by: review-r1-plat
   status: resolved
   resolution_evidence: 'architecture/crate-graph.md §4: rows added for x11rb and wayland-protocols (boundary, eidovra-platform-native only), sha2 (core eidovra-export, tool eidovra-conformance), serde and
-    serde_json widened to core and boundary, png and gif extended to eidovra-pixel-editor, proptest changed to tool-only; every crate of platforms/technology-baseline.md §2.2 that is a workspace dependency
+    serde_json widened to core and boundary, png and gif extended to eidovra-pixel, proptest changed to tool-only; every crate of platforms/technology-baseline.md §2.2 that is a workspace dependency
     now has a row (wasm-bindgen-cli is a build tool and needs none); glam stays forbidden (ADR-0109). architecture/enforcement-lints.md §5 deny.toml regenerated per class. architecture/archlint.md ARCH-LINT-017
     checks every member against crate-graph §4. decisions/ADR-0134.md records the rows.'
   resolved_by: conv-r3-arch-graph

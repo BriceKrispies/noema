@@ -50,7 +50,7 @@ pub enum HistoryCommand {
 - **Payload:** `{ document: Id<Document> or null }`; `null` selects the project stack of the actor (`history-undo.md` §4, ADR-1560).
 - **Result:** `{ label: String, affected: AffectedRefs or null, head: RevisionId }`; for the project stack `head` is the new head of the `project` branch.
 - **Errors:** `err:document.not_found`, `err:document.not_open`, `err:history.nothing_to_undo`, `err:history.project_conflict`, `err:project.degraded`.
-- **Undo:** `NoEntry`. Undo creates no entry (ASE REQ-ASE-768).
+- **Undo:** `NoEntry`. Undo creates no entry (PXL REQ-PXL-768).
 - **Surfaces:** Edit > Undo; shortcut `Mod+Z`; MCP `history_undo`; CLI `eidovra-headless history undo`.
 
 Algorithm: `history-undo.md` §4.

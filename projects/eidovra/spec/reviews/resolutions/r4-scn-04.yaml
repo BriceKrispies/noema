@@ -1,7 +1,7 @@
 # Round-4 convergence, area SCN, label conv-r4-scn-04.
 #
 # Work list (routing/r4-scn-04.txt): A none, B no open deficiency assigned to SCN-04 (the open
-# SCN-04-related items DEF-RAS-R3-860 and DEF-ASE-R3-861 are owned by RAS and ASE), C R10 rulings,
+# SCN-04-related items DEF-RAS-R3-860 and DEF-PXL-R3-861 are owned by RAS and PXL), C R10 rulings,
 # D no validator error located in the SCN-04 files.
 #
 # Applied R10 rulings in the SCN-04 files (no deficiency id, so no entry below):
@@ -17,7 +17,7 @@
 #    (not a registry panel); it uses ui:menu.file.new_sprite, the surface named by panel-registry.md.
 #
 # Owner-document alignment made in the SCN-04 files: step 36 names traditional_pixel_art.png and
-# traditional_pixel_art.json per editor/pixel-editor/sheets/index.md section 6.2 (AC-SCN-408.3 too).
+# traditional_pixel_art.json per editor/pixel/sheets/index.md section 6.2 (AC-SCN-408.3 too).
 
 - id: DEF-UI-R4-825
   documents:

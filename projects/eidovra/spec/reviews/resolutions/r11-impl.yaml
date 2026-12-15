@@ -22,7 +22,7 @@
   documents: [implementation/work-packages.md, implementation/work-packages-2.md, implementation/work-packages-3.md, implementation/dependency-graph.md, implementation/plan-integrity.md]
   description: >-
     Thirty requirements appear in no work package Requirements field: REQ-ARCH-160 to REQ-ARCH-170
-    (architecture/gates-requirements.md), REQ-ASE-054, REQ-ASE-579, REQ-ASE-821, REQ-ASE-822, REQ-ASE-823,
+    (architecture/gates-requirements.md), REQ-PXL-054, REQ-PXL-579, REQ-PXL-821, REQ-PXL-822, REQ-PXL-823,
     REQ-DATA-036, REQ-DATA-037, REQ-GEO-087, REQ-MCP-051, REQ-PER-130, REQ-PER-131, REQ-PER-132, REQ-PHY-069,
     REQ-PHY-070, REQ-PLAT-036, REQ-RAS-043, REQ-REN-026, REQ-UI-148, REQ-UI-149. dependency-graph.md section 5 gives
     "Requirement total: 2003" and section 12 states "Each is listed in exactly one package's Requirements field, none is
@@ -37,7 +37,7 @@
     single-owner step reports no error.
   raised_by: final-r11-impl
   status: resolved
-  resolution_evidence: "Thirty requirements added to Requirements fields: REQ-ARCH-160..165,167..169 to WP-02; REQ-ARCH-166,170 to WP-03; REQ-ASE-054 to WP-24; REQ-ASE-579,821,822,823 to WP-20; REQ-DATA-036,037 to WP-04; REQ-GEO-087 to WP-06; REQ-MCP-051 to WP-42; REQ-PER-130,132 to WP-38; REQ-PER-131 to WP-36; REQ-PHY-069,070 to WP-15; REQ-PLAT-036 to WP-39; REQ-RAS-043 to WP-07; REQ-REN-026 to WP-09; REQ-UI-148,149 to WP-29 (work-packages.md, -2.md, -3.md). dependency-graph.md section 5 counts recomputed, total 2033 (line 234 and section 12). python tools/specval.py --check --area IMPL reports 0 errors."
+  resolution_evidence: "Thirty requirements added to Requirements fields: REQ-ARCH-160..165,167..169 to WP-02; REQ-ARCH-166,170 to WP-03; REQ-PXL-054 to WP-24; REQ-PXL-579,821,822,823 to WP-20; REQ-DATA-036,037 to WP-04; REQ-GEO-087 to WP-06; REQ-MCP-051 to WP-42; REQ-PER-130,132 to WP-38; REQ-PER-131 to WP-36; REQ-PHY-069,070 to WP-15; REQ-PLAT-036 to WP-39; REQ-RAS-043 to WP-07; REQ-REN-026 to WP-09; REQ-UI-148,149 to WP-29 (work-packages.md, -2.md, -3.md). dependency-graph.md section 5 counts recomputed, total 2033 (line 234 and section 12). python tools/specval.py --check --area IMPL reports 0 errors."
   resolved_by: fixer-r11-impl
   reviewed_by: verify-r11-impl
 - id: DEF-IMPL-R11-682

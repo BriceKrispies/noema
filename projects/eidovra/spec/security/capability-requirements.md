@@ -73,7 +73,7 @@ expect := [array.all(query_calls_of_pairs_denied_by_authorize_query, Same(0)), a
 ```
 
 #### AC-SEC-006.2 — Document-less queries are refused
-- **Criterion:** A reader with `Read(layer)` at `Document(p, d)` issues 2,000 list queries of the layer namespace (ASE) without a `document` argument, and 1,000 get queries of the same namespace naming a layer of document `e`; all 3,000 are refused with `err:permission.invalid_scope` or `err:permission.denied`, the result contains no entity of any document but `d`, and 0 results are returned. The same reader's query with `document = d` returns the layers of `d` in 100 of 100 cases.
+- **Criterion:** A reader with `Read(layer)` at `Document(p, d)` issues 2,000 list queries of the layer namespace (PXL) without a `document` argument, and 1,000 get queries of the same namespace naming a layer of document `e`; all 3,000 are refused with `err:permission.invalid_scope` or `err:permission.denied`, the result contains no entity of any document but `d`, and 0 results are returned. The same reader's query with `document = d` returns the layers of `d` in 100 of 100 cases.
 - **Verification:** integration
 - **Class:** exact
 

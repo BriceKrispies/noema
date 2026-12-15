@@ -5,9 +5,9 @@
     (identifiers.md section 8, data-model/annotations.md section 2) and the owner rule of annotations.md section 1.
     AC-SEC-035.1 criterion reads the key `user_authored` for each type, splits (a) over the agent-visible result types
     and (b) over every type of the registry, and names the annotated field that each of the five categories must find
-    (DATA's asset name, note and validation message; ASE's layer name; PER's import report). security/tests.md
+    (DATA's asset name, note and validation message; PXL's layer name; PER's import report). security/tests.md
     TEST-SEC-062 method reads the same key. security/_interfaces.md CI-SEC-26 is closed (status row added, round 9).
-    The owners' annotations that AC-SEC-035.1 still needs are raised as DEF-ASE-R9-602, DEF-EDIT-R9-603 and
+    The owners' annotations that AC-SEC-035.1 still needs are raised as DEF-PXL-R9-602, DEF-EDIT-R9-603 and
     DEF-PER-R9-604 below.
   resolved_by: conv-r9-sec
   reviewed_by: confirm-r9-sec
@@ -85,16 +85,16 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R9-602
-  documents: [security/threat-model.md, data-model/annotations.md, editor/pixel-editor/_interfaces.md]
+- id: DEF-PXL-R9-602
+  documents: [security/threat-model.md, data-model/annotations.md, editor/pixel/_interfaces.md]
   description: >-
     REQ-SEC-035 and AC-SEC-035.1 require, for the five categories of free text, at least one field annotated user_authored
-    under the registry key user_authored of its type. The layer-name category has no annotated field, because ASE's layer and
+    under the registry key user_authored of its type. The layer-name category has no annotated field, because PXL's layer and
     tag name fields carry user-typed text and are not annotated (the owner rule of data-model/annotations.md section 1).
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: >-
-    ASE annotates each layer name and tag name field of its own types with #[user_authored] in its type definitions
+    PXL annotates each layer name and tag name field of its own types with #[user_authored] in its type definitions
     (data-model/annotations.md section 1 and section 2), so that the generated registry lists them under the key
     user_authored, and states the annotation in the owning requirement and in a test that reads the key.
   raised_by: conv-r9-sec

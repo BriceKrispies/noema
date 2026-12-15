@@ -10,7 +10,7 @@
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R2-644
   status: resolved
-  resolution_evidence: 'decisions/ADR-0759.md: Status superseded, Superseded by ADR-0770 (collider items revised by ADR-0772, constraint rule by ADR-0777). decisions/ADR-0757.md: Consequences replaced by ADR-0773 item 1 (key set read from the pixel editor writer; AC-EXP-023.1 is the regression check). decisions/ADR-0773.md item 2 updated. ADR-0495 lies in the ASE range 0450-0499 and cannot be edited by EXP: raised as DEF-ASE-R8-587 (with DEF-ASE-R5-317 open).'
+  resolution_evidence: 'decisions/ADR-0759.md: Status superseded, Superseded by ADR-0770 (collider items revised by ADR-0772, constraint rule by ADR-0777). decisions/ADR-0757.md: Consequences replaced by ADR-0773 item 1 (key set read from the pixel editor writer; AC-EXP-023.1 is the regression check). decisions/ADR-0773.md item 2 updated. ADR-0495 lies in the PXL range 0450-0499 and cannot be edited by EXP: raised as DEF-PXL-R8-587 (with DEF-PXL-R5-317 open).'
   resolved_by: conv-r8-exp
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R5-316
@@ -20,7 +20,7 @@
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R7-705
   status: resolved
-  resolution_evidence: 'Notes added in decisions/ADR-0756.md (depth rule replaced by ADR-0776), ADR-0759.md (superseded), ADR-0757.md (Consequences replaced by ADR-0773 item 1), ADR-0770.md and ADR-0771.md (Revised by ADR-0772 and ADR-0777). ADR-0495 (ASE range) raised as DEF-ASE-R8-587.'
+  resolution_evidence: 'Notes added in decisions/ADR-0756.md (depth rule replaced by ADR-0776), ADR-0759.md (superseded), ADR-0757.md (Consequences replaced by ADR-0773 item 1), ADR-0770.md and ADR-0771.md (Revised by ADR-0772 and ADR-0777). ADR-0495 (PXL range) raised as DEF-PXL-R8-587.'
   resolved_by: conv-r8-exp
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R7-711
@@ -35,7 +35,7 @@
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R6-315
   status: resolved
-  resolution_evidence: 'Status or note lines applied: decisions/ADR-0759.md (superseded by ADR-0770), ADR-0770.md and ADR-0771.md (revised by ADR-0772), ADR-0757.md (consequence replaced by ADR-0773 item 1), ADR-0772.md (water consequence revised by ADR-0774). ADR-0495 for Packed is in the ASE range: DEF-ASE-R8-587.'
+  resolution_evidence: 'Status or note lines applied: decisions/ADR-0759.md (superseded by ADR-0770), ADR-0770.md and ADR-0771.md (revised by ADR-0772), ADR-0757.md (consequence replaced by ADR-0773 item 1), ADR-0772.md (water consequence revised by ADR-0774). ADR-0495 for Packed is in the PXL range: DEF-PXL-R8-587.'
   resolved_by: conv-r8-exp
   reviewed_by: confirm-r8-exp
 - id: DEF-EXP-R7-412
@@ -65,12 +65,12 @@
   resolution_evidence: ""
   resolved_by: ""
   reviewed_by: ""
-- id: DEF-ASE-R8-587
+- id: DEF-PXL-R8-587
   documents: [decisions/ADR-0495.md, decisions/ADR-0760.md]
-  description: 'ADR-0495 (ASE range) is superseded for the Packed placement by ADR-0760 but its Status line reads accepted with no supersession note. The export area may not edit ADR-0495.'
+  description: 'ADR-0495 (PXL range) is superseded for the Packed placement by ADR-0760 but its Status line reads accepted with no supersession note. The export area may not edit ADR-0495.'
   severity: low
-  subsystem: ASE
-  required_resolution: 'Add to decisions/ADR-0495.md the note "Superseded for Packed by ADR-0760" (a Superseded by line; the rest of the record stands), and update editor/pixel-editor/sheets/index.md section 2.4 to reference atlas-sheet.md section 2.'
+  subsystem: PXL
+  required_resolution: 'Add to decisions/ADR-0495.md the note "Superseded for Packed by ADR-0760" (a Superseded by line; the rest of the record stands), and update editor/pixel/sheets/index.md section 2.4 to reference atlas-sheet.md section 2.'
   raised_by: conv-r8-exp
   status: open
   resolution_evidence: ""

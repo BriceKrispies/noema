@@ -13,7 +13,7 @@ they are placed in `eidovra-ui-model` (ADR-0022), not in `eidovra-core`: `UiStat
 visible to `eidovra-ui-model` without a dependency on `eidovra-core` (which depends on `eidovra-ui-model`, so the reverse edge would be a cycle).
 The variants of `SelectionTarget` name ids and value types of the domain crates only, and none of those crates depends on `eidovra-core` or
 `eidovra-ui-model`. `eidovra-ui-model` therefore depends on `eidovra-base`, `eidovra-design`, `eidovra-render-core` and, for the variant types,
-`eidovra-geometry`, `eidovra-raster` (`TileCoord`, palette index), `eidovra-art` (`Material`), `eidovra-pixel-editor` (`Layer`, `Frame`, `Guide`, `Tag`,
+`eidovra-geometry`, `eidovra-raster` (`TileCoord`, palette index), `eidovra-art` (`Material`), `eidovra-pixel` (`Layer`, `Frame`, `Guide`, `Tag`,
 `Tileset`), `eidovra-rig`, `eidovra-physics` (`BodyId`, `ColliderId`, `Constraint`), `eidovra-anim` (`Keyframe`), `eidovra-env` (`SceneObject`),
 `eidovra-synth` (`GenNodeKey`) and `eidovra-data` (`Node`, `Asset`, `Document`). The edges point from `eidovra-ui-model` to those crates only; `eidovra-core`
 holds `SessionState.selection` of `SelectionTarget` values by importing them from `eidovra-ui-model`, as it already imports `UiState`. The
@@ -332,10 +332,10 @@ pub struct Preferences {
     pub show_tool_strip: bool,                               // the one source of the tool strip's visibility (view-models.md §3.2, DEF-UI-R11-548)
     pub active_workspace: WorkspaceId,
     pub user_workspaces: OrdMap<WorkspaceId, DockTree>,     // user presets only (ADR-0994 limits); built-ins are constants
-    pub keymap: OrdMap<KeymapProfile, Keymap>,               // the stored user records of each profile (type:Keymap of editor/pixel-editor/shortcuts/index.md §1.1, several chords per command, fold order of its §2.3)
+    pub keymap: OrdMap<KeymapProfile, Keymap>,               // the stored user records of each profile (type:Keymap of editor/pixel/shortcuts/index.md §1.1, several chords per command, fold order of its §2.3)
     pub recent: Vector<RecentEntry>,                         // len <= ShellLimits::RECENT_MAX
     pub gpu_backend: GpuBackendPreference,                   // ADR-0906 EIDOVRA_GPU_BACKEND
-    pub tool_defaults: OrdMap<SmolStr, SmolStr>,             // tool option defaults owned by ASE; shell stores them
+    pub tool_defaults: OrdMap<SmolStr, SmolStr>,             // tool option defaults owned by PXL; shell stores them
     pub viewport: ViewportPrefs,                             // viewport defaults, owned by viewport/state.md §1.3 (CI-UI-11)
     pub reduced_motion: Option<bool>,                        // None follows the platform (accessibility/reduced-motion.md §1)
     pub builtin_layouts: OrdMap<WorkspaceId, DockTree>,     // live trees of built-in workspaces that differ from their constant; absent means unmodified
@@ -621,7 +621,7 @@ pub enum KeyCode {
     ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
     Enter, Escape, Space, Tab, Backspace, Delete, Home, End, PageUp, PageDown,
     Comma, Period, Slash, Backslash, Semicolon, Quote, BracketLeft, BracketRight, Minus, Equals, Backquote,
-    MouseBack, MouseForward,   // the X1 and X2 mouse buttons as chord keys (editor/pixel-editor/parity-gaps/input-run-command.md §5)
+    MouseBack, MouseForward,   // the X1 and X2 mouse buttons as chord keys (editor/pixel/classic-gaps/input-run-command.md §5)
 }
 ```
 
@@ -643,7 +643,7 @@ pub struct Modifiers { pub mod_key: bool, pub shift: bool, pub alt: bool }
 pub struct Chord { pub key: KeyCode, pub mods: Modifiers }
 ```
 
-The stored and the displayed text of a `Chord` is the canonical text of `editor/pixel-editor/shortcuts/index.md` §1 (ADR-0497), not the enum names: the
+The stored and the displayed text of a `Chord` is the canonical text of `editor/pixel/shortcuts/index.md` §1 (ADR-0497), not the enum names: the
 modifiers `Mod`, `Shift`, `Alt` in that order, joined with `+`, then the key name of that section. The enum variants map to the text of the key
 one to one (shortcuts/index.md §1.1): `Num0` to `Num9` are written `0` to `9`, `ArrowUp`, `ArrowDown`, `ArrowLeft` and `ArrowRight` are written `Up`, `Down`, `Left` and `Right`,
 `Equals` is written `Equal`, `Backquote` is written `Grave`, and the other variants keep their names (16 keys differ: 10 digits, 4 arrows, `Equals` and `Backquote`). Parsing accepts any modifier order and any case and
@@ -731,7 +731,7 @@ pub struct SequenceConfirmSpec {
     pub count: u32,                         // number of files of the series, >= 2
     pub first: SmolStr,                     // first file name of the series, <= 255 bytes
     pub last: SmolStr,                      // last file name of the series, <= 255 bytes
-    pub files: Vec<SequenceFile>,           // ASE type; the staged files that cmd:sprite.import_sequence takes, in series order
+    pub files: Vec<SequenceFile>,           // PXL type; the staged files that cmd:sprite.import_sequence takes, in series order
 }
 
 pub enum ModalOutcome { Confirm, Cancel, Action(SmolStr) }
@@ -765,8 +765,8 @@ pub struct MenuContext {
     pub tag_selected: bool,
     pub timeline_selection_kind: Option<TimelineSelectionKind>, // kind of the timeline's selection (focus-and-keyboard.md section 4.1)
     pub closed_documents_available: bool,   // qry:sprite.closed_documents is not empty
-    pub tiled_mode: TiledMode,              // ASE type: the active sprite's tiled preview mode (Off when no sprite is active)
-    pub show_options: ShowOptions,          // ASE type: the View > Show toggles (REQ-ASE-877), `ToolState.show`
+    pub tiled_mode: TiledMode,              // PXL type: the active sprite's tiled preview mode (Off when no sprite is active)
+    pub show_options: ShowOptions,          // PXL type: the View > Show toggles (REQ-PXL-877), `ToolState.show`
     pub render_binding_focused: bool,       // a render binding is focused in ui:panel.render_bindings of the active document
     pub transfer_source_available: bool,    // another open sprite document holds a non-empty Frame, Layer or Cel selection of this actor
     pub mask_active: bool,
@@ -789,7 +789,7 @@ pub struct MenuContext {
     pub fullscreen: FullscreenMode,
     pub theme: ThemeSetting,
     pub log_level: LogLevel,                // ARCH type
-    pub active_tool: ToolId,                // ASE type
+    pub active_tool: ToolId,                // PXL type
     pub is_mcp_session_connected: bool,
     pub status_bar_shown: bool,
     pub tool_strip_shown: bool,
@@ -798,7 +798,7 @@ pub struct MenuContext {
 pub enum SimulationStateFact { None, Idle, Running, Paused }
 ```
 
-Field sources are listed in [view-models.md](view-models.md) §3.2. `ToolId` is ASE, `LogLevel` is ARCH.
+Field sources are listed in [view-models.md](view-models.md) §3.2. `ToolId` is PXL, `LogLevel` is ARCH.
 
 ### type:MenuId
 

@@ -65,8 +65,8 @@
   resolution_evidence: 'err:export.schema_unsupported is now named in the Errors field of cmd:export.compile (compile-pipeline.md section 8) with the trigger ErfOptions.format_version not equal to {1, 0}; error table row updated; new AC-EXP-036.2 in runtime-format.md section 11, listed in TEST-EXP-032 Verifies; REQ-EXP-036 statement updated.'
   resolved_by: fixer-r11-exp
   reviewed_by: verify-r11-exp
-- id: DEF-ASE-R8-451
+- id: DEF-PXL-R8-451
   status: rejected
-  resolution_evidence: 'Rejected again as misrouted to EXP, unchanged from round 10. The remaining defect is the Status line of decisions/ADR-0495.md (ASE range 0450-0499), which reads superseded for the whole record although its own Superseded-by line limits it to the packed arrangement; that file is outside spec/export/ and outside this fixer. decisions/README.md is generated and has only the ADR and Title columns. The EXP side is correct: export/atlas-sheet.md section 2 is the only definition of packed placement and cites ADR-0495 as superseded for Packed by ADR-0760. The ASE change is open as DEF-ASE-R9-525 and is not duplicated here.'
+  resolution_evidence: 'Rejected again as misrouted to EXP, unchanged from round 10. The remaining defect is the Status line of decisions/ADR-0495.md (PXL range 0450-0499), which reads superseded for the whole record although its own Superseded-by line limits it to the packed arrangement; that file is outside spec/export/ and outside this fixer. decisions/README.md is generated and has only the ADR and Title columns. The EXP side is correct: export/atlas-sheet.md section 2 is the only definition of packed placement and cites ADR-0495 as superseded for Packed by ADR-0760. The PXL change is open as DEF-PXL-R9-525 and is not duplicated here.'
   resolved_by: fixer-r11-exp
   reviewed_by: verify-r11-exp

@@ -31,7 +31,7 @@
   reviewed_by: confirm-r2-ui-panels
 - id: DEF-UI-R1-332
   status: resolved
-  resolution_evidence: "frontend/panels/properties-inspector.md: the Nothing selected row names cmd:document.rename { document, name } and cmd:document.set_kind { document, kind } (PER) for the Document sheet fields, and reads the active sprite's dimensions through qry:sprite.info (ASE, editor/pixel-editor/structure/sprite.md) instead of the undefined qry:sprite.get; the Layout section defines the mixed-kind rule (header 'N items, K kinds', intersection sheet, empty-intersection text, never the primary item's sheet); REQ-UI-345 states the mixed-kind rule; AC-UI-345.2 covers a one-layer and one-scene-object selection."
+  resolution_evidence: "frontend/panels/properties-inspector.md: the Nothing selected row names cmd:document.rename { document, name } and cmd:document.set_kind { document, kind } (PER) for the Document sheet fields, and reads the active sprite's dimensions through qry:sprite.info (PXL, editor/pixel/structure/sprite.md) instead of the undefined qry:sprite.get; the Layout section defines the mixed-kind rule (header 'N items, K kinds', intersection sheet, empty-intersection text, never the primary item's sheet); REQ-UI-345 states the mixed-kind rule; AC-UI-345.2 covers a one-layer and one-scene-object selection."
   resolved_by: integ-r2-ui-panels
   reviewed_by: confirm-r2-ui-panels
 - id: DEF-UI-R1-339

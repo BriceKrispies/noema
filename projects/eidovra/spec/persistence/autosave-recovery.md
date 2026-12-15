@@ -22,7 +22,7 @@ a reopen restores: the state is always the last committed batch (ADR-0862). [che
 
 - The host owns the clock (SEC `host.clock`). For each open project with autosave enabled, the host arms a timer with key
   `autosave.<project-text>` through `cmd:app.timer_set` (ARCH `effects-jobs.md`).
-- Interval: the default is the value of the preference `files.recover_interval_s` (ASE `editor/pixel-editor/parity/part-d-preferences.md`
+- Interval: the default is the value of the preference `files.recover_interval_s` (PXL `editor/pixel/classic/part-d-preferences.md`
   §1.3: 60 s, range 5 to 3600 s). `AUTOSAVE_INTERVAL_DEFAULT_MS` is that value in milliseconds: the preference value times 1,000, so
   60,000 with the default preference. `AUTOSAVE_INTERVAL_MIN_MS` = 5,000 and `AUTOSAVE_INTERVAL_MAX_MS` = 3,600,000 equal the
   preference range (5 s and 3600 s) and are the bounds of `cmd:autosave.configure`. PER does not hold a second default: when the
@@ -53,7 +53,7 @@ pub struct AutosaveState {
 }
 ```
 
-The state of a session with no project: autosave is enabled by default (`files.recover_enabled` is on, `editor/pixel-editor/parity/part-d-preferences.md` section 1.3), the interval is `AUTOSAVE_INTERVAL_DEFAULT_MS` = 60,000 (section 2), nothing is pending and no autosave or save has happened. [checks: AC-PER-540.1, AC-PER-540.2, AC-PER-540.3]
+The state of a session with no project: autosave is enabled by default (`files.recover_enabled` is on, `editor/pixel/classic/part-d-preferences.md` section 1.3), the interval is `AUTOSAVE_INTERVAL_DEFAULT_MS` = 60,000 (section 2), nothing is pending and no autosave or save has happened. [checks: AC-PER-540.1, AC-PER-540.2, AC-PER-540.3]
 
 ```noema autosave_state.initial
 def autosave_state.initial :: autosave_state.

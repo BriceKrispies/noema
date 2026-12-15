@@ -141,7 +141,7 @@ hides it, so a tooltip never stays over the place where the user starts to type.
 
 **No shadowing of the Global F1.** `F1` is bound in the Global context to `cmd:ui.palette_open` with the Settings chip, "Help and settings"
 (`workspaces/cross-workspace-ui.md` section 1). The explainer key is the command `cmd:ui.explain` in the context `Tooltip`, which exists only
-while a tooltip target exists and the setting is on, and it is resolved before Global (`editor/pixel-editor/shortcuts/index.md` section 2.2).
+while a tooltip target exists and the setting is on, and it is resolved before Global (`editor/pixel/shortcuts/index.md` section 2.2).
 With nothing under the pointer and no focus target, `F1` is not shadowed and opens the palette on the Settings chip as before. No
 default `Canvas`, `Timeline` or tool binding is `F1`, and the `Tooltip` context holds only this one command, so no drawing key is shadowed
 (REQ-UI-2207).

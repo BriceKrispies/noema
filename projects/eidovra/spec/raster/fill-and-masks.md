@@ -2,7 +2,7 @@
 
 Owner: RAS. The pixel selection primitives: the tolerance metric, the flood fill set (contiguous and global), the
 magic wand (which is the same set), the `RasterMask` value and its boolean operations. The selection commands
-(`mask.*`, owned by ASE) hold `RasterMask` values in document state; RAS defines the value and the operations.
+(`mask.*`, owned by PXL) hold `RasterMask` values in document state; RAS defines the value and the operations.
 
 ## 6. Data structures
 
@@ -149,13 +149,13 @@ assumed they are separated and is withdrawn, DEF-RAS-R7-213.) Each span entry is
 at most `12 * H * W` bytes. The check `12 * H * W <= FILL_STACK_MAX_BYTES` (`FILL_STACK_MAX_BYTES = 2^28`, 256 MiB, within
 the wasm32 budget of contracts.md §16) is made in `u64` before the fill starts; it fails with `raster.area_limit_exceeded`
 (AC-RAS-055.5). It refuses a clip above `2^28 / 12` (22 369 621) pixels, so every clip of area at most 2^24 pixels passes
-(`12 * 2^24 = 201 326 592`), and the cel area limit of ASE is never refused by it.
+(`12 * 2^24 = 201 326 592`), and the cel area limit of PXL is never refused by it.
 
 ### 8.3 Magic wand
 
 `magic_wand(source, region)` is `flood_mask(source, region)`: the same set, with the same tolerance metric and connectivity.
 The magic wand's options are the `FillRegion` fields; "global" selects `contiguous: false`. The source is the buffer the
-caller chooses (ASE passes the layer's cel or the visible composite, `colour.md` §2 `SampleSource`). RAS does not choose the source.
+caller chooses (PXL passes the layer's cel or the visible composite, `colour.md` §2 `SampleSource`). RAS does not choose the source.
 
 ### 8.4 RasterMask boolean operations
 
@@ -256,7 +256,7 @@ check. Cost O(stored tiles × 64).
 
 ## 10. State transitions
 
-Masks are values. A selection change is a `mask.*` command (ASE) that stores a new `RasterMask` in document state and is
+Masks are values. A selection change is a `mask.*` command (PXL) that stores a new `RasterMask` in document state and is
 undoable through PER. RAS holds no selection state.
 
 ## 11. Mathematical semantics
@@ -354,7 +354,7 @@ single command cannot exhaust memory on a large canvas.
 ## 18. Interaction behaviour
 
 Not applicable: RAS defines no user interface. The wand and bucket cursor, the tolerance slider and the global toggle are
-ASE and UI concerns; they set `FillRegion` fields.
+PXL and UI concerns; they set `FillRegion` fields.
 
 ## 19. Testing requirements
 
@@ -648,7 +648,7 @@ evidence := sampled(gen.MaskOperation, 1000).
 
 ## Provides / depends
 
-See `_interfaces.md`. `RasterMask` is consumed by ASE's `mask.*` commands and by the EDIT area for selection-bounded edits.
+See `_interfaces.md`. `RasterMask` is consumed by PXL's `mask.*` commands and by the EDIT area for selection-bounded edits.
 
 ## References
 

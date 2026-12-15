@@ -15,7 +15,7 @@
 |---|---|---|
 | DS | `type:ThemeTokens`, `type:ThemeColors`, `type:IconId`, `ui:icon.*` keys, `color.md`, `tokens.md`, `chrome.md` | all values and names; no literal values in components |
 | DS | `ADR-0950`, `ADR-0952`, `ADR-0955` | egui mapping, the pointer-target exception for list rows, the no-switch decision |
-| ASE, ANI, ENV, PER, EDIT, RIG (command owners) | the commands dispatched by each component (for example the property set commands, key commands, reorder and move commands, close and open commands) | a stable command identifier per action, with its `ExecutionMode` (contracts.md section 4) |
+| PXL, ANI, ENV, PER, EDIT, RIG (command owners) | the commands dispatched by each component (for example the property set commands, key commands, reorder and move commands, close and open commands) | a stable command identifier per action, with its `ExecutionMode` (contracts.md section 4) |
 | PER | undo grouping of repeated key presses (`numeric-and-curves.md` section 1.4) | a rule that auto-repeat presses of the same field form one entry |
 | PLAT | clipboard effect; pointer and keyboard event source; cursor shapes for resize handles | effects and events with logical coordinates |
 | UI (shell, another frontend document) | popup layering, notification surface for command errors, modal confirmation for unsaved tab close | a host for popups and dialogs |

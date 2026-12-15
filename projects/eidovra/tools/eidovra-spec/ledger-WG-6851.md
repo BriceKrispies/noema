@@ -20,10 +20,10 @@ The specification of Eidovra master (after WG-6836) could not be emitted: five d
 branch because the application cannot be rebuilt without them. Files outside the tool strip, icons and start-up, listed for the
 agents that edit them (WG-6849):
 
-- `editor/pixel-editor/parity-gaps/tiled-drawing.md`: `tiled.of_target` took `sprite.owner` as an id, it is an option.
+- `editor/pixel/classic-gaps/tiled-drawing.md`: `tiled.of_target` took `sprite.owner` as an id, it is an option.
 - `raster/palette.md` and `persistence/commands-project-document.md`: `Libraries` has seven fields since `fonts`.
 - `architecture/runtime.md`: `cmd:draw.fill` takes `Tiled` before the payload.
-- `editor/pixel-editor/parity-gaps/tool-options.md`: `image.ras_flatten_frame` is not defined anywhere, so the flattened sample is the
+- `editor/pixel/classic-gaps/tool-options.md`: `image.ras_flatten_frame` is not defined anywhere, so the flattened sample is the
   fold of `composite.layer_over` over the root layers (`pick.flat_rgba`); `fill.flood_general` matched a list pattern, used
   `array.drop` and a two-argument lambda in `array.fold`, none of which the translator takes.
 

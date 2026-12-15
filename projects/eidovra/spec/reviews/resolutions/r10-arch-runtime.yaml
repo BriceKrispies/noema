@@ -19,7 +19,7 @@
   resolved_by: conv-r10-arch-runtime
   reviewed_by: ""
   confirm_note: "Reopened: the ARCH mechanism is defined (runtime.md section 2.1, O1 to O7), and mcp/hosting.md section 1.1 now cites it. But mcp/generic-tools.md section 2 (description sentence, line 53) still reads 'is routed to the headless host or to a job', which contradicts runtime.md O6 (no job) and O7 (the off-frame turn is the only mechanism); its criterion alone was changed. O7 gives the phrase a reading the sentence does not state. DEF-MCP-R10-315 is still open. Fix: change the generic-tools.md section 2 sentence to cite runtime.md section 2.1 and drop 'or to a job', then close DEF-MCP-R10-315."
-- id: DEF-ASE-R9-436
+- id: DEF-PXL-R9-436
   status: resolved
   resolution_evidence: "decisions/README.md already has the row for ADR-1158 (line 612) with the required text and link; no change by this area."
   resolved_by: conv-r10-arch-runtime

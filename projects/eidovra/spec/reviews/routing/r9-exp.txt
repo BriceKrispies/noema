@@ -4,7 +4,7 @@ Round-9 convergence work list for 'exp' (area EXP; files export/).
 - none
 
 ## B. Open deficiencies assigned to you (1), most severe first
-- DEF-ASE-R8-451 [medium] docs=['decisions/ADR-0495.md', 'decisions/README.md']: ADR-0495 reads status accepted for shelf packing in decreasing height, but ADR-0760 supersedes it for the Packed layout (ADR-0773 records it); neither ADR-0495 nor the README status column says so. || REQUIRED: Set the status of ADR-0495 to superseded for Packed by ADR-0760 with a pointer in its text, keep it for the non-packed arrangements, and update the README status column.
+- DEF-PXL-R8-451 [medium] docs=['decisions/ADR-0495.md', 'decisions/README.md']: ADR-0495 reads status accepted for shelf packing in decreasing height, but ADR-0760 supersedes it for the Packed layout (ADR-0773 records it); neither ADR-0495 nor the README status column says so. || REQUIRED: Set the status of ADR-0495 to superseded for Packed by ADR-0760 with a pointer in its text, keep it for the non-packed arrangements, and update the README status column.
 
 ## C. New principal rulings (R12) — apply those naming your area
 ## R12. Rulings during round 8

@@ -62,7 +62,7 @@ Each test names the acceptance criteria or invariants it verifies. Method values
 ### TEST-ANI-010 — Integer timeline and sprite timing
 
 - **Verifies:** AC-ANI-010.1, AC-ANI-010.2
-- **Method:** exhaustive conversion check over `u32` values 1..=65535 (the ASE frame duration range); property test on sprite start times.
+- **Method:** exhaustive conversion check over `u32` values 1..=65535 (the PXL frame duration range); property test on sprite start times.
 
 ### TEST-ANI-011 — Loop mapping
 
@@ -261,8 +261,8 @@ Each test names the acceptance criteria or invariants it verifies. Method values
 
 ### TEST-ANI-050 — Sprite-tag sequences agree with the timeline
 
-- **Verifies:** AC-ASE-531.2, AC-ANI-046.3
-- **Method:** property test over 1,000 random tags (frame counts 1 to 8, four directions, repeat counts 0 to 4): the clip's frame sequence equals `S` of drivers.md §5.1 and the sampled frame at local time equals the frame of drivers.md §5.2; the ASE side compares `qry:frame.playback_at` with the same clip (ADR-0488).
+- **Verifies:** AC-PXL-531.2, AC-ANI-046.3
+- **Method:** property test over 1,000 random tags (frame counts 1 to 8, four directions, repeat counts 0 to 4): the clip's frame sequence equals `S` of drivers.md §5.1 and the sampled frame at local time equals the frame of drivers.md §5.2; the PXL side compares `qry:frame.playback_at` with the same clip (ADR-0488).
 
 ### TEST-ANI-051 — Playback target, edits and wrap rules
 

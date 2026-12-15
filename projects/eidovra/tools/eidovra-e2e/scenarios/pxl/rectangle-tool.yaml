@@ -1,0 +1,23 @@
+id: rectangle-tool
+title: Choose the Rectangle tool and drag out an outline
+primary: [cap:pxl.part-a.rectangle]
+driver: intent
+needs: ["@tool-strip/tool[label='Rectangle']", "@palettes/swatch[label='Index 3']", "@viewport/canvas"]
+screen: 1920x1080
+seed: 106
+start: startup
+intent: |
+  click @tool-strip/tool[label='Rectangle']
+  click @palettes/swatch[label='Index 3']
+  stroke @viewport/canvas 6,5 22,17
+checks:
+  - id: outline
+    kind: canvas
+    canvas: 60000
+    proves: [cap:pxl.part-a.rectangle]
+    because: the outline is the boundary of the rectangle between the press and release pixels, one pixel wide, the interior untouched
+    assert:
+      - exactly: {oracle: rect, from: [6, 5], to: [22, 17], rgba: "333333ff"}
+mutants:
+  - {id: no-gesture, delete: [3], fails: [outline]}
+  - {id: moved-corner, replace: {3: "stroke @viewport/canvas 6,5 22,18"}, fails: [outline]}

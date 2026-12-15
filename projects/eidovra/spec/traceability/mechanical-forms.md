@@ -229,7 +229,7 @@ entities --out <dir>` writes them to `<dir>/entities.txt`.
 ### 6.1 Gating
 
 `- **Gating:** REQ-..., REQ-...` lists every requirement whose acceptance criteria constrain the command, **including** those that constrain it only as a member
-of a class (REQ-ASE-497 and 498 constrain `cmd:sprite.create` through "created sprite" without naming it in `Satisfies`). It contains every id of
+of a class (REQ-PXL-497 and 498 constrain `cmd:sprite.create` through "created sprite" without naming it in `Satisfies`). It contains every id of
 `Satisfies`. The acceptance criteria of the listed requirements are the gate of the command (the translator turns them into `requiredProps`).
 
 ### 6.2 Effects
@@ -246,7 +246,7 @@ declares it once:
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.sprite_dim_max` | `65535` | pixels | `REQ-ASE-498` |
+| `limit.sprite_dim_max` | `65535` | pixels | `REQ-PXL-498` |
 ```
 
 A limit name is global, unique, and declared in the file of the area that owns the value. A decision table names a limit by its atom and never writes

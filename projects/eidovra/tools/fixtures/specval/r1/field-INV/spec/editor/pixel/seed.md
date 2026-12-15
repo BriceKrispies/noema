@@ -1,8 +1,8 @@
 # Seeded fixture
 
-### TEST-ASE-002 — Seeded test
+### TEST-PXL-002 — Seeded test
 
-- **Verifies:** INV-ASE-001, `INV-ASE-`
+- **Verifies:** INV-PXL-001, `INV-PXL-`
 - **Method:** unit
 
-The neighbouring line names `INV-ASE-001` completely.
+The neighbouring line names `INV-PXL-001` completely.

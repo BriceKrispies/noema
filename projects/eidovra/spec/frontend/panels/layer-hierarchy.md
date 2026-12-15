@@ -1,7 +1,7 @@
 # Layer hierarchy
 
 Owner: UI. Shared rules: `common.md`. Requirements: REQ-UI-325 to REQ-UI-329. This is the sprite
-layer panel (`ui:panel.layer_hierarchy`); it is the tree that `qry:layer.tree` returns (ASE, ADR-0457).
+layer panel (`ui:panel.layer_hierarchy`); it is the tree that `qry:layer.tree` returns (PXL, ADR-0457).
 
 ## ui:panel.layer_hierarchy — Layer hierarchy
 
@@ -51,7 +51,7 @@ layers in the same order. [checks: AC-UI-326.2, AC-UI-325.2, AC-UI-325.1]
 | `grp` | Group selected layers | `cmd:layer.group` |
 | `dup` | Duplicate | `cmd:layer.duplicate` |
 | `del` | Delete | `cmd:layer.delete` |
-| Drag row | Move layer or group | `cmd:layer.move` with `LayerPlacement` (ASE) [route: L3] |
+| Drag row | Move layer or group | `cmd:layer.move` with `LayerPlacement` (PXL) [route: L3] |
 | Ctrl-drag row | Copy the layer | `cmd:layer.duplicate` at the drop place (ADR-0462) [route: L4] |
 [checks: layer-hierarchy-panel#lock-control-sends-lock, layer-hierarchy-panel#plus-adds-layer, layer-hierarchy-panel#duplicate-adds-row, AC-UI-326.1]
 
@@ -60,7 +60,7 @@ layer with the reason "Background layer has fixed opacity and blend" (`err:layer
 shown as the reason, the command is not sent); `grp` needs at least two selected layers that are not
 the background. [checks: layer-hierarchy-panel#new-layer-controls-enabled, AC-UI-327.2]
 
-Opacity and blend on a locked layer are changed as usual: lock protects pixels, not properties (ASE
+Opacity and blend on a locked layer are changed as usual: lock protects pixels, not properties (PXL
 structure rules). [checks: AC-UI-326.4]
 
 ### Selection
@@ -86,7 +86,7 @@ Every interaction stated above is tied to its node and route, or to the task tha
 | State | Text |
 |---|---|
 | No active sprite | "No sprite is active. Open or create a sprite." |
-| Sprite with one layer (the minimum) | the layer row; no empty-state text exists, because a sprite always has at least one layer (REQ-UI-2432) and the delete of the last layer is refused with `err:layer.last_layer` (REQ-ASE-413) |
+| Sprite with one layer (the minimum) | the layer row; no empty-state text exists, because a sprite always has at least one layer (REQ-UI-2432) and the delete of the last layer is refused with `err:layer.last_layer` (REQ-PXL-413) |
 | Loading | 3 skeleton rows at 150 ms delay |
 | Error | `code — message` with Retry |
 [checks: AC-UI-2430.1, AC-UI-2689.2]
@@ -99,7 +99,7 @@ Every interaction stated above is tied to its node and route, or to the task tha
 | Properties | `LocalAction::OpenPanel(PanelKind::Properties)`: makes the properties panel visible and focused in the workspace; no command | one layer selected |
 | Duplicate, Delete | `cmd:layer.duplicate`, `cmd:layer.delete` | at least one non-background selected |
 | Group, Ungroup | `cmd:layer.group`, `cmd:layer.ungroup` | group rule above; ungroup needs one group selected |
-| Convert to layer / to background / to tilemap | `cmd:layer.convert_background`, `cmd:layer.convert_to_tilemap` | per ASE structure rules |
+| Convert to layer / to background / to tilemap | `cmd:layer.convert_background`, `cmd:layer.convert_to_tilemap` | per PXL structure rules |
 | Toggle reference | `cmd:layer.set_properties` with `reference` | image layers only |
 
 [checks: AC-UI-2685.1, AC-UI-2685.2, AC-UI-2685.3, AC-UI-2685.4, AC-UI-2685.5, AC-UI-2685.6, AC-UI-2685.7]
@@ -116,12 +116,12 @@ Key scope (DEF-UI-R1-331). The keymap of profile `default` holds two entries for
 |---|---|---|---|
 | `panel.layers.toggle_visibility` | `V` | focus inside the layer panel (`common.md` §7) | `cmd:layer.set_properties` with `visible` flipped |
 | `panel.layers.toggle_lock` | `L` | focus inside the layer panel | `cmd:layer.set_properties` with `locked` flipped |
-| `tool.select` (ASE, `input-mapping.md`) | `L` | focus on the canvas or any non-panel region | `tool.select` with the tool that `input-mapping.md` binds to `L` |
+| `tool.select` (PXL, `input-mapping.md`) | `L` | focus on the canvas or any non-panel region | `tool.select` with the tool that `input-mapping.md` binds to `L` |
 
 [checks: AC-UI-2686.3, AC-UI-2686.4, AC-UI-2686.5]
 
 The focus rule decides: when the focus is inside the layer panel, `V` and `L` are the panel entries; in every other
-focus region they keep their ASE meaning. A conflict test (TEST-UI-455) sends `L` with focus in the canvas and with
+focus region they keep their PXL meaning. A conflict test (TEST-UI-455) sends `L` with focus in the canvas and with
 focus in the layer panel and asserts the two results (AC-UI-2686.6): with focus in the canvas the Line tool becomes the active tool and the layer's lock is unchanged; with focus in the layer panel the focused layer's lock flips and the active tool is unchanged (ADR-1643 item 40). The entries are decisions of this file (ADR-0497 defaults
 marked as Eidovra decisions). [checks: PC-C3-14, AC-UI-2686.6]
 
@@ -478,8 +478,8 @@ do := [select("G"), read_menu_enabled("Ungroup"), select("A"), read_menu_enabled
 expect := [ungroup_enabled_with_group == true, ungroup_enabled_with_layer == false, command_sent == "cmd:layer.ungroup"].
 ```
 
-#### AC-UI-2685.6 — Convert entries send the ASE conversion command
-- **Criterion:** When the ASE structure rules allow it, the context menu entry "Convert to background" sends `cmd:layer.convert_background` and the entry "Convert to tilemap" sends `cmd:layer.convert_to_tilemap`, each as one envelope, and when the rules forbid the conversion the entry is disabled and sends nothing. Fails when a named entry sends another command or none, or an entry is enabled or sends a command when the rules forbid the conversion.
+#### AC-UI-2685.6 — Convert entries send the PXL conversion command
+- **Criterion:** When the PXL structure rules allow it, the context menu entry "Convert to background" sends `cmd:layer.convert_background` and the entry "Convert to tilemap" sends `cmd:layer.convert_to_tilemap`, each as one envelope, and when the rules forbid the conversion the entry is disabled and sends nothing. Fails when a named entry sends another command or none, or an entry is enabled or sends a command when the rules forbid the conversion.
 - **Verification:** ui-interaction
 - **Class:** exact
 
@@ -573,7 +573,7 @@ expect := [command_sent == "cmd:tool.select", selected_tool == "line", locked_af
 ```
 
 #### AC-UI-2686.6 — Focus decides the meaning of V and L
-- **Criterion:** With focus inside the layer panel, V and L run the panel entries, and with focus on the canvas or any other non-panel region, the same keys run their ASE meaning. Fails when a panel entry does not run in the panel or the ASE meaning does not run outside it.
+- **Criterion:** With focus inside the layer panel, V and L run the panel entries, and with focus on the canvas or any other non-panel region, the same keys run their PXL meaning. Fails when a panel entry does not run in the panel or the PXL meaning does not run outside it.
 - **Verification:** ui-interaction
 - **Class:** exact
 
@@ -800,7 +800,7 @@ expect := [header_controls_before_sprite == [], header_controls_after_sprite == 
 
 ```rust
 pub struct LayerRow {
-    pub layer: Id<Layer>,               // ASE
+    pub layer: Id<Layer>,               // PXL
     pub depth: u8,                      // 0 for root list
     pub is_group: bool,
     pub is_background: bool,

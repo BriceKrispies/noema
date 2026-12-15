@@ -41,7 +41,7 @@ Baseline: `reached 1680 holding 13`. After: `reached 1684 holding 10`.
 - `$canon.f32`: `tr.no-kernel-mapping:f32.bits`. The row is stated in section 2 and the derived encoders of `f32` fields call it. The translator has no `f32` bit cast. Reached from `$app.step`: no.
 - `$canon.char`: `tr.no-kernel-mapping:char.scalar`. No declared type has a `char` field in the specification, so nothing calls it.
 - `$canon.encode.Inbox`, `$canon.encode.NativeIdRegistry`: `spec.canon-sealed-body`. Boundary values with no stated bytes.
-- `$canon.encode.ObjectKind`, `$canon.encode.AseChunkKind`, `$canon.encode.Tier`: `spec.canon-discriminant-not-position`.
+- `$canon.encode.ObjectKind`, `$canon.encode.PxlChunkKind`, `$canon.encode.Tier`: `spec.canon-discriminant-not-position`.
 - `$canon.encode.ValidateCommand`: `tr.canon-empty-enum`. An enum with no variant.
 
 ## Questions for the coordinator

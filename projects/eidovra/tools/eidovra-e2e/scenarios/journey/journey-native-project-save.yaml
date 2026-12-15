@@ -2,7 +2,7 @@ id: journey-native-project-save
 kind: journey
 title: Draw on the start-up sprite, save the project, quit, relaunch, open it, edit, save again
 primary: [cap:journey.native-project-save]
-shares: [cap:ase.part-c.sprite-creation-with-background-or-transparent-layer, cap:ase.part-a.pencil, cap:ase.part-a.line]
+shares: [cap:pxl.part-c.sprite-creation-with-background-or-transparent-layer, cap:pxl.part-a.pencil, cap:pxl.part-a.line]
 unrun: true
 requires_host: [pick-script, read-file, binary-write]
 screen: 1920x1080

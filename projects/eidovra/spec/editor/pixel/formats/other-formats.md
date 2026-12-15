@@ -1,6 +1,6 @@
-# Other image formats (ASE part D)
+# Other image formats (PXL part D)
 
-Owner: ASE (part D). Identifiers: REQ-ASE-640..649, AC-ASE-640..649, TEST-ASE-640..649. Decisions: ADR-0493 (format set, superseded by ADR-1229), ADR-1229 (format set after WG-6836), ADR-0494 (flattening, lossy output, BMP transparency). QOI, WebP, CSS, FLI and FLC export, SVG options and Export for Twitter are in `modern-formats.md`. Shared types: `formats/types.md`.
+Owner: PXL (part D). Identifiers: REQ-PXL-640..649, AC-PXL-640..649, TEST-PXL-640..649. Decisions: ADR-0493 (format set, superseded by ADR-1229), ADR-1229 (format set after WG-6836), ADR-0494 (flattening, lossy output, BMP transparency). QOI, WebP, CSS, FLI and FLC export, SVG options and Export for Twitter are in `modern-formats.md`. Shared types: `formats/types.md`.
 
 ## 1. The format set and its verification status
 
@@ -25,7 +25,7 @@ and CSS entries were not corroborated by the pages read on 2026-12-07; the pixel
 
 **Provisional gate.** A provisional row is implemented and tested against this file, and it is
 confirmed or removed by one verification: the comparison with a running pixel editor v1.3.18 install
-(owner VER, row PD-FMT-02 of `parity/part-d.md` §2). Each confirmed row has its golden test reference
+(owner VER, row PD-FMT-02 of `classic/part-d.md` §2). Each confirmed row has its golden test reference
 recorded in the verification corpus manifest. A row whose comparison fails is removed by a new ADR,
 and its REQs are retired by a `Withdrawn` heading (`traceability/identifiers.md` §1). Until the
 comparison runs, a provisional row carries no claim of parity with pixel editor; it carries only the
@@ -35,7 +35,7 @@ criteria of this file.
 
 - Each format is a pure codec in the core, given bytes in and a model out, or the reverse. Codecs use
   the pure-Rust decoders and encoders chosen by PLAT (`platforms/technology-baseline.md`).
-- Every import passes through the limits of `ase-chunks.md` §10 and returns `ImportReport` (`formats/types.md` §4).
+- Every import passes through the limits of `pxl-chunks.md` §10 and returns `ImportReport` (`formats/types.md` §4).
 - Output colour: an RGBA or Grayscale sprite exported to a format without alpha is flattened over
   `ExportOptions.background` (§4.2). An Indexed sprite exported to a format with a palette writes the
   sprite palette, with the transparency rule of §3.1.
@@ -106,13 +106,13 @@ PNG payload keeps alpha, so ICO does not flatten.
 Import: baseline and progressive 8-bit DCT JFIF or Adobe. One component gives Grayscale. Three
 components (YCbCr) give RGBA with alpha 255. CMYK and YCCK are `err:sprite.format_jpeg_invalid`.
 Sub-sampling is decoded as the codec specifies (4:4:4, 4:2:2, 4:2:0); chroma upsampling is the codec's
-default, and the reference of AC-ASE-641.2 uses the same method.
+default, and the reference of AC-PXL-641.2 uses the same method.
 
 Export: baseline JFIF 1.01, 8-bit, quality `ExportOptions.quality` (1..=100, default 90, ADR-0494),
 4:2:0 chroma sub-sampling, standard Huffman tables. Grayscale sprites export one component. Transparent
 pixels are flattened over `background` before encoding (§4.2). Indexed sprites export the composite colours.
 
-JPEG is lossy: no round-trip identity is required. The criterion is decoded-pixel fidelity (AC-ASE-641.2).
+JPEG is lossy: no round-trip identity is required. The criterion is decoded-pixel fidelity (AC-PXL-641.2).
 
 ### 4.2 Flattening background
 
@@ -178,7 +178,7 @@ document, with the fixed structure below.
 - Transparent runs (alpha 0) are omitted.
 - Colours are lowercase `#rrggbb`. Alpha below 255 is written as `fill-opacity` with six decimal digits,
   `a / 255` rounded to six digits by round-half-even (decision). Opaque runs omit `fill-opacity`.
-- Attribute order and whitespace are fixed, so the output is byte-stable (AC-ASE-646.1).
+- Attribute order and whitespace are fixed, so the output is byte-stable (AC-PXL-646.1).
 - More than 1,000,000 rects: `err:sprite.export_size_limit`.
 - The `width`, `height` and `viewBox` of the document are the canvas size times `pixel_scale`.
 
@@ -202,36 +202,36 @@ SVG import is not offered because pixel editor has none (verified in its source,
 
 ## 8. Requirements and acceptance criteria
 
-### REQ-ASE-640 — Format set
+### REQ-PXL-640 — Format set
 
 - **Statement:** The formats of §1 are imported or exported as the table states, and every other format id returns err:sprite.format_unsupported.
 - **Priority:** must
 
-#### AC-ASE-640.1 — Support matrix
+#### AC-PXL-640.1 — Support matrix
 
 - **Criterion:** For each of the 11 format ids of the table in §1 (BMP, JPEG, TGA, PCX, ICO, FLI, FLC, SVG, QOI, WebP, CSS) and each of the operations import and export, the command returns Ok where the table says yes and err:sprite.format_unsupported where it says no. Zero mismatches in 22 checks. Data refused by one format's own reader or writer returns that format's code of §4 (err:sprite.format_bmp_invalid, err:sprite.format_tga_invalid, err:sprite.format_ico_invalid, err:sprite.format_jpeg_invalid, err:sprite.format_pcx_invalid, err:sprite.format_fli_invalid, err:sprite.format_qoi_invalid, err:sprite.format_webp_invalid, err:sprite.export_palette_full), and an export option outside its range returns err:sprite.export_scale_range, err:sprite.export_quality_range, err:sprite.export_name_conflict or err:sprite.export_palette_size, as `formats/types.md` and `png-gif.md` define them; the `.pixel-editor` commands `sprite.import`, `qry:sprite.encode` and `cmd:sprite.export_file` do not return these codes.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(F, format_id, all(OP, ase_format_operation,
+statement := all(F, format_id, all(OP, pxl_format_operation,
         (holds(fmt.table_says_yes(F, OP)) => holds(fmt.succeeds(F, OP)))
         & (holds(\+ fmt.table_says_yes(F, OP)) => holds(fmt.run(F, OP) == Err("sprite.format_unsupported")))))
-    & all(R, ase_reader_refusal_case,
+    & all(R, pxl_reader_refusal_case,
         holds(fmt.import(format(R), bytes(R)) == Err(fmt.invalid_code(format(R)))))
-    & all(O, ase_export_option_case,
+    & all(O, pxl_export_option_case,
         holds(fmt.export(format(O), sprite(O), options(O)) == Err(fmt.option_range_code(options(O)))))
     & all(B, array(u8),
-        holds(array.count(fmt.format_specific_codes(), K => array.any(ase.returned_codes(B), K2 => K2 == K)) == 0)).
+        holds(array.count(fmt.format_specific_codes(), K => array.any(pxl.returned_codes(B), K2 => K2 == K)) == 0)).
 evidence := [exhaustive, universal, universal, universal].
 ```
 
-### REQ-ASE-641 — JPEG fidelity
+### REQ-PXL-641 — JPEG fidelity
 
 - **Statement:** JPEG export at quality 90 is decoded by a reference decoder with pixel fidelity matching a reference encoding of the same input.
 - **Priority:** must
 
-#### AC-ASE-641.1 — Quality default
+#### AC-PXL-641.1 — Quality default
 
 - **Criterion:** An export without a quality option encodes with quality 90, observable in the quantisation tables (the luminance table at quality 90 has each entry equal to the reference table scaled by 20 percent, computed by the IJG rule). Zero differences.
 - **Verification:** unit
@@ -244,7 +244,7 @@ statement := all(E, u8,
 evidence := exhaustive.
 ```
 
-#### AC-ASE-641.2 — Decoded fidelity
+#### AC-PXL-641.2 — Decoded fidelity
 
 - **Criterion:** For 200 generated sprites at quality 90, the peak signal-to-noise ratio of the decoded export against the flattened source is at least 35 dB, and against the reference encoding of the same input made by libjpeg-turbo 3.2.1 (the official release tagged `3.2.1` at github.com/libjpeg-turbo/libjpeg-turbo, quality 90, 4:2:0, standard IJG tables) is at least 45 dB. Zero images below either threshold. The encoder version is named here until PLAT pins it (DEF-PLAT-R2-460).
 - **Verification:** golden-image
@@ -256,15 +256,15 @@ given := [generated(200, sprites(export_quality(90)))].
 do := [fmt.export(Jpeg(), S), jpeg.reference_encode(S, "libjpeg-turbo 3.2.1", 90, "4:2:0", "standard_ijg_tables")].
 golden := jpeg.reference_encode(S, "libjpeg-turbo 3.2.1", 90, "4:2:0", "standard_ijg_tables").
 tolerance := psnr_db_at_least(45.0).
-expect := [image.psnr_db(fmt.decoded_pixels(Jpeg(), S), ase.flattened(S)) >= 35.0, image.psnr_db(fmt.decoded_pixels(Jpeg(), S), jpeg.decoded_reference(S)) >= 45.0].
+expect := [image.psnr_db(fmt.decoded_pixels(Jpeg(), S), pxl.flattened(S)) >= 35.0, image.psnr_db(fmt.decoded_pixels(Jpeg(), S), jpeg.decoded_reference(S)) >= 45.0].
 ```
 
-### REQ-ASE-642 — Lossless bitmap round-trip
+### REQ-PXL-642 — Lossless bitmap round-trip
 
 - **Statement:** BMP and TGA export followed by import gives identical pixels for RGBA sprites, and for Indexed sprites identical indices except pixels equal to the transparent index, which take the background colour (§3.1).
 - **Priority:** must
 
-#### AC-ASE-642.1 — BMP round-trip
+#### AC-PXL-642.1 — BMP round-trip
 
 - **Criterion:** For 500 RGBA sprites, import(export_bmp(s)) equals s on every pixel. For 500 Indexed sprites, every pixel that is not the transparent index of s has the same index in the import, and every pixel that is the transparent index has the index of the background colour in the import's palette (the exception set of §3.1). Zero differences outside the exception set.
 - **Verification:** round-trip
@@ -275,12 +275,12 @@ kind := round_trip.
 given := [generated(500, sprites(colour_mode(Rgba()))), generated(500, sprites(colour_mode(Indexed())))].
 forward := [fmt.export(Bmp(), S)].
 backward := [fmt.roundtrip(Bmp(), S)].
-expect := [ase.flat_pixels(fmt.roundtrip(Bmp(), Sr)) == ase.flat_pixels(Sr),
-           array.all(ase.non_transparent_positions(Si), P => ase.index_at(fmt.roundtrip(Bmp(), Si), P) == ase.index_at(Si, P)),
-           array.all(ase.transparent_positions(Si), P => ase.index_at(fmt.roundtrip(Bmp(), Si), P) == ase.background_index(fmt.roundtrip(Bmp(), Si)))].
+expect := [pxl.flat_pixels(fmt.roundtrip(Bmp(), Sr)) == pxl.flat_pixels(Sr),
+           array.all(pxl.non_transparent_positions(Si), P => pxl.index_at(fmt.roundtrip(Bmp(), Si), P) == pxl.index_at(Si, P)),
+           array.all(pxl.transparent_positions(Si), P => pxl.index_at(fmt.roundtrip(Bmp(), Si), P) == pxl.background_index(fmt.roundtrip(Bmp(), Si)))].
 ```
 
-#### AC-ASE-642.2 — TGA round-trip
+#### AC-PXL-642.2 — TGA round-trip
 
 - **Criterion:** For 500 RGBA sprites, import(export_tga(s)) equals s on every pixel. For 500 Grayscale sprites, the import equals s on every pixel and is Grayscale. Zero differences.
 - **Verification:** round-trip
@@ -291,73 +291,73 @@ kind := round_trip.
 given := [generated(500, sprites(colour_mode(Rgba()))), generated(500, sprites(colour_mode(Grayscale())))].
 forward := [fmt.export(Tga(), S)].
 backward := [fmt.roundtrip(Tga(), S)].
-expect := [ase.flat_pixels(fmt.roundtrip(Tga(), Sr)) == ase.flat_pixels(Sr), ase.flat_pixels(fmt.roundtrip(Tga(), Sg)) == ase.flat_pixels(Sg), colour_mode(fmt.roundtrip(Tga(), Sg)) == Grayscale()].
+expect := [pxl.flat_pixels(fmt.roundtrip(Tga(), Sr)) == pxl.flat_pixels(Sr), pxl.flat_pixels(fmt.roundtrip(Tga(), Sg)) == pxl.flat_pixels(Sg), colour_mode(fmt.roundtrip(Tga(), Sg)) == Grayscale()].
 ```
 
-#### AC-ASE-642.3 — TGA mode table
+#### AC-PXL-642.3 — TGA mode table
 
 - **Criterion:** For 500 generated TGA files of each image type in {1, 2, 3, 9, 10, 11}, the imported mode equals the table of §3.2, and colour-map alpha produces `ColourMapAlphaIgnored` for type 1 and 9 in every case. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(T, ase_tga_image_type, all(F, ase_tga_file_case,
+statement := all(T, pxl_tga_image_type, all(F, pxl_tga_file_case,
         holds(fmt.imported_mode(Tga(), bytes(F)) == fmt.tga_mode_of_type(T))
-        & (holds(ase.tga_type_code(T) == 1 or ase.tga_type_code(T) == 9)
+        & (holds(pxl.tga_type_code(T) == 1 or pxl.tga_type_code(T) == 9)
            => holds(array.any(warnings(fmt.import_report(Tga(), bytes(F))), W => W == ColourMapAlphaIgnored()))))).
 evidence := sampled_each(gen.TgaFileOfType, 500).
 ```
 
-### REQ-ASE-643 — ICO selection and size
+### REQ-PXL-643 — ICO selection and size
 
 - **Statement:** ICO import selects the entry of §3.3, and export refuses sizes above 256.
 - **Priority:** must
 
-#### AC-ASE-643.1 — Selection rule
+#### AC-PXL-643.1 — Selection rule
 
 - **Criterion:** For 1,000 generated directories with 1 to 16 entries of random sizes and depths, the selected entry equals the rule of §3.3. Zero differences.
 - **Verification:** exhaustive
 - **Class:** exact
 
 ```formal
-statement := all(D, ase_ico_directory_case,
+statement := all(D, pxl_ico_directory_case,
         holds(fmt.selected_ico_entry(D) == fmt.ico_selection_rule(D))).
 evidence := sampled(gen.IcoDirectory, 1000).
 ```
 
-#### AC-ASE-643.2 — Size limit
+#### AC-PXL-643.2 — Size limit
 
 - **Criterion:** Export of a 257-pixel side returns err:sprite.export_size_limit; export of 256 by 256 succeeds and its directory size field is 0. Zero exceptions.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := holds(fmt.export(Ico(), ase.square_sprite(257)) == Err("sprite.export_size_limit")
-        and fmt.succeeds_export(Ico(), ase.square_sprite(256))
-        and ase.ico_directory_size_field(fmt.export_bytes(Ico(), ase.square_sprite(256))) == 0).
+statement := holds(fmt.export(Ico(), pxl.square_sprite(257)) == Err("sprite.export_size_limit")
+        and fmt.succeeds_export(Ico(), pxl.square_sprite(256))
+        and pxl.ico_directory_size_field(fmt.export_bytes(Ico(), pxl.square_sprite(256))) == 0).
 evidence := concrete.
 ```
 
-### REQ-ASE-644 — Flattening
+### REQ-PXL-644 — Flattening
 
 - **Statement:** Formats without alpha flatten over `ExportOptions.background` (§4.2), with the default white.
 - **Priority:** must
 
-#### AC-ASE-644.1 — Composite rule
+#### AC-PXL-644.1 — Composite rule
 
 - **Criterion:** For all 256 alpha values and 500 random colours, the flattened colour equals `(src * a + bg * (255 - a) + 127) / 255` with integer division by the rule of §4.2 for every channel. Zero differences.
 - **Verification:** exhaustive
 - **Class:** exact
 
 ```formal
-statement := all(V, u8, all(C, ase_flatten_colour_case,
+statement := all(V, u8, all(C, pxl_flatten_colour_case,
         holds(array.all([R(), G(), B()], Ch =>
-                image.channel_value(ase.flatten_pixel(image.with_channel(colour(C), A(), V), background(C)), Ch)
+                image.channel_value(pxl.flatten_pixel(image.with_channel(colour(C), A(), V), background(C)), Ch)
                 == (image.channel_value(colour(C), Ch) * V + image.channel_value(background(C), Ch) * (255 - V) + 127) / 255)))).
 evidence := sampled_each(gen.FlattenColourCase, 500).
 ```
 
-#### AC-ASE-644.2 — Alpha background refusal
+#### AC-PXL-644.2 — Alpha background refusal
 
 - **Criterion:** Background alpha values 0..=254 return err:sprite.export_background_alpha; 255 succeeds. Zero exceptions in 255 checks.
 - **Verification:** unit
@@ -370,12 +370,12 @@ statement := all(A, u8,
 evidence := exhaustive.
 ```
 
-### REQ-ASE-645 — PCX
+### REQ-PXL-645 — PCX
 
 - **Statement:** PCX export writes RLE indexed images with the VGA trailer, and export refuses non-indexed sprites.
 - **Priority:** must
 
-#### AC-ASE-645.1 — Round-trip
+#### AC-PXL-645.1 — Round-trip
 
 - **Criterion:** For 500 Indexed sprites with 1 to 256 entries and no transparent pixels, import(export(s)) equals s on indices and palette, with the palette padded with black entries to 256 that are dropped on import when they follow the sprite's last entry. Zero differences.
 - **Verification:** round-trip
@@ -386,10 +386,10 @@ kind := round_trip.
 given := [generated(500, sprites(colour_mode(Indexed()), palette_entries(1, 256), no_transparent_pixels()))].
 forward := [fmt.export(Pcx(), S)].
 backward := [fmt.roundtrip(Pcx(), S)].
-expect := [ase.index_pixels(fmt.roundtrip(Pcx(), S)) == ase.index_pixels(S), palette(fmt.roundtrip(Pcx(), S)) == palette(S)].
+expect := [pxl.index_pixels(fmt.roundtrip(Pcx(), S)) == pxl.index_pixels(S), palette(fmt.roundtrip(Pcx(), S)) == palette(S)].
 ```
 
-#### AC-ASE-645.2 — Refusal of non-indexed sprites
+#### AC-PXL-645.2 — Refusal of non-indexed sprites
 
 - **Criterion:** For 500 RGBA and Grayscale sprites, PCX export returns err:sprite.export_colour_mode_unsupported. Zero successes.
 - **Verification:** unit
@@ -402,12 +402,12 @@ statement := all(S, sprite,
 evidence := sampled(gen.RgbaOrGrayscaleSprite, 500).
 ```
 
-### REQ-ASE-646 — SVG export
+### REQ-PXL-646 — SVG export
 
 - **Statement:** SVG export writes one rect per run as §6 states, byte-stably, and covers every visible pixel.
 - **Priority:** must
 
-#### AC-ASE-646.1 — Byte stability
+#### AC-PXL-646.1 — Byte stability
 
 - **Criterion:** For 500 generated sprites, encoding twice gives identical bytes. Zero differences.
 - **Verification:** golden-image
@@ -417,12 +417,12 @@ evidence := sampled(gen.RgbaOrGrayscaleSprite, 500).
 kind := golden_image.
 given := [generated(500, sprites())].
 do := [fmt.export_bytes(Svg(), S)].
-golden := fmt.export_bytes(Svg(), ase.rebuilt_sprite(S)).
+golden := fmt.export_bytes(Svg(), pxl.rebuilt_sprite(S)).
 tolerance := exact.
 expect := [fmt.export_bytes(Svg(), S) == fmt.export_bytes(Svg(), S)].
 ```
 
-#### AC-ASE-646.2 — Coverage and alpha
+#### AC-PXL-646.2 — Coverage and alpha
 
 - **Criterion:** For 500 generated sprites, reading the SVG back with the rect reader of the test crate (a pure function that parses the fixed structure of §6 and writes each `rect` run onto a transparent buffer, `round_half_even(fill-opacity * 255)` for alpha) gives pixels equal to the flattened composite on every pixel: the colour of every opaque pixel, and the alpha of every partly transparent pixel, exactly (the six-digit `fill-opacity` is within 2.6e-4 of `a / 255`, which rounds back to `a`). No external rasteriser is used, so the check is the same on every machine. Zero differences.
 - **Verification:** unit
@@ -430,16 +430,16 @@ expect := [fmt.export_bytes(Svg(), S) == fmt.export_bytes(Svg(), S)].
 
 ```formal
 statement := all(S, sprite,
-        holds(svg.rect_reader(fmt.export_bytes(Svg(), S)) == ase.flattened(S))).
+        holds(svg.rect_reader(fmt.export_bytes(Svg(), S)) == pxl.flattened(S))).
 evidence := sampled(gen.SvgSprite, 500).
 ```
 
-### REQ-ASE-647 — FLI and FLC import
+### REQ-PXL-647 — FLI and FLC import
 
 - **Statement:** FLI and FLC files import per §5, with the speed units, the palette union and the mode rule.
 - **Priority:** should
 
-#### AC-ASE-647.1 — Reference animations
+#### AC-PXL-647.1 — Reference animations
 
 - **Criterion:** For the reference FLI and FLC corpus of VER (20 files), every decoded frame equals the frame recorded from the reference product. Zero differing pixels.
 - **Verification:** golden-image
@@ -454,118 +454,118 @@ tolerance := exact.
 expect := [fmt.decoded_frames(F) == reference_product_frames(F)].
 ```
 
-#### AC-ASE-647.2 — Speed units
+#### AC-PXL-647.2 — Speed units
 
 - **Criterion:** For 1,000 generated FLI headers with speed S in 0..=4,587, every frame has duration `max(1, round_half_even(S * 1000 / 70))` (a result of 0 gives 1 ms and one `FrameDurationRaised` warning); for 1,000 generated FLI headers with S in 4,588..=65,535, the import is refused with `err:sprite.format_invalid_field`. For 1,000 FLC headers, every frame has duration S, or 1 ms with `FrameDurationRaised` when S is 0 and no delay is set, unless a non-zero delay overrides it. Zero differences.
 - **Verification:** unit
 - **Class:** exact
 
 ```formal
-statement := all(H, ase_fli_header_case,
+statement := all(H, pxl_fli_header_case,
         holds(0 =< speed(H) and speed(H) =< 4587)
         => (holds(fmt.frame_durations(Fli(), bytes(H)) == array.tabulate(frame_count(H), I => (math.round_half_even_div(speed(H) * 1000, 70) == 0 -> 1 ; math.round_half_even_div(speed(H) * 1000, 70))))
             & holds(array.count(warnings(fmt.import_report(Fli(), bytes(H))), W => W == FrameDurationRaised(0)) == (math.round_half_even_div(speed(H) * 1000, 70) == 0 -> frame_count(H) ; 0))))
-    & all(H, ase_fli_header_case,
+    & all(H, pxl_fli_header_case,
         holds(4588 =< speed(H) and speed(H) =< 65535)
         => holds(fmt.import(Fli(), bytes(H)) == Err("sprite.format_invalid_field")))
-    & all(H, ase_flc_header_case,
+    & all(H, pxl_flc_header_case,
         holds(fmt.frame_durations(Flc(), bytes(H)) == array.map(frame_delays(H), Dl => (Dl > 0 -> Dl ; (speed(H) == 0 -> 1 ; speed(H)))))
         & holds(array.count(warnings(fmt.import_report(Flc(), bytes(H))), W => W == FrameDurationRaised(0)) == (speed(H) == 0 -> array.count(frame_delays(H), Dl => Dl == 0) ; 0))).
 evidence := [sampled(gen.FliHeaderLowSpeed, 1000), sampled(gen.FliHeaderHighSpeed, 1000), sampled(gen.FlcHeader, 1000)].
 ```
 
-#### AC-ASE-647.3 — Palette union
+#### AC-PXL-647.3 — Palette union
 
 - **Criterion:** For 500 generated FLC files with at most 255 visible colours in total, the import is Indexed; for 500 with 256 or more, the import is RGBA and `FliColoursExpanded` is recorded. Zero differences.
 - **Verification:** property
 - **Class:** exact
 
 ```formal
-statement := all(F, ase_flc_file_case,
+statement := all(F, pxl_flc_file_case,
         holds(fmt.visible_colours(F) =< 255) => holds(fmt.imported_mode(Flc(), bytes(F)) == Indexed()))
-    & all(F, ase_flc_file_case,
+    & all(F, pxl_flc_file_case,
         holds(fmt.visible_colours(F) >= 256)
         => (holds(fmt.imported_mode(Flc(), bytes(F)) == Rgba()) & holds(array.any(warnings(fmt.import_report(Flc(), bytes(F))), W => W == FliColoursExpanded())))).
 evidence := [sampled(gen.FlcFileAtMost255, 500), sampled(gen.FlcFileAtLeast256, 500)].
 ```
 
-### REQ-ASE-648 — Withdrawn
+### REQ-PXL-648 — Withdrawn
 
-- **Statement:** Withdrawn. ADR-1229 specifies QOI, WebP and CSS (`modern-formats.md`), so the refusal is gone; superseded by REQ-ASE-980. The identifier is kept so that the number is not reused.
+- **Statement:** Withdrawn. ADR-1229 specifies QOI, WebP and CSS (`modern-formats.md`), so the refusal is gone; superseded by REQ-PXL-980. The identifier is kept so that the number is not reused.
 - **Priority:** must
 
-### REQ-ASE-649 — Limits and robustness
+### REQ-PXL-649 — Limits and robustness
 
 - **Statement:** Every codec in this file returns its error code for malformed input and never panics.
 - **Priority:** must
 
-#### AC-ASE-649.1 — Fuzz
+#### AC-PXL-649.1 — Fuzz
 
 - **Criterion:** 1 million mutated inputs per codec produce only Ok or CommandError, with zero panics. Zero violations.
 - **Verification:** fuzz
 - **Class:** exact
 
 ```formal
-statement := all(F, ase_other_codec, all(B, array(u8),
-        holds(\+ arch.panics(ase.codec_run(ase.other_codec_id(F), B))))).
+statement := all(F, pxl_other_codec, all(B, array(u8),
+        holds(\+ arch.panics(pxl.codec_run(pxl.other_codec_id(F), B))))).
 evidence := sampled_each(gen.MutatedCodecInput, 1000000).
 ```
 
 ## 9. Testing
 
-### TEST-ASE-640 — Verification of AC-ASE-640.1
+### TEST-PXL-640 — Verification of AC-PXL-640.1
 
-- **Verifies:** AC-ASE-640.1
+- **Verifies:** AC-PXL-640.1
 - **Method:** unit matrix test.
 
-### TEST-ASE-641 — Verification of the JPEG criteria
+### TEST-PXL-641 — Verification of the JPEG criteria
 
-- **Verifies:** AC-ASE-641.1, AC-ASE-641.2
+- **Verifies:** AC-PXL-641.1, AC-PXL-641.2
 - **Method:** table check of quantisation output; PSNR comparison against the reference encoder.
 
-### TEST-ASE-642 — Verification of the lossless round-trip criteria
+### TEST-PXL-642 — Verification of the lossless round-trip criteria
 
-- **Verifies:** AC-ASE-642.1, AC-ASE-642.2, AC-ASE-642.3
+- **Verifies:** AC-PXL-642.1, AC-PXL-642.2, AC-PXL-642.3
 - **Method:** round-trip property tests with the exception set; TGA mode table unit tests.
 
-### TEST-ASE-643 — Verification of the ICO criteria
+### TEST-PXL-643 — Verification of the ICO criteria
 
-- **Verifies:** AC-ASE-643.1, AC-ASE-643.2
+- **Verifies:** AC-PXL-643.1, AC-PXL-643.2
 - **Method:** exhaustive directory generator; boundary unit test.
 
-### TEST-ASE-644 — Verification of the flattening criteria
+### TEST-PXL-644 — Verification of the flattening criteria
 
-- **Verifies:** AC-ASE-644.1, AC-ASE-644.2
+- **Verifies:** AC-PXL-644.1, AC-PXL-644.2
 - **Method:** exhaustive alpha loop; unit test.
 
-### TEST-ASE-645 — Verification of the PCX criteria
+### TEST-PXL-645 — Verification of the PCX criteria
 
-- **Verifies:** AC-ASE-645.1, AC-ASE-645.2
+- **Verifies:** AC-PXL-645.1, AC-PXL-645.2
 - **Method:** round-trip property test; refusal unit test.
 
-### TEST-ASE-646 — Verification of the SVG criteria
+### TEST-PXL-646 — Verification of the SVG criteria
 
-- **Verifies:** AC-ASE-646.1, AC-ASE-646.2
+- **Verifies:** AC-PXL-646.1, AC-PXL-646.2
 - **Method:** golden hashes; round trip through the in-repo rect reader.
 
-### TEST-ASE-647 — Verification of the FLI and FLC criteria
+### TEST-PXL-647 — Verification of the FLI and FLC criteria
 
-- **Verifies:** AC-ASE-647.1, AC-ASE-647.2, AC-ASE-647.3
+- **Verifies:** AC-PXL-647.1, AC-PXL-647.2, AC-PXL-647.3
 - **Method:** golden corpus of 20 files; unit tests on speed units; property test on the palette union.
 
-### TEST-ASE-648 — Withdrawn
+### TEST-PXL-648 — Withdrawn
 
-- **Verifies:** AC-ASE-640.1
-- **Method:** Withdrawn with REQ-ASE-648; superseded by TEST-ASE-980. The identifier is kept so that the number is not reused.
+- **Verifies:** AC-PXL-640.1
+- **Method:** Withdrawn with REQ-PXL-648; superseded by TEST-PXL-980. The identifier is kept so that the number is not reused.
 
-### TEST-ASE-649 — Verification of AC-ASE-649.1
+### TEST-PXL-649 — Verification of AC-PXL-649.1
 
-- **Verifies:** AC-ASE-649.1
+- **Verifies:** AC-PXL-649.1
 - **Method:** fuzz campaign per codec.
 
 ## 10. Resource constraints
 
-Input and pixel limits as `ase-chunks.md` §10. ICO sides at most 256. SVG rects at most 1,000,000.
+Input and pixel limits as `pxl-chunks.md` §10. ICO sides at most 256. SVG rects at most 1,000,000.
 JPEG quality 1..=100. Flattening background alpha 255 only for formats without alpha.
 
 ## 11. Platform, security and interaction notes
@@ -581,7 +581,7 @@ JPEG quality 1..=100. Flattening background alpha 255 only for formats without a
 - S-SAVE: pixel editor save page, https://www.pixel-editor.org/docs/save/ (fetched 2026-12-07; names PNG, GIF and `.pixel-editor` only)
 - S-EXP: pixel editor exporting, https://www.pixel-editor.org/docs/exporting/ (fetched 2026-12-07)
 - S-FLIC: Autodesk Animator FLIC format description, https://www.compuphase.com/flic.htm (fetched 2026-12-07; magic values, speed units, chunk types, palette depths)
-- S-ASE-SPEC: https://github.com/pixel-editor/pixel-editor/blob/main/docs/ase-file-specs.md (fetched 2026-12-07; `.pixel-editor` only)
+- S-PXL-SPEC: https://github.com/pixel-editor/pixel-editor/blob/main/docs/pxl-file-specs.md (fetched 2026-12-07; `.pixel-editor` only)
 - Third-party format list, pixel editor documentation mirror, https://mintlify.wiki/pixel-editor/pixel-editor/import-export/file-formats (not authoritative; used only for the candidate list of §1)
 - Format list, encyclopaedia entry for pixel editor, https://en.wikipedia.org/wiki/pixel editor (candidate list only)
 - BMP: Microsoft Windows bitmap structures (BITMAPINFOHEADER, BITMAPV4HEADER, BITMAPV5HEADER)
@@ -596,124 +596,124 @@ JPEG quality 1..=100. Flattening background alpha 255 only for formats without a
 The enumerations of the criteria of this file name the formats they range over; these functions give the format each stands for.
 
 ```noema formats.strata
-def ase.other_codec_id :: ase_other_codec -> format_id.
-ase.other_codec_id(F) := case(F, [ CodecBmp() => Bmp(), CodecJpeg() => Jpeg(), CodecTga() => Tga(), CodecPcx() => Pcx(), CodecIco() => Ico(), CodecFli() => Fli(), CodecFlc() => Flc(), CodecSvg() => Svg(), CodecQoi() => Qoi(), CodecWebp() => WebP() ]).
+def pxl.other_codec_id :: pxl_other_codec -> format_id.
+pxl.other_codec_id(F) := case(F, [ CodecBmp() => Bmp(), CodecJpeg() => Jpeg(), CodecTga() => Tga(), CodecPcx() => Pcx(), CodecIco() => Ico(), CodecFli() => Fli(), CodecFlc() => Flc(), CodecSvg() => Svg(), CodecQoi() => Qoi(), CodecWebp() => WebP() ]).
 
-def ase.tga_type_code :: ase_tga_image_type -> int.
-ase.tga_type_code(T) := case(T, [ TgaTypeColourMapped() => 1, TgaTypeTrueColour() => 2, TgaTypeGreyscale() => 3, TgaTypeRleColourMapped() => 9, TgaTypeRleTrueColour() => 10, TgaTypeRleGreyscale() => 11 ]).
+def pxl.tga_type_code :: pxl_tga_image_type -> int.
+pxl.tga_type_code(T) := case(T, [ TgaTypeColourMapped() => 1, TgaTypeTrueColour() => 2, TgaTypeGreyscale() => 3, TgaTypeRleColourMapped() => 9, TgaTypeRleTrueColour() => 10, TgaTypeRleGreyscale() => 11 ]).
 ```
 
 ## Generated cases of the criteria
 
 The values the generators of the criteria of this file produce. Each is a type of its own so that a statement quantifies one whole case and reads its parts by field name (`traceability/mechanical-forms.md` section 10.2).
 
-### type:AseExportOptionCase
+### type:PxlExportOptionCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An export request with options outside their range (AC-ASE-640.1).
-pub struct AseExportOptionCase { pub format: FormatId, pub sprite: Id<Sprite>, pub options: ExportOptions }
+/// An export request with options outside their range (AC-PXL-640.1).
+pub struct PxlExportOptionCase { pub format: FormatId, pub sprite: Id<Sprite>, pub options: ExportOptions }
 ```
 
-### type:AseImportRequestCase
+### type:PxlImportRequestCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An import request for a staged file (AC-ASE-985.2).
-pub struct AseImportRequestCase { pub source: ContentHash, pub project: Id<Project>, pub options: ImportOptions, pub state: AppState }
+/// An import request for a staged file (AC-PXL-985.2).
+pub struct PxlImportRequestCase { pub source: ContentHash, pub project: Id<Project>, pub options: ImportOptions, pub state: AppState }
 ```
 
-### type:AseFlattenColourCase
+### type:PxlFlattenColourCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A source colour and the background it is flattened onto (AC-ASE-644.1).
-pub struct AseFlattenColourCase { pub colour: PixelValue, pub background: PixelValue }
+/// A source colour and the background it is flattened onto (AC-PXL-644.1).
+pub struct PxlFlattenColourCase { pub colour: PixelValue, pub background: PixelValue }
 ```
 
-### type:AseFlcFileCase
+### type:PxlFlcFileCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An FLC file (AC-ASE-647.3).
-pub struct AseFlcFileCase { pub bytes: Vec<u8> }
+/// An FLC file (AC-PXL-647.3).
+pub struct PxlFlcFileCase { pub bytes: Vec<u8> }
 ```
 
-### type:AseFlcHeaderCase
+### type:PxlFlcHeaderCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An FLC file with its header speed, frame count and per-frame delays (AC-ASE-647.2).
-pub struct AseFlcHeaderCase { pub bytes: Vec<u8>, pub frame_count: u32, pub frame_delays: Vec<u32>, pub speed: u32 }
+/// An FLC file with its header speed, frame count and per-frame delays (AC-PXL-647.2).
+pub struct PxlFlcHeaderCase { pub bytes: Vec<u8>, pub frame_count: u32, pub frame_delays: Vec<u32>, pub speed: u32 }
 ```
 
-### type:AseFliHeaderCase
+### type:PxlFliHeaderCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An FLI file with its header speed, frame count and per-frame delays (AC-ASE-647.2).
-pub struct AseFliHeaderCase { pub bytes: Vec<u8>, pub frame_count: u32, pub frame_delays: Vec<u32>, pub speed: u32 }
+/// An FLI file with its header speed, frame count and per-frame delays (AC-PXL-647.2).
+pub struct PxlFliHeaderCase { pub bytes: Vec<u8>, pub frame_count: u32, pub frame_delays: Vec<u32>, pub speed: u32 }
 ```
 
-### type:AseIcoDirectoryCase
+### type:PxlIcoDirectoryCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// An ICO file with its directory of entries (AC-ASE-643.1).
-pub struct AseIcoDirectoryCase { pub bytes: Vec<u8> }
+/// An ICO file with its directory of entries (AC-PXL-643.1).
+pub struct PxlIcoDirectoryCase { pub bytes: Vec<u8> }
 ```
 
-### type:AseReaderRefusalCase
+### type:PxlReaderRefusalCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A malformed file of a format (AC-ASE-640.1).
-pub struct AseReaderRefusalCase { pub bytes: Vec<u8>, pub format: FormatId }
+/// A malformed file of a format (AC-PXL-640.1).
+pub struct PxlReaderRefusalCase { pub bytes: Vec<u8>, pub format: FormatId }
 ```
 
-### type:AseTgaFileCase
+### type:PxlTgaFileCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A TGA file (AC-ASE-642.3).
-pub struct AseTgaFileCase { pub bytes: Vec<u8> }
+/// A TGA file (AC-PXL-642.3).
+pub struct PxlTgaFileCase { pub bytes: Vec<u8> }
 ```
 
-### type:AseFormatOperation
+### type:PxlFormatOperation
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The two operations of the format table (AC-ASE-640.1).
+/// The two operations of the format table (AC-PXL-640.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AseFormatOperation { OpImport, OpExport }
+pub enum PxlFormatOperation { OpImport, OpExport }
 ```
 
-### type:AseOtherCodec
+### type:PxlOtherCodec
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The codecs of other-formats.md that are neither the native file, PNG nor GIF (AC-ASE-649.1).
+/// The codecs of other-formats.md that are neither the native file, PNG nor GIF (AC-PXL-649.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AseOtherCodec { CodecBmp, CodecJpeg, CodecTga, CodecPcx, CodecIco, CodecFli, CodecFlc, CodecSvg, CodecQoi, CodecWebp }
+pub enum PxlOtherCodec { CodecBmp, CodecJpeg, CodecTga, CodecPcx, CodecIco, CodecFli, CodecFlc, CodecSvg, CodecQoi, CodecWebp }
 ```
 
-### type:AseTgaImageType
+### type:PxlTgaImageType
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// The TGA image types imported (AC-ASE-642.3).
+/// The TGA image types imported (AC-PXL-642.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AseTgaImageType { TgaTypeColourMapped, TgaTypeTrueColour, TgaTypeGreyscale, TgaTypeRleColourMapped, TgaTypeRleTrueColour, TgaTypeRleGreyscale }
+pub enum PxlTgaImageType { TgaTypeColourMapped, TgaTypeTrueColour, TgaTypeGreyscale, TgaTypeRleColourMapped, TgaTypeRleTrueColour, TgaTypeRleGreyscale }
 ```

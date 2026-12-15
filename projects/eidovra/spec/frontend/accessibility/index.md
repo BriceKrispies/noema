@@ -57,7 +57,7 @@ interactions (commands behind each control).
 ## 7. Public interfaces
 
 Commands and queries of this area: none new. The accessibility preferences are `Preferences` keys
-(UI shell). The command palette is `cmd:ui.palette_open` (UI, ASE shortcuts §5.3).
+(UI shell). The command palette is `cmd:ui.palette_open` (UI, PXL shortcuts §5.3).
 
 ## 8. Functional transformations
 

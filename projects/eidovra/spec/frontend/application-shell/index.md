@@ -76,7 +76,7 @@ execution of commands whose own specification defines their errors.
 | ARCH | `Command`, `CommandEnvelope`, `CommandError`, `Effect`, `Tick`, `qry:app.status`, `qry:job.list`, `cmd:job.cancel`, `cmd:diag.*` |
 | PER | `cmd:project.*`, `cmd:document.*`, `cmd:history.*`, `Revision` and `RevisionId` for dirty state |
 | DATA | `Id<Document>`, `Id<Asset>`, `Id<Node>` in selection context, `ContentHash` |
-| ASE, SYN, GEO, RIG, ANI, PHY, ENV, ART, RAS, EXP, EDIT, REN | The menu commands they own (see `_interfaces.md`) |
+| PXL, SYN, GEO, RIG, ANI, PHY, ENV, ART, RAS, EXP, EDIT, REN | The menu commands they own (see `_interfaces.md`) |
 | VIEWPORT (UI) | `type:ViewportState`, `cmd:viewport.*` used by View menu items |
 | DS | `ThemeTokens`, dimensions used by the chrome tables |
 | PLAT | `type:FilePickRequest`, `type:ExternalTarget`, fullscreen and title handling by the host adapter |

@@ -28,7 +28,7 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 | R2.5 | **Ticks** (CI-ARCH-04, CI-ANI-01, -08, PHY item 7). The binding form is `Command::App(AppCommand::Tick { now })`. Contracts §8 is amended: a timestamp may determine *session playback state* (playheads, the sandbox's owed step count) and scheduling. It never determines generated, rendered, simulated or exported content. The **core** converts tick times into an explicit step count for the live physics sandbox (`steps_owed = f(now, last_tick, step_rate)`, defined by PHY), then steps the simulation by that count. A simulation result depends only on its initial state, its inputs and the step count. Recordings store step counts, never times. PHY's ADR-0613 is superseded on one point: the conversion is core logic, not adapter logic. | ARCH, ANI, PHY |
 | R2.6 | **File writes** (EXP item 1). `Effect::WriteFiles(FileWriteRequest)` is added. PLAT owns `FileWriteRequest` (destination token, then per file a relative path, bytes and SHA-256). Contracts §5 is amended. | ARCH, PLAT, EXP |
 | R2.7 | **Job kinds.** `JobKind` (ARCH) contains at least: `GeneratorEval`, `CanonicalRender`, `SimRun` (`Step`, `Replay`, `Bake` variants with by-value captured input), `Compile`, `Validate`, `ScatterTile`, `TerrainBuild`, `RigAutoWeights`, `RevisionRenderDiff`, `AnimBake`, `CurveSimplify` and `PixelDiffCount`. A job payload may hold by-value state. Commit of a job result is conditional on a base revision when the requesting area says so (GEO item 7). | ARCH, GEO, PHY, ENV, RIG, PER, ANI, UI viewport |
-| R2.8 | **Bounded inline work** (CI-PERF-03, ASE item 4). ADR-1063 and ADR-0471 are accepted: pure work whose bound is a named constant may run inside `transition`. Contracts §14 is amended to cite both. | ARCH, PERF, ASE |
+| R2.8 | **Bounded inline work** (CI-PERF-03, PXL item 4). ADR-1063 and ADR-0471 are accepted: pure work whose bound is a named constant may run inside `transition`. Contracts §14 is amended to cite both. | ARCH, PERF, PXL |
 | R2.9 | **Reductions** (CI-PERF-05). ADR-1065 is accepted. `fixed_tree_reduce` is the only core reduction, and contracts §10.5 names it. | ARCH, PERF |
 | R2.10 | **Progress cadence** (C-PLAT-08). Accepted: progress is recorded every 16 job steps, and progress is excluded from the conformance state hash. | ARCH |
 | R2.11 | **Command size** (CI-PER-12). One command envelope is at most 4 MiB. A stored revision record holding several commands is at most 16 MiB. | ARCH, PER |
@@ -49,7 +49,7 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 
 | # | Ruling | Areas to update |
 |---|---|---|
-| R4.1 | **Session fields.** ARCH adds every session field requested in round 1. Per open document: `branch`, `saved_at`, `undo` (PER); onion settings, playback, preview state and the two edit modes (ASE); the active tool and `ToolSettings` by `ToolId` (ASE); colour picks as RAS `PixelValue` (ASE); `pose_edit` (RIG). Session-wide: `animation` (ANI), `permissions` (SEC), `persistence` (PER). `ProjectState` gains `branches: BranchTable` (PER). | ARCH, DATA |
+| R4.1 | **Session fields.** ARCH adds every session field requested in round 1. Per open document: `branch`, `saved_at`, `undo` (PER); onion settings, playback, preview state and the two edit modes (PXL); the active tool and `ToolSettings` by `ToolId` (PXL); colour picks as RAS `PixelValue` (PXL); `pose_edit` (RIG). Session-wide: `animation` (ANI), `permissions` (SEC), `persistence` (PER). `ProjectState` gains `branches: BranchTable` (PER). | ARCH, DATA |
 | R4.2 | **Branch binding per actor** (CI-MCP-02). The session maps `(actor, document)` to the active branch. The envelope's actor selects it, so agents work on several branches of one document at once without wrapping commands in `branch.checkout`. MCP's wrapping rule is withdrawn. | ARCH, MCP, PER |
 | R4.3 | **UI shell state.** The UI shell adds `canvas_cursor`, `viewports`, `interaction`, `sync_groups`, `outline_epochs`, per-document `selection_primary`, and `Preferences.viewport` and `reduced_motion` (CI-UI-09, -11, -16). | UI |
 | R4.4 | **Selection** (CI-UI-05, panels item 1). `SelectionTarget` is owned by UI (the `selection.*` owner). It covers every selectable kind the panels and viewport name, including `Frame` and `Cel`. ARCH references it. | UI, ARCH |
@@ -64,8 +64,8 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 | R5.1 | **Integer canonical pixel pipeline** (DEF-REN-R0-001, ADR-0016). Accepted, see ADR-0016. | REN, ART, RAS, PERF, VER |
 | R5.2 | **Presentation needs a GPU adapter** (C-PLAT-07). Accepted: the interface is drawn through wgpu. The CPU fallback of contracts §13 covers feature paths, not interface presentation. A software adapter (WARP or llvmpipe) is an acceptable adapter. Contracts §13 is amended. | PLAT, REN |
 | R5.3 | **Display zoom** (CI-UI-01). pixel editor parity requires zoom from 6.25% to 6400%. Display zoom is `[0.0625, 64.0]`, and the pixel-perfect integer levels are `1..=64`. The export zoom stays REN's `ZoomLevel`. | REN, UI viewport |
-| R5.4 | **Pen input is required, not optional.** The brief requires pressure-sensitive input. Native hosts on Windows, macOS and Linux and the browser (PointerEvent `pressure`, `tiltX`/`tiltY`, eraser via `button == 5` or `pointerType`) must deliver pressure, tilt and the eraser end. ADR-0910 is superseded in this respect. PLAT specifies the binding mechanism per OS, and a host without it reports `Degraded` with a defined fallback (pressure 1.0). | PLAT, ASE, UI |
-| R5.5 | **One input sample type.** PLAT's `PointerSample` (now with `eraser: bool` and a `PointerPhase`) and `PointerKind` are the only input types. ASE renames its stroke point to `StrokeSample` and uses `PointerKind`. | PLAT, ASE, UI |
+| R5.4 | **Pen input is required, not optional.** The brief requires pressure-sensitive input. Native hosts on Windows, macOS and Linux and the browser (PointerEvent `pressure`, `tiltX`/`tiltY`, eraser via `button == 5` or `pointerType`) must deliver pressure, tilt and the eraser end. ADR-0910 is superseded in this respect. PLAT specifies the binding mechanism per OS, and a host without it reports `Degraded` with a defined fallback (pressure 1.0). | PLAT, PXL, UI |
+| R5.5 | **One input sample type.** PLAT's `PointerSample` (now with `eraser: bool` and a `PointerPhase`) and `PointerKind` are the only input types. PXL renames its stroke point to `StrokeSample` and uses `PointerKind`. | PLAT, PXL, UI |
 | R5.6 | **Normals are world space** (EXP item 6), stated by REN. | REN |
 | R5.7 | **Part surface textures** (EXP item 7). REN provides a canonical part surface texture render mode, producing texels in the part's surface uv, for engine export. | REN, EXP |
 | R5.8 | **Tile atlas** (CI-PERF-06). REN adopts PERF's tile atlas for interactive display (ADR-1061). | REN |
@@ -76,12 +76,12 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 
 | # | Ruling | Areas to update |
 |---|---|---|
-| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the pixel editor-compatible metadata. ASE's `sheet.*` commands build an `ExportTarget::Atlas`. | ASE, EXP |
-| R6.2 | **PNG and GIF codecs** (EXP item 2). EXP owns the PNG codec rules. ASE part D references them, and keeps GIF and the other formats. | ASE, EXP |
-| R6.3 | **ASE numbering.** Part A uses ids 001–199, part B 200–399, part C 400–599 and part D 600–799, for REQ, AC, INV and TEST alike. Part A's stale partition text is corrected. ASE ADRs use free numbers in 0450–0499 as listed in `decisions/README.md`. | ASE |
-| R6.4 | **Frame duration** is `u32` with range `1..=65535` ms. Importing a 0 ms frame stores 1 ms and emits a diagnostic, because a 0 ms frame is not representable in the pixel editor's interface. | ASE |
-| R6.5 | Accepted: part D's model requests (b), (c) and (d), part D's `keymap` namespace, and the split of `sprite` error codes by prefix. | ASE, DATA |
-| R6.6 | **Name collisions.** ASE renames its brush buffer type to `BrushImage`, leaving `Pattern` to ART. PHY keeps `ColliderShape`, separate from GEO's `Shape`, and GEO stops listing `Shape` as a PHY input. | ASE, GEO |
+| R6.1 | **Sprite sheets** (EXP item 3). ADR-0760 is accepted. EXP owns packing, arrangements and the pixel editor-compatible metadata. PXL's `sheet.*` commands build an `ExportTarget::Atlas`. | PXL, EXP |
+| R6.2 | **PNG and GIF codecs** (EXP item 2). EXP owns the PNG codec rules. PXL part D references them, and keeps GIF and the other formats. | PXL, EXP |
+| R6.3 | **PXL numbering.** Part A uses ids 001–199, part B 200–399, part C 400–599 and part D 600–799, for REQ, AC, INV and TEST alike. Part A's stale partition text is corrected. PXL ADRs use free numbers in 0450–0499 as listed in `decisions/README.md`. | PXL |
+| R6.4 | **Frame duration** is `u32` with range `1..=65535` ms. Importing a 0 ms frame stores 1 ms and emits a diagnostic, because a 0 ms frame is not representable in the pixel editor's interface. | PXL |
+| R6.5 | Accepted: part D's model requests (b), (c) and (d), part D's `keymap` namespace, and the split of `sprite` error codes by prefix. | PXL, DATA |
+| R6.6 | **Name collisions.** PXL renames its brush buffer type to `BrushImage`, leaving `Pattern` to ART. PHY keeps `ColliderShape`, separate from GEO's `Shape`, and GEO stops listing `Shape` as a PHY input. | PXL, GEO |
 | R6.7 | **Grammar common model** (critical, both GRM `_interfaces.md`). One shared document, `synthesis/grammars/common.md`, defines `GrmPlanHeader`, `GrmStage`, `GrmDiagnostic` and the `err:grm.*` code table. Fauna and flora adopt it and delete their own stage, diagnostic and header types. `REQ-GRM-501` is flora's. | GRM |
 | R6.8 | **Rigging authority.** RIG is authoritative for joint-limit units (radians) and ranges, the rest-frame definition (CI-RIG-01), the Ball-to-cone-twist mapping (PHY adopts it), fresh-vertex weights, and the ANI adapter signatures and retarget translation rule (ANI adopts them). Subdivided vertices with more than four influences keep the four largest weights, ties broken by smaller bone id, then renormalize. | RIG, ANI, PHY, GEO, EXP |
 | R6.9 | **Owners are authoritative for their variants.** For EXP item 9 (variant names), EXP maps the owners' variants and does not dictate them. | EXP |
@@ -99,7 +99,7 @@ Raised as CI-MCP-01, CI-SEC-05, DEF-ARCH-R1-101, -102 and -103, C-PLAT-01 and C-
 | R7.5 | **Performance gates** are verification artefacts, not commands (CI-PERF-01). | PERF |
 | R7.6 | **Panics** are allowed in test code only. The no-panic rule of contracts §16 applies to non-test code of core crates. | VER |
 | R7.7 | **State hash.** VER's ADR-1109 is the definition, and PLAT references it. | PLAT, VER |
-| R7.8 | **Error namespaces.** An area owns the `err:` namespaces equal to its command namespaces, plus the extra namespaces listed here: `platform` (PLAT), `store` (PER), `keymap` (ASE), `grm` (GRM), `format` (ASE). Contracts §16 is amended. | all |
+| R7.8 | **Error namespaces.** An area owns the `err:` namespaces equal to its command namespaces, plus the extra namespaces listed here: `platform` (PLAT), `store` (PER), `keymap` (PXL), `grm` (GRM), `format` (PXL). Contracts §16 is amended. | all |
 | R7.9 | **`evt:` identifiers** (CI-ARCH-06). The form `evt:<namespace>.<name>` is added to `traceability/identifiers.md`, with heading or table-row definitions owned by ARCH. | ARCH |
 | R7.10 | **Forbidden phrases** do not apply inside fenced code blocks or inline code spans, so lint names such as `clippy::todo` can be written (DEF-ARCH-R1-134). | ARCH |
 | R7.11 | **Browser screen reader** support is `Degraded` (ADR-0979) until PLAT pins an egui/eframe version with a verified AccessKit web adapter. PLAT adds the capability row. | PLAT, UI |
@@ -115,13 +115,13 @@ its own different concept as stated.
 
 | Identifier | Keeper | Other area does |
 |---|---|---|
-| `type:PlaybackState` | ANI | ASE references ANI's type |
+| `type:PlaybackState` | ANI | PXL references ANI's type |
 | `type:SelectionTarget` | UI (`frontend/interactions/selection-commands.md`) | ARCH references |
 | `err:validate.decode_failed`, `err:validate.schema_too_new` | DATA | PER references |
 | `type:ContentHash` | DATA | GRM references |
-| `term:sprite`, `term:frame`, `term:layer` | ASE (`structure/types.md`, one occurrence) | DOM references |
-| `type:Pattern` | ART | ASE renames its brush buffer to `BrushImage` |
-| `type:PointerSample` | PLAT | ASE renames its stroke point to `StrokeSample` |
+| `term:sprite`, `term:frame`, `term:layer` | PXL (`structure/types.md`, one occurrence) | DOM references |
+| `type:Pattern` | ART | PXL renames its brush buffer to `BrushImage` |
+| `type:PointerSample` | PLAT | PXL renames its stroke point to `StrokeSample` |
 | `type:Side` | none | UI renames to `DockSide`, GRM renames to `BodySide` |
 | `type:PaletteEntry` | RAS | UI renames its view row to `PaletteEntryView` |
 | `type:CommandRef` | UI shell (`application-shell/types.md`) | components reference |

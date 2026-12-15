@@ -1,8 +1,8 @@
 # Filters: outline effect, convolution matrix, despeckle
 
-Owner: ASE (Part B). Namespace `image`. Three filters that write the cels of an `OpScope`, clipped to the sprite mask.
-Requirements REQ-ASE-249 to REQ-ASE-251, tests TEST-ASE-220 are defined here. The shared mode rule of Indexed sprites is
-ADR-1211 (which supersedes ADR-0467); the convolution preset table is ADR-0468 (user matrices: ADR-1209, `../parity-gaps/filters-indexed.md`); the cel-growth and zeroing rules are stated in §2.3 and §4.2 of this file.
+Owner: PXL (Part B). Namespace `image`. Three filters that write the cels of an `OpScope`, clipped to the sprite mask.
+Requirements REQ-PXL-249 to REQ-PXL-251, tests TEST-PXL-220 are defined here. The shared mode rule of Indexed sprites is
+ADR-1211 (which supersedes ADR-0467); the convolution preset table is ADR-0468 (user matrices: ADR-1209, `../classic-gaps/filters-indexed.md`); the cel-growth and zeroing rules are stated in §2.3 and §4.2 of this file.
 The derived-layer rules of bound sprites are in `../selection/index.md` §13 (ADR-0486).
 
 the pixel editor's documentation (pixel-editor.org/docs/fx/) names the Outline, Convolution Matrix and Despeckle filters and says that
@@ -14,9 +14,9 @@ therefore decided here (ADR-0468 for the presets).
 
 | Kind | Identifier | Purpose |
 |---|---|---|
-| Requirement | REQ-ASE-249 | Outline effect |
-| Requirement | REQ-ASE-250 | Convolution matrix with fixed presets |
-| Requirement | REQ-ASE-251 | Despeckle by median |
+| Requirement | REQ-PXL-249 | Outline effect |
+| Requirement | REQ-PXL-250 | Convolution matrix with fixed presets |
+| Requirement | REQ-PXL-251 | Despeckle by median |
 | Command | cmd:image.outline | Outline effect |
 | Command | cmd:image.convolution | Convolution matrix |
 | Command | cmd:image.despeckle | Median filter |
@@ -30,7 +30,7 @@ therefore decided here (ADR-0468 for the presets).
 
 ### type:OutlinePlacement
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum OutlinePlacement { Inside, Outside }
@@ -38,7 +38,7 @@ pub enum OutlinePlacement { Inside, Outside }
 
 ### type:OutlineShape
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum OutlineShape { Circle, Square, Horizontal, Vertical }
@@ -95,8 +95,8 @@ Indexed sprites: the outline colour is an index; the test "opaque" is the index 
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.despeckle_size_min` | `3` | pixels | `REQ-ASE-251` |
-| `limit.despeckle_size_max` | `9` | pixels | `REQ-ASE-251` |
+| `limit.despeckle_size_min` | `3` | pixels | `REQ-PXL-251` |
+| `limit.despeckle_size_max` | `9` | pixels | `REQ-PXL-251` |
 
 **Decision predicates of §3 to §5.** The scope-level predicates are those of `adjustments.md` §8: `image.target_missing(State, Document, Sprite, Scope)`, `image.scope_locked`, `image.scope_not_paintable`, `image.cels_scope_derived`, `image.scope_work` and `image.scope_cel_count`, and `channels.none(Channels)` (`adjustments.md` §2). `image.colour_in_mode(State, Document, Sprite, Colour)` and `image.index_invalid(State, Document, Sprite, Colour)` are those of `convert-replace.md` §2. `image.background_mismatch(State, Document, Sprite, Background)` holds when `Background` is `Some(c)` and `c` is not of the colour mode of the sprite; it is false for `None()`. The rows follow the `Errors` line of each command.
 
@@ -104,8 +104,8 @@ Indexed sprites: the outline colour is an index; the test "opaque" is the index 
 
 ### cmd:image.outline — Outline effect
 
-- **Satisfies:** REQ-ASE-249, REQ-ASE-258
-- **Gating:** REQ-ASE-244, REQ-ASE-249, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260
+- **Satisfies:** REQ-PXL-249, REQ-PXL-258
+- **Gating:** REQ-PXL-244, REQ-PXL-249, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260
 - **Effects:** none
 - **Limits:** limit.image_work_per_cel_max
 - **Payload:** `Outline { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, colour: PixelValue, background: Option<PixelValue>, placement: OutlinePlacement, shape: OutlineShape, channels: ChannelSet }`.
@@ -121,15 +121,15 @@ Indexed sprites: the outline colour is an index; the test "opaque" is the index 
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-249` |
-| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-249` |
-| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-249` |
-| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-249` |
-| 5 | `(\+ image.colour_in_mode(State, Document, Sprite, Colour)) or image.background_mismatch(State, Document, Sprite, Background)` | `err:image.color_mode_mismatch` | `REQ-ASE-249`, `ADR-0467` |
-| 6 | `image.index_invalid(State, Document, Sprite, Colour)` | `err:image.index_out_of_range` | `REQ-ASE-249`, `REQ-ASE-244` |
-| 7 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-249` |
-| 8 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 9 | `true` | `ok(image.outline_state(State, Document, Sprite, Scope, Colour, Background, Placement, Shape, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-249`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-249` |
+| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-249` |
+| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-249` |
+| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-249` |
+| 5 | `(\+ image.colour_in_mode(State, Document, Sprite, Colour)) or image.background_mismatch(State, Document, Sprite, Background)` | `err:image.color_mode_mismatch` | `REQ-PXL-249`, `ADR-0467` |
+| 6 | `image.index_invalid(State, Document, Sprite, Colour)` | `err:image.index_out_of_range` | `REQ-PXL-249`, `REQ-PXL-244` |
+| 7 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-249` |
+| 8 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 9 | `true` | `ok(image.outline_state(State, Document, Sprite, Scope, Colour, Background, Placement, Shape, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-249`, `REQ-PXL-257` |
 
 ## 4. Convolution matrix
 
@@ -138,11 +138,11 @@ Indexed sprites: the outline colour is an index; the test "opaque" is the index 
 the pixel editor's Convolution Matrix takes pre-defined matrices from a resource file that its public documentation does not
 list (pixel-editor.org/api/command/ConvolutionMatrix: "fromResource", "future versions should support customized
 convolution matrices"). Eidovra therefore fixes its own table of presets (ADR-0468) for `cmd:image.convolution`. A matrix of the user's own is applied by
-`cmd:image.convolution_matrix` (`../parity-gaps/filters-indexed.md` §2, ADR-1209), which generalises the algorithm of §4.2.
+`cmd:image.convolution_matrix` (`../classic-gaps/filters-indexed.md` §2, ADR-1209), which generalises the algorithm of §4.2.
 
 ### type:ConvolutionPreset
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
 pub enum ConvolutionPreset { Blur, Gaussian, Sharpen, Emboss, EdgeDetect }
@@ -201,7 +201,7 @@ rule 2).
 
 Indexed sprites: the channels are those of the palette colour of each pixel (`indexed_to_rgba`, with the position outside the cel
 read as 0 in every channel), the result colour is converted by RAS's Rgba to Indexed rule, and the `index` channel convolves the
-raw indices (`../parity-gaps/filters-indexed.md` §3.2; ADR-1211, REQ-ASE-261 applies to this command too).
+raw indices (`../classic-gaps/filters-indexed.md` §3.2; ADR-1211, REQ-PXL-261 applies to this command too).
 
 The preset is one of the five of §4.1; the decoder rejects any other value.
 
@@ -209,8 +209,8 @@ The preset is one of the five of §4.1; the decoder rejects any other value.
 
 #### cmd:image.convolution — Convolution matrix
 
-- **Satisfies:** REQ-ASE-250, REQ-ASE-261, REQ-ASE-258
-- **Gating:** REQ-ASE-244, REQ-ASE-250, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260, REQ-ASE-261
+- **Satisfies:** REQ-PXL-250, REQ-PXL-261, REQ-PXL-258
+- **Gating:** REQ-PXL-244, REQ-PXL-250, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260, REQ-PXL-261
 - **Effects:** none
 - **Limits:** limit.image_work_per_cel_max
 - **Payload:** `Convolve { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, preset: ConvolutionPreset,
@@ -226,13 +226,13 @@ The preset is one of the five of §4.1; the decoder rejects any other value.
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-250` |
-| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-250` |
-| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-250` |
-| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-250` |
-| 5 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-250` |
-| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 7 | `true` | `ok(image.convolution_state(State, Document, Sprite, Scope, Preset, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-250`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-250` |
+| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-250` |
+| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-250` |
+| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-250` |
+| 5 | `channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-250` |
+| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 7 | `true` | `ok(image.convolution_state(State, Document, Sprite, Scope, Preset, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-250`, `REQ-PXL-257` |
 
 An unknown preset name is refused by the decoder before the command (the preset names are a closed set of the decoder) with no `err:` code of this specification, and is not a refusal of this command.
 
@@ -253,7 +253,7 @@ is an element, not an average). Ties are irrelevant because the value is the ele
 The working region is `B` (no extension: a despeckle never adds content outside the cel bounds, and its stored bounds do
 not change). The zeroing rule of §4.2 applies to the selected channels of every output pixel whose selected alpha is 0.
 
-Indexed sprites: the median of each channel is taken over the palette colours of the window, or over the raw indices for the `index` channel, with positions outside the cel read as 0 (`../parity-gaps/filters-indexed.md` §3.2, ADR-1211).
+Indexed sprites: the median of each channel is taken over the palette colours of the window, or over the raw indices for the `index` channel, with positions outside the cel read as 0 (`../classic-gaps/filters-indexed.md` §3.2, ADR-1211).
 
 The median index of §5.2 is the following block. It is an integer on a non-negative operand (`Width * Height` is at least 9), so `/` is truncating division and the index is the floor of `(n - 1) / 2`.
 
@@ -267,8 +267,8 @@ image.median_index(Width, Height) := (Width * Height - 1) / 2.
 
 #### cmd:image.despeckle — Despeckle
 
-- **Satisfies:** REQ-ASE-251, REQ-ASE-261, REQ-ASE-258
-- **Gating:** REQ-ASE-244, REQ-ASE-251, REQ-ASE-257, REQ-ASE-258, REQ-ASE-259, REQ-ASE-260, REQ-ASE-261
+- **Satisfies:** REQ-PXL-251, REQ-PXL-261, REQ-PXL-258
+- **Gating:** REQ-PXL-244, REQ-PXL-251, REQ-PXL-257, REQ-PXL-258, REQ-PXL-259, REQ-PXL-260, REQ-PXL-261
 - **Effects:** none
 - **Limits:** limit.despeckle_size_min, limit.despeckle_size_max, limit.image_work_per_cel_max
 - **Payload:** `Despeckle { document: Id<Document>, sprite: Id<Sprite>, scope: OpScope, width: u8, height: u8,
@@ -283,22 +283,22 @@ image.median_index(Width, Height) := (Width * Height - 1) / 2.
 
 | # | When | Outcome | Ref |
 |---|---|---|---|
-| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-ASE-251` |
-| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-ASE-251` |
-| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-ASE-251` |
-| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-ASE-251` |
-| 5 | `Width rem 2 == 0 or Width < limit.despeckle_size_min or Width > limit.despeckle_size_max or Height rem 2 == 0 or Height < limit.despeckle_size_min or Height > limit.despeckle_size_max or channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-ASE-251` |
-| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-ASE-258` |
-| 7 | `true` | `ok(image.despeckle_state(State, Document, Sprite, Scope, Width, Height, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-ASE-251`, `REQ-ASE-257` |
+| 1 | `image.target_missing(State, Document, Sprite, Scope)` | `err:image.target_not_found` | `REQ-PXL-251` |
+| 2 | `image.scope_locked(State, Document, Sprite, Scope)` | `err:image.layer_locked` | `REQ-PXL-251` |
+| 3 | `image.scope_not_paintable(State, Document, Sprite, Scope)` | `err:image.layer_not_paintable` | `REQ-PXL-251` |
+| 4 | `image.cels_scope_derived(State, Document, Sprite, Scope)` | `err:image.derived_layer` | `REQ-PXL-251` |
+| 5 | `Width rem 2 == 0 or Width < limit.despeckle_size_min or Width > limit.despeckle_size_max or Height rem 2 == 0 or Height < limit.despeckle_size_min or Height > limit.despeckle_size_max or channels.none(Channels)` | `err:image.invalid_parameter` | `REQ-PXL-251` |
+| 6 | `image.scope_work(State, Document, Sprite, Scope) > limit.image_work_per_cel_max * image.scope_cel_count(State, Document, Sprite, Scope)` | `err:image.work_limit_exceeded` | `REQ-PXL-258` |
+| 7 | `true` | `ok(image.despeckle_state(State, Document, Sprite, Scope, Width, Height, Channels), image.scope_receipt(State, Document, Sprite, Scope), [])` | `REQ-PXL-251`, `REQ-PXL-257` |
 
 ## 6. Requirements
 
-### REQ-ASE-249 — Outline effect
+### REQ-PXL-249 — Outline effect
 
 - **Statement:** The outline effect writes the colour exactly on the pixels of §2.2 for the chosen placement and shape.
 - **Priority:** must
 
-#### AC-ASE-249.1 — Outline pixel set
+#### AC-PXL-249.1 — Outline pixel set
 
 - **Criterion:** For 1,000 random RGBA cels, shapes and placements, drawn from a fixed seed recorded in the test, the set of
   pixels written equals the set computed by the rule of §2.2 from the original cel, zero differing pixels.
@@ -306,14 +306,14 @@ image.median_index(Width, Height) := (Width * Height - 1) / 2.
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         holds(image.scope_images(cmd.after(state(K), command(K)), command(K))
               == array.map(image.scope_images(state(K), command(K)),
                            I => image.outline_rule(I, colour(command(K)), background(command(K)), placement(command(K)), shape(command(K)), channels(command(K)))))).
 evidence := sampled(gen.OutlineCase, 1000).
 ```
 
-#### AC-ASE-249.2 — Outline Outside on the background layer
+#### AC-PXL-249.2 — Outline Outside on the background layer
 
 - **Criterion:** For 500 random background-layer cels with transparent pixels, with `Outside` and `background = None`, the
   transparent pixels that receive the outline are exactly those of §2.2, and the transparent pixels that do not receive it take
@@ -322,7 +322,7 @@ evidence := sampled(gen.OutlineCase, 1000).
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         (holds(placement(command(K)) == Outside() and background(command(K)) == None()))
         => holds(image.scope_images(cmd.after(state(K), command(K)), command(K))
                  == array.map(image.scope_images(state(K), command(K)),
@@ -330,12 +330,12 @@ statement := all(K, ase_command_case,
 evidence := sampled(gen.BackgroundOutsideCase, 500).
 ```
 
-### REQ-ASE-250 — Convolution matrix
+### REQ-PXL-250 — Convolution matrix
 
 - **Statement:** The convolution applies the kernel and divisor of §4.1 by the rule of §4.2.
 - **Priority:** must
 
-#### AC-ASE-250.1 — Kernel equals reference
+#### AC-PXL-250.1 — Kernel equals reference
 
 - **Criterion:** For 500 random RGBA cels and each preset, drawn from a fixed seed recorded in the test, the output equals the §4.2
   reference computed in exact integer arithmetic (the sum, then round-half-even division, then offset on colour channels only),
@@ -344,7 +344,7 @@ evidence := sampled(gen.BackgroundOutsideCase, 500).
 - **Class:** exact
 
 ```formal
-statement := all(P, convolution_preset, all(K, ase_command_case,
+statement := all(P, convolution_preset, all(K, pxl_command_case,
         (holds(preset(command(K)) == P))
         => holds(image.scope_images(cmd.after(state(K), command(K)), command(K))
                  == array.map(image.scope_images(state(K), command(K)),
@@ -352,7 +352,7 @@ statement := all(P, convolution_preset, all(K, ase_command_case,
 evidence := sampled_each(gen.ConvolutionCase, 500).
 ```
 
-#### AC-ASE-250.2 — Emboss on a transparent ring
+#### AC-PXL-250.2 — Emboss on a transparent ring
 
 - **Criterion:** For 500 random cels inside a transparent ring, Emboss with alpha selected leaves every output pixel of the ring
   with alpha 0 and every selected colour channel 0 (zeroing rule of §4.2); with alpha not selected, the colour channels of the ring
@@ -361,7 +361,7 @@ evidence := sampled_each(gen.ConvolutionCase, 500).
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         (holds(preset(command(K)) == Emboss() and a(channels(command(K))) == true)
          => holds(array.all(array.map(image.scope_images(cmd.after(state(K), command(K)), command(K)), I => image.ring_pixels(I)),
                     Ps => array.all(Ps, P => alpha(P) == 0 and r(P) == 0 and g(P) == 0 and b(P) == 0))))
@@ -373,12 +373,12 @@ statement := all(K, ase_command_case,
 evidence := sampled(gen.EmbossRingCase, 500).
 ```
 
-### REQ-ASE-251 — Despeckle by median
+### REQ-PXL-251 — Despeckle by median
 
 - **Statement:** Despeckle writes the median of §5.2 for each selected channel.
 - **Priority:** must
 
-#### AC-ASE-251.1 — Median equals reference
+#### AC-PXL-251.1 — Median equals reference
 
 - **Criterion:** For 500 random cels and windows 3 × 3 to 9 × 9 (odd), drawn from a fixed seed recorded in the test, the output
   equals the sorted-median reference, zero differing values.
@@ -386,7 +386,7 @@ evidence := sampled(gen.EmbossRingCase, 500).
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_command_case,
+statement := all(K, pxl_command_case,
         (holds(limit.despeckle_size_min =< width(command(K)) and width(command(K)) =< limit.despeckle_size_max
                and width(command(K)) rem 2 == 1 and height(command(K)) == width(command(K))))
         => holds(image.scope_images(cmd.after(state(K), command(K)), command(K))
@@ -395,7 +395,7 @@ statement := all(K, ase_command_case,
 evidence := sampled(gen.DespeckleCase, 500).
 ```
 
-#### AC-ASE-251.2 — Single speck removal
+#### AC-PXL-251.2 — Single speck removal
 
 - **Criterion:** A 3 × 3 window despeckle of a uniform opaque cel with one pixel changed to a different colour returns the uniform
   colour everywhere in the cel; checked for 1,000 random uniform colours and speck positions.
@@ -403,21 +403,21 @@ evidence := sampled(gen.DespeckleCase, 500).
 - **Class:** exact
 
 ```formal
-statement := all(K, ase_speck_case,
+statement := all(K, pxl_speck_case,
         holds(array.all(image.scope_values(cmd.after(state(K), command(K)), command(K)), V => V == Rgba(uniform(K))))).
 evidence := sampled(gen.UniformSpeckCase, 1000).
 ```
 
 ## 7. Invariants and tests
 
-- INV-ASE-202 (clip) and INV-ASE-204 are not affected: filters are not transforms.
+- INV-PXL-202 (clip) and INV-PXL-204 are not affected: filters are not transforms.
 - Pixel-set and value references are exact; the tests use the references in the criteria.
 
-### TEST-ASE-220 — Verification of AC-ASE-249.1, AC-ASE-250.1, AC-ASE-251.1, AC-ASE-251.2
+### TEST-PXL-220 — Verification of AC-PXL-249.1, AC-PXL-250.1, AC-PXL-251.1, AC-PXL-251.2
 
-- **Verifies:** AC-ASE-249.1, AC-ASE-249.2, AC-ASE-250.1, AC-ASE-250.2, AC-ASE-251.1, AC-ASE-251.2
+- **Verifies:** AC-PXL-249.1, AC-PXL-249.2, AC-PXL-250.1, AC-PXL-250.2, AC-PXL-251.1, AC-PXL-251.2
 - **Method:** property comparison of the outline pixel set, convolution values and median values with their references in exact
-  integer arithmetic over seeded samples; unit tests of AC-ASE-249.2 and AC-ASE-251.2.
+  integer arithmetic over seeded samples; unit tests of AC-PXL-249.2 and AC-PXL-251.2.
 
 ## 8. Edge cases
 
@@ -433,13 +433,13 @@ evidence := sampled(gen.UniformSpeckCase, 1000).
 
 The values that the acceptance criteria and invariants of this file quantify over: a case is one generated input of a criterion, its fields are read by the accessors of the `formal` blocks.
 
-### type:AseSpeckCase
+### type:PxlSpeckCase
 
-- **Owner:** ASE
+- **Owner:** PXL
 
 ```rust
-/// A sprite whose scope is one uniform colour, with a despeckle command (AC-ASE-251.2).
-pub struct AseSpeckCase {
+/// A sprite whose scope is one uniform colour, with a despeckle command (AC-PXL-251.2).
+pub struct PxlSpeckCase {
     pub command: ImageCommand,
     pub state: AppState,
     pub uniform: Rgba8,

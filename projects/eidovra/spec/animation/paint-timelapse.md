@@ -1,7 +1,7 @@
 # Animation painting with automatic frame advancement, and drawing timelapse
 
-Owner: ANI. Subsystem index: [index.md](index.md). Frames, cels and links are ASE ([../editor/pixel-editor/structure/frames.md](../editor/pixel-editor/structure/frames.md), [cels.md](../editor/pixel-editor/structure/cels.md)); drawing is `cmd:draw.stroke`
-([../editor/pixel-editor/tools/stroke-model.md](../editor/pixel-editor/tools/stroke-model.md)); revisions and history are PER ([../persistence/commands-history-revision-branch.md](../persistence/commands-history-revision-branch.md)).
+Owner: ANI. Subsystem index: [index.md](index.md). Frames, cels and links are PXL ([../editor/pixel/structure/frames.md](../editor/pixel/structure/frames.md), [cels.md](../editor/pixel/structure/cels.md)); drawing is `cmd:draw.stroke`
+([../editor/pixel/tools/stroke-model.md](../editor/pixel/tools/stroke-model.md)); revisions and history are PER ([../persistence/commands-history-revision-branch.md](../persistence/commands-history-revision-branch.md)).
 Both features here are authoring aids over commands that already exist; they add settings, plans and one recording record, never a second way to draw or to keep history (ADR-1305).
 
 ## 1. Terms
@@ -47,7 +47,7 @@ Let `[lo, hi]` be the frame bounds of the scope (the whole sprite, or the active
 5. **Order.** The actions are ordered: every `CreateFrame` (ascending), then every `CopyCel`, then every `LinkCel` (ascending by `to`).
 6. With `trigger = Manual` the plan is the same but is computed and sent only by `cmd:anim.paint_advance_apply`, which the interface binds to a key; no stroke triggers it.
 
-The sprite's total frame count after the plan stays within `MAX_FRAMES` (ASE); exceeding it is `err:anim.paint_advance_invalid` (`reason = "frame_limit"`), computed before any action is sent.
+The sprite's total frame count after the plan stays within `MAX_FRAMES` (PXL); exceeding it is `err:anim.paint_advance_invalid` (`reason = "frame_limit"`), computed before any action is sent.
 
 ### 2.2 The envelope
 
@@ -180,7 +180,7 @@ The composite is canonical (integer, contracts §13), at the sprite's size scale
 - **Undo:** none: writes files outside the document (effects `eff:Job` and `eff:WriteFiles`).
 - **Surfaces:** MCP `anim_timelapse_export`; CLI `eidovra anim timelapse-export`; UI `ui:panel.anim_timelapse` ("Export").
 
-The GIF encoder and its palette rules are ASE's (`cmd:sprite.export_file`, formats/); frames use the sprite's palette for indexed sprites and the same quantisation as that command for others. A video container is not produced in version 1 (ledger WG-6849-anim-5). Loss on export
+The GIF encoder and its palette rules are PXL's (`cmd:sprite.export_file`, formats/); frames use the sprite's palette for indexed sprites and the same quantisation as that command for others. A video container is not produced in version 1 (ledger WG-6849-anim-5). Loss on export
 (GIF 256 colours, 10 ms delays) is reported in the job result, never silent.
 
 ## 4. Requirements

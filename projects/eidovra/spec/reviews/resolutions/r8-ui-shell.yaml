@@ -10,10 +10,10 @@
   reviewed_by: confirm-r8-ui-shell
 - id: DEF-UI-R7-981
   status: open
-  resolution_evidence: 'frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.new_sprite is cmd:sprite.create on Mod+N (browser Mod+Alt+N); ui:menu.file.new_project has no default chord (it opens the form that submits cmd:project.new); frontend/application-shell/menus-predicates.md section 4.2 and the reserved-chord table bind Mod+N and its browser alternative Mod+Alt+N to cmd:sprite.create; decision in decisions/ADR-0024.md item 2 (supersedes ADR-1155 item 3 for the web chord). Also closes DEF-UI-R8-496 of r8-ase-d.yaml. The shortcut table row of New project and the PLAT and ASE texts are raised as DEF-ASE-R8-692 and DEF-PLAT-R8-695.'
+  resolution_evidence: 'frontend/application-shell/menus-file-edit-view-image-layer-select.md: ui:menu.file.new_sprite is cmd:sprite.create on Mod+N (browser Mod+Alt+N); ui:menu.file.new_project has no default chord (it opens the form that submits cmd:project.new); frontend/application-shell/menus-predicates.md section 4.2 and the reserved-chord table bind Mod+N and its browser alternative Mod+Alt+N to cmd:sprite.create; decision in decisions/ADR-0024.md item 2 (supersedes ADR-1155 item 3 for the web chord). Also closes DEF-UI-R8-496 of r8-pxl-d.yaml. The shortcut table row of New project and the PLAT and PXL texts are raised as DEF-PXL-R8-692 and DEF-PLAT-R8-695.'
   resolved_by: conv-r8-ui-shell
   reviewed_by: ''
-  confirm_note: "New project has no chord (ADR-0024 item 2) where the required resolution asked for a chord the shortcut table names. That is acceptable only if the cross-area texts are raised. Neither is raised: scenario SCN-04 step 1 still names ui:menu.file.new_project (Mod+N), and editor/pixel-editor/parity-gaps/transfer-profile.md lines 101-102 still give New project Mod+N and the web Mod+Alt+N. Raise both as deficiencies, then close."
+  confirm_note: "New project has no chord (ADR-0024 item 2) where the required resolution asked for a chord the shortcut table names. That is acceptable only if the cross-area texts are raised. Neither is raised: scenario SCN-04 step 1 still names ui:menu.file.new_project (Mod+N), and editor/pixel/classic-gaps/transfer-profile.md lines 101-102 still give New project Mod+N and the web Mod+Alt+N. Raise both as deficiencies, then close."
 - id: DEF-UI-R7-542
   status: resolved
   resolution_evidence: 'frontend/application-shell/commands-queries.md section 5: every qry:ui.* query (palette_search, menu_state, menu_context, status_bar, notifications, modal, canvas_cursor, keymap) now has an Answered by line naming its function in the module ui_queries of eidovra-core (ADR-0022 item 2); frontend/application-shell/view-models.md section 1 lists the same functions including keymap_bindings; architecture/crate-graph.md rows of eidovra-ui-model, eidovra-view and eidovra-core (landed by ARCH) match; TEST-UI-138 checks equality of query and view results.'
@@ -31,12 +31,12 @@
   reviewed_by: confirm-r8-ui-shell
 - id: DEF-UI-R7-790
   status: resolved
-  resolution_evidence: 'frontend/application-shell/commands-queries.md cmd:prefs.keymap_bind payload is { command, args, chord: Option<Chord>, unbind, replace, profile, context }: unbind true with chord None removes every chord of the command in the context, with Some(c) removes only that chord, citing shortcuts/index.md sections 2.1 and 2.3 and AC-ASE-702.3; frontend/application-shell/types.md Preferences.keymap is OrdMap<KeymapProfile, Keymap> (several chords per command). The shortcuts text that still says unbinding is chord None only is raised as DEF-ASE-R8-692.'
+  resolution_evidence: 'frontend/application-shell/commands-queries.md cmd:prefs.keymap_bind payload is { command, args, chord: Option<Chord>, unbind, replace, profile, context }: unbind true with chord None removes every chord of the command in the context, with Some(c) removes only that chord, citing shortcuts/index.md sections 2.1 and 2.3 and AC-PXL-702.3; frontend/application-shell/types.md Preferences.keymap is OrdMap<KeymapProfile, Keymap> (several chords per command). The shortcuts text that still says unbinding is chord None only is raised as DEF-PXL-R8-692.'
   resolved_by: conv-r8-ui-shell
   reviewed_by: confirm-r8-ui-shell
 - id: DEF-UI-R7-791
   status: open
-  resolution_evidence: frontend/application-shell/types.md type:Chord states that the stored and displayed text is the canonical text of editor/pixel-editor/shortcuts/index.md section 1 with the one-to-one mapping of its section 1.1 (11 keys differ from the enum names), and that parsing accepts any modifier order and case.
+  resolution_evidence: frontend/application-shell/types.md type:Chord states that the stored and displayed text is the canonical text of editor/pixel/shortcuts/index.md section 1 with the one-to-one mapping of its section 1.1 (11 keys differ from the enum names), and that parsing accepts any modifier order and case.
   resolved_by: conv-r8-ui-shell
   reviewed_by: ''
   confirm_note: "types.md type:Chord says 11 keys differ from the enum names, but the mapping it lists (Num0 to Num9, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Equals, Backquote) names 16 keys. Correct the count or drop it."
@@ -132,12 +132,12 @@
   resolution_evidence: ''
   resolved_by: ''
   reviewed_by: ''
-- id: DEF-ASE-R8-692
+- id: DEF-PXL-R8-692
   documents:
-  - editor/pixel-editor/shortcuts/index.md
+  - editor/pixel/shortcuts/index.md
   description: Three texts disagree with the shell after DEF-UI-R7-981 and DEF-UI-R7-790. (a) Section 4.3 and the cmd:clipboard.new_sprite_from_selection row say Mod+Alt+N is the web chord of New project; ADR-0024 item 2 makes it the browser alternative of Mod+N, which runs cmd:sprite.create, and gives cmd:project.new no default chord. (b) The table has no cmd:project.new row although section 5 lists cmd:project.* defaults. (c) Section 2.1 says unbinding is cmd:prefs.keymap_bind with chord None; the payload is now { command, args, chord, unbind, replace, profile, context } (application-shell/commands-queries.md), with unbind true and chord None removing every chord and Some(c) removing one.
   severity: medium
-  subsystem: ASE
+  subsystem: PXL
   required_resolution: Restate section 4.3 and the Mod+Alt+N row for the web as the alternative of Mod+N (cmd:sprite.create); add a cmd:project.new row as unbound with the reason; restate section 2.1 unbinding with the unbind flag and cite the payload.
   raised_by: conv-r8-ui-shell
   status: open

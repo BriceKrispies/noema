@@ -3,7 +3,7 @@
 Owner: PRD. Ruling R12.2: a product criterion is verified by a TEST-PRD that runs the conformance check
 its criterion names. Each entry below verifies one acceptance criterion of the product requirements in
 this directory (`product-foundations.md`, `product-synthesis-render.md`, `product-platform-quality.md`,
-`product-rig-physics-anim.md`, `product-environment-frontend.md`, `product-pixel-editor-editing.md`,
+`product-rig-physics-anim.md`, `product-environment-frontend.md`, `product-pixel-editing.md`,
 `product-surfaces-export.md`). The runner tests of the same criteria that VER keeps are listed in
 [verification/tests-prd.md](../verification/tests-prd.md) and [verification/tests-prd-surfaces.md](../verification/tests-prd-surfaces.md);
 the two sets do not replace each other. Method names follow `traceability/identifiers.md` section 5.

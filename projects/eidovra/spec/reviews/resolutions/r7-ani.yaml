@@ -11,10 +11,10 @@
   reviewed_by: verify-r7-ani
 - id: DEF-ANI-R7-361
   documents: [animation/time.md, animation/queries.md, animation/tests.md]
-  description: 'time.md section 1 table row "Sprite frame duration | millisecond | u16 (ASE Frame::duration_ms, 1..=65535)", rule 1 "TimeUs::from_frame_ms(ms: u16)", AC-ANI-010.1 ("all 65,536 u16 values"), queries.md line 52 "pub duration_ms: u16" and tests.md line 65 "exhaustive conversion check over u16" disagree with contracts.md section 7.1 (sprite frame duration "u32") and rulings-r1 R6.4 ("Frame duration is u32 with range 1..=65535 ms"). ANI consumes the ASE type, so the ANI signature and the ASE type cannot both match the binding ruling.'
+  description: 'time.md section 1 table row "Sprite frame duration | millisecond | u16 (PXL Frame::duration_ms, 1..=65535)", rule 1 "TimeUs::from_frame_ms(ms: u16)", AC-ANI-010.1 ("all 65,536 u16 values"), queries.md line 52 "pub duration_ms: u16" and tests.md line 65 "exhaustive conversion check over u16" disagree with contracts.md section 7.1 (sprite frame duration "u32") and rulings-r1 R6.4 ("Frame duration is u32 with range 1..=65535 ms"). ANI consumes the PXL type, so the ANI signature and the PXL type cannot both match the binding ruling.'
   severity: medium
   subsystem: ANI
-  required_resolution: Change every ANI occurrence of the frame duration to u32 (range 1..=65535, with the exhaustive check over that range or a stated subset), or cite the ASE type by name and state its width; align queries.md section on frame starts to the same type.
+  required_resolution: Change every ANI occurrence of the frame duration to u32 (range 1..=65535, with the exhaustive check over that range or a stated subset), or cite the PXL type by name and state its width; align queries.md section on frame starts to the same type.
   raised_by: final-r7-ani
   status: resolved
   resolution_evidence: "animation/time.md section 1 table row, rule 1 (TimeUs::from_frame_ms(ms: u32), range 1..=65535) and AC-ANI-010.1 (exhaustive over u32 1..=65535); animation/queries.md section 4 FramePlanItem duration_ms now u32; animation/tests.md TEST-ANI-010 method. Matches contracts 7.1 and rulings-r1 R6.4."

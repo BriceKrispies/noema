@@ -1,5 +1,5 @@
 % RAS palette model. Spec: raster/palette.md 6, 6.4, 8.1-8.3, 8.8; raster/colour-modes.md 8.1.
-% Scope: library-palette operations. The sprite-target remap (palette.md 8.4) needs ASE cel buffers.
+% Scope: library-palette operations. The sprite-target remap (palette.md 8.4) needs PXL cel buffers.
 :- open eid.
 
 :- type rgba8 ---> rgba8(r: u8, g: u8, b: u8, a: u8).
