@@ -22,7 +22,18 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/typescript"
 STATUSES = ("unchecked", "structural", "noEligibleOracle", "possibleUnverified",
-            "verifiedDirect", "verifiedLinked")
+            "noControl", "verifiedDirect", "verifiedLinked", "verifiedReplay")
+
+
+def record_no_control(view, cases, changes):
+    """Call after a rejected preview and verified unchanged base."""
+    dest = os.getenv("NOEMA_TS_EVIDENCE")
+    if not dest:
+        return
+    ids = [line.split("\t", 1)[0] for line in cases.read_text(encoding="utf-8-sig").splitlines()]
+    target = {k: view["target"][k] for k in ("key", "file", "compiler", "rules")}
+    with Path(dest).open("a", encoding="utf8", newline="\n") as out:
+        out.write(json.dumps(dict(noControl=target, ids=ids, changes=changes), separators=(",", ":")) + "\n")
 
 
 def record(forward, reverse, cases, expected, supplemental=""):
@@ -121,7 +132,7 @@ def observation(run, identity, definitions, calls):
     changed = [i for i in eligible if i in changes]
     witnesses = [] if direct else [dict(id=i, key=calls[i]["key"]) for i in changed]
     entries = sorted({calls[i]["key"] for i in changed})
-    require(entries and (direct or set(entries) <= set(f["related"])),
+    require(entries and (direct or set(entries) <= set(f["related"]) | {key}),
             f"{key}: no observed change at target or checked linked entry")
     controls = [i for i in eligible if i not in changes]
     for i in changed:
@@ -171,12 +182,27 @@ def report(census, calls, paths):
                             plainInputs=len({c["input"] for c in group if c["plain"]}))
 
     observed = defaultdict(list)
+    rejected = {}
     for path in paths:
         lines = path.read_text(encoding="utf-8-sig").splitlines()
         require(lines, f"{path}: no completed observations")
         for n, line in enumerate(lines, 1):
             try:
-                key, evidence = observation(json.loads(line), census["identity"], definitions, calls)
+                run = json.loads(line)
+                if "noControl" in run:
+                    target, ids, changes = run["noControl"], run["ids"], run["changes"]
+                    key = target["key"]
+                    require(definitions[key]["candidate"] and definitions[key]["file"] == target["file"]
+                            and all(target[k] == census["identity"][k] for k in ("compiler", "rules")),
+                            "mismatched refused target")
+                    available = [i for i, c in calls.items() if c["key"] == key and not c["stop"]]
+                    require(ids == available and ids and sorted(ids) == sorted(changes)
+                            and all(len(changes[i]) == 2 and changes[i][0] == calls[i]["outcome"]
+                                    and changes[i][0] != changes[i][1] for i in ids),
+                            "incomplete refusal or unused control")
+                    rejected[key] = ids
+                    continue
+                key, evidence = observation(run, census["identity"], definitions, calls)
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"{path}:{n}: {exc}") from exc
             observed[key].append(evidence)
@@ -185,7 +211,12 @@ def report(census, calls, paths):
     for key, row in sorted(definitions.items()):
         runs = observed.get(key, [])
         if runs:
-            status = "verifiedDirect" if any(v["mode"] == "direct" for v in runs) else "verifiedLinked"
+            if any(v["mode"] == "direct" for v in runs):
+                status = "verifiedDirect"
+            else:
+                status = "verifiedReplay" if any(key in v["entries"] for v in runs) else "verifiedLinked"
+        elif key in rejected:
+            status = "noControl"
         elif not row["checked"]:
             status = "unchecked"
         elif not row["candidate"]:
@@ -194,7 +225,7 @@ def report(census, calls, paths):
             status = "noEligibleOracle"
         else:
             status = "possibleUnverified"
-        results.append({**row, "status": status, "observations": runs})
+        results.append({**row, "status": status, "observations": runs, "refusedWithoutControl": rejected.get(key, [])})
     missing = Counter(r["kind"] for r in results if r["status"] == "noEligibleOracle")
     counts = Counter(r["status"] for r in results)
     return dict(identity=census.get("identity"), census=summary, cases=len(calls),
@@ -209,8 +240,8 @@ def main():
     source.add_argument("--census", type=Path, help="noema-ts project native-census JSON")
     source.add_argument("--db", type=Path, help="read the current census from this project store")
     parser.add_argument("--repo", help="project name for --db")
-    parser.add_argument("--cases", type=Path, required=True, help="agreement inputs TSV")
-    parser.add_argument("--node", type=Path, required=True, help="independent Node recordings TSV")
+    parser.add_argument("--cases", type=Path, required=True, action="append", help="agreement inputs TSV (repeatable)")
+    parser.add_argument("--node", type=Path, required=True, action="append", help="paired Node recordings TSV (repeatable)")
     parser.add_argument("--evidence", action="append", type=Path, default=[], help="harness JSONL (repeatable)")
     parser.add_argument("--out", type=Path, help="write JSON here instead of stdout")
     args = parser.parse_args()
@@ -219,10 +250,17 @@ def main():
             require(args.repo, "--db requires --repo")
             binary = Path(os.getenv("NOEMA_BIN_DIR", ROOT / ".lake/build/bin"))
             exe = binary / ("noema-ts.exe" if os.name == "nt" else "noema-ts")
-            raw = subprocess.check_output([exe, "project", "native-census", "--db", args.db, "--repo", args.repo])
+            raw = subprocess.check_output([exe, "project", "native-census", "--db", args.db, "--repo", args.repo],
+                                          timeout=240)
         else:
             raw = args.census.read_bytes()
-        result = report(json.loads(raw), read_recording(args.cases, args.node), args.evidence)
+        require(len(args.cases) == len(args.node), "supply one recording per input file")
+        calls = {}
+        for cases, node in zip(args.cases, args.node):
+            batch = read_recording(cases, node)
+            require(not calls.keys() & batch.keys(), "repeated case IDs across recordings")
+            calls.update(batch)
+        result = report(json.loads(raw), calls, args.evidence)
         text = json.dumps(result, separators=(",", ":"), sort_keys=True)
         if args.out:
             args.out.write_text(text + "\n", encoding="utf8")

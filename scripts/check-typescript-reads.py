@@ -112,6 +112,10 @@ def main():
     equal = "rec:{006c006500660074=" + a + ",006200610063006b00750070=" + a + "}"
     records = [(different, a, b), (equal, a, a)]
     check("record member", pair + field, "left", "backup", records)
+    indexed = "export function select(p: Pair): string { return p['@']; }"
+    check("indexed member", pair + indexed, "left", "backup", records)
+    check("indexed getter", "interface Pair { left: string; get backup(): string; }\n" + indexed,
+          "left", "backup", records, refuse=True)
     check("second argument", take + "export function select(x: string, backup: string): string {\n"
           "  return take(x, /* 🧭 keep x */ @);\n}", "x", "backup",
           [(f"{a}\t{b}", aa, ab), (f"{a}\t{a}", aa, aa)])
@@ -135,6 +139,9 @@ def main():
     check("guard argument", "function enabled(x: boolean): boolean { return x; }\n"
           'export function select(x: boolean, y: boolean): string { return enabled(@) ? "A" : "B"; }',
           "x", "y", [(f"{yes}\t{no}", a, b), (f"{yes}\t{yes}", a, a)], refuse=True)
+    check("aliased guard", 'export function select(x: boolean, y: boolean): string {'
+          ' const flag = @; const alias = flag; return alias ? "A" : "B"; }',
+          "x", "y", [(f"{yes}\t{no}", a, b), (f"{yes}\t{yes}", a, a)], refuse=True)
     check("assignment target", 'export function select(x: string, y: string): string { @ = "A"; return x; }',
           "x", "y", [(f"{b}\t{a}", a, b), (f"{a}\t{b}", a, a)], refuse=True)
     # Alpha-rename the local only in the oracle to request the hidden outer
@@ -145,5 +152,79 @@ def main():
           [(f"{a}\t{b}\t{yes}", aa, ab), (f"{a}\t{b}\t{no}", a, a)], refuse=True)
 
 
+def quarry(tmp):
+    """Swap the two date reads through their native terms, including fractional minutes."""
+    import io
+    import subprocess
+    import zipfile
+
+    root = expressions["ROOT"]
+    archive = subprocess.check_output(["git", "-C", root, "archive", "--format=zip", "HEAD", "corpus/web"])
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        z.extractall(tmp)
+    src = tmp / "corpus/web"
+    file, symbol = "src/format.ts", "Format.minutesBetween"
+    before = b"Date.parse(endIso) - Date.parse(startIso)"
+    after = b"Date.parse(startIso) - Date.parse(endIso)"
+    db = tmp / "project.db"
+    invoke(db, "ingest", "--root", src)
+
+    def view():
+        return json.loads(invoke(db, "native-read", "--file", file, "--symbol", symbol))
+
+    def written(label, rev):
+        path = tmp / label
+        invoke(db, "write", "--base", str(rev), "--out", path)
+        return files(path)
+
+    start = view()
+    original = written("before", start["target"]["base"])
+    if original[file].count(before) != 1:
+        raise ValueError("expected one reference span")
+    baseline = invoke(db, "native-export")
+    clause, = [line for line in baseline.decode().splitlines()
+               if line.startswith(f"object('js.def:{file}:{symbol}',")]
+    left, right = (f"app(ref(js.date.parseValue, []), var({n}))" for n in (0, 2))
+    if clause.count(left) != 1 or clause.count(right) != 1:
+        raise ValueError("expected independent native read positions")
+    swapped = clause.replace(left, "$read").replace(right, left).replace("$read", right)
+    cases = config / "intervals.cases.tsv"
+    old = dict(line.split("\t") for line in (config / "intervals.node.tsv").read_text().splitlines())
+    # The reverse interval rounds toward +infinity too. Merely negating the
+    # old result gives a wrong answer for both fractional cases.
+    expected = {k: [v, old["interval" + str(j)]] for (k, v), j in zip(old.items(), [1, 0, 2, 4, 3])
+                if old["interval" + str(j)] != v}
+    current = start
+    for reverse in (False, True):
+        changes = {k: pair[::-1] for k, pair in expected.items()} if reverse else expected
+        definition = start["definition"] if reverse else swapped
+        plan = save(tmp / "plan.json", dict(target=current["target"], definition=definition, changes=changes))
+        args = ("--plan", plan, "--cases", cases)
+        preview = json.loads(invoke(db, "native-preview", *args))
+        if len(preview["edits"]) != 2 or any(e["kind"] != "binding" for e in preview["edits"]):
+            raise ValueError("wrong read substitutions")
+        receipt = save(tmp / "receipt.json", preview)
+        result = json.loads(invoke(db, "native-apply", *args, "--receipt", receipt))
+        if not reverse:
+            forward = result
+        wanted = original if reverse else {**original, file: original[file].replace(before, after)}
+        if written("reversed" if reverse else "changed", result["rev"]) != wanted:
+            raise ValueError("unexpected checkout after swapping reads")
+        if invoke(db, "native-export") != (baseline if reverse else baseline.replace(clause.encode(), swapped.encode())):
+            raise ValueError("unrelated native object changed")
+        invoke(db, "verify")
+        current = view()
+    record = runpy.run_path(str(root / "scripts/check-typescript-coverage.py"))["record"]
+    record(forward, result, cases, expected)
+    print("Quarry swapped two arguments, checked five intervals and restored all source and runtime objects.")
+
+
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("group", choices=("fixtures", "quarry"), default="fixtures", nargs="?")
+    if parser.parse_args().group == "quarry":
+        with tempfile.TemporaryDirectory() as d:
+            quarry(Path(d))
+    else:
+        main()
