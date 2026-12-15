@@ -170,6 +170,13 @@ function span(name, f, mem) {
   }
 }
 
+async function spanAsync(name, f) {
+  // Surround the full await on the foreground path. Concurrent sibling jobs
+  // record their own process traces rather than sharing this synchronous stack.
+  const id = begin(name);
+  try { return await f(); } finally { end(id); }
+}
+
 /** Attach key = value (a string or a number) to the innermost open span. */
 function attr(key, value) {
   if (!on || stack.length === 0) return;
@@ -184,4 +191,4 @@ function count(name, v) {
   put({ k: "c", n: name, v, t: Number(now()), tid });
 }
 
-module.exports = { on, span, begin, end, attr, count, flush };
+module.exports = { on, span, spanAsync, begin, end, attr, count, flush };
