@@ -95,7 +95,8 @@ def traceSuffix (trace : List String) : String :=
 /-- The encoded result of running a function on an environment and host input, as the oracle encodes its result. A
 constructor's result is its object (`this`, after the body); a function with `out` parameters answers a multi-result; an
 `async` function answers a task, which the oracle awaits. -/
-def runEncoded (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : List V) (facts : List (String × V)) (ctor : Bool) : String :=
+private def runObserved (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : List V)
+    (facts : List (String × V)) (ctor : Bool) : String × St :=
   let st : St := { env, host, trace := [], fns := defs, facts }
   let outs := fn.params.filter isOutParam
   let prog : M V := do
@@ -120,7 +121,212 @@ def runEncoded (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : Lis
     | .ok v => encV (if fn.isAsync then .task none v else v)
     | .error (.thrown n) => if fn.isAsync then encV (.task (some n) .unit) else "x:" ++ n
     | .error (.stuck m) => "stuck:" ++ m
-  shown ++ traceSuffix st'.trace
+  (shown ++ traceSuffix st'.trace, st')
+
+def runEncoded (fn : Fn) (defs : List (String × FnDef)) (env : Env) (host : List V) (facts : List (String × V)) (ctor : Bool) : String :=
+  (runObserved fn defs env host facts ctor).1
+
+/-! ## Exact member agreement (WG-7077)
+
+The historical reports accept comments and look up answers by id. For edit verification each row must
+instead account for one actual invocation at the selected member, in order, on both sides of the edit. -/
+
+private def exactLines (text : String) : Except String (List String) := do
+  let rows := (text.replace "\r\n" "\n").splitOn "\n"
+  let rows := if rows.getLast? == some "" then rows.dropLast else rows
+  if rows.isEmpty || rows.any (fun l => l.isEmpty || l.contains '\r' || l.contains (Char.ofNat 0)) then
+    throw "empty or malformed agreement records"
+  return rows
+
+private def exactHex (s : String) : Bool := isHex s && hexOf (unhex s) == s
+
+private def exactInt (s : String) (lo hi : Int) : Bool :=
+  match s.toInt? with
+  | some i => toString i == s && decide (lo ≤ i ∧ i ≤ hi)
+  | none => false
+
+private def exactColumns (s sep : String) : Bool :=
+  s.isEmpty || (s.splitOn sep).all fun col =>
+    match col.splitOn "." with
+    | [n, t, b] => exactHex n && exactHex t && (b == "0" || b == "1")
+    | _ => false
+
+-- Some historical decoders intentionally default a bad boolean, character or
+-- column to false, zero or unit. Never let that coercion supply a witness.
+private def exactScalar (tok : String) : Bool :=
+  let v := (tok.drop 2).toString
+  match (tok.take 2).toString with
+  | "i:" => exactInt v (-2147483648) 2147483647
+  | "u:" => exactInt v 0 4294967295
+  | "l:" => exactInt v (-9223372036854775808) 9223372036854775807
+  | "c:" => exactInt v 0 65535
+  | "f:" => v.length == 16 && isHex v
+  | "s:" | "q:" | "P:" | "D:" => exactHex v
+  | "b:" => v == "0" || v == "1"
+  | "S:" | "n:" | "d:" => v.isEmpty
+  | "A:" | "Z:" => v == "-" || (v.splitOn ",").all exactHex
+  | "I:" | "J:" => v == "-" || (v.splitOn ",").all (fun n => exactInt n (-2147483648) 2147483647)
+  | "a:" => v.isEmpty || (v.splitOn ",").all (fun n => exactInt n 0 65535)
+  | "L:" => exactColumns v ";"
+  | "T:" => v.isEmpty || (v.splitOn ";").all fun item =>
+      match item.splitOn ":" with
+      | [n, cols] => exactHex n && exactColumns cols ","
+      | _ => false
+  | _ => false
+
+private def exactHost (tok : String) : Except String V := do
+  if tok.startsWith "R:" then
+    let rows := (tok.drop 2).toString
+    if !rows.isEmpty then
+      for row in rows.splitOn ";" do
+        let mut seen : List String := []
+        for field in row.splitOn "|" do
+          let [name, value] := field.splitOn "=" | throw "bad host row"
+          unless !name.isEmpty && !seen.contains name && exactScalar value do throw "bad host field"
+          seen := name :: seen
+  else
+    unless exactScalar tok do throw "bad host token"
+  decodeHost tok
+
+private def exactMember (recs : List Rec) (doc adapter : String) : Except String (String × Bool) := do
+  let mut project := ""
+  let mut found : List (String × String) := []
+  let mut members : List String := []
+  for r in recs do
+    if r.tag == "project" then project := unhex (r.toks.getD 0 "")
+    if r.tag == "member" then
+      let id := unhex (r.toks.getD 0 "")
+      members := id :: members
+      if id == doc then found := (project, r.toks.getD 2 "") :: found
+  let [(assembly, kind)] := found | throw s!"missing or ambiguous member {doc}"
+  unless doc.startsWith "M:" && (kind == "ctor" || kind == "method") do throw s!"not callable: {doc}"
+  if !adapter.isEmpty then
+    let some pre := fnDoc adapter | throw s!"unknown input adapter {adapter}"
+    let candidates := members.filter (fun id => id.startsWith pre || id == (pre.dropEnd 1).toString)
+    unless candidates == [doc] do throw s!"wrong or ambiguous input adapter for {doc}"
+  let operations := rowsOf recs doc
+  if operations.isEmpty then throw s!"missing body for {doc}"
+  for (op, i) in operations.zipIdx do
+    let parentOk := match op.parent with
+      | none => i == 0
+      | some p => decide (p < i)
+    unless op.idx == i && parentOk do
+      throw s!"malformed operation tree for {doc}"
+  return (assembly, kind == "ctor")
+
+-- Match the primitive and aggregate argument representations the oracle can
+-- create. Reflection can widen an Int32 argument to Int64 (as in the SQL cases).
+private def fitsParameter (ty tok : String) : Bool :=
+  let tag := (tok.take 2).toString
+  match ty with
+  | "string" | "string?" => tag == "s:" || tag == "P:" || tag == "n:"
+  | "bool" => tag == "b:"
+  | "int" => tag == "i:"
+  | "uint" => tag == "u:"
+  | "long" => tag == "l:" || tag == "i:"
+  | "char" => tag == "c:"
+  | "double" => tag == "f:"
+  | "string[]" => tag == "A:" || tag == "n:"
+  | "int[]" => tag == "J:" || tag == "n:"
+  | "char[]" => tag == "a:" || tag == "n:"
+  | "System.Collections.Generic.List<int>" => tag == "I:" || tag == "n:"
+  | "System.Collections.Generic.List<string>" => tag == "Z:" || tag == "n:"
+  | "System.Collections.Immutable.ImmutableArray<string>" => tag == "d:"
+  | "Microsoft.AspNetCore.Http.IQueryCollection" => tag == "q:"
+  | "Quarry.Abstractions.IMaintenanceStore" => tag == "S:"
+  | "System.Collections.Generic.IReadOnlyList<Quarry.SchemaGen.SqlColumn>" => tag == "L:"
+  | "System.Collections.Generic.IReadOnlyList<Quarry.SchemaGen.SqlTable>" => tag == "T:"
+  | _ => false
+
+private def exactCase (ctx : Ctx) (fn : Fn) (defs : List (String × FnDef)) (ctor captured : Bool)
+    (startup : List (String × V)) (adapter : String) (toks : List String) : Except String String := do
+  let mut facts := startup
+  let mut host : Array V := #[]
+  let mut args : Array String := #[]
+  for tok in toks do
+    if tok.startsWith "h:F." then
+      let [name, value] := (tok.drop 4).toString.splitOn "=" | throw "bad host fact"
+      let valid := match name with
+        | "culture.decimal" | "culture.negative" | "culture.compare" | "newline" => value.startsWith "s:"
+        | "nativeAvailable" => value.startsWith "b:"
+        | _ => name.startsWith "env:" && name.length > 4 && value.startsWith "s:"
+      if !valid || (facts.lookup name).isSome then throw "unknown, invalid or duplicate host fact"
+      facts := (name, ← exactHost value) :: facts
+    else if tok.startsWith "h:" then
+      host := host.push (← exactHost (tok.drop 2).toString)
+    else
+      unless exactScalar tok do throw s!"malformed argument {tok}"
+      args := args.push tok
+  let inputs := args.toList
+  let conns := inputs.filter (·.startsWith "D:")
+  unless conns.length == (if captured then 1 else 0) do throw "unexpected or missing captured connection"
+  let params := fn.params.filter (·.2.1 != "Out")
+  let env ← if adapter.isEmpty then bindGeneric fn.params inputs else bindInputs adapter inputs
+  if !adapter.isEmpty && env.map Prod.fst != params.map Prod.fst then throw "adapter parameters differ"
+  let argsIn := inputs.filter (fun t => !t.startsWith "D:")
+  if params.length == argsIn.length then
+    for (p, arg) in params.zip argsIn do
+      unless fitsParameter p.2.2 arg do throw s!"wrong argument representation for {p.1}"
+  else
+    -- An explicitly bound record adapter supplies the fields the member
+    -- reads. Check those fields against the exported properties as well.
+    let [(_, V.obj fields)] := env | throw "adapter did not bind a record"
+    let [(_, _, ty)] := params | throw "adapter requires a single record"
+    let props := propsOf ctx ("T:" ++ ty)
+    unless fields.length == argsIn.length do throw "wrong adapter field count"
+    for ((field, _), arg) in fields.zip argsIn do
+      let some fieldTy := props.lookup field | throw s!"unknown adapter field {field}"
+      unless fitsParameter fieldTy arg do throw s!"wrong argument representation for {field}"
+  let bound := if ctor then ("this", V.obj []) :: env else env
+  let (shown, st) := runObserved fn defs bound host.toList facts ctor
+  if !st.host.isEmpty then throw "unused host answer"
+  if st.trace.any (fun e => e.startsWith "reflect." || e.startsWith "native.") then
+    throw "the oracle cannot attest this effect trace"
+  if shown.startsWith "stuck:" || shown.contains '?' || shown.contains "ref:" then
+    throw s!"incomplete kernel execution: {shown}"
+  return shown
+
+/-- Execute a full documentation id. Only an explicitly selected, uniquely matched legacy
+adapter may change the argument representation. No execution failure is an oracle answer. -/
+def observeExact (recs : List Rec) (doc cases : String) (adapter : String := "") :
+    Except String (List (String × String)) := do
+  let (assembly, ctor) ← exactMember recs doc adapter
+  let (fn, defs) ← translateAll recs doc
+  let captured := !fn.params.any (·.1 == "connection") && (rowsOf recs doc).any
+    (fun r => r.kind == "ParameterReference" && r.extra == "connection")
+  let startup : List (String × V) := recs.filterMap fun r =>
+    if r.tag == "startup" then some ("startup:" ++ unhex (r.toks.getD 0 ""), V.str (unhex (r.toks.getD 2 "")))
+    else none
+  let raw ← exactLines cases
+  let mut rows := raw
+  if let some first := rows.head? then
+    if first.startsWith "#target " then
+      let _ :: asm :: ty :: memberName :: rest := first.splitOn " " | throw "bad target header"
+      unless asm == assembly && !ty.isEmpty && !memberName.isEmpty && (rest.isEmpty || rest == ["instance"])
+          && (doc.splitOn "(").head? == some ("M:" ++ ty ++ "." ++ memberName) do
+        throw s!"target header does not match {doc}"
+      rows := rows.drop 1
+  if rows.isEmpty then throw "no agreement cases"
+  let mut seen : List String := []
+  let mut results : Array (String × String) := #[]
+  for row in rows do
+    let id :: toks := row.splitOn "\t" | throw "missing case id"
+    if id.isEmpty || id.startsWith "#" || seen.contains id ||
+        !id.all (fun c => decide (33 ≤ c.toNat ∧ c.toNat ≤ 126)) then throw s!"bad or duplicate case id {id}"
+    seen := id :: seen
+    let answer ← (exactCase { recs, owner := doc } fn defs ctor captured startup adapter toks).mapError
+      (fun e => s!"{doc} case {id}: {e}")
+    results := results.push (id, answer)
+  return results.toList
+
+/-- Compare every case against the corresponding complete oracle row, including the effect trace. -/
+def checkExact (recs : List Rec) (doc cases outs : String) (adapter : String := "") : Except String Nat := do
+  let answers ← observeExact recs doc cases adapter
+  let recorded ← exactLines outs
+  unless recorded.length == answers.length do throw s!"{doc}: case and oracle record counts differ"
+  for ((id, answer), row) in answers.zip recorded do
+    unless row.splitOn "\t" == [id, answer] do throw s!"{doc}: wrong oracle id or outcome at {id}"
+  return answers.length
 
 /-- Agreement of one function: agreeing cases, and the disagreeing case lines (id and the two results). -/
 def checkFn (recs : List Rec) (name : String) (cases outs : String) (mutant : Bool) : Except String (Nat × List String) := do
