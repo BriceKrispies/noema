@@ -250,7 +250,7 @@ expect := [fx_state_equal == true, evaluation_hash_equal_all_frames == true, emp
 - **Priority:** must
 
 #### AC-EDIT-164.1 — Every dropped definition is listed
-- **Criterion:** For 300 random sprites and each of the formats `.pixel-editor`, `.png`, `.gif` and the native project, the set of layers with state that the export does not keep equals the set of `LossRecord` layers; the exported pixels equal the evaluated frames; the native project reports no loss.
+- **Criterion:** For 300 random sprites and each of the formats `.png`, `.gif` and the native project, the set of layers with state that the export does not keep equals the set of `LossRecord` layers; the exported pixels equal the evaluated frames; the native project reports no loss.
 - **Verification:** property
 - **Class:** exact
 

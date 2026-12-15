@@ -3,10 +3,10 @@
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-904 to REQ-PXL-906 and TEST-PXL-903 to TEST-PXL-905. Decisions: ADR-1207 (supersedes ADR-0479), ADR-1208 (supersedes ADR-0469).
 The commands are `cmd:image.sprite_size` (`color-image/canvas-and-size.md` §3) and `cmd:transform.apply` (`transform/transform.md` §5); this file adds methods to them and does not restate them.
 
-Sources, fetched 2026-12-12. https://www.pixel-editor.org/api/command/SpriteSize lists the parameter `method` with the values `nearest` (default), `bilinear` and `rotSprite`, and the parameters `width`, `height`, `scale`, `scaleX`, `scaleY` and `lockRatio`.
-https://www.pixel-editor.org/docs/rotate/ names two rotation algorithms for a selection, Fast Rotation and RotSprite, says that the pivot is hidden at the centre of the selection until a rotation starts, and does not describe either
-algorithm. https://www.pixel-editor.org/docs/sprite-size/ and https://www.pixel-editor.org/docs/resize/ describe neither method. The pixel editor source (`src/doc/algorithm/rotsprite.cpp`, read 2026-12-12) enlarges the source by 8 with three Scale2x passes,
-maps the four corners of the whole transformation (a parallelogram, so a scale and a skew are included) through the enlarged image, and brings the result back to the destination; so RotSprite in pixel editor is not limited to a pure rotation.
+Sources, fetched 2026-12-12. The reference command SpriteSize (no address kept) lists the parameter `method` with the values `nearest` (default), `bilinear` and `rotSprite`, and the parameters `width`, `height`, `scale`, `scaleX`, `scaleY` and `lockRatio`.
+The reference Rotate page (no address kept) names two rotation algorithms for a selection, Fast Rotation and RotSprite, says that the pivot is hidden at the centre of the selection until a rotation starts, and does not describe either
+algorithm. The reference Sprite Size and Resize pages (no addresses kept) describe neither method. The reference source (read 2026-12-12) enlarges the source by 8 with three Scale2x passes,
+maps the four corners of the whole transformation (a parallelogram, so a scale and a skew are included) through the enlarged image, and brings the result back to the destination; so RotSprite in the reference editor is not limited to a pure rotation.
 Neither algorithm is defined by the pages: the definitions below are Eidovra's, in the integer pipeline of ADR-0016, and are the specification.
 
 ## 1. Identifiers defined here
@@ -51,7 +51,7 @@ All arithmetic is on non-negative integers in `u64`; every product is below `2^5
 - **Indexed.** Each source index is read as its palette colour (the transparent index as alpha 0), the Rgba rule gives a colour and an alpha, and the result is the index of RAS's nearest-colour rule (`raster/colour-modes.md` §8.5: alpha below 128 maps to the transparent index, otherwise the nearest
   palette entry by the integer Q12 OKLab distance, ties to the lowest index). So an Indexed result holds only indices of the sprite's palette (INV-PXL-207 holds), and a result of Bilinear on Indexed content may contain an index that the source did not use.
 
-When `w' = w` and `h' = h` every `fx` and `fy` is 0 and the result is the source, for every mode (AC-PXL-904.2). The mask is resized by Nearest for every method (ADR-1207 item 4): it holds one bit, and the pixel editor pages do not say otherwise.
+When `w' = w` and `h' = h` every `fx` and `fy` is 0 and the result is the source, for every mode (AC-PXL-904.2). The mask is resized by Nearest for every method (ADR-1207 item 4): it holds one bit, and the reference pages do not say otherwise.
 
 ```noema image.bilinear_axis
 def image.bilinear_num :: i64 -> i64 -> i64 -> i64.
@@ -83,11 +83,11 @@ command is at most `limit.image_work_per_cel_max`. The command runs inline in th
 
 ## 3. Selection rotation algorithm: Fast or RotSprite (supersedes items 3 and 4 of ADR-0469 for the method, and the mask rule of item 3)
 
-**Setting.** The rotation algorithm is the user choice "Fast Rotation or RotSprite" of the pixel editor's context bar for the selection tools. In Eidovra it is the preference `selection.rotation_algorithm` (enum `fast`, `rotsprite`, default `fast`; `classic/part-d-preferences.md` §1.7), stored by the UI like the other
+**Setting.** The rotation algorithm is the user choice "Fast Rotation or RotSprite" of the reference editor's context bar for the selection tools. In Eidovra it is the preference `selection.rotation_algorithm` (enum `fast`, `rotsprite`, default `fast`; `classic/part-d-preferences.md` §1.7), stored by the UI like the other
 `selection.*` keys. The boundary maps `fast` to `ResampleMethod::Nearest` and `rotsprite` to `ResampleMethod::RotSprite` in the `method` field of `cmd:transform.apply` and `qry:transform.preview`; the core has no state for the setting. The preference `selection.rotsprite_right_angles` (RotSprite also for multiples of 90 degrees) is read by the
 boundary the same way: when it is off and the total rotation is a multiple of 90 degrees, the boundary sends `Nearest`.
 
-**What changes in the core.** (1) `RotSprite` is valid for every operation list (`Rotate`, `Translate`, `Scale`, `Skew`), as the pixel editor's RotSprite handles the whole parallelogram; the error code `transform.not_pure_rotation` is retired. (2) The mask is transformed by the same method as the content, not always by Nearest. (3) RotSprite
+**What changes in the core.** (1) `RotSprite` is valid for every operation list (`Rotate`, `Translate`, `Scale`, `Skew`), as the reference RotSprite handles the whole parallelogram; the error code `transform.not_pure_rotation` is retired. (2) The mask is transformed by the same method as the content, not always by Nearest. (3) RotSprite
 has a general-matrix form (§3.1) for lists that contain a `Scale` or a `Skew`. A list of `Rotate` and `Translate` only keeps the RAS call and the placement of `transform/resampling.md` §3.2 to §3.4.
 
 ### 3.1 RotSprite of a general matrix

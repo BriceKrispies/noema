@@ -3,12 +3,12 @@
 Owner: PXL (area PXL, parity gap files). Identifiers: REQ-PXL-907 to REQ-PXL-911 and TEST-PXL-906 to TEST-PXL-908. Decisions: ADR-1209 (supersedes ADR-0468 for the matrix list), ADR-1210 (supersedes ADR-0478 for `useRange`), ADR-1211 (supersedes ADR-0467).
 The commands are in the `image` namespace (contracts §9.1), owned by PXL. The adjustments, filters and the quantisation are in `color-image/adjustments.md`, `color-image/filters.md` and `color-image/convert-replace.md`; this file adds to them and does not restate them.
 
-Sources, fetched 2026-12-12. https://www.pixel-editor.org/docs/fx/ lists the Convolution Matrix effect (F9) as a list of convolution-matrix filters and gives no way to load matrices; https://www.pixel-editor.org/api/command/ConvolutionMatrix has the parameters `ui`, `channels`, `tiledMode` and
-`fromResource` (the name of a predefined matrix) and says that customised matrices are expected in future versions. The pixel editor source (`src/app/commands/filters/cmd_convolution_matrix.cpp`) shows a stock of named matrices that the dialog lists, a Reload button that reads the stock again, and a saved "Selected" name;
-the stock file `data/convmatr.def` (read 2026-12-12) defines one matrix per entry in a text line form `name width height centre-x centre-y { weights } divisor bias target`, where the divisor and the bias may be `auto` and the target is a subset of `rgba`. pixel editor therefore does load matrices from a text resource; the form is the one §2.3 parses.
-https://www.pixel-editor.org/api/command/ColorQuantization has `ui`, `withAlpha`, `maxColors`, `useRange` ("replace current range", default false) and `algorithm`. The pixel editor source of the colour-quantisation command (`cmd_color_quantization.cpp`) shows that with `useRange` the quantised
-colours are written into the selected palette entries of a copy of the current palette, and without it a new palette is created. The pixel editor source of the filters (`src/filters/*.cpp`, `filter_manager_impl.cpp`, read 2026-12-12) shows how filters treat Indexed sprites (§3).
-The pages https://www.pixel-editor.org/docs/adjustments/ and https://www.pixel-editor.org/docs/fx/ do not say which filters accept Indexed sprites. Where a rule below goes beyond what the source shows it is marked as an Eidovra decision.
+Sources, fetched 2026-12-12. The reference editor's FX page (no address kept) lists the Convolution Matrix effect (F9) as a list of convolution-matrix filters and gives no way to load matrices; the reference command ConvolutionMatrix (no address kept) has the parameters `ui`, `channels`, `tiledMode` and
+`fromResource` (the name of a predefined matrix) and says that customised matrices are expected in future versions. The reference source shows a stock of named matrices that the dialog lists, a Reload button that reads the stock again, and a saved "Selected" name;
+the stock text (read 2026-12-12) defines one matrix per entry in a text line form `name width height centre-x centre-y { weights } divisor bias target`, where the divisor and the bias may be `auto` and the target is a subset of `rgba`. The reference therefore does load matrices from a text resource; the form is the one §2.3 parses.
+The reference command ColorQuantization (no address kept) has `ui`, `withAlpha`, `maxColors`, `useRange` ("replace current range", default false) and `algorithm`. The reference source of the colour-quantisation command shows that with `useRange` the quantised
+colours are written into the selected palette entries of a copy of the current palette, and without it a new palette is created. The reference source of the filters (read 2026-12-12) shows how filters treat Indexed sprites (§3).
+The reference pages (Adjustments and FX, no addresses kept) do not say which filters accept Indexed sprites. Where a rule below goes beyond what the source shows it is marked as an Eidovra decision.
 
 ## 1. Identifiers defined here
 
@@ -32,7 +32,7 @@ The pages https://www.pixel-editor.org/docs/adjustments/ and https://www.pixel-e
 
 | Name | Value | Unit | Ref |
 |---|---|---|---|
-| `limit.convolution_side_max` | `17` | cells per side of a matrix (the largest matrix of the pixel editor's stock) | `REQ-PXL-907` |
+| `limit.convolution_side_max` | `17` | cells per side of a matrix (the largest matrix of the reference stock) | `REQ-PXL-907` |
 | `limit.convolution_value_max` | `65535` | absolute value of a weight, a divisor or a bias | `REQ-PXL-907` |
 | `limit.convolution_text_bytes_max` | `262144` | bytes of matrix definition text | `REQ-PXL-908` |
 | `limit.convolution_library_max` | `64` | matrices in the per-user matrix library | `REQ-PXL-908` |
@@ -90,8 +90,8 @@ out  = clamp_0_255( round_half_even(s / d) )              (alpha: no bias)
 
 `round_half_even(s / d)` is the exact rational `s / d` rounded to the nearest integer with ties to the even integer, for either sign of `d`. A position outside the stored bounds of the cel reads 0 in every channel. The working region is the stored bounds `B` of the cel extended by the reach of the matrix:
 `width − 1 − cx` on the left, `cx` on the right, `height − 1 − cy` above and `cy` below (for a 3 by 3 matrix with its centre in the middle that is 1 on every side, the growth of `filters.md` §4.2); the stored bounds of the cel become that region. The zeroing rule of `filters.md` §4.2 and the mask clip apply unchanged.
-The rules of `Auto` follow the pixel editor's `auto` (the sum of the weights as the divisor) with Eidovra's guard against a zero sum: a divisor of 0 is never used, and a zero-sum matrix gets the bias 128, as the Emboss preset does, so that its result stays visible (Eidovra decision, the pixel editor pages being silent on the zero case).
-The five presets of `filters.md` §4.1 are the matrices of width 3, height 3, centre `(1, 1)`, `Value(d)` and `Value(offset)` of their table, so `cmd:image.convolution` with a preset and `cmd:image.convolution_matrix` with that matrix give the same result (AC-PXL-907.2). The transparent-neighbour renormalisation of the pixel editor's filter
+The rules of `Auto` follow the reference's `auto` (the sum of the weights as the divisor) with Eidovra's guard against a zero sum: a divisor of 0 is never used, and a zero-sum matrix gets the bias 128, as the Emboss preset does, so that its result stays visible (Eidovra decision, the reference pages being silent on the zero case).
+The five presets of `filters.md` §4.1 are the matrices of width 3, height 3, centre `(1, 1)`, `Value(d)` and `Value(offset)` of their table, so `cmd:image.convolution` with a preset and `cmd:image.convolution_matrix` with that matrix give the same result (AC-PXL-907.2). The transparent-neighbour renormalisation of the reference filter
 (a neighbour of alpha 0 does not count in the divisor) is not applied: Eidovra reads outside and transparent pixels as 0 and applies the zeroing rule, as for the presets (ADR-0468 item 1 stands).
 
 **Limits.** `width` and `height` are in `1..=17` (`limit.convolution_side_max`), the centre is inside the matrix, `weights` has `width · height` entries, and every weight, divisor and bias has an absolute value of at most `limit.convolution_value_max`; a violation is `err:image.invalid_matrix`.
@@ -99,7 +99,7 @@ The sum `s` is at most `289 · 65535 · 255` in absolute value and fits `i64`.
 
 ### 2.3 Where user matrices come from (the per-user matrix library)
 
-A matrix reaches the payload of `cmd:image.convolution_matrix` from the five presets, from the text the user loads through `qry:image.parse_convolution_matrices` (§2.4, so a `convmatr.def` file of an pixel editor user can be used), from the matrix the user types, or from the per-user matrix library below. The owner decided on 2026-12-12 (as recommended) that the named matrices the user keeps persist in a per-user library and that no folder is scanned: the library is
+A matrix reaches the payload of `cmd:image.convolution_matrix` from the five presets, from the text the user loads through `qry:image.parse_convolution_matrices` (§2.4, so a matrix file of the stock text form can be used), from the matrix the user types, or from the per-user matrix library below. The owner decided on 2026-12-12 (as recommended) that the named matrices the user keeps persist in a per-user library and that no folder is scanned: the library is
 data of the user, not of a project, and no file outside the sandbox is read except through the file pick of Load Matrices.
 
 **Stored shape.** The library is the user preference `filters.user_convolution_matrices` (`classic/part-d-preferences.md` §1.15): an ordered list of at most `limit.convolution_library_max` (64) `ConvolutionMatrix` values, saved in the UI preferences file (`contracts.md` §9.2) in the stored encoding of that file with the fields of the type in declaration order (`name` UTF-8 text, `width`, `height`, `centre_x`, `centre_y` as integers, `weights` as an integer list, `divisor` and `bias` as `auto` or the integer, `target` as the letters of §2.4 in the order `r`, `g`, `b`, `a`; the `index` flag is not stored and is false on load). Names are unique in the library (byte equality); the order is the order of first save. The library never reaches a project store, a command envelope of a document or an export. It is reset to empty by `cmd:prefs.reset` with scope All.
@@ -114,27 +114,27 @@ The dialog lists the five presets first, then the library in stored order, then 
 
 ### 2.4 The definition text
 
-`qry:image.parse_convolution_matrices` reads text of the form that the pixel editor's stock uses. Lines starting with `#` (after optional spaces) are comments; the rest is a sequence of entries, each `name width height centre_x centre_y { w0 w1 ... } divisor bias target`, separated by any white space including line breaks. `name` is a token without white space
+`qry:image.parse_convolution_matrices` reads text of the form that the reference stock uses. Lines starting with `#` (after optional spaces) are comments; the rest is a sequence of entries, each `name width height centre_x centre_y { w0 w1 ... } divisor bias target`, separated by any white space including line breaks. `name` is a token without white space
 (it may hold parentheses and punctuation); `width`, `height`, `centre_x`, `centre_y` and the weights are decimal integers (a leading sign allowed); `divisor` is a non-zero integer or `auto`; `bias` is an integer (a leading `+` allowed) or `auto`; `target` is a non-empty string of the letters `r`, `g`, `b`, `a` in any order, each at most once,
 and sets the matrix's `target` (the letter `a` selects alpha; for Grayscale `r`, `g` and `b` select the value channel; `index` is not a letter of the text and stays false). The entries are returned in text order, and a repeated name is returned twice. The limits of §2.2 apply to every entry.
 
 ## 3. Adjustments and filters on Indexed sprites (supersedes ADR-0467)
 
-pixel editor applies its colour adjustments and filters to Indexed sprites (the source of each filter has an indexed path). Eidovra does the same, with these rules. In them, `colour(p)` is `indexed_to_rgba` of the pixel `p` (`raster/colour-modes.md` §8.3), the transparent index having alpha 0, and
+The reference editor applies its colour adjustments and filters to Indexed sprites (the source of each filter has an indexed path). Eidovra does the same, with these rules. In them, `colour(p)` is `indexed_to_rgba` of the pixel `p` (`raster/colour-modes.md` §8.3), the transparent index having alpha 0, and
 `to_index(c, p)` is the result of RAS's Rgba to Indexed rule (`colour-modes.md` §8.7: alpha below 128 gives the transparent index; else an exact RGBA match, lowest index; else the nearest entry by §8.5) with one addition of Eidovra's: when `c` equals `colour(p)` exactly, the result is `p` itself, so a neutral setting is the identity even when
 the palette holds duplicate colours.
 
 ### 3.1 The palette form (REQ-PXL-910)
 
-For brightness and contrast, hue and saturation, and colour curves, on an Indexed sprite that has **no pixel selection** (`mask` is `None`), the command changes the palette and no pixel. This is the pixel editor's rule: its hue and saturation and its brightness and contrast filters leave the pixels alone when no selection is active, because the change has been
+For brightness and contrast, hue and saturation, and colour curves, on an Indexed sprite that has **no pixel selection** (`mask` is `None`), the command changes the palette and no pixel. This is the reference rule: its hue and saturation and its brightness and contrast filters leave the pixels alone when no selection is active, because the change has been
 made to the palette; the colour-curve source shows a pixel path only, and Eidovra gives it the same rule as the other two (a reversible decision, `ledger-WG-6836.md`).
 
 - The entries changed are `entries` when it is `Some` (strictly increasing indices, each below the palette length, else `err:image.index_out_of_range`; an empty or non-increasing list is `err:image.invalid_parameter`), otherwise every entry of the palette.
 - Each changed entry becomes the result of the command's per-pixel rule (`adjustments.md` §4 to §6) applied to the entry's RGBA colour with the selected channels. The palette length and every index of every cel are unchanged. The change is RAS `palette.edit` of each entry (`raster/palette.md` §6.5), which never moves an index.
 - `scope` is not read: no cel is written, so the lock, paintable and derived checks of the decision table do not apply (`image.indexed_palette_mode`). The receipt is a `ScopeReceipt` with `changed_pixels` 0 and `skipped_cels` 0. The change is one history entry that restores the palette on undo.
-- With `entries` the palette form is the way to adjust a range of the palette, as the colour bar's selection does in pixel editor.
+- With `entries` the palette form is the way to adjust a range of the palette, as the colour bar's selection does in the reference editor.
 
-`cmd:image.invert`, convolution, despeckle, outline and replace colour have no palette form (the pixel editor's invert and median filters read the palette and write pixels only).
+`cmd:image.invert`, convolution, despeckle, outline and replace colour have no palette form (the reference invert and median filters read the palette and write pixels only).
 
 ### 3.2 The pixel form (REQ-PXL-911)
 
@@ -147,17 +147,17 @@ When the sprite is Indexed and (the command has no palette form, or `mask` is `S
 ### 3.3 The index channel
 
 `ChannelSet.index` (`adjustments.md` §2) selects the raw palette index as a single channel: the rule is applied to the index as a number in `0..=255`, and the result is clamped to `0..=palette_length − 1` and written as the index (the transparent index is a valid result like any other). When `index` is set, `r`, `g`, `b` and `a` of the set are ignored for that command. This is
-the pixel editor's index-channel target of its filters (a median of indices, a curve on indices, an inversion of indices). On a sprite that is not Indexed `index` has no effect.
+The index-channel target of the reference filters (a median of indices, a curve on indices, an inversion of indices). On a sprite that is not Indexed `index` has no effect.
 For invert the index form is `255 − i` clamped to the palette length; for a curve it is the lookup table at `i`; for a convolution it is the weighted sum of the neighbouring indices, with the position outside reading 0; for despeckle it is the median of the indices of the window, with the position outside reading 0.
 
 ## 4. Quantisation of a palette range (supersedes the whole-palette-only rule of ADR-0478)
 
-`cmd:image.quantize` gains the payload field `replace: Option<Vec<u8>>`, the pixel editor's `useRange` (`convert-replace.md` §4.4). With `replace` `None` nothing changes. With `Some(entries)`:
+`cmd:image.quantize` gains the payload field `replace: Option<Vec<u8>>`, the reference's `useRange` (`convert-replace.md` §4.4). With `replace` `None` nothing changes. With `Some(entries)`:
 
 1. The input is the composite of the sprite as in §4.2 and §4.3 there. The number of colours produced is `k = min(max_colors, entries.len())`; the method (Octree, Rgb5a3 or Default) and its palette order are those of `convert-replace.md` §4.2 and §4.3 with `max_colors = k`, except that no entry is reserved for transparency: pixels of alpha below 128
    are left out of the octree, so `with_alpha` true with `max_colors` 1 is allowed in this form.
-2. The produced colours are written, in palette order, to `entries[0], entries[1], ...`. An entry of `entries` beyond the `k` produced colours keeps its colour. Entries not in `entries` are unchanged. This is the pixel editor's replacement of the selected indices of a copy of the current palette by the quantised colours.
-3. The palette length, the colour mode and every pixel are unchanged. No conversion or remapping happens (`options` is not read): for an Indexed sprite the appearance changes with the palette, as in pixel editor.
+2. The produced colours are written, in palette order, to `entries[0], entries[1], ...`. An entry of `entries` beyond the `k` produced colours keeps its colour. Entries not in `entries` are unchanged. This is the reference's replacement of the selected indices of a copy of the current palette by the quantised colours.
+3. The palette length, the colour mode and every pixel are unchanged. No conversion or remapping happens (`options` is not read): for an Indexed sprite the appearance changes with the palette, as in the reference editor.
 4. The change is one history entry that restores the palette on undo. Errors: an empty or non-increasing list is `err:image.invalid_parameter`; an entry not below the palette length is `err:image.index_out_of_range`; the derived-layer check does not apply (no cel is written).
 
 ## 5. Requirements and criteria
@@ -177,7 +177,7 @@ For invert the index form is `255 − i` clamped to the palette length; for a cu
 - **Result:** `ImageReceipt::Scope(ScopeReceipt)` (`CommandReceipt::Image`).
 - **Errors:** err:image.target_not_found, err:image.layer_locked, err:image.layer_not_paintable, err:image.derived_layer, err:image.invalid_matrix, err:image.invalid_parameter, err:image.work_limit_exceeded
 - **Undo:** Undoable, one entry.
-- **Surfaces:** Edit > FX > Convolution Matrix (F9 in the pixel editor documentation), the dialog's matrix editor and the Load Matrices action (the UI rows are requested from the UI owner); MCP tool `image_convolution_matrix`; CLI `eidovra image convolve-matrix`.
+- **Surfaces:** Edit > FX > Convolution Matrix (F9 in the reference documentation), the dialog's matrix editor and the Load Matrices action (the UI rows are requested from the UI owner); MCP tool `image_convolution_matrix`; CLI `eidovra image convolve-matrix`.
 
 **Decision table.**
 
