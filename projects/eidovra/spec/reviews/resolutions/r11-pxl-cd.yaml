@@ -30,7 +30,7 @@
 - id: DEF-ARCH-R11-281
   documents: [editor/pixel/selection/clipboard.md, editor/pixel/selection/_interfaces.md, architecture/state-model.md, editor/pixel/classic-gaps/transfer-profile.md, editor/pixel/classic/part-d-session.md]
   description: >-
-    The session clipboard has no field in the ARCH session state, though the PXL parity requirements depend on one.
+    The session clipboard has no field in the ARCH session state, though the PXL classic-editing requirements depend on one.
     editor/pixel/selection/clipboard.md (the `ClipboardState` section) says "It is a field of `SessionState` (ARCH)", and
     selection/_interfaces.md names "`SessionState` (field `clipboard: ClipboardState`)" as an ARCH row. architecture/state-model.md
     section 2 lists every SessionState field and has no clipboard field, and it says `SessionState` "is the only place where the

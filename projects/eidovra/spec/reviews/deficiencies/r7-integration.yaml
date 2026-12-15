@@ -1403,7 +1403,7 @@
 - id: DEF-PXL-R7-282
   documents:
   - editor/pixel/tools/symmetry-dynamics.md
-  description: 'DynamicsSettings (section 3.1) has the field ink_alpha, which the text calls the reference editor "Gradient" row. The defaults of section 3.4 and the validation range of section 3.2 refer to a row
+  description: 'DynamicsSettings (section 3.1) has the field ink_alpha, which the text calls the "Gradient" row. The defaults of section 3.4 and the validation range of section 3.2 refer to a row
     named gradient ("gradient: low = 0.0, high = 1.0, min = 1.0, max = 1.0" and "gradient 0.0..=1.0"). No field of that name exists, so the row a default refers to is ambiguous.'
   severity: low
   subsystem: PXL
@@ -1531,7 +1531,7 @@
   - structure/_interfaces.md
   description: 'The CLI option `--export-tileset` has no defined behaviour. classic/part-d.md §3.2 row: "| `--export-tileset` | `--export-tileset` | export tilesets of visible tilemap layers as PNG | referenced
     to part C (tilesets) |". formats/_interfaces.md Consumes lists "PART C (PXL) | tileset export under `--export-tileset`". No file in structure/, tilemaps/ or timeline/ defines a tileset export: tilemaps/tilesets.md
-    §5 and §6 have no export command, and no output file naming, layout, scale or sheet rule is given. The status cell is also not one of the two allowed parity statuses (`specified` or `deliberate-difference`
+    §5 and §6 have no export command, and no output file naming, layout, scale or sheet rule is given. The status cell is also not one of the two allowed classic-editing statuses (`specified` or `deliberate-difference`
     followed by an ADR). The option cannot be implemented from the specification.'
   severity: high
   subsystem: PXL
@@ -1685,7 +1685,7 @@
     sheets/index.md ("Payload: `SheetImportRequest { image: ContentHash, ... }`) with no type block. The UI export dialog and the sheet preview cannot be built from a type that is absent.'
   severity: medium
   subsystem: PXL
-  required_resolution: Define `SheetRenderInput` with its fields in sheets/index.md, or remove it from the Provides row and the parity-matrix type list. Give `SheetImportRequest` a `type:` block with its
+  required_resolution: Define `SheetRenderInput` with its fields in sheets/index.md, or remove it from the Provides row and the classic-editing matrix type list. Give `SheetImportRequest` a `type:` block with its
     fields instead of an inline payload.
   raised_by: final-r7-pxl-cd
   status: resolved
@@ -1848,7 +1848,7 @@
   documents:
   - data-model/serialization.md
   - editor/pixel/structure/types.md
-  description: type:LayerFlags gained movement_locked (the file lock-movement bit) and derived (not a classic-format bit). The canonical encoding of Layer in the Eidovra project encoding must carry both fields
+  description: type:LayerFlags gained movement_locked (the file lock-movement bit) and derived. The canonical encoding of Layer in the Eidovra project encoding must carry both fields
     so that the model round trips (formats/pxl-chunks.md 3, AC-PXL-601.4); serialization.md does not list them.
   severity: medium
   subsystem: DATA
@@ -5147,7 +5147,7 @@
   description: 'The matrix row "New sprite, Ctrl+N (New Sprite)" (pixel-editor.md section 4.1 and section 4.3) maps Ctrl+N to cmd:sprite.create with status specified and no difference. The shortcut table
     says otherwise: shortcuts/index.md row "| `cmd:sprite.create` | - | Global | unbound | no default chord; reached by menu, panel, MCP, CLI |" and the Mod+N chord is bound to cmd:document.create ("| `cmd:document.create`
     | - | Global | `Mod+N` | Eidovra decision (§5.3) |"). The menus disagree too: menus-file-edit-view-image-layer-select.md binds Mod+N to "cmd:ui.modal_open { kind: NewProject }" for ui:menu.file.new_project,
-    and menus-predicates.md binds "`Mod+N` | `Mod+Alt+N` | `cmd:project.new` (File › New project)". An implementer cannot tell which command Ctrl+N runs, and the matrix row is not a faithful parity row
+    and menus-predicates.md binds "`Mod+N` | `Mod+Alt+N` | `cmd:project.new` (File › New project)". An implementer cannot tell which command Ctrl+N runs, and the matrix row is not a faithful classic-editing row
     for it.'
   severity: high
   subsystem: PXL
@@ -5165,7 +5165,7 @@
   raised_by: final-r7-classic
   status: open
   resolution_evidence: 'Matrix side done: traceability/pixel-editor.md section 4.1, row New sprite Ctrl+N, is now specified-with-difference and names the conflicting bindings (shortcuts/index.md line
-    167 cmd:document.create; menus cmd:project.new). The matrix maps the reference editor New Sprite command to cmd:sprite.create. The shortcut table and the menus are other areas: raised as DEF-PXL-R7-980 and
+    167 cmd:document.create; menus cmd:project.new). The matrix maps the New Sprite command to cmd:sprite.create. The shortcut table and the menus are other areas: raised as DEF-PXL-R7-980 and
     DEF-UI-R7-981, so this entry stays open until they agree.'
   resolved_by: fixer-r7-classic
   reviewed_by: ''
@@ -5273,13 +5273,13 @@
   - editor/pixel/classic-gaps/index.md
   - requirements/source-brief.md
   description: The Layer menu section of the matrix (pixel-editor.md section 4.4) has no row for Merge Down, and no requirement, command or identifier in the specification names a layer merge. A search
-    for "merge" across editor/pixel finds only copy merged, merged composite and duplicate merging. The reference editor's Layer menu includes Merge Down, but the baseline (editor/pixel/baseline.md section 2)
-    does not list the Layers page, so this row was not checked against a fetched source. The brief requires full classic-editing feature parity (source-brief sections 1 and 8), and section 23 requires that every
-    classic-editing parity requirement is accounted for. The matrix claim that no feature of the fetched pages lacks a requirement does not cover menu entries outside those pages.
+    for "merge" across editor/pixel finds only copy merged, merged composite and duplicate merging. Merge Down belongs in the Layer menu, but the baseline (editor/pixel/baseline.md section 2)
+    does not list the Layers page, so this row was not checked against a source. The brief requires full classic-editing feature coverage (source-brief sections 1 and 8), and section 23 requires that every
+    classic-editing requirement is accounted for. The matrix claim that no feature of the surveyed pages lacks a requirement does not cover menu entries outside those pages.
   severity: medium
   subsystem: PXL
-  required_resolution: Fetch the reference editor Layers page or Layer menu reference into baseline.md. Then either add a requirement, command and matrix row for layer merge down (with its composite rule, layer-kind
-    limits and undo class), or record the exclusion with a reason and an ADR. Make the same check for every other Layer menu entry of that reference.
+  required_resolution: Record the Layer menu entries in baseline.md. Then either add a requirement, command and matrix row for layer merge down (with its composite rule, layer-kind
+    limits and undo class), or record the exclusion with a reason and an ADR. Make the same check for every other Layer menu entry.
   raised_by: final-r7-classic
   status: resolved
   resolution_evidence: 'Layers page re-fetched 2026-12-08 (baseline.md S17): it does not describe Merge Down, and the layer-menu page answers 404. New editor/pixel/classic-gaps/layer-merge.md defines
@@ -5293,11 +5293,11 @@
   documents:
   - editor/pixel/shortcuts/index.md
   - traceability/pixel-editor.md
-  description: The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to the reference editor New Sprite, is unbound (line 250). An implementer cannot
+  description: The shortcut table binds Mod+N to cmd:document.create (line 167), while cmd:sprite.create, the command the matrix maps to New Sprite, is unbound (line 250). An implementer cannot
     tell which command the New sprite chord runs (see DEF-PXL-R7-660).
   severity: high
   subsystem: PXL
-  required_resolution: Bind Mod+N to cmd:sprite.create in the Global context, the reference editor New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497
+  required_resolution: Bind Mod+N to cmd:sprite.create in the Global context, the New Sprite command of REQ-PXL-497, and remove Mod+N from cmd:document.create, or record in the table and in ADR-0497
     why cmd:document.create keeps it. Then the matrix row for New sprite becomes specified.
   raised_by: fixer-r7-classic
   status: resolved
@@ -5382,7 +5382,7 @@
     entries have not been checked against a fetched source.
   severity: high
   subsystem: PXL
-  required_resolution: 'Fetch the reference editor Layers page into baseline.md, then add a requirement, a command and a matrix row for Merge Down (composite rule, layer-kind limits, undo class) or record an excluded
+  required_resolution: 'Record the Layer menu entries in baseline.md, then add a requirement, a command and a matrix row for Merge Down (composite rule, layer-kind limits, undo class) or record an excluded
     row with a reason and an ADR. Check every other Layer menu entry the same way and close G10 in section 5 of pixel-editor.md. [R8: Not resolved. Merge Down still has no requirement, command or matrix
     row in part A scope; the evidence only fetches the Layers page (S17) and defers Merge Down to DEF-PXL-R8-456 (open, high). Gap G10 is not closed.]'
   raised_by: fixer-r7-classic
@@ -10953,7 +10953,7 @@
   - rendering/raster/blend-modes.md
   - raster/_interfaces.md
   description: raster/_interfaces.md row for VER requests recorded classic outputs for Addition, Subtract and Divide (AC-RAS-035.2), the opacity order (AC-RAS-035.3) and the palette chunk (AC-RAS-025.1
-    extension). blend-modes.md lists those parity items as specified, unverified until VER produces the fixtures. A search of verification/ finds no AC or fixture that produces outputs recorded from the reference editor
+    extension). blend-modes.md lists those classic-editing items as specified, unverified until VER produces the fixtures. A search of verification/ finds no AC or fixture that produces recorded outputs
     for these items; the only classic items are AC-VER-021.16 (read/write round trip) and sample asset files.
   severity: high
   subsystem: VER
@@ -10962,8 +10962,8 @@
   raised_by: final-r7-ver
   status: resolved
   resolution_evidence: 'verification/test-data.md: new REQ-VER-024 with AC-VER-024.1 (Addition, Subtract, Divide, AC-RAS-035.2), AC-VER-024.2 (opacity order, AC-RAS-035.3) and AC-VER-024.3 (palette chunk,
-    AC-RAS-025.1 extension); fixture paths vectors/classic/*, recording procedure with the reference editor''s batch mode, ThirdParty provenance with ThirdPartyAdmission review, tolerance exact; verification/tests.md
-    TEST-VER-070; index.md section 20 REQ table. The recording run itself is outside specification text; until it is committed the RAS parity items stay specified, unverified (stated in REQ-VER-024).'
+    AC-RAS-025.1 extension); fixture paths vectors/classic/*, recording procedure in batch mode, ThirdParty provenance with ThirdPartyAdmission review, tolerance exact; verification/tests.md
+    TEST-VER-070; index.md section 20 REQ table. The recording run itself is outside specification text; until it is committed the RAS classic-editing items stay specified, unverified (stated in REQ-VER-024).'
   resolved_by: fixer-r7-ver
   reviewed_by: verify-r7-ver
 - id: DEF-VER-R7-526

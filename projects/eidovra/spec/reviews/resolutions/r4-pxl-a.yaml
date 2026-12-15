@@ -8,8 +8,8 @@
   reviewed_by: ""
 - id: DEF-PXL-R3-867
   status: open
-  confirm_note: "Reopened. Part A's parity row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner."
-  resolution_evidence: "editor/pixel/classic/part-a.md section 2: new row 'Tiled Mode' (the reference editor source S2, REQ-PXL-053, cmd/qry none, status deliberate-difference ADR-0489); the Preview Window row is added with source S2 in place of 'silent'. New REQ-PXL-053 and AC-PXL-053.1 in classic/part-a.md section 4. New decisions/ADR-0489.md (accepted): Tiled Mode is UI viewport state, no part-A command carries a tiled setting, drawing into repeated copies is not offered. editor/pixel/baseline.md section 2 row S2 lists Preview Window, Tiled Mode and Symmetry by name. The display of repeated copies belongs to UI and is raised as DEF-UI-R4-450. ADR-0489 is listed in decisions/README.md under DEF-PXL-R4-451."
+  confirm_note: "Reopened. Part A's classic-editing row, REQ-PXL-053, AC-PXL-053.1, ADR-0489 and baseline S2 are in place. traceability/pixel-editor.md (row G8, line 254) and traceability/pixel-editor-tools.md (line 40) still record Tiled Mode as an unmapped gap with no requirement or command, which contradicts the part A matrix. Update both aggregate matrices to cite REQ-PXL-053 and ADR-0489, or raise that for their owner."
+  resolution_evidence: "editor/pixel/classic/part-a.md section 2: new row 'Tiled Mode' (source S2, REQ-PXL-053, cmd/qry none, status deliberate-difference ADR-0489); the Preview Window row is added with source S2 in place of 'silent'. New REQ-PXL-053 and AC-PXL-053.1 in classic/part-a.md section 4. New decisions/ADR-0489.md (accepted): Tiled Mode is UI viewport state, no part-A command carries a tiled setting, drawing into repeated copies is not offered. editor/pixel/baseline.md section 2 row S2 lists Preview Window, Tiled Mode and Symmetry by name. The display of repeated copies belongs to UI and is raised as DEF-UI-R4-450. ADR-0489 is listed in decisions/README.md under DEF-PXL-R4-451."
   resolved_by: conv-r4-pxl-a
   reviewed_by: ""
 - id: DEF-PXL-R2-434
@@ -20,7 +20,7 @@
 - id: DEF-PXL-R3-341
   status: open
   confirm_note: "Reopened. The part A table now matches the disk and the citations of parts B to D, and keeping ADR-0481 and ADR-0482 with part D is supported by classic/part-d.md. But structure/_interfaces.md (part C) still assigns ADR-0481 and ADR-0482 to part A (its line 17 and line 87), so the statement that the table matches structure/_interfaces.md is false and ADR-0481 is claimed by two parts. Correct structure/_interfaces.md through a part C deficiency, then re-check."
-  resolution_evidence: "editor/pixel/_interfaces.md partition table restated as one table: part C 0457-0466 and 0488 (matches structure/_interfaces.md); part B 0467-0470, 0473-0480 and 0486-0487; part A 0450-0456, 0471-0472 and 0489; part D 0481-0485 and 0490-0499. The reviewer's allocation of 0481 to part A is not adopted: decisions/ADR-0481.md (the Steam in-game flag) is cited only by part D's parity and formats files and by part B selection files that DEF-PXL-R3-301 raises, and no part A file cites it. No number in 0450-0499 is free after this round. Checked by specval --check --area PXL: 0 errors."
+  resolution_evidence: "editor/pixel/_interfaces.md partition table restated as one table: part C 0457-0466 and 0488 (matches structure/_interfaces.md); part B 0467-0470, 0473-0480 and 0486-0487; part A 0450-0456, 0471-0472 and 0489; part D 0481-0485 and 0490-0499. The reviewer's allocation of 0481 to part A is not adopted: decisions/ADR-0481.md (the Steam in-game flag) is cited only by part D's classic-editing and formats files and by part B selection files that DEF-PXL-R3-301 raises, and no part A file cites it. No number in 0450-0499 is free after this round. Checked by specval --check --area PXL: 0 errors."
   resolved_by: conv-r4-pxl-a
   reviewed_by: ""
 - id: DEF-PXL-R2-439
@@ -70,7 +70,7 @@
   reviewed_by: ""
 - id: DEF-UI-R4-450
   documents: [frontend/viewport/overlays-inspection.md, frontend/viewport/state.md]
-  description: "Tiled Mode (REQ-PXL-053, ADR-0489) is UI viewport state: the viewport shows repeated copies of the canvas when it is on. No frontend viewport file names Tiled Mode, its axes, or its display rule, so the UI side of the parity row is missing and the matrix row has no implementing owner."
+  description: "Tiled Mode (REQ-PXL-053, ADR-0489) is UI viewport state: the viewport shows repeated copies of the canvas when it is on. No frontend viewport file names Tiled Mode, its axes, or its display rule, so the UI side of the classic-editing row is missing and the matrix row has no implementing owner."
   severity: medium
   subsystem: UI
   required_resolution: "Add a viewport requirement and its state (a Tiled Mode setting of the viewport: none, X, Y or both, with a visible copy count) to frontend/viewport/state.md and the display rule to frontend/viewport/overlays-inspection.md. State that the repeated copies are drawn only and never change a pixel, a command payload or a document hash (ADR-0489), and cite REQ-PXL-053. Then re-run python tools/specval.py --check."

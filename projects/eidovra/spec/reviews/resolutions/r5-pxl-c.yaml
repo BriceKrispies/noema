@@ -37,7 +37,7 @@
   reviewed_by: confirm-r5-pxl-c
 - id: DEF-PXL-R5-450
   documents: [traceability/pixel-editor.md, editor/pixel/classic/part-c.md]
-  description: traceability/pixel-editor.md section 4.3 still has two rows for the canvas size feature (REQ-PXL-252 with cmd:image.canvas_size, and REQ-PXL-496 with cmd:sprite.resize_canvas) and says they conflict (DEF-PXL-R3-912). Part C's parity row now names cmd:image.canvas_size and REQ-PXL-252 as the command with cmd:sprite.resize_canvas and REQ-PXL-496 as the delegated step.
+  description: traceability/pixel-editor.md section 4.3 still has two rows for the canvas size feature (REQ-PXL-252 with cmd:image.canvas_size, and REQ-PXL-496 with cmd:sprite.resize_canvas) and says they conflict (DEF-PXL-R3-912). Part C's classic-editing row now names cmd:image.canvas_size and REQ-PXL-252 as the command with cmd:sprite.resize_canvas and REQ-PXL-496 as the delegated step.
   severity: medium
   subsystem: PXL
   required_resolution: Merge the two canvas size rows of section 4.3 into one row naming cmd:image.canvas_size and REQ-PXL-252, with cmd:sprite.resize_canvas and REQ-PXL-496 as the delegated step, Undo class Edit named Canvas Size, and remove the conflict note.
