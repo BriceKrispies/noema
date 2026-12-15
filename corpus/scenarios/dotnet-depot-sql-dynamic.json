@@ -1,0 +1,23 @@
+{
+  "slug": "dotnet-depot-sql-dynamic",
+  "title": "Deliberately dynamic SQL is an unknown, not a guess",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Data/Sql/PartsLedger.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/CounterRepository.cs",
+    "dotnet-depot/Quarry.Depot.Web/Areas/Admin/Controllers/StockController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CountersController.cs"
+  ],
+  "category": "bad-practice",
+  "runtimeOnly": false,
+  "intentionalBadPractice": true,
+  "whyHard": "A column or table name concatenated from a request value cannot be folded; the statement must be reported as dynamic with the part that is known, and the injection path from the route parameter to the text is the finding.",
+  "expected": [
+    "PartsLedger.ListSorted: SqlCommand constructor text \"SELECT PartNumber FROM parts ORDER BY \" + sortColumn; sortColumn is a parameter, so the statement is dynamic. The known prefix reads parts; confidence is low.",
+    "The guard in ListSorted only logs a warning for an unknown column; the command still runs with it.",
+    "StockController.Sorted passes the route value {column} of GET admin/stock/sorted/{column} straight to ListSorted.",
+    "Legacy LoanSql.Touch: string.Format(\"UPDATE {0} SET Touched = GETUTCDATE() WHERE Id = @id\", table): the written table is unknown. CountersController.Put passes the request body to it."
+  ]
+}

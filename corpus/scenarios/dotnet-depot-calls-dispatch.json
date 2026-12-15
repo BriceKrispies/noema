@@ -1,0 +1,29 @@
+{
+  "slug": "dotnet-depot-calls-dispatch",
+  "title": "Interface dispatch, generic instantiation and library calls",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Data/Repositories.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/PartsCatalog.cs",
+    "dotnet-depot/Quarry.Depot.Web/Mediator/OpenWorkOrder.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Services/WorkerServices.cs",
+    "dotnet-depot/Quarry.Depot.Worker/Consumers/RepairConsumers.cs",
+    "dotnet-depot/Quarry.Depot.Web/Services/Clock.cs",
+    "dotnet-depot/Quarry.Depot.Data/Sql/StockReports.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Most calls go through interfaces bound only by DI: the call site names IRepository<WorkOrder>.AddAsync, and only generic-instantiation narrowing says the target is EfRepository<WorkOrder>.AddAsync, while INotifier.NotifyAsync has two candidate implementations.",
+  "expected": [
+    "OpenWorkOrderHandler.Handle calls IRepository<Asset>.FindAsync and IRepository<WorkOrder>.AddAsync; each resolves to the single implementation EfRepository<T> with T = Asset and T = WorkOrder.",
+    "OpenWorkOrderHandler.Handle reads the property IClock.UtcNow, a call whose only implementation is SystemClock.UtcNow.",
+    "OpenWorkOrderHandler.Handle creates WorkOrder (object creation) and KeyNotFoundException.",
+    "RepairRequestedConsumer.Consume sends ScheduleRepair through ISender; ScheduleRepairHandler.Handle calls IRepairScheduler.AssignBay, whose only implementation is RepairScheduler.AssignBay.",
+    "RepairEscalatedConsumer.Consume calls INotifier.NotifyAsync; candidates are LogNotifier.NotifyAsync and PagerNotifier.NotifyAsync.",
+    "PartsCatalog.Shortages calls StockReports.BelowReorderLevel, which calls the library member Dapper.SqlMapper.Query<PartLevel>: kept as a lib: target, not expanded.",
+    "EfRepository<T>.AddAsync calls DbContext.Set<T>, DbSet<T>.Add and DbContext.SaveChangesAsync, all library targets."
+  ]
+}

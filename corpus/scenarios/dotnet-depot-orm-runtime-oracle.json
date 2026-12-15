@@ -1,0 +1,25 @@
+{
+  "slug": "dotnet-depot-orm-runtime-oracle",
+  "title": "The EF Core model as built at run time",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/expected/depot-context.create.sql",
+    "dotnet-depot/Quarry.Depot.Data/DepotContext.cs",
+    "dotnet-depot/Quarry.Depot.Data/Model/WorkOrder.cs"
+  ],
+  "category": "runtime-resolution",
+  "runtimeOnly": true,
+  "intentionalBadPractice": false,
+  "whyHard": "Some mapping facts exist only after EF builds its model: the implicit join table's name and column names, the TPT foreign keys and the default column types; the committed CREATE script is the oracle that rules reading source must agree with.",
+  "expected": [
+    "expected/depot-context.create.sql is DbContext.Database.GenerateCreateScript() of DepotContext built against EF Core 10.0.0 with the SQL Server provider.",
+    "The implicit join of WorkOrder.Parts is table PartWorkOrder with columns PartsId and WorkOrdersId (composite primary key).",
+    "technician_certifications has columns CertificationsId and TechniciansId.",
+    "powered_tools and hand_tools each have primary key Id that is also a foreign key to assets(Id).",
+    "assets.Name is nvarchar(120) (HasMaxLength); work_orders.Fault is nvarchar(400) ([MaxLength]); parts.PartNumber is nvarchar(450) because of the unique index.",
+    "work_orders.TechnicianId is nullable with no cascade; work_orders.AssetId cascades on delete.",
+    "parts_audit, cached_quotes and the stored procedures are not part of the EF model: they appear only in ADO.NET and Dapper SQL."
+  ]
+}

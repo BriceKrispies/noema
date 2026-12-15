@@ -1,0 +1,15 @@
+diff --git a/Quarry.Depot.Data/Sql/StockReports.cs b/Quarry.Depot.Data/Sql/StockReports.cs
+index dc54cad..fc1cabf 100644
+--- a/Quarry.Depot.Data/Sql/StockReports.cs
++++ b/Quarry.Depot.Data/Sql/StockReports.cs
+@@ -19,7 +19,9 @@ public class StockReports
+     {
+         using var conn = _open();
+         return conn.Query<PartLevel>(
+-            "SELECT PartNumber, OnHand, ReorderLevel FROM parts WHERE OnHand < ReorderLevel ORDER BY PartNumber").ToList();
++            "SELECT p.PartNumber, p.OnHand, p.ReorderLevel FROM parts p "
++            + "WHERE p.OnHand < p.ReorderLevel AND EXISTS (SELECT 1 FROM PartWorkOrder pw WHERE pw.PartsId = p.Id) "
++            + "ORDER BY p.PartNumber").ToList();
+     }
+ 
+     public async Task<IReadOnlyList<OverdueOrder>> OverdueAsync(int days)

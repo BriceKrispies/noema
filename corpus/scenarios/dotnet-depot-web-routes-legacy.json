@@ -1,0 +1,29 @@
+{
+  "slug": "dotnet-depot-web-routes-legacy",
+  "title": "Web API 2 and MVC 5 routes, an area registration, a global filter",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Legacy/App_Start/RouteConfig.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/LoansController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CountersController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/ReportsAreaRegistration.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/Controllers/SummaryController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Filters/CounterAuditAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Global.asax.cs"
+  ],
+  "category": "third-party",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Classic ASP.NET keeps two route systems side by side: Web API attribute routes with RoutePrefix, a conventional Web API table where the HTTP verb comes from the method name, MVC MapRoute tables, and areas registered by a reflection scan.",
+  "expected": [
+    "LoansController (RoutePrefix api/v1/loans): GET api/v1/loans -> Open; GET api/v1/loans/{id:int} -> Get (route name GetLoan); POST api/v1/loans -> CheckOut; POST api/v1/loans/{id:int}/return -> Return; POST api/v1/maintenance/close-overdue/{days:int} -> CloseOverdue (~ override).",
+    "CountersController via DefaultApi api/{controller}/{id}: GET api/counters -> Get(); GET api/counters/{id} -> Get(int); PUT api/counters/{id} -> Put; PATCH api/counters?code= -> Skilled (AcceptVerbs, the name does not start with a verb).",
+    "MVC 5 routes: CatalogByBay bay/{bay} -> Catalog.Bay; Default {controller}/{action}/{id} with defaults Catalog/Index: Catalog/Index, Catalog/Bay, Catalog/Restock (POST, ValidateAntiForgeryToken).",
+    "Area Reports (ReportsAreaRegistration.RegisterArea): reports/{controller}/{action}/{id} with defaults Summary/Index -> SummaryController.Index.",
+    "CounterAuditAttribute is a global Web API filter (config.Filters.Add): it runs for LoansController and CountersController actions, not for MVC controllers.",
+    "CheckOutRequest's Range attributes are checked by Web API model binding; CheckOut tests ModelState.IsValid."
+  ]
+}

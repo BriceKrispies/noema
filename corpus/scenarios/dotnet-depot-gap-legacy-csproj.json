@@ -1,0 +1,20 @@
+{
+  "slug": "dotnet-depot-gap-legacy-csproj",
+  "title": "No non-SDK web application project: recorded gap",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+    "dotnet-depot/Quarry.Depot.Legacy/Global.asax"
+  ],
+  "category": "build",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Classic ASP.NET normally ships as a non-SDK web application .csproj with packages.config and HintPaths into a packages/ folder; that shape needs nuget.exe packages.config restore and the Visual Studio WebApplication targets, neither of which is in the pinned SDK tree, so the corpus carries the same code in an SDK-style net48 project instead.",
+  "expected": [
+    "Quarry.Depot.Legacy is SDK-style (<Project Sdk=\"Microsoft.NET.Sdk\">) with PackageReference items; it has no packages.config and no HintPath.",
+    "Global.asax names Quarry.Depot.Legacy.CounterApplication as the application class; it is a None item, not compiled.",
+    "A loader test for legacy project files and packages.config HintPaths still needs a separate fixture outside this solution."
+  ]
+}

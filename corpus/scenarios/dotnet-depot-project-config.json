@@ -1,0 +1,37 @@
+{
+  "slug": "dotnet-depot-project-config",
+  "title": "Package versions, shared props and configuration keys joined to their readers",
+  "languages": [
+    "csharp"
+  ],
+  "files": [
+    "dotnet-depot/Directory.Build.props",
+    "dotnet-depot/Quarry.Depot.Legacy/Quarry.Depot.Legacy.csproj",
+    "dotnet-depot/Quarry.Depot.Web/Quarry.Depot.Web.csproj",
+    "dotnet-depot/Quarry.Depot.Worker/Quarry.Depot.Worker.csproj",
+    "dotnet-depot/Quarry.Depot.Web/appsettings.json",
+    "dotnet-depot/Quarry.Depot.Worker/App.config",
+    "dotnet-depot/Quarry.Depot.Legacy/Web.config",
+    "dotnet-depot/Quarry.Depot.Web/Program.cs",
+    "dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs",
+    "dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs",
+    "dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/Controllers/SummaryController.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/App_Start/ContainerConfig.cs",
+    "dotnet-depot/Quarry.Depot.Legacy/Data/LegacyDepotContext.cs"
+  ],
+  "category": "config-driven",
+  "runtimeOnly": false,
+  "intentionalBadPractice": false,
+  "whyHard": "Configuration lives in three formats (JSON sections joined by colons, appSettings add elements, connectionStrings), is read through several APIs including an indexer with a run-time key, and some keys are never read; the join from key to reader is by string value only.",
+  "expected": [
+    "Directory.Build.props sets DepotProductVersion 2.3.0 (Version), LangVersion latest, Nullable and ImplicitUsings enable for every project; Quarry.Depot.Legacy overrides Nullable and ImplicitUsings to disable and LangVersion to 7.3.",
+    "Package references with versions per project are as in each csproj (e.g. Web: MassTransit 8.4.0, MediatR 12.4.1, Serilog 4.2.0, Serilog.Extensions.Logging 9.0.0, Serilog.Sinks.Console 6.0.0); the full closure is feed-packages.txt.",
+    "appsettings.json keys and readers: ConnectionStrings:Depot (Program.cs GetConnectionString), Depot:ReorderThreshold (Program.cs GetValue<int>), Depot:Currency (QuoteFormatter registration lambda), Depot:QuoteCachePath (QuoteCache registration lambda), Depot:ApiKey (RequireDepotKeyAttribute), Depot:Plugins:ReportFormatter (ReportPluginLoader.Render).",
+    "appsettings.json Depot:LegacyBanner is never read. Logging:LogLevel:Default is read by the host, not by project code.",
+    "App.config appSettings and readers: Depot.SupplierUrl (WorkerSettings.Load and DepotDispatcher through the WorkerSettings indexer), Depot.ReorderQueue, Depot.CountBins (WorkerSettings.Load), Depot.EscalationPager (WorkerSettings.Load through AppSettings.Get); connection string DepotDb (WorkerSettings.Load). Depot.Unused is never read.",
+    "Web.config appSettings and readers: Counter:PageSize and Counter:ShowRetired (CatalogController.Index), Counter:ReportsEnabled (SummaryController.Index). Counter:Obsolete is never read.",
+    "Web.config connection string LegacyDepot is read by LegacyDepotContext's base(\"name=LegacyDepot\") and by ContainerConfig through ConfigurationManager.ConnectionStrings."
+  ]
+}
