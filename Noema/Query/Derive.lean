@@ -25,7 +25,8 @@ the derived rows of an earlier run). A file's header names what it commits:
   `node` and the site last; an undeclared one is refused by name (`derive.head_undeclared`). Its rows are typed rows
   (`q.DRows`, `Noema.Query.Derived`), checked against the declaration (`derive.column_type`, `derive.column_not_node`)
   and read by later programs under the relation's name. A `% lower:` line maps each row to an edge of the fact
-  vocabulary at the row's site, so `callers`, `effects` and `users` answer from it:
+  vocabulary at the row's site, so `callers`, `effects` and `users` answer from it; inside the run those edges are the
+  reserved relation `lowered(Rel, Src, Dst, Site)` (NM-25), which rules may read:
 
 ```
 % exports: route
@@ -199,6 +200,47 @@ def load (fs : List RuleFile) : Except String (List Loaded) := do
 /-- The program of every file, in file order. -/
 def program (ls : List Loaded) : Datalog.Program := { rules := ls.flatMap (·.rules) }
 
+/-! ## The lowered edges inside the run (NM-25)
+
+`lowered(Rel, Src, Dst, Site)` holds the edge each row of a declared head lowers to (`% lower:`), so a rule can read
+every derived edge of the vocabulary whichever file declared it (reachability reads them as sinks). It is computed in two
+passes: the rules that do not read it to their fixpoint, the lowerings of their rows, then the rules that read it over
+those edges and the first pass's relations. A lowered head that reads `lowered` itself would make the edges depend on
+themselves and is refused. -/
+
+def loweredRel : String := "lowered"
+
+/-- The edge a declared head's row lowers to, as a `lowered` row: relation, source, destination, site. -/
+def lowerTuple (lw : Lowering) (t : Tuple) : Option Tuple :=
+  if t.length == lw.vars.length then
+    let cols := t.map fun | .str x => x | .nat n => toString n
+    let sub := lw.vars.zip cols
+    some [.str lw.edge, .str (fillTemplate sub lw.src), .str (fillTemplate sub lw.dst), .str (cols.getLastD "")]
+  else none
+
+/-- The heads that read `lowered`, directly or through other heads. -/
+def lateHeads (rules : List Rule) : List String :=
+  let direct := (rules.filter fun r => (namedPreds [r]).contains loweredRel).map (·.head.pred)
+  let g := depGraph rules
+  (rules.map (·.head.pred)).eraseDups.filter fun h => direct.contains h || (reachable g h).any direct.contains
+
+/-- Evaluate the program with `lowered` as a base relation (`base` must not hold it). -/
+def evaluateLowered (ls : List Loaded) (base : List (String × Rel)) : Except String Db := do
+  let prog := program ls
+  let late := lateHeads prog.rules
+  let lws := lowerings ls
+  if let some lw := lws.find? (late.contains ·.rel) then
+    throw s!"derive.lowered_cycle: {lw.rel} is lowered and reads {loweredRel}"
+  let base := base.filter (·.1 != loweredRel)
+  if late.isEmpty then return ← evaluate (base ++ [(loweredRel, #[])]) prog
+  let early := prog.rules.filter (!late.contains ·.head.pred)
+  let d1 ← evaluate (base ++ [(loweredRel, #[])]) { prog with rules := early }
+  let edges := lws.foldl (fun acc lw => (d1.rel lw.rel).foldl (fun acc t =>
+    match lowerTuple lw t with | some x => acc.push x | none => acc) acc) #[]
+  -- the second pass runs only the rules that read the edges, over the first pass's relations
+  let done := (early.map (·.head.pred)).eraseDups.map fun h => (h, d1.rel h)
+  evaluate (base ++ [(loweredRel, edges)] ++ done) { prog with rules := prog.rules.filter (late.contains ·.head.pred) }
+
 /-- What a run gives. -/
 structure Result where
   rows : List DFact
@@ -342,7 +384,7 @@ def run (fs : List RuleFile) (base : List Rule → List (String × Rel))
     Except String Result := do
   let ls ← load fs
   let prog := program ls
-  let d ← evaluate (base prog.rules) prog
+  let d ← evaluateLowered ls (base prog.rules)
   let (raws, fired, zero) := collect ls d grammars
   let rs := rulesetId fs
   let (rows, wide, refused, digest) := finish raws siteOf siteId rs (declared ls) (lowerings ls)
@@ -436,6 +478,22 @@ private def loadErr (fs : List RuleFile) (code : String) : Bool :=
   "derive.schema_conflict"
 #guard loadErr [⟨"a.dl", "% exports: p\n% schema: p(A: str, S: node)\n% lower: p(A, S) -> serves A x\np(1, 2)."⟩] "derive.lower: a.dl:3"
 #guard loadErr [⟨"a.dl", "% exports: p\n% lower: p(A, S) -> calls A x\np(1, 2)."⟩] "derive.lower_undeclared"
+-- a rule reads the lowered edges of every file's declared heads, at their sites
+private def sinkFile : RuleFile := ⟨"common/sinks.dl", "% exports: sink_of
+sink_of(F, D, S) :- lowered(\"provides\", F, D, S).
+"⟩
+#guard (runWide [wideFile, sinkFile]).toOption.map (fun r => r.rows.filter (·.fact.rel == "sink_of") |>.map (·.line)) ==
+  some ["derived\tsink_of\tts:f\thttp:GET /api/x\trule:common/sinks.dl:2@" ++ sinkFile.objId ++ "\ta.ts:1"]
+-- without a reader, nothing changes
+#guard (runWide [wideFile]).toOption.map (·.digest) == (runWide [wideFile, ⟨"x.dl", "q(1)."⟩]).toOption.map (·.digest)
+-- a lowered head may not read the lowered edges
+#guard (match runWide [⟨"common/loop.dl", "% exports: endpoint
+% schema: endpoint(Fn: str, Verb: str, Path: str, Depth: nat, Site: node)
+% lower: endpoint(F, V, P, D, S) -> provides F http:V P
+endpoint(F, \"GET\", P, 1, S) :- lowered(\"provides\", F, P, S).
+"⟩] with | .error e => e.startsWith "derive.lowered_cycle: endpoint" | .ok _ => false)
+-- `lowered` is the run's own: a rule may not define it
+#guard (match runWide [⟨"x.dl", "lowered(\"a\", \"b\", \"c\", \"d\")."⟩] with | .error e => e.startsWith "datalog.reserved" | .ok _ => false)
 -- `fold_member` may be added to by several files
 #guard (load [⟨"a.dl", "fold_member(\"m\", \"concat\")."⟩, ⟨"b.dl", "fold_member(\"n\", \"join\")."⟩]).toOption.isSome
 -- a role named by `% roles:` may be filled by several files, and is never exported

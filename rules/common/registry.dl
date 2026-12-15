@@ -5,7 +5,7 @@
 % schema: dispatches_to(Reg: str, Contract: str, Key: str, Impl: str, Order: nat, Site: node)
 % schema: hop(From: str, To: str, Kind: str, Site: node)
 % roles: keyed_contract, keyless_contract, registers_role, chain_role, scan_role, filter_role, config_role
-% roles: implies_role, callback_role, dispatch_role, also_dispatch, asm_role, receiver_of, compare_op
+% roles: implies_role, callback_role, dispatch_role, also_dispatch, asm_role, unit_file, receiver_of, compare_op
 % roles: spec_type, dpoint, matched, handler_member, wrapper_role, name_filter_role, type_name_member, member_receiver
 % languages: csharp
 % task: NM-35
@@ -47,6 +47,7 @@
 %   callback_role(Member, Spec, MemberPrefix): a call of Member runs the member matching MemberPrefix that the type
 %     Spec gives implements or overrides (a module's load hook): it is a hop and it orders registrations.
 %   asm_role(Member, From): a read or call of Member is an assembly: "caller" or "targ:N".
+%   unit_file(Ext): a file with this extension (a project file) makes its folder one build unit.
 % Dispatch roles:
 %   dispatch_role(Member, KeyFrom, Contract, Fanout, Match): a call of Member runs the registrations of Contract for
 %     the key KeyFrom gives ("rtype:N", "targ:N", "none"). Fanout "one" (the last registered) or "all" (in
@@ -57,7 +58,7 @@
 %
 % Registries and order. A registry is the root member every registration runs from: the member with no caller
 % reached by walking calls (and callbacks) up from the registration. A registry serves the dispatch sites of its own
-% assembly (the exporter's `assembly` declaration of each file). Registrations of one registry are ordered as they run: at the deepest member both pass through, by the
+% build unit: the files under the folder of a project file (unit_file(Ext) names its extension), the deepest one. Registrations of one registry are ordered as they run: at the deepest member both pass through, by the
 % end of the call they run under (an inner call ends first); inside one configuration call by phase, then position;
 % from one scan, closed before open, then by type declaration.
 
@@ -101,15 +102,20 @@ sub_def(D, D) :- type_kind(D, _).
 sub_def(B, B) :- sup(_, B).
 sub_def(D, B) :- sup(D, B1), sub_def(B1, B).
 
-% ---- assemblies ----
-file_unit(F, U) :- decl(U, "assembly", _, _, N), node(N, _, F, _, _).
+% ---- build units: the files under a project file's folder (the deepest one) ----
+seg(1). seg(2). seg(3). seg(4). seg(5). seg(6). seg(7). seg(8). seg(9). seg(10). seg(11). seg(12).
+proj_len(U, N) :- unit_file(Ext), file(U), ends_with(U, Ext), N = min K : (seg(K), segments(U, K, U)).
+proj_dir(U, D, M) :- proj_len(U, N), M = N - 1, M > 0, segments(U, M, D).
+file_unit_n(F, U, M) :- proj_dir(U, D, M), file(F), F != U, segments(F, M, D).
+file_depth(F, M) :- file_unit_n(F, _, _), M = max N : file_unit_n(F, _, N).
+file_unit(F, U) :- file_depth(F, N), file_unit_n(F, U, N).
 site_unit(S, U) :- node(S, _, F, _, _), file_unit(F, U).
-sym_unit(D, U) :- decl(D, _, _, _, N), site_unit(N, U), D != U.
+sym_unit(D, U) :- decl(D, _, _, _, N), site_unit(N, U).
 
 % ---- registration calls ----
 reg_call(S, Caller, C, Kf, If, Mult, Ph) :- registers_role(M, C, Kf, If, Mult, Ph), call(S, Caller, M, _).
 
-impl_of(S, I) :- reg_call(S, _, _, _, If, _, _), spec_type(S, If, T), type_ref(T, I).
+reg_impl(S, I) :- reg_call(S, _, _, _, If, _, _), spec_type(S, If, T), type_ref(T, I).
 
 % the service of a registration with no fixed contract: its contract and key
 svc_key(C, T, "open") :- keyed_contract(C, A, _), type_ref_arg(T, A, X), open_ref(X).
@@ -122,19 +128,19 @@ svc_ref(S, T) :- reg_call(S, _, "", Kf, _, _, _), Kf != "chain", spec_type(S, Kf
 svc_ref(S, T) :- reg_call(S, _, "", "chain", _, _, _), chain_up(S, X), chain_role(M, "service", Sp), call(X, _, M, _),
   spec_type(X, Sp, T).
 svc_ref(S, T) :- reg_call(S, _, "", "chain", _, _, _), chain_up(S, X), chain_role(M, "service", "interfaces"),
-  call(X, _, M, _), impl_of(S, I), implements(I, T).
+  call(X, _, M, _), reg_impl(S, I), implements(I, T).
 svc(S, C, K) :- svc_ref(S, T), type_ref(T, C), svc_key(C, T, K).
 svc(S, I, "") :- reg_call(S, _, "", "chain", _, _, _), chain_up(S, X), chain_role(M, "service", "self"), call(X, _, M, _),
-  impl_of(S, I).
+  reg_impl(S, I).
 has_service_call(S) :- chain_up(S, X), chain_role(M, "service", _), call(X, _, M, _).
-svc(S, I, "") :- reg_call(S, _, "", "chain", _, _, _), !has_service_call(S), impl_of(S, I).
+svc(S, I, "") :- reg_call(S, _, "", "chain", _, _, _), !has_service_call(S), reg_impl(S, I).
 
 fixed_key(S, "open") :- reg_call(S, _, C, "open", _, _, _), C != "".
 fixed_key(S, "") :- reg_call(S, _, C, "none", _, _, _), C != "".
 fixed_key(S, T) :- reg_call(S, _, C, Kf, _, _, _), C != "", spec_type(S, Kf, T).
 
-head_entry(S, C, K, I, Mult, Ph) :- reg_call(S, _, "", _, _, Mult, Ph), svc(S, C, K), impl_of(S, I).
-head_entry(S, C, K, I, Mult, Ph) :- reg_call(S, _, C, _, _, Mult, Ph), C != "", fixed_key(S, K), impl_of(S, I).
+head_entry(S, C, K, I, Mult, Ph) :- reg_call(S, _, "", _, _, Mult, Ph), svc(S, C, K), reg_impl(S, I).
+head_entry(S, C, K, I, Mult, Ph) :- reg_call(S, _, C, _, _, Mult, Ph), C != "", fixed_key(S, K), reg_impl(S, I).
 
 % calls chained on a registration's result (`Register...().As<I>().SingleInstance()`)
 reg_head(S) :- reg_call(S, _, _, _, _, _, _).
@@ -216,10 +222,10 @@ implied_key(C, "open") :- is_keyed(C).
 implied_key(C, "") :- implies_role(_, _, C, _, _, _), !is_keyed(C).
 
 % ---- every registration: site, contract, key, implementation, phase, multiplicity, sub-order ----
-entry(S, C, K, I, Ph, Mult, 0) :- head_entry(S, C, K, I, Mult, Ph).
-entry(S, C, K, I, Ph, Mult, B) :- scan_entry(S, SC, C, K, I, B), scan_call(S, _, SC, _, _, Mult, Ph, _).
-entry(Cf, C, K, I, Ph, Mult, 0) :- implied(Cf, C, I, Mult, Ph), implied_key(C, K).
-entry_site(S) :- entry(S, _, _, _, _, _, _).
+reg_entry(S, C, K, I, Ph, Mult, 0) :- head_entry(S, C, K, I, Mult, Ph).
+reg_entry(S, C, K, I, Ph, Mult, B) :- scan_entry(S, SC, C, K, I, B), scan_call(S, _, SC, _, _, Mult, Ph, _).
+reg_entry(Cf, C, K, I, Ph, Mult, 0) :- implied(Cf, C, I, Mult, Ph), implied_key(C, K).
+entry_site(S) :- reg_entry(S, _, _, _, _, _, _).
 entry_cfg(S, Cf) :- entry_site(S), cfg_of(S, Cf).
 entry_cfg(Cf, Cf) :- implied(Cf, _, _, _, _).
 
@@ -234,7 +240,7 @@ called(M) :- runs(_, M, _).
 exec_at(S, M, S) :- entry_site(S), call(S, M, _, _).
 exec_at(S, M2, A) :- exec_at(S, M, _), runs(M2, M, A).
 root(S, R) :- exec_at(S, R, _), !called(R).
-ent(R, C, S, K, I, Ph, B) :- entry(S, C, K, I, Ph, _, B), root(S, R).
+ent(R, C, S, K, I, Ph, B) :- reg_entry(S, C, K, I, Ph, _, B), root(S, R).
 ends(A, E) :- node(A, _, _, _, E).
 same_cfg(S1, S2) :- entry_cfg(S1, Cf), entry_cfg(S2, Cf).
 type_pos(I, F, St) :- decl(I, "type", _, _, D), node(D, _, F, St, _).
@@ -255,9 +261,9 @@ unknown_order_ambiguous(I1, I2, S1) :- before(R, C, S1, K1, I1, P1, B1, S2, K2, 
   before(R, C, S2, K2, I2, P2, B2, S1, K1, I1, P1, B1).
 
 % multiplicity: a try registration after an equal one does nothing
-dropped(R, C, S, K, I, P, B) :- ent(R, C, S, K, I, P, B), entry(S, C, K, I, P, "try_pair", B),
+dropped(R, C, S, K, I, P, B) :- ent(R, C, S, K, I, P, B), reg_entry(S, C, K, I, P, "try_pair", B),
   before(R, C, _, K, I, _, _, S, K, I, P, B).
-dropped(R, C, S, K, I, P, B) :- ent(R, C, S, K, I, P, B), entry(S, C, K, I, P, "try_service", B),
+dropped(R, C, S, K, I, P, B) :- ent(R, C, S, K, I, P, B), reg_entry(S, C, K, I, P, "try_service", B),
   before(R, C, _, K, _, _, _, S, K, I, P, B).
 eff(R, C, S, K, I, P, B) :- ent(R, C, S, K, I, P, B), !dropped(R, C, S, K, I, P, B).
 eff_rank(R, C, S, K, I, P, B, N) :- eff(R, C, S, K, I, P, B),
@@ -273,22 +279,22 @@ root_unit(R, U) :- ent(R, _, S, _, _, _, _), site_unit(S, U).
 serves(R, S) :- dpoint(S, _, _, _, _, _), site_unit(S, U), root_unit(R, U).
 
 % an open registration closes over a key when the key meets every constraint of the type parameter it binds
-open_impl(I, P) :- ent(_, C, _, "open", I, _, _), keyed_contract(C, P, _).
+open_reg(I, P) :- ent(_, C, _, "open", I, _, _), keyed_contract(C, P, _).
 key_univ(K) :- type_ref(K, D), decl(D, "type", _, _, _), !open_ref(K).
-gen_bad(I, P, K) :- open_impl(I, P), key_univ(K), type_param_constraint(I, P, "type", R), type_ref(R, RD), type_ref(K, KD),
+gen_bad(I, P, K) :- open_reg(I, P), key_univ(K), type_param_constraint(I, P, "type", R), type_ref(R, RD), type_ref(K, KD),
   !sub_def(KD, RD).
-gen_bad(I, P, K) :- open_impl(I, P), key_univ(K), type_param_constraint(I, P, "struct", _), type_ref(K, KD),
+gen_bad(I, P, K) :- open_reg(I, P), key_univ(K), type_param_constraint(I, P, "struct", _), type_ref(K, KD),
   !value_kind(KD).
-gen_bad(I, P, K) :- open_impl(I, P), key_univ(K), type_param_constraint(I, P, "class", _), type_ref(K, KD), value_kind(KD).
+gen_bad(I, P, K) :- open_reg(I, P), key_univ(K), type_param_constraint(I, P, "class", _), type_ref(K, KD), value_kind(KD).
 value_kind(D) :- type_kind(D, "struct").
 value_kind(D) :- type_kind(D, "record_struct").
 value_kind(D) :- type_kind(D, "enum").
-gen_unchecked(I, P, K) :- open_impl(I, P), type_param_constraint(I, P, K, _), K != "type", K != "struct", K != "class",
+gen_unchecked(I, P, K) :- open_reg(I, P), type_param_constraint(I, P, K, _), K != "type", K != "struct", K != "class",
   K != "notnull".
-gen_unchecked(I, P, "type") :- open_impl(I, P), type_param_constraint(I, P, "type", R), type_ref_arg(R, _, X), open_ref(X).
-gen_unchecked(I, P, "type") :- open_impl(I, P), type_param_constraint(I, P, "type", R), !type_ref(R, _).
+gen_unchecked(I, P, "type") :- open_reg(I, P), type_param_constraint(I, P, "type", R), type_ref_arg(R, _, X), open_ref(X).
+gen_unchecked(I, P, "type") :- open_reg(I, P), type_param_constraint(I, P, "type", R), !type_ref(R, _).
 any_unchecked(I, P) :- gen_unchecked(I, P, _).
-gen_ok(I, P, K) :- open_impl(I, P), key_univ(K), !gen_bad(I, P, K), !any_unchecked(I, P).
+gen_ok(I, P, K) :- open_reg(I, P), key_univ(K), !gen_bad(I, P, K), !any_unchecked(I, P).
 unknown_constraint_unchecked(I, K, S) :- gen_unchecked(I, _, K), ent(_, _, S, "open", I, _, _).
 
 % matched(R, Site, Contract, Key, Impl, entry): an effective registration a dispatch reaches

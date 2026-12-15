@@ -33,12 +33,12 @@ passes_to(S, M) :- call(S, _, B, _), implements_member(M, B).
 passes_to(S, M) :- call(S, _, B, _), overrides(M, B).
 
 % the values a member returns: return nodes inside its declaration, not inside a lambda or local function within it
-ret_cand(M, R, V) :- decl(M, DK, _, _, D), callable(DK), node(D, _, F, DS, DE), value_returns(K, I), node(R, K, F, RS, RE),
+ret_cand(M, R, V) :- decl(M, DK, _, _, D), body_kind(DK), node(D, _, F, DS, DE), value_returns(K, I), node(R, K, F, RS, RE),
   DS <= RS, RE <= DE, child(R, I, V).
-callable("method").
-callable("property").
-callable("operator").
-callable("local_function").
+body_kind("method").
+body_kind("property").
+body_kind("operator").
+body_kind("local_function").
 ret_nested(M, R) :- ret_cand(M, R, _), lambda(L, M, _), inside(R, L).
 ret_nested(M, R) :- ret_cand(M, R, _), decl(LF, "local_function", _, M, LD), inside(R, LD).
 returned(M, V) :- ret_cand(M, R, V), !ret_nested(M, R).

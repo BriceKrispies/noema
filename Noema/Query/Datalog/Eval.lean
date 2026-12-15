@@ -19,13 +19,33 @@ def builtinSigs : List (String × Nat × List Nat) :=
   [("starts_with", 2, [0, 1]), ("ends_with", 2, [0, 1]), ("contains", 2, [0, 1]), ("route_match", 2, [0, 1]),
    ("segments", 3, [0, 1]), ("route_tail", 3, [0, 1]), ("inside", 2, [0, 1]),
    ("eval_string", 2, [0]), ("route_join", 3, [0, 1]), ("route_fill", 4, [0, 1, 2]), ("display", 2, [0]),
-   ("sql_touch", 3, [0])]
+   ("sql_touch", 3, [0]), ("concat", 3, [0, 1]), ("strip_prefix", 3, [0, 1]), ("data_key", 3, [0, 1])]
 
 def builtins : List String := builtinSigs.map (·.1)
 
 /-- The built-ins that build strings. They may not appear in a recursive component (decision 4 of
 `docs/design/csharp-parity.md`), which keeps the set of strings a program can make finite. -/
-def constructors : List String := ["eval_string", "route_join", "route_fill", "display"]
+def constructors : List String := ["eval_string", "route_join", "route_fill", "display", "concat", "data_key"]
+
+/-- A key path as one string: each segment its length in characters, `:`, and its text, so any segment text is kept. -/
+def encodeSegs (segs : List String) : String :=
+  String.join (segs.map fun x => toString x.length ++ ":" ++ x)
+
+/-- The segments `encodeSegs` wrote; `none` for a string it did not write. -/
+def decodeSegs (s : String) : Option (List String) :=
+  go s.length s.toList []
+where
+  go : Nat → List Char → List String → Option (List String)
+    | _, [], acc => some acc.reverse
+    | 0, _, _ => none
+    | f + 1, cs, acc =>
+      let digits := cs.takeWhile Char.isDigit
+      match (String.ofList digits).toNat?, cs.drop digits.length with
+      | some n, ':' :: rest => if rest.length < n then none else go f (rest.drop n) (String.ofList (rest.take n) :: acc)
+      | _, _ => none
+
+#guard decodeSegs (encodeSegs ["Depot", "a:b", "", "0"]) == some ["Depot", "a:b", "", "0"] && decodeSegs "" == some [] &&
+  decodeSegs "3:ab" == none
 
 /-- Built-ins that are named but not available in the pure evaluator: using one is a named refusal. -/
 def unavailable : List (String × String) :=
@@ -443,6 +463,17 @@ def matchAtom (d : Db) (a : Atom) (b : Binding) (out : Array Binding) (delta : O
     (d, match unify b a.args [.str t, .str nm, .str v, .str (routeFill t nm v)] with | some b' => out.push b' | none => out)
   | "display", [some (.str r), _] =>
     (d, match unify b a.args [.str r, .str (displayRef r)] with | some b' => out.push b' | none => out)
+  | "concat", [some (.str x), some (.str y), _] =>
+    (d, match unify b a.args [.str x, .str y, .str (x ++ y)] with | some b' => out.push b' | none => out)
+  | "strip_prefix", [some (.str x), some (.str p), _] =>
+    if !x.startsWith p then (d, out) else
+    (d, match unify b a.args [.str x, .str p, .str (x.drop p.length).toString] with | some b' => out.push b' | none => out)
+  | "data_key", [some (.str n), some (.str sep), _] =>
+    let (d, v) := d.single "@datapath" n
+    (d, match v.bind decodeSegs with
+      | some segs => match unify b a.args [.str n, .str sep, .str (sep.intercalate segs)] with
+        | some b' => out.push b' | none => out
+      | none => out)
   | p, _ =>
     if builtins.contains p then (d, out) else
     let pos := (List.range vals.length).filter fun i => (vals.getD i none).isSome
@@ -631,6 +662,14 @@ private def exprs : List (String × Rel) :=
    ("assign", #[[.str "s1", .str "local:x", .str "l1"]]),
    ("n", #[[.str "g"], [.str "q"]])]
 #guard (runText exprs "v(N, S) :- n(N), eval_string(N, S). ? v(N, S).").toOption == some [["g\t/api/items", "q\t{}"]]
+-- concat, strip_prefix and data_key (NM-26): a key path joined with the rule's separator
+private def keyed : List (String × Rel) :=
+  [("@datapath", #[[.str "v", .str (encodeSegs ["Depot", "Plugins", "Formatter"])], [.str "r", .str ""]]),
+   ("n", #[[.str "v"], [.str "r"], [.str "x"]])]
+#guard (runText keyed "k(N, K) :- n(N), data_key(N, \":\", K). ? k(N, K).").toOption == some [["r\t", "v\tDepot:Plugins:Formatter"]]
+#guard (runText edges "c(R) :- e(X, Y), concat(X, Y, R), strip_prefix(R, \"a\", T), T = \"b\". ? c(R).").toOption == some [["ab"]]
+#guard (match runText edges "p(X) :- e(X, _). p(R) :- p(X), concat(X, \"z\", R)." with
+  | .error e => e.startsWith "datalog.constructs_in_recursion" | .ok _ => false)
 -- folding: calls `k` (concat of `c1`, `l1`) and `m` (format of `fm` with `c1`); nothing folds unless a rule file
 -- declares the member in `fold_member`
 private def calls : List (String × Rel) :=

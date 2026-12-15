@@ -9,6 +9,7 @@ import CsharpExport.Query
 import CsharpExport.Effects
 import CsharpExport.Routes
 import CsharpExport.Rows
+import CsharpExport.ModelRows
 import NoemaShell.FactStore
 /-!
 # `noema-csharp`: checks and reads a C# semantic export (WG-6542)
@@ -226,6 +227,24 @@ def run : List String → IO UInt32
     IO.println "refused members:"
     for (m, why) in refused do IO.println s!"  {why}  {m}"
     return 0
+  | ["model-check", path] => do
+    let s ← IO.FS.readFile path
+    match ModelRows.decode s with
+    | .error e => do IO.eprintln s!"model: {e}"; return 1
+    | .ok ls =>
+      for (k, n) in ModelRows.counts ls do IO.println s!"{k}\t{n}"
+      let exact := ModelRows.encode ls == s
+      IO.println s!"round trip: {if exact then "identical" else "DIFFERENT"}"
+      return if exact then 0 else 1
+  | "model-facts" :: path :: rest => do
+    let ls ← match ModelRows.decode (← IO.FS.readFile path) with
+      | .ok ls => pure ls
+      | .error e => throw (IO.userError s!"model: {e}")
+    let some exp := CsharpQueryCmd.flagOf rest "--export" | do IO.eprintln "model-facts needs --export EXPORT.nsem"; return 2
+    let (out, left) := ModelRows.facts (← CsharpQueryCmd.load exp) ls ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet")
+    for l in out do IO.println l
+    for l in left do IO.println s!"# model.unplaced: {l}"
+    return 0
   | "facts" :: path :: rest =>
     CsharpQueryCmd.facts path ((CsharpQueryCmd.flagOf rest "--prefix").getD "dotnet") (!rest.contains "--no-rows")
   | "route-facts" :: rest =>
@@ -243,6 +262,10 @@ end CsharpMain
 # `noema-csharp l2` and `noema-csharp facts` (WG-6596)
 
     noema-csharp l2 EXPORT --db DB --repo NAME --prefix DIR    commit the constructs and their l2.link objects
+    noema-csharp model-check MODEL                              the runtime model oracle's output (NM-32): decodes it,
+                                                              counts it, checks it re-encodes to the same bytes
+    noema-csharp model-facts MODEL --export EXPORT --prefix DIR  its rows as fact lines, placed at the declarations
+                                                              of the export
     noema-csharp facts EXPORT --prefix DIR [--no-rows]        print the facts and the resolver rows (NM-21), for
                                                               `noema-query commit-facts`
 

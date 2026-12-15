@@ -1,4 +1,4 @@
-% exports: key_match, hop, unknown_unprovided, unknown_unconsumed, unknown_key_dynamic
+% exports: key_match, hop, unknown_unprovided, unknown_unconsumed, unknown_key_unevaluated
 % schema: key_match(Provider: str, Consumer: str, Key: str, Site: node)
 % schema: hop(From: str, To: str, Kind: str, Site: node)
 % roles: key_space, key_attr_provider, key_type_provider, key_consumer, key_type_consumer, key_identity
@@ -39,6 +39,6 @@ hop(C, P, "keyed", S) :- key_match(P, C, _, S), decl(P, "method", _, _, _).
 
 matched_key(S, K) :- key_match(_, _, K, S).
 unknown_unprovided(C, K, S) :- consumes_key(_, C, K, S), !matched_key(S, K).
-unknown_key_dynamic(C, K, S) :- consumes_key(Sp, C, K, S), key_space(Sp, "exact"), contains(K, "{}").
+unknown_key_unevaluated(C, K, S) :- consumes_key(Sp, C, K, S), key_space(Sp, "exact"), contains(K, "{}").
 consumed(P) :- key_match(P, _, _, _).
 unknown_unconsumed(P, K, D) :- provides_key(Sp, P, K), consumes_key(Sp, _, _, _), !consumed(P), decl(P, _, _, _, D).

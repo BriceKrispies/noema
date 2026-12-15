@@ -1,0 +1,92 @@
+% exports: setting, reads_setting, unread_setting, unknown_key_dynamic, unknown_undeclared, unknown_section_nested
+% schema: reads_setting(Fn: str, Key: str, Site: node)
+% lower: reads_setting(Fn, K, S) -> reads Fn setting:K
+% languages: json xml csharp
+% task: NM-26
+% Configuration keys, defined by data files and read by code, joined by the key's text. The matching is here, the same
+% for every language and configuration library; a binding file (rules/csharp/config-dotnet.dl) only names the roles:
+%   config_tree(File, Sep)                      a data file whose every scalar is a setting, its key the data path
+%                                               joined with Sep
+%   config_pair(File, ElemPath, KeyAttr, ValueAttr, Prefix)
+%                                               XML elements at ElemPath (`/`-joined data path) whose KeyAttr is a key
+%                                               (after Prefix) and ValueAttr its value
+%   key_member(Id, Param, Marker, Prefix)       a member (documentation id suffix) whose argument Param is a key; the
+%                                               value must start with Marker, which is dropped, and Prefix goes before
+%   key_source(Id, Param, SourceId, Prefix)     the same for a member read on the result of SourceId (an indexer on a
+%                                               settings collection)
+%   section_member(Id, Param)                   a member giving the section named by Param
+%   section_sep(Sep)                            how a section and a key join
+%   binds_type(Id, How, Param)                  a member binding a type's properties to a section: the type is the
+%                                               call's type argument (How `type_arg`, the section in Param, or the
+%                                               receiver when Param is "") or the static type of Param (How `value`,
+%                                               the section is the receiver)
+%   receiver_expr(Site, Node)                   the receiver expression of a call site (the language's syntax)
+%   framework_reads(Prefix)                     keys under Prefix are read by the framework, not by project code
+% A member that passes one of its own parameters on as a key is a forwarder: calls of it read the key they pass.
+% A read lowers to the edge `reads Fn setting:<key>`, the settings plugin's, so `readers` and `users` answer from it.
+
+% --- definitions
+
+% a scalar of a configuration tree: a string's value or a token's text
+setting(K, V, N) :- config_tree(F, Sep), concat(F, "#", Pre), literal(N, V), starts_with(N, Pre), data_key(N, Sep, K).
+setting(K, V, N) :- config_tree(F, Sep), concat(F, "#", Pre), text(N, V), starts_with(N, Pre), data_key(N, Sep, K).
+
+% a key and value pair of XML attributes
+setting(K, V, E) :- config_pair(F, Path, KA, VA, Pre), node(E, "element", F, _, _), data_key(E, "/", Path),
+  xml_attr(E, KA, K0), xml_attr(E, VA, V), concat(Pre, K0, K).
+
+setting_defined(K) :- setting(K, _, _).
+
+% --- reads
+
+% the key expression of a read site, the marker its value starts with and the prefix the read adds
+setting_key_site(S, Fn, K, M, Pre) :- key_member(Id, P, M, Pre), call(S, Fn, T, _), ends_with(T, Id), arg(S, _, P, K).
+setting_key_site(S, Fn, K, "", Pre) :- key_source(Id, P, Src, Pre), call(S, Fn, T, _), ends_with(T, Id), receiver_expr(S, R),
+  call(R, _, T2, _), ends_with(T2, Src), arg(S, _, P, K).
+% a forwarder: the key is one of the member's own parameters
+setting_forwarder(Fn, P, M, Pre) :- setting_key_site(S, Fn, K, M, Pre), text(K, P), param(Fn, _, P, _).
+setting_key_site(S, Fn, K, M, Pre) :- setting_forwarder(T, P, M, Pre), call(S, Fn, T, _), arg(S, _, P, K).
+setting_forwarded(S) :- setting_key_site(S, Fn, K, _, _), text(K, P), param(Fn, _, P, _).
+
+% a section: a call naming one with a known name, read on the root configuration
+config_section(R, N) :- section_member(Id, P), call(R, _, T, _), ends_with(T, Id), arg(R, _, P, K), eval_string(K, N),
+  !contains(N, "{}"), !config_section_inner(R).
+config_section_inner(R) :- section_member(Id, _), call(R, _, T, _), ends_with(T, Id), receiver_expr(R, X),
+  section_member(Id2, _), call(X, _, T2, _), ends_with(T2, Id2).
+in_config_section(S) :- receiver_expr(S, R), config_section(R, _).
+
+% the key a read names, its marker dropped and its prefixes added
+setting_key_text(S, Fn, K) :- setting_key_site(S, Fn, X, M, Pre), eval_string(X, V), !contains(V, "{}"), strip_prefix(V, M, V2),
+  concat(Pre, V2, K).
+setting_read_key(S, Fn, K) :- setting_key_text(S, Fn, K), !in_config_section(S).
+setting_read_key(S, Fn, K) :- setting_key_text(S, Fn, K0), receiver_expr(S, R), config_section(R, N), section_sep(Sep), concat(N, Sep, A),
+  concat(A, K0, K).
+
+reads_setting(Fn, K, S) :- setting_read_key(S, Fn, K).
+
+% the properties of a type bound to a section are keys under it
+setting_bound_section(T, N) :- binds_type(Id, "type_arg", P), P != "", call(S, _, Tg, _), ends_with(Tg, Id),
+  call_type_arg(S, 0, Ref), type_ref(Ref, T), arg(S, _, P, X), config_section(X, N).
+setting_bound_section(T, N) :- binds_type(Id, "type_arg", ""), call(S, _, Tg, _), ends_with(Tg, Id), call_type_arg(S, 0, Ref),
+  type_ref(Ref, T), receiver_expr(S, X), config_section(X, N).
+setting_bound_section(T, N) :- binds_type(Id, "value", P), call(S, _, Tg, _), ends_with(Tg, Id), arg(S, _, P, X),
+  value_type(X, Ref), type_ref(Ref, T), receiver_expr(S, R), config_section(R, N).
+reads_setting(Fn, K, S) :- setting_bound_section(T, N), decl(Pr, "property", Name, T, _), call(S, Fn, Pr, "get"),
+  section_sep(Sep), concat(N, Sep, A), concat(A, Name, K).
+
+setting_read(K) :- reads_setting(_, K, _).
+
+% --- findings and near misses
+
+% defined, never read by the code of the repository
+unread_setting(K, V, N) :- setting(K, V, N), !setting_read(K), !setting_framework_read(K).
+setting_framework_read(K) :- framework_reads(P), setting(K, _, _), starts_with(K, P).
+
+% the key is not a constant (and not a forwarder passing its parameter on)
+unknown_key_dynamic(Fn, V, S) :- setting_key_site(S, Fn, X, _, _), eval_string(X, V), contains(V, "{}"), !setting_forwarded(S).
+
+% read, but no configuration file of the repository defines it
+unknown_undeclared(Fn, K, S) :- reads_setting(Fn, K, S), !setting_defined(K).
+
+% a section of a section: its key is not built
+unknown_section_nested(Fn, "", R) :- config_section_inner(R), call(R, Fn, _, _).

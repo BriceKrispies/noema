@@ -13,6 +13,7 @@
   "intentionalBadPractice": false,
   "whyHard": "The relay is the repository's own code, not a known library: runners are registered by generic method type arguments or by an open generic typeof, matched to the submitted job's run-time type by reflection (an open runner only when the job meets its constraint), and run in registration order, a repeat twice, inside filters chained in the order they were added. Signals reach methods marked with a topic attribute whose template matches the raised topic segment by segment.",
   "expected": [
+    "Program.Main runs NightlyJobs.RunAsync when given --nightly.",
     "NightlyJobs.RunAsync registers filters TimingFilter then QuietHoursFilter, and runners RecountBin -> RecountBinRunner, PurgeOutbox -> PurgeOutboxRunner, StockAuditRunner<> (open, TJob : IStockJob), RecountBin -> RecountBinRunner again.",
     "SubmitAsync(new RecountBin(bin)) runs TimingFilter -> QuietHoursFilter -> RecountBinRunner, StockAuditRunner<RecountBin>, RecountBinRunner (the duplicate runs twice). QuietHoursFilter calls next only outside quiet hours.",
     "SubmitAsync(purge), where purge is declared IJob and holds a PurgeOutbox, runs the filters then PurgeOutboxRunner only: PurgeOutbox is not an IStockJob, so StockAuditRunner<> does not close over it.",

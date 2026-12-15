@@ -1,0 +1,62 @@
+derived	reads	csharp.ctor:M:Quarry.Depot.Legacy.Data.LegacyDepotContext.#ctor	setting:ConnectionStrings:LegacyDepot	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Data/LegacyDepotContext.cs:7
+derived	reads	csharp.method:M:Program.{Main}$(System.String[])	setting:ConnectionStrings:Depot	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:22
+derived	reads	csharp.method:M:Program.{Main}$(System.String[])	setting:Depot:Currency	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:30
+derived	reads	csharp.method:M:Program.{Main}$(System.String[])	setting:Depot:QuoteCachePath	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:33
+derived	reads	csharp.method:M:Program.{Main}$(System.String[])	setting:Depot:ReorderThreshold	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:23
+derived	reads	csharp.method:M:Quarry.Depot.Kiosk.Handlers.QueueStatusHandler.ProcessRequest(System.Web.HttpContext)	setting:Kiosk:Bay	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueStatusHandler.cs:17
+derived	reads	csharp.method:M:Quarry.Depot.Kiosk.Handlers.QueueStatusHandler.ProcessRequest(System.Web.HttpContext)	setting:Kiosk:MaxQueue	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueStatusHandler.cs:19
+derived	reads	csharp.method:M:Quarry.Depot.Legacy.App_Start.ContainerConfig.Build(System.Web.Http.HttpConfiguration)	setting:ConnectionStrings:LegacyDepot	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/App_Start/ContainerConfig.cs:25
+derived	reads	csharp.method:M:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Index	setting:Counter:ReportsEnabled	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/Controllers/SummaryController.cs:15
+derived	reads	csharp.method:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)	setting:Counter:PageSize	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs:20
+derived	reads	csharp.method:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)	setting:Counter:ShowRetired	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs:21
+derived	reads	csharp.method:M:Quarry.Depot.Web.Diagnostics.ReportPluginLoader.Render(System.Collections.Generic.IEnumerable{Quarry.Depot.Data.Sql.PartLevel})	setting:Depot:Plugins:ReportFormatter	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs:21
+derived	reads	csharp.method:M:Quarry.Depot.Web.Filters.RequireDepotKeyAttribute.OnActionExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext,Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate)	setting:Depot:ApiKey	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs:15
+derived	reads	csharp.method:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.RunOnceAsync(System.Boolean,System.Threading.CancellationToken)	setting:Depot.SupplierUrl	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/Dispatch/DepotDispatcher.cs:51
+derived	reads	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	setting:ConnectionStrings:DepotDb	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:23
+derived	reads	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	setting:Depot.CountBins	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:22
+derived	reads	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	setting:Depot.EscalationPager	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:21
+derived	reads	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	setting:Depot.ReorderQueue	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:20
+derived	reads	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	setting:Depot.SupplierUrl	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:19
+derived	setting	ConnectionStrings:Depot	Server=(local);Database=QuarryDepot;Trusted_Connection=True;TrustServerCertificate=True	rule:common/setting.dl:31	dotnet-depot/Quarry.Depot.Web/appsettings.json:3
+derived	setting	ConnectionStrings:DepotDb	Server=(local);Database=QuarryDepot;Trusted_Connection=True	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Worker/App.config:11
+derived	setting	ConnectionStrings:LegacyDepot	Server=(local);Database=QuarryDepot;Trusted_Connection=True	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Legacy/Web.config:14
+derived	setting	Counter:Obsolete	configured, never read	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Legacy/Web.config:11
+derived	setting	Counter:PageSize	25	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Legacy/Web.config:8
+derived	setting	Counter:ReportsEnabled	true	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Legacy/Web.config:10
+derived	setting	Counter:ShowRetired	false	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Legacy/Web.config:9
+derived	setting	Depot.CountBins	A1;A2;B1	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Worker/App.config:7
+derived	setting	Depot.EscalationPager	bay-lead	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Worker/App.config:6
+derived	setting	Depot.ReorderQueue	parts-reorder	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Worker/App.config:5
+derived	setting	Depot.SupplierUrl	http://127.0.0.1:7420/supplier	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Worker/App.config:4
+derived	setting	Depot.Unused	configured, never read	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Worker/App.config:8
+derived	setting	Depot:ApiKey	local-dev-key	rule:common/setting.dl:31	dotnet-depot/Quarry.Depot.Web/appsettings.json:9
+derived	setting	Depot:Currency	USD	rule:common/setting.dl:31	dotnet-depot/Quarry.Depot.Web/appsettings.json:6
+derived	setting	Depot:LegacyBanner	This key is configured but no code reads it.	rule:common/setting.dl:31	dotnet-depot/Quarry.Depot.Web/appsettings.json:13
+derived	setting	Depot:Plugins:ReportFormatter	Quarry.Depot.Web.Diagnostics.CsvReportFormatter, Quarry.Depot.Web	rule:common/setting.dl:31	dotnet-depot/Quarry.Depot.Web/appsettings.json:11
+derived	setting	Depot:QuoteCachePath	depot-quotes.db	rule:common/setting.dl:31	dotnet-depot/Quarry.Depot.Web/appsettings.json:8
+derived	setting	Depot:ReorderThreshold	5	rule:common/setting.dl:32	dotnet-depot/Quarry.Depot.Web/appsettings.json:7
+derived	setting	Kiosk:Bay	front	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Kiosk/Web.config:4
+derived	setting	Kiosk:MaxQueue	12	rule:common/setting.dl:35	dotnet-depot/Quarry.Depot.Kiosk/Web.config:5
+derived	setting	Logging:LogLevel:Default	Information	rule:common/setting.dl:31	dotnet-depot/Quarry.Depot.Web/appsettings.json:17
+derived	unread_setting	Counter:Obsolete	configured, never read	rule:common/setting.dl:82	dotnet-depot/Quarry.Depot.Legacy/Web.config:11
+derived	unread_setting	Depot.Unused	configured, never read	rule:common/setting.dl:82	dotnet-depot/Quarry.Depot.Worker/App.config:8
+derived	unread_setting	Depot:LegacyBanner	This key is configured but no code reads it.	rule:common/setting.dl:82	dotnet-depot/Quarry.Depot.Web/appsettings.json:13
+derived_row	reads_setting	csharp.ctor:M:Quarry.Depot.Legacy.Data.LegacyDepotContext.#ctor	ConnectionStrings:LegacyDepot	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Data/LegacyDepotContext.cs:7
+derived_row	reads_setting	csharp.method:M:Program.{Main}$(System.String[])	ConnectionStrings:Depot	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:22
+derived_row	reads_setting	csharp.method:M:Program.{Main}$(System.String[])	Depot:Currency	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:30
+derived_row	reads_setting	csharp.method:M:Program.{Main}$(System.String[])	Depot:QuoteCachePath	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:33
+derived_row	reads_setting	csharp.method:M:Program.{Main}$(System.String[])	Depot:ReorderThreshold	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Program.cs:23
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Kiosk.Handlers.QueueStatusHandler.ProcessRequest(System.Web.HttpContext)	Kiosk:Bay	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueStatusHandler.cs:17
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Kiosk.Handlers.QueueStatusHandler.ProcessRequest(System.Web.HttpContext)	Kiosk:MaxQueue	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Kiosk/Handlers/QueueStatusHandler.cs:19
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Legacy.App_Start.ContainerConfig.Build(System.Web.Http.HttpConfiguration)	ConnectionStrings:LegacyDepot	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/App_Start/ContainerConfig.cs:25
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Legacy.Areas.Reports.Controllers.SummaryController.Index	Counter:ReportsEnabled	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Areas/Reports/Controllers/SummaryController.cs:15
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)	Counter:PageSize	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs:20
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Legacy.Controllers.CatalogController.Index(System.Int32)	Counter:ShowRetired	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Legacy/Controllers/CatalogController.cs:21
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Web.Diagnostics.ReportPluginLoader.Render(System.Collections.Generic.IEnumerable{Quarry.Depot.Data.Sql.PartLevel})	Depot:Plugins:ReportFormatter	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Diagnostics/ReportPluginLoader.cs:21
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Web.Filters.RequireDepotKeyAttribute.OnActionExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext,Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate)	Depot:ApiKey	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Web/Filters/RequireDepotKeyAttribute.cs:15
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Worker.Dispatch.DepotDispatcher.RunOnceAsync(System.Boolean,System.Threading.CancellationToken)	Depot.SupplierUrl	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/Dispatch/DepotDispatcher.cs:51
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	ConnectionStrings:DepotDb	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:23
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	Depot.CountBins	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:22
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	Depot.EscalationPager	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:21
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	Depot.ReorderQueue	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:20
+derived_row	reads_setting	csharp.method:M:Quarry.Depot.Worker.WorkerSettings.Load	Depot.SupplierUrl	rule:common/setting.dl:65	dotnet-depot/Quarry.Depot.Worker/WorkerSettings.cs:19

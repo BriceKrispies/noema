@@ -22,6 +22,10 @@ internal static class Program
         {
             await using var scope = container.BeginLifetimeScope();
             await scope.Resolve<DepotDispatcher>().RunOnceAsync(args.Contains("--count"), CancellationToken.None);
+            if (args.Contains("--nightly"))
+            {
+                await Jobs.NightlyJobs.RunAsync(args, DateTime.Now.Hour, CancellationToken.None);
+            }
             return 0;
         }
         catch (Exception ex)

@@ -28,6 +28,7 @@
     "GET admin/stock/sorted/{column}: dynamic SQL reading parts. POST admin/stock/reorder/{partNumber}: calls dbo.usp_reorder_parts. POST admin/stock/withdraw/{partNumber}: writes parts and parts_audit, reads work_orders.",
     "GET Home/Shortages: reads parts (Dapper); continues into CsvReportFormatter.Render only through reflection.",
     "Worker Main: publishes InventoryCounted and RepairCancelled, sends ReorderParts; one hop: ReorderPartsConsumer and DepotEventAuditConsumer; two hops: PartsReorderedConsumer.",
+    "Worker Main with --nightly runs NightlyJobs.RunAsync: through the job relay to TimingFilter, QuietHoursFilter and the runners (dotnet-depot-job-relay), and through the signal board to BinSignals.Recounted and BinSignals.Purged.",
     "ToolRetiredConsumer is an entry point with no producer; no route or Main reaches it."
   ]
 }
