@@ -33,6 +33,10 @@ the derived rows of an earlier run). A file's header names what it commits:
 % lower: route(H, V, P, S) -> provides H http:V P
 ```
 
+* **Roles** (NM-35). A shared rule file names the relations framework files fill, `% roles: registers_role,
+  dispatch_role`: a role is a helper any file may add rules to, and it is never exported (`derive.role_exported`).
+  So a binding file states which members play a role, and the matching stays in the file that reads the role. A
+  shared file also names as roles the helpers it hands to another shared file (registry.dl's matches to pipeline.dl).
 * **Provenance.** `How` is `rule:<file>:<line>@<object id>`, the rule's file and line and the file's object
   (`q.rule:<sha256 of its text>`); every row also carries the rule set's id (`Noema.Query.Derived`).
 * **Counts.** `fired(Rule, N)` is the number of distinct head rows each rule gives (`<file>:<line>`), helpers included.
@@ -56,6 +60,8 @@ structure Header where
   exports : List String := []
   languages : Option (List String) := none
   task : String := ""
+  /-- `% roles:`: helpers any file may add to -/
+  roles : List String := []
   /-- `% schema:` and `% lower:` lines, with their line numbers -/
   schemas : List (Nat × String) := []
   lowers : List (Nat × String) := []
@@ -70,6 +76,7 @@ def header (text : String) : Header :=
     let l := (l.dropEndWhile (· == '\r')).toString.trimAscii.toString
     if l.startsWith "% exports:" then { h with exports := h.exports ++ words (l.drop 10).toString }
     else if l.startsWith "% languages:" then { h with languages := some ((h.languages.getD []) ++ words (l.drop 12).toString) }
+    else if l.startsWith "% roles:" then { h with roles := h.roles ++ words (l.drop 8).toString }
     else if l.startsWith "% task:" then { h with task := (l.drop 7).toString.trimAscii.toString }
     else if l.startsWith "% schema:" then { h with schemas := h.schemas ++ [(i + 1, (l.drop 9).toString.trimAscii.toString)] }
     else if l.startsWith "% lower:" then { h with lowers := h.lowers ++ [(i + 1, (l.drop 8).toString.trimAscii.toString)] }
@@ -166,8 +173,15 @@ def load (fs : List RuleFile) : Except String (List Loaded) := do
         | none =>
           unless n == 2 || n == 3 do
             throw s!"derive.head_undeclared: {l.file.path}:{r.line}: {r.head.pred} has {n} columns; a head other than (Src, [Dst,] Site) is declared with % schema:"
-  -- a helper belongs to one file, except the declarations `eval_string` reads
-  let own (l : Loaded) : List String := (l.rules.map (·.head.pred)).eraseDups.filter (· != foldRel)
+  -- a role is filled by any file and committed by none
+  let roles := out.flatMap (·.header.roles)
+  for l in out do
+    match l.header.exports.find? roles.contains with
+    | some x => throw s!"derive.role_exported: {l.file.path}: {x} is a role (% roles:) and is not exported"
+    | none => pure ()
+  -- a helper belongs to one file, except the declarations `eval_string` reads and the roles
+  let own (l : Loaded) : List String :=
+    (l.rules.map (·.head.pred)).eraseDups.filter (fun p => p != foldRel && !roles.contains p)
   for a in out do
     for b in out do
       if a.file.path < b.file.path then
@@ -424,5 +438,11 @@ private def loadErr (fs : List RuleFile) (code : String) : Bool :=
 #guard loadErr [⟨"a.dl", "% exports: p\n% lower: p(A, S) -> calls A x\np(1, 2)."⟩] "derive.lower_undeclared"
 -- `fold_member` may be added to by several files
 #guard (load [⟨"a.dl", "fold_member(\"m\", \"concat\")."⟩, ⟨"b.dl", "fold_member(\"n\", \"join\")."⟩]).toOption.isSome
+-- a role named by `% roles:` may be filled by several files, and is never exported
+#guard (load [⟨"common/r.dl", "% roles: role\n% exports: p\np(X, S) :- role(X, S)."⟩, ⟨"x/a.dl", "role(\"m\", \"n\")."⟩,
+  ⟨"x/b.dl", "role(\"k\", \"n\")."⟩]).toOption.isSome
+#guard loadErr [⟨"a.dl", "% roles: p\n% exports: p\np(1, 2)."⟩] "derive.role_exported"
+#guard loadErr [⟨"common/r.dl", "% exports: p\np(X, S) :- role(X, S)."⟩, ⟨"x/a.dl", "role(\"m\", \"n\")."⟩,
+  ⟨"x/b.dl", "role(\"k\", \"n\")."⟩] "derive.helper_shared: role"
 
 end Noema.Query.Derive

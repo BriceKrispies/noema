@@ -1,0 +1,44 @@
+% exports: key_match, hop, unknown_unprovided, unknown_unconsumed, unknown_key_dynamic
+% schema: key_match(Provider: str, Consumer: str, Key: str, Site: node)
+% schema: hop(From: str, To: str, Kind: str, Site: node)
+% roles: key_space, key_attr_provider, key_type_provider, key_consumer, key_type_consumer, key_identity
+% languages: csharp
+% task: NM-35
+% String keys: a provider declares a key in a key space and a consumer names one (route templates, message identities,
+% setting keys, topics). Binding files fill the roles; the matching is here.
+%   key_space(Space, Match): "route" (templates `VERB /a/{x}` matched with route_match, a hole on either side matches
+%     one segment) or "exact" (equal strings; a consumer key with an unevaluated part is an unknown).
+%   key_attr_provider(Space, AttrClass, ArgName): a symbol carrying the attribute provides the argument's value.
+%   key_type_provider(Space, Contract, KeyArg): a type implementing Contract<..> provides the identity of its KeyArg-th
+%     type argument.
+%   key_consumer(Space, Member, ArgIndex): a call of Member consumes the string its argument evaluates to.
+%   key_type_consumer(Space, Member, N): a call of Member consumes the identity of its N-th type argument.
+%   key_identity(Space, AttrClass, ArgName): a type's identity in Space is its display name, unless it carries the
+%     attribute, whose argument overrides it.
+% key_match(Provider, Consumer, Key, Site): the consumer member calling at Site reaches the provider with the key
+% the consumer named. hop Kind "keyed": the consumer to a provider that is a member.
+
+% ---- provided keys ----
+provides_key(Sp, P, K) :- key_attr_provider(Sp, A, N), attribute(P, A, _, N, K).
+identity_attr(Sp, T, K) :- key_identity(Sp, A, N), type_ref(T, D), attribute(D, A, _, N, K).
+type_identity(Sp, T, K) :- identity_attr(Sp, T, K).
+has_identity_override(Sp, T) :- identity_attr(Sp, T, _).
+type_identity(Sp, T, K) :- key_identity(Sp, _, _), type_ref(T, _), !has_identity_override(Sp, T), display(T, K).
+provides_key(Sp, P, K) :- key_type_provider(Sp, C, A), implements(P, T), type_ref(T, C), type_ref_arg(T, A, X),
+  type_identity(Sp, X, K).
+
+% ---- consumed keys ----
+consumes_key(Sp, Caller, K, S) :- key_consumer(Sp, M, I), call(S, Caller, M, _), arg(S, I, _, V), eval_string(V, K).
+consumes_key(Sp, Caller, K, S) :- key_type_consumer(Sp, M, N), call(S, Caller, M, _), call_type_arg(S, N, T),
+  type_identity(Sp, T, K).
+
+% ---- matching ----
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S), key_space(Sp, "exact"), provides_key(Sp, P, K), !contains(K, "{}").
+key_match(P, C, K, S) :- consumes_key(Sp, C, K, S), key_space(Sp, "route"), provides_key(Sp, P, PK), route_match(PK, K).
+hop(C, P, "keyed", S) :- key_match(P, C, _, S), decl(P, "method", _, _, _).
+
+matched_key(S, K) :- key_match(_, _, K, S).
+unknown_unprovided(C, K, S) :- consumes_key(_, C, K, S), !matched_key(S, K).
+unknown_key_dynamic(C, K, S) :- consumes_key(Sp, C, K, S), key_space(Sp, "exact"), contains(K, "{}").
+consumed(P) :- key_match(P, _, _, _).
+unknown_unconsumed(P, K, D) :- provides_key(Sp, P, K), consumes_key(Sp, _, _, _), !consumed(P), decl(P, _, _, _, D).

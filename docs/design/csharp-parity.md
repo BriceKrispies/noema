@@ -161,10 +161,10 @@ their `next` is. The matching, ordering and chaining live once, in `rules/common
 
 | File | Derives | What it decides |
 |---|---|---|
-| `common/registry.dl` | `registered(Reg, Key, Impl, Order, Site)`, `dispatches_to(Site, Impl)` | key matching by subtype, interface and open generic closed under its constraints; run-time key types from `value-types.dl`; order and multiplicity (a duplicate registration delivers twice); fan-out to one or all; unmatched keys and never-dispatched registrations as unknowns |
-| `common/pipeline.dl` | `wraps(Site, Wrapper, Order)`, `next_of(Wrapper, Next)` | chains from a dispatch site through each applicable wrapper's `next` call to the terminal handler |
-| `common/keyed.dl` | `key_match(Provider, Consumer, Key)` | string keys: route templates, message identities, setting keys, with `route_match` and identity overrides |
-| `common/value-types.dl` | `may_be(Node, Type)` | the run-time types an expression may hold, through locals, ternary branches, assignments and parameters; `object`-typed values that cannot be narrowed are an unknown, never all types |
+| `common/registry.dl` | `registered(Reg, Contract, Key, Impl, Order, Site)`, `dispatches_to(Reg, Contract, Key, Impl, Order, Site)` | key matching by subtype, interface and open generic closed under its constraints; run-time key types from `value-types.dl`; order and multiplicity (a duplicate registration delivers twice); fan-out to one or all; unmatched keys and never-dispatched registrations as unknowns |
+| `common/pipeline.dl` | `wraps(Wrapper, Key, Order, Site)`, `next_of(Wrapper, Next, Site)` | chains from a dispatch site through each applicable wrapper's `next` call to the terminal handler |
+| `common/keyed.dl` | `key_match(Provider, Consumer, Key, Site)` | string keys: route templates, message identities, setting keys, with `route_match` and identity overrides |
+| `common/value-types.dl` | `may_be(Node, Type, Site)` | the run-time types an expression may hold, through locals, ternary branches, assignments and parameters; `object`-typed values that cannot be narrowed are an unknown, never all types |
 
 A framework file that contains matching, ordering or chain logic is a review failure: that logic belongs in
 `common/`, where every library and language gets it. A second library of the same kind is supported by a binding
@@ -286,6 +286,51 @@ The exporter writes the rows as NSEM 3 `row` records (`plugins/csharp/FORMAT.md`
   without a call, such as a method group); `resolves` has the call sites.
 * **Measured** on Quarry against a layer-1 store: 3,384 rows committed, none refused, 16 `site.inexact` (file-scoped
   namespace declarations, whose Roslyn range runs to the end of the file, a few conditions, and three top-level calls).
+
+### As built (NM-35)
+
+The four shared files, three bindings and a syntax file are in `rules/`; on the Quarry store (layer 1 of the whole
+corpus plus the C# rows of `corpus/dotnet` and `corpus/dotnet-depot`) they derive 177 rows in `registry.dl`, 63 in
+`pipeline.dl`, 5 in `keyed.dl` and 25 in `value-types.dl`, and the MediatR rows agree with the run-time oracles
+(`corpus/dotnet-depot/expected/mediator-*.txt`) on every resolved list and every behaviour order. Choices taken, each
+open to the owner:
+
+* **Roles.** A binding file only states facts and small rules of roles a shared file names in its header,
+  `% roles: registers_role, dispatch_role, ...`. A role is a helper any file may add to and none may export
+  (`derive.role_exported`); without the header two binding files filling one relation are refused
+  (`derive.helper_shared`). A shared file hands its own results to another shared file the same way (registry.dl's
+  `matched`, `dpoint`, `spec_type`, `handler_member`; value-types.dl's `run_type`, `lambda_value`).
+* **`hop`** is declared, with the same schema text, in each file that derives it (registry, pipeline, keyed, and
+  NM-25's dispatch file); no `hop.dl` was needed, as several files may derive one exported relation. It is not
+  lowered.
+* **Exporter rows added.** `decl` of kind `parameter` (a member's parameters, at their syntax); `resolves` for every
+  read or write of a local or parameter; `const_value` for every `typeof`; and one `decl` of kind `assembly` per file
+  (`asm:<assembly>`, at the file's root node). The first two carry values through locals and parameters, the third
+  reads a scan filter `t != typeof(X)`, the last scopes registries: a project file is not in layer 1, so the assembly
+  is the only exact build unit a rule can see.
+* **Registries.** A registry is the member with no caller that every registration runs from (walking calls and module
+  callbacks up), and it serves the dispatch sites of its own assembly. Two registrations are ordered at the deepest
+  member both run through, by the end of the call each runs under (an inner call ends first); inside one
+  configuration call by phase (a binding's number for each registration route), then position; inside one scan,
+  closed before open, then by type declaration (file path, then offset). Two registrations the rules cannot order are
+  `registry.order_ambiguous`.
+* **MediatR's scan** registers every closed handler interface it finds and, for notification and exception handlers,
+  closes each candidate over every key another candidate names that is a subtype of its own (the base-class and
+  marker-interface handlers above); open handlers come after the closed ones and close over a dispatched key when it
+  meets their constraints. Constraints are checked over the repository's types only; a `new()`, `unmanaged` or
+  library-typed constraint is `registry.constraint_unchecked`.
+* **Scan filters** are understood in two shapes, `t => t != typeof(X)` and a test of the type's name against a
+  constant (`t.Name.EndsWith("Notifier")`, the string members named in `rules/csharp/syntax-roles.dl`); any other
+  predicate makes the scan `registry.scan_filtered` and it registers nothing.
+* **Not modelled here** (NM-28): lifetimes, injection of a resolved service into a constructor (`IEnumerable<T>`
+  parameters included), `Populate`'s copy of a service collection beyond the call order it already follows, Autofac
+  `IDisposable` exclusion from `AsImplementedInterfaces`. (NM-29): exception handlers filtered by exception type, bus
+  bindings, identity override bindings (`keyed.dl` supports them; no binding fills them yet).
+* **Second library.** `rules/csharp/jobs-binding.dl` binds the depot worker's own job relay and signal board
+  (`corpus/dotnet-depot/Quarry.Depot.Worker/Jobs`, scenario `dotnet-depot-job-relay`): runners by job type, open
+  runners under their constraint, filters in order with their `next`, topics as routes. It needs no rule of its own.
+* **api-paths.expected** gained the two rows of `Quarry.Depot.Web/Endpoints/PartsEndpoints.cs`, which the store of
+  the whole corpus now holds.
 
 ## The capabilities
 
