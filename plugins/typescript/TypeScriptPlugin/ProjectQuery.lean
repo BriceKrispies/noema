@@ -1,7 +1,7 @@
 import Lean.Data.Json
 import Noema.Api.Json
 import Noema.Query.Model
-import NoemaShell.CallSites
+import Noema.Query.CallSites
 
 /-! Publish project-local compiler symbols, references, inferred types and
 resolved signatures into the ordinary cross-language query graph. -/
@@ -84,7 +84,7 @@ private def textRelations := ["type","export-name","constant","type-member","bin
 /-- Only the named project's products can be removed or replaced on its next
 commit. Standard schemas are shared and checked for identical contents. -/
 def owned (project id : String) : Bool :=
-  id == NoemaShell.CallSites.key project ||
+  id == Noema.Query.CallSites.key project ||
   ["ts.project.file:" ++ project ++ ":", "ts.project.symbol:" ++ project ++ ":",
     "ts.project.constant:" ++ project ++ ":", "q.tokens:" ++ project ++ ":",
     "l2.link:" ++ scope project, "q.source:ts.project.file:" ++ project ++ ":"].any (id.startsWith ·) ||
@@ -159,7 +159,7 @@ def objects (p : String) (files : Std.HashMap String String) (query : J) :
           let raw ← j.getStr?
           let some t := names[raw]? | throw s!"missing compiler target {raw}"
           pure t
-      entries := entries.push (NoemaShell.CallSites.binding file (← nonempty b "name") declaration target)
+      entries := entries.push (Noema.Query.CallSites.binding file (← nonempty b "name") declaration target)
     let bytes := Std.HashMap.ofList (files.toList.map (fun (path,s) => (path,s.toUTF8)))
     let mut seen : Std.HashSet (String × Pos) := {}
     for call in calls do
@@ -180,9 +180,9 @@ def objects (p : String) (files : Std.HashMap String String) (query : J) :
           pure (true,target)
         | .error _,.ok _ => pure (false,← nonempty call "reason")
         | _,_ => throw "identifier call requires a binding or a reason"
-      entries := entries.push (NoemaShell.CallSites.occurrence at_.file at_.startPos.1 at_.startPos.2
+      entries := entries.push (Noema.Query.CallSites.occurrence at_.file at_.startPos.1 at_.startPos.2
         written (← nonempty call "name") evidence known)
-    out := (out.push NoemaShell.CallSites.schema).push (NoemaShell.CallSites.object p entries)
+    out := (out.push Noema.Query.CallSites.schema).push (Noema.Query.CallSites.object p entries)
   for f in facts do
     let rel ← nonempty f "rel"
     unless symbolRelations.contains rel || textRelations.contains rel do throw s!"unsupported compiler relation {rel}"
