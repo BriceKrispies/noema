@@ -102,6 +102,7 @@ private def sourceDefs (t : Tree) (r : Run) : List (Construct × DefDecl) :=
 
 private def source (t : Tree) (c : Construct) (d : DefDecl) : J :=
   Lean.Json.mkObj [("key",.str c.key),("file",.str (t.fileName c.node.file)),
+    ("content",.str (Hash.contentIdOfBA (.defn d)).hex),
     ("start",Lean.toJson c.node.start),("end",Lean.toJson c.node.stop),("kind",.str c.node.kind),
     ("paths",Lean.toJson ((resultPaths (paramCount t c.node) (paramCount t c.node) d.body d.body).toOption.getD [])),
     ("leaves",Lean.toJson (NativeDelta.leaves d.body))]
