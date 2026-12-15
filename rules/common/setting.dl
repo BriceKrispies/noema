@@ -1,4 +1,6 @@
 % exports: setting, reads_setting, unread_setting, unknown_key_dynamic, unknown_undeclared, unknown_section_nested
+% schema: reads_setting(Fn: str, Key: str, Site: node)
+% lower: reads_setting(Fn, K, S) -> consumes Fn setting:K
 % languages: json xml csharp
 % task: NM-26
 % Configuration keys, defined by data files and read by code, joined by the key's text. The matching is here, the same
@@ -21,6 +23,7 @@
 %   receiver_expr(Site, Node)                   the receiver expression of a call site (the language's syntax)
 %   framework_reads(Prefix)                     keys under Prefix are read by the framework, not by project code
 % A member that passes one of its own parameters on as a key is a forwarder: calls of it read the key they pass.
+% A read lowers to the edge `consumes Fn setting:<key>`, so callers, readers and users answer from it.
 
 % --- definitions
 

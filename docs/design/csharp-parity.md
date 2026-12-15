@@ -319,8 +319,9 @@ owner:
   as `row manifest` (`File` the project, `Key` `restore.<type>:<name>`, `Value` the version), keyed by the project
   file. `restored_package` places those rows at the project's root element. On the Depot, they and the one
   packages.config give exactly `corpus/dotnet-depot/feed-packages.txt`.
-* **Heads.** `setting(Key, Value, Site)` and `reads_setting(Fn, Key, Site)` are three-column heads. The lowering to
-  `consumes Fn setting:<key>` waits for NM-37's declared lowering.
+* **Heads.** `reads_setting(Fn, Key, Site)` is a declared head (NM-37) lowered to `consumes Fn setting:<key>`, as
+  the lowering table says. The settings plugin's links and the `readers` and `users` queries use `reads setting:<key>`,
+  so they do not see these edges: one of the two needs to change (the `% lower:` line names the edge).
 * **Keys compare exactly.** .NET configuration keys ignore case, so a read in another case is `setting.undeclared`.
 * **Fixtures** are made on a store that has the Depot's C# rows (`scripts/quarry-store.sh` with `cs/depot.nsem`);
   `rules/common/api-paths.expected` gains the Depot's two endpoints there.

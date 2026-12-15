@@ -21,7 +21,7 @@
   "status": "partial",
   "modules": ["rules/common/setting.dl", "rules/common/xml.dl", "rules/csharp/config-dotnet.dl"],
   "limitations": [
-   "Heads are three columns; the lowering to consumes setting:<key> waits for NM-37",
+   "reads_setting is a declared head lowered to consumes Fn setting:<key>; the readers and users queries and the settings plugin use reads setting:<key>, so they do not see these edges",
    "GetSection, Configure<T>, Get<T> and Bind have no corpus use, so those rules have no fixture rows",
    "Keys compare exactly, while .NET configuration keys ignore case",
    "Roles are helpers owned by the binding file (derive.helper_shared): a second language's binding needs its own role names or declared relations",
