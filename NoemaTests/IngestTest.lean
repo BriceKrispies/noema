@@ -5,7 +5,7 @@ import Noema.Api.Json
 `docs/design/incremental-ingest.md`, "The equivalence statement". A git fixture with two commits `C0` and `C1` whose
 difference covers an edited file, a new file, a deleted file, a moved file, a case-only rename, a non-ASCII path, an
 unchanged file whose step is reused, and a new file that a step had probed and not found (the configuration oracle's
-walk of `corpus/`). Then, with `noema-dist` on fresh stores:
+walk of `corpus/`). Then, with `noema` on fresh stores:
 
 * A, the full ingest of `C1`, holds nothing its head does not reach;
 * B, the full ingest of `C0` then `C1`, reaches from its head exactly A's objects (id and content id, no exceptions),
@@ -14,14 +14,14 @@ walk of `corpus/`). Then, with `noema-dist` on fresh stores:
 * ingesting `C1` again writes nothing, and moving the head back to `C0` and forward again gives the same closure;
 * a third commit with the same tree as `C1` gives a store identical to A (equal trees, equal snapshot).
 
-Runs from the project root after `lake build noemadist`; git makes the fixture.
+Runs from the project root after `lake build noemacli`; git makes the fixture.
 -/
 namespace NoemaTests.IngestTest
 
-/-- `noema-dist`, built next to this test. -/
-def dist : IO String := do pure ((← IO.appDir) / "noema-dist.exe").toString
+/-- `noema`, built next to this test. -/
+def dist : IO String := do pure ((← IO.appDir) / "noema.exe").toString
 
-/-- `PATH` with the Lean toolchain's `bin` first: `noema-dist` loads the toolchain's shared runtime, as under `lake env`. -/
+/-- `PATH` with the Lean toolchain's `bin` first: the Lean index exporter `noema` starts finds the toolchain there, as under `lake env`. -/
 def toolchainPath : IO String := do
   let r ← IO.Process.output { cmd := "lean", args := #["--print-prefix"] }
   let bin := (System.FilePath.mk r.stdout.trimAscii.toString) / "bin"

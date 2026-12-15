@@ -1,12 +1,12 @@
 """Incremental ingest equals full ingest, on Noema's own history (WG-7042, docs/design/incremental-ingest.md).
 
-A coordinator check, not a test: run from the project root after `lake build noemadist`.
+A coordinator check, not a test: run from the project root after `lake build noemacli`.
 
     python scripts/check-incremental-ingest.py [--pairs N] [--path SUBTREE]   (--path overrides every pair's subtree)
 
 For each pair (C0, C1) of commits of this repository it makes
 
-  A  a fresh store after `noema-dist ingest . --rev C1`               (full)
+  A  a fresh store after `noema ingest . --rev C1`               (full)
   B  a fresh store after `--rev C0`, then `--rev C1`                  (full, then incremental)
 
 and checks, with no exception list:
@@ -35,7 +35,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / ".lake" / "build" / "bin" / "noema-dist.exe"
+EXE = ROOT / ".lake" / "build" / "bin" / "noema.exe"
 MEM = int(os.environ.get("NOEMA_CHECK_MEM", str(6 * 1024 ** 3)))
 WALL = 240.0
 
@@ -159,7 +159,7 @@ def main():
         else:
             print(__doc__); return 2
     t0 = time.perf_counter()
-    build = subprocess.run(["lake", "build", "noemadist"], cwd=ROOT, capture_output=True, text=True)
+    build = subprocess.run(["lake", "build", "noemacli"], cwd=ROOT, capture_output=True, text=True)
     if build.returncode != 0:
         print(build.stdout[-3000:]); return 1
     print(f"build: {time.perf_counter() - t0:.1f} s")
@@ -205,7 +205,7 @@ def main():
                 print(f"  killed variant: killed={killed} store {'unchanged' if after == before else 'complete' if after == all_b else 'PARTIAL'}"
                       f", re-run equal={'yes' if conv else 'NO'}", flush=True)
                 # a toolchain change: the same program with a different digest
-                tv = EXE.with_name("noema-dist-toolcheck.exe")
+                tv = EXE.with_name("noema-toolcheck.exe")
                 shutil.copy(EXE, tv)
                 with open(tv, "ab") as f:
                     f.write(b"\0")
