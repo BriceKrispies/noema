@@ -1,6 +1,6 @@
 # NSEM: the C# semantic export (WG-6542)
 
-The exporter (`plugins/csharp/exporter/NoemaCsExport`, Roslyn 4.11.0) writes one text file per run: `nsem 1`, then one
+The exporter (`plugins/csharp/exporter/NoemaCsExport`, Roslyn 4.11.0) writes one text file per run: `nsem 2`, then one
 record per line, tab-separated fields. `plugins/csharp/CsharpExport/Model.lean` decodes it (every field checked against
 its class) and encodes it back; a file is exact when its records encode to its bytes (`noema-csharp check`). The record
 shapes are the `schema` list in `Model.lean`.
@@ -11,19 +11,50 @@ The exporter counts per project (keys `type.*`, `member.*`, `op.*`, `class.*`, `
 counts after the records of that project. `censusProblems` therefore recounts each project's own segment (a `project`
 record starts a segment) and compares it with that segment's census records.
 
-## Build settings and the two tool runs
+## Build settings and the tool runs
 
-The export runs as two tool runs of one staged .NET SDK tree (`scripts/export-quarry.sh`, `scripts/run-export.py`):
+The export runs as tool runs of one staged .NET SDK tree (`scripts/export-quarry.sh`, `scripts/run-export.py`):
 
 1. `msbuild -restore -t:Build` of the exporter, with `-m:1` and `-p:UseAppHost=false`. `-m:1` is required: MSBuild's
    out-of-process worker nodes cannot start inside the AppContainer (`Cannot acquire required number of nodes`), so one
-   worker is used (the cap is two). `UseAppHost=false` because the apphost pack is not staged. The build's post-build
-   step copies the files the export loads into the output holes (`NoemaPublish` in the csproj).
-2. The staged `dotnet.exe` itself, with the built `NoemaCsExport.dll` as its first argument, on the corpus. The host is
-   the sandboxed process, not a child of MSBuild. The inputs are the build's output blobs and the corpus sources.
+   worker is used (the cap is two). `UseAppHost=false` because the apphost pack is not staged. The projects the agreement
+   oracle runs are built with it (`NoemaOracleProjects`), and the build's post-build step copies the files the export and
+   the oracle load into the output holes (`NoemaPublishFiles`, `NoemaPublishOut`).
+2. `tool.dotnet-csharp-export`: the staged `dotnet.exe` itself, with the built `NoemaCsExport.dll` and the entry to load
+   (`corpus/dotnet/Quarry.sln`, `corpus/dotnet-depot/Quarry.Depot.slnx`, or the fixture's project). The host is the
+   sandboxed process. It runs the SDK's MSBuild in its own process (one node, as `-m:1`): restore from the staged feed,
+   build, and a design-time build of each project (below). The compiler processes the build starts are children of it.
+   The export runs twice and the two files must be the same bytes.
 
-The shared ASP.NET Core runtime is staged because the program's runtime configuration requires it (the Quarry service
-is a web project). `execWork` is true: the tool loads what it builds.
+The shared ASP.NET Core runtime is staged because the program's runtime configuration requires it (the oracle uses its
+query types). `execWork` is true: the tool loads what it builds.
+
+## Loading (NM-20)
+
+The exporter loads any `.sln`, `.slnx` or project file (`Loader.cs`), with no list of projects of its own:
+
+* Microsoft.Build.Locator registers the SDK the entry's folder selects (global.json included); MSBuild runs in-process.
+* The entry is restored (as `msbuild -restore`, packages.config included) and built. A solution whose own restore or build
+  fails (a listed project is missing) is restored and built project by project.
+* Each C# project of the solution, and each project they reference that it does not list, is built at design time:
+  `Compile` with `SkipCompilerExecution`, `ProvideCommandLineArgs`, `BuildProjectReferences=false` and a `NonExistentFile`
+  input so that `CoreCompile` runs. Its `CscCommandLineArgs` are parsed by Roslyn's own command-line parser: sources,
+  defines, language version, nullable, unsafe, output kind, references, analyzers, additional files and analyzer configs
+  all come from it. A multi-targeted project is one compilation per target framework, named `Name(tfm)`.
+* A project whose design-time build gives no command line is loaded from its evaluation (`evaluation` mode): its Compile
+  items and compiler properties, HintPath references, referenced projects' outputs and its packages' compile assemblies
+  from `obj/project.assets.json`.
+* Every analyzer the command line names is loaded and its source generators run on the compilation (no generator is
+  named in the exporter). An analyzer built against a newer compiler than the exporter's Roslyn 4.11 is refused by Roslyn
+  (`newer-compiler`, with the version); the .NET 10 interop and regex generators are such, so `[LibraryImport]` and
+  `[GeneratedRegex]` members stay without their generated part and are recorded as such.
+* Projects are ordered by dependency depth, then by name. Paths are relative to the root (the solution's folder, or the
+  folder above a project's own), or anchored at `{nuget}/` or `{dotnet}/`.
+* Load health is data: `load`, `unloaded`, `loaded`, `analyzer`, `loadproblem` and `loaddiag` records (shapes in
+  `Model.lean`), counted in the census (`unloaded.*`, `load.*`, `analyzer.*`, `diag.*`). `noema-csharp check` lists every
+  one that is not a success.
+* The Quarry exports use `--configuration Release`, the configuration of the oracle's build: their preprocessor symbols
+  (no `DEBUG`) are the ones the agreement runs.
 
 ## Records beyond the declarations
 

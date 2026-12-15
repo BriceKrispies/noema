@@ -2,11 +2,16 @@
 # The C# semantic export of corpus/dotnet (WG-6542) through the toolchain-tree path (WG-6575).
 #
 #   plugins/csharp/scripts/export-quarry.sh            manifests + tool objects in out/csharp/ (does not run)
-#   plugins/csharp/scripts/export-quarry.sh run        the same, then runs the export tool twice (out/csharp/run1.nsem, run2.nsem)
+#   plugins/csharp/scripts/export-quarry.sh run        the same; then run plugins/csharp/scripts/run-export.py
+#
+# The export tool (tool.dotnet-csharp-export) loads any .sln, .slnx or project file named by its second input
+# (NM-20); the Quarry solution and the adversarial fixture are two runs of it.
 #
 # The tree is scripts/toolchain-dotnet.sh's SDK tree plus the ASP.NET Core reference pack (the Quarry service is a
-# web project), and the offline feed of the packages the solution restores (NUPKG_DIR, a flat folder of .nupkg
-# files: built with plugins/csharp/scripts/nupkg-closure.py). Environment as in toolchain-dotnet.sh.
+# web project), and the offline feed of the packages the solutions and the exporter restore (NUPKG_DIR, a flat folder of
+# .nupkg files built with plugins/csharp/scripts/nupkg-closure.py from the exporter's and the corpus' packages, the
+# Depot's listed in corpus/dotnet-depot/feed-packages.txt). The .NET Framework reference assemblies come from that feed
+# (Microsoft.NETFramework.ReferenceAssemblies), pinned by the tree manifest. Environment as in toolchain-dotnet.sh.
 set -eu
 cd "$(dirname "$0")/../../.."
 
@@ -53,16 +58,24 @@ TREEJSON="$(cat "$TREE")"
 
 ENV='[["DOTNET_CLI_HOME","{work}\\home"],["USERPROFILE","{work}\\home"],["APPDATA","{work}\\appdata"],["DOTNET_NOLOGO","1"],["DOTNET_CLI_TELEMETRY_OPTOUT","1"],["DOTNET_ROOT","{tree}"],["DOTNET_MULTILEVEL_LOOKUP","0"],["NUGET_PACKAGES","{work}\\nuget"],["RestoreSources","{tree}\\feed"],["MSBUILDDISABLENODEREUSE","1"],["DOTNET_SKIP_FIRST_TIME_EXPERIENCE","1"],["DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK","1"],["DOTNET_ADD_GLOBAL_TOOLS_TO_PATH","0"],["DOTNET_CLI_UI_LANGUAGE","en"],["ProgramData","{work}\\pd"],["ProgramFiles","{work}\\pf"],["ProgramFiles(x86)","{work}\\pf86"],["HOMEDRIVE","C:"],["HOMEPATH","\\\\"]]'
 LIM='{"memoryMb":8192,"cpuMs":1800000,"wallMs":600000,"maxOutputBytes":16777216}'
-# Two tool objects on the same staged tree, run as two tool runs (WG-6542 coordinator):
-#  1. tool.dotnet-quarry-build: `msbuild -restore -t:Build` of the exporter (and the corpus projects it references).
-#     Its output holes are the files the export loads (NoemaPublish in the csproj), copied into out/exporter/.
-#  2. tool.dotnet-quarry-export: the staged dotnet.exe itself, with the built NoemaCsExport.dll as its first argument.
-#     The host is the sandboxed process; nothing starts MSBuild or a child dotnet.
-# The published list is one quoted property value: MSBuild splits an unquoted -p value on semicolons.
-# Settings of the build, recorded in plugins/csharp/FORMAT.md: -m:1 (MSBuild's worker nodes cannot start in the
-# AppContainer; the coordinator's cap of two jobs allows one) and UseAppHost=false (the apphost pack is not staged).
+# Tool objects on the same staged tree (WG-6542 coordinator):
+#  1. tool.dotnet-quarry-build: `msbuild -restore -t:Build` of the exporter, with the projects whose members the agreement
+#     oracle runs (NoemaOracleProjects). Its output holes are the files the export and the oracle load (NoemaPublishFiles),
+#     copied into out/exporter/.
+#  2. tool.dotnet-csharp-export: the staged dotnet.exe itself, with the built NoemaCsExport.dll as its first argument and the
+#     entry to load as its second. The exporter hosts the SDK's MSBuild in its own process (NM-20): it restores and builds
+#     the entry in its work directory, then takes each project's compiler command line from a design-time build.
+# Settings of both builds, recorded in plugins/csharp/FORMAT.md: one MSBuild node (-m:1; the exporter's MaxNodeCount=1:
+# MSBuild's worker nodes cannot start in the AppContainer) and UseAppHost=false (the apphost pack is not staged).
+# A list is one quoted property value: MSBuild splits an unquoted -p value on semicolons.
 FLAGS='[{"lit":"-m:1"}],[{"lit":"-p:UseSharedCompilation=false"}],[{"lit":"-p:NuGetAudit=false"}],[{"lit":"-p:UseAppHost=false"}],[{"lit":"-p:DisableTransitiveFrameworkReferenceDownloads=true"}]'
-PUBLISHED="Dapper.dll Microsoft.CodeAnalysis.CSharp.dll Microsoft.CodeAnalysis.dll Microsoft.Data.Sqlite.dll Newtonsoft.Json.dll NoemaCsExport.dll NoemaCsExport.runtimeconfig.json Quarry.Abstractions.dll Quarry.Rules.dll Quarry.SchemaGen.dll Quarry.Service.dll Semantics.dll SQLitePCLRaw.batteries_v2.dll SQLitePCLRaw.core.dll SQLitePCLRaw.provider.e_sqlite3.dll e_sqlite3.dll buildroot.txt"
+PROPS='[{"lit":"--property"}],[{"lit":"UseSharedCompilation=false"}],[{"lit":"--property"}],[{"lit":"NuGetAudit=false"}],[{"lit":"--property"}],[{"lit":"UseAppHost=false"}],[{"lit":"--property"}],[{"lit":"DisableTransitiveFrameworkReferenceDownloads=true"}]'
+# the oracle's projects, relative to the exporter's project folder
+ORACLE="../../../../corpus/dotnet/Quarry.Abstractions/Quarry.Abstractions.csproj;../../../../corpus/dotnet/Quarry.Rules/Quarry.Rules.csproj;../../../../corpus/dotnet/Quarry.SchemaGen/Quarry.SchemaGen.csproj;../../../../corpus/dotnet/Quarry.Service/Quarry.Service.csproj;../../fixture/Semantics/Semantics.csproj"
+# the files published beside the built exporter: its own, and the oracle's assemblies (paths below the output folder)
+PUBLISH_SRC="Dapper.dll Microsoft.Build.Locator.dll Microsoft.CodeAnalysis.CSharp.dll Microsoft.CodeAnalysis.dll Microsoft.Data.Sqlite.dll Newtonsoft.Json.dll NoemaCsExport.dll NoemaCsExport.runtimeconfig.json Quarry.Abstractions.dll Quarry.Rules.dll Quarry.SchemaGen.dll Quarry.Service.dll Semantics.dll SQLitePCLRaw.batteries_v2.dll SQLitePCLRaw.core.dll SQLitePCLRaw.provider.e_sqlite3.dll runtimes/win-x64/native/e_sqlite3.dll buildroot.txt"
+PUBLISHED=""
+for f in $PUBLISH_SRC; do PUBLISHED="$PUBLISHED ${f##*/}"; done
 printf '%s\n' $PUBLISHED > out/csharp/published.txt
 PUB_SEGS=""
 for f in $PUBLISHED; do
@@ -70,25 +83,23 @@ for f in $PUBLISHED; do
   PUB_SEGS="$PUB_SEGS,{\"out\":null}"
 done
 PUB_SEGS="${PUB_SEGS#,}"
-BUILD_ARGS="[[{\"lit\":\"msbuild\"}],[{\"in\":null}],[{\"lit\":\"-restore\"}],[{\"lit\":\"-t:Build\"}],$FLAGS,[{\"lit\":\"-flp:logfile=\"},{\"out\":null}],[{\"lit\":\"-p:NoemaPublishOut=\\\"\"},$PUB_SEGS,{\"lit\":\"\\\"\"}]]"
-RUN_ARGS='[[{"in":null}],[{"lit":"--out"}],[{"out":null}]]'  # the in hole: the built program, an absolute path
+PUB_FILES="$(printf '%s;' $PUBLISH_SRC)"
+PUB_FILES="${PUB_FILES%;}"
+BUILD_ARGS="[[{\"lit\":\"msbuild\"}],[{\"in\":null}],[{\"lit\":\"-restore\"}],[{\"lit\":\"-t:Build\"}],$FLAGS,[{\"lit\":\"-p:NoemaOracleProjects=\\\"$ORACLE\\\"\"}],[{\"lit\":\"-p:NoemaBuildRoot=corpus/dotnet\"}],[{\"lit\":\"-p:NoemaPublishFiles=\\\"$PUB_FILES\\\"\"}],[{\"lit\":\"-flp:logfile=\"},{\"out\":null}],[{\"lit\":\"-p:NoemaPublishOut=\\\"\"},$PUB_SEGS,{\"lit\":\"\\\"\"}]]"
+# the in holes: the built program (an absolute path) and the entry to load; Release: the configuration of the oracle's
+# build, whose preprocessor symbols the export must share
+RUN_ARGS="[[{\"in\":null}],[{\"lit\":\"--load\"}],[{\"in\":null}],[{\"lit\":\"--configuration\"}],[{\"lit\":\"Release\"}],$PROPS,[{\"lit\":\"--out\"}],[{\"out\":null}]]"
 OUT=out/csharp/tools.jsonl
 {
-  printf '{"jsonrpc":"2.0","id":1,"method":"txn.commit","params":{"message":"quarry C# export as data","ops":['
+  printf '{"jsonrpc":"2.0","id":1,"method":"txn.commit","params":{"message":"C# export as data","ops":['
   printf '{"put":["tool.dotnet-quarry-build",{"tool":{"name":"dotnet-quarry-build","sha256":"%s","paths":[],"args":%s,"inputs":["plugins","corpus"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]},' \
     "$SHA" "$BUILD_ARGS" "$ENV" "$LIM" "$TREEJSON"
-  printf '{"put":["tool.dotnet-quarry-export",{"tool":{"name":"dotnet-quarry-export","sha256":"%s","paths":[],"args":%s,"inputs":["corpus","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
+  printf '{"put":["tool.dotnet-csharp-export",{"tool":{"name":"dotnet-csharp-export","sha256":"%s","paths":[],"args":%s,"inputs":["corpus","plugins/csharp/fixture","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
     "$SHA" "$RUN_ARGS" "$ENV" "$LIM" "$TREEJSON"
-  # 3. tool.dotnet-quarry-agree: the same built program in its agreement mode (WG-6542): ClrType run on the recorded cases
-  # 4. tool.dotnet-fixture-export: the same program on the adversarial fixture project (plugins/csharp/fixture), which is not part of the corpus
-  FIX_ARGS='[[{"in":null}],[{"lit":"--fixture"}],[{"lit":"--out"}],[{"out":null}]]'
-  printf ',{"put":["tool.dotnet-fixture-export",{"tool":{"name":"dotnet-fixture-export","sha256":"%s","paths":[],"args":%s,"inputs":["plugins/csharp/fixture","out/exporter"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}'     "$SHA" "$FIX_ARGS" "$ENV" "$LIM" "$TREEJSON"
+  # 3. tool.dotnet-quarry-agree: the same built program in its agreement mode (WG-6542): members run on the recorded cases
   AGREE_ARGS='[[{"in":null}],[{"lit":"--agree"}],[{"in":null}],[{"lit":"--agree-out"}],[{"out":null}]]'
   printf ',{"put":["tool.dotnet-quarry-agree",{"tool":{"name":"dotnet-quarry-agree","sha256":"%s","paths":[],"args":%s,"inputs":["out/exporter","plugins/csharp/agreement","corpus/db"],"outputs":["out"],"env":%s,"readRoots":[],"staged":[],"limits":%s,"maxProcs":16,"tier":"appContainer","execWork":true,"tree":%s}}]}' \
     "$SHA" "$AGREE_ARGS" "$ENV" "$LIM" "$TREEJSON"
   printf ']}}\n'
 } > "$OUT"
 echo "wrote $TREE and $OUT"
-if [ "${1:-}" = "run" ]; then
-  echo "run: run-export.py (build, then export)"
-fi

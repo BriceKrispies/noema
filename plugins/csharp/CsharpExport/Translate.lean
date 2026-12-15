@@ -647,6 +647,11 @@ def argExprs (c : Ctx) (keep : Bool) : Nat → List Node → Except String (List
           else do pure ((← tExpr c fuel v) :: tail)
         | _ => refuse "default argument shape"
       else pure tail
+    -- a params argument is the array the compiler builds from the call's trailing arguments (NM-20)
+    else if k == "ParamArray" && r == "None" then
+      match a.kids with
+      | [v] => do pure ((← tExpr c fuel v) :: tail)
+      | _ => refuse s!"argument {a.extra}"
     else if k != "Explicit" then refuse s!"argument {a.extra}"
     else match r, a.kids with
       | "None", [v] => do pure ((← tExpr c fuel v) :: tail)
