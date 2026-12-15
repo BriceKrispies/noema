@@ -75,7 +75,7 @@ private def scope (p : String) := dialect ++ ":" ++ p ++ ":"
 private def symbolRelations := ["calls","references","reads","writes","exports","exports-value","exports-type",
   "export-binding","binding-target","signature"]
 private def textRelations := ["type","export-name","constant","type-member","binding-name","export-space",
-  "import-form","import-usage","import-module","checker-property","checker-property-count","index-key-type"]
+  "import-form","import-usage","import-module","checker-property","checker-symbol-property","checker-property-count","index-key-type"]
 
 /-- Only the named project's products can be removed or replaced on its next
 commit. Standard schemas are shared and checked for identical contents. -/

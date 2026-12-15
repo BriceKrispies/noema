@@ -36,9 +36,11 @@ when selecting the project's token stream. The file census marks each
 registered file as `plugin-source`. Literal searches and Datalog's `body`
 hashes use the compiler's declaration spans and the native writer's tokens.
 
-For a type alias or interface, `checker-property` and `checker-property-count`
-give the names enumerated by TypeScript's checker, including properties of
-instantiated mapped types. `index-key-type` records open index signatures.
+For a type alias or interface, `checker-property` enumerates named properties,
+including properties of instantiated mapped types. `checker-symbol-property`
+identifies a unique-symbol key by its declaration, with an explicit unknown
+if the checker supplies no declaration. `checker-property-count` counts both
+kinds of property. `index-key-type` records open index signatures.
 When observation cannot call a definition because its translation was refused,
 the result includes the lowering rule's refusal name and source location.
 
